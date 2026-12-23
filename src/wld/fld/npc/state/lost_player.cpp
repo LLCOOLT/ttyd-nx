@@ -9,6 +9,7 @@ namespace state {
 
 LostPlayer::LostPlayer(const char* name, s32 id) : State(name, id) {}
 
+/** The enemy has lost Mario and stops the chase. */
 void LostPlayer::enter(Npc* npc) {
     npc->m_FallSpeed = 0.0f;
     npc->m_Chasing = false;
@@ -16,6 +17,7 @@ void LostPlayer::enter(Npc* npc) {
     npc->resumeActionsIfHeld();
 }
 
+/** Once the lost script is over, the enemy goes back to its place. */
 void LostPlayer::update(Npc* npc) {
     npc->updateFreeFall();
     if (npc->m_StateLocked || npc->m_ActionScripts.isBusy()) {
@@ -25,6 +27,7 @@ void LostPlayer::update(Npc* npc) {
     npc->runAction(ACTION_TYPE_RETURN);
 }
 
+/** Stops falling on the floor; a hit is taken and the lost script waits. */
 void LostPlayer::postCollision(Npc* npc) {
     u32 flags = npc->m_DrawFlags;
     if (flags & chr::DRAW_FLAG_DRAWN) {
@@ -38,6 +41,7 @@ void LostPlayer::postCollision(Npc* npc) {
     }
 }
 
+/** Ends the lost script. */
 void LostPlayer::exit(Npc* npc) {
     npc->endAction(ACTION_TYPE_LOST);
 }

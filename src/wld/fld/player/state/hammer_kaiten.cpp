@@ -15,11 +15,6 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
-__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
-
 namespace state {
 
 HammerKaiten::~HammerKaiten() {}
@@ -27,23 +22,54 @@ HammerKaiten::~HammerKaiten() {}
 // hid::Manager::m_PadHold bit of the hammer button.
 static const u32 PAD_HAMMER = 0x2;
 
-// The animations of the charge by the hammer's level: its start, the turning at levels 1, 2
-// and 3, and the change to the next level (0x7100eed0a8, 0x7100eed0d8, 0x7100eed108,
-// 0x7100eed138, 0x7100eed168, 0x7100eed198; 16-byte entries, by level 1-3).
-// FIXME: the tables' strings are not read out yet. Main reaches them with adrp/add (defined in this
-// file): hidden, with `direct` lines in data/lto_symbols.txt until they are defined here.
+/** An animation's name and its length. */
 struct LevelAnime {
     const char* name;
     u64 length;
 };
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenStartAnime[3];
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenLv1Anime[3];
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenLv1ChargeAnime[3];
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenLv2Anime[3];
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenLv2ChargeAnime[3];
-extern __attribute__((visibility("hidden"))) const LevelAnime s_KaitenLv3Anime[3];
+#define LEVEL_ANIME(name) {name, sizeof(name) - 1}
 
-// The hammer's level: the move work's override, or the pouch's.
+// The animations of the charge, each by the hammer's level (1 to 3, indexed by level - 1).
+
+/** The start of the charge. */
+static const LevelAnime s_KaitenStartAnime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ1"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ1"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ1"),
+};
+/** Held at the first level. */
+static const LevelAnime s_KaitenLv1Anime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ1静止"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ1静止"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ1静止"),
+};
+/** On to the second level. */
+static const LevelAnime s_KaitenLv1ChargeAnime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ2"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ2"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ2"),
+};
+/** Held at the second level. */
+static const LevelAnime s_KaitenLv2Anime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ2静止"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ2静止"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ2静止"),
+};
+/** On to the third level. */
+static const LevelAnime s_KaitenLv2ChargeAnime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ3"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ3"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ3"),
+};
+/** Held at the third level. */
+static const LevelAnime s_KaitenLv3Anime[3] = {
+    LEVEL_ANIME("かいてんハンマーLv1タメ3静止"),
+    LEVEL_ANIME("かいてんハンマーLv2タメ3静止"),
+    LEVEL_ANIME("かいてんハンマーLv3タメ3静止"),
+};
+#undef LEVEL_ANIME
+
+/** The hammer's level: the move work's override, or the pouch's. */
 static s32 GetHammerLevel() {
     s32 level = g_MoveWork.hammerLevel;
     if (level == 0) {
@@ -52,29 +78,29 @@ static s32 GetHammerLevel() {
     return level;
 }
 
-// The camera blend moves to the charge level's target.
+/** The camera blend moves to the charge level's target. */
 static void SetCameraBlend(s32 level) {
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-    f32 target = g_MoveWork.kaitenCameraBlend[level];
+    f32 target = g_MoveWork.kaitenCameraBlend[level - 1];
     blend->m_Step = target * g_MoveWork.kaitenCameraRate;
     blend->m_Target = target;
 }
 
-// The swing starts at the charge's level.
+/** The swing starts at the charge's level. */
 static void StartSwing(Player* player, s32 level) {
     static_cast<HammerKaitenSwing*>(player->m_StateManager->m_States[STATE_KAITEN_HAMMER_SWING].get())->m_Level =
         level;
     player->m_StateManager->change(STATE_KAITEN_HAMMER_SWING);
 }
 
-// 0x71008e2b24
+/** Starts to charge the spin hammer. */
 void HammerKaiten::enter(Player* player) {
     player->setDirFromCamera(true);
     player->applyDir(true, false);
     player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_HammarR", 1.0f, 0.0f);
     player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
-    player->m_Flags->action |= 0x2;
+    player->m_Flags->action |= ACTION_HAMMER;
     m_Step = 0;
     m_Spin.turned = 0.0f;
     m_Spin.active = false;
@@ -82,13 +108,13 @@ void HammerKaiten::enter(Player* player) {
     m_Spin.frames = 0.0f;
 }
 
-// 0x71008e2bec
+/** Charges by the turns of the stick; letting go of the button starts the spin, or ends it with too few turns. */
 void HammerKaiten::update(Player* player) {
     if (player->m_StopWait->request) {
         player->m_StateManager->change(STATE_STAY);
         return;
     }
-    f32 turns = m_Spin.update(player->m_HitOffsetY, player->m_HitOffsetZ);
+    f32 turns = m_Spin.update(player->m_Key.keys.stickX, player->m_Key.keys.stickY);
     f32 charge = turns - 0.5f;
     f32 maxSpin = m_MaxSpin;
     charge = std::fmin(std::fmax(charge, 0.0f), maxSpin);
@@ -141,21 +167,21 @@ void HammerKaiten::update(Player* player) {
     }
 }
 
-// 0x71008e3428
+/** Mario falls where there is no ground. */
 void HammerKaiten::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
-    if (!player->isOnGround() && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+    if (!player->isOnGround() && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
         player->m_StateManager->change(STATE_FALL);
     }
 }
 
-// 0x71008e34d8
+/** Ends the charge: its sound and the camera. */
 void HammerKaiten::exit(Player* player) {
     if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
         !Player::isRunning(player->m_SystemCtrlEvent)) {
         player->changeAnime("静止", 0, 0.0f, false, false);
     }
-    player->m_Flags->action &= ~0x2u;
+    player->m_Flags->action &= ~ACTION_HAMMER;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     blend->m_Target = 0.0f;
     blend->m_Step = -g_MoveWork.kaitenCameraEndStep;

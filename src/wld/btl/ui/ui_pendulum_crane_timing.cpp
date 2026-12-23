@@ -130,7 +130,7 @@ void UIPendulumCraneTiming::start() {
         unit::BTLUNIT* party = g_BattleWork->getParty();
         if (party != nullptr && mario != nullptr) {
             bool left = party->m_Position.get_x() < mario->m_Position.get_x();
-            if (g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != unit::KIND_ID_MARIO &&
+            if (g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != UNITKIND_MARIO &&
                 left) {
                 m_Base->setFollow("Lct_NOKT3_Back", m_Gauge, false);
             } else {

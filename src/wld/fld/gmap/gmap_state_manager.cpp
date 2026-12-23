@@ -1,4 +1,4 @@
-// The field map's state machine (wld::fld::gmap::GmapStateManager, 0x71005158f8-0x7100515fc0).
+// The field map's state machine (wld::fld::gmap::GmapStateManager).
 
 #include "wld/fld/gmap/state.h"
 

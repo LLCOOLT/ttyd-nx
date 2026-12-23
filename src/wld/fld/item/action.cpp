@@ -1,6 +1,7 @@
 // The base of the field's item types (wld::fld::item::Action): the slots the types share.
 
 #include "collision/hit/shape_obj_manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/data.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
@@ -15,7 +16,6 @@ const u32 ITEM_STATUS_FIELD_ITEM = 0x8000000;
 // The bit of Chr::m_StatusFlags set for an item whose model gives it no collision box.
 const u32 ITEM_STATUS_NO_HIT_BOX = 0x2000;
 
-// 0x7100557648
 void Action::setupModel(Item* item) {
     const data::ModelSet* model = data::FindModelItem(item->m_Data->model);
     item->m_Weight = static_cast<f32>(model->m_Weight);
@@ -36,7 +36,7 @@ void Action::setupModel(Item* item) {
     item->m_HitShapeKind = model->m_HitObjType;
     // The shape controller of the kind (none for -1) builds the shape.
     collision::hit::ShapeObjManager* shapes = g_Wld->m_ShapeObjManager;
-    item->m_HitObject = reinterpret_cast<chr::HitObject*>(
+    item->m_HitObject = GetHitObject(
         item->m_HitShapeKind != -1 ? shapes->m_Ctrls[static_cast<u32>(item->m_HitShapeKind)]
                                    : shapes->m_NoShapeCtrl);
     item->m_HitObject->setupShape(item->m_HitShape, item);
@@ -46,31 +46,24 @@ void Action::setupModel(Item* item) {
     item->m_RenderDepth = model->m_RenderDepth;
 }
 
-// 0x7100557750
 void Action::setupStatus(Item* item) {
     item->m_StatusFlags |= ITEM_STATUS_FIELD_ITEM;
 }
 
-// 0x7100557760
 void Action::onSetup(Item* item) {}
 
-// 0x7100557764
 void Action::onUpdate(Item* item) {}
 
-// 0x7100557768
 bool Action::onGet(Item* item) {
     return false;
 }
 
-// 0x7100557770
 bool Action::isHeld(const ItemData* data) {
     return false;
 }
 
-// 0x7100557778
-void Action::playGetSE(const ItemData* data, bool got, s32 arg2, s32 arg3) {}
+void Action::playGetSE(const ItemData* data, bool got, s32, s32) {}
 
-// 0x710055777c
 bool Action::hasGetEvent(const ItemData* data) {
     return false;
 }

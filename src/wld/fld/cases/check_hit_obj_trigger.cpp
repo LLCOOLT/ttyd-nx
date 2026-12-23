@@ -8,8 +8,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// True from the frame the touch starts until the case has run, while it lasts.
-// 0x7100571640
+/** True from the frame the touch starts until the case has run, while it lasts. */
 bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
@@ -30,7 +29,6 @@ bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
             param->m_Pending = true;
             result = true;
         }
-        // Tested again, not `touching`: main sets the byte from a compare made where it is stored.
         param->m_Touching = ContactHasAll(flags, mask);
         if (touching) {
             return result || param->m_Pending;
@@ -42,7 +40,7 @@ bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
     return false;
 }
 
-// 0x71005717e4
+/** Runs the case; the touch that asked for it is used up. */
 void Check_HitObjTrigger::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Pending = false;
     // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it

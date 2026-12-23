@@ -958,7 +958,7 @@ void MoamoaExtMain() {
                 npc->pos.set_z(npc->pos.get_z() + 0.1f);
                 break;
             case 4:
-                npc->rotY = -60.0f;
+                npc->rotZ = -60.0f;
                 npc->pos.set_x(npc->pos.get_x() + 0.25f);
                 npc->pos.set_z(npc->pos.get_z() + 0.0f);
                 break;
@@ -967,7 +967,7 @@ void MoamoaExtMain() {
                 npc->pos.set_x(npc->pos.get_x() + 0.6f);
                 break;
             case 6:
-                npc->rotY = 160.0f;
+                npc->rotZ = 160.0f;
                 npc->pos.set_x(npc->pos.get_x() + 0.5f);
                 npc->pos.set_y(npc->pos.get_y() + 0.0f);
                 npc->pos.set_z(npc->pos.get_z() + -0.5f);

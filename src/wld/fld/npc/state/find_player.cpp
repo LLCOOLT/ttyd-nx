@@ -2,6 +2,7 @@
 
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/manager.h"
@@ -13,6 +14,7 @@ namespace state {
 
 FindPlayer::FindPlayer(const char* name, s32 id) : State(name, id) {}
 
+/** The enemy has seen Mario and starts the chase. */
 void FindPlayer::enter(Npc* npc) {
     npc->m_FallSpeed = 0.0f;
     npc->m_FoundReturn = true;
@@ -25,6 +27,7 @@ void FindPlayer::enter(Npc* npc) {
     npc->m_ChaseWaitFrames = 30;
 }
 
+/** Once the find script is over, the enemy goes back to its place. */
 void FindPlayer::update(Npc* npc) {
     npc->updateFreeFall();
     if (npc->m_StateLocked || npc->m_ActionScripts.isBusy()) {
@@ -34,6 +37,7 @@ void FindPlayer::update(Npc* npc) {
     npc->runAction(ACTION_TYPE_RETURN);
 }
 
+/** Ends the find script and the chase's records. */
 void FindPlayer::exit(Npc* npc) {
     npc->m_FindManually = false;
     npc->m_TraceRecord = false;
@@ -43,13 +47,12 @@ void FindPlayer::exit(Npc* npc) {
     }
 }
 
-// The trace area copy lives in the helper: its temporary is scoped to the inlined call, so the
-// position copy below shares its slot.
+/** Whether the NPC is in its own chase area. */
 static inline bool IsInTraceArea(const Npc* npc) {
     return IsInsideArea(npc->m_TraceArea, npc);
 }
 
-// 0x7100546458
+/** The enemy can be hit, starts a battle at a touch, and gives up when it loses Mario. */
 void FindPlayer::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
@@ -78,7 +81,7 @@ void FindPlayer::postCollision(Npc* npc) {
             }
         }
     }
-    if (npc->m_Prowl == nullptr) {
+    if (npc->m_Dispos.npcId == nullptr) {
         return;
     }
     if (IsInTraceArea(npc)) {
@@ -105,7 +108,7 @@ void FindPlayer::postCollision(Npc* npc) {
     math::Vec3 pos;
     gfx::CopyInfluencerPos(pos, npc->m_Position);
     if (gfx::GrassDrawObj* grass = gfx->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
-        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
+        grass->addInfluencer(AsFloat3(pos), radius, 1);
     }
 }
 

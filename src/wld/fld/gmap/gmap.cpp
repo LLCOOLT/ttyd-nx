@@ -1,4 +1,4 @@
-// The field's map as a character: wld::fld::gmap::Gmap (0x7100513b1c-0x710051555c).
+// The field's map as a character: wld::fld::gmap::Gmap.
 
 #include "wld/fld/gmap/gmap.h"
 
@@ -9,6 +9,7 @@
 
 #include "as/manager.h"
 #include "as/string.h"
+#include "collision/hit/check_c_tree.h"
 #include "fs/manager.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
@@ -18,6 +19,7 @@
 #include "wld/base/model.h"
 #include "wld/cam/target.h"
 #include "wld/chr/hit_part.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/gmap/state.h"
 #include "wld/fld/manager.h"
@@ -30,13 +32,13 @@ namespace gmap {
 
 namespace {
 
-// The shared data of the map's "mesh" part: the map's collision scene.
+/** The shared data of the map's "mesh" part: the map's collision scene. */
 struct MeshPartData {
     u8 pad_0[0x8];
     CCollisionScene* m_Scene;  // 0x08
 };
 
-// The collision scene of the map's "mesh" part, or null.
+/** The collision scene of the map's "mesh" part, or null. */
 CCollisionScene* GetMeshScene(collision::object::ObjRoot* shape) {
     collision::hit::ShapeObj* part = chr::FindPart(shape, "mesh");
     if (part->m_Owner != nullptr) {
@@ -52,6 +54,7 @@ CCollisionScene* GetMeshScene(collision::object::ObjRoot* shape) {
         void* ptr;
         std::__shared_weak_count* cntrl;
     };
+    // The counts of the shared pointer, as libc++ lays them out.
     struct SharedWeakCountLayout {
         void (**vptr)(void*);
         long shared_owners;
@@ -78,17 +81,17 @@ on_zero:
     return scene;
 }
 
-// The g3d model of the render object shown now.
+/** The g3d model of the render object shown now. */
 nn::g3d::ModelObj* GetG3dModel(gfx::models::DefaultObj* obj) {
     return static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
 }
 
-// The bone of `obj`'s skeleton called `name`, or -1.
+/** The bone of `obj`'s skeleton called `name`, or -1. */
 s32 FindNodeBone(gfx::models::DefaultObj* obj, const char* name) {
     return gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
 }
 
-// The locator on bone `bone` of `obj`, or null.
+/** The locator on bone `bone` of `obj`, or null. */
 gfx::lct::Locator* FindBoneLocator(gfx::models::DefaultObj* obj, s32 bone) {
     gfx::lct::LocatorList& list = obj->m_Locators->m_Locators;
     gfx::lct::LocatorList::iterator it =
@@ -96,7 +99,7 @@ gfx::lct::Locator* FindBoneLocator(gfx::models::DefaultObj* obj, s32 bone) {
     return it == list.end() ? nullptr : &*it;
 }
 
-// The locator on bone `bone` (called `name`) of `obj`, made when there is none.
+/** The locator on bone `bone` (called `name`) of `obj`, made when there is none. */
 gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const char* name) {
     gfx::lct::Locator* locator = FindBoneLocator(obj, bone);
     if (locator == nullptr) {
@@ -107,13 +110,12 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 
 }  // namespace
 
-// 0x7100513b1c
 // FAKE: m_StateManager starts out as StaticTarget::getChr()'s null, a call that ThinLTO inlines
 // only at link time. At compile time it keeps MemCpyOpt from merging m_Data and m_StateManager into
 // a memset before the out-of-line ResHandle(); after inlining the memset forms past m_ScriptRes's
 // serial, as in main (whose ResHandle() was inline).
 Gmap::Gmap(Manager* manager)
-    : MapBase(reinterpret_cast<chr::Owner*>(manager)),
+    : MapBase(GetOwner(manager)),
       m_StateManager(reinterpret_cast<GmapStateManager*>(
           reinterpret_cast<cam::StaticTarget*>(this)->cam::StaticTarget::getChr())) {
     m_Preparing = false;
@@ -122,7 +124,6 @@ Gmap::Gmap(Manager* manager)
     m_StateManager = new GmapStateManager(this);
 }
 
-// 0x7100513ccc (the deleting destructor 0x7100513f20 follows it)
 Gmap::~Gmap() {
     if (m_StateManager != nullptr) {
         delete m_StateManager;
@@ -134,7 +135,7 @@ Gmap::~Gmap() {
     // m_ActionFuncs, m_ScriptRes and m_NodeLinks are destroyed here, then MapBase.
 }
 
-// 0x7100513f64
+/** Updates what is seen of the map, then its ended scripts and its state. */
 void Gmap::updateVisibility() {
     if (m_UpdateEnabled) {
         Chr::updateVisibility();
@@ -143,7 +144,6 @@ void Gmap::updateVisibility() {
     m_StateManager->update();
 }
 
-// 0x7100514044
 void Gmap::init(const char* name, const MapData* data) {
     if (m_UpdateEnabled) {
         return;
@@ -243,12 +243,10 @@ void Gmap::init(const char* name, const MapData* data) {
     m_UpdateEnabled = true;
 }
 
-// 0x7100514894
 as::ScriptHandle Gmap::getScript() {
     return m_ScriptRes.getAs<res::ResScript>()->getScript();
 }
 
-// 0x7100514940
 void Gmap::hideNode(const char* name, bool copyToChildren) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
     s32 bone = FindNodeBone(obj, name);
@@ -261,7 +259,6 @@ void Gmap::hideNode(const char* name, bool copyToChildren) {
     m_StyleFlags |= chr::STYLE_LOCATOR_VISIBILITY;
 }
 
-// 0x7100514a30
 void Gmap::hideNodeTree(s32 index, bool withSiblings) {
     GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, false);
     if (!withSiblings) {
@@ -275,7 +272,7 @@ void Gmap::hideNodeTree(s32 index, bool withSiblings) {
     }
 }
 
-// 0x7100514b28
+/** Shows the bone `name` of the map's model, with `copyToChildren` also everything below it. */
 void Gmap::showNode(const char* name, bool copyToChildren) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
     s32 bone = FindNodeBone(obj, name);
@@ -288,7 +285,7 @@ void Gmap::showNode(const char* name, bool copyToChildren) {
     m_StyleFlags |= chr::STYLE_LOCATOR_VISIBILITY;
 }
 
-// 0x7100514c18
+/** Shows the bone `index`, with `withSiblings` also everything below it and beside it. */
 void Gmap::showNodeTree(s32 index, bool withSiblings) {
     GetG3dModel(m_ModelLoads.m_Model.get()->getObj())->SetBoneVisibility(index, true);
     if (!withSiblings) {
@@ -302,7 +299,7 @@ void Gmap::showNodeTree(s32 index, bool withSiblings) {
     }
 }
 
-// 0x7100514d10
+/** Whether the bone `name` is hidden (also when the map has none). */
 bool Gmap::isHideNode(const char* name) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     s32 bone = FindNodeBone(obj, name);
@@ -317,7 +314,7 @@ bool Gmap::isHideNode(const char* name) {
     return !visible || !shownByScale;
 }
 
-// 0x7100514e20
+/** Whether the bone `name` is shown. */
 bool Gmap::isShowNode(const char* name) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     s32 bone = FindNodeBone(obj, name);
@@ -332,7 +329,6 @@ bool Gmap::isShowNode(const char* name) {
     return visible && shownByScale;
 }
 
-// 0x7100514f28
 math::Vec3 Gmap::getNodeWorldPos(const char* name) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
@@ -352,7 +348,6 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
     return pos;
 }
 
-// 0x710051501c
 // FAKE: noinline: a noinline function is not imported at the link, so its sret argument is not nocapture
 // in script/gmap.cpp and GetWorldMtxNode's last call is not a tail call (main).
 __attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
@@ -371,47 +366,47 @@ __attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
     return mtx;
 }
 
-// 0x71005151b0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Gmap::setDisableMeshCollision(const char* mesh, bool ignore, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), ignore, copyToChildren);
 }
 
-// 0x710051527c
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Gmap::enableMeshCollision(const char* mesh, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), false, copyToChildren);
 }
 
-// 0x710051533c
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Gmap::disableMeshCollision(const char* mesh, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), true, copyToChildren);
 }
 
-// 0x71005154ac
 chr::ChrHandle GmapHandle::toChrHandle() const {
     return chr::ChrHandle(get());
 }
 
+/** The character's steps while the map is updated. */
 void Gmap::updateBefore() {
     if (m_UpdateEnabled) {
         Chr::updateBefore();
     }
 }
 
+/** The character's steps while the map is updated. */
 void Gmap::updateChildren() {
     if (m_UpdateEnabled) {
         Chr::updateChildren();
     }
 }
 
+/** The character's steps while the map is updated. */
 void Gmap::updateMove() {
     if (m_UpdateEnabled) {
         Chr::updateMove();
     }
 }
 
+/** The character's collision step, then the state's, while the map is updated. */
 void Gmap::updateHit() {
     if (m_UpdateEnabled) {
         Chr::updateHit();

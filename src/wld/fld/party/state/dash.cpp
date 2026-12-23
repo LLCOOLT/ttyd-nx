@@ -16,11 +16,10 @@ Dash::Dash(const char* name, s32 id) : State(name, id) {}
 
 void Dash::exit(Party* party) {}
 
-// 0x7100572fac
+/** Starts to run, slower in Paper Mode and in the moon's gravity. */
 void Dash::enter(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     party->changeAnime(IsTired(party) ? "走り(ヘロヘロ)" : "走り", 0, 4.0f, false, false);
-    // The slit mode's slower speed is stored once for both arms (main shares that store).
     f32 slow;
     if (mario->isMoonGravity()) {
         f32 scale = player::g_MoveWork.moonSpeedScale;
@@ -57,7 +56,7 @@ done:
     party->m_StatusFlags |= chr::STATUS_GROUND;
 }
 
-// 0x7100573214
+/** Runs after Mario; changes to walking or standing by the distance. */
 void Dash::update(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
@@ -121,6 +120,7 @@ void Dash::update(Party* party) {
     party->checkSlitMode();
 }
 
+/** The steps all partner states share after the collision. */
 void Dash::postCollision(Party* party) {
     party->postCollisionCommon();
 }

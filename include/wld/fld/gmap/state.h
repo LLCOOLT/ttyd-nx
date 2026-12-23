@@ -2,7 +2,7 @@
 
 // The states of the field map's state machine (RTTI wld::fld::gmap::state::*, each derived from
 // wld::base::State<wld::fld::gmap::Gmap>) and the machine itself (RTTI
-// wld::fld::gmap::GmapStateManager; constructor 0x71005158f8).
+// wld::fld::gmap::GmapStateManager).
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -12,7 +12,7 @@ namespace wld {
 namespace fld {
 namespace gmap {
 
-// The ids the GmapStateManager constructor stores each state at.
+/** The ids the GmapStateManager constructor stores each state at. */
 enum GmapStateId {
     GMAP_STATE_IDLE,
     GMAP_STATE_PREPARE,
@@ -23,48 +23,53 @@ enum GmapStateId {
 
 namespace state {
 
+/** The map is not started yet. */
 class Idle : public base::State<Gmap> {
 public:
     Idle(const char* name, GmapStateId id);
-    void enter(Gmap* gmap) override;          // 0x710051371c: empty
-    void update(Gmap* gmap) override;         // 0x7100513720: empty
-    void postCollision(Gmap* gmap) override;  // 0x7100513724: empty
-    void exit(Gmap* gmap) override;           // 0x7100513728: empty
+    void enter(Gmap* gmap) override;          // empty
+    void update(Gmap* gmap) override;         // empty
+    void postCollision(Gmap* gmap) override;  // empty
+    void exit(Gmap* gmap) override;           // empty
 };
 
+/** The map's "start" script runs. */
 class Init : public base::State<Gmap> {
 public:
     Init(const char* name, GmapStateId id);
-    void postCollision(Gmap* gmap) override;  // 0x7100513858: empty
-    void exit(Gmap* gmap) override;           // 0x710051385c: empty
-    void enter(Gmap* gmap) override;          // 0x7100513758
-    void update(Gmap* gmap) override;         // 0x7100513768
+    void postCollision(Gmap* gmap) override;  // empty
+    void exit(Gmap* gmap) override;           // empty
+    void enter(Gmap* gmap) override;
+    void update(Gmap* gmap) override;
 };
 
+/** The map runs. */
 class Main : public base::State<Gmap> {
 public:
     Main(const char* name, GmapStateId id);
-    void enter(Gmap* gmap) override;          // 0x7100513888: empty
-    void update(Gmap* gmap) override;         // 0x710051388c: empty
-    void postCollision(Gmap* gmap) override;  // 0x7100513890: empty
-    void exit(Gmap* gmap) override;           // 0x7100513894: empty
+    void enter(Gmap* gmap) override;          // empty
+    void update(Gmap* gmap) override;         // empty
+    void postCollision(Gmap* gmap) override;  // empty
+    void exit(Gmap* gmap) override;           // empty
 };
 
+/** The map's "prepare" script runs and the extra textures load. */
 class Prepare : public base::State<Gmap> {
 public:
     Prepare(const char* name, GmapStateId id);
-    void postCollision(Gmap* gmap) override;  // 0x7100513aec: empty
-    void exit(Gmap* gmap) override;           // 0x7100513af0: empty
-    void enter(Gmap* gmap) override;          // 0x71005138c0
-    void update(Gmap* gmap) override;         // 0x7100513974
+    void postCollision(Gmap* gmap) override;  // empty
+    void exit(Gmap* gmap) override;           // empty
+    void enter(Gmap* gmap) override;
+    void update(Gmap* gmap) override;
 };
 
 }  // namespace state
 
+/** The states of a map, GMAP_STATE_*. */
 class GmapStateManager : public base::StateManager<Gmap, GmapStateId> {
 public:
-    explicit GmapStateManager(Gmap* gmap);  // 0x71005158f8
-    ~GmapStateManager() override;           // 0x7100515b88
+    explicit GmapStateManager(Gmap* gmap);
+    ~GmapStateManager() override;
 
     Gmap* m_Gmap;  // 0x40
 };

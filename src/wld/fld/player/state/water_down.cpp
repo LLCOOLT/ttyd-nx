@@ -24,13 +24,14 @@ namespace state {
 
 void WaterDown::exit(Player* player) {}
 
-// Bowser stands in the water of a 2D stage ("BB_Water"), looked for at his height scaled by
-// MoveWork::koopaWaterCheckScale, then at 0.7 of it (as player.cpp's).
+/**
+ * Bowser stands in the water of a 2D stage ("BB_Water"), looked for at his height scaled by
+ * MoveWork::koopaWaterCheckScale, then at 0.7 of it (as player.cpp's).
+ */
 static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    // The first point in a block of its own: the second one takes its stack slot (as WaterUp's).
     {
         PlayerStyle* style = player->m_Style.get();
         f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
@@ -48,7 +49,7 @@ static bool IsKoopaInWater(Player* player) {
     return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The entry `name` of wld::chr::s_jumpData (as player.cpp's).
+/** The entry `name` of wld::chr::s_jumpData (as player.cpp's). */
 static const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -63,7 +64,7 @@ static const chr::JumpData* FindJumpData(const char* name) {
     return nullptr;
 }
 
-// 0x71008fa39c
+/** Bowser starts to sink in the water. */
 void WaterDown::enter(Player* player) {
     f32 speed = player->m_Jump.params[0];
     player->getStateManager()->setSwimJumpData(true);
@@ -89,7 +90,7 @@ void WaterDown::enter(Player* player) {
     m_Time = 0.0f;
 }
 
-// 0x71008fa4d4
+/** Bowser sinks; three seconds far below the map put him back to its origin. */
 void WaterDown::update(Player* player) {
     player->getStateManager()->updateMoveSpeed();
     player->getStateManager()->updateHeight();
@@ -128,12 +129,12 @@ void WaterDown::update(Player* player) {
     }
 }
 
-// 0x71008fa9a8
+/** Bowser lands on the bottom; the large ones shake the screen. */
 void WaterDown::postCollision(Player* player) {
     u32 drawFlags = player->m_DrawFlags;
     if (drawFlags & chr::DRAW_FLAG_DRAWN) {
         // Landed on the bottom.
-        player->m_Flags->action &= ~1u;
+        player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
         player->updateDispModel(false);
         switch (player->getKoopa2DLevel()) {
@@ -169,8 +170,7 @@ void WaterDown::postCollision(Player* player) {
             break;
         }
     }
-    // FIXME: m_DrawFlags bit 8 is not named.
-    if (drawFlags & 0x100) {
+    if (drawFlags & TOUCH_WALL) {
         static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
         player->m_SystemCtrl->moveVec = s_Zero;
     }

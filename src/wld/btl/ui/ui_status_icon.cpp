@@ -253,7 +253,7 @@ static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, Statu
 
 /** Mario's jump is disabled: the icon of his boots' level. */
 static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
-    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioJumpDisableTurn <= 0) {
+    if (unit->m_KindId != wld::btl::UNITKIND_MARIO || g_BattleWork->m_MarioJumpDisableTurn <= 0) {
         return false;
     }
     SetEquipDisableDisp(def, disp, true);
@@ -262,7 +262,7 @@ static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
 
 /** Mario's hammer is disabled: the icon of his hammer's level. */
 static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
-    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioHammerDisableTurn <= 0) {
+    if (unit->m_KindId != wld::btl::UNITKIND_MARIO || g_BattleWork->m_MarioHammerDisableTurn <= 0) {
         return false;
     }
     SetEquipDisableDisp(def, disp, false);
@@ -271,7 +271,7 @@ static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
 
 /** The partner's skills are disabled. */
 static bool CheckNoWazaIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
-    if (unit->m_KindId != wld::btl::unit::KIND_ID_PARTY || unit->m_SkillDisableTurn == 0) {
+    if (unit->m_KindId != wld::btl::UNITKIND_PARTY || unit->m_SkillDisableTurn == 0) {
         return false;
     }
     SetDisableDisp(def, disp, unit->m_SkillDisableTurn, def->m_Frame);
@@ -280,7 +280,7 @@ static bool CheckNoWazaIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
 
 /** The charm raised Mario's attack (MAJINAI_UP_POWER), outside the action command lessons. */
 static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
-    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 1 ||
+    if (unit->m_KindId != wld::btl::UNITKIND_MARIO || g_BattleWork->m_MajinaiDone != 1 ||
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
         return false;
     }
@@ -290,7 +290,7 @@ static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, Sta
 
 /** The charm raised Mario's defence (MAJINAI_UP_DEFENCE). */
 static bool CheckMajinaiDefenseUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
-    if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 2 ||
+    if (unit->m_KindId != wld::btl::UNITKIND_MARIO || g_BattleWork->m_MajinaiDone != 2 ||
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
         return false;
     }
@@ -494,7 +494,7 @@ void DrawBalloons(UIStatusIcon* ui) {
                     // The units on the left and the front side's take the front tail.
                     f32 type;
                     nn::util::Vector3f tail;
-                    if (unit->m_KindId != 1 && unit->m_HomePosition.get_x() < -120.0f) {
+                    if (unit->m_KindId != UNITKIND_ENEMY && unit->m_HomePosition.get_x() < -120.0f) {
                         type = 1.0f;
                         tail = back;
                     } else {

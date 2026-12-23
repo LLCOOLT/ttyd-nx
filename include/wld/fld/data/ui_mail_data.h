@@ -1,7 +1,7 @@
 #pragma once
 
 // The letters' data (wld::fld::data::s_UIMailData in data_ui.elf): a table that ends with a null
-// name. Only what the pause menu's sorts read is mapped.
+// name.
 
 #include "types.h"
 
@@ -9,6 +9,7 @@ namespace wld {
 namespace fld {
 namespace data {
 
+/** A letter of the mail list. */
 struct UIMailData {
     const char* name;
     u32 flags;          // 0x8: UI_MAIL_*

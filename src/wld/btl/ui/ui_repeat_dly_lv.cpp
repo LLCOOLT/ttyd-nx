@@ -150,7 +150,7 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* PartyUnit(BattleWork
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = work->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }

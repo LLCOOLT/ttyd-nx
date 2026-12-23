@@ -718,7 +718,7 @@ static s32 nannpc_get_anime_id(s32 index) {
 
 /** Sets how solid member `index` of the crowd is, from 0 (not to be seen) to 255. */
 static void nannpc_set_alpha(s32 index, u8 alpha) {
-    wld::fld::nannpc::Paper* paper = Find(index)->paper;
+    wld::fld::nannpc::MassNpc* paper = Find(index)->paper;
     paper->alpha = alpha / 255.0f;
 }
 

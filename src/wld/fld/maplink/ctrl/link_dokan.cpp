@@ -20,7 +20,7 @@ namespace ctrl {
 // FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
-// 0x7100579c20
+/** Enters the case that sends the player down the pipe. */
 void LinkDokan::entry(LinkNode* link) {
     cases::Check_Dokan::Param* param = new cases::Check_Dokan::Param();
     param->m_LinkType = link->getType();

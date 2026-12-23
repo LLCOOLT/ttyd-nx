@@ -926,7 +926,7 @@ void Manager::loadScripts() {
                     if (records == nullptr) {
                         continue;
                     }
-                    const data::ObjData* kind = data::FindMobjData(records[i].kind);
+                    const mobj::MobjData* kind = data::FindMobjData(records[i].kind);
                     if (kind == nullptr || kind->script == nullptr) {
                         continue;
                     }
@@ -947,7 +947,7 @@ void Manager::loadScripts() {
                     if (records == nullptr) {
                         continue;
                     }
-                    const data::ObjData* kind = data::FindAobjData(records[i].kind);
+                    const mobj::MobjData* kind = data::FindAobjData(records[i].kind);
                     if (kind == nullptr || kind->script == nullptr) {
                         continue;
                     }
@@ -1071,14 +1071,14 @@ static inline void LoadLotItemModelFiles(const data::ModelSet* model) {
  * The models of the items of the item lots `lots` names (up to three, by name in the field's lot table
  * "wld::fld::data::s_data"; loadModels).
  */
-static inline void LoadItemLotModels(const data::ItemLotRef* lots) {
+static inline void LoadItemLotModels(const mobj::MobjItemSet* lots) {
     if (lots == nullptr) {
         return;
     }
     // Kept (possibly original): main keeps the loop over the three lots.
 #pragma clang loop unroll(disable)
-    for (s32 i = 0; i < data::OBJ_ITEM_LOT_NUM; i++) {
-        const char* name = lots[i].lot;
+    for (s32 i = 0; i < mobj::MOBJ_ITEM_SET_NUM; i++) {
+        const char* name = lots[i].id;
         if (name == nullptr) {
             continue;
         }
@@ -1314,7 +1314,7 @@ void Manager::loadModels() {
                     continue;
                 }
                 const data::DisposMobj& record = records[i];
-                const data::ObjData* kind = data::FindMobjData(record.kind);
+                const mobj::MobjData* kind = data::FindMobjData(record.kind);
                 // FAKE: CompareNo never reads its object (see IsMujBeforeStg0_02).
                 const pouch::GswEvent* progress;
                 if (static_cast<u32>(progress->CompareNo(as::string("STG0_02").c_str()) + 1) <= 1 &&
@@ -1355,17 +1355,17 @@ void Manager::loadModels() {
                     continue;
                 }
                 const data::DisposMobj& record = records[i];
-                const data::ObjData* kind = data::FindAobjData(record.kind);
+                const mobj::MobjData* kind = data::FindAobjData(record.kind);
                 if (kind == nullptr) {
                     continue;
                 }
                 LoadItemModelFiles(data::FindModelMobj(kind->model, true));
-                const data::ItemLotRef* lots = nullptr;
-                if (record.lots[0].lot != nullptr) {
-                    lots = record.lots;
+                const mobj::MobjItemSet* lots = nullptr;
+                if (record.itemSets[0].id != nullptr) {
+                    lots = record.itemSets;
                 }
-                if (kind->lots[0].lot != nullptr) {
-                    lots = kind->lots;
+                if (kind->itemSets[0].id != nullptr) {
+                    lots = kind->itemSets;
                 }
                 LoadItemLotModels(lots);
             }
@@ -1630,11 +1630,11 @@ static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::Dispo
     param.words[0] = 0xffffffff;
     param.words[1] = 0xffffffff;
     param.index = -1;
-    param.extra = 0;
+    param.followLocator = nullptr;
     param.reserved_40 = false;
     param.dispos = nullptr;
     param.isAobj = false;
-    param.name = record.name;
+    param.name = record.disposId;
     param.kind = record.kind;
     param.pos[0] = record.pos[0];
     param.pos[1] = record.pos[1];
@@ -1644,7 +1644,7 @@ static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::Dispo
     param.rot[2] = record.rot[2];
     param.words[0] = 0;
     param.words[1] = 0;
-    param.extra = record.extra;
+    param.followLocator = record.followLocator;
     param.dispos = &record;
     if (isAobj) {
         param.isAobj = true;
@@ -1780,7 +1780,7 @@ static inline void DisposNpcs(Manager* manager, bool mujBeforeStg0_02) {
             data.dispos = &record;
             data.script = g_Manager->m_GmapManager->getGmap();
             data.name = record.name;
-            data.defeated = reinterpret_cast<npc::NpcEntry*>(&record)->isDefeated();
+            data.defeated = record.isDefeated();
             manager->m_NpcManager->entry(&data);
         }
     }

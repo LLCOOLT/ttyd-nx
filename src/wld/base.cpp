@@ -403,11 +403,11 @@ void extMain() {
                 }
                 const auto& info = camInfo;
                 if (pose->flags & 2) {
-                    bool keep = !pose->flagA8 && pose->flagA9;
-                    bool both = pose->flagA8 && pose->flagA9;
-                    bool turning = pose->flagA8 && !pose->flagA9;
+                    bool keep = !pose->fixPeraDir && pose->fixPeraDirChanged;
+                    bool both = pose->fixPeraDir && pose->fixPeraDirChanged;
+                    bool turning = pose->fixPeraDir && !pose->fixPeraDirChanged;
                     f32 cameraRy = *info.ry;
-                    f32 offset = pose->flagAA ? -180.0f : 0.0f;
+                    f32 offset = pose->fixedMirrored ? -180.0f : 0.0f;
                     // Which side of the camera the pose looks to; within a turn either way.
                     f32 diff = WrapTurn(cameraRy - pose->dir + 90.0f);
                     f32 target;
@@ -439,8 +439,8 @@ void extMain() {
                     bool back1;
                     bool back2;
                     if (turning) {
-                        back1 = pose->flagAA;
-                        back2 = pose->flagAB;
+                        back1 = pose->fixedMirrored;
+                        back2 = pose->fixedTurnSide;
                     } else {
                         back1 = rel > 90.0f && rel <= 270.0f;
                         f32 d2 = WrapRange(*info.ry - (pose->dir + 180.0f), 0.0f, 360.0f);
@@ -450,16 +450,16 @@ void extMain() {
                         back2 = d2 > -90.0f && d2 <= 90.0f;
                     }
                     if (both) {
-                        pose->flagA9 = false;
-                        pose->flagAA = back1;
-                        pose->flagAB = back2;
+                        pose->fixPeraDirChanged = false;
+                        pose->fixedMirrored = back1;
+                        pose->fixedTurnSide = back2;
                     } else if (keep) {
-                        pose->flagA9 = false;
+                        pose->fixPeraDirChanged = false;
                     }
-                    math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
-                    math::Vec3 shift(pose->offsetX, pose->offsetY, 0.0f);
+                    math::Vec3 pivot(pose->rotCenterX, pose->rotCenterY, 0.0f);
+                    math::Vec3 shift(pose->basePosX, pose->basePosY, 0.0f);
                     math::Vec3 turnX(GetTurnX(pose, back1, back2), 0.0f, 0.0f);
-                    math::Vec3 turnZ(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
+                    math::Vec3 turnZ(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotZ));
                     pose->mtx = math::Mtx43::MakeTranslation(-pivot) * MakeTurn(turnZ) * MakeTurn(turnX) *
                                 math::Mtx43::MakeTranslation(pivot - shift) * math::Mtx43::MakeScale(pose->scale) *
                                 pose->mtx;
@@ -480,9 +480,9 @@ void extMain() {
                         pose->mtx = pose->mtx * math::Mtx43::MakeTranslation(pose->pos);
                     } else {
                         pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
-                        math::Vec3 angle(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
-                        math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
-                        math::Vec3 offset(pose->offsetX, pose->offsetY, 0.0f);
+                        math::Vec3 angle(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotZ));
+                        math::Vec3 pivot(pose->rotCenterX, pose->rotCenterY, 0.0f);
+                        math::Vec3 offset(pose->basePosX, pose->basePosY, 0.0f);
                         pose->mtx = math::Mtx43::MakeTranslation(-pivot) * MakeTurn(angle) *
                                     math::Mtx43::MakeTranslation(pivot - offset) * math::Mtx43::MakeScale(pose->scale) *
                                     pose->mtx;

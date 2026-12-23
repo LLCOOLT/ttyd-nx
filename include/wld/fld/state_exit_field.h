@@ -1,9 +1,8 @@
 #pragma once
 
-// The field's own state machine (RTTI wld::fld::StateManager, a
-// wld::base::SeqManager<wld::fld::StateId>, and the wld::fld::State* sequences): whether the
-// field is entering a map, running, leaving it, in a battle or a menu. The field manager creates
-// it with every state (0x710054d1c0) and keeps it at m_StateManager.
+// The field's own state machine (RTTI wld::fld::StateManager, a wld::base::SeqManager<wld::fld::StateId>, and
+// the wld::fld::State* sequences): whether the field is entering a map, running, leaving it, in a battle or a
+// menu. The field manager creates it with every state and keeps it at m_StateManager.
 
 #include "sys/fiber/fiber.h"
 #include "types.h"
@@ -14,7 +13,7 @@ namespace fld {
 
 class Manager;
 
-// The ids the StateManager constructor stores each state at; the names follow the classes.
+/** The ids the StateManager constructor stores each state at; the names follow the classes. */
 enum StateId {
     STATE_ERROR = 0,
     STATE_IDLE = 1,
@@ -33,125 +32,134 @@ enum StateId {
     STATE_NUM = 0xe,
 };
 
-// Kept (possibly original): hidden visibility on some of the states: the constructor of StateManager
-// stores their vtables directly (adrp/add), as from the file that defines the updates.
+// Kept (possibly original): five states are declared hidden, so that the constructor of StateManager reaches their vtables directly, as
+// from the file that defines their updates.
 
-// A state of the field (0x68 bytes).
+/** A state of the field (0x68 bytes). */
 class State : public base::Seq {
 public:
-    State(Manager* field, const char* name, StateId id) : Seq(name, id), m_Field(field), m_Wait(0) {}
+    State(Manager* field, const char* name, StateId id) : Seq(name, id), m_Field(field), m_Wait(0.0f) {}
 
     u8 pad_51[0x58 - 0x51];
     Manager* m_Field;  // 0x58
-    s32 m_Wait;        // 0x60
+    f32 m_Wait;        // 0x60: frames the state waits, or has waited
 };
 static_assert(sizeof(State) == 0x68, "State layout");
 static_assert(offsetof(State, m_Field) == 0x58, "State layout");
 static_assert(offsetof(State, m_Wait) == 0x60, "State layout");
 
+/** Does nothing. Unknown: nothing goes to it. */
 class StateError : public State {
 public:
     explicit StateError(Manager* field) : State(field, "Error", STATE_ERROR) {}
     void update() override {}
 };
 
+/** The field waits: nothing is loaded, or the map viewer runs. */
 class StateIdle : public State {
 public:
     explicit StateIdle(Manager* field) : State(field, "Idle", STATE_IDLE) {}
-    void update() override;  // 0x710054d850
+    void update() override;
 };
 
-// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
+// Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateEnterField : public State {
 public:
     explicit StateEnterField(Manager* field) : State(field, "EnterField", STATE_ENTER_FIELD) {}
-    void update() override;  // 0x710054d854
+    void update() override;
 };
 
+/** Starts the map viewer. */
 class StateEnterFieldViewer : public State {
 public:
     explicit StateEnterFieldViewer(Manager* field)
         : State(field, "EnterFieldViewer", STATE_ENTER_FIELD_VIEWER) {}
-    void update() override;  // 0x710054ee8c
+    void update() override;
 };
 
-// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
+// Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateFieldMain : public State {
 public:
     explicit StateFieldMain(Manager* field) : State(field, "FieldMain", STATE_FIELD_MAIN) {}
-    void update() override;  // 0x710054f8fc
+    void update() override;
 };
 
-// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
+// Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateExitField : public State {
 public:
     explicit StateExitField(Manager* field) : State(field, "ExitField", STATE_EXIT_FIELD) {}
-    void update() override;  // 0x710054ef44
+    void update() override;
 };
 
+/** A battle starts: the enemies' scripts and the fade. */
 class StateFieldEncount : public State {
 public:
     explicit StateFieldEncount(Manager* field) : State(field, "FieldEncount", STATE_FIELD_ENCOUNT) {}
-    void update() override;  // 0x710054fee8
+    void update() override;
 };
 
-// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
+// Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateBattle : public State {
 public:
     explicit StateBattle(Manager* field) : State(field, "Battle", STATE_BATTLE) {}
-    void update() override;  // 0x710055185c
+    void update() override;
 };
 
+/** The game over after a battle. */
 class StateGameOverForBattle : public State {
 public:
     explicit StateGameOverForBattle(Manager* field)
         : State(field, "GameOverForBattle", STATE_GAME_OVER_FOR_BATTLE) {}
-    void update() override;  // 0x7100553440
+    void update() override;
 };
 
-// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
+// Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateGameOverForField : public State {
 public:
     explicit StateGameOverForField(Manager* field)
         : State(field, "GameOverForField", STATE_GAME_OVER_FOR_FIELD) {}
-    void update() override;  // 0x7100553700
+    void update() override;
 };
 
+/** Does nothing. Unknown: nothing goes to it. */
 class StateMenu : public State {
 public:
     explicit StateMenu(Manager* field) : State(field, "Menu", STATE_MENU) {}
     void update() override {}
 };
 
+/** Does nothing. Unknown: nothing goes to it. */
 class StateEscapeMap : public State {
 public:
     explicit StateEscapeMap(Manager* field) : State(field, "EscapeMap", STATE_ESCAPE_MAP) {}
     void update() override {}
 };
 
+/** Does nothing. Unknown: nothing goes to it. */
 class StatePaperyze : public State {
 public:
     explicit StatePaperyze(Manager* field) : State(field, "Paperyze", STATE_PAPERYZE) {}
     void update() override {}
 };
 
+/** The field is left: does nothing more. */
 class StateExit : public State {
 public:
     explicit StateExit(Manager* field) : State(field, "Exit", STATE_EXIT) {}
     void update() override {}
 };
 
-// The fiber StateExitField runs the map's exit on (0x7102578e80; null while none). Hidden: main
-// reaches it directly.
+// The fiber StateExitField runs the map's exit on (null while none).
+// FAKE: hidden: the game reaches it directly.
 extern __attribute__((visibility("hidden"))) sys::fiber::Fiber* g_ExitFiber;
 
-// Cleared wherever the NPC manager's battle entries are cleared (0x7102545650; its writer is not
-// decompiled yet).
+// Cleared wherever the NPC manager's battle entries are cleared.
 extern bool g_BattleEntryPending;
 
+/** The state machine of the field. */
 class StateManager : public base::SeqManager<StateId> {
 public:
-    // Creates every state and changes to STATE_IDLE.
+    /** Creates every state and changes to STATE_IDLE. */
     StateManager(Manager* field, u32 num);
 };
 

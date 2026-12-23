@@ -9,10 +9,11 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** A pipe. */
 class LinkDokan : public CtrlBase {
 public:
     ~LinkDokan() override;
-    void entry(LinkNode* link) override;  // 0x7100579c20
+    void entry(LinkNode* link) override;
 };
 
 }  // namespace ctrl

@@ -11,14 +11,17 @@ Event::Event(const char* name, s32 id) : State(name, id) {}
 
 void Event::exit(Npc* npc) {}
 
+/** The NPC stands still. */
 void Event::enter(Npc* npc) {
     npc->m_FallSpeed = 0.0f;
 }
 
+/** The NPC falls if nothing holds it. */
 void Event::update(Npc* npc) {
     npc->updateFreeFall();
 }
 
+/** On the floor it no longer falls. */
 void Event::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;

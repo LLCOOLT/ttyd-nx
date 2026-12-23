@@ -11,12 +11,13 @@
 #include "collision/shape/shape.h"
 #include "collision/special_functions.h"
 #include "wld/chr/chr.h"
+#include "wld/fld/chr_views.h"
 
 namespace wld {
 namespace fld {
 namespace player {
 
-// Dispatches hit-shape creation to `addCylinder` or `addSphere` for `ActivateHammerShape`.
+/** Dispatches hit-shape creation to `addCylinder` or `addSphere` for `ActivateHammerShape`. */
 static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
                                                       const collision::shape::AACylinder& cyl, u32 group) {
     return hitShape->addCylinder(name, cyl, group, 0);
@@ -27,15 +28,14 @@ static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::Ob
     return hitShape->addSphere(name, sphere, group, 0);
 }
 
-// Re-equips an existing hammer hit-shape part in place or adds a new one when inactive.
+/** Re-equips an existing hammer hit-shape part in place or adds a new one when inactive. */
 template <typename T>
 static inline void ActivateHammerShape(Player* player, std::string_view name, const T& value,
                                        collision::hit::ShapeKind kind, u32 group) {
-    // chr::FindPart written out: with a call of it here Player::updateHammerHit and HipAttack::update
-    // come out shorter than main's.
     collision::hit::ShapeObj* part = player->m_HitShape->FindShape(name);
     if (part->m_Active) {
         collision::hit::ShapeObj* shape = part;
+        // FAKE: the caller names the kind of the shape.
         T* target = reinterpret_cast<T*>(shape->m_Shape);
         shape->MarkChanged();
         shape->ClearShape();

@@ -23,7 +23,7 @@ namespace {
 // btlunit.cpp's copy keeps.
 /** The one whose FP `u` uses: Mario for a partner. */
 inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
-    if (u->m_KindId != unit::KIND_ID_PARTY) {
+    if (u->m_KindId != UNITKIND_PARTY) {
         return u;
     }
     return g_BattleWork->getMario();
@@ -96,10 +96,12 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
     g_WeaponTargetWork.m_AttackFlags = attackFlags;
     g_WeaponTargetWork.m_Dir = dir;
     if (wp->getUnit(attackUnitId)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-        if ((targetFlags & 0x300) == 0x100) {
-            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~0x300) | 0x200;
-        } else if ((targetFlags & 0x300) == 0x200) {
-            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~0x300) | 0x100;
+        if ((targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK) == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
+            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+        } else if ((targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK) == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
+            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&g_WeaponTargetWork);
@@ -327,7 +329,8 @@ EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     if (weapon == nullptr) {
         return NoItemEvent();
     }
-    if ((unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && !(weapon->m_SpecialFlags & 0x10000)) {
+    if ((unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
+        !(weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CONFUSE)) {
         return NoItemEvent();
     }
     const fld::item::ItemData* item = fld::data::GetItemData(itemName);

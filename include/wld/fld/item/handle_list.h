@@ -13,6 +13,7 @@ namespace wld {
 namespace fld {
 namespace item {
 
+/** The script type for a walk over a list of items. */
 class HandleIterator : public chr::HandleIterator {
 public:
     HandleIterator() {}
@@ -21,6 +22,7 @@ public:
     ItemHandle GetHandle() { return ItemHandle(get()); }
 };
 
+/** The script type for a list of items. */
 class HandleList : public chr::HandleList {
 public:
     explicit HandleList(const std::list<chr::Chr*>& list) : chr::HandleList(list) {}

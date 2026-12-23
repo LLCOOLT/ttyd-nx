@@ -436,7 +436,7 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
 static inline BTLUNIT* FindPlayerMario(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = work->m_Units[i];
-        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -448,7 +448,7 @@ static inline BTLUNIT* FindPlayerParty(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = work->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -457,7 +457,7 @@ static inline BTLUNIT* FindPlayerParty(BattleWork* work = g_BattleWork) {
 
 /** Whether `unit` can pay for `weapon` now: the FP (Mario's for the partner) and the star power. */
 static inline bool CanPayWeapon(BTLUNIT* unit, data::WEAPON* weapon) {
-    BTLUNIT* payer = unit->m_KindId == unit::KIND_ID_PARTY ? FindPlayerMario() : unit;
+    BTLUNIT* payer = unit->m_KindId == UNITKIND_PARTY ? FindPlayerMario() : unit;
     if (payer->m_Fp < (s32)unit->getWeaponCost(weapon)) {
         return false;
     }
@@ -469,7 +469,7 @@ void CommandWork::makeOperationTable() {
     BTLUNIT* act = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
     pouch::PouchData* pouch = pouch::g_PouchData;
-    CommandCursor* cursor = act->m_KindId != unit::KIND_ID_MARIO ? &m_PartyOperation : &m_MarioOperation;
+    CommandCursor* cursor = act->m_KindId != UNITKIND_MARIO ? &m_PartyOperation : &m_MarioOperation;
     u32 num = 0;
     if (makePartyTable() >= 2) {
         // The partner change, when there is a partner to change to.
@@ -479,9 +479,9 @@ void CommandWork::makeOperationTable() {
         entry->m_Disable = entry->m_Enable ? 0 : OPERATION_DISABLE_NOW;
         std::strcpy(entry->m_Name, "btl_cmd_op_chg_party");
         BTLUNIT* party = act;
-        if (act->m_KindId != unit::KIND_ID_PARTY) {
+        if (act->m_KindId != UNITKIND_PARTY) {
             BattleWork* work = g_BattleWork;
-            party = act->m_KindId == unit::KIND_ID_MARIO ? FindPlayerParty(work) : FindPlayerMario(work);
+            party = act->m_KindId == UNITKIND_MARIO ? FindPlayerParty(work) : FindPlayerMario(work);
         }
         entry->m_Icon = GetPartyIcon(party->m_Kind);
         entry->m_Help = "btl_hlp_cmd_operation_changeparty";
@@ -510,7 +510,7 @@ void CommandWork::makeOperationTable() {
     }
     if (act->m_BadgeCharge != 0) {
         data::WEAPON* weapon =
-            data::GetWeapon(act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponNormalCharge : g_WeaponNormalChargeP);
+            data::GetWeapon(act->m_KindId == UNITKIND_MARIO ? g_WeaponNormalCharge : g_WeaponNormalChargeP);
         CommandOperation* entry = &m_Operations[num];
         entry->m_Kind = seq::ACT_OPERATION_CHARGE;
         entry->m_Enable = CanPayWeapon(act, weapon);
@@ -527,7 +527,7 @@ void CommandWork::makeOperationTable() {
     }
     if (act->m_BadgeSuperCharge != 0) {
         data::WEAPON* weapon =
-            data::GetWeapon(act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponSuperCharge : g_WeaponSuperChargeP);
+            data::GetWeapon(act->m_KindId == UNITKIND_MARIO ? g_WeaponSuperCharge : g_WeaponSuperChargeP);
         CommandOperation* entry = &m_Operations[num];
         entry->m_Kind = seq::ACT_OPERATION_SUPER_CHARGE;
         entry->m_Enable = CanPayWeapon(act, weapon);
@@ -584,24 +584,24 @@ void CommandWork::makeOperationTable() {
 
 /** The other of Mario and the partner of `act` (looked up anew at each call). */
 static inline BTLUNIT* OtherPlayer(BTLUNIT* act) {
-    return act->m_KindId == unit::KIND_ID_MARIO ? FindPlayerParty() : FindPlayerMario();
+    return act->m_KindId == UNITKIND_MARIO ? FindPlayerParty() : FindPlayerMario();
 }
 
 /** As OtherPlayer, for a unit known to be there: the walk has no end test. */
 static inline BTLUNIT* OtherPlayerUnchecked(BTLUNIT* act) {
     BTLUNIT** units = g_BattleWork->m_Units;
-    if (act->m_KindId == unit::KIND_ID_MARIO) {
+    if (act->m_KindId == UNITKIND_MARIO) {
         for (s32 i = 0;; i++) {
             BTLUNIT* unit = units[i];
             if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-                unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+                unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
                 return unit;
             }
         }
     }
     for (s32 i = 0;; i++) {
         BTLUNIT* unit = units[i];
-        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -668,7 +668,7 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
         return 0;
     }
     // The partner pays with Mario's FP.
-    BTLUNIT* payer = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+    BTLUNIT* payer = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
     if (payer->m_Fp < unit->getWeaponCost(weapon) || pouch::g_PouchData->ap < weapon->m_SpCost * 100) {
         return -1;
     }
@@ -700,11 +700,13 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
     work.m_Dir = dir;
     // A confused unit aims at the other side.
     if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-        u32 side = work.m_TargetFlags & WEAPON_TARGET_FLAG_SIDE_MASK;
-        if (side == WEAPON_TARGET_FLAG_SIDE_OWN) {
-            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OTHER;
-        } else if (side == WEAPON_TARGET_FLAG_SIDE_OTHER) {
-            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OWN;
+        u32 side = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
+        if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+        } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&work);
@@ -774,9 +776,9 @@ void CommandWork::makeActClassTable() {
     BTLUNIT* unit = GetActUnit();
     pouch::PouchData* pouch = pouch::g_PouchData;
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
-    CommandCursor* cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
+    CommandCursor* cursor = unit->m_KindId == UNITKIND_MARIO ? &m_MarioActClass : &m_PartyActClass;
     s32 num = 0;
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         // The jump.
         CommandRingItem* item = &m_Ring[0];
         item->m_Enable = true;
@@ -811,7 +813,7 @@ void CommandWork::makeActClassTable() {
         item->m_Icon = GetJumpIcon(pouch->bootsLv);
         num = 1;
     }
-    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_PARTY) {
         // The partner's moves.
         CommandRingItem* item = &m_Ring[num];
         item->m_Kind = seq::ACTCLASS_PARTY_TECH;
@@ -827,7 +829,7 @@ void CommandWork::makeActClassTable() {
         item->m_Icon = "ICON_ID_BATTLE_WAZA";
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && pouch->hammerLv > 0) {
+    if (unit->m_KindId == UNITKIND_MARIO && pouch->hammerLv > 0) {
         // The hammer.
         CommandRingItem* item = &m_Ring[num];
         item->m_Enable = true;
@@ -861,13 +863,13 @@ void CommandWork::makeActClassTable() {
         item->m_Icon = GetHammerIcon(pouch->hammerLv);
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
         // The items.
         CommandRingItem* item = &m_Ring[num];
         item->m_Kind = seq::ACTCLASS_ITEM;
         item->m_Enable = unit->m_Status.m_OverTurnCount == 0;
         item->m_Disable = item->m_Enable ? 0 : RING_DISABLE_NOW;
-        if (unit->m_KindId == unit::KIND_ID_MARIO ? g_BattleWork->m_MarioItemDisableTurn > 0 : unit->m_ItemDisableTurn != 0) {
+        if (unit->m_KindId == UNITKIND_MARIO ? g_BattleWork->m_MarioItemDisableTurn > 0 : unit->m_ItemDisableTurn != 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
@@ -877,7 +879,7 @@ void CommandWork::makeActClassTable() {
         item->m_Icon = "ICON_ID_BATTLE_ITEM";
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && pouch->starStones != 0) {
+    if (unit->m_KindId == UNITKIND_MARIO && pouch->starStones != 0) {
         // The special moves, once a crystal star is in hand.
         CommandRingItem* item = &m_Ring[num];
         item->m_Enable = true;
@@ -930,30 +932,30 @@ void CommandWork::makeACMasterActClassTable() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
     pouch::PouchData* pouch = pouch::g_PouchData;
-    CommandCursor* cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
+    CommandCursor* cursor = unit->m_KindId == UNITKIND_MARIO ? &m_MarioActClass : &m_PartyActClass;
     s32 num = 0;
-    if (unit->m_KindId == unit::KIND_ID_MARIO && IsACMasterSelectAction(wp, ACMASTER_SELECT_JUMP)) {
+    if (unit->m_KindId == UNITKIND_MARIO && IsACMasterSelectAction(wp, ACMASTER_SELECT_JUMP)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_JUMP);
         strcpy(item->m_Layout, "Battle_Btn_Main_01");
         item->m_Icon = GetJumpIcon(pouch->bootsLv);
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_PARTY && IsACMasterSelectAction(wp, ACMASTER_SELECT_PARTY_TECH)) {
+    if (unit->m_KindId == UNITKIND_PARTY && IsACMasterSelectAction(wp, ACMASTER_SELECT_PARTY_TECH)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_PARTY_TECH);
         strcpy(item->m_Layout, "Battle_Btn_Main_06");
         item->m_Icon = "ICON_ID_BATTLE_WAZA";
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
+    if (unit->m_KindId == UNITKIND_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_HAMMER);
         strcpy(item->m_Layout, "Battle_Btn_Main_02");
         item->m_Icon = GetHammerIcon(pouch->hammerLv);
         num++;
     }
-    if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
+    if (unit->m_KindId == UNITKIND_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_SUPER_ACTION);
         if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
@@ -1047,7 +1049,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
 #endif
         break;
     case seq::ACTCLASS_OPERATION:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;
@@ -1073,7 +1075,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
 #endif
         break;
     case ACTKIND_SELECT_ACT_CLASS:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;
@@ -1149,24 +1151,26 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     work.m_AttackFlags = attackFlags;
     work.m_Dir = dir;
     if (wp->m_Units[attackUnitId]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-        u32 side = targetFlags & WEAPON_TARGET_FLAG_SIDE_MASK;
-        if (side == WEAPON_TARGET_FLAG_SIDE_OWN) {
-            work.m_TargetFlags = (targetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OTHER;
-        } else if (side == WEAPON_TARGET_FLAG_SIDE_OTHER) {
-            work.m_TargetFlags = (targetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OWN;
+        u32 side = targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
+        if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
+            work.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+        } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
+            work.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&work);
     // A weapon that can aim at both sides starts the cursor on the first target of the other side, or on the
     // last of the unit's own.
     work.m_Current = 0;
-    if (weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK) {
+    if (weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK) {
         s32 found = -1;
         s32 ownBelong = unit->m_Belong;
         for (s32 i = 0; i < work.m_TargetCount; i++) {
             BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, work.m_Targets[work.m_Order[i]].m_UnitId);
             bool other = target->m_Belong != ownBelong;
-            if (weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_OWN_LAST) {
+            if (weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_SELECT_OWN_LAST) {
                 if (!other) {
                     found = i;
                 }
@@ -1356,7 +1360,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             if (weapon != data::GetWeapon("ITEM_WEAPON_NANIGA_OKORUKANA")) {
                 s32 unitKind = unit->m_KindId;
                 bool attack = CheckWeaponTypeAttack(weapon);
-                if (unitKind == unit::KIND_ID_MARIO) {
+                if (unitKind == UNITKIND_MARIO) {
                     if (attack) {
                         AddActRecord(g_BattleWork->m_MarioAtItemUseCount);
                     } else {
@@ -1399,7 +1403,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             if (g_BattleWork->m_PoseStayFlags & 1) {
                 unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
             }
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 AddActRecord(g_BattleWork->m_MarioPartyChanges);
             } else {
                 AddActRecord(g_BattleWork->m_PartyPartyChanges);
@@ -1407,7 +1411,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             return;
         case seq::ACT_OPERATION_CHARGE:
             unit->m_AttackEventMode = 0;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 SetAttackFunc(unit, g_WeaponNormalCharge);
                 AddActRecord(g_BattleWork->m_MarioCharges);
             } else {
@@ -1417,7 +1421,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             return;
         case seq::ACT_OPERATION_SUPER_CHARGE:
             unit->m_AttackEventMode = 0;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 SetAttackFunc(unit, g_WeaponSuperCharge);
                 AddActRecord(g_BattleWork->m_MarioSuperCharges);
             } else {
@@ -1428,7 +1432,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         case seq::ACT_OPERATION_ESCAPE:
             SetAttackFunc(unit, "btldefaultevt_Escape");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 AddActRecord(g_BattleWork->m_Escapes[0]);
             } else {
                 AddActRecord(g_BattleWork->m_Escapes[1]);
@@ -1437,7 +1441,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         case seq::ACT_OPERATION_APPEAL:
             SetAttackFunc(unit, "btldefaultevt_Appeal");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 AddActRecord(g_BattleWork->m_MarioAppeals);
             } else {
                 AddActRecord(g_BattleWork->m_PartyAppeals);
@@ -1446,7 +1450,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         case seq::ACT_OPERATION_NO_ACT:
             SetAttackFunc(unit, "btldefaultevt_Wait");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 AddActRecord(g_BattleWork->m_MarioAppeals);
             } else {
                 AddActRecord(g_BattleWork->m_PartyAppeals);
@@ -1454,7 +1458,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             return;
         case seq::ACT_OPERATION_DEFEND:
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 SetAttackFunc(unit, "btldefaultevt_Defend");
             } else {
                 SetAttackFunc(unit, "btldefaultevt_DefendParty");
@@ -1482,7 +1486,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (g_BattleWork->m_PoseStayFlags & 1)) {
             unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
         }
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             AddActRecord(g_BattleWork->m_MarioPartyChanges);
         } else {
             AddActRecord(g_BattleWork->m_PartyPartyChanges);
@@ -1499,7 +1503,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         }
         unit->m_AttackEvent.m_Func = event;
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
-        AddActRecord(unit->m_KindId == unit::KIND_ID_MARIO ? g_BattleWork->m_MarioAudienceAttacks
+        AddActRecord(unit->m_KindId == UNITKIND_MARIO ? g_BattleWork->m_MarioAudienceAttacks
                                                            : g_BattleWork->m_PartyAudienceAttacks);
         if (g_BattleWork->m_LectureFlags & 1) {
             ::ui::hud::ContinueMessage(g_BattleWork->m_LectureMessage);

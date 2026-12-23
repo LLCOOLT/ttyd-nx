@@ -1,7 +1,6 @@
 #pragma once
 
-// The item data the item natives look up by item id (the records of the game's item table;
-// the lookup is at 0x710055b420, not decompiled yet). Only what the natives use is mapped.
+// The item data the item natives look up by item id: the records of the game's item table.
 
 #include "as/string.h"
 #include "types.h"
@@ -37,7 +36,7 @@ const s32 ITEM_KIND_IMMEDIATELY = 19;
 
 namespace data {
 
-// A record of the item table (RTTI wld::fld::data::ItemData).
+/** A record of the item table (RTTI wld::fld::data::ItemData). */
 struct ItemData {
     const char* id;  // the item's name, as the pouch keeps it
     u8 pad_8[0x10 - 0x8];
@@ -56,8 +55,8 @@ struct ItemData {
     u16 bargainPrice;       // 0x44: the badge shop's price (badgeshop::GetSelectValue)
     u16 starPiecePrice;     // 0x46: the price in star pieces (shop::GetNamePricestarBp)
     union {
-        // With statField: nonzero gives the get notices' key star look 1, zero look 6. FIXME:
-        // what the value means otherwise is not known.
+        // With statField: nonzero gives the get notices' key star look 1, zero look 6.
+        // Unknown: what the value means otherwise.
         s16 fieldUse;       // 0x48
         // The price in shop points (shop::GetNamePrice; ArrangeDatabase swaps in the shop's).
         u16 tradePrice;
@@ -92,27 +91,31 @@ namespace item {
 
 using data::ItemData;
 
-// The data of the item called `id`, or null.
+/** The data of the item called `id`, or null. */
 const ItemData* GetData(const char* id);
-// Marks the item `id` collected (0x7100559fb0): whether it was not before.
+/** Marks the item `id` collected: whether it was not before. */
 bool SetCollected(const as::string& id);
-// Whether the item `id` was collected (0x710055a070).
+/** Whether the item `id` was collected. */
 bool IsCollected(const as::string& id);
-// The name of the save flag that records the item `id` collected, "SysItem_<id>_Collected"
-// (0x7100559e70).
+/** The name of the save flag that records the item `id` collected, "SysItem_<id>_Collected". */
 std::string GetCollectedFlag(const as::string& id);
-// The item type (the index of the manager's getType) of the item kind of `data` (0x7100559200),
-// and of the item called `id` (0x7100559230).
+/**
+ * The item type (the index of the manager's getType) of the item kind of `data`, and of the item called `id`.
+ */
 s32 GetCollectState(const ItemData* data);
 s32 GetType(const char* id);
-// The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_$$ITEM_"
-// and the item's name (0x71005586f0).
+/**
+ * The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_$$ITEM_" and the item's
+ * name.
+ */
 std::string MakeDisposGetFlag(const std::string& map, const std::string& name);
 
-// An item lot: an entry of the table the field data module exports as "wld::fld::data::s_data"
-// (0x60 bytes each, ended by a null name; the class name is not known).
+/**
+ * An item lot: an entry of the table the field data module exports as "wld::fld::data::s_data" (0x60 bytes
+ * each, ended by a null name).
+ */
 struct ItemLotData {
-    // An item the lot can give and its chance.
+    /** An item the lot can give and its chance. */
     struct Entry {
         const char* itemId;
         u32 weight;  // 0x8: its share of totalWeight

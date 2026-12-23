@@ -9,10 +9,11 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** Stairs down. */
 class LinkStairDown : public CtrlBase {
 public:
     ~LinkStairDown() override;
-    void entry(LinkNode* link) override;  // 0x710057ad14
+    void entry(LinkNode* link) override;
 };
 
 }  // namespace ctrl

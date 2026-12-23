@@ -188,13 +188,13 @@ static void Hide(NpcHandle handle) {
 /** Marks an NPC as beaten, for good. */
 static void SetDefeat(NpcHandle handle) {
     as::Context::current()->done();
-    handle.get()->m_StateManager.setDefeat(true);
+    handle.get()->m_Dispos.setDefeat(true);
 }
 
 /** Whether an NPC is marked as beaten. */
 static bool IsDefeated(NpcHandle handle) {
     as::Context::current()->done();
-    return handle.get()->m_StateManager.isDefeated();
+    return handle.get()->m_Dispos.isDefeated();
 }
 
 /**
@@ -808,7 +808,7 @@ static void GetTraceParam(NpcHandle handle, math::Vec3& center, math::Vec3& size
 /** What an NPC does as it follows Mario, or "". */
 static as::string GetTraceActionType(NpcHandle handle) {
     as::Context::current()->done();
-    const char* type = handle->m_TraceActionType;
+    const char* type = handle->m_Dispos.traceActionType;
     return as::string(type != nullptr ? type : "");
 }
 
@@ -1018,7 +1018,7 @@ static void SetProwlInterval(NpcHandle handle, f32 interval) {
 static f32 GetProwlInterval(NpcHandle handle) {
     as::Context::current()->done();
     Npc* npc = handle.operator->();
-    return npc->m_Prowl != nullptr ? npc->m_ProwlInterval : 0.0f;
+    return npc->m_Dispos.npcId != nullptr ? npc->m_ProwlInterval : 0.0f;
 }
 
 /** Moves the area an NPC walks about in. */
@@ -1234,11 +1234,11 @@ static bool IsUrouroMoving(NpcHandle handle) {
 static void SetAlive(NpcHandle handle) {
     as::Context::current()->done();
     Npc* npc = handle.get();
-    npc->m_StateManager.setDefeat(false);
+    npc->m_Dispos.setDefeat(false);
     math::Vec3 pos = npc->m_FirstPos;
     npc->m_Position = pos;
     npc->m_Dir = npc->m_FirstDir;
-    if (!npc->m_DisposHidden) {
+    if (!npc->m_Dispos.invisible) {
         npc->show();
     }
 }
@@ -1266,7 +1266,7 @@ static bool IsAliveNoDefeat(NpcHandle handle) {
     if (!npc->m_Undead && npc->m_ExitReason != 0) {
         return false;
     }
-    return !npc->m_StateManager.isDefeated();
+    return !npc->m_Dispos.isDefeated();
 }
 
 /** Lets an NPC run its main function again. */
@@ -1379,15 +1379,16 @@ static void SetTraceParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, 
 
 /** Gives an NPC its first sight back. */
 static void ResetViewParam(NpcHandle handle) {
-    Npc* npc = handle.get();
+    // FAKE: __builtin_annotation: makes no code; it keeps the test for an empty handle.
+    Npc* npc = reinterpret_cast<Npc*>(__builtin_annotation(reinterpret_cast<uintptr_t>(handle.get()), "fake"));
     const wld::fld::npc::NpcData* data = npc->m_Data;
-    const f32* angle = npc->m_DisposViewAngle != 0.0f ? &npc->m_DisposViewAngle : &data->viewAngle;
-    const f32* dist = npc->m_DisposViewDist != 0.0f ? &npc->m_DisposViewDist : &data->viewDist;
+    const f32* angle = npc->m_Dispos.viewAngle != 0.0f ? &npc->m_Dispos.viewAngle : &data->viewAngle;
+    const f32* dist = npc->m_Dispos.viewDist != 0.0f ? &npc->m_Dispos.viewDist : &data->viewDist;
     npc->m_View.angle = *angle;
-    const f32* top = npc->m_DisposViewTop != 0.0f ? &npc->m_DisposViewTop : &data->viewTop;
+    const f32* top = npc->m_Dispos.viewTop != 0.0f ? &npc->m_Dispos.viewTop : &data->viewTop;
     npc->m_View.dist = *dist;
     const f32* bottom =
-        npc->m_DisposViewBottom != 0.0f ? &npc->m_DisposViewBottom : &data->viewBottom;
+        npc->m_Dispos.viewBottom != 0.0f ? &npc->m_Dispos.viewBottom : &data->viewBottom;
     npc->m_View.top = *top;
     npc->m_View.bottom = *bottom;
     as::Context::current()->done();
@@ -1406,15 +1407,15 @@ static inline void CopyArea(wld::fld::npc::NpcArea& dst, const wld::fld::npc::Np
 /** Gives an NPC the first area it walks about in back. */
 static void ResetProwlParam(NpcHandle handle) {
     Npc* npc = handle.get();
-    CopyArea(npc->m_ProwlArea, npc->m_DisposProwlArea);
-    npc->m_ProwlState.m_Type = npc->m_DisposProwlType;
+    CopyArea(npc->m_ProwlArea, npc->m_Dispos.prowlArea);
+    npc->m_ProwlState.m_Type = npc->m_Dispos.prowlType;
     as::Context::current()->done();
 }
 
 /** Gives an NPC the first area it follows Mario in back. */
 static void ResetTraceParam(NpcHandle handle) {
     Npc* npc = handle.get();
-    CopyArea(npc->m_TraceArea, npc->m_DisposTraceArea);
+    CopyArea(npc->m_TraceArea, npc->m_Dispos.traceArea);
     as::Context::current()->done();
 }
 
@@ -1553,7 +1554,7 @@ static NpcHandle EntryDispos(DisposData& dispos, bool force_pos, const math::Vec
     record.invisible = dispos.invisible;
     record.enemy = dispos.enemy;
     record.btlSetId = dispos.btlSetId.c_str_or_null();
-    record.modelName = dispos.modelName.c_str_or_null();
+    record.defeatFlagKind = dispos.defeatFlagKind.c_str_or_null();
     record.mapCheck = dispos.mapCheck;
     record.traceHitOff = dispos.traceHitOff;
     record.viewAngle = dispos.viewAngle;
@@ -1567,8 +1568,8 @@ static NpcHandle EntryDispos(DisposData& dispos, bool force_pos, const math::Vec
     std::memcpy(&record.traceArea, &dispos.traceCenter,
                 sizeof(wld::fld::npc::NpcArea) + sizeof(s32) + sizeof(const char*));
     record.distanceHideLength = dispos.distanceHideLength;
-    record.unk_10c = dispos.unk_fc;
-    record.unk_110 = dispos.unk_100;
+    record.reserved_10c = dispos.reserved_fc;
+    record.reserved_110 = dispos.reserved_100;
     record.funcInit = dispos.funcInit.c_str_or_null();
     record.funcEntry = dispos.funcEntry.c_str_or_null();
     record.funcMain = dispos.funcMain.c_str_or_null();
@@ -1617,7 +1618,7 @@ static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos, 
 /** The parent's dispos record under another id and name (EntryChild, EntryNoChild). */
 static inline void CopyDispos(DisposNpc& record, Npc* parent, const as::string& id,
                               const as::string& name) {
-    record = *reinterpret_cast<const DisposNpc*>(&parent->m_StateManager);
+    record = parent->m_Dispos;
     record.npcId = id.c_str();
     record.name = name.c_str();
 }
@@ -1655,8 +1656,7 @@ static NpcHandle EntryNoChild(const as::string& id, const as::string& name, NpcH
     record.funcAction = nullptr;
     record.funcExit = nullptr;
     record.funcEscape = nullptr;
-    // NpcEntry is the start of the dispos record.
-    reinterpret_cast<wld::fld::npc::NpcEntry*>(&record)->setDefeat(false);
+    record.setDefeat(false);
     EntryData data;
     ClearEntryData(data);
     data.dispos = &record;
@@ -1705,7 +1705,7 @@ static void ResetRotNecessary(NpcHandle handle) {
     bool first = as::Context::running()->isFirstCall();
     Npc* npc = handle.get();
     if (first) {
-        npc->m_Dir = npc->m_DisposRot;
+        npc->m_Dir = npc->m_Dispos.rot;
         as::Context::running()->wait();
         return;
     }
@@ -1931,18 +1931,18 @@ static void EntryDefeatedEffect(NpcHandle handle) {
 static bool IsNoProwl(NpcHandle handle) {
     as::Context::current()->done();
     Npc* npc = handle.operator->();
-    if (npc->m_ProwlDisabled || npc->m_Prowl == nullptr) {
+    if (npc->m_ProwlDisabled || npc->m_Dispos.npcId == nullptr) {
         return true;
     }
-    if (npc->m_DisposProwlArea.size.x == 0.0f) {
-        // FAKE: handle->m_DisposProwlArea.size.z without CSEing the serial check and select
+    if (npc->m_Dispos.prowlArea.size.x == 0.0f) {
+        // FAKE: handle->m_Dispos.prowlArea.size.z without CSEing the serial check and select
         // with `npc` above (main keeps `cmp x9, x10; csel x8, x8, xzr, eq` here).
         util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
         u64 serial = handle.m_Serial;
         FAKE_VALUE(serial);
         Npc* npc2 = slot.serial == serial ? static_cast<Npc*>(slot.object) : nullptr;
         FAKE_VALUE(npc2);
-        return npc2->m_DisposProwlArea.size.z == 0.0f;
+        return npc2->m_Dispos.prowlArea.size.z == 0.0f;
     }
     return false;
 }
@@ -1950,7 +1950,7 @@ static bool IsNoProwl(NpcHandle handle) {
 /** A wait of 1000 to 1500 frames between two prowl moves, or 0 for an NPC without a prowl route. */
 static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
     as::Context::current()->done();
-    if (handle.get()->m_Prowl == nullptr) {
+    if (handle.get()->m_Dispos.npcId == nullptr) {
         return 0.0f;
     }
     std::uniform_int_distribution<s32> dist(0, 500);
@@ -2126,7 +2126,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     // FAKE: empty asms on the looked-up objects (ReturnTraceWalk).
     FAKE_VALUE(npc);
     if (npc->m_TracePoints.empty()) {
-        if (npc->m_TraceHitOff) {
+        if (npc->m_Dispos.traceHitOff) {
             collision::object::ObjRoot* shape = npc->m_HitShape;
             shape->setCollideMask(shape->m_CollideMask | TRACE_WALK_HIT_GROUPS);
         }
@@ -2148,7 +2148,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
         Npc* hit = handle.get();
         // FAKE: an empty asm hides `hit` from the optimiser.
         FAKE_VALUE(hit);
-        if (hit->m_TraceHitOff) {
+        if (hit->m_Dispos.traceHitOff) {
             collision::object::ObjRoot* shape = hit->m_HitShape;
             shape->setCollideMask(shape->m_CollideMask & ~TRACE_WALK_HIT_GROUPS);
         }

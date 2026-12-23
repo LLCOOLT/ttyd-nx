@@ -9,10 +9,11 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** A way out at the map's edge. */
 class LinkBero : public CtrlBase {
 public:
     ~LinkBero() override;
-    void entry(LinkNode* link) override;  // 0x71005798d0
+    void entry(LinkNode* link) override;
 };
 
 }  // namespace ctrl

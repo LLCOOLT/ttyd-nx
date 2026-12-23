@@ -26,18 +26,18 @@ EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLe
 
 EndSlitMode::~EndSlitMode() {}
 
+/** The steps all partner states share after the collision. */
 void EndSlitMode::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
-// The first animation of the partner's model, or null.
+/** The first animation of the partner's model, or null. */
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
     gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
-// Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets `party`'s motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
     if (party->m_ModelLoads.m_MotionSource == nullptr) {
@@ -50,7 +50,7 @@ static inline __attribute__((always_inline)) void ChangeMotion(Party* party, con
     party->m_ModelLoads.reload();
 }
 
-// 0x71008f8c34
+/** Starts the change back from paper. */
 void EndSlitMode::enter(Party* party) {
     ChangeMotion(party, "ペーパーモード");
     party->changeAnime("ペーパー解除", 0, 0.0f, false, false);
@@ -62,14 +62,14 @@ void EndSlitMode::enter(Party* party) {
     m_FacingLeft = party->m_Direction.isLeft();
 }
 
-// 0x71008f8cfc
+/** Lets the hit box grow back with the animation, then stands. */
 void EndSlitMode::update(Party* party) {
     if (!party->m_ModelLoads.hasAnime("ペーパー解除", party->m_ModelLoads.m_ModelStyle, true)) {
         party->m_StateManager->change(STATE_STAY);
     }
     if (std::string_view(party->m_ModelLoads.m_AnimeNames[0].c_str()) == "ペーパー解除") {
         // The hit box grows back from the slit mode's 0.6 to the model's as the animation plays.
-        const data::ModelSet* model = data::FindModelNpc(party->m_FloatState->dataName);
+        const data::ModelSet* model = data::FindModelNpc(party->m_Data->model);
         f32 end = 0.0f;
         f32 frame = 0.0f;
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(party);
@@ -104,7 +104,7 @@ void EndSlitMode::update(Party* party) {
     party->m_StateManager->change(STATE_STAY);
 }
 
-// 0x71008f9010
+/** Back to the normal model, facing the way the partner did. */
 void EndSlitMode::exit(Party* party) {
     if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
         return;

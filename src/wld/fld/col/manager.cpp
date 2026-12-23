@@ -1,4 +1,4 @@
-// The field's bounding shapes (wld::fld::col::Manager, 0x71003dae3c-0x71003df358).
+// The field's bounding shapes (wld::fld::col::Manager).
 
 #include "wld/fld/col/manager.h"
 
@@ -16,6 +16,7 @@
 #include "wld/chr/chr.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/manager.h"
 
 namespace wld {
@@ -24,6 +25,7 @@ namespace col {
 
 namespace {
 
+/** Whether `pos` is inside the sphere or the turned box `shape`. Other shapes hold nothing. */
 static bool ContainsPoint(const collision::hit::ShapeObj& shape, const math::Vec3& pos) {
     if (shape.m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
         const collision::shape::Sphere& sphere = shape.GetShape<collision::shape::Sphere>();
@@ -43,8 +45,10 @@ static bool ContainsPoint(const collision::hit::ShapeObj& shape, const math::Vec
     return false;
 }
 
-// The number of field maps (the SDK's IntrusiveList::size, a walk of the list; as in
-// gmap::Manager::getGmap).
+/**
+ * The number of field maps (the SDK's IntrusiveList::size, a walk of the list; as in
+ * gmap::Manager::getGmap).
+ */
 inline int GmapCount(gmap::Manager* manager) {
     int count = 0;
     for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
@@ -53,7 +57,7 @@ inline int GmapCount(gmap::Manager* manager) {
     return count;
 }
 
-// Sets `out` to `pos` lane by lane, the fourth lane cleared (nn::util::VectorLoad from a Float3).
+/** Sets `out` to `pos`, its fourth number to 0. */
 inline void LoadVector(nn::util::Vector3fType* out, const math::Vec3& pos) {
     out->_v = vsetq_lane_f32(pos.get_x(), out->_v, 0);
     out->_v = vsetq_lane_f32(pos.get_y(), out->_v, 1);
@@ -61,14 +65,16 @@ inline void LoadVector(nn::util::Vector3fType* out, const math::Vec3& pos) {
     out->_v = vsetq_lane_f32(0.0f, out->_v, 3);
 }
 
-// The boxes of the map's collision file. The tree is held while the shapes are read.
+/** The boxes of the map's collision file. The tree is held while the shapes are read. */
 inline std::shared_ptr<collision::hit::CheckCTree> GetMapTree() {
     return g_CollisionScene->m_Scene->m_Tree;
 }
+
+/** The bounding shapes of the map's collision file. */
 inline const CBShapeData& GetMapShapes(const std::shared_ptr<collision::hit::CheckCTree>& tree) {
     return tree->m_MeshData->m_Scene->m_ShapeData;
 }
-// A copy of a shape of the data.
+/** A copy of a shape of the data. */
 // FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
 // which the implicit copy does not do.
 struct ShapeCopy {
@@ -84,21 +90,24 @@ struct ShapeCopy {
     u16* m_Group;
     std::string m_Name;
 };
+/** The map's turned box number `i`, copied without its index. */
 inline ShapeCopy GetObb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetObb(i);
     return s;
 }
+
+/** The map's upright box or sphere number `i`, copied without its index. */
 inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetAabb(i);
     return s;
 }
 
-// Whether `name` holds `keyword`.
+/** Whether `name` holds `keyword`. */
 inline bool HasKeyword(const std::string& name, const std::string& keyword) {
     return name.find(keyword) != std::string::npos;
 }
 
-// `pos` is inside the box `obb` grown by `expand` on each side.
+/** `pos` is inside the box `obb` grown by `expand` on each side. */
 inline bool ObbContains(const CBShapeData::Obb& obb, const math::Vec3& pos, f32 expand) {
     math::Vec3 offset = pos - math::Vec3(obb.m_Center._v);
     math::Mtx43 axes(math::Vec3(obb.m_Axes[0]._v), math::Vec3(obb.m_Axes[1]._v), math::Vec3(obb.m_Axes[2]._v),
@@ -109,29 +118,30 @@ inline bool ObbContains(const CBShapeData::Obb& obb, const math::Vec3& pos, f32 
            local.get_y() < extent.get_y() && -extent.get_z() < local.get_z() && local.get_z() < extent.get_z();
 }
 
-// `pos` is within the radius of `aabb` grown by `expand`.
+/** `pos` is within the radius of `aabb` grown by `expand`. */
 inline bool AabbContains(const CBShapeData::Aabb& aabb, const math::Vec3& pos, f32 expand) {
     f32 radius = aabb.m_Radius + expand;
-    return (pos - *reinterpret_cast<const math::Vec3*>(&aabb.m_Center)).LengthSquared() < radius * radius;
+    return (pos - static_cast<const math::Vec3&>(aabb.m_CenterVec)).LengthSquared() < radius * radius;
 }
 
-// The number the name of a shape holds (-1 without one): the highest wins in findAttribute.
+/** The number the name of a shape holds (-1 without one): the highest wins in findAttribute. */
 inline s32 GetPriority(const std::string& name, const std::regex& number) {
     std::smatch match;
     return std::regex_search(name, match, number) ? std::stoi(match.str()) : -1;
 }
 
-// Sets the first bit of a shape's mark. Main writes it while the copy of the shape is still alive.
+/** Turns the shape's collision on or off. */
+inline void SetEnabled(collision::hit::ShapeObj* shape, bool enabled) { shape->m_Enabled = enabled; }
+
+/** Sets the first bit of a shape's mark.  */
 inline void SetMark(u8* mark, bool enabled) { *mark = (*mark & ~1) | (enabled ? 1 : 0); }
 
 }  // namespace
 
 Manager::Manager() : m_Initialized(false) {}
 
-// 0x71003dae3c
 Manager::~Manager() { finalize(); }
 
-// 0x71003db030
 void Manager::finalize() {
     if (m_Initialized) {
         m_Entries.clear();
@@ -140,10 +150,8 @@ void Manager::finalize() {
     }
 }
 
-// 0x71003db170
 void Manager::clear() { m_Entries.clear(); }
 
-// 0x71003db250
 bool Manager::isExistBoundingShape(const std::string& name) {
     std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
     const CBShapeData& shapes = GetMapShapes(tree);
@@ -170,18 +178,18 @@ bool Manager::isExistBoundingShape(const std::string& name) {
     return false;
 }
 
-// 0x71003db6d4
+/** The centre of the bounding shape `name`: the map file's boxes first, then the map object's own hit shapes. */
 math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
     if (std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree()) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
             if (GetObb(shapes, i).m_Name == name) {
-                return *reinterpret_cast<const math::Vec3*>(&GetObb(shapes, i).m_Obb->m_Center);
+                return static_cast<const math::Vec3&>(GetObb(shapes, i).m_Obb->m_Center);
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
             if (GetAabb(shapes, i).m_Name == name) {
-                return *reinterpret_cast<const math::Vec3*>(&GetAabb(shapes, i).m_Aabb->m_Center);
+                return static_cast<const math::Vec3&>(GetAabb(shapes, i).m_Aabb->m_CenterVec);
             }
         }
     }
@@ -204,13 +212,13 @@ math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
     return math::Vec3(__builtin_nanf(""), __builtin_nanf(""), __builtin_nanf(""));
 }
 
-// 0x71003dbd1c
+/** The half size of the bounding shape `name` on each axis (the radius three times for a sphere). */
 math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
     if (std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree()) {
         const CBShapeData& shapes = GetMapShapes(tree);
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
             if (GetObb(shapes, i).m_Name == name) {
-                return *reinterpret_cast<const math::Vec3*>(&GetObb(shapes, i).m_Obb->m_HalfSize);
+                return static_cast<const math::Vec3&>(GetObb(shapes, i).m_Obb->m_HalfSize);
             }
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
@@ -240,7 +248,7 @@ math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
     return math::Vec3(__builtin_nanf(""), __builtin_nanf(""), __builtin_nanf(""));
 }
 
-// 0x71003dc3c8
+/** Whether `pos` is inside the bounding shape `name` made larger by `expand` on every side. */
 bool Manager::isContainBoundingBox(const std::string& name, const math::Vec3& pos, f32 expand) {
     if (std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree()) {
         const CBShapeData& shapes = GetMapShapes(tree);
@@ -299,7 +307,6 @@ bool Manager::isContainBoundingBox(const std::string& name, const math::Vec3& po
     return false;
 }
 
-// 0x71003dcc1c
 std::string_view Manager::findHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand) {
     if (std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree()) {
         const CBShapeData& shapes = GetMapShapes(tree);
@@ -360,14 +367,11 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
     return "";
 }
 
-// findHitShape of the field's manager. The callers in other files call this and ThinLTO inlines
-// it there: the call it brings never sets `this` (findHitShape does not read it) and its
-// declaration carries the keyword's readonly, so the callers' temporary keywords are not freed.
+/** findHitShape of the field's manager, for the callers in other files. */
 std::string_view FindHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand) {
     return g_Manager->findHitShape(keyword, pos, expand);
 }
 
-// 0x71003dd5fc
 const char* Manager::findAttribute(const math::Vec3& pos) {
     gmap::Manager* manager = fld::g_Manager->m_GmapManager;
     gmap::Gmap* gmap = GmapCount(manager) != 0 ? manager->getGmap() : nullptr;
@@ -377,7 +381,6 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
     const std::string* attribute = nullptr;
     s32 best = -2;
     static const std::regex s_Number("\\d+");
-    // 0x71003dd900
     auto pick = [&best, &attribute](const std::string& name, const std::string& attr) {
         std::smatch match;
         s32 priority = std::regex_search(name, match, s_Number) ? static_cast<s32>(std::stoul(match.str())) : -1;
@@ -403,7 +406,7 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
     return attribute != nullptr ? attribute->c_str() : nullptr;
 }
 
-// 0x71003ddd0c
+/** Moves every bounding shape of the name `name` to `pos`; false when there is none. */
 bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos) {
     // Every shape of the name is moved.
     bool found = false;
@@ -417,7 +420,7 @@ bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos
         }
         for (u64 i = 0; i < shapes.CountAabbs(); i++) {
             if (GetAabb(shapes, i).m_Name == name) {
-                LoadVector(reinterpret_cast<nn::util::Vector3fType*>(&GetAabb(shapes, i).m_Aabb->m_Center), pos);
+                LoadVector(&GetAabb(shapes, i).m_Aabb->m_CenterVec, pos);
                 found = true;
             }
         }
@@ -443,7 +446,6 @@ bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos
     return found;
 }
 
-// 0x71003de3e4
 bool Manager::addBoundingBox(const std::string& name, const math::Vec3& center, const math::Vec3& bounds,
                              const math::Mtx43& rotmtx, const std::string& group, const std::string& attribute) {
     gmap::Manager* manager = fld::g_Manager->m_GmapManager;
@@ -486,7 +488,6 @@ bool Manager::addBoundingBox(const std::string& name, const math::Vec3& center, 
     return true;
 }
 
-// 0x71003deaac
 bool Manager::addBoundingSphere(const std::string& name, const math::Vec3& center, f32 radius,
                                 const std::string& group, const std::string& attribute) {
     gmap::Manager* manager = fld::g_Manager->m_GmapManager;
@@ -508,7 +509,7 @@ bool Manager::addBoundingSphere(const std::string& name, const math::Vec3& cente
     return true;
 }
 
-// 0x71003deec8
+/** Turns the first bounding shape of the name `name` on or off. */
 void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
     if (std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree()) {
         const CBShapeData& shapes = GetMapShapes(tree);
@@ -545,7 +546,6 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
 namespace collision {
 namespace object {
 
-// 0x71003dec88
 hit::ShapeObj* ObjRoot::addSphere(std::string_view name, const shape::Sphere& sphere, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
@@ -567,9 +567,8 @@ hit::ShapeObj* ObjRoot::addSphere(std::string_view name, const shape::Sphere& sp
 }  // namespace object
 }  // namespace collision
 
-// FAKE: libc++'s regex parser pieces main keeps out of line (0x710033af4c-0x7100342bdc), in this file's module as the
-// regex nodes; the parser (basic_regex::__parse and the rest) calls them. __parse_assertion: without it ours
-// specialises it on the one literal pattern (`__last` a constant).
+// FAKE: explicit instantiations: the game keeps these pieces of libc++'s regex parser out of line, beside the
+// regex nodes. Without __parse_assertion's the compiler makes a copy of it for the one literal pattern.
 namespace {
 using Regex = std::basic_regex<char>;
 }  // namespace

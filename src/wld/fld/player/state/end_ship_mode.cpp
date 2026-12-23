@@ -24,6 +24,7 @@ EndShipMode::~EndShipMode() {}
 
 void EndShipMode::postCollision(Player* player) {}
 
+/** The boat is over; Mario's effects may show again. */
 void EndShipMode::exit(Player* player) {
     player->m_SystemCtrl->shipModeEnded = true;
     player->m_EraseEffectForPlaceShip = false;
@@ -31,8 +32,7 @@ void EndShipMode::exit(Player* player) {
 
 namespace {
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -49,7 +49,7 @@ inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, co
 
 namespace {
 
-// The first animation of the player's model has reached its end (or there is none).
+/** The first animation of the player's model has reached its end (or there is none). */
 bool IsAnimeAtEnd(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -60,9 +60,10 @@ bool IsAnimeAtEnd(Player* player) {
 
 }  // namespace
 
-// The music's low-pass ends, the jump off the boat starts from the jump data's words, and the
-// camera's next blend takes over.
-// 0x71008f6ddc
+/**
+ * The music's low-pass ends, the jump off the boat starts from the jump data's words, and the
+ * camera's next blend takes over.
+ */
 void EndShipMode::enter(Player* player) {
     m_Step = 1;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
@@ -89,7 +90,7 @@ void EndShipMode::enter(Player* player) {
     }
 }
 
-// Back to the stop state when the ship mode began from it (outside a lecture), else to Stay.
+/** Back to the stop state when the ship mode began from it (outside a lecture), else to Stay. */
 static void ReturnToStop(Player* player) {
     PlayerStateManager* manager = player->getStateManager();
     if (manager->m_Prev != nullptr && manager->m_Prev->m_Id == STATE_STOP) {
@@ -103,10 +104,11 @@ static void ReturnToStop(Player* player) {
     }
 }
 
-// The steps: 2 the boat's unfolding (the position moved back off the boat's centre), 3 its
-// animation, 4 the paper's end (to the back when m_LandDir is 180 or more), 5 its animation,
-// 6 the plain motion again and the stay (or the stop it came from, outside a lecture).
-// 0x71008f6ed4
+/**
+ * The steps: 2 the boat's unfolding (the position moved back off the boat's centre), 3 its
+ * animation, 4 the paper's end (to the back when m_LandDir is 180 or more), 5 its animation,
+ * 6 the plain motion again and the stay (or the stop it came from, outside a lecture).
+ */
 void EndShipMode::update(Player* player) {
     f32 angle = std::fmod(m_LandDir, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);

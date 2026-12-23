@@ -29,7 +29,7 @@ using namespace wld::btl;
 /** Mario's unit (the search runs until it is found). */
 static inline unit::BTLUNIT* FindMario() {
     unit::BTLUNIT** units = g_BattleWork->m_Units;
-    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
+    while (*units == nullptr || (*units)->m_KindId != UNITKIND_MARIO ||
            (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
         units++;
     }
@@ -290,7 +290,7 @@ static void recover_cmd_disable_genki() {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             unit->m_SkillDisableTurn = 0;
             unit->m_ItemDisableTurn = 0;
             break;
@@ -329,7 +329,7 @@ static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             party = unit->m_Id;
             break;
         }

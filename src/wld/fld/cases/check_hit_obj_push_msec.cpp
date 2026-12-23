@@ -11,10 +11,11 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// True once the character has walked into the hit object's mesh (against its normal) for longer
-// than Work::m_Msec; the time runs by the field timer's frames and starts again whenever the
-// push stops.
-// 0x71008f095c
+/**
+ * True once the character has walked into the hit object's mesh (against its normal) for longer
+ * than Work::m_Msec; the time runs by the field timer's frames and starts again whenever the
+ * push stops.
+ */
 bool Check_HitObjPushMsec::check(Obj* obj, chr::Chr* chr) {
     // FAKE: main forms `this` + 8 in the null case, where get<Work>() would give null.
     Work* work = obj->m_Param.m_Ptr != nullptr

@@ -13,6 +13,7 @@
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/voice.h"
+#include "sys/system.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
@@ -24,17 +25,12 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
-__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
-
 namespace state {
 
 // hid::Manager::m_PadHold bit of the jump button.
 static const u32 PAD_JUMP = 0x1;
 
-// Every emitter of `effect`.
+/** Every emitter of `effect`. */
 template <typename F>
 static void ForEachEmitter(eft::Effect* effect, F func) {
     for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
@@ -44,7 +40,7 @@ static void ForEachEmitter(eft::Effect* effect, F func) {
     }
 }
 
-// 0x71008e360c
+/** Mario on Yoshi starts the flutter jump, with its sound and its effect. */
 void YoshiFlying::enter(Player* player) {
     if (player->isYoshiRide() && pouch::g_PouchData->isSlowGo()) {
         player->changeAnime("乗せてふんばりノロノロ", 0, 0.0f, false, false);
@@ -62,14 +58,14 @@ void YoshiFlying::enter(Player* player) {
         ForEachEmitter(m_Effect.m_Effect, [](eft::Emitter* emitter) { emitter->m_Scale->setX(-1.0f); });
     }
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
-    player->m_SystemCtrl->jumpCount = 0;
+    player->m_SystemCtrl->downDokanWait = 0.0f;
     player->m_Direction.m_CorrectAngle = 0.0f;
     m_Time = 0.0f;
     m_SwingAngle = 1.0f;
     m_SwingHeight = 0.0f;
 }
 
-// 0x71008e382c
+/** Yoshi flutters up and down once. It ends after a second, or with the button let go. */
 void YoshiFlying::update(Player* player) {
     m_Time += player->m_Owner->m_Clock->m_Frames;
     f32 height;
@@ -90,7 +86,7 @@ void YoshiFlying::update(Player* player) {
     // The flight ends without control, under a key lock, in a stop, with the jump button let go
     // or after a second.
     StopWait* stop = player->m_StopWait.get();
-    if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || ((g_KeyLock & ~g_KeyLockRelease) & 2) ||
+    if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) ||
         stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & PAD_JUMP) || m_Time > 60.0f) {
         const chr::JumpData* data = player->m_Jump.data;
         std::memcpy(player->m_Jump.params, data->fallParams, sizeof(data->fallParams));
@@ -115,10 +111,10 @@ void YoshiFlying::update(Player* player) {
     }
 }
 
-// 0x71008e3b9c
+/** Yoshi lands. On slippery ground he keeps sliding. */
 void YoshiFlying::postCollision(Player* player) {
     if (player->isOnGround()) {
-        player->m_Flags->action &= ~ACTION_MOVE;
+        player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
         player->updateDispModel(false);
         // The slippery grounds keep the slide of the last frames.
@@ -152,7 +148,7 @@ void YoshiFlying::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-// 0x71008e3e8c
+/** Ends the flutter jump: the offset, the sound and the effect. */
 void YoshiFlying::exit(Player* player) {
     player->m_SystemCtrl->dispOffsetPos = math::Vec3(0.0f, 0.0f, 0.0f);
     player->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
@@ -165,7 +161,7 @@ void YoshiFlying::exit(Player* player) {
     }
     m_Effect.m_Effect = nullptr;
     m_Effect.m_Id = 0;
-    player->m_YoshiFlyEndValue = 10.0f;
+    player->m_YoshiFlyEndTime = 10.0f;
 }
 
 YoshiFlying::YoshiFlying(const char* name, s32 id) : State(name, id) {}

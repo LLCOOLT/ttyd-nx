@@ -12,11 +12,13 @@ Escaped::Escaped(const char* name, s32 id) : State(name, id) {}
 
 void Escaped::postCollision(Npc* npc) {}
 
+/** Runs the script for a battle Mario ran away from. */
 void Escaped::enter(Npc* npc) {
     npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
     npc->runAction(ACTION_TYPE_ESCAPED, ACTION_STOP_DEFAULT);
 }
 
+/** After the script the NPC is removed if it is set to, else it goes back to its event or to normal. */
 void Escaped::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;
@@ -37,6 +39,7 @@ void Escaped::update(Npc* npc) {
     npc->changeState(next, false);
 }
 
+/** Ends the escape script. */
 void Escaped::exit(Npc* npc) {
     npc->endAction(ACTION_TYPE_ESCAPED);
 }

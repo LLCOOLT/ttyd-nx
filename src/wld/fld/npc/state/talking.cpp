@@ -13,7 +13,7 @@ Talking::Talking(const char* name, s32 id) : State(name, id) {}
 
 void Talking::postCollision(Npc* npc) {}
 
-// 0x71005487b0
+/** Starts the talk script if Mario can still move freely. */
 void Talking::enter(Npc* npc) {
     npc->m_TalkCanceled = false;
     player::Player* mario = player::GetMario();
@@ -28,7 +28,7 @@ void Talking::enter(Npc* npc) {
     mario->m_TalkNpc.assign(npc);
 }
 
-// 0x71005488e0
+/** After the talk Mario can talk to the NPC again. */
 void Talking::update(Npc* npc) {
     if (!npc->m_TalkCanceled && npc->m_ActionScripts.isBusy()) {
         return;
@@ -40,6 +40,7 @@ void Talking::update(Npc* npc) {
     npc->changeState(NPC_STATE_TALKABLE, false);
 }
 
+/** Ends the talk script; the main script goes on. */
 void Talking::exit(Npc* npc) {
     if (npc->m_TalkCanceled) {
         npc->m_TalkCanceled = false;

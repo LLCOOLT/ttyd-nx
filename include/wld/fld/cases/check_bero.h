@@ -8,9 +8,10 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+/** The case of a map's edge or stairs: Mario walks into the link. */
 class Check_Bero : public ObjCheck {
 public:
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x710056fd0c
+    bool check(Obj* obj, chr::Chr* chr) override;
 };
 
 }  // namespace cases

@@ -1064,9 +1064,7 @@ void C_Load::openKeyGuide(bool sound) {
 bool C_Load::moveCursor() {
     s32 prev;
     s32 next;
-    // FAKE: `btn` is bound to w10, the register it has in main.
-    register u32 btn asm("w10") = pouch::g_PouchData->buttonTrigger;
-    FAKE_VALUE(btn);
+    u32 btn = pouch::g_PouchData->buttonTrigger;
     if ((btn & BUTTON_LEFT_RIGHT) != 0) {
         prev = m_Cursor;
     do_lr:
@@ -1075,15 +1073,16 @@ bool C_Load::moveCursor() {
         m_Cursor = next;
     } else {
         u32 stick = pouch::g_PouchData->stickTrigger;
-        // FAKE: the annotation hides `(btn & BUTTON_UP_DOWN) != 0` from the optimiser.
-        bool ud = __builtin_annotation((btn & BUTTON_UP_DOWN) != 0, "fake");
+        u32 side = stick & STICK_LEFT_RIGHT;
         prev = m_Cursor;
-        if (ud) {
-            if ((stick & STICK_LEFT_RIGHT) != 0) {
+        if ((btn & BUTTON_UP_DOWN) != 0) {
+            if (side != 0) {
                 goto do_lr;
             }
         } else {
-            if ((stick & STICK_LEFT_RIGHT) != 0) {
+            // FAKE: keeps `side` in its register for longer, so that `btn` gets its register after it (w10).
+            FAKE_VALUE(side);
+            if (side != 0) {
                 goto do_lr;
             }
             if ((stick & STICK_UP_DOWN) == 0) {
@@ -1099,8 +1098,7 @@ done_move:
     if (m_Mode == MODE_KEY_TYPE_M) {
         // The slot being copied cannot be picked.
         if (next == m_Target) {
-            // FAKE: the annotation hides `prev` from the optimiser.
-            next = __builtin_annotation(prev, "fake");
+            next = prev;
             m_Cursor = prev;
         }
         if (prev != next) {
@@ -1108,8 +1106,6 @@ done_move:
         }
     }
     s32 cur = m_Cursor;
-    // FAKE: the annotation hides `cur` from the optimiser.
-    s32 retCur = __builtin_annotation(cur, "fake");
     if (prev != cur) {
         m_SlotLayers[prev].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false, false);
         m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
@@ -1122,7 +1118,7 @@ done_move:
         }
         snd::se::Play("", "SE_SYS_Title_SaveMenu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    return prev != retCur;
+    return prev != cur;
 }
 
 /**

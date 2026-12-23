@@ -36,12 +36,12 @@ namespace state {
 // The hip attack's fall speed outside Bowser's 2D stages.
 static const f32 HIP_ATTACK_FALL_SPEED = -2.4f;
 
-// The player's jump.
+/** The player's jump. */
 static chr::Jump& GetJump(Player* player) {
     return player->m_Jump;
 }
 
-// The collision object starts its fall: no push, nothing resolved.
+/** The collision object starts its fall: no push, nothing resolved. */
 static void ResetHitObjForFall(Player* player) {
     player->m_HitObj->m_Rising = false;
     chr::HitObj* hit = player->m_HitObj;
@@ -51,7 +51,7 @@ static void ResetHitObjForFall(Player* player) {
     hit->clearPushes();
 }
 
-// Lowers the "Export" bone by `offset` (0 puts it back).
+/** Lowers the "Export" bone by `offset` (0 puts it back). */
 static void SetExportOffset(Player* player, f32 offset, bool enable) {
     gfx::lct::Locator* locator = FindLocator(player, "Export");
     if (locator != nullptr) {
@@ -60,7 +60,7 @@ static void SetExportOffset(Player* player, f32 offset, bool enable) {
     }
 }
 
-// 0x71008e1270
+/** Starts the spin jump: Mario hangs in the air. */
 void HipAttack::enter(Player* player) {
     player->setDirFromCamera(true);
     player->changeAnime("クルリンジャンプ開始", 0, 0.0f, false, false);
@@ -90,7 +90,7 @@ void HipAttack::enter(Player* player) {
     player->m_SucceededHipAttackNow = true;
 }
 
-// 0x71008e13b4
+/** Hangs for 0.4 seconds (Bowser as long as the battle's parameter says), then falls, hits and gets up. */
 void HipAttack::update(Player* player) {
     m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).GetMilliSeconds();
     switch (m_Step) {
@@ -217,7 +217,7 @@ void HipAttack::update(Player* player) {
         // The lowest height of the map: the bottom of the collision scene's mesh.
         f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
                            ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
-        if (waitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+        if (waitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.fallProof) {
             player->m_SetPosPrev = player->m_SetPos;
             player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
             player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -236,7 +236,7 @@ end:
     }
 }
 
-// 0x71008e1d3c
+/** The fall ends on a floor. A large Bowser with the button held breaks through floors that let him. */
 void HipAttack::postCollision(Player* player) {
     if (m_Step != 1) {
         return;
@@ -248,7 +248,6 @@ void HipAttack::postCollision(Player* player) {
         if ((hid::g_Manager->m_PadHold & hid::PAD_A) && !(m_PrevY <= player->m_Position.get_y()) && player->m_Koopa2D &&
             player->getKoopa2DLevel() >= 2) {
             chr::ContactList<chr::MapContact>& floors = player->m_HitObj->floors;
-            // A counted walk guarded by the 32-bit count (main tests w8, then steps the pointer).
             chr::MapContact* floor = floors.begin();
             s32 n = static_cast<s32>(floors.count);
             if (n != 0) {
@@ -260,7 +259,7 @@ void HipAttack::postCollision(Player* player) {
                 } while (++floor != end);
             }
         }
-        player->m_Flags->action &= ~ACTION_MOVE;
+        player->m_Flags->action &= ~ACTION_JUMP;
         m_NoSave = true;
         player->updateDispModel(false);
         // The slippery grounds keep the slide of the last frames.
@@ -293,7 +292,6 @@ void HipAttack::postCollision(Player* player) {
 afterLanding:
     m_PrevY = player->m_Position.get_y();
     player->getStateManager()->postCollisionCommon();
-    // Bowser's level is asked again at each test (main calls getKoopa2DLevel each time).
     if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 && (drawFlags & 0x80) && !m_YSaved && !m_NoSave) {
         m_YSaved = true;
         m_SavedY = player->m_Position.get_y();
@@ -313,7 +311,7 @@ afterLanding:
     m_Step = 2;
 }
 
-// 0x71008e2128
+/** Ends the spin jump and its hit shapes. */
 void HipAttack::exit(Player* player) {
     chr::FindPart(player->m_HitShape, "hipattack_shake")->m_Enabled = false;
     chr::FindPart(player->m_HitShape, "hipattack_impact")->m_Enabled = false;

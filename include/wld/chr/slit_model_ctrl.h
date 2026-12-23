@@ -47,9 +47,8 @@ public:
         MODE_PARTY_ROLL = 3,    // "PartyRoll", "PartyRollV"
     };
     struct ModeParam {
-        // Unknown: an array of 0x10-byte entries and its count.
-        const void* items;       // 0x00
-        u64 itemCount;           // 0x08
+        const std::string_view* names;  // 0x00: the animations that stand for the mode
+        u64 nameCount;           // 0x08
         std::string_view anime;  // 0x10: what setMode plays ("静止", "ジャバラジャンプ構え", "停止")
         f32 width;               // 0x20: the combined albedo's size
         f32 height;              // 0x24

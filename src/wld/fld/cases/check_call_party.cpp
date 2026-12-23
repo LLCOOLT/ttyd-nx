@@ -8,7 +8,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// 0x710056feb4
+/** Whether Mario may call the partner's ability: nothing has asked him to stop. */
 bool Check_CallParty::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.

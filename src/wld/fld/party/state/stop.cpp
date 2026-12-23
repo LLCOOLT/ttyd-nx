@@ -16,7 +16,7 @@ Stop::Stop(const char* name, s32 id) : State(name, id), m_SubAnime("") {}
 
 void Stop::postCollision(Party* party) {}
 
-// 0x7100575ec8
+/** A script stops the partner: it stands still. */
 void Stop::enter(Party* party) {
     party->m_MoveSpeed = 0.0f;
     party->m_BaseSpeed = 0.0f;
@@ -30,11 +30,14 @@ void Stop::enter(Party* party) {
     party->m_StepEffectWhileStop = false;
 }
 
-// 0x7100575fcc
+/**
+ * Falls slowly where it is set to, keeps the paper model's animation the same, and stands once nothing
+ * stops the partner.
+ */
 void Stop::update(Party* party) {
     if (party->m_StopFall && party->isCheckToHitMap() && party->isCheckToHitMapLower() &&
         party->isCheckMapAdhere() &&
-        (party->m_FloatState == nullptr || !party->m_FloatState->floating ||
+        (party->m_Data == nullptr || !party->m_Data->floating ||
          !(player::GetMario()->m_Position.get_y() > party->m_Position.get_y())) &&
         !(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN)) {
         party->m_Position.set_y(party->m_Position.get_y() - 0.1f);
@@ -50,7 +53,7 @@ void Stop::update(Party* party) {
     party->m_SlitModel->setAnime(anime);
 }
 
-// 0x7100576210
+/** The partner follows and collides as before. */
 void Stop::exit(Party* party) {
     party->m_NoFollowMove = false;
     party->m_StepEffectWhileStop = false;
@@ -58,7 +61,7 @@ void Stop::exit(Party* party) {
     party->m_StopResolve = false;
     party->m_StrongStopResolve = false;
     party->m_CorrectOverlapPlayer = true;
-    if (party->m_FloatState != nullptr && party->m_FloatState->floating) {
+    if (party->m_Data != nullptr && party->m_Data->floating) {
         party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
                                chr::STATUS_GROUND;
     }

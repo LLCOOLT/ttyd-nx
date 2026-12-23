@@ -304,7 +304,7 @@ static void UnsetLectureMode() {
 static void SetMinigameModeForPlaneMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= MINIGAME_PLANE_MODE;
+    mario->m_Key.modeMask |= MINIGAME_PLANE_MODE;
     mario->m_MinigameMode = true;
 }
 
@@ -312,7 +312,7 @@ static void SetMinigameModeForPlaneMode() {
 static void SetMinigameModeForSlitMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= MINIGAME_SLIT_MODE;
+    mario->m_Key.modeMask |= MINIGAME_SLIT_MODE;
     mario->m_MinigameSlitMode = true;
     mario->m_MinigameMode = true;
 }
@@ -321,7 +321,7 @@ static void SetMinigameModeForSlitMode() {
 static void SetMinigameModeForRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= MINIGAME_ROLL_MODE;
+    mario->m_Key.modeMask |= MINIGAME_ROLL_MODE;
     mario->m_MinigameMode = true;
     mario->m_MinigameRollMode = true;
 }
@@ -330,7 +330,7 @@ static void SetMinigameModeForRollMode() {
 static void SetMinigameModeForShipMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= MINIGAME_SHIP_MODE;
+    mario->m_Key.modeMask |= MINIGAME_SHIP_MODE;
     mario->m_MinigameMode = true;
 }
 
@@ -338,7 +338,7 @@ static void SetMinigameModeForShipMode() {
 static void UnsetMinigameMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask = 0;
+    mario->m_Key.modeMask = 0;
     mario->m_MinigameMode = false;
     mario->m_MinigameRollMode = false;
     mario->m_MinigameSlitMode = false;
@@ -355,28 +355,28 @@ static void EraseEffectForPlaceShip() {
 static void SetIraiModeForHammerOnly() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= IRAI_HAMMER_ONLY;
+    mario->m_Key.modeMask |= IRAI_HAMMER_ONLY;
 }
 
 /** Ends the limits of a request. */
 static void UnsetIraiMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask = 0;
+    mario->m_Key.modeMask = 0;
 }
 
 /** Lets Mario only open things, at the lockers. */
 static void SetLockerModeForOpenOnly() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask |= LOCKER_OPEN_ONLY;
+    mario->m_Key.modeMask |= LOCKER_OPEN_ONLY;
 }
 
 /** Ends SetLockerModeForOpenOnly. */
 static void UnetLockerMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_ModeMask = 0;
+    mario->m_Key.modeMask = 0;
 }
 
 /** Whether Mario is paper-thin, or turning so or back. */
@@ -654,9 +654,9 @@ void RollWork::reset(Player* player) {
     TakeDir(this, player);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + (dirLeft ? -180.0f : 0.0f));
-    unused2c = 0.0f;
-    unused30 = 0.0f;
-    unused34 = 0.0f;
+    soundTurn = 0.0f;
+    dustTurn = 0.0f;
+    lastStep = 0.0f;
     rollAngle = roll + 0.0f;
     viewAngle = camera + rollAngle;
     sideAngle = 90.0f - viewAngle;
@@ -688,14 +688,14 @@ void RollWork::move(Player* player) {
     updateLct(player);
     player->m_Rot.set_y(0.0f);
     // The rolling sound every quarter turn and the dust every turn, on the ground.
-    if (std::fabs(unused2c) > 90.0f) {
-        unused2c = 0.0f;
+    if (std::fabs(soundTurn) > 90.0f) {
+        soundTurn = 0.0f;
         if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
             player->playSE("SE_MAR_PaperRoll_Move", 1.0f, 0.0f);
         }
     }
-    if (std::fabs(unused30) > 360.0f) {
-        unused30 = 0.0f;
+    if (std::fabs(dustTurn) > 360.0f) {
+        dustTurn = 0.0f;
         if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
             player->entryFootstepEffect("Eff_MAR_FLD_Walk");
         }
@@ -718,7 +718,7 @@ extern f32 g_RollSlopePushX;    // the push of the floor's slope
 extern f32 g_RollSlopePushZ;
 extern f32 g_RollStickRate;     // how far the stick is tilted, 0 to 1
 
-/** The next speed with rollFlagA8: it slows down whenever the slope does not push, whatever the stick. */
+/** The next speed with rollSlowsAlways: it slows down whenever the slope does not push, whatever the stick. */
 static void SlowWithoutPush(Player* player, f32 totalX, f32 totalZ, f32* nextX, f32* nextZ) {
     if (g_RollSlopePushX == 0.0f && g_RollSlopePushZ == 0.0f) {
         if (g_RollAgainstSlope || (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
@@ -761,11 +761,11 @@ static bool IsStickYOff(const Player* player) {
 void RollWork::updateSpeed(Player* player) {
     f32 rawX = 0.0f;
     if (!IsStickXOff(player)) {
-        rawX = player->m_HitOffsetY;
+        rawX = player->m_Key.keys.stickX;
     }
     f32 rawY = 0.0f;
     if (!IsStickYOff(player)) {
-        rawY = player->m_HitOffsetZ;
+        rawY = player->m_Key.keys.stickY;
     }
 
     g_MoveWork.rollStickBias = 4.0f;
@@ -858,11 +858,11 @@ void RollWork::updateSpeed(Player* player) {
         // FAKE: the end is read again through the accessor.
         bool ceilFound = ceilIt != infos.getUnits().end();
         if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-            unused3c = true;
+            reserved_3c = true;
         }
 
         if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 && g_RollAgainstSlope) {
-            unused34 = 0.0f;
+            lastStep = 0.0f;
             f32 sx = speed;
             f32 sz = accel;
             sx -= sx * 0.2f;
@@ -877,7 +877,7 @@ void RollWork::updateSpeed(Player* player) {
                 player->m_Jump.started = true;
                 player->m_Jump.params[0] = std::max(boundAdd + speedParam, 0.0f);
             }
-            unused34 = 0.0f;
+            lastStep = 0.0f;
         }
     }
 
@@ -975,7 +975,7 @@ void RollWork::updateSpeed(Player* player) {
 
         f32 totalX = g_RollStickPushX + g_RollSlopePushX;
         f32 totalZ = g_RollStickPushZ + g_RollSlopePushZ;
-        if (g_MoveWork.rollFlagA8) {
+        if (g_MoveWork.rollSlowsAlways) {
             SlowWithoutPush(player, totalX, totalZ, &nextX, &nextZ);
         } else {
             if (totalX == 0.0f && totalZ == 0.0f) {
@@ -1023,26 +1023,26 @@ void RollWork::updateSpeed(Player* player) {
     f32 lean = turn * 7.0f;
     f32 leanStep = diff > 90.0f ? -lean : lean;
     if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-        leanStep = unused34 + (leanStep - unused34) * 0.05f;
+        leanStep = lastStep + (leanStep - lastStep) * 0.05f;
     }
-    unused34 = leanStep;
+    lastStep = leanStep;
     lctAngleX = math::CorrectDeg(lctAngleX + leanStep);
 
     // The turn since the last sound and the last dust begins again when the roll changes its direction.
-    if (unused2c < 0.0f && leanStep > 0.0f) {
-        unused2c = 0.0f;
+    if (soundTurn < 0.0f && leanStep > 0.0f) {
+        soundTurn = 0.0f;
     }
-    if (unused2c > 0.0f && leanStep < 0.0f) {
-        unused2c = 0.0f;
+    if (soundTurn > 0.0f && leanStep < 0.0f) {
+        soundTurn = 0.0f;
     }
-    unused2c += leanStep;
-    if (unused30 < 0.0f && leanStep > 0.0f) {
-        unused30 = 0.0f;
+    soundTurn += leanStep;
+    if (dustTurn < 0.0f && leanStep > 0.0f) {
+        dustTurn = 0.0f;
     }
-    if (unused30 > 0.0f && leanStep < 0.0f) {
-        unused30 = 0.0f;
+    if (dustTurn > 0.0f && leanStep < 0.0f) {
+        dustTurn = 0.0f;
     }
-    unused30 += leanStep;
+    dustTurn += leanStep;
 
     if (turn != 0.0f) {
         f32 prevAngle = baseAnglePrev;
@@ -1283,7 +1283,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
     }
     f32 stickSpeed = baseSpeed * 0.5f * 10.0f;
     stickSpeed *= player->m_StickMoveScale;
-    f32 pushRate = g_MoveWork.rollFlagA8 ? g_MoveWork.rollFloatAC : 0.025f;
+    f32 pushRate = g_MoveWork.rollSlowsAlways ? g_MoveWork.rollAccelRate : 0.025f;
     f32 stickLimit = stickSpeed / 0.05f;
 
     f32 scaleX = 1.0f;
@@ -1293,13 +1293,13 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
             if (angle > 180.0f) {
                 scaleX = 2.0f;
             } else {
-                scaleX = g_MoveWork.rollFloatB0;
+                scaleX = g_MoveWork.rollForwardScale;
             }
         } else if (g_RollFloorFront < 0.0f) {
             if (angle < 180.0f) {
                 scaleX = 2.0f;
             } else {
-                scaleX = g_MoveWork.rollFloatB0;
+                scaleX = g_MoveWork.rollForwardScale;
             }
         }
     }
@@ -1314,7 +1314,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
 
     f32 stickAddX = pushRate * g_RollStickPushX;
     f32 slopeAddX = pushRate * g_RollSlopePushX;
-    if (g_MoveWork.rollFlagA9) {
+    if (g_MoveWork.rollLimitsAccel) {
         f32 limit = limitX;
         if (stickAddX > 0.0f) {
             stickAddX = std::fmax(std::fmin(stickAddX, limit - *speed), 0.0f);
@@ -1341,13 +1341,13 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
             if (angle > 180.0f) {
                 scaleZ = 2.0f;
             } else {
-                scaleZ = g_MoveWork.rollFloatB0;
+                scaleZ = g_MoveWork.rollForwardScale;
             }
         } else if (g_RollFloorSide < 0.0f) {
             if (angle < 180.0f) {
                 scaleZ = 2.0f;
             } else {
-                scaleZ = g_MoveWork.rollFloatB0;
+                scaleZ = g_MoveWork.rollForwardScale;
             }
         }
     }
@@ -1362,7 +1362,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
 
     f32 stickAddZ = pushRate * -g_RollStickPushZ;
     f32 slopeAddZ = pushRate * -g_RollSlopePushZ;
-    if (g_MoveWork.rollFlagA9) {
+    if (g_MoveWork.rollLimitsAccel) {
         f32 limit = limitZ;
         if (stickAddZ > 0.0f) {
             stickAddZ = std::fmax(std::fmin(stickAddZ, limit - *accel), 0.0f);

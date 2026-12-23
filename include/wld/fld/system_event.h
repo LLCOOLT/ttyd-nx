@@ -14,14 +14,15 @@
 namespace wld {
 namespace fld {
 
+/** The script functions the field itself starts, such as the game over's, and whether they still run. */
 class SystemEvent {
 public:
-    // One started function (0x30 bytes).
+    /** One started function (0x30 bytes). */
     struct Entry {
-        // The handle is taken again from the context the caller's handle names.
+        /** The handle is taken again from the context the caller's handle names. */
         Entry(const std::string& name, const as::ContextHandle& context)
             : m_Name(name), m_Context(context.get()) {}
-        // Moving an entry (the vector growing) takes the handle again too.
+        /** Moving an entry (the vector growing) takes the handle again too. */
         Entry(Entry&& entry) noexcept
             : m_Name(std::move(entry.m_Name)), m_Context(entry.m_Context.get()) {}
         Entry& operator=(Entry&& entry) = default;
@@ -30,10 +31,10 @@ public:
         as::ContextHandle m_Context;
     };
 
-    // Starts the script function `name` and keeps its context (0x710055483c).
+    /** Starts the script function `name` and keeps its context. */
     void run(std::string name);
 
-    // Whether a started function is still running.
+    /** Whether a started function is still running. */
     bool isRunning() const {
         for (const Entry& entry : m_Entries) {
             as::Context* context = entry.m_Context.get();

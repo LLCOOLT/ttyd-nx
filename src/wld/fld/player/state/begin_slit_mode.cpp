@@ -26,7 +26,7 @@ BeginSlitMode::~BeginSlitMode() {}
 
 namespace {
 
-// The entry `name` of the player's style table (as player.cpp's).
+/** The entry `name` of the player's style table (as player.cpp's). */
 const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
         g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
@@ -41,13 +41,13 @@ const PlayerStyle* FindPlayerData(const char* name) {
     return nullptr;
 }
 
-// The frame control of the first animation of the player's model, or null.
+/** The frame control of the first animation of the player's model, or null. */
 gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
-// The collision object takes `size` (its radii from x and z).
+/** The collision object takes `size` (its radii from x and z). */
 void SetHitSize(Player* player, math::Vec3 size) {
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
@@ -58,8 +58,7 @@ void SetHitSize(Player* player, math::Vec3 size) {
     hit->size = size;
 }
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -74,7 +73,7 @@ inline __attribute__((always_inline)) void ChangeMotion(Player* player, const ch
 
 }  // namespace
 
-// 0x71008f72dc
+/** Starts the turn into Paper Mode, with its sound. */
 void BeginSlitMode::enter(Player* player) {
     player->setDirFromCamera(true);
     ChangeMotion(player, "ペーパーモード");
@@ -92,22 +91,22 @@ void BeginSlitMode::enter(Player* player) {
         player->m_Pera->update();
     }
     player->m_StatusFlags &= ~0x186u;
-    // FIXME: the action bit 0x40 is set while the slit mode changes (not named).
-    player->m_Flags->action |= 0x40;
+    player->m_Flags->action |= ACTION_MODE_CHANGE;
     player->m_Direction.m_CorrectAngle = 0.0f;
-    // FIXME: bit 0 of m_ModeMask is set while the slit mode starts (not named).
-    player->m_ModeMask |= 1;
+    // No jump while the slit mode starts.
+    player->m_Key.modeMask |= BUTTON_JUMP;
     m_Finished = false;
     if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeSet = false;
     }
 }
 
-// While the animation "ペーパー変身" plays, the hit size shrinks from the plain style to the
-// slit mode's with it; at its end the stay. Without room (canBeginSlitMode fails) after
-// MoveWork::slitBeginCancelFrame it turns back (EndSlitMode, the animation played backwards from
-// where it is). With the roll key and MoveWork::rollByButton, B starts the roll mode.
-// 0x71008f745c
+/**
+ * While the animation "ペーパー変身" plays, the hit size shrinks from the plain style to the
+ * slit mode's with it; at its end the stay. Without room (canBeginSlitMode fails) after
+ * MoveWork::slitBeginCancelFrame it turns back (EndSlitMode, the animation played backwards from
+ * where it is). With the roll key and MoveWork::rollByButton, B starts the roll mode.
+ */
 void BeginSlitMode::update(Player* player) {
     if (player->m_SystemCtrl->downDokanWait >= 0.0f) {
         player->m_SystemCtrl->downDokanWait -=
@@ -176,8 +175,8 @@ void BeginSlitMode::update(Player* player) {
             ctrl = GetModelFrameCtrl(player);
             if ((ctrl != nullptr ? ctrl->m_Frame : 0.0f) > g_MoveWork.slitBeginCancelFrame) {
                 if (ctrl != nullptr) {
-                    // FAKE: an empty asm with a memory clobber: main reads the frame again after
-                    // the cancel test.
+                    // FAKE: an empty asm with a memory clobber: main reads the frame again
+                    // after the cancel test.
                     FAKE_CLOBBER();
                     frame = ctrl->m_Frame;
                     end = ctrl->m_EndFrame;
@@ -199,8 +198,7 @@ void BeginSlitMode::update(Player* player) {
     }
 }
 
-// Off the ground the fall (the slit mode stays set).
-// 0x71008f7b64
+/** Off the ground the fall (the slit mode stays set). */
 void BeginSlitMode::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
     if (!player->isOnGround()) {
@@ -210,10 +208,9 @@ void BeginSlitMode::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-// Finished: the slit mode's hit size and motion set for good; else the slit mode undone at once.
-// 0x71008f7c10
+/** Finished: the slit mode's hit size and motion set for good; else the slit mode undone at once. */
 void BeginSlitMode::exit(Player* player) {
-    player->m_ModeMask &= ~1u;
+    player->m_Key.modeMask &= ~BUTTON_JUMP;
     if (!m_Finished) {
         player->getStateManager()->endSlitModeImmediate();
         return;

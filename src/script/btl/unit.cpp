@@ -183,7 +183,7 @@ static s32 GetPartnerId(s32 id) {
     s32 partner = BTLID_INVALID;
     if (unit != nullptr) {
         BTLUNIT* other;
-        if (unit->m_KindId == KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             other = g_BattleWork->getParty();
         } else {
             other = g_BattleWork->getMario();
@@ -201,7 +201,7 @@ static s32 GetMarioId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 mario = BTLID_INVALID;
     if (unit != nullptr) {
-        s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_MARIO);
+        s32 index = g_BattleWork->findUnit(unit->m_Belong, UNITKIND_MARIO);
         if (!(index < 0 || index >= UNIT_MAX)) {
             mario = index;
         }
@@ -216,7 +216,7 @@ static s32 GetPartyId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 party = BTLID_INVALID;
     if (unit != nullptr) {
-        s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_PARTY);
+        s32 index = g_BattleWork->findUnit(unit->m_Belong, UNITKIND_PARTY);
         if (!(index < 0 || index >= UNIT_MAX)) {
             party = index;
         }
@@ -431,7 +431,7 @@ static s32 GetFP(s32 id) {
     s32 fp;
     if (unit != nullptr) {
         // The partner's FP are Mario's.
-        if (unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_PARTY) {
             unit = g_BattleWork->getMario();
         }
         fp = unit->m_Fp;
@@ -460,7 +460,7 @@ static s32 GetMaxFP(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 fp;
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_PARTY) {
             unit = g_BattleWork->getMario();
         }
         fp = unit->m_MaxFp;
@@ -484,7 +484,7 @@ static void SetHP(s32 id, s32 hp) {
 static void SetFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_PARTY) {
             unit = g_BattleWork->getMario();
         }
         unit->m_Fp = static_cast<s16>(fp);
@@ -505,7 +505,7 @@ static void SetMaxHP(s32 id, s32 hp) {
 static void SetMaxFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_PARTY) {
             unit = g_BattleWork->getMario();
         }
         unit->m_MaxFp = fp;
@@ -3388,11 +3388,11 @@ static void RecoverFP(s32 id, s32 fp) {
     if (unit != nullptr) {
         BTLUNIT* max_owner;
         BTLUNIT* owner;
-        if (unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_PARTY) {
             BTLUNIT* mario = g_BattleWork->getMario();
             // FAKE: the annotation hides `0L` from the optimiser.
             BTLUNIT* p = mario != nullptr ? mario : reinterpret_cast<BTLUNIT*>(__builtin_annotation(0L, "fake"));
-            max_owner = p->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : p;
+            max_owner = p->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : p;
             owner = g_BattleWork->getMario();
         } else {
             max_owner = unit;
@@ -3781,7 +3781,7 @@ static inline BTLUNIT* GetMarioLocal(wld::btl::BattleWork* bw) {
     for (s32 i = 0; i < wld::btl::UNIT_MAX; i++) {
         register BTLUNIT* unit asm("x9") = units[i];
         FAKE_VALUE(unit);  // FAKE: binds `unit` to x9, which leaves x10 to the loop's counter
-        if (unit != nullptr && unit->m_KindId == KIND_ID_MARIO && unit->m_Belong == BTL_BELONG_PLAYER) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -3799,7 +3799,7 @@ static inline BTLUNIT* GetPartyLocal(wld::btl::BattleWork* bw) {
         register BTLUNIT* unit asm("x9") = units[i];
         FAKE_VALUE(unit);  // FAKE: binds `unit` to x9, which leaves x10 to the loop's counter
         if (unit != nullptr && !(unit->m_UnitFlags & UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == KIND_ID_PARTY && unit->m_Belong == BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -3820,8 +3820,8 @@ static void StartAvoid(s32 id, s32 code) {
             math::Vec3 pos;
             pos = unit->m_Position;
             pos.set_y(pos.get_y() + 40.0f);
-            if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
-                if (unit->m_KindId == KIND_ID_PARTY) {
+            if ((unit->m_KindId == UNITKIND_PARTY) | (unit->m_KindId == UNITKIND_MARIO)) {
+                if (unit->m_KindId == UNITKIND_PARTY) {
                     BTLUNIT* mario = GetMarioLocal(g_BattleWork);
                     if (mario != nullptr && pos.get_x() <= mario->m_Position.get_x()) {
                         pos.set_y(pos.get_y() + 20.0f);
@@ -4109,7 +4109,7 @@ static void GetAndRunConfuseActEvent(s32 id) {
 static s32 GetPartyLv(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 lv;
-    if (unit != nullptr && unit->m_KindId == KIND_ID_PARTY) {
+    if (unit != nullptr && unit->m_KindId == UNITKIND_PARTY) {
         s32 party = g_BattleWork->getPartyId(std::string(unit->m_Kind));
         lv = pouch::g_PouchData->party[party].lv;
     } else {
@@ -4239,7 +4239,7 @@ static inline void DropPossessionItem(BTLUNIT* unit) {
 __attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const as::string& item_id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
+        if ((unit->m_KindId == UNITKIND_PARTY) | (unit->m_KindId == UNITKIND_MARIO)) {
             if (wld::fld::data::GetItemData(item_id.c_str())->consumable) {
                 s32 free_idx = -1;
                 for (s32 i = 0; i < 4; i++) {
@@ -4274,7 +4274,7 @@ __attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const
 __attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
+        if ((unit->m_KindId == UNITKIND_PARTY) | (unit->m_KindId == UNITKIND_MARIO)) {
             CommandWork* command = g_BattleWork->m_Command;
             CommandWeapon& weapon = command->m_Weapons[command->m_ItemCursor.m_Index];
             s32 slot = weapon.m_ItemIndex;
@@ -4322,7 +4322,7 @@ static as::string PickupItem(s32 id) {
 static void EquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        u32 flags = unit->m_KindId == KIND_ID_MARIO ? 3 : (unit->m_KindId == KIND_ID_PARTY ? 5 : 1);
+        u32 flags = unit->m_KindId == UNITKIND_MARIO ? 3 : (unit->m_KindId == UNITKIND_PARTY ? 5 : 1);
         unit->equipItems(flags, item_no.c_str(), false);
     }
     as::Context::current()->done();
@@ -4332,7 +4332,7 @@ static void EquipItem(s32 id, const as::string& item_no) {
 static void UnEquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        u32 flags = unit->m_KindId == KIND_ID_MARIO ? 2 : (unit->m_KindId == KIND_ID_PARTY ? 4 : 0);
+        u32 flags = unit->m_KindId == UNITKIND_MARIO ? 2 : (unit->m_KindId == UNITKIND_PARTY ? 4 : 0);
         unit->unequipItem(flags, item_no.c_str());
     }
     as::Context::current()->done();
@@ -4808,11 +4808,13 @@ static inline f32 GetHitX(BTLUNIT* unit, UNITPARTS* p) {
 
 // The weapon flags GetTakeoffPosition samples the targets with: the other side's units, or
 // (for a confused unit) its own.
-static const u32 TAKEOFF_TARGET_FLAGS = 0x1001240;
-static const u32 TAKEOFF_TARGET_FLAGS_CONFUSED = 0x1001140;
-static const u32 TAKEOFF_ATTACK_FLAGS = 0x1010000;
-// ChoiceSamplingEnemy's flag for the nearest target.
-static const u32 CHOICE_NEAREST = 4;
+static const u32 TAKEOFF_TARGET_FLAGS =
+    data::WEAPON_TARGET_FLAG_SINGLE | data::WEAPON_TARGET_FLAG_NO_SELF | data::WEAPON_TARGET_FLAG_SIDE_OTHER |
+    data::WEAPON_TARGET_FLAG_NO_NPC;
+static const u32 TAKEOFF_TARGET_FLAGS_CONFUSED =
+    data::WEAPON_TARGET_FLAG_SINGLE | data::WEAPON_TARGET_FLAG_NO_SELF | data::WEAPON_TARGET_FLAG_SIDE_OWN |
+    data::WEAPON_TARGET_FLAG_NO_NPC;
+static const u32 TAKEOFF_ATTACK_FLAGS = data::WEAPON_ATTACK_FLAG_ONLY_FRONT | 0x10000;
 
 /**
  * Where the unit takes off to jump at the part `t_parts` of `t_unit`: at the target's hit position (or the
@@ -4880,7 +4882,7 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
         SamplingEnemy(&work);
         s32 near_unit;
         s32 near_parts;
-        ChoiceSamplingEnemy(&work, CHOICE_NEAREST, &near_unit, &near_parts);
+        ChoiceSamplingEnemy(&work, data::WEAPON_CHOICE_FLAG_FRONT, &near_unit, &near_parts);
         if (work.m_TargetCount > 0) {
             near_unit = BattleTransID(context, near_unit);
             BTLUNIT* nearest = g_BattleWork->m_Units[static_cast<u32>(near_unit)];

@@ -1,11 +1,7 @@
 #pragma once
 
 // The states of the player's state machine (RTTI wld::fld::player::state::*, each derived from
-// wld::base::State<wld::fld::player::Player>). The state manager's constructor (0x710053b324)
-// creates them; only the members their methods use are mapped.
-//
-// The overrides that are written come first in each class: the first one declared is the key
-// function, which emits the vtable and the deleting destructor in src/wld/fld/player/player.cpp.
+// wld::base::State<wld::fld::player::Player>). The state manager's constructor creates them.
 
 #include <functional>
 #include <memory>
@@ -24,104 +20,114 @@ namespace fld {
 namespace player {
 namespace state {
 
+/** Mario is hurt and thrown back. */
 class Damage : public State {
 public:
     Damage(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x7100518518: empty
-    void exit(Player* player) override;           // 0x710051851c: empty
-    void enter(Player* player) override;          // 0x7100518400
-    void update(Player* player) override;         // 0x7100518468
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
 };
 
+/** Mario falls. */
 class Fall : public State {
 public:
     Fall(const char* name, s32 id);
-    void update(Player* player) override;         // 0x710051892c: empty
-    void postCollision(Player* player) override;  // 0x7100518930: empty
-    void exit(Player* player) override;           // 0x7100518934: empty
-    void enter(Player* player) override;          // 0x7100518548
+    void update(Player* player) override;         // empty
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
 };
 
+/** Mario swings the hammer. */
 class Hammer : public State {
 public:
     Hammer(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x710051bfe0
-    void exit(Player* player) override;           // 0x710051bfe8
-    void enter(Player* player) override;          // 0x7100518960
-    void update(Player* player) override;         // 0x710051964c
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
 
     // 0x4d (the base's tail padding): cleared by the constructor; while set, the areas where the hammer hits the map
     // also get contacts of group 0x12 (EntryPlayerAreaHit).
     bool m_EntersMapHit = false;
 };
 
+/** Does nothing. */
 class Idle : public State {
 public:
     Idle(const char* name, s32 id);
-    void update(Player* player) override;         // 0x710051c514: empty
-    void postCollision(Player* player) override;  // 0x710051c518: empty
-    void exit(Player* player) override;           // 0x710051c51c: empty
-    void enter(Player* player) override;          // 0x710051c500
+    void update(Player* player) override;         // empty
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
 };
 
+/** Mario is not started yet. */
 class Init : public State {
 public:
     Init(const char* name, s32 id);
-    void enter(Player* player) override;          // 0x710051c548: empty
-    void update(Player* player) override;         // 0x710051c54c: empty
-    void postCollision(Player* player) override;  // 0x710051c550: empty
-    void exit(Player* player) override;           // 0x710051c554: empty
+    void enter(Player* player) override;          // empty
+    void update(Player* player) override;         // empty
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
 };
 
+/** Mario starts a jump. */
 class Jump : public State {
 public:
     Jump(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x710051d400: empty
-    void exit(Player* player) override;           // 0x710051d404: empty
-    void enter(Player* player) override;          // 0x710051c580
-    void update(Player* player) override;         // 0x710051d30c
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
 };
 
+/** Mario is thrown back. */
 class KnockBack : public State {
 public:
     KnockBack(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x710051d5e8: empty
-    void exit(Player* player) override;           // 0x710051d5ec: empty
-    void enter(Player* player) override;          // 0x710051d430
-    void update(Player* player) override;         // 0x710051d538
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
 };
 
+/** Mario teeters on an edge. */
 class Ototo : public State {
 public:
     Ototo(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x710051e510
-    void enter(Player* player) override;          // 0x710051dc74
-    void update(Player* player) override;         // 0x710051df48
-    void exit(Player* player) override;           // 0x710051e54c
+    void postCollision(Player* player) override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void exit(Player* player) override;
 
     snd::Handle m_Se;  // 0x50: the sound enter starts
 };
 static_assert(sizeof(Ototo) == 0x60, "Ototo layout");
 static_assert(offsetof(Ototo, m_Se) == 0x50, "Ototo layout");
 
-// The paper-plane state (another unit; its methods start at 0x71008dc58c). Only the member
-// Player::toPlaneMode sets is mapped.
+/**
+ * The paper-plane state.
+ */
 class PlaneMode : public State {
 public:
     PlaneMode(const char* name, s32 id);
-    ~PlaneMode() override;                        // 0x71008dc58c: the key function
-    void enter(Player* player) override;          // 0x71008dc6b0
-    void update(Player* player) override;         // 0x71008dcaf0
-    void postCollision(Player* player) override;  // 0x71008defdc
-    void exit(Player* player) override;           // 0x71008df35c
+    ~PlaneMode() override;                        // The key function
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
-    // The tuning of the plane (RTTI wld::fld::player::state::PlaneMode::Params, a
-    // util::Property; its instance is built by 0x71003d89e0). Only the two property slots are
-    // declared.
+    /**
+     * The tuning of the plane (RTTI wld::fld::player::state::PlaneMode::Params, a
+     * util::Property). Only the two property slots are declared.
+     */
     class Params {
     public:
-        virtual const char* GetName() const;   // 0x71003dae18: ""
-        virtual const char* GetGroup() const;  // 0x71003dae24: ""
+        virtual const char* GetName() const;   // ""
+        virtual const char* GetGroup() const;  // ""
 
         f32 m_SePitchMin = -1.0f;           // 0x08
         f32 m_SePitchMax = 1.0f;            // 0x0c
@@ -173,13 +179,12 @@ public:
         f32 m_Monitor[11] = {};             // 0xa0..0xc8
         f32 m_FixedRotateRate = 0.5f;       // 0xcc
     };
-    // The tuning (0x7102546270, built by a guarded initialiser in each file that includes
+    // The tuning (built by a guarded initialiser in each file that includes
     // wld/fld/player/plane_mode_statics.h).
     static Params s_Params;
-    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers in the files that include
-    // wld/fld/player/plane_mode_statics.h). Element type is math::Vec3 in PlaneMode::update (16-byte stride); kept as
-    // std::vector<void*> here, because main has vector<void*>::~vector for them (0x71003daa5c, 0x71008e89c8).
-    // FAKE: the element type.
+    // Two lists enter empties (guarded initialisers in the files that include
+    // wld/fld/player/plane_mode_statics.h).
+    // FAKE: vectors of void* here, whose destructor the game shares; PlaneMode::update reads them as math::Vec3.
     static std::vector<void*> s_Touched;
     static std::vector<void*> s_TouchedPrev;
 
@@ -188,8 +193,9 @@ public:
     s32 m_Side = 0;  // 0x54: PLANE_SIDE_*
     s32 m_EndReason = 0;  // 0x58: why postCollision moved to the last step (3, 4 or 5)
     u8 pad_5c[0x60 - 0x5c];
-    // The two blocks enter allocates (0x20 and 0x18 bytes). FIXME: the members after the first
-    // values enter writes are named after the plane's update only loosely.
+    /**
+     * The two blocks enter allocates. Guess: the names of the members, after the plane's update.
+     */
     struct Glide {
         f32 time = 0.0f;      // 0x00
         f32 value = 0.0f;     // 0x04
@@ -236,7 +242,7 @@ static_assert(offsetof(PlaneMode::Params, m_FixedRotateRate) == 0xcc, "PlaneMode
 static_assert(offsetof(PlaneMode::Glide, unused1c) == 0x1c, "PlaneMode::Glide layout");
 static_assert(sizeof(PlaneMode::Roll) == 0x18, "PlaneMode::Roll layout");
 static_assert(offsetof(PlaneMode::Roll, maxScale) == 0x14, "PlaneMode::Roll layout");
-// The three statics' (inline) definitions are in wld/fld/player/plane_mode_statics.h.
+// The three statics are defined in wld/fld/player/plane_mode_statics.h.
 
 // PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
 const s32 PLANE_STEP_SHORTCUT = 7;
@@ -245,18 +251,18 @@ const s32 PLANE_STEP_SHORTCUT = 7;
 const s32 PLANE_SIDE_BACK = 1;   // 180 degrees or more
 const s32 PLANE_SIDE_FRONT = 2;  // less than 180 degrees
 
-// Bowser's fire breath (methods from 0x71008efb40).
+/** Bowser's fire breath. */
 class KoopaBreath : public State {
 public:
     KoopaBreath(const char* name, s32 id);
-    ~KoopaBreath() override;  // 0x71008efb40
-    void enter(Player* player) override;          // 0x71008efb6c
-    void update(Player* player) override;         // 0x71008efc04
-    void postCollision(Player* player) override;  // 0x71008f0488
-    void exit(Player* player) override;           // 0x71008f0718
+    ~KoopaBreath() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
-    // Ends the breath (player::ResetKoopaBreath).
-    void reset(Player* player);  // 0x71008f071c
+    /** Ends the breath (player::ResetKoopaBreath). */
+    void reset(Player* player);
 
     s32 m_Step = 0;              // 0x50: -1 after enter and exit
     u8 pad_54[0x58 - 0x54];
@@ -269,15 +275,15 @@ static_assert(sizeof(KoopaBreath) == 0x88, "KoopaBreath layout");
 static_assert(offsetof(KoopaBreath, m_Step) == 0x50, "KoopaBreath layout");
 static_assert(offsetof(KoopaBreath, m_Time) == 0x80, "KoopaBreath layout");
 
-// The spring jump (methods from 0x71008f0b88).
+/** The spring jump. */
 class JabaraJump : public State {
 public:
     JabaraJump(const char* name, s32 id);
-    ~JabaraJump() override;  // 0x71008f0b88
-    void enter(Player* player) override;          // 0x71008f0bb4
-    void update(Player* player) override;         // 0x71008f0c88
-    void postCollision(Player* player) override;  // 0x71008f1374
-    void exit(Player* player) override;           // 0x71008f1424
+    ~JabaraJump() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     f32 m_Duration = 2.0f;       // 0x50: update compares the time to it and to its half
     s32 m_Step = 0;              // 0x54: cleared by enter, advanced by update
@@ -289,15 +295,15 @@ static_assert(sizeof(JabaraJump) == 0x70, "JabaraJump layout");
 static_assert(offsetof(JabaraJump, m_Duration) == 0x50, "JabaraJump layout");
 static_assert(offsetof(JabaraJump, m_Se) == 0x60, "JabaraJump layout");
 
-// The start of the ship mode (methods from 0x71008f67e0).
+/** The start of the ship mode. */
 class BeginShipMode : public State {
 public:
     BeginShipMode(const char* name, s32 id);
-    ~BeginShipMode() override;  // 0x71008f67e0
-    void enter(Player* player) override;          // 0x71008f680c
-    void update(Player* player) override;         // 0x71008f69f8
-    void postCollision(Player* player) override;  // 0x71008f6da0: empty
-    void exit(Player* player) override;           // 0x71008f6da4
+    ~BeginShipMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;
 
     math::Vec3 m_Pos;            // 0x50: cleared by the constructor
     f32 m_Angle;                 // 0x60: update takes it modulo 360
@@ -310,40 +316,40 @@ public:
 static_assert(offsetof(BeginShipMode, m_Pos) == 0x50, "BeginShipMode layout");
 static_assert(offsetof(BeginShipMode, m_CameraEndRate) == 0x70, "BeginShipMode layout");
 
-// The start of the slit mode (methods from 0x71008f72b0).
+/** The start of the slit mode. */
 class BeginSlitMode : public State {
 public:
     BeginSlitMode(const char* name, s32 id);
-    ~BeginSlitMode() override;  // 0x71008f72b0
-    void enter(Player* player) override;          // 0x71008f72dc
-    void update(Player* player) override;         // 0x71008f745c
-    void postCollision(Player* player) override;  // 0x71008f7b64
-    void exit(Player* player) override;           // 0x71008f7c10
+    ~BeginSlitMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     bool m_Finished = false;  // 0x4d (the base's tail padding): set as update changes to the next state; exit tests it
 };
 static_assert(offsetof(BeginSlitMode, m_Finished) == 0x4d, "BeginSlitMode layout");
 
-// The end of the slit mode (methods from 0x71008f7d60).
+/** The end of the slit mode. */
 class EndSlitMode : public State {
 public:
     EndSlitMode(const char* name, s32 id);
-    ~EndSlitMode() override;  // 0x71008f7d60
-    void enter(Player* player) override;          // 0x71008f7d8c
-    void update(Player* player) override;         // 0x71008f7e80
-    void postCollision(Player* player) override;  // 0x71008f838c
-    void exit(Player* player) override;           // 0x71008f8440
+    ~EndSlitMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 };
 
-// The start of the roll mode (methods from 0x71008f9190).
+/** The start of the roll mode. */
 class BeginRollMode : public State {
 public:
     BeginRollMode(const char* name, s32 id);
-    ~BeginRollMode() override;  // 0x71008f9190
-    void enter(Player* player) override;          // 0x71008f91bc
-    void update(Player* player) override;         // 0x71008f93d4
-    void postCollision(Player* player) override;  // 0x71008f9914: empty
-    void exit(Player* player) override;           // 0x71008f9918
+    ~BeginRollMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;
 
     bool m_AnimeChanged = false;  // 0x4d (the base's tail padding): set once update has changed the animation
     u8 pad_4e[0x50 - 0x4e];
@@ -355,26 +361,26 @@ public:
 static_assert(offsetof(BeginRollMode, m_AnimeChanged) == 0x4d, "BeginRollMode layout");
 static_assert(offsetof(BeginRollMode, m_CameraEndRate) == 0x58, "BeginRollMode layout");
 
-// The end of the roll mode (methods from 0x71008f9b0c).
+/** The end of the roll mode. */
 class EndRollMode : public State {
 public:
     EndRollMode(const char* name, s32 id);
-    ~EndRollMode() override;  // 0x71008f9b0c
-    void enter(Player* player) override;          // 0x71008f9b38
-    void update(Player* player) override;         // 0x71008f9d98
-    void postCollision(Player* player) override;  // 0x71008fa0c4: empty
-    void exit(Player* player) override;           // 0x71008fa0c8
+    ~EndRollMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;  // empty
+    void exit(Player* player) override;
 };
 
-// The start of the spin hammer (methods from 0x71008e2af8).
+/** The start of the spin hammer. */
 class HammerKaiten : public State {
 public:
     HammerKaiten(const char* name, s32 id);
-    ~HammerKaiten() override;  // 0x71008e2af8
-    void enter(Player* player) override;          // 0x71008e2b24
-    void update(Player* player) override;         // 0x71008e2bec
-    void postCollision(Player* player) override;  // 0x71008e3428
-    void exit(Player* player) override;           // 0x71008e34d8
+    ~HammerKaiten() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     StickSpin m_Spin;            // 0x50: the stick's turning; enter clears all but the angle
     f32 m_MaxSpin = 2.0f;        // 0x64: the most turns update counts
@@ -385,14 +391,14 @@ public:
 static_assert(offsetof(HammerKaiten, m_Spin) == 0x50, "HammerKaiten layout");
 static_assert(offsetof(HammerKaiten, m_Se) == 0x70, "HammerKaiten layout");
 
-// Sinking into water (methods from 0x71008fa39c).
+/** Sinking into water. */
 class WaterDown : public State {
 public:
     WaterDown(const char* name, s32 id);
-    void exit(Player* player) override;           // 0x71008fab9c: empty
-    void enter(Player* player) override;          // 0x71008fa39c
-    void update(Player* player) override;         // 0x71008fa4d4
-    void postCollision(Player* player) override;  // 0x71008fa9a8
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
 
     f32 m_Time;                  // 0x50: cleared by enter, advanced by update
     u8 pad_54[0x58 - 0x54];
@@ -400,14 +406,14 @@ public:
 static_assert(sizeof(WaterDown) == 0x58, "WaterDown layout");
 static_assert(offsetof(WaterDown, m_Time) == 0x50, "WaterDown layout");
 
-// Rising out of water (methods from 0x71008fabc8).
+/** Rising out of water. */
 class WaterUp : public State {
 public:
     WaterUp(const char* name, s32 id);
-    void exit(Player* player) override;           // 0x71008fb530: empty
-    void enter(Player* player) override;          // 0x71008fabc8
-    void update(Player* player) override;         // 0x71008fae58
-    void postCollision(Player* player) override;  // 0x71008fb4a8
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
 
     f32 m_Time = 0.0f;           // 0x50: cleared by enter, advanced by update
     u8 pad_54[0x58 - 0x54];
@@ -415,14 +421,14 @@ public:
 static_assert(sizeof(WaterUp) == 0x58, "WaterUp layout");
 static_assert(offsetof(WaterUp, m_Time) == 0x50, "WaterUp layout");
 
-// The falling half of a jump (methods from 0x7100515fc0).
+/** The falling half of a jump. */
 class AirDown : public State {
 public:
     AirDown(const char* name, s32 id);
-    void exit(Player* player) override;           // 0x7100516db8
-    void enter(Player* player) override;          // 0x7100515fc0
-    void update(Player* player) override;         // 0x710051625c
-    void postCollision(Player* player) override;  // 0x7100516ac4
+    void exit(Player* player) override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
 
     f32 m_Time;              // 0x50: cleared by enter, advanced by the frame time in update
     bool m_Once = false;     // 0x54: cleared by enter, set the first time update finds a hit
@@ -432,16 +438,17 @@ static_assert(sizeof(AirDown) == 0x58, "AirDown layout");
 static_assert(offsetof(AirDown, m_Time) == 0x50, "AirDown layout");
 static_assert(offsetof(AirDown, m_Once) == 0x54, "AirDown layout");
 
-// The end of the ship mode (another unit; its methods start at 0x71008f6db0). Only the members
-// the state manager sets are mapped.
+/**
+ * The end of the ship mode.
+ */
 class EndShipMode : public State {
 public:
     EndShipMode(const char* name, s32 id);
-    ~EndShipMode() override;                      // 0x71008f6db0
-    void enter(Player* player) override;          // 0x71008f6ddc
-    void update(Player* player) override;         // 0x71008f6ed4
-    void postCollision(Player* player) override;  // 0x71008f7294
-    void exit(Player* player) override;           // 0x71008f7298
+    ~EndShipMode() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     void setLanding(math::Vec3 pos, f32 dir) {
         m_LandPos = pos;
@@ -457,13 +464,14 @@ public:
 static_assert(offsetof(EndShipMode, m_LandPos) == 0x50, "EndShipMode layout");
 static_assert(offsetof(EndShipMode, m_Step) == 0x64, "EndShipMode layout");
 
+/** Mario stands. */
 class Stay : public State {
 public:
     Stay(const char* name, s32 id);
-    void postCollision(Player* player) override;  // 0x7100520060
-    void enter(Player* player) override;          // 0x710051f24c
-    void update(Player* player) override;         // 0x710051f88c
-    void exit(Player* player) override;           // 0x71005201c8
+    void postCollision(Player* player) override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void exit(Player* player) override;
 
     bool m_EventStarted = false;  // 0x4d: set once enter has started the "player_stay" script
     s32 m_AnimeWait = 0;          // 0x50: frames left before update changes the animation
@@ -474,15 +482,16 @@ static_assert(sizeof(Stay) == 0x68, "Stay layout");
 static_assert(offsetof(Stay, m_EventStarted) == 0x4d, "Stay layout");
 static_assert(offsetof(Stay, m_DangerVoice) == 0x58, "Stay layout");
 
-// The rising half of a jump (another unit; its methods start at 0x7100516e48). Only the member
-// the jump state clears is mapped.
+/**
+ * The rising half of a jump.
+ */
 class AirUp : public State {
 public:
     AirUp(const char* name, s32 id);
-    void enter(Player* player) override;          // 0x7100516e48
-    void update(Player* player) override;         // 0x7100516f64
-    void postCollision(Player* player) override;  // 0x7100517258
-    void exit(Player* player) override;           // 0x7100518220
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     u8 pad_4d[0x50 - 0x4d];
     f32 m_JabaraTime = -1.0f;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
@@ -490,13 +499,14 @@ public:
 };
 static_assert(offsetof(AirUp, m_JabaraTime) == 0x50, "AirUp layout");
 
+/** Mario runs. */
 class Run : public State {
 public:
     Run(const char* name, s32 id);
-    void exit(Player* player) override;           // 0x710051f220: empty
-    void enter(Player* player) override;          // 0x710051e690
-    void update(Player* player) override;         // 0x710051ea40
-    void postCollision(Player* player) override;  // 0x710051f0f8
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
 
     f32 m_Dir = 0.0f;        // 0x50: the player's direction, taken by enter and update
     f32 m_TurnTime = 0.0f;   // 0x54: cleared by enter, counted down by the frame time in update
@@ -505,13 +515,14 @@ static_assert(sizeof(Run) == 0x58, "Run layout");
 static_assert(offsetof(Run, m_Dir) == 0x50, "Run layout");
 static_assert(offsetof(Run, m_TurnTime) == 0x54, "Run layout");
 
+/** A script or the system stops Mario. */
 class Stop : public State {
 public:
     Stop(const char* name, s32 id);
-    void update(Player* player) override;         // 0x7100520580
-    void enter(Player* player) override;          // 0x71005203c4
-    void postCollision(Player* player) override;  // 0x7100520600
-    void exit(Player* player) override;           // 0x710052071c
+    void update(Player* player) override;
+    void enter(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     bool m_EndHammer = false;  // 0x4d: put the hammer away once the stop-and-wait no longer keeps it
     std::string m_Anime = "";  // 0x50
@@ -520,24 +531,25 @@ static_assert(sizeof(Stop) == 0x68, "Stop layout");
 static_assert(offsetof(Stop, m_EndHammer) == 0x4d, "Stop layout");
 static_assert(offsetof(Stop, m_Anime) == 0x50, "Stop layout");
 
+/** Mario walks. */
 class Walk : public State {
 public:
     Walk(const char* name, s32 id);
-    void exit(Player* player) override;           // 0x71005212d8: empty
-    void enter(Player* player) override;          // 0x71005209cc
-    void update(Player* player) override;         // 0x7100520c70
-    void postCollision(Player* player) override;  // 0x71005211b0
+    void exit(Player* player) override;           // empty
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
 };
 
-// The style change (methods from 0x71008df4ac).
+/** The style change. */
 class StyleChange : public StyleChangeState {
 public:
     StyleChange(const char* name, s32 id);
-    ~StyleChange() override;                      // 0x71008df4ac
-    void enter(Player* player) override;          // 0x71008df6a0
-    void update(Player* player) override;         // 0x71008df748
-    void postCollision(Player* player) override;  // 0x71008df8cc
-    void exit(Player* player) override;           // 0x71008df8d0
+    ~StyleChange() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     u8 pad_54[0x58 - 0x54];
     std::string m_Anime;         // 0x58: the animation enter sets
@@ -549,14 +561,14 @@ static_assert(sizeof(StyleChange) == 0xd0, "StyleChange layout");
 static_assert(offsetof(StyleChange, m_Anime) == 0x58, "StyleChange layout");
 static_assert(offsetof(StyleChange, m_OnEnd) == 0xa0, "StyleChange layout");
 
-// The hip attack (methods from 0x71008e1270).
+/** The hip attack. */
 class HipAttack : public State {
 public:
     HipAttack(const char* name, s32 id);
-    void enter(Player* player) override;          // 0x71008e1270
-    void update(Player* player) override;         // 0x71008e13b4
-    void postCollision(Player* player) override;  // 0x71008e1d3c
-    void exit(Player* player) override;           // 0x71008e2128
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
     s32 m_Step = 0;              // 0x58: 0 to 3
@@ -578,15 +590,15 @@ static_assert(offsetof(HipAttack, m_Time) == 0x50, "HipAttack layout");
 static_assert(offsetof(HipAttack, m_SpeedAdd) == 0x6c, "HipAttack layout");
 static_assert(offsetof(HipAttack, m_SavedY) == 0x7c, "HipAttack layout");
 
-// The partner's ability (methods from 0x71008e2204).
+/** The partner's ability. */
 class PartyAbility : public State {
 public:
     PartyAbility(const char* name, s32 id);
-    ~PartyAbility() override;                     // 0x71008e2204
-    void enter(Player* player) override;          // 0x71008e22c0
-    void update(Player* player) override;         // 0x71008e2350
-    void postCollision(Player* player) override;  // 0x71008e2604
-    void exit(Player* player) override;           // 0x71008e2a34
+    ~PartyAbility() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     std::string m_Anime;         // 0x50: assigned by enter and postCollision
     u8 pad_68[0x70 - 0x68];
@@ -597,14 +609,14 @@ public:
 static_assert(offsetof(PartyAbility, m_Anime) == 0x50, "PartyAbility layout");
 static_assert(offsetof(PartyAbility, m_Time) == 0x80, "PartyAbility layout");
 
-// Flying on Yoshi (methods from 0x71008e360c).
+/** Flying on Yoshi. */
 class YoshiFlying : public State {
 public:
     YoshiFlying(const char* name, s32 id);
-    void enter(Player* player) override;          // 0x71008e360c
-    void update(Player* player) override;         // 0x71008e382c
-    void postCollision(Player* player) override;  // 0x71008e3b9c
-    void exit(Player* player) override;           // 0x71008e3e8c
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     f32 m_SwingAngle;            // 0x50: grows by 7 a frame; the height swings by its sine
     f32 m_SwingHeight;           // 0x54
@@ -617,14 +629,14 @@ static_assert(sizeof(YoshiFlying) == 0x88, "YoshiFlying layout");
 static_assert(offsetof(YoshiFlying, m_SwingAngle) == 0x50, "YoshiFlying layout");
 static_assert(offsetof(YoshiFlying, m_Effect) == 0x70, "YoshiFlying layout");
 
-// The fall after the spring jump hit something (methods from 0x71008f15c8).
+/** The fall after the spring jump hit something. */
 class JabaraHitFall : public State {
 public:
     JabaraHitFall(const char* name, s32 id);
-    void enter(Player* player) override;          // 0x71008f15c8
-    void update(Player* player) override;         // 0x71008f1708
-    void postCollision(Player* player) override;  // 0x71008f1f4c
-    void exit(Player* player) override;           // 0x71008f2010
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
     s32 m_Step = 0;              // 0x58
@@ -638,15 +650,15 @@ static_assert(sizeof(JabaraHitFall) == 0x68, "JabaraHitFall layout");
 static_assert(offsetof(JabaraHitFall, m_Time) == 0x50, "JabaraHitFall layout");
 static_assert(offsetof(JabaraHitFall, m_WaitTime) == 0x60, "JabaraHitFall layout");
 
-// The spring jump's grab (methods from 0x71008f2150).
+/** The spring jump's grab. */
 class JabaraGrab : public State {
 public:
     JabaraGrab(const char* name, s32 id);
-    ~JabaraGrab() override;                       // 0x71008f2a04
-    void enter(Player* player) override;          // 0x71008f2150
-    void update(Player* player) override;         // 0x71008f2210
-    void postCollision(Player* player) override;  // 0x71008f2968
-    void exit(Player* player) override;           // 0x71008f296c
+    ~JabaraGrab() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     std::string m_BarShape;      // 0x50: the bar's "BB_Grab" shape, which update keeps the player inside
     f32 m_Side = 0.0f;           // 0x68: 1 after enter; update tests its sign
@@ -656,15 +668,15 @@ static_assert(sizeof(JabaraGrab) == 0x70, "JabaraGrab layout");
 static_assert(offsetof(JabaraGrab, m_BarShape) == 0x50, "JabaraGrab layout");
 static_assert(offsetof(JabaraGrab, m_Side) == 0x68, "JabaraGrab layout");
 
-// The swing of the spin hammer (methods from 0x71009076d8).
+/** The swing of the spin hammer. */
 class HammerKaitenSwing : public State {
 public:
     HammerKaitenSwing(const char* name, s32 id);
-    ~HammerKaitenSwing() override;                // 0x71009076d8
-    void enter(Player* player) override;          // 0x710090778c
-    void update(Player* player) override;         // 0x7100907d80
-    void postCollision(Player* player) override;  // 0x7100908670
-    void exit(Player* player) override;           // 0x71009090b0
+    ~HammerKaitenSwing() override;
+    void enter(Player* player) override;
+    void update(Player* player) override;
+    void postCollision(Player* player) override;
+    void exit(Player* player) override;
 
     s32 m_Step = 0;              // 0x50
     f32 m_Time = 0.0f;           // 0x54: advanced by the frame time in update
@@ -682,7 +694,7 @@ public:
     s32 m_Level = 0;             // 0x90: compared with 3 by enter and update
     u8 pad_94[0x98 - 0x94];
     eft::Handle m_Effect;        // 0x98
-    std::vector<void*> m_Hits;   // 0xb0: cleared by enter; what it holds is not mapped
+    std::vector<void*> m_Hits;   // 0xb0: cleared by enter; Unknown: what it holds
     u8 pad_c8[0xd0 - 0xc8];
 };
 static_assert(sizeof(HammerKaitenSwing) == 0xd0, "HammerKaitenSwing layout");

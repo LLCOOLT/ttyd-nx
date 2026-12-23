@@ -29,7 +29,6 @@ void Fall::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }
 
-// 0x71005565d0
 void Fall::enter(Item* item) {
     item->show();
     item->setBoundJump();
@@ -43,7 +42,6 @@ void Fall::enter(Item* item) {
     m_Time = 0.0f;
 }
 
-// 0x71005566d0
 void Fall::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

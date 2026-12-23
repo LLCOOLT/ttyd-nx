@@ -13,6 +13,7 @@ void Dead::postCollision(Npc* npc) {}
 
 void Dead::exit(Npc* npc) {}
 
+/** A defeated NPC has no animation. */
 void Dead::enter(Npc* npc) {
     if (!npc->m_ModelLoads.m_AnimeNames[0].empty()) {
         npc->m_ModelLoads.m_AnimeNames[0] = "";
@@ -20,6 +21,7 @@ void Dead::enter(Npc* npc) {
     }
 }
 
+/** Keeps the defeated NPC hidden. */
 void Dead::update(Npc* npc) {
     npc->hide();
 }

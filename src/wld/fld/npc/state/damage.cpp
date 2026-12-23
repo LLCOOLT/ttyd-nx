@@ -14,7 +14,7 @@ void Damage::postCollision(Npc* npc) {}
 
 void Damage::exit(Npc* npc) {}
 
-// 0x7100544c88
+/** Runs the damage script, with what hit the NPC in its private works. */
 void Damage::enter(Npc* npc) {
     npc->m_ActionScripts.run(2, 1);
     npc->m_DamageEventStarted = true;
@@ -60,6 +60,7 @@ join_event:
     npc->m_DamageHitChr.assign(npc->m_HitChr.get());
 }
 
+/** After the script the NPC leaves the field, or goes back to normal if it has HP left. */
 void Damage::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;

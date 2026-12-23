@@ -1,4 +1,4 @@
-// The field's event cases: wld::fld::cases::Manager (0x710056c38c-0x710056cfec).
+// The field's event cases: wld::fld::cases::Manager.
 
 #include "wld/fld/cases/manager.h"
 
@@ -16,7 +16,6 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// 0x710056c0cc
 void Manager::checkPlayer(player::Player* player) {
     Obj* current = m_Current;
     if (current != nullptr) {
@@ -100,7 +99,6 @@ void Manager::checkPlayer(player::Player* player) {
     m_Current->run();
 }
 
-// 0x710056c504
 ObjHandle Manager::entry(EntryData& data) {
     Obj* obj = find(data.m_Name, data.m_Arg, data.m_Func);
     if (obj != nullptr) {
@@ -152,6 +150,7 @@ void Manager::cancel(const char* name, const void* arg, const char* func) {
     }
 }
 
+/** Takes back the cancel of the cases of `name` and `arg`: only those that run `func`, or all when it is null. */
 void Manager::uncancel(const char* name, const void* arg, const char* func) {
     if (func != nullptr) {
         for (u32 i = 0; i < OBJ_NUM; i++) {
@@ -180,7 +179,6 @@ void Manager::uncancel(const char* name, const void* arg, const char* func) {
     }
 }
 
-// 0x710056c96c
 void Manager::initialize(u32 num) {
     for (u32 i = 0; i < OBJ_NUM; i++) {
         Obj* obj = m_Objs[i];
@@ -217,8 +215,7 @@ Manager::Manager() : m_FreeCount(0), m_KeepsSystemBusy(false), m_IsSystemBusy(fa
     memset(m_Objs, 0, sizeof(m_Objs) + sizeof(m_Active) + sizeof(m_Free));
 }
 
-// The members' destructors only (the slots' pool).
-// 0x710056c38c
+/** The members' destructors only (the slots' pool). */
 Manager::~Manager() {
     m_ObjAlloc.Finalize();
 }

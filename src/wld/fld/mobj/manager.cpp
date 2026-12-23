@@ -22,21 +22,18 @@ namespace fld {
 namespace mobj {
 
 Manager::Manager(cam::RoadData* road)
-    : chr::Manager(road), pad_50(0), m_DrawDebugInfo(false), m_AccessFromPartyDisabled(false) {
+    : chr::Manager(road), reserved_50(0), m_DrawDebugInfo(false), m_AccessFromPartyDisabled(false) {
     m_MobjAlloc.Initialize(0x400, 0x20);
 }
 
-// 0x710056888c
 Manager::~Manager() {
     m_MobjAlloc.Finalize();
 }
 
-// 0x710056ac40
 chr::ChrHandle MobjHandle::toChrHandle() const {
     return chr::ChrHandle(get());
 }
 
-// 0x7100568aac
 void Manager::remove(chr::Chr* chr) {
     m_ChrList.erase(m_ChrList.iterator_to(*chr));
     Mobj* mobj = chr::DynamicCast<Mobj>(chr);
@@ -44,12 +41,12 @@ void Manager::remove(chr::Chr* chr) {
     m_MobjAlloc.Free(mobj);
 }
 
-// Whether the chr is in the scene and ready (not removed).
+/** Whether the chr is in the scene and ready (not removed). */
 static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
-// The live map objects of `chrs`, in order.
+/** The live map objects of `chrs`, in order. */
 template <class List>
 static inline std::list<Mobj*> GetLiveMobjs(List& chrs) {
     std::list<Mobj*> list;
@@ -61,7 +58,6 @@ static inline std::list<Mobj*> GetLiveMobjs(List& chrs) {
     return list;
 }
 
-// 0x7100568b44
 void Manager::runExit() {
     std::list<Mobj*> list;
     for (chr::Chr& chr : m_ChrList) {
@@ -74,7 +70,6 @@ void Manager::runExit() {
     }
 }
 
-// 0x7100568c88
 void Manager::update() {
     if (!m_Stopped) {
         for (chr::Chr& chr : m_ChrList) {
@@ -96,7 +91,6 @@ void Manager::update() {
     }
 }
 
-// 0x7100568e40
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
@@ -142,7 +136,7 @@ void Manager::drawDebugName() {
     for (std::list<Mobj*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
-            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            nn::util::Vector3f screen;
             math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
                 static_cast<math::Vec3*>(&screen), world);
@@ -174,7 +168,7 @@ namespace mobj {
 
 namespace {
 
-// `name` in upper case.
+/** `name` in upper case. */
 inline std::string ToUpper(std::string name) {
     for (char& c : name) {
         c = static_cast<char>(toupper(c));
@@ -182,31 +176,29 @@ inline std::string ToUpper(std::string name) {
     return name;
 }
 
-// The flag or switch of a map object with no flag group: the map's name and the dispos name.
+/** The flag or switch of a map object with no flag group: the map's name and the dispos name. */
 inline bool HasGroupPrefix(const char* group, const char* prefix) {
     return strncmp(group, prefix, strlen(prefix)) == 0;
 }
 
 }  // namespace
 
-// "GSWF_<MAP>_$$<name>": the global flag of the map object `name` of `map`.
-// 0x7100569780
+/** "GSWF_<MAP>_$$<name>": the global flag of the map object `name` of `map`. */
 std::string MakeFlagName(const std::string& map, const std::string& name) {
     std::string upper(map);
     std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
     return "GSWF_" + upper + "_$$" + name;
 }
 
-// "GSW_<MAP>_$$<name>": its global word.
-// 0x7100569920
+/** "GSW_<MAP>_$$<name>": its global word. */
 std::string MakeSwitchName(const std::string& map, const std::string& name) {
     std::string upper(map);
     std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
     return "GSW_" + upper + "_$$" + name;
 }
 
-// 0x7100569ac0
-void SetFlag(const ObjectKey* key, bool value) {
+/** Sets the flag of a placed object: its own GSWF or LSWF, else the one named after the map and the object. */
+void SetFlag(const wld::fld::data::DisposMobj* key, bool value) {
     // The map's name in upper case is made first and not used.
     std::string map(key->mapId);
     for (char& c : map) {
@@ -227,8 +219,8 @@ void SetFlag(const ObjectKey* key, bool value) {
         MakeFlagName(std::string(key->mapId), std::string(key->disposId)).c_str(), value);
 }
 
-// 0x7100569f00
-bool GetFlag(const ObjectKey* key) {
+/** The flag of a placed object (see SetFlag). */
+bool GetFlag(const wld::fld::data::DisposMobj* key) {
     const char* group = key->flagGroupId;
     if (group != nullptr) {
         if (HasGroupPrefix(group, "GSWF_")) {
@@ -243,9 +235,8 @@ bool GetFlag(const ObjectKey* key) {
         MakeFlagName(std::string(key->mapId), std::string(key->disposId)).c_str());
 }
 
-// A flag group also takes a switch: the flag is set when the value is not zero.
-// 0x710056a1b0
-void SetSwitch(const ObjectKey* key, s32 value) {
+/** A flag group also takes a switch: the flag is set when the value is not zero. */
+void SetSwitch(const wld::fld::data::DisposMobj* key, s32 value) {
     const char* group = key->flagGroupId;
     if (group != nullptr) {
         if (HasGroupPrefix(group, "GSW_")) {
@@ -269,8 +260,8 @@ void SetSwitch(const ObjectKey* key, s32 value) {
         MakeSwitchName(std::string(key->mapId), std::string(key->disposId)).c_str(), value);
 }
 
-// 0x710056a500
-s32 GetSwitch(const ObjectKey* key) {
+/** The number kept for a placed object: its own GSW or LSW, else the one named after the map and the object. */
+s32 GetSwitch(const wld::fld::data::DisposMobj* key) {
     std::string unused;
     unused.append(key->mapId);
     unused.append("_");
@@ -283,8 +274,6 @@ s32 GetSwitch(const ObjectKey* key) {
         if (strncmp(group, "LSW", 3) == 0) {
             return pouch::g_Switch->getLsw("COURCE", group);
         }
-        // TODO: the draft has one more test here before giving 0 (lines 40-70 of the Ghidra
-        // draft).
         return 0;
     }
     return pouch::g_Switch->getGsw(

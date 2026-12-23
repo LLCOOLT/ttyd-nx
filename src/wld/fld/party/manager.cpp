@@ -14,6 +14,7 @@
 #include "gfx/scene_obj.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/hit_part.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/active.h"
 #include "wld/fld/party/manager.h"
@@ -26,12 +27,14 @@ namespace wld {
 namespace fld {
 namespace party {
 
+/** A copy of the partners on the field. */
 // FAKE: Manager::getPartyList() for Party::updateMove (party.cpp), where main inlines it at the link; the other callers
 // need the copy that party.cpp defines.
 std::list<Party*> GetPartyListCopy(const Manager* manager) {
     return manager->m_PartyList;
 }
 
+/** Forgets the script thread of `func`. */
 // FAKE: the reset of a function's context for Party::init (party.cpp), where main inlines it only at the link.
 void ResetFuncAtLink(chr::ScriptFunc* func) {
     func->m_Context.reset();
@@ -41,10 +44,10 @@ void ResetFuncAtLink(chr::ScriptFunc* func) {
 const s32 PARTY_MEMBER_WIND = 5;
 // The group of the wind's hit part.
 const u32 PART_GROUP_WIND = 5;
-// Mario's player::Flags::action bits of using the wind.
-const u32 PLAYER_ACTION_WIND = 0x200 | 0x800;
+// Mario's actions that keep the partner busy: the hiding in Vivian's shadow and Koops's shell attack.
+const u32 PLAYER_ACTION_ABILITY = player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK;
 
-// Whether the context of `handle` is running.
+/** Whether the context of `handle` is running. */
 static inline bool IsContextRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
@@ -61,7 +64,6 @@ Manager::Manager(cam::RoadData* road)
     m_PartyAlloc.Initialize(8, 0x20);
 }
 
-// 0x710055b644
 Manager::~Manager() {
     m_PartyAlloc.Finalize();
     m_PartyList.clear();
@@ -88,7 +90,7 @@ Party* GetFirstActiveParty() {
     return list.begin() == list.end() ? nullptr : list.front();
 }
 
-// Whether the wind partner is currently blowing wind.
+/** Whether the wind partner is currently blowing wind. */
 static inline bool IsBlowingWind() {
     player::Player* mario = player::g_Manager->find("mario");
     if (mario == nullptr) {
@@ -102,13 +104,13 @@ static inline bool IsBlowingWind() {
     if (IsContextRunning(party->m_CancelAction)) {
         running = true;
     }
-    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0 && !running) {
+    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_ABILITY) == 0 && !running) {
         return false;
     }
     return true;
 }
 
-// The chr as a partner, or null when it is none (KindCast with the failed walk tested first).
+/** The chr as a partner, or null when it is none (KindCast with the failed walk tested first). */
 static inline Party* CastToParty(chr::Chr* chr) {
     if (chr != nullptr) {
         const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
@@ -127,7 +129,6 @@ static inline Party* CastToParty(chr::Chr* chr) {
     return nullptr;
 }
 
-// 0x710055c3d0
 Party* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (strcmp(chr.m_Name, name) == 0) {
@@ -137,16 +138,14 @@ Party* Manager::find(const char* name) {
     return nullptr;
 }
 
-// 0x710055c4e8
 void Manager::updateLast() {}
 
-// 0x710055ca58
 bool Manager::canStartAbility() {
     if (m_PartyList.empty()) {
         return true;
     }
     for (Party* party : m_PartyList) {
-        if (party->m_FloatState != nullptr && party->m_FloatState->independent) {
+        if (party->m_Data != nullptr && party->m_Data->independent) {
             if (IsContextRunning(party->m_ActionContext)) {
                 return false;
             }
@@ -174,7 +173,6 @@ bool Manager::canStartAbility() {
     return true;
 }
 
-// 0x710055c4ec
 void Manager::remove(chr::Chr* chr) {
     m_ChrList.erase(*chr);
     Party* party = chr::KindCast<Party>(chr);
@@ -182,7 +180,7 @@ void Manager::remove(chr::Chr* chr) {
     m_PartyAlloc.Free(party);
 }
 
-// 0x710055c664
+/** Takes the partner off the field; the one that followed it follows Mario now. */
 void Manager::removeParty(Party* party) {
     if (party == nullptr) {
         return;
@@ -234,7 +232,7 @@ void Manager::removeParty(Party* party) {
     }
 }
 
-// Makes `party` follow Mario directly, ahead of the partner that did.
+/** Makes `party` follow Mario directly, ahead of the partner that did. */
 static inline void FollowMario(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     Party* prev = mario->m_Party;
@@ -281,7 +279,6 @@ __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Par
     mgr->m_PartyList.push_back(party);
 }
 
-// 0x710055c878
 void Manager::addParty(Party* party, bool last) {
     (void)std::distance(m_PartyList.begin(), m_PartyList.end());
     player::Player* mario = player::g_Manager->find("mario");
@@ -318,7 +315,6 @@ void Manager::addParty(Party* party, bool last) {
     m_PartyList.push_back(party);
 }
 
-// 0x710055cbbc
 void Manager::removeAll() {
     std::list<Party*> parties = getActivePartyList();
     for (Party* party : parties) {
@@ -331,7 +327,6 @@ void Manager::removeAll() {
     }
 }
 
-// 0x710055cd28
 PartyHandle Manager::create(const EntryParam& param) {
     Party* party = new (m_PartyAlloc.Alloc()) Party(this);
     party->init(param);
@@ -369,7 +364,6 @@ PartyHandle Manager::create(const EntryParam& param) {
     return PartyHandle(party);
 }
 
-// 0x710055cebc
 void Manager::entryPouchParty() {
     EntryParam param;
     param.first = true;
@@ -415,14 +409,13 @@ void Manager::entryPouchParty() {
     }
 }
 
-// 0x710055d1d4
 void Manager::checkCancelAction() {
     Party* target = nullptr;
     for (Party* party : m_PartyList) {
         if (party == nullptr) {
             break;
         }
-        bool cond = party->m_FloatState != nullptr && party->m_FloatState->independent;
+        bool cond = party->m_Data != nullptr && party->m_Data->independent;
         if (cond || target == nullptr) {
             target = party;
         }
@@ -435,10 +428,10 @@ void Manager::checkCancelAction() {
         if (IsContextRunning(target->m_CancelAction)) {
             running = true;
         }
-        if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) != 0 || running ||
+        if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_ABILITY) != 0 || running ||
             IsContextRunning(target->m_SubCommand)) {
             target->forceCancelAction();
-            if (target->m_FloatState->actionScript != nullptr && target->m_SubCommand.get() != nullptr) {
+            if (target->m_Data->script != nullptr && target->m_SubCommand.get() != nullptr) {
                 as::g_Manager->stopContext(target->m_SubCommand, true);
             }
             target->changeState(STATE_COMMAND, true);
@@ -459,7 +452,7 @@ void Manager::checkCancelAction() {
     }
 }
 
-// 0x710055d4f0
+/** Starts Flurrie's wind with the power it has now as its limit. */
 void Manager::startCloudWind() {
     if (!IsBlowingWind()) {
         return;
@@ -469,7 +462,7 @@ void Manager::startCloudWind() {
     f32 power = m_CloudWindPower;
     m_CloudWindTime = 0.0f;
     m_CloudWindPowerMax = power;
-    if (wind->m_ShapeKind != 5) {
+    if (wind->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
         return;
     }
     if (wind->m_Owner != nullptr) {
@@ -491,7 +484,7 @@ void Manager::startCloudWind() {
     m_CloudWindPowerMax = 0.0f;
 }
 
-// 0x710055d680
+/** Lets the wind blow on: the power grows with the time, as far as the map lets it. */
 void Manager::addCloudWindTime(f32 time) {
     if (!IsBlowingWind()) {
         return;
@@ -508,7 +501,6 @@ void Manager::addCloudWindTime(f32 time) {
     }
 }
 
-// 0x710055d808
 bool Manager::isInCloudWind(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
@@ -519,23 +511,24 @@ bool Manager::isInCloudWind(const math::Vec3& pos) {
     if (wind->m_Owner != nullptr && !wind->m_Owner->isEnabled()) {
         return false;
     }
-    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != 5) {
+    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
         return false;
     }
     if (wind->m_Owner != nullptr) {
         wind->m_Owner->m_Changed = true;
     }
+    const collision::shape::YAOBB& box = wind->GetShape<collision::shape::YAOBB>();
     math::Vec3 windPos = mario->m_Position;
     f32 scale = (m_CloudWindTime / m_CloudWindTimeMax) * 0.8f + 0.2f;
     if (scale > m_CloudWindPowerMax) {
         scale = m_CloudWindPowerMax;
     }
-    math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
+    math::Vec3 offset = box.GetCenter();
     offset.set_x(scale * offset.get_x());
     windPos.set_y(windPos.get_y() + 0.0f);
     math::Vec3 d = p - (windPos + offset);
-    math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
-    // The half width is scaled before the depth test (main negates the product there).
+    math::Vec3 halfSize = box.extent;
+    // The half width is scaled before the depth test.
     f32 halfX = halfSize.get_x() * scale;
     if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
         if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
@@ -545,7 +538,6 @@ bool Manager::isInCloudWind(const math::Vec3& pos) {
     return false;
 }
 
-// 0x710055da54
 bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
@@ -556,20 +548,21 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     if (wind->m_Owner != nullptr && !wind->m_Owner->isEnabled()) {
         return false;
     }
-    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != 5) {
+    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
         return false;
     }
     if (wind->m_Owner != nullptr) {
         wind->m_Owner->m_Changed = true;
     }
     f32 scale = m_CloudWindPower;
+    const collision::shape::YAOBB& box = wind->GetShape<collision::shape::YAOBB>();
     math::Vec3 windPos = mario->m_Position;
-    math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
+    math::Vec3 offset = box.GetCenter();
     offset.set_x(offset.get_x() * scale);
     windPos.set_y(windPos.get_y() + 0.0f);
     math::Vec3 d = p - (windPos + offset);
-    math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
-    // The half width is scaled before the depth test (main negates the product there).
+    math::Vec3 halfSize = box.extent;
+    // The half width is scaled before the depth test.
     f32 halfX = halfSize.get_x() * scale;
     if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
         if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
@@ -598,7 +591,6 @@ __attribute__((used)) static const char* const s_PartyStateNames[] = {
     "EndSlitMode",
 };
 
-// 0x710055b87c
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
@@ -608,7 +600,7 @@ void Manager::drawDebugName() {
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
     for (chr::Chr*& chr : chrs) {
-        bool grouped;  // declared before the range test (its lifetime starts first, as in main)
+        bool grouped;
         {
             math::Vec3 pos = chr->m_Position;
             if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
@@ -633,7 +625,7 @@ void Manager::drawDebugName() {
     for (std::list<chr::Chr*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
-            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            nn::util::Vector3f screen;
             math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
         }

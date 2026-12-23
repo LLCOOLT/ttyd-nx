@@ -10,6 +10,7 @@
 #include "as/context.h"
 #include "as/string.h"
 #include "collision/hit/relay_point.h"
+#include "wld/fld/cases/check_hit.h"
 #include "wld/fld/cases/obj.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
@@ -22,21 +23,16 @@ namespace cases {
 
 namespace {
 
-// The character of a contact: the shape of the other side is one.
-// FIXME: RelayPoint::m_Shape is typed as a collision::hit::ShapeObj; the cases read it as the
-// character (handle, position, map model) of the contact.
-inline chr::Chr* ContactChr(const collision::hit::RelayPoint* point) {
-    return point->m_Chr;
-}
-
-// A contact with a map object that is hidden or in a house does not count.
+/** A contact with a map object that is hidden or in a house does not count. */
 inline bool IsHiddenMobj(const collision::hit::RelayPoint* point) {
     mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(ContactChr(point));
     return mobj != nullptr && (!mobj->isVisible() || !mobj->isHouseOut());
 }
 
-// The next point of group `group` after `prev`, or the first when `prev` is null: findNext
-// without a path.
+/**
+ * The next point of group `group` after `prev`, or the first when `prev` is null: findNext
+ * without a path.
+ */
 inline collision::hit::RelayPoint* NextOfGroup(collision::hit::RelayTable& table,
                                                const collision::hit::RelayPoint* prev, u32 group) {
     collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[group];
@@ -52,7 +48,7 @@ inline collision::hit::RelayPoint* NextOfGroup(collision::hit::RelayTable& table
     return found;
 }
 
-// The first point of the groups in `groupMask` that `path` names.
+/** The first point of the groups in `groupMask` that `path` names. */
 inline collision::hit::RelayPoint* FindInGroups(u32 groupMask, const char* path) {
     collision::hit::RelayTable& table = collision::hit::GetRelayTable();
     // FAKE: uninitialised. main leaves x2 unset before the call; find does not use its character.
@@ -70,9 +66,10 @@ inline collision::hit::RelayPoint* FindInGroups(u32 groupMask, const char* path)
 
 }  // namespace
 
-// The case's locator names the contact: a hit object, "<name>/<mesh>", or "map/<branch>" for
-// a mesh of the map model.
-// 0x710056e994
+/**
+ * The case's locator names the contact: a hit object, "<name>/<mesh>", or "map/<branch>" for
+ * a mesh of the map model.
+ */
 collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
     const char* locate = obj->m_Locate;
     const char* mapSlash = strstr(locate, "map/");
@@ -184,7 +181,6 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
     return found;
 }
 
-// 0x710056e7a4
 void ObjCheck::run(Obj* obj, chr::Chr* chr) {
     if (obj->m_Running.get() == nullptr) {
         return;
@@ -193,18 +189,17 @@ void ObjCheck::run(Obj* obj, chr::Chr* chr) {
     obj->m_Running.get()->m_LocalWork[1] = as::string(obj->m_Locate);
 }
 
-// The player's access request; the parameter is read after the arguments.
+/** The player's access request; the parameter is read after the arguments. */
 static inline void RequestAccess(std::string_view name, std::string_view locate, s32 balloon, const math::Vec3* pos,
                                  const math::Vec3* prevPos, std::string_view text) {
     g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, balloon, pos, prevPos, text);
 }
 
-// 0x710056f1ac
 void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     if (!touch) {
         // Only while the player's access names the case's locator.
         const char* locate = obj->m_Locate;
-        const std::string& current = player::g_Manager->m_Param->m_SEVariant;
+        const std::string& current = player::g_Manager->m_Param->m_AccessName;
         bool empty = current.empty();
         const char* cur = current.c_str();
         if (empty || cur == nullptr) {
@@ -230,8 +225,8 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
             first = collision::hit::RELAY_FLAG_LEAVE;
         }
         player::PlayerParam* param = player::g_Manager->m_Param.get();
-        bool empty = param->m_SEVariant.empty();
-        const char* cur = param->m_SEVariant.c_str();
+        bool empty = param->m_AccessName.empty();
+        const char* cur = param->m_AccessName.c_str();
         if ((empty || cur == nullptr) && param->canAccess(balloon)) {
             if ((stay & flags) == 0) {
                 return;
@@ -253,13 +248,10 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
 }
 
-// 0x710056f420
 void ObjCheck::onEntry(Obj* obj) {}
 
-// 0x710056f424
 void ObjCheck::onCancel(Obj* obj) {}
 
-// 0x710056f428
 void ObjCheck::onUncancel(Obj* obj) {}
 
 }  // namespace cases

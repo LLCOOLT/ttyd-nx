@@ -22,9 +22,7 @@
 
 namespace {
 
-// The allocator of buildLines' queue: the plain (not builtin) ::operator new. With std::allocator
-// clang knows the node allocation leaves the fresh list alone and folds its head; main reloads it
-// after the call.
+/** The allocator of buildLines' queue: the plain global operator new. */
 // FAKE: an allocator of our own.
 template <typename T>
 struct QueueAllocator {
@@ -40,8 +38,10 @@ struct QueueAllocator {
     bool operator!=(const QueueAllocator<U>&) const { return false; }
 };
 
-// What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
-// sign bit of the attribute), water (the material 'c') or anything else.
+/**
+ * What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
+ * sign bit of the attribute), water (the material 'c') or anything else.
+ */
 inline s32 GetHitKind(const CollisionResult& result) {
     u64 attribute = result.m_Hit.m_Attribute;
     if (attribute & 8) {
@@ -53,7 +53,7 @@ inline s32 GetHitKind(const CollisionResult& result) {
     return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
 }
 
-// The distance between two points.
+/** The distance between two points. */
 inline f32 Distance(const math::Vec3& a, const math::Vec3& b) {
     f32 d = (a - b).Length();
     return std::isnan(d) ? 0.0f : d;
@@ -66,15 +66,14 @@ namespace fld {
 namespace sentai {
 namespace puni {
 
-// 0x7100a2df6c
-// 0x7100a2e000 (the deleting destructor)
 Manager::~Manager() {}
 
-// Links every character into the line tree from the first (Mario's) down: each character gets
-// the nearest leader as its first follower, and the characters of the first two places a second
-// one, until no leader is left (provisional name). Main reloads the queue's head after each node allocation,
-// which the plain ::operator new of QueueAllocator gives; the walk is a do-while (no empty test).
-// 0x7100a2eaa4
+/**
+ * Links every character into the line tree from the first (Mario's) down: each character gets the nearest
+ * leader as its first follower, and the characters of the first two places a second one, until no leader is
+ * left. Main reloads the queue's head after each node allocation, which the plain ::operator new of
+ * QueueAllocator gives; the walk is a do-while (no empty test).
+ */
 void Manager::buildLines() {
     if (m_Leaders.empty()) {
         return;
@@ -105,10 +104,11 @@ void Manager::buildLines() {
     m_Leaders.clear();
 }
 
-// Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there
-// is none (0x7100a2ece4; provisional name). A character without a leader on a map with
-// g_IsMri06 first takes the nearest one it can see, then one of the trees it touches.
-// 0x7100a2ece4
+/**
+ * Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there is none. A
+ * character without a leader on a map with g_IsMri06 first takes the nearest one it can see, then one
+ * of the trees it touches.
+ */
 mri::Puni* Manager::takeNearest(mri::Puni* puni) {
     s32 order = puni->m_Order;
     f32 nearest = 10000.0f;
@@ -162,10 +162,10 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
     return found;
 }
 
-// The first character without a leader in the tree under `other` (its m_SavedFollower and
-// m_SavedTarget) that stands within 5 of the height of `puni`; null for none (0x7100a2e810;
-// provisional name).
-// 0x7100a2e810
+/**
+ * The first character without a leader in the tree under `other` (its m_SavedFollower and m_SavedTarget) that
+ * stands within 5 of the height of `puni`; null for none.
+ */
 mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
     if (other != nullptr && other->m_Leader == nullptr) {
         if (std::fabs(puni->m_Pos.get_y() - other->m_Pos.get_y()) < 5.0f) {
@@ -181,9 +181,10 @@ mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
     return nullptr;
 }
 
-// What the segment from `pos` along `dir` hits (PUNI_HIT_*, PUNI_HIT_NONE for nothing); the
-// result goes to `result` (0x7100a2e764; provisional name).
-// 0x7100a2e764
+/**
+ * What the segment from `pos` along `dir` hits (PUNI_HIT_*, PUNI_HIT_NONE for nothing); the result goes to
+ * `result`.
+ */
 s32 Manager::checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
     CollisionSegment segment;
     segment.m_Start = pos;
@@ -203,8 +204,7 @@ static __attribute__((always_inline)) inline void NormalizeInline(math::Vec3& v)
     v.Normalize();
 }
 
-// checkHit as move's first tests have it inlined. `side`: one of the two side tests, whose not-hit
-// kind main sets in a block of its own.
+/** checkHit as move's first tests use it. `side`: one of the two side tests. */
 template <bool side>
 static inline s32 CheckMove(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
     CollisionSegment segment;
@@ -221,9 +221,10 @@ static inline s32 CheckMove(math::Vec3 pos, math::Vec3 dir, CollisionResult* res
     return GetHitKind(*result);
 }
 
-// Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide
-// along what it hits (0x7100a2e884).
-// 0x7100a2e884
+/**
+ * Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide along what it
+ * hits.
+ */
 void Manager::move(mri::Puni* puni, s32 mode) {
     math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 1.0f, puni->m_Pos.get_z());
     math::Vec3 velocity = puni->m_Velocity;
@@ -446,9 +447,10 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     }
 }
 
-// Whether the point `pos` moved by `delta` stays out of the quad `quad` (four x-z corners): the
-// moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
-// 0x7100a2f8f0
+/**
+ * Whether the point `pos` moved by `delta` stays out of the quad `quad` (four x-z corners): the moved point
+ * is on the outer side of one of its edges.
+ */
 bool Manager::isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* quad) {
     // FAKE: the assume keeps the vector load and its lane reads.
     FAKE_KEEP_VECTOR(quad[1]._v);
@@ -479,9 +481,7 @@ bool Manager::isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* 
     return true;
 }
 
-// `v` turned by the euler angles `rot` (radians), through the quaternion of the angles
-// (0x7100a2fa30; provisional name).
-// 0x7100a2fa30
+/** `v` turned by the euler angles `rot` (radians), through the quaternion of the angles. */
 math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
     // math::Quat::FromEulerianAngle with the lanes set one at a time (as math::Vec3Static::Rotate).
     // Only cYcR, cYsR and sYcR are named: a named sinYaw * sinRoll puts a debug value between the
@@ -508,7 +508,7 @@ math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
     return math::Vec3(nn::util::neon::VectorRotate(v._v, q));
 }
 
-// The floor check below `start` used by fall (inlined there; segment end lane 3 cleared twice).
+/** The floor check below `start` used by fall. */
 static inline bool CheckFall(const math::Vec3& start, const math::Vec3& end, CollisionResult& result) {
     CollisionSegment segment;
     segment.m_Start = start;
@@ -516,9 +516,10 @@ static inline bool CheckFall(const math::Vec3& start, const math::Vec3& end, Col
     return g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
-// Drops `puni` from `pos` by its velocity onto what is below (0x7100a3061c): up to four steps of
-// 0.6 to the side search both sides for a floor; Puni::m_HitKind gets what each side landed on.
-// 0x7100a3061c
+/**
+ * Drops `puni` from `pos` by its velocity onto what is below: up to four steps of 0.6 to the side search both
+ * sides for a floor; Puni::m_HitKind gets what each side landed on.
+ */
 void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance) {
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
@@ -595,9 +596,10 @@ void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distanc
     }
 }
 
-// Turns `puni` to face the way it moves, slows it to its speed and moves it (0x7100a3003c). On a
-// map with g_IsMri08 or B, while Mario plays "puni_win", it faces by the camera.
-// 0x7100a3003c
+/**
+ * Turns `puni` to face the way it moves, slows it to its speed and moves it. On a map with
+ * g_IsMri08 or g_IsMri11, while Mario plays "puni_win", it faces by the camera.
+ */
 void Manager::turn(mri::Puni* puni) {
     f32 speed = Distance(math::Vec3::Zero(), puni->m_Velocity);
     if (speed == 0.0f) {
@@ -633,7 +635,6 @@ void Manager::turn(mri::Puni* puni) {
     }
 }
 
-// 0x7100a3026c
 s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance) {
     CollisionSegment segment;
     math::Vec3 offset;

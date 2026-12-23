@@ -13,19 +13,22 @@ Block::Block(const char* name, s32 id) : State(name, id) {}
 
 void Block::update(Npc* npc) {}
 
+/** Stops the main script while Mario is in the way. */
 void Block::enter(Npc* npc) {
     npc->pauseMainAction();
     npc->m_ActionScripts.stop(npc->m_ActionStopMode);
 }
 
-// Whether the NPC's access is offered for talking: both bytes of its flags set and the balloon
-// of a talk (sub type 2).
+/**
+ * Whether the NPC's access is offered for talking: both bytes of its flags set and the balloon
+ * of a talk (sub type 2).
+ */
 static inline bool IsTalkAccess(const chr::Access* access) {
     return access != nullptr && access->offered && access->offeredSeen &&
            access->balloonSubType == 2;
 }
 
-// 0x71005449cc
+/** Reacts to a hit, starts a talk, or goes back to normal once Mario is out of the way. */
 void Block::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
@@ -50,6 +53,7 @@ void Block::postCollision(Npc* npc) {
     npc->changeState(NPC_STATE_NORMAL, false);
 }
 
+/** The main script goes on. */
 void Block::exit(Npc* npc) {
     npc->resumeMainAction();
 }

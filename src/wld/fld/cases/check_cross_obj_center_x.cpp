@@ -15,13 +15,14 @@
 #include "wld/fld/cases/check_hit.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/manager.h"
 
 namespace wld {
 namespace fld {
 namespace cases {
 
-// A copy of a shape of the map's data.
+/** A copy of a shape of the map's data. */
 // FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
 // which the implicit copy does not do.
 struct ShapeCopy {
@@ -37,13 +38,16 @@ struct ShapeCopy {
     u16* m_Group;
     std::string m_Name;
 };
+/** The map box number `i`, copied without its index. */
 static inline ShapeCopy GetObb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetObb(i);
     return s;
 }
 
-// Whether `pos` is on the negative side of the plane through `center` across the X axis of the
-// box whose axes are `axes`.
+/**
+ * Whether `pos` is on the negative side of the plane through `center` across the X axis of the
+ * box whose axes are `axes`.
+ */
 static inline bool IsNegativeX(const float32x4x4_t& axes, const math::Vec3& center, const math::Vec3& pos) {
     math::Quat rot(nn::util::neon::QuaternionFromMatrix(axes));
     math::Quat inv = math::Quat::Inverse(rot);
@@ -51,7 +55,7 @@ static inline bool IsNegativeX(const float32x4x4_t& axes, const math::Vec3& cent
     return local.get_x() < 0.0f;
 }
 
-// The same for a box of the map's data.
+/** The same for a box of the map's data. */
 static inline bool IsNegativeX(const CBShapeData::Obb& obb, const math::Vec3& pos) {
     float32x4x4_t axes = {{obb.m_Axes[0]._v, obb.m_Axes[1]._v, obb.m_Axes[2]._v, obb.m_Translate._v}};
     math::Quat rot(nn::util::neon::QuaternionFromMatrix(axes));
@@ -60,7 +64,7 @@ static inline bool IsNegativeX(const CBShapeData::Obb& obb, const math::Vec3& po
     return local.get_x() < 0.0f;
 }
 
-// Whether the field map's object list has any entry.
+/** Whether the field map's object list has any entry. */
 static inline int GmapCount(gmap::Manager* manager) {
     int count = 0;
     for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
@@ -69,9 +73,11 @@ static inline int GmapCount(gmap::Manager* manager) {
     return count;
 }
 
-// Which side of the centre plane of the box `locator` names `chr` is on:
-// true on the negative side of the box's X axis. The box is the map's OBB of that name, or else
-// the OBB shape of that name of the field map's object (whose bounds are then marked changed).
+/**
+ * Which side of the centre plane of the box `locator` names `chr` is on:
+ * true on the negative side of the box's X axis. The box is the map's OBB of that name, or else
+ * the OBB shape of that name of the field map's object (whose bounds are then marked changed).
+ */
 static bool IsOnNegativeSide(const char* locate, const chr::Chr* chr) {
     std::string locator(locate);
     if (std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree) {
@@ -99,9 +105,10 @@ static bool IsOnNegativeSide(const char* locate, const chr::Chr* chr) {
     return false;
 }
 
-// True from the frame the touching character is first seen on the other side of the centre
-// until the case has run; the sides are remembered while the touch lasts.
-// 0x71008b7088
+/**
+ * True from the frame the touching character is first seen on the other side of the centre
+ * until the case has run; the sides are remembered while the touch lasts.
+ */
 bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
@@ -125,7 +132,7 @@ bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
     return param->m_Side != 0;
 }
 
-// 0x71008b7b5c
+/** Runs the case and forgets the side Mario was on. */
 void Check_CrossObjCenterX::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Side = 0;
     // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it

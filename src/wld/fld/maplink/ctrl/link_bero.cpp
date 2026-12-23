@@ -18,13 +18,14 @@ namespace ctrl {
 // The places of a character's hit that the case of a bero answers to.
 static const u32 BERO_HIT_PLACES = 0x1200c03;
 
-// The default exit functions of types 2 to 12, as a table (main loads absolute pointers).
+/** The default exit functions of types 2 to 12. */
 static const char* const s_ExitFuncs[] = {
     "mapLinkExitDefaultBeroDoor", "mapLinkExitDefaultDokan",   "mapLinkExitDefaultDokan",
     "mapLinkExitDefaultDoor",     "mapLinkExitDefaultGoal",    "mapLinkExitDefaultBero",
     "mapLinkExitDefaultEvent",    "mapLinkExitDefaultPitfall", "mapLinkExitDefaultPitfall",
     "mapLinkExitDefaultStairUp",  "mapLinkExitDefaultStairDown",
 };
+/** The exit function of a link: its own, else the one of its type and side. */
 static inline const char* ExitFunc(LinkNode* link) {
     const char* func = link->m_ExitFunc.c_str();
     if (*func == 0) {
@@ -41,7 +42,7 @@ static inline const char* ExitFunc(LinkNode* link) {
     return func;
 }
 
-// 0x71005798d0
+/** Enters the case that sends the player through the map's edge. */
 void LinkBero::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_Bero s_Check;
@@ -58,7 +59,6 @@ void LinkBero::entry(LinkNode* link) {
     data.m_Script = script;
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);
-    // The search keys read into locals, the argument first (main's reload order after entry()).
     const void* arg = data.m_Arg;
     const char* name = data.m_Name;
     const char* func = data.m_Func;

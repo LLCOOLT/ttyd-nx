@@ -1,5 +1,5 @@
-// The state of the player falling or in the air (wld::fld::player::state::AirDown, 0x71005161f0). AirUp has a unit of
-// its own (state/air_up.cpp).
+// The state of the player falling or in the air (wld::fld::player::state::AirDown). AirUp has a unit of its
+// own (state/air_up.cpp).
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -109,7 +109,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-// 0x7100515fc0
+/** Starts the fall from where Mario is. */
 void AirDown::enter(Player* player) {
     u32 statusFlags = player->m_StatusFlags;
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
@@ -152,7 +152,7 @@ void AirDown::enter(Player* player) {
     m_Once = false;
 }
 
-// The body stood on the ground `frames` frames ago; with 0, it stands there now.
+/** The body stood on the ground `frames` frames ago; with 0, it stands there now. */
 static inline bool IsHitObjOnGround(const chr::HitObj& hit, const s32& frames) {
     if (frames != 0) {
         return ((hit.groundHistory >> (frames - 1)) & 1) != 0;
@@ -160,8 +160,7 @@ static inline bool IsHitObjOnGround(const chr::HitObj& hit, const s32& frames) {
     return !(hit.m_Airborne || hit.m_Rising);
 }
 
-// Whether two animation names are the same, as an int: main tests the result with `cbz w`, where a
-// bool result gives `eor; tbnz`.
+/** Whether two animation names are the same. */
 static inline s32 IsSameName(std::string_view a, std::string_view b) {
     if (a.size() != b.size()) {
         return 0;
@@ -169,22 +168,25 @@ static inline s32 IsSameName(std::string_view a, std::string_view b) {
     return a.compare(b) == 0;
 }
 
-// The fall started in the walk or run state (Player::m_FallFromWalk).
+/** The fall started in the walk or run state (Player::m_FallFromWalk). */
 static inline bool IsFallFromWalk(const Player* player) {
     return player->m_FallFromWalk;
 }
 
-// In the air and falling faster than MoveWork::jumpFallSpeed. Not static: a file-local helper gets
-// the speed as a value, and the compare then takes its operands the other way round.
+/**
+ * In the air and falling faster than MoveWork::jumpFallSpeed. Not static: a file-local helper gets
+ * the speed as a value, and the compare then takes its operands the other way round.
+ */
 inline bool IsFallingFast(const Player& player) {
     return (player.m_StatusFlags & chr::STATUS_AIRBORNE) && player.m_Jump.params[0] < g_MoveWork.jumpFallSpeed;
 }
 
+/** Mario's height. */
 static inline f32 GetPositionY(const Player* player) {
     return player->m_Position.get_y();
 }
 
-// Puts the player at the origin, keeping the last set position as the previous one.
+/** Puts the player at the origin, keeping the last set position as the previous one. */
 static inline void PlaceAtOrigin(Player* player) {
     math::Vec3 setPos = player->m_SetPos;
     player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -192,7 +194,7 @@ static inline void PlaceAtOrigin(Player* player) {
     player->m_SetPosPrev = setPos;
 }
 
-// Bowser's feet are in the water of a 2D stage ("BB_Water").
+/** Bowser's feet are in the water of a 2D stage ("BB_Water"). */
 static inline bool IsKoopaFeetInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
@@ -201,7 +203,7 @@ static inline bool IsKoopaFeetInWater(Player* player) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The same at his height scaled by MoveWork::koopaWaterCheckScale.
+/** The same at his height scaled by MoveWork::koopaWaterCheckScale. */
 static inline bool IsKoopaBodyInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
@@ -213,10 +215,10 @@ static inline bool IsKoopaBodyInWater(Player* player) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// 0x710051625c
+/** Moves Mario by the fall and the stick. A menu ends the fall. */
 void AirDown::update(Player* player) {
     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
-        player->m_Flags->action &= ~ACTION_MOVE;
+        player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
         return;
     }
@@ -241,11 +243,11 @@ void AirDown::update(Player* player) {
             player->m_FallFromWalk = false;
             player->m_HitObj->fallFromWalk = false;
         }
-        if (!(player->m_Flags->event & 0x400000) && player->getStateManager()->isStartJump() &&
+        if (!(player->m_Flags->event & EVENT_NG_FALL_JUMP) && player->getStateManager()->isStartJump() &&
             !(player->m_StatusFlags & chr::STATUS_NO_HIT_MAP)) {
             if (IsHitObjOnGround(*player->m_HitObj, jump->groundFrames)) {
                 player->getStateManager()->change(STATE_JUMP, false);
-                player->m_Flags->action |= 0x40;
+                player->m_Flags->action |= ACTION_MODE_CHANGE;
             }
         }
     }
@@ -268,7 +270,7 @@ void AirDown::update(Player* player) {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         bottom = tree->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
     }
-    if (time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+    if (time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.fallProof) {
         PlaceAtOrigin(player);
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->setPos(player->m_Position);
@@ -279,10 +281,10 @@ void AirDown::update(Player* player) {
         m_Time = 0.0f;
     }
     bool start = player->getStateManager()->isStartHipAttack();
-    u32 disabled = player->m_DisabledButtons;
+    u32 disabled = player->m_Key.disabled;
     if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
     if (IsKoopaFeetInWater(player) && !m_Once) {
@@ -318,10 +320,10 @@ void AirDown::update(Player* player) {
     g_MoveWork.fallStartPos = math::Vec3(player->m_Position);
 }
 
-// 0x7100516ac4
+/** Mario lands. On slippery ground he keeps sliding. */
 void AirDown::postCollision(Player* player) {
     if (player->isOnGround()) {
-        player->m_Flags->action &= ~ACTION_MOVE;
+        player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
         if (player->m_Pera->m_Type != chr::PERA_DOT) {
             player->updateDispModel(false);
@@ -358,6 +360,7 @@ void AirDown::postCollision(Player* player) {
 
 AirDown::AirDown(const char* name, s32 id) : State(name, id) {}
 
+/** Forgets where the fall began. */
 void AirDown::exit(Player* player) {
     player->m_FallFromWalk = false;
     if (player->m_HitObj != nullptr) {

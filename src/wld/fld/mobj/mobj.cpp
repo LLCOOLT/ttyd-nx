@@ -1,8 +1,7 @@
-// The field's map objects: wld::fld::mobj::Mobj (0x71004379d8-0x7100450200).
+// The field's map objects: wld::fld::mobj::Mobj.
 
 #include "wld/fld/mobj/mobj.h"
 
-// For the drafts from 0x710043ffb0.
 #include <cstdio>
 #include <initializer_list>
 #include <cstring>
@@ -30,6 +29,7 @@
 #include "wld/fld/find_function.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
 #include "wld/manager.h"
@@ -39,7 +39,6 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/player/manager.h"
-// For the drafts from 0x7100437ce0.
 #include <memory>
 #include <new>
 #include <string_view>
@@ -113,7 +112,7 @@ extern template class util::FastAllocLite<wld::btl::effect::Effect, 0>;
 
 namespace ui {
 namespace hud {
-// Keeps the status bar's flags in `keep` and sets `set` (defined in ui/hud_4.cpp; inlined at the link).
+/** Keeps the status bar's flags in `keep` and sets `set` (defined in ui/hud_4.cpp). */
 void StatusChangeFlags(u16 keep, u16 set);
 }  // namespace hud
 }  // namespace ui
@@ -129,6 +128,7 @@ namespace wld {
 namespace fld {
 namespace mobj {
 
+/** The character's movement while the object is updated. */
 void Mobj::updateMove() {
     if (m_UpdateEnabled) {
         Chr::updateMove();
@@ -137,6 +137,7 @@ void Mobj::updateMove() {
 
 void Mobj::updateHitAfter() {}
 
+/** The character's collision step and the state's, while the object is updated. */
 void Mobj::updateHit() {
     if (m_UpdateEnabled) {
         Chr::updateHit();
@@ -148,6 +149,7 @@ void Mobj::updateHit() {
 
 void Mobj::onUpdateBegin() {}
 
+/** Shows the object and lets it be touched. */
 void Mobj::show() {
     m_Visible = true;
     m_Hidden = false;
@@ -155,6 +157,7 @@ void Mobj::show() {
     setCheckToHitMap(true);
 }
 
+/** Hides the object and takes it out of the collision. */
 void Mobj::hide() {
     m_Visible = false;
     m_Hidden = true;
@@ -162,6 +165,7 @@ void Mobj::hide() {
     setCheckToHitMap(false);
 }
 
+/** The id of the object's kind. */
 const char* Mobj::getId() {
     return m_Data->id;
 }
@@ -172,23 +176,17 @@ void* Mobj::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 
-// ---- Drafts (0x7100437ce0-0x710043fd88): not built yet ----
-
-// The camera of the scene `model` is drawn in, and its position. TODO: the model's scene (+0xe8),
-// its camera (+0x5a0) and the camera's position (+0x208) are not mapped.
+/**
+ * The camera of the scene `model` is drawn in, and its position.
+ */
 gfx::cam::Viewproj* GetSceneCamera(const base::Model* model);
+/** The place of the camera that draws `model`. */
 static inline const math::Vec3& GetSceneCameraPos(const base::Model* model) {
-    return reinterpret_cast<const math::Vec3&>(model->m_Scene->m_Camera->m_View->m_Eye);
+    return static_cast<const math::Vec3&>(model->m_Scene->m_Camera->m_View->m_Eye);
 }
 
-// The handles, strings, script variables and the item locator list construct themselves; the
-// rest starts cleared. TODO: the unmapped blocks at 0x1080 (a handle), 0x10b8-0x1108, 0x12d0,
-// 0x1340 and 0x13b0 (each a word, two script handles, a flag and, for the first two, two
-// strings) are zeroed in main too.
-// FIXME: chr::Owner stands in for the character manager the constructor is given.
-// 0x71004379d8
 Mobj::Mobj(Manager* manager)
-    : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr),
+    : MobjBase(GetOwner(manager), nullptr),
       m_ReactionHitPlace(-1),
       m_ReactionCount(0),
       m_DirectReaction(false),
@@ -196,9 +194,8 @@ Mobj::Mobj(Manager* manager)
       m_ItemDir(-1.0f),
       m_ItemDirRange(-1.0f),
       m_ItemSpd(-1.0f),
-      m_UnkF3c(0.0f),
-      // FAKE: m_ReactionMask is cleared inside m_Data's initialiser, after the item values: main stores it apart from
-      // m_ItemDir's word.
+      reserved_f3c(0.0f),
+      // FAKE: m_ReactionMask is cleared inside m_Data's initialiser, after the item values: main stores it apart from m_ItemDir's word.
       m_Data((m_ReactionMask = 0, nullptr)),
       m_NextData(nullptr),
       m_Dispos(nullptr),
@@ -209,7 +206,7 @@ Mobj::Mobj(Manager* manager)
       m_Hidden(false),
       m_StateManager(new MobjStateManager(this)),
       m_StateId(MOBJ_STATE_WAIT),
-      m_StateId2(MOBJ_STATE_REACTION),
+      reserved_127c(MOBJ_STATE_REACTION),
       m_ReactionPermitted(true),
       m_KouraHitReaction(false),
       m_ReactionNoCheckPlayer(false),
@@ -222,6 +219,7 @@ Mobj::Mobj(Manager* manager)
 // so before the link the destructor has no stack temporary (the released ResHandle) and its base
 // destructor call is marked as a tail call, as main's.
 void ReleaseMobjScripts(Mobj* mobj);
+/** Stops the object's scripts and lets go of their files. */
 void ReleaseMobjScripts(Mobj* mobj) {
     if (mobj->m_Script.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(mobj->m_ScriptRes.get()));
@@ -249,22 +247,20 @@ void ReleaseMobjScripts(Mobj* mobj) {
     mobj->m_EndContext.reset();
 }
 
-// 0x7100437ce0
 Mobj::~Mobj() {
     ReleaseMobjScripts(this);
     // The members' destructors follow (m_ItemLctNames, the strings at 0x12b0-0x13a8, the action
     // scripts at 0x1080, the strings at 0x1000-0x1078).
 }
 
-// Tells the fade's owner that a fade-out starts. A function of its own, as in DefaultObj::startFade:
-// with `fade` a parameter the callback's pointer is read once.
+/** Tells the fade's owner that a fade-out starts. */
 static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
     if (fade->m_OnFadeOutStart) {
         fade->m_OnFadeOutStart(fade->m_Model);
     }
 }
 
-// Starts a fade of the model in (type 1) or out (type 2) by `step` a frame, unless its fade is blocked.
+/** Starts a fade of the model in (type 1) or out (type 2) by `step` a frame, unless its fade is blocked. */
 static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 step) {
     s32 prev = obj->m_FadeType;
     if (prev == 3) {
@@ -289,12 +285,14 @@ static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 step) {
     }
 }
 
-// Whether the map object is hidden by distance: the camera is near it or, with a parent name, the parent map
-// object (returned in `parent`) fades out or Mario stands in the bounding box of that name.
+/**
+ * Whether the map object is hidden by distance: the camera is near it or, with a parent name, the parent map
+ * object (returned in `parent`) fades out or Mario stands in the bounding box of that name.
+ */
 static bool IsDistErased(Mobj* mobj, Mobj** parent) {
     cam::Manager* camMgr = cam::GetManager();
     math::Vec3 eyePos =
-        *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
+        static_cast<const math::Vec3&>(camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
     player::Player* mario = player::GetMario();
     std::string parentName = mobj->m_DistEraseParent;
     if (parentName.empty()) {
@@ -323,8 +321,10 @@ static bool IsDistErased(Mobj* mobj, Mobj** parent) {
                                                               0.0f);
 }
 
-// Fades the map object out while it is hidden by distance, and in again after (a part of
-// Mobj::updateVisibility).
+/**
+ * Fades the map object out while it is hidden by distance, and in again after (a part of
+ * Mobj::updateVisibility).
+ */
 static void UpdateDistErase(Mobj* mobj) {
     Mobj* parent = nullptr;
     bool fade = IsDistErased(mobj, &parent);
@@ -345,8 +345,10 @@ static void UpdateDistErase(Mobj* mobj) {
     }
 }
 
-// A map object placed to follow another follows it once the other exists, unless it already rides
-// something (a part of Mobj::updateVisibility).
+/**
+ * A map object placed to follow another follows it once the other exists, unless it already rides
+ * something (a part of Mobj::updateVisibility).
+ */
 static void SetDisposFollow(Mobj* mobj) {
     const char* followName = mobj->m_Dispos != nullptr ? mobj->m_Dispos->followName : nullptr;
     if (followName != nullptr && (mobj->m_Ride == nullptr || mobj->m_Ride->chr.get() == nullptr)) {
@@ -363,7 +365,6 @@ static void SetDisposFollow(Mobj* mobj) {
     }
 }
 
-// 0x7100438474
 void Mobj::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
@@ -416,7 +417,6 @@ void Mobj::updateVisibility() {
     UpdateDistErase(this);
 }
 
-// 0x7100438d00
 void Mobj::updateBefore() {
     if (!m_UpdateEnabled) {
         return;
@@ -433,13 +433,12 @@ void Mobj::updateBefore() {
     mario->m_StandMobj.assign(this);
 }
 
-static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos);
+static std::string ItemCountName(const data::DisposMobj* dispos);
 
-// 0x7100438e78
 void Mobj::drawDebugInfo() {
     const MobjItemSet* sets;
     if (m_Dispos != nullptr && m_Dispos->itemSets[0].id != nullptr) {
-        sets = reinterpret_cast<const MobjItemSet*>(m_Dispos->itemSets);
+        sets = m_Dispos->itemSets;
     } else if (m_Data != nullptr && m_Data->itemSets[0].id != nullptr) {
         sets = m_Data->itemSets;
     } else {
@@ -465,21 +464,20 @@ void Mobj::drawDebugInfo() {
     text.append(set->id);
     text.append("] ");
     text.append(std::to_string(count).c_str());
-    // Not a math::Vec3 of its own: main leaves the result uninitialised before the call.
     nn::util::Vector3fType screen;
     math::Vec3 pos = m_Position;
     m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), pos);
 }
 
-// The script function `name` of `script` if it has one, else `altName`'s, else `fallback`, set
-// up as the script function `func` (0x7100442520).
+/**
+ * The script function `name` of `script` if it has one, else `altName`'s, else `fallback`, set up as the
+ * script function `func`.
+ */
 static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char* altName,
                              const char* fallback, const as::ScriptHandle& script);
 
-// Gives texture `index` of `material` the multimap texture "<map>_<object>_<material><suffix>"
-// of `group`, its name with the bytes from 0x80 up written in hex, when the library has it.
-// A macro, not a function: main has each copy's locals in Mobj::init's own frame order, after
-// `name` and `objName` (an inlined function's locals would come first; the stack slots follow).
+// Gives texture `index` of `material` the multimap texture "<map>_<object>_<material><suffix>" of `group`, its
+// name with the bytes from 0x80 up written in hex, when the library has it.
 #define SET_MULTIMAP_TEXTURE(material, index, map, objName, group, suffix)                                   \
     do {                                                                                                      \
         std::string mapName(map);                                                                             \
@@ -501,9 +499,11 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
         }                                                                                                     \
     } while (0)
 
-// The textures the "jon_NN" floors give their objects: on the floors of `floors` (bit NN), the
-// textures of material `material` of the object `object` whose names end in `suffix` become
-// `texture` (group 5 for "DM", else 4).
+/**
+ * The textures the "jon_NN" floors give their objects: on the floors of `floors` (bit NN), the
+ * textures of material `material` of the object `object` whose names end in `suffix` become
+ * `texture` (group 5 for "DM", else 4).
+ */
 struct JonTexture {
     u32 floors;
     const char* object;
@@ -511,6 +511,7 @@ struct JonTexture {
     const char* suffix;
     const char* texture;
 };
+/** Which floors of the Pit of 100 Trials give which object another texture. */
 static const JonTexture s_JonTextures[] = {
     {0x3f, "Mobj_DokanPopUp", "Mt_Base", "MM", "jon_00_Mobj_DokanPopUp_Mt_Base_MM"},
     {0x3f, "Mobj_DokanPopUp", "Mt_Dokan", "MM", "jon_00_Mobj_DokanPopUp_Mt_Dokan_MM"},
@@ -565,7 +566,7 @@ static const JonTexture s_JonTextures[] = {
 // The number of "jon_NN" floors.
 const s32 JON_FLOOR_NUM = 6;
 
-// Sets `bits` in the attribute of every mesh of `mesh`'s scene.
+/** Sets `bits` in the attribute of every mesh of `mesh`'s scene. */
 static void SetMeshAttribute(std::shared_ptr<collision::mesh::MeshData> mesh, u64 bits) {
     if (mesh != nullptr) {
         CModelWiiU& model = mesh->m_Scene->m_Model;
@@ -575,12 +576,12 @@ static void SetMeshAttribute(std::shared_ptr<collision::mesh::MeshData> mesh, u6
     }
 }
 
-// The hit shape part called `name` (ObjRoot::FindShape on the hit shape).
+/** The hit shape part called `name` (ObjRoot::FindShape on the hit shape). */
 static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* root, std::string_view name) {
     return root->FindShape(name);
 }
 
-// `text` without the white space around it, in `out` (left alone when there is nothing else).
+/** `text` without the white space around it, in `out` (left alone when there is nothing else). */
 static void Trim(std::string& out, const std::string& text) {
     size_t first = text.find_first_not_of(" \t\n\v\r");
     if (first != std::string::npos) {
@@ -589,12 +590,12 @@ static void Trim(std::string& out, const std::string& text) {
     }
 }
 
-// util::Split on a C string.
+/** util::Split on a C string. */
 static void SplitText(std::vector<std::string>& out, const char* text, char separator) {
     util::Split(out, std::string(text), separator);
 }
 
-// The kind's script, its functions and the placement's own ones.
+/** The kind's script, its functions and the placement's own ones. */
 static void SetupScripts(Mobj* mobj) {
     if (mobj->m_Script.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(mobj->m_ScriptRes.get()));
@@ -661,17 +662,14 @@ static void SetupScripts(Mobj* mobj) {
     }
 }
 
-// 0x71004392cc
 void Mobj::init(const EntryParam& param) {
     if (m_UpdateEnabled) {
         return;
     }
-    // FIXME: one record mapped twice (data::ObjData, MobjData).
-    m_Data = reinterpret_cast<MobjData*>(const_cast<data::ObjData*>(
-        param.isAobj ? data::FindAobjData(param.kind) : data::FindMobjData(param.kind)));
-    const dbg::mobj::ObjectKey* dispos = static_cast<const dbg::mobj::ObjectKey*>(param.dispos);
+    m_Data = const_cast<MobjData*>(param.isAobj ? data::FindAobjData(param.kind) : data::FindMobjData(param.kind));
+    const data::DisposMobj* dispos = param.dispos;
     if (dispos != nullptr) {
-        m_Dispos = const_cast<dbg::mobj::ObjectKey*>(dispos);
+        m_Dispos = const_cast<data::DisposMobj*>(dispos);
         m_DisposCameraFadeNear = dispos->cameraFadeNear;
         m_LOD1Dist = dispos->lod1Dist;
         m_LOD2Dist = dispos->lod2Dist;
@@ -780,7 +778,7 @@ void Mobj::init(const EntryParam& param) {
 
     // The hit shape, from the model's record.
     m_HitShapeKind = model->m_HitObjType;
-    m_HitObject = reinterpret_cast<chr::HitObject*>(
+    m_HitObject = GetHitObject(
         m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
@@ -814,7 +812,7 @@ void Mobj::init(const EntryParam& param) {
     m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
     m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     m_HitShapeKind = model->m_HitObjType;
-    m_HitObject = reinterpret_cast<chr::HitObject*>(
+    m_HitObject = GetHitObject(
         m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
@@ -831,7 +829,7 @@ void Mobj::init(const EntryParam& param) {
 
     // The access box: the record's, or the hit box widened.
     auto setupAccess = [this, model]() {
-        const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&model->m_AccessType);
+        const chr::AccessShape* access = GetAccessShape(model);
         u16 hitObjType = model->m_HitObjType;
         if (static_cast<u8>(model->m_AccessType) != 0) {
             setupAccessShape(*access, hitObjType == 4);
@@ -881,7 +879,7 @@ void Mobj::init(const EntryParam& param) {
 
     SetupScripts(this);
 
-    m_StateId2 = 0x10;
+    reserved_127c = 0x10;
     m_Direction.setPeraType(0);
     m_Dir = param.rot[1];
     m_FirstDir = m_Dir;
@@ -898,7 +896,7 @@ void Mobj::init(const EntryParam& param) {
     // The placement's shadow, fade and model options.
     gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getCurrentObj();
     if (param.dispos != nullptr) {
-        const dbg::mobj::ObjectKey* shadowDispos = static_cast<const dbg::mobj::ObjectKey*>(param.dispos);
+        const data::DisposMobj* shadowDispos = param.dispos;
         if (!shadowDispos->noShadow) {
             if (modelObj->m_StencilShadows.size() != 0) {
                 if (shadowDispos->shadowModel == nullptr) {
@@ -1221,11 +1219,11 @@ void Mobj::init(const EntryParam& param) {
 namespace collision {
 namespace object {
 
-// 0x710043fb04
 hit::ShapeObj* ObjRoot::addMesh(std::string_view name, const MeshDesc& desc, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
     hit::ShapeObj* raw = new hit::ShapeObj();
+    // FAKE: the description of the part is declared apart from the mesh it is copied into.
     new (&raw->GetShape<SMesh>())
         SMesh(*reinterpret_cast<const SMesh*>(&desc));
     raw->m_ShapeKind = hit::SHAPE_KIND_SMESH;
@@ -1248,7 +1246,6 @@ namespace wld {
 namespace fld {
 namespace mobj {
 
-// 0x710043fd88
 void Mobj::addItemLct(const char* name) {
     gfx::lct::Manager* locators = m_ModelLoads.m_Model->getObj()->m_Locators;
     s32 index = locators->findBoneIndex(name);
@@ -1258,17 +1255,15 @@ void Mobj::addItemLct(const char* name) {
     }
 }
 
-// ---- Drafts (0x710043ffb0-0x7100444d60): not built yet ----
-
-// The declaration of the script function `name`.
+/** The declaration of the script function `name`. */
 static std::string FunctionDecl(const char* name) {
     char decl[0x100];
     sprintf(decl, "void %s(void)", name);
     return decl;
 }
 
-// The name of the item set's count switch: "Switch_<map>_<dispos>_ItemCount".
-static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos) {
+/** The name of the item set's count switch: "Switch_<map>_<dispos>_ItemCount". */
+static std::string ItemCountName(const data::DisposMobj* dispos) {
     std::string name;
     name.append("Switch_");
     name.append(dispos->mapId);
@@ -1278,7 +1273,7 @@ static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos) {
     return name;
 }
 
-// An entry of "wld::fld::data::s_data" (0x60 bytes): an item set chosen by weight or by count.
+/** An entry of "wld::fld::data::s_data" (0x60 bytes): an item set chosen by weight or by count. */
 struct ItemSetData {
     const char* id;
     u8 pad_8[0x10 - 0x8];
@@ -1292,8 +1287,10 @@ struct ItemSetData {
     u8 pad_5c[0x60 - 0x5c];
 };
 
-// The entry of `data` to give: the first by count, or the first whose weight `r` runs past; null
-// if none.
+/**
+ * The entry of `data` to give: the first by count, or the first whose weight `r` runs past; null
+ * if none.
+ */
 static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data,
                                                          const MobjItemSet*& fallback) {
     if (data->mode >= 1) {
@@ -1329,27 +1326,27 @@ static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data
     return &data->entries[0];
 }
 
-// What an item set without a usable entry gives (0x7100ece3a8).
+// What an item set without a usable entry gives.
 static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 
+/** Whether all five are true. */
 // FAKE: the bool tests are combined through these inline `&&` helpers, which become i1 selects that
 // keep main's operand order in the `and`s (BLK2's AllOf).
 static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) { return a && b && c && d && e; }
 static inline bool Both(bool a, bool b) { return a && b; }
 
-// 0x710043ffb0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool Mobj::canReact() {
-    u32 lastHitBits = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(this) + 0x218);
+    u32 lastHitBits = m_GroundFlags;
     u32 drawFlags = m_DrawFlags;
     u32 reactionFlags = m_ReactionFlags;
     bool changed = ((drawFlags ^ lastHitBits) & reactionFlags) != 0;
-    u8 reactionsPaused = *reinterpret_cast<const u8*>(&fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled);
-    bool hit = Both(reactionsPaused == 0, changed);
+    bool reactionsPaused = fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled;
+    bool hit = Both(!reactionsPaused, changed);
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && !m_ReactionNoCheckPlayer) {
         bool playable = true;
-        if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(mario) + 0x1030)) {
+        if (mario->m_InDamageEvent) {
             playable = false;
         } else if (mario->m_DamageEvent.get() != nullptr &&
                    mario->m_DamageEvent->m_State == as::Context::STATE_RUNNING) {
@@ -1359,18 +1356,18 @@ __attribute__((noinline)) bool Mobj::canReact() {
             playable = false;
         }
         bool hpOk = pouch::g_PouchData->hp > 0;
-        bool eventOk = (mario->m_Flags->event & 0x10) == 0;
+        bool eventOk = (mario->m_Flags->event & player::EVENT_EVENT) == 0;
         hit = AllOf(mario->isFree(), eventOk, hpOk, playable, hit);
     }
-    u8 linkFlags = *reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(fld::g_Manager->m_MaplinkManager) + 0xc);
-    return Both((linkFlags & 2) == 0, hit);
+    u32 linkFlags = fld::g_Manager->m_MaplinkManager->m_Flags;
+    return Both((linkFlags & maplink::Manager::FLAG_EXIT) == 0, hit);
 }
 
+/** Whether the global flag `name` is set. */
 static inline bool GetGswf(const char* name) {
     return pouch::g_Switch->getGswf(name);
 }
 
-// 0x7100440124
 const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(ItemCountName(m_Dispos).c_str())
                                   : pouch::g_Switch->getLsw("COURCE", ItemCountName(m_Dispos).c_str());
@@ -1423,7 +1420,6 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
     return fallback;
 }
 
-// 0x7100440484
 void Mobj::incItemSetEntryCount() {
     std::string name = ItemCountName(m_Dispos);
     bool global = m_ItemCountGlobal;
@@ -1438,7 +1434,7 @@ void Mobj::incItemSetEntryCount() {
     }
 }
 
-// 0x71004405cc
+/** The object's item set starts from the beginning again. */
 void Mobj::resetItemSetEntryCount() {
     std::string name = ItemCountName(m_Dispos);
     if (m_ItemCountGlobal) {
@@ -1448,8 +1444,7 @@ void Mobj::resetItemSetEntryCount() {
     }
 }
 
-// A handle to the loaded script "mobj_default", empty if there is none (inlined into runInit and
-// runMain).
+/** A handle to the loaded script "mobj_default", empty if there is none. */
 static as::ScriptHandle FindDefaultScript() {
     as::Manager* manager = as::g_Manager;
     manager->m_ScriptMutex.Lock();
@@ -1463,7 +1458,7 @@ static as::ScriptHandle FindDefaultScript() {
     return as::ScriptHandle();
 }
 
-// Whether the status window is opening (never while it is hidden); that holds the action back.
+/** Whether the status window is opening (never while it is hidden); that holds the action back. */
 static inline bool IsWindowOpening() {
     const ui::hud::WinWork& win = ui::hud::g_WinWork;
     if ((win.flags & ui::hud::WIN_HIDDEN) != 0) {
@@ -1475,21 +1470,20 @@ static inline bool IsWindowOpening() {
     return win.openRequested;
 }
 
-// The declaration of the script function `name`.
-// The std::move is deliberate: main copies the finished string once more before the assignment.
+/** The declaration of the script function `name`. */
 static inline std::string FunctionDecl(const std::string& name) {
     std::string decl = "void " + name + "(void)";
     return std::move(decl);
 }
 
-// The name of the context that runs the function for `event` of the map object `name`.
+/** The name of the context that runs the function for `event` of the map object `name`. */
 static inline as::string EventContextName(const char* name, const char* event) {
     char buf[0x100];
     sprintf(buf, "%s_%s", name, event);
     return as::string(buf);
 }
 
-// 0x71004406d8
+/** Runs the object's reaction: the action set for a switch, else the placed object's or its kind's function. */
 void Mobj::runAction() {
     bool paused = fld::g_Manager->isBattle();
     bool opening = IsWindowOpening();
@@ -1523,8 +1517,8 @@ void Mobj::runAction() {
         as::ScriptHandle mapScript =
             gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
         as::string name = EventContextName(m_Name, "action");
-        // FAKE: `m_EndContext = createNamedContext(...)` written out: main stores the context
-        // pointer once, after both arms.
+        // FAKE: `m_EndContext = createNamedContext(...)` written out: main stores the
+        // context pointer once, after both arms.
         as::Context* running;
         if (as::g_Manager->findFunction(script, decl.c_str()) != nullptr) {
             const as::ContextHandle& context =
@@ -1554,7 +1548,6 @@ void Mobj::runAction() {
     }
 }
 
-// 0x7100440ed8
 void Mobj::runInit() {
     {
         std::string decl;
@@ -1573,7 +1566,8 @@ void Mobj::runInit() {
         as::ScriptHandle script(m_ScriptFuncs[0].m_Script.get());
         if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
             as::ScriptHandle found = FindDefaultScript();
-            // FAKE: dead stores: they keep the assignment's second lookup of the slot.
+            // FAKE: dead stores: they keep the assignment's second lookup of
+            // the slot.
             script.reset();
             script = found;
             if (as::g_Manager->findFunction(script, decl.c_str()) != nullptr) {
@@ -1615,7 +1609,7 @@ void Mobj::runInit() {
     }
 }
 
-// 0x71004415c0
+/** Runs the object's main function, the placed object's own or its kind's, after stopping the one that runs. */
 void Mobj::runMain() {
     if (m_MainContext.get() != nullptr && m_MainContext->m_State == as::Context::STATE_RUNNING) {
         as::g_Manager->stopContext(m_MainContext, true);
@@ -1659,8 +1653,7 @@ void Mobj::runMain() {
     }
 }
 
-// 0x7100441ca8
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
     if (m_ActionScripts.isBusy()) {
         return;
@@ -1668,11 +1661,8 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
     fld::Manager* field = fld::g_Manager;
     bool paused = true;
     if (!field->m_InBattle) {
-        const u8* npcMgr = reinterpret_cast<const u8*>(field->m_NpcManager);
-        const auto& talkers =
-            *reinterpret_cast<const std::vector<u8[0x20]>*>(npcMgr + 0x78);
-        if (static_cast<s32>(talkers.size()) <= 0 && !field->m_BattleStarting) {
-            paused = reinterpret_cast<const u8*>(pouch::g_PouchData)[0x49a5] != 0;
+        if (static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 && !field->m_BattleStarting) {
+            paused = pouch::g_PouchData->gameoverNoCheck;
         }
     }
     // The status window opening holds the reaction back, unless the window is hidden.
@@ -1692,8 +1682,8 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
             return;
         }
     } else {
-        u32 prevHit = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(this) + 0x21c);
-        if ((m_ReactionMask & hitPlace) == 0 && (prevHit & hitPlace) == 0) {
+        u32 extraMask = m_ExtraReactionMask;
+        if ((m_ReactionMask & hitPlace) == 0 && (extraMask & hitPlace) == 0) {
             return;
         }
     }
@@ -1716,12 +1706,10 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
     m_StateManager->change(MOBJ_STATE_REACTION);
 }
 
-// 0x7100441ed4
 bool Mobj::isPlayer() {
     return m_HitCorrect == 1 && !(m_AttributeFlags & 0x80000);
 }
 
-// 0x7100441ef4
 void Mobj::runExit() {
     if (m_Script.get() == nullptr) {
         return;
@@ -1740,8 +1728,6 @@ void Mobj::runExit() {
             return as::string(name);
         }().c_str(),
         script, decl.c_str(), 0, 0x10, 2);
-    // The test is the out-of-line Handle::operator== (inlined only at the link). Main inlines
-    // executeContext below, which a plain get() test makes too unlikely (< 2% of entries) to inline.
     if (context == as::ContextHandle()) {
         return;
     }
@@ -1749,7 +1735,6 @@ void Mobj::runExit() {
     as::g_Manager->executeContext(context);
 }
 
-// 0x71004422b0
 math::Vec3 Mobj::getItemLct(s32 index) {
     if (m_ItemLctNames.empty()) {
         return m_Position;
@@ -1769,10 +1754,8 @@ math::Vec3 Mobj::getItemLct(s32 index) {
     return *out;
 }
 
-// 0x71004423bc
 void Mobj::onSetup() {}
 
-// 0x71004423c0
 void Mobj::releaseScripts() {
     if (as::Context* context = m_MainContext.get()) {
         context->m_HeldRunCtrl &= ~0x7fff;
@@ -1782,7 +1765,6 @@ void Mobj::releaseScripts() {
     }
 }
 
-// 0x7100442464
 void Mobj::holdScripts() {
     if (as::Context* context = m_MainContext.get()) {
         context->m_HeldRunCtrl |= 0x7fff;
@@ -1792,13 +1774,10 @@ void Mobj::holdScripts() {
     }
 }
 
-// 0x710044250c
 void Mobj::onActivate() {}
 
-// 0x7100442510
 void Mobj::onDeactivate() {}
 
-// 0x7100444710
 // FAKE: noinline (main keeps it out of line for its two callers).
 __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const char* name) {
     if (name == nullptr) {
@@ -1810,7 +1789,6 @@ __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const
     return mgr->findFunction(script.get(), declStr, nullptr, false) != nullptr;
 }
 
-// 0x7100442520
 static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char* altName,
                              const char* fallback, const as::ScriptHandle& script) {
     // FAKE: Retake keeps main's one not-found block.
@@ -1822,7 +1800,6 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
     func->set(name, chosen, as::ScriptHandle(script.get()), true, false, nullptr);
 }
 
-// 0x7100442770
 void Mobj::setMultimapTexture(const std::string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
@@ -1875,7 +1852,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
     }
 }
 
-// 0x7100443a18
+/** Puts the texture `textureName` in place of the one the material `materialName` has under the same name. */
 void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
@@ -1929,16 +1906,13 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
 }  // namespace fld
 }  // namespace wld
 
-// ---- Drafts (0x7100444d60-0x710044fc80): the battle's own file ----
-// From 0x7100444d60 the unit holds the battle system (wld::btl::BattleWork and its frame), not
-// map objects: its static initialiser (0x710044fc80) builds the global BattleWork. Kept here
-// until the unit is split; not built yet.
+// The rest of the file is the battle system (wld::btl::BattleWork and its frame), not map objects.
+// Unknown: where the game's own file ends.
 
 namespace wld {
 namespace btl {
 
-// The battle's work (0x7102555578), which the static initializer constructs, and the pointer
-// every battle function reads (reached with adrp+ldr, not the GOT).
+// The battle's work, and the pointer every battle function reads.
 static BattleWork s_BattleWork;
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) BattleWork* g_BattleWork;
@@ -1947,17 +1921,16 @@ BattleWork* g_BattleWork = &s_BattleWork;
 using unit::BTLUNIT;
 
 // The battle's UI manager, owned (Initialize creates it, Finalize deletes it).
-static ui::Manager* s_UIManager;  // 0x71025b2f60
+static ui::Manager* s_UIManager;
 
-// The battle's own pools (0x7102557bf0, 0x7102557c18): a 0x68400-byte unit pool with its
-// 0x80-byte index table, a 0xa0000-byte part pool with its 0x200-byte index table.
+// The battle's own pools: a 0x68400-byte unit pool with its 0x80-byte index table, a 0xa0000-byte part pool
+// with its 0x200-byte index table.
 util::FastAllocLite<unit::BTLUNIT, 0> g_UnitPool;
 util::FastAllocLite<unit::UNITPARTS, 0> g_PartsPool;
 
-// The time the battle's frame started (0x7102557b40), cleared by the static initializer.
+/** The time the battle's frame started, cleared by the static initializer. */
 nn::os::Tick unit::g_FrameStartTick(0);
 
-// 0x71004451b8
 void Initialize() {
     g_UnitPool.Initialize(0x40, 0x20);
     g_PartsPool.Initialize(0x100, 0x20);
@@ -1989,7 +1962,6 @@ void Initialize() {
     g_BattleWork->m_ContinueFieldBGM = false;
 }
 
-// 0x7100445650
 void Update() {
     g_BattleWork->m_ModelSetupCount = 0;
     unit::g_FrameStartTick = nn::os::GetSystemTick();
@@ -2040,7 +2012,6 @@ static inline __attribute__((always_inline)) void UpdateBattleManagersAndUI(Batt
     }
 }
 
-// 0x71004456f4
 bool BattleWork::main() {
     if (!m_Running) {
         UpdateBattleManagersAndUI(this, false);
@@ -2058,6 +2029,7 @@ bool BattleWork::main() {
     BtlPadUpdate(&g_BtlPads[0], 0);
     m_Command->seqMain();
     ACWork* ac = m_AC;
+    // FAKE: the guard's input is a pad of its own, declared apart from BtlPad.
     BtlPadUpdate(reinterpret_cast<BtlPad*>(&ac->m_GuardInput), 0);
     BattleActionCommandGuardMain(ac);
     // The action command runs while it has a main function; its display only then.
@@ -2066,6 +2038,7 @@ bool BattleWork::main() {
             ac->m_MainFunc = nullptr;
         }
         if (ac->m_DispFunc != nullptr) {
+            // FAKE: the display function is declared without the battle work it is given.
             reinterpret_cast<void (*)(BattleWork*)>(ac->m_DispFunc)(g_BattleWork);
         }
     }
@@ -2080,7 +2053,7 @@ bool BattleWork::main() {
     return g_BattleWork->m_SeqStage != 4;
 }
 
-// 0x7100445acc
+/** Ends the battle system: its windows, camera and pools. */
 void Finalize() {
     s_UIManager->deleteUIs();
     delete s_UIManager;
@@ -2094,13 +2067,11 @@ void Finalize() {
     g_PartsPool.Finalize();
 }
 
-// 0x7100445ddc
 template <>
 ui::UICaption* ui::Manager::getUI<ui::UICaption>() {
     return DynamicCast<UICaption>(m_UIs[UI_INDEX_CAPTION].get());
 }
 
-// 0x7100445c40
 void BattleWork::onEnterField() {
     s_UIManager->getUI<ui::UICaption>()->entry();
     for (s32 i = 0; i < 4; i++) {
@@ -2125,7 +2096,6 @@ void BattleWork::onEnterField() {
     pouch::g_PouchData->encount.flags.majinaiCoinUpDisabled = false;
 }
 
-// 0x7100445edc
 void BattleWork::onExitField() {
     s_UIManager->getUI<ui::UICaption>()->release();
     BattleSetData* set = pouch::g_PouchData->encount.battleInfo.m_SetData;
@@ -2150,9 +2120,6 @@ void BattleWork::onExitField() {
 
 
 
-// The loops index the tables: with the member address computed each time, the 21 weapons stay a loop.
-// The entries of the command work are cleared by functions of their own: each is simplified before it is inlined,
-// so its last members are one memset inside the entry, as in main.
 static inline void ClearRing(CommandRingItem& p) {
     p.m_Kind = 0;
     p.m_Enable = false;
@@ -2161,6 +2128,7 @@ static inline void ClearRing(CommandRingItem& p) {
     p.m_Disable = 0;
 }
 
+/** Empties a weapon entry of the command menu. */
 static inline void ClearWeapon(CommandWeapon& p) {
     p.m_Weapon = nullptr;
     p.m_Enable = false;
@@ -2171,6 +2139,7 @@ static inline void ClearWeapon(CommandWeapon& p) {
     p.m_Disable = 0;
 }
 
+/** Empties an entry of the tactics menu. */
 static inline void ClearOperation(CommandOperation& p) {
     p.m_Kind = 0;
     p.m_Enable = false;
@@ -2181,6 +2150,7 @@ static inline void ClearOperation(CommandOperation& p) {
     p.m_Cost = 0;
 }
 
+/** Empties an entry of the partner menu. */
 static inline void ClearChangeParty(CommandParty& p) {
     p.m_Kind.assign("UNITKIND_NULL");
     p.m_Enable = false;
@@ -2191,6 +2161,7 @@ static inline void ClearChangeParty(CommandParty& p) {
     p.m_Count = 0;
 }
 
+/** Empties an entry of the menu for several items. */
 static inline void ClearMultiItem(CommandMultiItem& p) {
     p.m_Enable = false;
     p.m_Name[0] = '\0';
@@ -2201,6 +2172,7 @@ static inline void ClearMultiItem(CommandMultiItem& p) {
     p.m_Disable = 0;
 }
 
+/** Empties an entry of the Tattle Log menu. */
 static inline void ClearMonosiri(CommandMonosiri& p) {
     p.m_Enable = false;
     p.m_Disable = 0;
@@ -2210,6 +2182,7 @@ static inline void ClearMonosiri(CommandMonosiri& p) {
     p.m_Icon = nullptr;
 }
 
+/** Puts a level up object back to the start: no place, size 1. */
 static inline void ClearLvupObject(CommandWork::LvupObject& p) {
     p.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
     p.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
@@ -2294,20 +2267,22 @@ inline void CommandWork::reset() {
     m_RoomtoneSe.Invalidate();
 }
 
-// FAKE: out of line. Main emits the four handles' vtables and deleting destructors in this unit
-// (0x710044e764-0x710044f604), so it reaches them directly and the others through the GOT.
+// FAKE: out of line. Main emits the four handles' vtables and deleting destructors in this
+// unit, so it reaches them directly and the others through the GOT.
 mobj::MobjHandle::~MobjHandle() {}
 item::ItemHandle::~ItemHandle() {}
 unit::ModelHandle::~ModelHandle() {}
 effect::EffectHandle::~EffectHandle() {}
 
-// The battle's stage, and the map in front of it.
+/** The battle's stage, and the map in front of it. */
 static inline void EntryMainMap(map::Manager* manager, const char* model) {
     map::Map* map = new map::Map(manager, manager->m_BattleWork);
     map->init("main", model, false);
     manager->m_ChrList.push_back(*map);
     manager->m_Main = map;
 }
+
+/** Adds the second model `model` of the stage. */
 static inline void EntrySubMap(map::Manager* manager, const char* model) {
     map::Map* map = new map::Map(manager, manager->m_BattleWork);
     map->init("sub", model, true);
@@ -2317,22 +2292,23 @@ static inline void EntrySubMap(map::Manager* manager, const char* model) {
 
 void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit);
 
-// Whether the battle stage has render parameters of its own for the set's background event.
+/** Whether the battle stage has render parameters of its own for the battle set's stage. */
 static inline bool HasStageParam(FieldBattleInfo* info) {
-    const char* bgEvent = *reinterpret_cast<const char* const*>(
-        reinterpret_cast<const u8*>(info->m_SetData->m_BgSetAttack) + 0x20);
-    if (bgEvent == nullptr || bgEvent[0] == '\0') {
+    const char* stageId = info->m_SetData->m_BgSetAttack->m_StageId;
+    if (stageId == nullptr || stageId[0] == '\0') {
         return false;
     }
     static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
     char buf[256];
-    std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], bgEvent);
+    std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], stageId);
     std::string name(buf);
     return scene::g_StartupData->hasProperty(0, name.c_str(), name.size());
 }
 
-// Puts a new stage work in its starting state: every object cleared, no scripts, attacks or
-// weapons, the nozzles and the fog reset (main inlines it right after the work's construction).
+/**
+ * Puts a new stage work in its starting state: every object cleared, no scripts, attacks or weapons, the
+ * nozzles and the fog reset.
+ */
 static inline void ResetStageWork(StageWork* work) {
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         work->m_Objects[i].clear();
@@ -2382,24 +2358,28 @@ static inline void ResetStageWork(StageWork* work) {
 __attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac);
 __attribute__((visibility("hidden"))) void ClearACTargets(ACWork* ac);
 
-// Parts of the action command work's reset, each in a function of its own: its memset is made first and stays in
-// its place.
+/** Parts of the action command work's reset. */
 static inline void ClearACMove(ACWork* ac) {
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a8) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b0) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b8) = 0;
+    ac->reserved_8a0[0] = 0;
+    ac->reserved_8a0[1] = 0;
+    ac->reserved_8a0[2] = 0;
+    ac->reserved_8a0[3] = 0;
 }
 
+/** Clears the acrobatics part of the action command. */
 static inline void ClearAcrobat(ACWork* ac) {
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a40) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
+    ac->m_AcrobatFrame = 0.0f;
+    ac->m_AcrobatStart = 0;
+    ac->m_AcrobatEnd = 0;
+    ac->m_AcrobatFrameMax = 0;
+    ac->m_AcrobatUnit = 0;
+    ac->m_AcrobatResult = 0;
+    ac->m_AcrobatNgFrame = 0;
+    ac->m_AcrobatResultAcrobat = 0;
     ac->m_AcrobatActive = false;
 }
 
-// The camera's first mode, by who strikes first.
+/** The camera's first mode, by who strikes first. */
 static inline void SetInitMode(BattleCamera* cam, s32 firstAttack) {
     if (static_cast<u32>(firstAttack) > 9) {
         return;
@@ -2417,7 +2397,6 @@ static inline void SetInitMode(BattleCamera* cam, s32 firstAttack) {
     }
 }
 
-// 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
     m_Active = false;
     m_Running = false;
@@ -2440,10 +2419,10 @@ void BattleWork::init(FieldBattleInfo* info) {
                               sizeof(m_SeqEnd));
     m_BattleFlags = 0;
     m_FieldBattleInfo = nullptr;
+    // FAKE: the four flags of the status window as one word.
     *reinterpret_cast<u32*>(&m_StatusWindowEpilogue) = 0;
     m_StatusWindowAPRecovery = false;
-    // FAKE: the word before m_PartyKeep by its offset.
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(this) + offsetof(BattleWork, m_PartyKeep) - sizeof(u32)) = 0;
+    reserved_18ec = 0;
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
         // The disable turns are kept.
@@ -2462,7 +2441,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_MarioItemDisableTurn = 0;
     m_MarioJumpDisableDisp = 0;
     m_MarioHammerDisableDisp = 0;
-    *reinterpret_cast<u32*>(pad_24b8) = 0;
+    reserved_24b8 = 0;
     m_NanikaLuckEvent.reset();
     // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
@@ -2523,26 +2502,30 @@ void BattleWork::init(FieldBattleInfo* info) {
 
     ACWork* ac = new ACWork();
     m_AC = ac;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x44) = 0;
+    ac->m_ResultACDefence = 0;
+    ac->m_ResultCountAC = 0;
     ClearACMove(ac);
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x10) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x00) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x08) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x20) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x28) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x30) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x38) = 0;
+    ac->m_Timer = 0;
+    ac->m_Unit = nullptr;
+    ac->m_Flags = 0;
+    ac->m_Delay = 0.0f;
+    ac->m_MainFunc = nullptr;
+    ac->m_ResultFunc = nullptr;
+    ac->m_DispFunc = nullptr;
+    ac->m_StopFunc = nullptr;
     ClearACResult(ac);
-    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(ac) + 0x8c0) = fld::item::SetupZeroPos();
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8d0) = 0;
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x8d8) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8e0) = 0;
+    // FAKE: a member of type math::Vec3 would be cleared by the constructor too.
+    reinterpret_cast<math::Vec3&>(ac->reserved_8c0) = fld::item::SetupZeroPos();
+    ac->reserved_8d0 = 0;
+    ac->reserved_8d8 = 0;
+    ac->m_Weapon = nullptr;
     ClearACTargets(ac);
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x4c) = 0;
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0xaf4) = 0;
-    *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
+    ac->m_AttackAC = 0;
+    // FAKE: the flags from m_TargetPositionSet to m_CounterButtonMode as two words.
+    *reinterpret_cast<u32*>(&ac->m_TargetPositionSet) = 0;
+    *reinterpret_cast<u16*>(&ac->m_GuardButtonMode) = 0;
     ClearAcrobat(ac);
-    std::memset(reinterpret_cast<u8*>(ac) + 0x4a7c, 0, 0x10);
+    std::memset(&ac->m_PartyGuardTime, 0, 4 * sizeof(f32));
     ac->reserved_4a98[0].reset();
     ac->reserved_4a98[1].reset();
     ac->m_MarioGuardTime = 0.0f;
@@ -2632,10 +2615,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_Active = true;
 }
 
-// 0x71004495d4
+/** Empties the audience's work. */
 // FAKE: noinline: main calls it.
-// The reserved slots between m_Event and m_Members (0x20 to 0x450, 19 entries of 0x38 bytes that
-// main zeroes field by field) have no members in audience.h yet (header queue).
 __attribute__((noinline)) void AudienceWork::clear() {
     m_BaseFlags = 0;
     m_Event.reset();
@@ -2719,9 +2700,6 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_ItemThrowCount = 0;
     m_ItemThrowMax = 0;
     m_PresentHitCount = 0;
-    // The weapon's words are cleared in another unit's function, inlined after the link: the
-    // call keeps the stage rates and the attack fields out of the weapon's zero runs (main
-    // stores them after the weapon's two memsets).
     data::ClearWeaponFields(&m_PresentWeapon);
     m_AttackAudienceNo = 0;
     m_AttackAudienceX = 0.0f;
@@ -2743,7 +2721,7 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_FrameCount = 0;
 }
 
-// 0x7100449e14
+/** Starts the battle of the field's set: the cursors of the menus, the reels, the stage and the units. */
 void BattleWork::start() {
     static const s32 s_Reel0Cards[8] = {0, 1, 2, 1, 2, 0, 3, 4};
     static const s32 s_Reel1Cards[8] = {3, 1, 0, 1, 4, 2, 0, 2};
@@ -2965,7 +2943,7 @@ void BattleWork::freeWork() {
     }
 }
 
-// 0x710044a508
+/** Ends the battle: deletes the units, keeps a record of the last won battles and stops what still runs. */
 void BattleWork::end() {
     if (!m_Active) {
         s_UIManager->release();
@@ -3010,13 +2988,11 @@ void BattleWork::end() {
     m_Running = false;
 }
 
-static data::ENTRYUNIT s_MarioEntryUnit = {"マリオ", 0, 0x4000002, math::Vec3(-100.0f, 0.0f, -5.0f)};  // 0x7102557b50
-static data::ENTRYUNIT s_SystemEntryUnit = {"システム", 0, 0x4000002, math::Vec3(0.0f, 0.0f, 0.0f)};  // 0x7102557b90
-// The partners' entries (0x7100ee25f0): main reaches them through the GOT, so another unit
-// defines them.
+static data::ENTRYUNIT s_MarioEntryUnit = {"マリオ", 0, 0x4000002, math::Vec3(-100.0f, 0.0f, -5.0f)};
+static data::ENTRYUNIT s_SystemEntryUnit = {"システム", 0, 0x4000002, math::Vec3(0.0f, 0.0f, 0.0f)};
+/** The partners' entries. */
 extern data::ENTRYUNIT g_PartyEntryUnits[PARTY_KEEP_MAX];
 
-// 0x710044b284
 bool UnitSetup() {
     std::string partyKind;
     BattleWork* wp = g_BattleWork;
@@ -3057,6 +3033,7 @@ bool UnitSetup() {
 
     const auto* unitData = group->m_Units;
     for (s32 i = 0; i < group->m_UnitNum; i++, unitData++) {
+        // FAKE: the units of a battle group are declared twice (BattleSetUnit and ENTRYUNIT).
         BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(
             reinterpret_cast<const data::ENTRYUNIT*>(unitData)));
         unit->m_PartyNumber = i;
@@ -3074,6 +3051,7 @@ bool UnitSetup() {
             unit->m_PossessionItem = setData->m_PossessionItem[i];
             unit->equipItems(1, unit->m_PossessionItem.c_str(), false);
         }
+        // FAKE: the pointer to the unit's item list is kept as a word.
         unit->m_ItemList = reinterpret_cast<const unit::UnitItemEntry*>(setData->m_PartyWork[i]);
         unit->m_Hp = unit->m_MaxHp;
         unit->m_Fp = unit->m_MaxFp;
@@ -3111,13 +3089,11 @@ bool UnitSetup() {
     return true;
 }
 
-// 0x710044ba0c
 BTLUNIT* GetParty(BattleWork*) {
     return g_BattleWork->getParty();
 }
 
-// 0x710044ba5c
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) BTLUNIT* BattleWork::changeParty() {
     s32 value;
     s32 turns;
@@ -3141,8 +3117,6 @@ __attribute__((noinline)) BTLUNIT* BattleWork::changeParty() {
                 }
             }
         }
-        // Only the first part tests party: main dereferences it unguarded below, so the null path never
-        // reaches the string's destructor and the load of its long flag is partially redundant.
         party->getStatus(10, &value, &turns);
         if (value != 0) {
             party->m_Big = true;
@@ -3184,7 +3158,6 @@ __attribute__((noinline)) BTLUNIT* BattleWork::changeParty() {
     return party;
 }
 
-// 0x710044bd9c
 s32 BattleWork::getPartyId(std::string kind) {
     if (kind == "UNITKIND_PARTY_CHRISTINE" || kind == "UNITKIND_ENEMY_LECTURE_CHRISTINE" ||
         kind == "UNITKIND_ENEMY_GULLIBLE_CHRISTINE" || kind == "UNITKIND_ENEMY_FAKER_CHRISTINE") {
@@ -3216,7 +3189,6 @@ s32 BattleWork::getPartyId(std::string kind) {
     return 0;
 }
 
-// 0x710044c130
 std::string BattleWork::getPartyKind(s32 partyId) {
     switch (partyId) {
     case 1:
@@ -3238,7 +3210,7 @@ std::string BattleWork::getPartyKind(s32 partyId) {
     }
 }
 
-// Takes the entry `index` out of m_AfterReactions, moving the later ones up.
+/** Takes the entry `index` out of m_AfterReactions, moving the later ones up. */
 static inline void RemoveAfterReaction(BattleWork* work, s32 unitId, s32 dataIndex) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         AfterReaction& entry = work->m_AfterReactions[i];
@@ -3254,7 +3226,7 @@ static inline void RemoveAfterReaction(BattleWork* work, s32 unitId, s32 dataInd
     }
 }
 
-// The entry `index` of the data table of `unit`, or null (BTLUNIT::getData's search).
+/** The entry `index` of the data table of `unit`, or null (BTLUNIT::getData's search). */
 static inline const data::BATTLEDATA* FindBattleData(unit::BTLUNIT* unit, s32 index) {
     const data::BATTLEDATA* entry = unit->m_DataTable;
     if (entry != nullptr) {
@@ -3267,7 +3239,6 @@ static inline const data::BATTLEDATA* FindBattleData(unit::BTLUNIT* unit, s32 in
     return nullptr;
 }
 
-// 0x710044c2cc
 bool BattleWork::afterReactionMain() {
 retry:
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -3307,7 +3278,6 @@ retry:
     return false;
 }
 
-// 0x710044c5b4
 void BattleWork::consumeReserveItems() {
     for (std::string& item : m_ReserveItems) {
         if (item != "ITEM_NULL") {
@@ -3317,6 +3287,7 @@ void BattleWork::consumeReserveItems() {
     }
 }
 
+/** The value `name` of the battle's parameter table. It must be there. */
 static inline f32 FindBtlParamValue(const char* name) {
     data::ParamData* param =
         static_cast<data::ParamData*>(data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -3327,7 +3298,6 @@ static inline f32 FindBtlParamValue(const char* name) {
     return param->m_Value;
 }
 
-// 0x710044c78c
 u8 BattleWork::checkMajinai() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     u8 ret = 0;
@@ -3390,6 +3360,7 @@ namespace unit {
 extern __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
 }
 
+/** How many badges of the kind `name` are worn. */
 static inline s32 CountEquipBadge(const char* name) {
     s32 count = 0;
     const std::string* badges = pouch::g_PouchData->equipBadges;
@@ -3401,11 +3372,12 @@ static inline s32 CountEquipBadge(const char* name) {
     return count;
 }
 
-// (x, y, z) with w cleared again by the copy into the item's parameters.
+/** (x, y, z) with w cleared again by the copy into the item's parameters. */
 static inline math::Vec3 DropPos(const math::Vec3& base, f32 y) {
     return math::Vec3(nn::util::neon::VectorZeroW(nn::util::neon::VectorSetLanes(base.get_x(), y, base.get_z())));
 }
 
+/** Drops an item into the field, one that vanishes after a while. */
 static inline fld::item::ItemHandle DropFieldItem(const char* itemId, const math::Vec3& pos, f32 dir, f32 moveSpeed) {
     fld::item::SetupParam param;
     param.itemId = itemId;
@@ -3430,8 +3402,7 @@ struct EmptyReturnCallback {
     ~EmptyReturnCallback() {}
 };
 
-// Gives the coin event its arguments and starts it. The handle is taken by value: main keeps it in a
-// stack slot of its own.
+/** Gives the coin event its arguments and starts it. */
 static inline void StartDropCoin(as::ContextHandle event, s32 count, const math::Vec3& pos, f32 y) {
     if (event.get() != nullptr) {
         event.getLW_Var(0) = count;
@@ -3447,7 +3418,6 @@ static inline void StartDropCoin(as::ContextHandle event, s32 count, const math:
     }
 }
 
-// 0x710044ce8c
 void BattleWork::drop(const fld::npc::NpcHandle& npc) {
     fld::npc::Npc* npcPtr = npc.get();
     if (npcPtr == nullptr || m_FieldBattleInfoIndex < 1) {
@@ -3546,13 +3516,11 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
     m_FieldBattleInfoIndex--;
 }
 
-// Vec3::Zero() with lane w cleared: each vector member starts as its x, y and z (main loads the
-// constant and clears lane 3 per member).
+/** Vec3::Zero() with its w cleared: each vector member starts as its x, y and z. */
 static inline math::Vec3 ZeroXYZ() {
     return math::Vec3(nn::util::neon::VectorZeroW(math::Vec3::Zero()._v));
 }
 
-// 0x710044dd14
 // FAKE: noinline: main calls it out of line from Initialize, and clang would inline it.
 __attribute__((noinline)) BattleCamera::BattleCamera()
     : m_Flags(0),
@@ -3607,8 +3575,7 @@ __attribute__((noinline)) BattleCamera::BattleCamera()
       m_ViewRSpare(false),
       m_ModeCount(0) {}
 
-// 0x710044ea78
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void AudienceMember::clear() {
     m_Flags = 0;
     m_Seq = 0;
@@ -3650,7 +3617,6 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_OutOfScreenCtrl = false;
     m_EventShow = false;
     m_EventShowTimer = 0.0f;
-    // The eight floats from m_WorkCount to m_MoveEndZ: main stores them as one memset (before the 0x140 group).
     std::memset(&m_WorkCount, 0, 8 * sizeof(f32));
     m_MoveDelta = math::Vec3::Zero();
     m_MoveGravity = 0.0f;
@@ -3689,8 +3655,7 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_SceneIndex = 5;
 }
 
-// 0x710044cd10
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
     // Returns whether the window is to be shown (false while nothing talks).
     // Only while something talks: a field event, an NPC that starts a battle, the battle's start
@@ -3730,7 +3695,6 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
     return show;
 }
 
-// 0x710044e57c
 // FAKE: noinline: main calls it for each of the stage's objects.
 __attribute__((noinline)) void StageObject::clear() {
     m_Id = 0;
@@ -3759,7 +3723,7 @@ __attribute__((noinline)) void StageObject::clear() {
 }  // namespace btl
 }  // namespace wld
 
-// Main has gfx::Handle<wld::base::Model>'s members (0x710044e9ac, 0x710044e9d4) with this file's
-// code, and every later file reaches its vtable through the GOT: the instance is this file's.
+// Main has gfx::Handle<wld::base::Model>'s members with this file's code, and every later file reaches its
+// vtable through the GOT: the instance is this file's.
 // Kept (possibly original): explicit instantiation: main's code here that used the class is not known.
 template class gfx::Handle<wld::base::Model>;

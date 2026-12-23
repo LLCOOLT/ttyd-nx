@@ -80,15 +80,6 @@ const u32 BATTLEFLAG_LECTURE_SAC_END = 0x2000;
 // PouchData::majinaiUsed of Merlee's defence charm.
 const u8 MAJINAI_DEFENCE_UP = 2;
 
-// WEAPON::m_TargetFlags: which side the weapon aims at (a confused unit's are swapped).
-const u32 WEAPON_TARGET_FLAG_SIDE_MASK = 0x300;
-const u32 WEAPON_TARGET_FLAG_SIDE_OWN = 0x100;
-const u32 WEAPON_TARGET_FLAG_SIDE_OTHER = 0x200;
-// WEAPON::m_AttackFlags: the weapon can aim at both sides; the cursor starts on the last target
-// of the unit's own side instead of the first of the other.
-const u32 WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK = 0x30000000;
-const u32 WEAPON_ATTACK_FLAG_SELECT_OWN_LAST = 0x10000000;
-
 // The fade in msec of the noise loop when a phase starts.
 extern s32 g_AudienceNoizeFadeTime;
 
@@ -99,7 +90,7 @@ extern s32 g_AudienceNoizeFadeTime;
 inline CommandCursor* GetMenuCursor(CommandWork* command, s32 kind, unit::BTLUNIT* unit) {
     switch (kind) {
     case ACTKIND_SELECT_ACT_CLASS:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;
@@ -114,7 +105,7 @@ inline CommandCursor* GetMenuCursor(CommandWork* command, s32 kind, unit::BTLUNI
     case seq::ACTCLASS_SUPER_ACTION:
         return &command->m_SuperActionCursor;
     case seq::ACTCLASS_OPERATION:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;

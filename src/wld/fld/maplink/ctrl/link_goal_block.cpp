@@ -21,7 +21,7 @@ static const s32 GOAL_HIT_TYPE = 0xb;
 // main (RelLookupTableConverter only converts a table with one user, as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
-// 0x710057a5dc
+/** Enters the case that ends the map when the goal block is hit. */
 void LinkGoalBlock::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_HitObjTrigger s_Check;

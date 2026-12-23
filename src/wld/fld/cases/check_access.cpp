@@ -15,19 +15,20 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+/** The one instance, which holds nothing itself. */
 Check_Access* Check_Access::instance() {
     static Check_Access s_Instance;
     return &s_Instance;
 }
 
-// 0x710056fa04
+/** Shows the access balloon over the object, for the case types that have one. */
 void Check_Access::onEntry(Obj* obj) {
     if ((obj->m_TypeMask & 0x1004) != 0) {
         ShowBalloon(obj);
     }
 }
 
-// 0x710056fa20
+/** Gives the character the case belongs to the balloon of the case's parameter. */
 void Check_Access::ShowBalloon(Obj* obj) {
     chr::ChrHandle handle = chr::GetFieldHandle(obj->m_Locate, chr::ChrHandle());
     chr::Chr* chr = handle.get();
@@ -40,9 +41,10 @@ void Check_Access::ShowBalloon(Obj* obj) {
     handle.get()->setAccessBalloonType(param->m_BalloonType, 0);
 }
 
-// A talk through the player's partner's "access" contact (group 13) takes the balloon at once;
-// otherwise the access is offered while the player touches the character.
-// 0x710056fb00
+/**
+ * A talk through the player's partner's "access" contact (group 13) takes the balloon at once;
+ * otherwise the access is offered while the player touches the character.
+ */
 bool Check_Access::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     const char* locate = obj->m_Locate;
@@ -55,13 +57,13 @@ bool Check_Access::check(Obj* obj, chr::Chr* chr) {
     return player::g_Manager->m_Param->isActionBalloon(std::string_view(obj->m_Locate, strlen(obj->m_Locate)));
 }
 
-// 0x710056fc78
+/** A cancelled case gives up the player's access to its object. */
 void Check_Access::onCancel(Obj* obj) {
     player::CancelAccess(std::string_view(obj->m_Name, strlen(obj->m_Name)),
                          std::string_view(obj->m_Locate, strlen(obj->m_Locate)));
 }
 
-// 0x710056fcc8
+/** Shows the balloon again as the case is taken back. */
 void Check_Access::onUncancel(Obj* obj) {
     if ((obj->m_TypeMask & 0x1004) != 0) {
         ShowBalloon(obj);

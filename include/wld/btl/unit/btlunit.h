@@ -28,10 +28,6 @@ namespace wld {
 namespace btl {
 namespace unit {
 
-// BTLUNIT::m_KindId of the player's units.
-const s32 KIND_ID_MARIO = 4;
-const s32 KIND_ID_PARTY = 6;
-
 // The slots a unit has for its parts.
 const s32 UNIT_PARTS_MAX = 64;
 
@@ -466,13 +462,13 @@ public:
     s32 m_Id;
     u8 pad_14[0x18 - 0x14];
     std::string m_KindBase;
-    // The kind id of its unit data (UNITDATA::m_KindId; 1 for an enemy, which can be tattled).
+    // The kind id of its unit data (UNITDATA::m_KindId, UNITKIND_*; an enemy can be tattled).
     s32 m_DataKindId;  // 0x30
     u8 pad_34[0x38 - 0x34];
     std::string m_KindMonosiri;
     // A UNITKIND_* name.
     std::string m_Kind;
-    // KIND_ID_*
+    // UNITKIND_*
     s32 m_KindId;
     // BTL_BELONG_*
     s32 m_Belong;

@@ -15,6 +15,7 @@ namespace state {
 
 WaterFall::WaterFall(const char* name, s32 id) : State(name, id), m_StartY(0.0f) {}
 
+/** The item falls into the water with a splash. */
 void WaterFall::enter(Item* item) {
     item->setCheckMapWaterSurface(true);
     m_StartY = item->m_Position.get_y();
@@ -22,6 +23,7 @@ void WaterFall::enter(Item* item) {
                                nn::util::Vector3f::ConstantZero, 1.0f, false);
 }
 
+/** The item sinks and is removed after five units. */
 void WaterFall::update(Item* item) {
     if ((sys::GetActiveSystemFlags() & item->m_SystemFlag) != 0) {
         return;
@@ -34,6 +36,7 @@ void WaterFall::update(Item* item) {
 
 void WaterFall::postCollision(Item* item) {}
 
+/** The item no longer looks for water. */
 void WaterFall::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }

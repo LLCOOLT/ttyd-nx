@@ -308,7 +308,7 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
         brkEff2->m_Scale = math::Vec3(sx, sy, scale * unit->m_FreezeEffectScale.get_z());
         snd::se::PlayPos("", "SE_EFF_Ice_Break", x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale,
                          snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO || unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_Status.m_KindId == UNITKIND_MARIO || unit->m_Status.m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Ice_Break", x * ui::g_DispScale, y * ui::g_DispScale,
                              z * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -540,11 +540,11 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         unit->m_DamageUnitId = unit::BTLID_SYSTEM;
         unit->m_PrevStatus = unit->m_Status;
         BattleDamageDirect(-5, unit, nullptr, damage, 0, 0, 0x119, 0, 0, 0, true, -5, 0);
-        if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_Status.m_KindId == UNITKIND_MARIO) {
             g_BattleWork->m_MarioFireDamageCount++;
             unit->m_BurnDamageVib = snd::se::PlayPos("", "VIB_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f,
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
-        } else if (unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
+        } else if (unit->m_Status.m_KindId == UNITKIND_PARTY) {
             unit->m_BurnDamageVib = snd::se::PlayPos("", "VIB_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f,
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -756,9 +756,9 @@ void BattleStatusChangeMsgSetAnnouce(BTLUNIT* unit, s32 index, s32 changed, s32 
     msg->m_Changed = changed;
     msg->m_Serial = serial;
     u32 flag;
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         flag = STATUS_CHANGE_MSG_MARIO;
-    } else if (unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+    } else if (unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
         flag = STATUS_CHANGE_MSG_PARTY;
     } else {
         flag = STATUS_CHANGE_MSG_OTHER;

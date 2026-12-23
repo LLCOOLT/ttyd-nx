@@ -15,6 +15,7 @@ void EntryWait::postCollision(Npc* npc) {}
 
 void EntryWait::exit(Npc* npc) {}
 
+/** Lets the NPC enter and runs its entry script. */
 void EntryWait::update(Npc* npc) {
     npc->changeState(NPC_STATE_ENTRY, false);
     npc->runAction(ACTION_TYPE_ENTRY);

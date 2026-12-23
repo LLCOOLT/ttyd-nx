@@ -6,7 +6,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// 0x710056ffec
+/** Always true: the case fires at once. */
 bool Check_DbgTest::check(Obj* obj, chr::Chr* chr) {
     return true;
 }

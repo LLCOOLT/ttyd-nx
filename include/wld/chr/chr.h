@@ -369,7 +369,8 @@ public:
     s32 m_HitCorrect;              // 0x210 (chr::Correct*)
     u32 m_DrawFlags;               // 0x214: bit 7 is isDrawn
     u32 m_GroundFlags;             // 0x218: bit 7 counts as on the ground (Bound::update)
-    u32 reserved_21c;
+    // The hit places directReaction answers besides the reaction mask's. Unknown: what sets it.
+    u32 m_ExtraReactionMask;       // 0x21c
     u64 m_HitMapFlag;              // 0x220
     u32 m_HitMapSideMaterial;      // 0x228
     u8 pad_22c[0x230 - 0x22c];
@@ -1572,18 +1573,29 @@ const s32 STATUS_JUMP = 0x2;
 const s32 STATUS_FALL = 0x4;
 // The bits of the ground, jump and fall state (chr::SetFlgJump keeps one of them).
 const s32 STATUS_AIR_MASK = STATUS_GROUND | STATUS_JUMP | STATUS_FALL;
-const s32 STATUS_NO_FOOT_MATERIAL_MASK = 0x206;  // chr::GetFootCollisionMaterial reports none
+const s32 STATUS_TALKABLE = 0x8;
+const s32 STATUS_TALKING = 0x10;
+const s32 STATUS_EXIT = 0x20;
 const s32 STATUS_MUTEKI = 0x40;
 // Set while the character is in the air (player::PlayerStateManager::isStartHipAttack needs it).
 const s32 STATUS_AIRBORNE = 0x80;
+const s32 STATUS_FLOAT = 0x200;
 const s32 STATUS_NO_HIP_ATTACK = 0x400;
+const s32 STATUS_NO_EFFECT = 0x4000;
+const s32 STATUS_CHECK_MOBJ = 0x8000;
+const s32 STATUS_NO_TOUCH = 0x10000;
 // Set by the Zombie states of map objects and items: the character can be removed.
 const s32 STATUS_REMOVABLE = 0x20000000;
 const s32 STATUS_NO_HIT_MAP = 0x20000;  // Chr::isCheckToHitMap
 // Set while the hit box has no area (its height times width is 0; the partner's EndSlitMode state).
 const s32 STATUS_NO_HIT_SIZE = 0x2000;
+// chr::GetFootCollisionMaterial reports none while one of them is set.
+const s32 STATUS_NO_FOOT_MATERIAL_MASK = STATUS_JUMP | STATUS_FALL | STATUS_FLOAT;
 const s32 STATUS_NO_CTRL = 0x40000;
 const s32 STATUS_NO_PINCH = 0x80000;
+const s32 STATUS_FIX_ROT = 0x1000000;
+const s32 STATUS_FIX_TRANS = 0x2000000;
+const s32 STATUS_FIX_SRT = STATUS_FIX_ROT | STATUS_FIX_TRANS;
 
 /** Pera types (script constants chr::PeraType_*). */
 enum PeraType {
@@ -1651,7 +1663,24 @@ const u32 DRAW_FLAG_CULLED = 0x4000;
 const s32 EXIST_STATE_REMOVED = 2;
 
 // Bits of Chr::m_HitCheckFlags (script constants chr::CHECK_FLG_*).
+const u32 CHECK_FLG_PLAYER_BODY = 0x1;
+const u32 CHECK_FLG_PLAYER_JUMP = 0x2;
 const u32 CHECK_FLG_PLAYER_ACCESS = 0x4;       // npc::EnableTalk, DisableTalk
+const u32 CHECK_FLG_PLAYER_FRONT_ACCESS = 0x10;
+const u32 CHECK_FLG_PLAYER_TOUCH_ACCESS = 0x20;
+const u32 CHECK_FLG_PLAYER_FOOT_ACCESS = 0x40;
+const u32 CHECK_FLG_PLAYER_PUSH = 0x80;
+const u32 CHECK_FLG_HAMMER = 0x200;
+const u32 CHECK_FLG_HAMMER_IMPACT_RANGE = 0x400;
+const u32 CHECK_FLG_HAMMER_SHAKE_RANGE = 0x800;
+const u32 CHECK_FLG_HAMMER_FRONT = 0x1000;
+const u32 CHECK_FLG_SOFT_ENCOUNT = 0x2000;
+const u32 CHECK_FLG_PLAYER_JUMP_ADVANTAGE = 0x4000;
+const u32 CHECK_FLG_HAMMER_DISABLE_SWING = 0x8000;
+const u32 CHECK_FLG_LOCKED = 0x10000;
+const u32 CHECK_FLG_SKIP_PLAYER = 0x20000;
+const u32 CHECK_FLG_PLAYER_ACCESS_NO_RIDE = 0x40000;
+const u32 CHECK_FLG_BLOCK_PLAYER_JUMP_OVER = 0x80000;
 const u32 CHECK_FLG_COLLISION_FLY = 0x100000;  // npc::SetEnableCollision_Fly
 // The two bits npc::SetEnableCollision_BoundWeapon sets.
 const u32 CHECK_FLG_COLLISION_BOUND = 0x200000;
@@ -2126,7 +2155,7 @@ public:
     u32 m_HitCheckFlags;  // 0x994 (chr::CHECK_FLG_*)
     u32 m_ReactionFlags;  // 0x998
     u32 m_FollowFlags;  // 0x99c: bit 26 is cleared by chr::ClearFollow
-    Jump m_Jump;  // 0x9a0 (isCulled reads its `falling`)
+    Jump m_Jump;  // 0x9a0 (isFalling reads its `falling`)
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
     u8 pad_9c9[0x9cc - 0x9c9];
     s32 m_DamageEventCount;     // 0x9cc

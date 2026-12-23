@@ -507,17 +507,12 @@ static math::Vec3 Main(as::Variable& work) {
         w->elapsed = duration;
         elapsed = duration;
     }
-    // FAKE: `thousand` is bound to s2, the register it has in main.
-    register f32 thousand asm("s2") = 1000.0f;
-    f32 delta = (elapsed - prevElapsed) * thousand;
-    register f32 move asm("s5") = w->velocity * delta;
-    register f32 pos2 asm("s1") = w->pos[2];
-    asm("" : "+w"(thousand), "+w"(move) : "w"(pos2));
-    f32 value = w->value + move / thousand;
-    __builtin_memcpy(w->prevPos, w->pos, sizeof(f32) * 2);
-    w->prevPos[2] = pos2;
+    f32 delta = (elapsed - prevElapsed) * 1000.0f;
+    w->value = w->velocity * delta / 1000.0f + w->value;
+    w->prevPos[0] = w->pos[0];
+    w->prevPos[1] = w->pos[1];
+    w->prevPos[2] = w->pos[2];
     w->prevBob = w->bob;
-    w->value = value;
     w->bob = BarrelBob(w);
     w->pos[w->stage] = w->value;
     f32 x = w->pos[0];

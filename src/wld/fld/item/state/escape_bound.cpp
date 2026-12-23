@@ -12,7 +12,7 @@ EscapeBound::EscapeBound(const char* name, s32 id) : State(name, id) {}
 
 void EscapeBound::exit(Item* item) {}
 
-// 0x71005561f0
+/** The item bounces away and starts to vanish. */
 void EscapeBound::enter(Item* item) {
     StartVanish(item);
     item->show();
@@ -30,7 +30,7 @@ void EscapeBound::enter(Item* item) {
     item->m_StatusFlags = (item->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | chr::STATUS_FALL;
 }
 
-// 0x71005562f4
+/** The item flies on; one that falls more than 10000 is removed. */
 void EscapeBound::update(Item* item) {
     if (IsSystemStopped(item)) {
         return;
@@ -43,7 +43,7 @@ void EscapeBound::update(Item* item) {
     }
 }
 
-// 0x7100556364
+/** The item blinks and vanishes in time, bounces on the floor, turns away from Mario at a wall, and can be got. */
 void EscapeBound::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

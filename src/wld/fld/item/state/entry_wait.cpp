@@ -18,7 +18,7 @@ void EntryWait::enter(Item* item) {
     item->hide();
 }
 
-// 0x7100556114
+/** Counts the wait down, then shows the item and starts it. */
 void EntryWait::update(Item* item) {
     if (IsFieldClockRunning() && item->m_EntryWaitFrames != 0) {
         item->m_EntryWaitFrames--;

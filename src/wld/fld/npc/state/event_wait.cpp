@@ -13,17 +13,19 @@ EventWait::EventWait(const char* name, s32 id) : State(name, id), m_Count(0) {}
 
 void EventWait::exit(Npc* npc) {}
 
+/** Runs the main script while the event waits. */
 void EventWait::enter(Npc* npc) {
     npc->m_ActionScripts.run(ACTION_TYPE_MAIN, 1);
     npc->m_FallSpeed = 0.0f;
     m_Count = 0;
 }
 
+/** The NPC falls if nothing holds it. */
 void EventWait::update(Npc* npc) {
     npc->updateFreeFall();
 }
 
-// 0x7100545868
+/** Once Mario can move freely again, goes back to what the NPC did before. */
 void EventWait::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;

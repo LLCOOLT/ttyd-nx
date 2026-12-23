@@ -1,6 +1,4 @@
-// wld::fld::player::Player: the style tests that the party and player code inline at link time
-// from another unit (their literals are loaded from memory, not folded into immediates). The game
-// has no out-of-line copies.
+// wld::fld::player::Player: the style tests that the partner and player code use.
 
 #include <string_view>
 
@@ -14,6 +12,7 @@ namespace player {
 // FAKE: false, but known only at the link (see player.h).
 bool SwitchOff() { return false; }
 
+/** Sets how far Mario is into a gap (MoveWork::slitDepth). */
 // FAKE: helpers of Player::updateVisibility (player.cpp), here so that they are inlined only at the link.
 void SetSlitDepth(s32 depth) { g_MoveWork.slitDepth = depth; }
 bool IsNot(bool value) { return !value; }
@@ -38,7 +37,7 @@ bool Player::isYoshiRideFall() const {
     return (m_Flags->action & ACTION_YOSHI_RIDE_FALL) != 0;
 }
 
-// In player_local.h, which is not included here (its helpers would be emitted in this unit as well).
+/** In player_local.h, which is not included here (its helpers would be emitted in this unit as well). */
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) bool IsMapEki04();
 bool IsMapEki04() {

@@ -107,9 +107,9 @@ public:
     StorageTasks::Slot* post(const std::function<void()>& task, bool untracked);
     /**
      * Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and its
-     * directories when it is opened for writing.
+     * directories when it is opened for writing. Returns the result, which stays in m_Result.
      */
-    void open(const char* path, int mode);
+    nn::Result open(const char* path, int mode);
     /**
      * Reads and decrypts the open file into `buffer` (`size` bytes); `readSize` is what the
      * decryption gave, 0 when the file was damaged.

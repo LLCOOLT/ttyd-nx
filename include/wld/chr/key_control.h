@@ -10,19 +10,20 @@ namespace chr {
 
 /** The keys of one character (the class name is not known). */
 struct KeyState {
-    u32 hold;      // 0x00: held, after the mask
-    u32 trigger;   // 0x04: pressed this frame
-    u32 release;   // 0x08: released this frame
-    u32 raw;       // 0x0c: the keys before the mask
-    u32 mask;      // 0x10: keys ignored
-    u32 prevMask;  // 0x14: the mask of the last update
-    u32 keep;      // 0x18: held keys kept while masked
-    f32 stickX;    // 0x1c
-    f32 stickY;    // 0x20
+    u32 hold = 0;      // 0x00: held, after the mask
+    u32 trigger = 0;   // 0x04: pressed this frame
+    u32 release = 0;   // 0x08: released this frame
+    u32 raw = 0;       // 0x0c: the keys before the mask
+    u32 mask = 0;      // 0x10: keys ignored
+    u32 prevMask = 0;  // 0x14: the mask of the last update
+    u32 keep = 0;      // 0x18: held keys kept while masked
+    f32 stickX = 0.0f;    // 0x1c
+    f32 stickY = 0.0f;    // 0x20
     // The stick reads as centred until it points against `lockDir`.
-    bool stickLocked;  // 0x24
-    f32 lockDirX;      // 0x28
-    f32 lockDirY;      // 0x2c
+    bool stickLocked = false;    // 0x24
+    u8 reserved_25[0x28 - 0x25] = {};
+    f32 lockDirX = 0.0f;      // 0x28
+    f32 lockDirY = 0.0f;      // 0x2c
 };
 static_assert(offsetof(KeyState, keep) == 0x18, "KeyState layout");
 static_assert(offsetof(KeyState, lockDirY) == 0x2c, "KeyState layout");

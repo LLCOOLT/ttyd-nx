@@ -11,6 +11,7 @@ namespace state {
 
 Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
 
+/** Plays the get animation, unless the item has a get event. */
 void Reaction::enter(Item* item) {
     if (!item->m_GetEventName.empty()) {
         return;
@@ -22,6 +23,7 @@ void Reaction::enter(Item* item) {
     item->changeAnime("取得", 0, 0.0f, false, false);
 }
 
+/** Ends the item once the animation is over, unless it has a get event. */
 void Reaction::update(Item* item) {
     if (!item->m_GetEventName.empty()) {
         return;

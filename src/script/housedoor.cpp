@@ -100,7 +100,7 @@ static inline gfx::models::DefaultObj* GetCurrentObj(wld::chr::Chr* chr) {
 }
 
 #define SKIP_UNLESS_FOLLOWER(mobj, rootName, group)                                                         \
-    dbg::mobj::ObjectKey* dispos = (mobj)->m_Dispos;                                                        \
+    wld::fld::data::DisposMobj* dispos = (mobj)->m_Dispos;                                                        \
     if (dispos == nullptr || dispos->followName == nullptr || (rootName) != dispos->followName) {           \
         continue;                                                                                           \
     }                                                                                                       \
@@ -359,7 +359,7 @@ static void ShowHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
+        wld::fld::data::DisposMobj* dispos = mobj->m_Dispos;
         if (dispos == nullptr || dispos->followName == nullptr) {
             continue;
         }

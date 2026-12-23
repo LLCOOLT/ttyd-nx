@@ -27,7 +27,6 @@ void Bound::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }
 
-// 0x7100555824
 void Bound::enter(Item* item) {
     f32 speed = item->m_Jump.params[0];
     item->setBoundJump();
@@ -44,7 +43,6 @@ void Bound::enter(Item* item) {
     item->setCheckMapWaterSurface(true);
 }
 
-// 0x710055591c
 void Bound::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

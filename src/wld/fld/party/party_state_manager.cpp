@@ -51,7 +51,7 @@ PartyStateManager::~PartyStateManager() {}
 // The collision kinds of the rays checkStep casts.
 static const u64 STEP_COLLISION_MASK = 0x0213b6e080318b0dULL;
 
-// Whether a ray from `from` to `to` hits the field; `res` gets the hit.
+/** Whether a ray from `from` to `to` hits the field; `res` gets the hit. */
 static inline bool CheckStepRay(CollisionResult& res, const math::Vec3& from, const math::Vec3& to) {
     CollisionSegment seg;
     seg.m_End = to;
@@ -59,7 +59,7 @@ static inline bool CheckStepRay(CollisionResult& res, const math::Vec3& from, co
     return g_CollisionScene->checkSegment(&res, seg, nullptr, STEP_COLLISION_MASK);
 }
 
-// The same without the hit.
+/** The same without the hit. */
 static inline bool CheckStepRay(const math::Vec3& from, const math::Vec3& to) {
     CollisionSegment seg;
     seg.m_Start = from;
@@ -68,7 +68,7 @@ static inline bool CheckStepRay(const math::Vec3& from, const math::Vec3& to) {
     return g_CollisionScene->checkSegment(&res, seg, nullptr, STEP_COLLISION_MASK);
 }
 
-// Whether the floor is missing at `pos` and `side` beside it.
+/** Whether the floor is missing at `pos` and `side` beside it. */
 static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
     math::Vec3 top = pos + math::Vec3(0.0f, 1.2f, 0.0f);
     math::Vec3 bottom = pos + math::Vec3(0.0f, -5.0f, 0.0f);
@@ -79,24 +79,23 @@ static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
     return !center && !beside;
 }
 
-// The same with the end worked out first, as main does for the ray overhead.
+/** The same with the end worked out first. */
 static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) { return CheckStepRay(from, to); }
 
-// Whether a wall stands before `from` in the direction `dir`, `width` away.
+/** Whether a wall stands before `from` in the direction `dir`, `width` away. */
 static inline bool IsWall(const math::Vec3& from, const math::Vec3& dir, f32 width) {
     return CheckStepRay(from, from + dir * (width * 0.75f));
 }
 
-// The partner's direction as a vector.
+/** The partner's direction as a vector. */
 static inline math::Vec3 GetDirVec(f32 dir) {
     math::Vec3 vec(0.0f, 0.0f, -1.0f);
     math::RotateDir(vec, dir);
     return vec;
 }
 
-// 0x71005775c0
 void Party::checkStep() {
-    if (m_FloatState != nullptr && m_FloatState->floating) {
+    if (m_Data != nullptr && m_Data->floating) {
         return;
     }
     m_LostTime = 0.0f;
@@ -257,11 +256,10 @@ void Party::checkStep() {
     m_StepCheckRecursive = false;
 }
 
-// 0x7100577f90
 void Party::postCollisionCommon() {
     if (!(m_DrawFlags & chr::DRAW_FLAG_DRAWN) && !(m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
         !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
-        (m_FloatState == nullptr || !m_FloatState->floating)) {
+        (m_Data == nullptr || !m_Data->floating)) {
         changeState(STATE_FALL);
     }
     if (static_cast<u32>(m_StateTime) > 7 && !(m_MoveSpeed < 0.05f) && checkFollowJump()) {
@@ -270,7 +268,7 @@ void Party::postCollisionCommon() {
     }
 }
 
-// 0x7100578120
+/** The partner turns into paper and back as Mario does. */
 void Party::checkSlitMode() {
     player::Player* mario = player::GetMario();
     if (mario == nullptr) {
@@ -281,7 +279,6 @@ void Party::checkSlitMode() {
         changeState(STATE_BEGIN_SLIT_MODE);
         return;
     }
-    // isPeraSlit is in player.cpp: inlined only at the link, so the type is tested a second time as in main.
     if (!mario->isState(player::STATE_SLIT_MODE_END) && mario->isPeraSlit()) {
         return;
     }

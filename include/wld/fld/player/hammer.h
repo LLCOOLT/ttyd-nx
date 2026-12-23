@@ -11,15 +11,15 @@
 namespace collision {
 namespace result {
 
-// What a mesh hit reports (RTTI name; only what the hammer reads is mapped).
+/** What a mesh hit reports (RTTI name). */
 struct ResultMeshHit {
-    // Two hits are the same when they name one node (the tuples' Equals, 0x710056707c).
+    /** Two hits are the same when they name one node (the tuples' Equals). */
     bool operator==(const ResultMeshHit& other) const { return node == other.node; }
 
     std::string node;  // 0x0: the mesh's node
     math::Vec3 pos;     // 0x20: where the hit is (collision::hit::CheckCTree::entryMeshHit)
     math::Vec3 normal;  // 0x30
-    u32 face;           // 0x40: cleared by entryMeshHit (a 32-bit store in main)
+    u32 face;  // 0x40: cleared by entryMeshHit
     u64 flags;         // 0x48: the mesh's attribute bits
     u32 attribute;     // 0x50
 };
@@ -31,10 +31,9 @@ static_assert(offsetof(ResultMeshHit, attribute) == 0x50, "ResultMeshHit layout"
 namespace wld {
 namespace col {
 
-// What the hammer's sweep reports for one shape it met (RTTI name).
+/** What the hammer's sweep reports for one shape it met (RTTI name). */
 struct hammerHitResult {
-    // Two results are the same when they are at one swing frame (the tuples' Equals,
-    // 0x710056707c).
+    /** Two results are the same when they are at one swing frame (the tuples' Equals). */
     bool operator==(const hammerHitResult& other) const { return frame == other.frame; }
 
     math::Vec3 pos;     // 0x0
@@ -58,7 +57,7 @@ namespace player {
 // Bits of Hammer::m_HitFlags.
 const u8 HAMMER_HIT = 0x4;  // hit::IsHammerHitAny
 
-// Hammer::m_State.
+/** Hammer::m_State. */
 enum HammerState {
     HAMMER_STATE_NONE = 0,
     HAMMER_STATE_SWING = 1,
@@ -67,7 +66,7 @@ enum HammerState {
     HAMMER_STATE_END = 4,
 };
 
-// Hammer::m_HitKind.
+/** Hammer::m_HitKind. */
 enum HammerHitKind {
     HAMMER_HIT_KIND_OBJECT = 1,  // a shape whose owner has flags 0xc002
     HAMMER_HIT_KIND_MESH = 5,    // the map
@@ -75,37 +74,45 @@ enum HammerHitKind {
 
 class Hammer {
 public:
-    // Clears the swing and its hit record (0x7100518cc0; Hammer::enter).
+    /** Clears the swing and its hit record (Hammer::enter). */
     void reset();
 
     s32 m_State;              // 0x0 (HammerState)
     f32 m_Frame;              // 0x4: the swing's frame
     f32 m_PrevFrame;          // 0x8
     f32 m_EndFrame;           // 0xc
-    u8 pad_10[0x14 - 0x10];
+    s32 reserved_10;
     bool m_Swinging;          // 0x14
     u8 pad_15[0x18 - 0x15];
     s32 m_SwingCount;         // 0x18
     f32 m_HitFrame;           // 0x1c: the frame the head met something
-    u8 pad_20[0x24 - 0x20];
+    f32 reserved_20;          // -1
     s32 m_HitKind;            // 0x24 (HammerHitKind)
     std::string m_HitOwner;   // 0x28: the name of the object the hammer hit
     u32 m_HitFlags = 0;       // 0x40 (HAMMER_*)
-    u8 pad_44[0x50 - 0x44];
+    u32 reserved_44;
+    u16 reserved_48;
+    u8 pad_4a[0x50 - 0x4a];
     math::Vec3 m_HitNormal;   // 0x50 (hit::GetHammerHitNormal)
     math::Vec3 m_HitPos;      // 0x60 (hit::GetHammerHitPos)
     math::Vec3 m_HitFrom;     // 0x70
     math::Vec3 m_HitTo;       // 0x80
-    u8 pad_90[0x92 - 0x90];
+    u8 reserved_90[2];
     bool m_Silent;            // 0x92: no shake, impact or effects
     bool m_AnimeStarted;      // 0x93
     bool m_SilentStarted;     // 0x94
-    u8 pad_95[0xb0 - 0x95];
+    u8 reserved_95;
+    u8 pad_96[0x98 - 0x96];
+    u64 reserved_98;
+    s32 reserved_a0;
+    s32 reserved_a4;          // -1
+    u8 reserved_a8;
+    u8 pad_a9[0xb0 - 0xa9];
     math::Vec3 reserved_b0;
     math::Vec3 reserved_c0;
     s32 m_HitStep;            // 0xd0
     f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
-    u8 pad_d8[0xe0 - 0xd8];
+    u64 reserved_d8;
     f32 m_DamageTime = 0.0f;  // 0xe0
     bool m_HitThrough;        // 0xe4: bit 31 of the mesh the swing passed
     bool m_HitThroughDone;    // 0xe5

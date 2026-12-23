@@ -1119,8 +1119,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     FAKE_VALUE_FP(scaleY);
     f32 lineHeight = lineFeed * scaleY;
     writer->SetLineSpace(baseline - lineHeight);
-    // FAKE: a bound register: main has the buffer in x8 and the flag in w9.
-    register auto* dispBuf asm("x8") = writer->GetDispStringBuffer();
+    auto* dispBuf = writer->GetDispStringBuffer();
     dispBuf->m_Visible = !part->m_Hide;
     writer->m_Pane->m_NarrowStyle = part->m_NarrowStyle;
     if (label == nullptr) {

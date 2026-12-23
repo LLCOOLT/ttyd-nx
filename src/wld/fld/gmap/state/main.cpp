@@ -22,7 +22,6 @@ void Main::exit(Gmap* gmap) {}
 // The Prepare state's enter and update follow Main's methods in the game (its other methods are
 // in prepare.cpp).
 
-// 0x71005138c0
 void Prepare::enter(Gmap* gmap) {
     gmap->m_Preparing = true;
     gmap->m_ActionScripts.run(0, 0x10);
@@ -44,7 +43,10 @@ void Prepare::enter(Gmap* gmap) {
     }
 }
 
-// 0x7100513974
+/**
+ * Once the "prepare" script is over and the extra textures are loaded, copies them into the model and starts
+ * the map.
+ */
 void Prepare::update(Gmap* gmap) {
     if (gmap->m_ActionScripts.isBusy()) {
         return;

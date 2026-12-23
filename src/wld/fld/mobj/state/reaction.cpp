@@ -12,6 +12,10 @@ namespace state {
 
 Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
 
+/**
+ * Runs the reaction and goes back to the state before it. Where the reaction is no event of its own, only
+ * while Mario can act.
+ */
 void Reaction::enter(Mobj* mobj) {
     player::Player* mario = player::g_Manager->find("mario");
     if (!mobj->m_ReactionPlayable || mario->canAct()) {
@@ -22,8 +26,7 @@ void Reaction::enter(Mobj* mobj) {
     mobj->m_StateManager->change(id);
 }
 
-// Back to Wait once the end script is done (or at once on request).
-// 0x7100568534
+/** Back to Wait once the end script is done (or at once on request). */
 void Reaction::update(Mobj* mobj) {
     if (mobj->m_ReactionEndRequest) {
         mobj->m_ReactionHitPlace = -1;

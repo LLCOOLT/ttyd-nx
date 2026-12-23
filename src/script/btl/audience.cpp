@@ -2425,11 +2425,11 @@ static void _damage(const as::string& se) {
     ac->m_GuardInputTime = 0;
     memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
     s32 result = BattleCheckDamage(FindSystemUnit(), target, body, weapon, 0x100);
-    if (result == 0x13 && (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY)) {
+    if (result == 0x13 && (target->m_KindId == UNITKIND_MARIO || target->m_KindId == UNITKIND_PARTY)) {
         s32 power;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
-            if (enemy == nullptr || enemy->m_KindId != 1) {
+            if (enemy == nullptr || enemy->m_KindId != UNITKIND_ENEMY) {
                 continue;
             }
             // A reaction that is already running is left alone.

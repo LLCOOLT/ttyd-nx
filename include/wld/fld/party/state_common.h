@@ -1,6 +1,6 @@
 #pragma once
 
-// What several of a partner's states do alike (inlined into each in main).
+// What several of a partner's states do alike.
 
 #include <cstring>
 #include "gfx/anim/anim_set.h"
@@ -17,7 +17,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-// Under the moon's gravity the partner's animation plays at the moon's speed scale.
+/** Under the moon's gravity the partner's animation plays at the moon's speed scale. */
 inline void ApplyMoonAnimeSpeed(Party* party) {
     if (player::GetMario()->isMoonGravity()) {
         gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
@@ -27,8 +27,10 @@ inline void ApplyMoonAnimeSpeed(Party* party) {
     }
 }
 
-// A partner of the party (not an extra one) with under 6 HP that may show it moves tired, unless
-// Mario is stopped.
+/**
+ * A partner of the party (not an extra one) with under 6 HP that may show it moves tired, unless
+ * Mario is stopped.
+ */
 inline bool IsTired(Party* party) {
     bool stop = player::GetMario()->m_StopWait->isStop();
     bool tired;
@@ -40,15 +42,19 @@ inline bool IsTired(Party* party) {
     return tired && !stop;
 }
 
-// Mario is busy with something the partner does not follow him through: a damage reaction or
-// its script, the script of a system-controlled fall, or an area partners do not follow into.
+/**
+ * Mario is busy with something the partner does not follow him through: a damage reaction or
+ * its script, the script of a system-controlled fall, or an area partners do not follow into.
+ */
 inline bool IsMarioBusy(player::Player* mario) {
     return mario->m_InDamageEvent || player::Player::isRunning(mario->m_DamageEvent) ||
            player::Player::isRunning(mario->m_SystemCtrlEvent) || mario->m_PartyNoFollowArea;
 }
 
-// How near the partner keeps to its target: half of both hit widths and 0.5, at least 2.5 (half
-// its own width without a target).
+/**
+ * How near the partner keeps to its target: half of both hit widths and 0.5, at least 2.5 (half
+ * its own width without a target).
+ */
 inline f32 FollowRadius(Party* party) {
     f32 radius = 0.5f * party->m_HitWidth;
     if (chr::Chr* target = party->m_Target.get()) {
@@ -60,11 +66,10 @@ inline f32 FollowRadius(Party* party) {
 // The collision kinds of the follow states' segment tests.
 const u64 FOLLOW_COLLISION_MASK = 0x0213b6e080318b0dULL;
 
-// The jump and step state back to rest as a moving, resting or returning state starts, after a copy of the
-// collision object that is dropped (party.cpp; inlined into the states at link time).
+/** The jump and step state back to rest as a moving, resting or returning state starts. */
 void StopJump(Party* party);
 
-// The jump state of the character (Chr + 0x9a0) back to rest.
+/** The jump state of the character (Chr + 0x9a0) back to rest. */
 inline void ResetJump(Party* party) {
     party->m_Jump.step = 0;
     std::memset(party->m_Jump.params, 0, sizeof(party->m_Jump.params));

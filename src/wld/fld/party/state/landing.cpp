@@ -12,7 +12,7 @@ Landing::Landing(const char* name, s32 id) : State(name, id) {}
 
 void Landing::exit(Party* party) {}
 
-// 0x7100574848
+/** Plays the landing; after a fall the model is squashed. */
 void Landing::enter(Party* party) {
     party->changeAnime("ジャンプ着地", 0, 0.0f, false, false);
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
@@ -32,7 +32,7 @@ void Landing::enter(Party* party) {
     }
 }
 
-// 0x7100574920
+/** Stands once the landing is over. */
 void Landing::update(Party* party) {
     gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_IsLooped) {
@@ -41,6 +41,7 @@ void Landing::update(Party* party) {
     ApplyMoonAnimeSpeed(party);
 }
 
+/** The steps all partner states share after the collision. */
 void Landing::postCollision(Party* party) {
     party->postCollisionCommon();
 }

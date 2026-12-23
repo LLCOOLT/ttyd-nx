@@ -10,8 +10,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// The door shows the access balloon 5.
-// 0x7100570920
+/** The door shows the access balloon 5. */
 void Check_Door::onEntry(Obj* obj) {
     chr::ChrHandle handle = chr::GetFieldHandle(obj->m_Locate, chr::ChrHandle());
     if (chr::Chr* door = handle.get()) {
@@ -19,9 +18,10 @@ void Check_Door::onEntry(Obj* obj) {
     }
 }
 
-// The free player touches the door; true on the frame the touch starts, and while it lasts once
-// it started after the last change.
-// 0x71005709ac
+/**
+ * The free player touches the door; true on the frame the touch starts, and while it lasts once
+ * it started after the last change.
+ */
 bool Check_Door::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.

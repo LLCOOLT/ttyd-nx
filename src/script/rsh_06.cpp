@@ -1639,11 +1639,11 @@ void rsh_06::updateCrowd() {
 
     // The loop of the push, while Mario walks into the crowd.
     if (!s_PushSe.isValid()) {
-        if (mario->m_HitOffsetY >= 0.0f && mario->m_MoveVec.get_x() < 0.0f && push > 0.0f) {
+        if (mario->m_Key.keys.stickX >= 0.0f && mario->m_MoveVec.get_x() < 0.0f && push > 0.0f) {
             s_PushSe = mario->playSE("SE_EVT_rsh_MOA_Push_lp", 1.0f, 0.0f);
             s_PushTime = 0.0f;
         }
-    } else if (mario->m_HitOffsetY < -0.1f || IsZero(mario->m_MoveVec.get_x())) {
+    } else if (mario->m_Key.keys.stickX < -0.1f || IsZero(mario->m_MoveVec.get_x())) {
         s_PushSe.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
     } else if (mario->m_MoveVec.get_x() > 0.0f) {
         s_PushTime += pouch::g_PouchData->fieldTimeStep;

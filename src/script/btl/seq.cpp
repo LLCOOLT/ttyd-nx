@@ -140,7 +140,7 @@ static s32 GetSelectRingCommand() {
     CommandWork* command = work->m_Command;
     s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
     as::Context::current()->done();
-    CommandCursor* actClass = kind == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
+    CommandCursor* actClass = kind == UNITKIND_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
     return command->m_Ring[actClass->m_Index].m_Kind;
 }
 
@@ -174,7 +174,7 @@ static s32 GetSelectOperationNum() {
     CommandWork* command = work->m_Command;
     s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
     as::Context::current()->done();
-    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    CommandCursor* operation = kind == UNITKIND_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     return operation->m_Num;
 }
 
@@ -184,7 +184,7 @@ static s32 GetSelectOperationIndex() {
     CommandWork* command = work->m_Command;
     s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
     as::Context::current()->done();
-    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    CommandCursor* operation = kind == UNITKIND_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     return operation->m_Index;
 }
 
@@ -194,7 +194,7 @@ static s32 GetSelectOperationKind() {
     CommandWork* command = work->m_Command;
     s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
     as::Context::current()->done();
-    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    CommandCursor* operation = kind == UNITKIND_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     return command->m_Operations[operation->m_Index].m_Kind;
 }
 
@@ -204,7 +204,7 @@ static bool GetSelectOperationEnable() {
     CommandWork* command = work->m_Command;
     s32 kind = work->m_Units[(u32)work->m_AttackUnitId]->m_KindId;
     as::Context::current()->done();
-    CommandCursor* operation = kind == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    CommandCursor* operation = kind == UNITKIND_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     return command->m_Operations[operation->m_Index].m_Enable;
 }
 
@@ -226,7 +226,7 @@ static inline CommandCursor* GetActCursor(CommandWork* command, s32 kind) {
     case seq::ACTCLASS_SUPER_ACTION:
         return &command->m_SuperActionCursor;
     case seq::ACTCLASS_OPERATION:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;
@@ -235,7 +235,7 @@ static inline CommandCursor* GetActCursor(CommandWork* command, s32 kind) {
     case seq::ACTCLASS_CHANGE_PARTY:
         return &command->m_ChangePartyCursor;
     case ACTKIND_SELECT_ACT_CLASS:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;

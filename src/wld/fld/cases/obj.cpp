@@ -1,4 +1,4 @@
-// One event case of the field: wld::fld::cases::Obj (0x710056cfec-0x710056e994).
+// One event case of the field: wld::fld::cases::Obj.
 
 #include "wld/fld/cases/obj.h"
 
@@ -22,16 +22,18 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// FAKE: invented helper, not in main: the held object's type, inlined at the link
-// (Check_Access::ShowBalloon).
+/** The held object's type (typeid(void) when empty). */
+// FAKE: a function of its own, inlined at the link (Check_Access::ShowBalloon).
 const std::type_info& any_unique::type() const {
     return m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
 }
 
 namespace {
 
-// After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
-// its running function holds it (FLAG_WAIT_RUN) or is stopped for it (FLAG_RESTART).
+/**
+ * After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
+ * its running function holds it (FLAG_WAIT_RUN) or is stopped for it (FLAG_RESTART).
+ */
 inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
     if (obj->m_Done) {
         obj->m_Done = false;
@@ -48,8 +50,7 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
             return true;
         }
     }
-    // FIXME: checkChr keeps any character here, not only a player; main copies the handle of
-    // `chr` with no type check.
+    // checkChr comes here too: then the character kept is no player.
     obj->m_Player = player::PlayerHandle(static_cast<player::Player*>(chr));
     obj->m_Flags |= Obj::FLAG_HIT;
     return true;
@@ -63,7 +64,6 @@ miss:
 
 }  // namespace
 
-// 0x710056d628
 // FAKE: noinline: main keeps it out of line from cases::Manager::checkPlayer.
 __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
     if ((m_Flags & FLAG_NOT_PLAYER) != 0) {
@@ -79,7 +79,6 @@ __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
     return Hit(this, player, met);
 }
 
-// 0x710056d794
 // FAKE: noinline: main calls it out of line from fld::Manager::update.
 __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
     if ((~m_Flags & (FLAG_NOT_PLAYER | FLAG_ENABLED)) != 0) {
@@ -89,10 +88,11 @@ __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
     return Hit(this, chr, met);
 }
 
-// The function m_Func of m_Script runs in a new context named "<name>_cases": a method of the
-// script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
-// has one, else a global function of the same declarations.
-// 0x710056d8f4
+/**
+ * The function m_Func of m_Script runs in a new context named "<name>_cases": a method of the
+ * script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
+ * has one, else a global function of the same declarations.
+ */
 // FAKE: noinline: main calls it out of line from fld::Manager::update.
 __attribute__((noinline)) void Obj::run() {
     if ((m_Flags & FLAG_HIT) == 0) {
@@ -188,7 +188,7 @@ __attribute__((noinline)) void Obj::run() {
 
 namespace {
 
-// Lets go of `arg`.
+/** Lets go of `arg`. */
 inline void ReleaseArg(CScriptAny*& arg) {
     if (arg != nullptr) {
         arg->Release();
@@ -196,7 +196,7 @@ inline void ReleaseArg(CScriptAny*& arg) {
     }
 }
 
-// Makes `arg` a copy of `value` (none when it is null).
+/** Makes `arg` a copy of `value` (none when it is null). */
 inline void SetArg(CScriptAny*& arg, CScriptAny* const& value) {
     if (value != nullptr) {
         ReleaseArg(arg);
@@ -207,12 +207,11 @@ inline void SetArg(CScriptAny*& arg, CScriptAny* const& value) {
     }
 }
 
-// The callback of a case set up without one.
+/** The callback of a case set up without one. */
 void DefaultCallback(Obj*) {}
 
 }  // namespace
 
-// 0x710056cfec
 Obj::Obj()
     : HandlePtr(HANDLE_TYPE_WORLD),
       m_Flags(0),
@@ -229,7 +228,6 @@ Obj::Obj()
     reset();
 }
 
-// 0x710056d294
 void Obj::reset() {
     m_Flags = 0;
     m_Name[0] = 0;
@@ -254,7 +252,6 @@ void Obj::reset() {
     ReleaseArg(m_Arg2);
 }
 
-// Inline hint: main inlines the complete destructor into the deleting one.
 inline Obj::~Obj() {
     ReleaseArg(m_Arg);
     ReleaseArg(m_Arg2);

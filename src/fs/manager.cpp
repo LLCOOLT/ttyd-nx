@@ -529,7 +529,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
                 static_cast<const wld::fld::data::DisposMobj*>(
                     elf->getSymbol("wld::fld::data::s_disposMobj"));
             const wld::fld::data::DisposMobj* entry = dispos != nullptr ? &dispos[i] : nullptr;
-            const wld::fld::data::ObjData* obj = wld::fld::data::FindMobjData(entry->kind);
+            const wld::fld::mobj::MobjData* obj = wld::fld::data::FindMobjData(entry->kind);
             bool replace = false;
             {
                 as::string stg("STG0_02");

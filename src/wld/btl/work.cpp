@@ -245,7 +245,7 @@ void CommandWork::openRing(s32 mode) {
     BattleWork* wp = g_BattleWork;
     s32 kind = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)]->m_KindId;
     CommandCursor* cursor = &m_PartyActClass;
-    if (kind == unit::KIND_ID_MARIO) {
+    if (kind == UNITKIND_MARIO) {
         cursor = &m_MarioActClass;
     }
     wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
@@ -307,7 +307,7 @@ bool CommandWork::mainRing() {
         return false;
     }
     CommandCursor* cursor =
-        g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)->m_KindId != unit::KIND_ID_MARIO ? &m_PartyActClass
+        g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)->m_KindId != UNITKIND_MARIO ? &m_PartyActClass
                                                                                               : &m_MarioActClass;
     if ((PadTrigger() & BTLPAD_Y) && checkChangePositionEnable() &&
         !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION)) {
@@ -667,7 +667,7 @@ void CommandWork::makeMultiItemTable() {
         s32 kind = act->m_KindId;
         data::WEAPON* weapon = data::GetWeapon(g_Weapon2kaiItem);
         bool enable = CanPayWeapon(act, weapon);
-        const char* badge = kind == unit::KIND_ID_MARIO ? "ITEM_BADGE_2KAI_ITEM" : "ITEM_BADGE_2KAI_ITEM_P";
+        const char* badge = kind == UNITKIND_MARIO ? "ITEM_BADGE_2KAI_ITEM" : "ITEM_BADGE_2KAI_ITEM_P";
         entry->m_Enable = enable;
         std::strcpy(entry->m_Name, fld::data::GetItemData(badge)->labelName);
         entry->m_Icon = fld::data::GetItemData(badge)->icon;
@@ -682,7 +682,7 @@ void CommandWork::makeMultiItemTable() {
         s32 kind = act->m_KindId;
         data::WEAPON* weapon = data::GetWeapon(g_Weapon3kaiItem);
         entry->m_Enable = CanPayWeapon(act, weapon);
-        if (kind == unit::KIND_ID_MARIO) {
+        if (kind == UNITKIND_MARIO) {
             std::strcpy(entry->m_Name, fld::data::GetItemData("ITEM_BADGE_3KAI_ITEM")->labelName);
             entry->m_Icon = fld::data::GetItemData("ITEM_BADGE_3KAI_ITEM")->icon;
             entry->m_Help = fld::data::GetItemData("ITEM_BADGE_3KAI_ITEM")->contentsLabel;
@@ -790,7 +790,7 @@ bool CommandWork::mainSubListOverRing() {
     }
     unit::BTLUNIT* act = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     CommandCursor* cursor = &m_PartyOperation;
-    if (act->m_KindId == unit::KIND_ID_MARIO) {
+    if (act->m_KindId == UNITKIND_MARIO) {
         cursor = &m_MarioOperation;
     }
     if (PadTrigger() & BTLPAD_A) {
@@ -876,7 +876,7 @@ void CommandWork::startTargetSelect() {
     FAKE_VALUE(unit);
     m_Flags |= COMMAND_FLAG_SELECT_TARGET;
     unit::UNITPARTS* parts;
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         parts = unit->getBodyParts();
         strcpy(parts->m_PoseName, "N_FightA1");
     } else {
@@ -920,7 +920,7 @@ void CommandWork::changeFightingPose2() {
     }
     // ChangePose (no blend, flags 3).
     unit::UNITPARTS* parts;
-    if (kind == unit::KIND_ID_MARIO) {
+    if (kind == UNITKIND_MARIO) {
         if (!ended) {
             return;
         }
@@ -1128,10 +1128,10 @@ void DisableEnemyUnitDisp() {
         if (unit == nullptr || (unit->m_UnitFlags & unit::UNITFLAG_Broken)) {
             continue;
         }
-        if (unit->m_Kind == "UNITKIND_NPC_SYSTEM" || unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_Kind == "UNITKIND_NPC_SYSTEM" || unit->m_KindId == UNITKIND_MARIO) {
             continue;
         }
-        if (unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER &&
+        if (unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER &&
             unit->m_Kind != "UNITKIND_PARTY_BARREL") {
             continue;
         }
@@ -4562,7 +4562,7 @@ void AudienceWork::requestTurnEvents() {
     unit::BTLUNIT* mario = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == 0) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == 0) {
             mario = unit;
             break;
         }

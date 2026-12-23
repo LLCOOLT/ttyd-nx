@@ -395,7 +395,7 @@ bool IsLayoutFront() {
     if (party != nullptr && mario != nullptr) {
         f32 partyX = party->m_Position.get_x();
         f32 marioX = mario->m_Position.get_x();
-        return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO ||
+        return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == UNITKIND_MARIO ||
                !(partyX < marioX);
     }
     return true;
@@ -639,7 +639,7 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
     case 8: {
         // The partner struck first: Mario's partner.
         unit::BTLUNIT* mario = work->getMario();
-        first = mario->m_KindId == unit::KIND_ID_MARIO ? work->getParty() : work->getMario();
+        first = mario->m_KindId == UNITKIND_MARIO ? work->getParty() : work->getMario();
         break;
     }
     default:
@@ -1420,8 +1420,10 @@ static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
  * (with flag 0x400000) 3 can.
  */
 static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
-    u32 kind = parts->m_Attribute & 0xb;
-    return (parts->m_Attribute & 0x40000) || kind == 0 || (!(flags & 0x400000) && kind == 8);
+    u32 kind = parts->m_Attribute & (unit::PARTSATTR_Body | unit::PARTSATTR_SecondBody |
+                                     unit::PARTSATTR_SOUND_SOURCE);
+    return (parts->m_Attribute & unit::PARTSATTR_BodyScopeOff) || kind == 0 ||
+        (!(flags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) && kind == unit::PARTSATTR_SOUND_SOURCE);
 }
 
 /** Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit. */
@@ -1502,7 +1504,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
             // FAKE: an empty asm, one more instruction on the loop's trace, so that
             // AArch64StorePairSuppress leaves the position and aim stores unpaired.
             FAKE_BARRIER();
-            if (parts->m_Attribute & 0x10000) {
+            if (parts->m_Attribute & unit::PARTSATTR_NoSelect) {
                 continue;
             }
             f32 x, y, z;
@@ -1539,7 +1541,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
             target->m_Position[0] = px;
             target->m_Position[1] = py;
             target->m_Position[2] = pz;
-            if ((unit->m_Attribute & unit::UNITATTR_MapObj) && !(parts->m_Attribute & 0x20000)) {
+            if ((unit->m_Attribute & unit::UNITATTR_MapObj) &&
+                !(parts->m_Attribute & unit::PARTSATTR_MapObjScopeOff)) {
                 target->m_OffsetX = work->m_Dir * 300;
             }
             target->m_OffsetX += parts->m_HitSortOffset * face;
@@ -1560,19 +1563,27 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 tflags = work->m_TargetFlags;
-        if ((tflags & 0x80000000) || ((tflags & 0x10000) && unit->m_KindId != 4) ||
-            ((tflags & 0x20000) && unit->m_KindId != 2) || ((tflags & 0x1) && (unit->m_KindId & ~1) == 4) ||
-            ((tflags & 0x2) && unit->m_KindId == 6) || ((tflags & 0x10) && unit->m_KindId == 1) ||
-            ((tflags & 0x40) && unit->m_KindId == 3) || ((tflags & 0x20) && unit->m_KindId == 2) ||
-            ((tflags & 0x1000) && work->m_AttackUnitId == unit->m_Id) ||
-            ((tflags & 0x100) && work->m_TargetBelong == unit->m_Belong) ||
-            ((tflags & 0x200) && work->m_TargetBelong != unit->m_Belong && unit->m_Belong != 2) ||
-            ((tflags & 0x2000) && work->m_AttackUnitId != unit->m_Id &&
+        if ((tflags & data::WEAPON_TARGET_FLAG_NONE) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_ONLY_MARIO) && unit->m_KindId != UNITKIND_MARIO) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_ONLY_MAPOBJ) && unit->m_KindId != UNITKIND_MAPOBJ) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_MARIO) && (unit->m_KindId & ~1) == UNITKIND_MARIO) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_PARTY) && unit->m_KindId == UNITKIND_PARTY) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_ENEMY) && unit->m_KindId == UNITKIND_ENEMY) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_NPC) && unit->m_KindId == UNITKIND_NPC) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_MAPOBJ) && unit->m_KindId == UNITKIND_MAPOBJ) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_SELF) && work->m_AttackUnitId == unit->m_Id) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_SIDE_OWN) && work->m_TargetBelong == unit->m_Belong) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_SIDE_OTHER) && work->m_TargetBelong != unit->m_Belong &&
+             unit->m_Belong != unit::BTL_BELONG_NEUTRAL) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_NO_SAME_KIND) && work->m_AttackUnitId != unit->m_Id &&
              g_BattleWork->m_Units[static_cast<u32>(work->m_AttackUnitId)]->m_Kind == unit->m_Kind) ||
-            ((tflags & 0x4000) && work->m_AttackUnitId != unit->m_Id) ||
-            ((tflags & 0x100000) &&
+            ((tflags & data::WEAPON_TARGET_FLAG_ONLY_SELF) && work->m_AttackUnitId != unit->m_Id) ||
+            ((tflags & data::WEAPON_TARGET_FLAG_ONLY_BODY) &&
              IsUntargetable(parts, tflags)) ||
-            ((tflags & 0x200000) && (!(parts->m_Attribute & 0x7) || (parts->m_Attribute & 0x40010)))) {
+            ((tflags & data::WEAPON_TARGET_FLAG_ONLY_BODIES) &&
+             (!(parts->m_Attribute & (unit::PARTSATTR_Body | unit::PARTSATTR_SecondBody |
+                                      unit::PARTSATTR_BombDamageBody)) ||
+              (parts->m_Attribute & (unit::PARTSATTR_AntiBombDamageBody | unit::PARTSATTR_BodyScopeOff))))) {
             RemoveTargetAt(work, count, i);
         }
     }
@@ -1581,32 +1592,40 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 aflags = work->m_AttackFlags;
-        if (((aflags & 0x1) && ((parts->m_Attribute & 0x80000) ||
+        if (((aflags & data::WEAPON_ATTACK_FLAG_TATTLE) && ((parts->m_Attribute & unit::PARTSATTR_ResearchScopeOff) ||
                                 ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam) == nullptr ||
                                 ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam)->tattle == nullptr)) ||
-            ((work->m_AttackFlags & 0x2) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
-            ((work->m_AttackFlags & 0x4) && (unit->m_Attribute & unit::UNITATTR_Ceil)) ||
-            ((work->m_AttackFlags & 0x8) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
-            ((work->m_AttackFlags & 0x10) && !(unit->m_Attribute & (unit::UNITATTR_Ceil | unit::UNITATTR_Fly)) &&
-             !(parts->m_Attribute & 0x400000)) ||
-            ((work->m_AttackFlags & 0x1000) && (parts->m_Attribute & 0x100000)) ||
-            ((work->m_AttackFlags & 0x2000) && (parts->m_Attribute & 0x200000) &&
-             (!(work->m_AttackFlags & 0x100000) || work->m_AttackUnitId != unit->m_Id)) ||
-            ((work->m_AttackFlags & 0x1000000) && (unit->m_Attribute & unit::UNITATTR_Corpse)) ||
-            ((work->m_AttackFlags & 0x4000) && (parts->m_Attribute & 0x400000)) ||
-            ((work->m_AttackFlags & 0x8000) && !(parts->m_Attribute & 0x400000)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_FLY_2) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_CEIL) && (unit->m_Attribute & unit::UNITATTR_Ceil)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_FLY) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_GROUND) &&
+             !(unit->m_Attribute & (unit::UNITATTR_Ceil | unit::UNITATTR_Fly)) &&
+             !(parts->m_Attribute & unit::PARTSATTR_HighPosition)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_JUMP) &&
+             (parts->m_Attribute & unit::PARTSATTR_BootsScopeOff)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_HAMMER) &&
+             (parts->m_Attribute & unit::PARTSATTR_HammerScopeOff) &&
+             (!(work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_HAMMER_SELF) || work->m_AttackUnitId != unit->m_Id)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_FRONT) &&
+             (unit->m_Attribute & unit::UNITATTR_Corpse)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_HIGH) &&
+             (parts->m_Attribute & unit::PARTSATTR_HighPosition)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_HIGH) &&
+             !(parts->m_Attribute & unit::PARTSATTR_HighPosition)) ||
             ((work->m_AttackFlags & 0x10000) && (parts->m_Attribute & 0x20)) ||
-            ((work->m_AttackFlags & 0x2000000) && (unit->m_Attribute & unit::UNITATTR_KouraGuard)) ||
-            ((work->m_AttackFlags & 0x4000000) && (parts->m_Attribute & 0x2000000))) {
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_KOURA_GUARD) &&
+             (unit->m_Attribute & unit::UNITATTR_KouraGuard)) ||
+            ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_SHADOW) &&
+             (parts->m_Attribute & unit::PARTSATTR_ShadowOff))) {
             RemoveTargetAt(work, count, i);
         }
     }
 
-    if (work->m_TargetFlags & 0x100000) {
+    if (work->m_TargetFlags & data::WEAPON_TARGET_FLAG_ONLY_BODY) {
         for (s32 i = 0; i < count; i++) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
             unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
-            if (work->m_TargetFlags & 0x400000) {
+            if (work->m_TargetFlags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) {
                 if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, 0xa)) {
                     continue;
                 }
@@ -1627,7 +1646,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[index].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[index].m_PartsId);
         (void)parts;
-        if (!(work->m_AttackFlags & 0x01000000)) {
+        if (!(work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_FRONT)) {
             continue;
         }
         // A part is dropped for a nearer one (by the weapon's side) of the same depth class,
@@ -1670,12 +1689,12 @@ void SamplingEnemy(WeaponTargetWork* work) {
 // copies keep; weak, so that they are inlined at the link only, as the getters are in main.
 /** The FP `unit` pays with (a partner uses Mario's). */
 __attribute__((weak)) s32 GetUnitFp(unit::BTLUNIT* unit) {
-    unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+    unit::BTLUNIT* owner = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_Fp;
 }
 /** The most FP of the same. */
 __attribute__((weak)) s32 GetUnitMaxFp(unit::BTLUNIT* unit) {
-    unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+    unit::BTLUNIT* owner = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_MaxFp;
 }
 
@@ -1698,46 +1717,47 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
         s32 index = work->m_Order[i];
         unit::BTLUNIT* unit = g_BattleWork->getUnit(work->m_Targets[index].m_UnitId);
         weights[index] += 100;
-        if ((flags & 1) && unit->m_KindId == unit::KIND_ID_MARIO) {
+        if ((flags & data::WEAPON_CHOICE_FLAG_MARIO) && unit->m_KindId == UNITKIND_MARIO) {
             weights[index] = weights[index] * 1.5f;
         }
-        if ((flags & 2) && unit->m_KindId == unit::KIND_ID_PARTY) {
+        if ((flags & data::WEAPON_CHOICE_FLAG_PARTY) && unit->m_KindId == UNITKIND_PARTY) {
             weights[index] = weights[index] * 1.5f;
         }
-        if (flags & 4) {
+        if (flags & data::WEAPON_CHOICE_FLAG_FRONT) {
             weights[index] = weights[index] * ((work->m_TargetCount - rank) * 0.4f + 0.1f);
         }
-        if (flags & 8) {
+        if (flags & data::WEAPON_CHOICE_FLAG_BACK) {
             weights[index] = weights[index] * (rank * 0.4f + 0.5f);
         }
-        if ((flags & 0x10) && attacker->m_Belong == unit->m_Belong) {
+        if ((flags & data::WEAPON_CHOICE_FLAG_SIDE_OWN) && attacker->m_Belong == unit->m_Belong) {
             weights[index] = weights[index] * 1.5f;
         }
-        if ((flags & 0x20) && attacker->m_Belong != unit->m_Belong && unit->m_Belong != 2) {
+        if ((flags & data::WEAPON_CHOICE_FLAG_SIDE_OTHER) && attacker->m_Belong != unit->m_Belong &&
+            unit->m_Belong != unit::BTL_BELONG_NEUTRAL) {
             weights[index] = weights[index] * 1.5f;
         }
-        if (flags & 0x100) {
+        if (flags & data::WEAPON_CHOICE_FLAG_LOW_HP_RATE) {
             weights[index] = (2.0f - static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp)) * weights[index];
         }
-        if (flags & 0x200) {
+        if (flags & data::WEAPON_CHOICE_FLAG_HIGH_HP_RATE) {
             weights[index] = (static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp) + 1.0f) * weights[index];
         }
-        if (flags & 0x400) {
+        if (flags & data::WEAPON_CHOICE_FLAG_LOW_HP) {
             f32 factor = static_cast<f32>(unit->m_Hp) * -0.05f + 1.5f;
             if (factor < 0.0f) {
                 factor = 0.0f;
             }
             weights[index] = factor * weights[index];
         }
-        if (flags & 0x800) {
+        if (flags & data::WEAPON_CHOICE_FLAG_HIGH_HP) {
             weights[index] = (static_cast<f32>(unit->m_Hp) * 0.05f + 1.0f) * weights[index];
         }
-        if ((flags & 0x1000) && unit->m_Hp <= unit->m_UnitData->m_PinchHp) {
+        if ((flags & data::WEAPON_CHOICE_FLAG_PINCH) && unit->m_Hp <= unit->m_UnitData->m_PinchHp) {
             weights[index] = weights[index] * 1.5f;
         }
 
         if (data::WEAPON* weapon = work->m_Weapon) {
-            if (unit->m_Attribute & 0x20000) {
+            if (unit->m_Attribute & unit::UNITATTR_Corpse) {
                 weights[index] = 1;
             }
             // Whether the item would do nothing for the unit.
@@ -1779,7 +1799,7 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
         }
     }
 
-    if ((flags & 0x80000000) == 0) {
+    if ((flags & data::WEAPON_CHOICE_FLAG_RANDOM) == 0) {
         s32 bestIdx = 0;
         s32 bestWeight = 0;
         for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {

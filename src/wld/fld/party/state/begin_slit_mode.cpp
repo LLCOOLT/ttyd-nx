@@ -20,15 +20,14 @@ BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id), m_Fini
 
 BeginSlitMode::~BeginSlitMode() {}
 
-// The first animation of the partner's model has played to its end (or there is none).
+/** The first animation of the partner's model has played to its end (or there is none). */
 static bool IsModelAnimeEnd(Party* party) {
     gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim == nullptr || anim->m_FrameCtrl == nullptr ||
            anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame;
 }
 
-// Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets `party`'s motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
     if (party->m_ModelLoads.m_MotionSource == nullptr) {
@@ -41,7 +40,7 @@ static inline __attribute__((always_inline)) void ChangeMotion(Party* party, con
     party->m_ModelLoads.reload();
 }
 
-// 0x71008f84b4
+/** Starts the change into paper, slowed down, with its sound. */
 void BeginSlitMode::enter(Party* party) {
     party->setDirFromCamera(true);
     player::Player* mario = player::g_Manager->find("mario");
@@ -64,7 +63,7 @@ void BeginSlitMode::enter(Party* party) {
     m_Finished = false;
 }
 
-// 0x71008f861c
+/** Waits for the animation of the change. */
 void BeginSlitMode::update(Party* party) {
     if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
         m_Finished = false;
@@ -108,12 +107,12 @@ void BeginSlitMode::update(Party* party) {
     party->setAnimeFrame(remain, 0);
 }
 
-// 0x71008f8958
+/** A partner without a floor falls, and jumps after Mario. */
 void BeginSlitMode::postCollision(Party* party) {
     if (!(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN) && (!party->m_StepJump || party->m_StepJumpUp) &&
         party->m_JumpWait == 0 && !(party->m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
         !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
-        (party->m_FloatState == nullptr || !party->m_FloatState->floating)) {
+        (party->m_Data == nullptr || !party->m_Data->floating)) {
         m_Finished = true;
         party->m_PrevStateId = party->m_StateManager->m_Current->m_Id;
         party->m_StateManager->change(STATE_FALL);
@@ -124,7 +123,7 @@ void BeginSlitMode::postCollision(Party* party) {
     }
 }
 
-// 0x71008f8b04
+/** Leaves the paper model in place, or takes it back when the change was not finished. */
 void BeginSlitMode::exit(Party* party) {
     if (m_Finished) {
         // FAKE: empty asm: main's arms do not share their first loads

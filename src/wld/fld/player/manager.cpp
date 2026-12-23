@@ -1,7 +1,5 @@
 // wld::fld::player::state::Idle ... Walk (with Player's edge checks for Ototo), PlayerKey::update and
-// wld::fld::player::Manager: one unit in main (0x710051c500-0x7100523420; its basic_string throw stub and
-// FastAlloc<Player>'s deferred members end it). Run::update and Walk::update pass Player::isMoonGravity
-// its argument (another unit).
+// wld::fld::player::Manager.
 
 #include "fake.h"
 #include "wld/chr/kind_cast.h"
@@ -60,11 +58,12 @@
 #include <random>
 #include <vector>
 
-// FAKE: main keeps checkEdge's cross product out of line in its own copy (0x710051dde0), separate
-// from math::Vec3::Cross (0x7100873370), whose address vector.cpp's registration takes directly
-// (adrp+add). Calling Vec3::Cross itself here emits a second linkonce copy of it, which sends that
-// registration through the GOT. The original helper's name is unknown; the body is Vec3::Cross's.
+// FAKE: main keeps checkEdge's cross product out of line in its own copy, separate from math::Vec3::Cross,
+// whose address vector.cpp's registration takes directly (adrp+add). Calling Vec3::Cross itself here emits a
+// second linkonce copy of it, which sends that registration through the GOT. The original helper's name is
+// unknown; the body is Vec3::Cross's.
 namespace wld::fld::player {
+/** The cross product. */
 inline math::Vec3 EdgeCross(const math::Vec3& a, const math::Vec3& b) {
     return math::Vec3(nn::util::neon::VectorCross(a._v, b._v));
 }
@@ -132,19 +131,10 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// Bits of Flags::event the encounter's stop sets.
-const u32 EVENT_ENCOUNT_STOP = 0x400;
-const u32 EVENT_ENCOUNT = 0x800000;
-
-// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; not mapped). Bit 1 of
-// what is locked and not released stops the player's keys.
-__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
-__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
-
 // The keys of the actions the player stops while it is not free.
 const u32 KEY_MASK_ACTIONS = 0xf1e0;
 
-// The state names (defined in state_manager.cpp).
+/** The state names (defined in state_manager.cpp). */
 std::string_view StateNameIdle();
 std::string_view StateNameInit();
 std::string_view StateNameStay();
@@ -179,7 +169,7 @@ std::string_view StateNameWaterUp();
 std::string_view StateNameWaterDown();
 std::string_view StateNameHammerKaitenSwing();
 
-// The state names by id, for drawDebugName (main defines the table in this unit: adrp/add).
+/** The state names by id, for drawDebugName. */
 std::string_view (*const sStateNames[STATE_NUM])() = {
     StateNameIdle,
     StateNameInit,
@@ -220,10 +210,10 @@ namespace state {
 
 namespace {
 
-// Player::setSlitEnterAnime (0x7100539044, the Player unit) as main inlines it here.
-// FAKE: always_inline: main inlines the call in Run::enter, Run::update and Walk::enter; ThinLTO's cold
-// call-site threshold (45, cost 100) keeps ours out of line. Walk::update still calls the member: some
-// module must import it, or its strings stay private and its table becomes relative.
+/** Player::setSlitEnterAnime, for the states here. */
+// FAKE: always_inline: main inlines the call in Run::enter, Run::update and Walk::enter;
+// ThinLTO's cold call-site threshold (45, cost 100) keeps ours out of line. Walk::update still calls the
+// member: some module must import it, or its strings stay private and its table becomes relative.
 __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     const char* anime;
     switch (g_MoveWork.slitDepth) {
@@ -253,8 +243,7 @@ __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     player->changeAnime(anime, 0, 0.0f, false, false);
 }
 
-// Player::isJabaraJumpData as main has it where ThinLTO inlined it from style.cpp: the name is
-// compared by loads from the literal.
+/** Player::isJabaraJumpData, for the states here. */
 // FAKE: the opaque literal pointer stands for the cross-unit inlining.
 inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* player) {
     std::string_view name(player->m_Jump.data->name);
@@ -267,9 +256,11 @@ inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* pla
     return std::memcmp(name.data(), jabara, 16) == 0;
 }
 
-// The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
-// a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
-// `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
+/**
+ * The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
+ * a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
+ * `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inlineSlit) {
     if (IsKoopaInWater(player)) {
@@ -294,7 +285,6 @@ inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inl
         player->m_SubModel->setAnime("歩き", true);
         return;
     }
-    // Main inlines Player::isYoshiRide (style.cpp, at link time) in Walk::update, not in Walk::enter.
     if (player->isYoshiRide()) {
         party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
         if (yoshi != nullptr) {
@@ -317,7 +307,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-// 0x710051c580
+/** Starts the jump: the plain one, the one out of Paper Mode, or the super jump. */
 void Jump::enter(Player* player) {
     if (player->m_StateManager->m_Prev == nullptr ||
         (player->m_StateManager->m_Prev->m_Id & ~1) != 0x1e) {
@@ -352,11 +342,11 @@ void Jump::enter(Player* player) {
         player->m_SubModel->setAnime("ジャンプ", true);
     }
 
-    *reinterpret_cast<u32*>(player->m_Flags.get()) |= 1;
+    player->m_Flags->action |= ACTION_JUMP;
 
     if (player->m_Pera->m_Type != chr::PERA_ROLL) {
-        f32 stickX = player->isDisableMoveStickX() ? 0.0f : player->m_HitOffsetY;
-        f32 stickY = player->isDisableMoveStickY() ? 0.0f : player->m_HitOffsetZ;
+        f32 stickX = player->isDisableMoveStickX() ? 0.0f : player->m_Key.keys.stickX;
+        f32 stickY = player->isDisableMoveStickY() ? 0.0f : player->m_Key.keys.stickY;
         // The slippery grounds, as in AirDown::postCollision.
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
@@ -402,10 +392,10 @@ void Jump::enter(Player* player) {
     player->m_Jump.started = false;
     player->m_Jump.step = 0.0f;
 
-    f32* sys44 = reinterpret_cast<f32*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x44);
-    if (*sys44 != 0.0f) {
-        player->m_Jump.speed() = (*sys44 * 30.0f) / 60.0f;
-        *sys44 = 0.0f;
+    SystemCtrl* system = player->m_SystemCtrl.get();
+    if (system->nextJumpSpeed != 0.0f) {
+        player->m_Jump.speed() = (system->nextJumpSpeed * 30.0f) / 60.0f;
+        system->nextJumpSpeed = 0.0f;
     }
 
     // FAKE: FAKE_ORDER_FLAG (the or as airborne | rising) and an even branch weight (the push stays in
@@ -439,13 +429,11 @@ void Jump::enter(Player* player) {
     }
 
     if (player->m_StatusFlags & chr::STATUS_GROUND) {
-        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
-            fld::item::SetupZeroPos();
+        player->m_SystemCtrl->moveVec = fld::item::SetupZeroPos();
     }
 
     if (player->isJumpStandData()) {
-        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
-            fld::item::SetupZeroPos();
+        player->m_SystemCtrl->moveVec = fld::item::SetupZeroPos();
         player->m_MoveSpeed = 0.0f;
     }
 
@@ -522,13 +510,13 @@ void Jump::enter(Player* player) {
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
     player->m_SystemCtrl->fallLimitY = player->m_Position.get_y();
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x22c) = 0;
+    player->m_SystemCtrl->downDokanWait = 0.0f;
 
-    u8* sm = reinterpret_cast<u8*>(player->m_StateManager.get());
-    *reinterpret_cast<u32*>(sm + 0xa0) = 0;
-    sm[0xa4] = 0;
-    sm[0xac] = 0;
-    *reinterpret_cast<u32*>(sm + 0xa8) = 0;
+    StickSpin& spin = player->getStateManager()->m_StickSpin;
+    spin.turned = 0.0f;
+    spin.active = false;
+    spin.done = false;
+    spin.frames = 0.0f;
 
     if (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) || IsKoopaInWater(player, 0.7f)) {
         player->m_StateManager->change(STATE_WATER_UP);
@@ -536,13 +524,12 @@ void Jump::enter(Player* player) {
     }
 
     if (player->isYoshiRide() && !player->isJumpStandData()) {
-        player->m_StateManager->change(static_cast<PlayerStateId>(0x13));
+        player->m_StateManager->change(STATE_YOSHI_FLYING);
     }
 }
 
 }  // namespace state
 
-// 0x710051d850
 bool Player::checkEdgeGround(math::Vec3* pos) {
     math::Vec3 sum = math::Vec3::Zero();
     s32 count = 0;
@@ -578,7 +565,6 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
     return true;
 }
 
-// 0x710051daa0
 s32 Player::checkEdge() {
     if ((m_StatusFlags & 0x40000) != 0) {
         return 0;
@@ -590,7 +576,7 @@ s32 Player::checkEdge() {
     if (stop->isStop() || stop->request) {
         return 0;
     }
-    if ((m_SystemFlag & (g_KeyLock & ~g_KeyLockRelease)) != 0) {
+    if ((m_SystemFlag & sys::GetActiveSystemFlags()) != 0) {
         return 0;
     }
     if ((getKey().keys.hold & KEY_WALK) == 0) {
@@ -637,7 +623,6 @@ s32 Player::checkEdge() {
     return 2;
 }
 
-// 0x710051dc20
 bool Player::isOtotoEdge() {
     s32 edge = checkEdge();
     if (edge == 1) {
@@ -651,19 +636,19 @@ bool Player::isOtotoEdge() {
 
 namespace state {
 
-// 0x710051dc74
+/** Mario teeters on an edge, forward or to the side by the stick. */
 void Ototo::enter(Player* player) {
-    f32 y = player->m_HitOffsetY;
-    f32 z = player->m_HitOffsetZ;
-    player->m_OtotoPos[0] = 0.0f;
+    f32 y = player->m_Key.keys.stickX;
+    f32 z = player->m_Key.keys.stickY;
+    player->m_OtotoStep = 0;
     f32 hitY = std::fabs(y);
     f32 hitZ = std::fabs(z);
-    player->m_OtotoPos[1] = 0.0f;
-    player->m_OtotoPos[2] = 0.0f;
-    player->m_OtotoSide = false;
+    player->reserved_1074 = 0.0f;
+    player->m_OtotoFrame = 0.0f;
+    player->m_OtotoDepth = false;
     player->changeAnime("おっとっと", 0, 0.0f, false, false);
     if (hitZ > hitY) {
-        player->m_OtotoSide = true;
+        player->m_OtotoDepth = true;
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
     math::Vec3 ground(0.0f, 0.0f, 0.0f);
@@ -697,17 +682,17 @@ void Ototo::enter(Player* player) {
     m_Se = player->playSE("V_MAR_StaggerA", 1.0f, 0.0f);
 }
 
-// The character's paper shows its front face.
+/** The character's paper shows its front face. */
 static inline bool IsFrontFace(const chr::Chr& chr) {
     return chr.m_Direction.isFrontFace();
 }
 
-// 0x710051e178
+/** Teeters on, step by step; the stick makes Mario go over the edge or back. */
 void Ototo::update(Player* player) {
     u32 step = player->m_OtotoStep;
     bool releasing = false;
-    f32 x = player->m_HitOffsetY;
-    f32 y = player->m_HitOffsetZ;
+    f32 x = player->m_Key.keys.stickX;
+    f32 y = player->m_Key.keys.stickY;
     // A stick coming back to the centre keeps its last direction, shortened.
     if (x != 0.0f || y != 0.0f) {
         f32 length = std::sqrt(x * x + y * y);
@@ -754,7 +739,7 @@ void Ototo::update(Player* player) {
     if (step <= 1) {
         player->m_2ndRot = math::Vec3(0.0f, 0.0f, 0.0f);
         f32 dir = player->m_Direction.isLeft() ? 1.0f : -1.0f;
-        if (player->m_OtotoMove) {
+        if (player->m_OtotoDepth) {
             player->m_2ndRot.set_x(player->m_2ndRot.get_x() + dir * g_ActionParam.ototoRotX);
             if (!IsFrontFace(*player)) {
                 dir = -dir;
@@ -771,8 +756,8 @@ void Ototo::update(Player* player) {
     player->m_OtotoFrame += 1.0f;
     bool end = false;
     if (player->isOtotoEdge()) {
-        bool pressed = (player->m_Buttons & 0xd) != 0;
-        bool enabled = (player->m_DisabledButtons & 0xd) == 0;
+        bool pressed = (player->m_Key.keys.trigger & 0xd) != 0;
+        bool enabled = (player->m_Key.disabled & 0xd) == 0;
         end = pressed && enabled;
     } else if (player->m_OtotoFrame >= static_cast<f32>(g_ActionParam.ototoWait)) {
         end = true;
@@ -786,7 +771,7 @@ void Ototo::update(Player* player) {
     player->getStateManager()->checkModeChange();
 }
 
-// 0x710051e690
+/** Starts the running animation, which depends on Yoshi, the water and Paper Mode. */
 void Run::enter(Player* player) {
     if (!player->m_UsePushAnime) {
         if (IsKoopaInWater(player)) {
@@ -798,8 +783,6 @@ void Run::enter(Player* player) {
                 SetSlitEnterAnime(player);
             } else {
                 math::Vec3 move = player->getDirVec() * player->m_MoveSpeed;
-                // Model::getCamAngle written out: main inlines it here (the call stays out of line in
-                // ours), through the handle's unchecked operator->.
                 const base::Model* model = player->m_ModelLoads.m_Model.operator->();
                 f32 camAngle;
                 if (model->m_CamManager != nullptr) {
@@ -831,7 +814,7 @@ void Run::enter(Player* player) {
         }
     }
     player->m_StatusFlags &= ~0x186u;
-    player->m_Flags->action &= ~0x40u;
+    player->m_Flags->action &= ~ACTION_MODE_CHANGE;
     player->m_SlitFrame = 0;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     if (blend->m_NextStep != 0.0f) {
@@ -846,7 +829,7 @@ void Run::enter(Player* player) {
 }
 
 
-// 0x710051ea40
+/** Runs by the stick: the animation, the speed and the next state. */
 void Run::update(Player* player) {
     if (player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
         Player::isRunning(player->m_SystemCtrlEvent)) {
@@ -950,7 +933,7 @@ void Run::update(Player* player) {
     }
 }
 
-// 0x710051f24c
+/** Mario stands still: the animation, and the partner back after the boat. */
 void Stay::enter(Player* player) {
     // Back from the ship mode without an immediate end: the partner comes back (again, when it
     // is hidden or still saying goodbye).
@@ -973,7 +956,6 @@ void Stay::enter(Player* player) {
 
     bool countedFall = player->isCountedFall();
     float32x4_t sticks = hid::g_Manager->m_Sticks;
-    // Both lanes are taken out before the disable tests, so main moves lane 1 out of q0 first.
     f32 stickX = sticks[0];
     f32 stickY = sticks[1];
     s32 stickLevel = player->getStateManager()->getStickLevel(player->isDisableMoveStickX() ? 0.0f : stickX,
@@ -997,7 +979,7 @@ void Stay::enter(Player* player) {
             player->m_SubModel->setMode(0);
             player->m_SubModel->setAnime("静止", true);
         }
-        g_MoveWork.slitStopCount = 2;  // set on both paths in main
+        g_MoveWork.slitStopCount = 2;
     } else if (countedFall && !player->m_LectureMode) {
         if (player->m_StopWait->request ? (player->m_StateManager->m_Prev != nullptr &&
                                            player->m_StateManager->m_Prev->m_Id == STATE_AIR_DOWN)
@@ -1044,15 +1026,14 @@ void Stay::enter(Player* player) {
     }
 
     player->m_StatusFlags = (player->m_StatusFlags & ~0x587u) | chr::STATUS_GROUND;
-    player->m_Flags->action &= ~0x40u;
+    player->m_Flags->action &= ~ACTION_MODE_CHANGE;
     if (player->m_JumpDataOnce) {
         player->m_JumpDataOnce = false;
         player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
     }
     player->m_SystemCtrl->pushSpeed = 0.0f;
 
-    // The landing squash. The tests are written land, dash, walk: the chain becomes one switch, and main
-    // compares walk (3), dash (4), then land (8) with land as the fall-through.
+    // The landing squash.
     State* prevState = player->m_StateManager->m_Prev;
     if (prevState != nullptr) {
         if (prevState->m_Id == STATE_AIR_DOWN) {
@@ -1090,7 +1071,7 @@ void Stay::enter(Player* player) {
     m_EventStarted = true;
 }
 
-// 0x710051f88c
+/** Waits for the stick and the buttons; the held button starts the spin hammer. */
 void Stay::update(Player* player) {
     if (!m_EventStarted) {
         g_MoveWork.fallCount = 0;
@@ -1205,7 +1186,7 @@ void Stay::update(Player* player) {
     m_EventStarted = false;
 }
 
-// 0x71005201c8
+/** Ends what standing started: the danger voice, the event, the tilt to the ground. */
 void Stay::exit(Player* player) {
     if (m_DangerVoice.isValid()) {
         m_DangerVoice.Get<snd::Voice>()->Stop(snd::Fade(0), false);
@@ -1226,10 +1207,9 @@ void Stay::exit(Player* player) {
     player->m_SystemCtrl->staying = false;
 }
 
-// 0x71005209cc
+/** Starts the walking animation. */
 void Walk::enter(Player* player) {
     if (!player->m_UsePushAnime) {
-        // The slit mode's approach is inline here (the table at 0x7100ed3968).
         SetWalkAnime(player, true);
     }
     player->m_StatusFlags &= ~0x186u;
@@ -1242,7 +1222,7 @@ void Walk::enter(Player* player) {
     }
 }
 
-// 0x7100520c70
+/** Walks by the stick: the animation, the speed and the next state. */
 void Walk::update(Player* player) {
     // Kept (possibly original): __builtin_expect: without it SetWalkAnime's isYoshiRide call is a cold site
     // (under 2% of the entry, threshold 45 against its cost 70) and ThinLTO leaves it out of line.
@@ -1308,15 +1288,13 @@ void Walk::update(Player* player) {
 
 }  // namespace state
 
-// 0x7100521304
 void PlayerKey::update(Player* player) {
-    if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) != 0 || ((g_KeyLock & ~g_KeyLockRelease) & 2) != 0) {
+    if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) != 0 || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0) {
         keys.mask = 0xffffffff;
         keys.keep = 0x20000;
     } else {
         keys.keep = 0;
         keys.mask = player->m_Style->m_KeyMask | modeMask;
-        // An s32: the test with isPeraType below stays one branch on both, as in main.
         s32 jump = player->getStateManager()->isStartJump();
         if ((player->m_StatusFlags & chr::STATUS_GROUND) == 0 || jump) {
             u32 mask = keys.mask | 0x1ffec;
@@ -1332,15 +1310,15 @@ void PlayerKey::update(Player* player) {
                                ->m_Step == 7) {
                 keys.mask = mask & 0xffff0ebf;
             }
-        } else if (!player->isFree() || (player->m_Flags->event & 0x209e) != 0 ||
-                   (player->m_Flags->action & 0x7a) != 0 || (g_KeyLock & ~g_KeyLockRelease) != 0) {
+        } else if (!player->isFree() || (player->m_Flags->event & (EVENT_FIELD_STOP | EVENT_ITEMGET | EVENT_EVENT | EVENT_TALK | EVENT_EXIT | EVENT_ENTER)) != 0 ||
+                   (player->m_Flags->action & (ACTION_MODE_CHANGE | ACTION_JABARA_CHARGE | ACTION_HIP_ATTACK | ACTION_AWAWA | ACTION_HAMMER)) != 0 || sys::GetActiveSystemFlags() != 0) {
             u32 mask = keys.mask | KEY_MASK_ACTIONS;
             keys.mask = mask;
             if (player->m_LectureMode) {
                 keys.mask = mask & ~0x80u;
             }
         }
-        if ((player->m_Flags->action & 2) != 0) {
+        if ((player->m_Flags->action & ACTION_HAMMER) != 0) {
             keys.mask |= 0x1ed;
         }
         keys.mask |= g_Manager->m_Param->isYAccessWalk() ? 1 : 8;
@@ -1348,7 +1326,7 @@ void PlayerKey::update(Player* player) {
             keys.mask |= player->m_LectureMask;
         }
     }
-    control->update(&keys);
+    shared.control->update(&keys);
 
     u32 trigger = keys.trigger;
     disabled = 0;
@@ -1399,19 +1377,16 @@ void PlayerKey::update(Player* player) {
     }
 }
 
-// 0x7100521710
 Manager::~Manager() {
     m_Pool.Finalize();
 }
 
-// 0x7100521938
 Manager* Manager::create(cam::RoadData* road) {
     Manager* manager = new Manager(road);
     g_Manager = manager;
     return manager;
 }
 
-// 0x7100521c58
 void Manager::remove(chr::Chr* chr) {
     m_ChrList.erase(*chr);
     Player* player = chr::KindCast<Player>(chr);
@@ -1419,7 +1394,6 @@ void Manager::remove(chr::Chr* chr) {
     m_Pool.Free(player);
 }
 
-// 0x7100521dd4
 void Manager::drawDebugName() {
     if (m_DrawDebugName > 0) {
         dbg::g_DrawManager->m_Style2D->m_Mode = 0;
@@ -1427,7 +1401,7 @@ void Manager::drawDebugName() {
         std::list<chr::Chr*> chrs = getChrList();
         std::list<std::list<chr::Chr*>> groups;
         for (chr::Chr*& chr : chrs) {
-            bool joined;  // declared before the range test (its lifetime starts first, as in main)
+            bool joined;
             {
                 math::Vec3 pos = chr->m_Position;
                 if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
@@ -1452,7 +1426,7 @@ void Manager::drawDebugName() {
         for (std::list<chr::Chr*>& group : groups) {
             // The group's screen position (the text drawn at it is left out of the release build).
             {
-                nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+                nn::util::Vector3f screen;
                 math::Vec3 world = group.front()->m_Position;
                 group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
                     static_cast<math::Vec3*>(&screen), world);
@@ -1492,7 +1466,6 @@ void Manager::drawDebugName() {
     }
 }
 
-// 0x710052292c
 PlayerHandle Manager::entry() {
     pouch::g_PouchData->side = pouch::g_PouchData->requestSide;
     Player* player = new (m_Pool.Alloc()) Player(this);
@@ -1507,7 +1480,6 @@ PlayerHandle Manager::entry() {
     return PlayerHandle(player);
 }
 
-// 0x7100522abc
 PlayerHandle Manager::getPlayer() {
     chr::Chr* chr = &m_ChrList.front();
     const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
@@ -1524,7 +1496,6 @@ PlayerHandle Manager::getPlayer() {
     return PlayerHandle(player);
 }
 
-// 0x7100522c20
 void Manager::encountStop(bool stop, const char* name) {
     Player* player = find(name);
     if (player == nullptr) {
@@ -1534,8 +1505,8 @@ void Manager::encountStop(bool stop, const char* name) {
         m_EncountPos._v = vsetq_lane_f32(0.0f, player->m_Position._v, 3);
         StopWait* stopWait = player->m_StopWait.get();
         if ((stopWait->isStop() || stopWait->request) && stopWait->priority < 0x400) {
-            player->m_Flags->event |= EVENT_ENCOUNT_STOP;
-            player->m_Flags->event |= EVENT_ENCOUNT;
+            player->m_Flags->event |= EVENT_BATTLE;
+            player->m_Flags->event |= EVENT_BATTLE_NO_MUTEKI;
         }
         bool wait = false;
         if (State* state = player->m_StateManager->m_Current) {
@@ -1567,13 +1538,13 @@ void Manager::encountStop(bool stop, const char* name) {
         }
         player->m_SystemCtrl->type = SYSTEM_CTRL_ENCOUNT;
     } else {
-        if ((player->m_Flags->event & EVENT_ENCOUNT_STOP) == 0) {
+        if ((player->m_Flags->event & EVENT_BATTLE) == 0) {
             player->m_Position = m_EncountPos;
         }
         player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
         player->m_StopWait->restart(player, "Encount Stop", false);
-        player->m_Flags->event &= ~EVENT_ENCOUNT_STOP;
-        player->m_Flags->event &= ~EVENT_ENCOUNT;
+        player->m_Flags->event &= ~EVENT_BATTLE;
+        player->m_Flags->event &= ~EVENT_BATTLE_NO_MUTEKI;
         player->m_StatusFlags &= ~chr::STATUS_NO_HIT_MAP;
         player->m_HitShape->m_Enabled = true;
         player->setCheckToHitMap(true);
@@ -1583,14 +1554,11 @@ void Manager::encountStop(bool stop, const char* name) {
     }
 }
 
-// The vtable's key function: with the manager's functions, as in main (create reaches the
-// vtable directly).
-// 0x7100522f20
 const char* Manager::DebugInfo::GetName() const {
     return "";
 }
 
-// 0x7100522f2c
+/** The debug list has no group. */
 const char* Manager::DebugInfo::GetGroup() const {
     return "";
 }
@@ -1612,15 +1580,14 @@ Player* Manager::find(const char* name) {
     return nullptr;
 }
 
-// The constructor is inline in create (0x7100521938).
 inline Manager::Manager(cam::RoadData* road)
     : chr::Manager(road),
       m_Param(nullptr),
       m_DebugInfo(),
       m_EncountPos(math::Vec3::Zero()) {
     m_Pool.Initialize(1, 0x20);
-    m_DebugInfo.unk_8 = 0;
-    m_DebugInfo.unk_c = false;
+    m_DebugInfo.reserved_8 = 0;
+    m_DebugInfo.reserved_c = false;
     m_DebugInfo.m_CorrectAngle = true;
     m_DebugInfo.m_HammerTurn = true;
     m_DebugInfo.m_HammerSide = true;
@@ -1628,44 +1595,44 @@ inline Manager::Manager(cam::RoadData* road)
     m_DebugInfo.m_HammerFrontClamp = true;
     m_DebugInfo.m_HammerTurnFrame = 5.0f;
     m_DebugInfo.m_HammerPrevStick = false;
-    m_DebugInfo.unk_19 = false;
-    m_DebugInfo.unk_1a = false;
-    m_DebugInfo.unk_1b = true;
-    m_DebugInfo.unk_1d = false;
-    m_DebugInfo.unk_1c = false;
-    m_DebugInfo.unk_1e = false;
-    m_DebugInfo.unk_20 = false;
-    m_DebugInfo.unk_21 = false;
+    m_DebugInfo.reserved_19 = false;
+    m_DebugInfo.reserved_1a = false;
+    m_DebugInfo.reserved_1b = true;
+    m_DebugInfo.reserved_1d = false;
+    m_DebugInfo.reserved_1c = false;
+    m_DebugInfo.reserved_1e = false;
+    m_DebugInfo.reserved_20 = false;
+    m_DebugInfo.reserved_21 = false;
     m_DebugInfo.m_HammerPeraMargin = 40.0f;
-    m_DebugInfo.unk_28 = nullptr;
-    m_DebugInfo.unk_30 = true;
-    m_DebugInfo.unk_34 = 4.0f;
-    m_DebugInfo.unk_38 = 0.005f;
-    m_DebugInfo.unk_40 = math::Vec3(0.0f, 0.0f, 0.0f);
-    m_DebugInfo.unk_50 = 0.0f;
-    m_DebugInfo.unk_54 = 0.0f;
-    m_DebugInfo.unk_58 = 0.0f;
-    m_DebugInfo.unk_5c = 0.0f;
+    m_DebugInfo.reserved_28 = nullptr;
+    m_DebugInfo.reserved_30 = true;
+    m_DebugInfo.reserved_34 = 4.0f;
+    m_DebugInfo.reserved_38 = 0.005f;
+    m_DebugInfo.reserved_40 = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_DebugInfo.reserved_50 = 0.0f;
+    m_DebugInfo.reserved_54 = 0.0f;
+    m_DebugInfo.reserved_58 = 0.0f;
+    m_DebugInfo.reserved_5c = 0.0f;
     m_DebugInfo.m_CorrectAngleLimit = 20.0f;
     m_DebugInfo.m_HammerTurnStep = 20.0f;
     m_DebugInfo.m_HammerTurnLimit = 20.0f;
-    m_DebugInfo.unk_6c = -1.0f;
-    m_DebugInfo.unk_70 = -1.0f;
-    m_DebugInfo.unk_74 = -1;
-    m_DebugInfo.unk_78 = -1.0f;
-    m_DebugInfo.unk_7c = 6.0f;
-    m_DebugInfo.unk_80 = true;
-    m_DebugInfo.unk_84 = 4.0f;
-    m_DebugInfo.unk_88 = 6.0f;
-    m_DebugInfo.unk_8c = 0.4f;
-    m_DebugInfo.unk_90 = 0.45f;
-    m_DebugInfo.unk_94 = 1.0f;
-    m_DebugInfo.unk_98 = 0.875f;
-    m_DebugInfo.unk_9c = false;
-    m_DebugInfo.unk_a4 = 300.0f;
-    m_DebugInfo.unk_a0 = 480.0f;
-    m_DebugInfo.unk_a8 = 2;
-    m_DebugInfo.unk_ac = 18.0f;
+    m_DebugInfo.reserved_6c = -1.0f;
+    m_DebugInfo.reserved_70 = -1.0f;
+    m_DebugInfo.reserved_74 = -1;
+    m_DebugInfo.reserved_78 = -1.0f;
+    m_DebugInfo.reserved_7c = 6.0f;
+    m_DebugInfo.reserved_80 = true;
+    m_DebugInfo.reserved_84 = 4.0f;
+    m_DebugInfo.reserved_88 = 6.0f;
+    m_DebugInfo.reserved_8c = 0.4f;
+    m_DebugInfo.reserved_90 = 0.45f;
+    m_DebugInfo.reserved_94 = 1.0f;
+    m_DebugInfo.reserved_98 = 0.875f;
+    m_DebugInfo.reserved_9c = false;
+    m_DebugInfo.reserved_a4 = 300.0f;
+    m_DebugInfo.reserved_a0 = 480.0f;
+    m_DebugInfo.reserved_a8 = 2;
+    m_DebugInfo.reserved_ac = 18.0f;
     m_DebugInfo.m_SleepMsec = 150000.0f;
 }
 
@@ -1702,6 +1669,7 @@ void Stop::postCollision(Player* player) {
     }
 }
 
+/** Moves Mario by the jump and the stick. The super jump goes to its own state. */
 void Jump::update(Player* player) {
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
@@ -1713,6 +1681,7 @@ void Jump::update(Player* player) {
     player->m_StateManager->change(STATE_AIR_UP);
 }
 
+/** Mario falls where there is no ground. */
 void Stay::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x2)) &&
@@ -1725,11 +1694,13 @@ void Stay::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
+/** Mario is thrown back; the slide of before ends. */
 void KnockBack::enter(Player* player) {
     player->setSlideVec(math::Vec3Static::Zero());
     player->setSlideVec(math::Vec3Static::Zero());
 }
 
+/** Back to standing once Mario lies still. */
 void KnockBack::update(Player* player) {
     chr::Bound& bound = player->getBound();
     bound.update();
@@ -1738,6 +1709,7 @@ void KnockBack::update(Player* player) {
     }
 }
 
+/** Mario falls where there is no ground. */
 void Run::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->isDamageEvent(true)) {
@@ -1746,6 +1718,7 @@ void Run::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
+/** Mario falls where there is no ground. */
 void Walk::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->isDamageEvent(true)) {
@@ -1754,6 +1727,7 @@ void Walk::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
+/** Puts the hammer away once the stop no longer keeps it, and counts how long Mario stands. */
 void Stop::update(Player* player) {
     if (m_EndHammer && !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
         player->endHammer();
@@ -1766,10 +1740,11 @@ void Stop::update(Player* player) {
     }
 }
 
+/** A script or the system stops Mario: the stick, the slide and the paper model's animation stand still. */
 void Stop::enter(Player* player) {
     player->m_SlitFrame = 0;
     m_EndHammer = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) != 0;
-    player->m_Flags->event |= EVENT_STOP;
+    player->m_Flags->event |= EVENT_FIELD_STOP;
     g_Manager->m_Param->reset();
     player->m_SystemCtrl->stopTime = 0.0f;
     if (player->m_StopWait->keepFlags == 1 && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
@@ -1781,7 +1756,7 @@ void Stop::enter(Player* player) {
     }
     m_Anime = "";
     player->m_HitObj->m_Rising = false;
-    player->m_Flags->action &= ~ACTION_MOVE;
+    player->m_Flags->action &= ~ACTION_JUMP;
     const char* name = player->m_Style->m_JumpDataName;
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -1808,6 +1783,7 @@ void Stop::enter(Player* player) {
     }
 }
 
+/** Mario can move again: the hammer, the slide and the flags of the stop are cleared. */
 void Stop::exit(Player* player) {
     if (m_EndHammer) {
         player->endHammer();
@@ -1817,9 +1793,9 @@ void Stop::exit(Player* player) {
     const math::Vec3 zero = math::Vec3Static::Zero();
     player->setSlideVec(zero);
     player->setSlideVecFree(math::Vec3Static::Zero());
-    player->m_Flags->event &= ~EVENT_STOP;
-    player->m_Flags->event &= ~EVENT_STOP_WAIT;
-    player->m_Flags->action &= ~ACTION_STOP;
+    player->m_Flags->event &= ~EVENT_FIELD_STOP;
+    player->m_Flags->event &= ~EVENT_STEALTH;
+    player->m_Flags->action &= ~ACTION_MENU;
     player->m_SystemCtrl->type = SYSTEM_CTRL_NONE;
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     if ((silhouette->m_HideFlags & 7) != 0) {
@@ -1870,6 +1846,7 @@ void Run::exit(Player* player) {}
 
 void Walk::exit(Player* player) {}
 
+/** Stops the teetering with its sound and its tilt. */
 void Ototo::exit(Player* player) {
     if (m_Se.isValid()) {
         m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
@@ -1881,6 +1858,7 @@ void Ototo::exit(Player* player) {
     player->m_Flags->action &= ~ACTION_OTOTO;
 }
 
+/** Sets the ground flags by the height Mario started at. */
 void Ototo::postCollision(Player* player) {
     if (player->m_StatusFlags & chr::STATUS_GROUND) {
         player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
@@ -1899,9 +1877,8 @@ void Ototo::postCollision(Player* player) {
 
 namespace {
 
-// FAKE: main keeps the settings' reset out of line for Manager::entry and ~Manager (0x710052292c,
-// 0x7100521710); libc++ marks reset exclude_from_explicit_instantiation, so a used member pointer
-// emits it here (0x71005231c0).
+// FAKE: main keeps the settings' reset out of line for Manager::entry and ~Manager; libc++ marks reset
+// exclude_from_explicit_instantiation, so a used member pointer emits it here.
 __attribute__((used)) void (std::unique_ptr<wld::fld::player::PlayerParam>::*const s_KeepParamReset)(
     wld::fld::player::PlayerParam*) noexcept = &std::unique_ptr<wld::fld::player::PlayerParam>::reset;
 

@@ -8,7 +8,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// 0x71008fa264
+/** Whether Mario may open the menu: he can be controlled and nothing has asked him to stop. */
 bool Check_CallMenu::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.

@@ -33,7 +33,7 @@ namespace state {
 
 AirUp::AirUp(const char* name, s32 id) : State(name, id) {}
 
-// 0x7100517078
+/** Starts the way up of a jump. */
 void AirUp::enter(Player* player) {
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
     if (!player->isAnime("紙解除")) {
@@ -43,10 +43,10 @@ void AirUp::enter(Player* player) {
         player->setSubModelAnime("ジャンプ", true);
     }
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
-    player->m_SystemCtrl->jumpCount = 0;
+    player->m_SystemCtrl->downDokanWait = 0.0f;
 }
 
-// 0x7100517194
+/** Moves Mario up; letting go of the button ends the jump early, the top starts the fall. */
 void AirUp::update(Player* player) {
     player->getStateManager()->updateHeight();
     if (!player->isJumpStandData() &&
@@ -67,6 +67,7 @@ void AirUp::update(Player* player) {
     }
     player->getStateManager()->updateStickMove();
     player->getStateManager()->updateAirStick();
+    // FAKE: the flag is compared as a byte.
     if (*reinterpret_cast<const u8*>(&player->getStateManager()->m_Player->m_Jump.falling) == 1) {
         if (std::strcmp(player->m_Jump.data->name, "mario_jabarajump") == 0) {
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
@@ -74,15 +75,15 @@ void AirUp::update(Player* player) {
         player->m_StateManager->change(STATE_AIR_DOWN);
     }
     bool start = player->getStateManager()->isStartHipAttack();
-    u32 disabled = player->m_DisabledButtons;
+    u32 disabled = player->m_Key.disabled;
     if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
 }
 
-// 0x7100517488
+/** What the jump meets: a pipe to hang on to, water, a ceiling. */
 void AirUp::postCollision(Player* player) {
     math::Vec3 grabPos(0.0f, 0.0f, 0.0f);
     collision::hit::RelayPoint* found1 = nullptr;
@@ -180,6 +181,7 @@ void AirUp::postCollision(Player* player) {
         }
     }
     if (!hitGrab && player->isJabaraJumpData()) {
+        // The places around Mario where a super jump looks for a bar to hang on to.
         static constexpr float32x4_t s_Offsets[17] = {
             {0.0f, 0.0f, 0.0f, 0.0f},   {0.0f, 0.0f, -0.25f, 0.0f},
             {0.0f, 0.0f, 0.25f, 0.0f},  {0.0f, 0.0f, -0.5f, 0.0f},
@@ -198,6 +200,7 @@ void AirUp::postCollision(Player* player) {
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 17; i++) {
+            // FAKE: the table holds the SDK's vectors, so that it is a constant.
             const math::Vec3& offset = *reinterpret_cast<const math::Vec3*>(&s_Offsets[i]);
             CollisionSegment segment(bottom + offset, top + offset);
             if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
@@ -243,7 +246,7 @@ void AirUp::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-// 0x7100518450
+/** Ends the super jump's time. */
 void AirUp::exit(Player* player) {
     g_MoveWork.waterRange = 0.0f;
     m_JabaraTime = -1.0f;

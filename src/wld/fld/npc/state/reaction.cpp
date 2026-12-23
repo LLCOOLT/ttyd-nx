@@ -13,9 +13,8 @@ namespace state {
 
 Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
 
-// 0x7100547750
+/** Starts the reaction to a hit, or goes back when Mario can't fight or act. */
 void Reaction::enter(Npc* npc) {
-    // Main inlines changeState into each branch that does not react (two copies, tails merged).
     player::Player* mario = player::GetMario();
     if (npc->m_IsEnemy) {
         if (!mario->isEnableEncount()) {
@@ -41,7 +40,7 @@ void Reaction::enter(Npc* npc) {
     }
 }
 
-// 0x710054790c
+/** After the reaction goes back to the talk, the range action or normal. */
 void Reaction::update(Npc* npc) {
     if (npc->m_ActionScripts.isRunning(ACTION_TYPE_REACTION)) {
         return;
@@ -60,7 +59,6 @@ void Reaction::update(Npc* npc) {
     npc->changeState(NPC_STATE_NORMAL, false);
 }
 
-// 0x7100547be8
 void Reaction::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     if (npc->m_IsEnemy || npc->m_StateLocked || !mario->canAct()) {

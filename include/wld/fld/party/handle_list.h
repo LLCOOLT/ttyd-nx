@@ -13,6 +13,7 @@ namespace wld {
 namespace fld {
 namespace party {
 
+/** The script type for a walk over a list of partners. */
 class HandleIterator : public chr::HandleIterator {
 public:
     HandleIterator() {}
@@ -21,6 +22,7 @@ public:
     PartyHandle GetHandle() { return PartyHandle(get()); }
 };
 
+/** The script type for a list of partners. */
 class HandleList : public chr::HandleList {
 public:
     explicit HandleList(const std::list<chr::Chr*>& list) : chr::HandleList(list) {}

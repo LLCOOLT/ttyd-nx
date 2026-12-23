@@ -2182,8 +2182,6 @@ local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 local _Z24DirectEmotionBalloonCtrlRKN4math4Vec3EN3wld3chr18EmotionBalloonTypeEfbNS4_22EmotionBalloonViewTypeE
 # Reached directly.
 direct _ZN3wld3chr16s_FootprintsDataE
-direct _ZN3wld3fld6player9g_KeyLockE
-direct _ZN3wld3fld6player16g_KeyLockReleaseE
 # std::function<void(int&, int&)>::swap (0x710036a934, in gfx::filters::Silhouette's unit): wld::GfxObj::initialize
 # calls it; as its only user here, it would be inlined there.
 extern _ZNSt3__18functionIFvRiS1_EE4swapERS3_
@@ -2329,13 +2327,6 @@ direct _ZN3wld3chr15g_MaterialNamesE
 direct _ZN3gfx16g_SrtAlwaysDirtyE
 # ui::hud::g_CaptionPlaces (0x7100ef3500): Caption::getCourseName reaches the table with adrp/add.
 direct _ZN2ui3hud15g_CaptionPlacesE
-# wld::fld::player::state HammerKaiten anime tables (0x7100eed0a8..): HammerKaiten::update reaches them with adrp/add.
-direct _ZN3wld3fld6player5state18s_KaitenStartAnimeE
-direct _ZN3wld3fld6player5state16s_KaitenLv1AnimeE
-direct _ZN3wld3fld6player5state22s_KaitenLv1ChargeAnimeE
-direct _ZN3wld3fld6player5state16s_KaitenLv2AnimeE
-direct _ZN3wld3fld6player5state22s_KaitenLv2ChargeAnimeE
-direct _ZN3wld3fld6player5state16s_KaitenLv3AnimeE
 # std::stringstream (wld::chr ReplaceMapTexture 0x7100513080): main reaches the vtables through the GOT.
 extern _ZTVNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE
 extern _ZTCNSt3__118basic_stringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEE0_NS_13basic_istreamIcS2_EE

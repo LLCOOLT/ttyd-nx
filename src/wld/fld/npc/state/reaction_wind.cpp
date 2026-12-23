@@ -16,7 +16,7 @@ void ReactionWind::enter(Npc* npc) {}
 
 void ReactionWind::update(Npc* npc) {}
 
-// 0x7100868d74
+/** The NPC can be hit by something else while the wind blows it. */
 void ReactionWind::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     if (!npc->m_IsEnemy || npc->m_StateLocked || !mario->canAct()) {

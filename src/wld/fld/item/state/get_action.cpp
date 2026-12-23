@@ -17,7 +17,10 @@ void GetAction::enter(Item* item) {}
 
 void GetAction::update(Item* item) {}
 
-// 0x7100556978
+/**
+ * Waits for the get event. If the item was not taken then, it goes back to the field once nothing holds the
+ * player.
+ */
 void GetAction::postCollision(Item* item) {
     if (item->m_GetEventName.empty()) {
         return;
@@ -41,7 +44,7 @@ void GetAction::postCollision(Item* item) {
     SetCollected(as::string(item->m_Data->id));
 }
 
-// 0x7100556ab8
+/** A taken item counts as found. */
 void GetAction::exit(Item* item) {
     if (item->m_GetItem) {
         SetCollected(as::string(item->m_Data->id));

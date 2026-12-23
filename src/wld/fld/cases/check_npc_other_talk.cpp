@@ -9,9 +9,10 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// By hit object: the player's access to the NPC (balloon 2), shown while the NPC is visible;
-// by handle: the contact with the character.
-// 0x7100571850
+/**
+ * By hit object: the player's access to the NPC (balloon 2), shown while the NPC is visible;
+ * by handle: the contact with the character.
+ */
 bool Check_NpcOtherTalk::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     bool visible = false;

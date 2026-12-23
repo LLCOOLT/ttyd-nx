@@ -1,8 +1,7 @@
 #pragma once
 
-// The pieces of a field item's states and types that main inlines into several of them: the
-// start of the vanishing, Mario touching the item, the fall into water, the bound sound and the
-// ceiling.
+// The pieces that several of a field item's states and types share: the start of the vanishing, Mario touching
+// the item, the fall into water, the bound sound and the ceiling.
 
 #include <cstring>
 
@@ -31,13 +30,15 @@ const u32 ITEM_HIT_CEILING = 0x200;
 // The bits of Chr::m_DrawFlags and m_ReactionFlags that block a touch.
 const u32 ITEM_TOUCH_BLOCK_MASK = 0x30000;
 
-// The field's clock runs (the frame is not paused).
+/** The field's clock runs (the frame is not paused). */
 inline bool IsFieldClockRunning() {
     return sys::time::g_TimeManager->m_Timers[2].m_Rate > 0.0f;
 }
 
-// Starts the vanishing of a dropped item: 340 frames (or its own SetVanishMsec time) before it
-// blinks for 150 frames with a period of 2.
+/**
+ * Starts the vanishing of a dropped item: 340 frames (or its own SetVanishMsec time) before it
+ * blinks for 150 frames with a period of 2.
+ */
 inline void StartVanish(Item* item) {
     Item::Vanish& vanish = item->m_Vanish;
     vanish.timer.elapsed = 0;
@@ -57,17 +58,19 @@ inline void StartVanish(Item* item) {
     }
 }
 
-// IsTouchedByMario past its block test: Wait::update makes that test itself, on the flags it read
-// before the vanish update.
+/**
+ * IsTouchedByMario past its block test: Wait::update makes that test itself, on the flags it read
+ * before the vanish update.
+ */
 inline bool IsTouchedByMarioUnblocked(Item* item) {
     if ((item->m_StatusFlags & ITEM_STATUS_NO_TOUCH) != 0) {
         return false;
     }
-    if ((item->m_ItemFlags & ITEM_FLAG_DISPLAY) != 0) {
+    if ((item->m_ItemFlags & ITEM_FLG_NO_GET) != 0) {
         return false;
     }
     // In the plane mode Mario takes only the items used at once, unless the item takes any state.
-    if ((item->m_ItemFlags & ITEM_FLAG_ANY_PLAYER_STATE) == 0 && item->m_GetEventType != 0) {
+    if ((item->m_ItemFlags & ITEM_FLG_FORCE_TOUCH_GET) == 0 && item->m_GetEventType != 0) {
         player::Player* mario = player::g_Manager->find("mario");
         if (mario != nullptr) {
             if (!mario->canAct()) {
@@ -81,7 +84,7 @@ inline bool IsTouchedByMarioUnblocked(Item* item) {
     return (item->m_DrawFlags & item->m_ReactionFlags) != 0;
 }
 
-// Mario touches the item, in a state that lets him take it.
+/** Mario touches the item, in a state that lets him take it. */
 inline bool IsTouchedByMario(Item* item) {
     if ((item->m_DrawFlags & item->m_ReactionFlags & ITEM_TOUCH_BLOCK_MASK) != 0) {
         return false;
@@ -89,8 +92,10 @@ inline bool IsTouchedByMario(Item* item) {
     return IsTouchedByMarioUnblocked(item);
 }
 
-// The item can be taken this frame: no other get event runs, Mario lives and the status
-// window is not opening.
+/**
+ * The item can be taken this frame: no other get event runs, Mario lives and the status
+ * window is not opening.
+ */
 inline bool CanGetNow(Item* item) {
     if (item->m_GetEventType != 0 && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) != 0) {
         return false;
@@ -110,7 +115,7 @@ inline bool CanGetNow(Item* item) {
     return true;
 }
 
-// Mario takes the item: it is got, leaves the ground and goes to its type's get state.
+/** Mario takes the item: it is got, leaves the ground and goes to its type's get state. */
 inline void GetByTouch(Item* item) {
     item->getItem(true, true);
     if (item->m_GroundInfo != nullptr) {
@@ -123,7 +128,7 @@ inline void GetByTouch(Item* item) {
     item->m_TypeHandler->startGet(item);
 }
 
-// Takes the item by touch when Mario touches it and it can be taken now.
+/** Takes the item by touch when Mario touches it and it can be taken now. */
 inline bool CheckTouchGet(Item* item) {
     if (!IsTouchedByMario(item)) {
         return false;
@@ -135,7 +140,7 @@ inline bool CheckTouchGet(Item* item) {
     return true;
 }
 
-// The item stands on water: it falls in (true).
+/** The item stands on water: it falls in (true). */
 inline bool CheckWaterFall(Item* item) {
     if (item->getFootMaterial() != ITEM_WATER_FALL_MATERIAL) {
         return false;
@@ -144,11 +149,10 @@ inline bool CheckWaterFall(Item* item) {
     return true;
 }
 
-// Plays the item's bound sound (item::SetBoundSE) on the floor it landed on. Defined in
-// item.cpp: the states' last calls stay tail calls, as when it is inlined at link time.
+/** Plays the item's bound sound (item::SetBoundSE) on the floor it landed on. */
 void PlayBoundSE(Item* item);
 
-// The item hit a ceiling while rising: its jump goes on as a fall.
+/** The item hit a ceiling while rising: its jump goes on as a fall. */
 inline void CheckCeiling(Item* item) {
     u32 hits = item->m_DrawFlags;
     if (item->m_Position.get_y() > item->m_SetPos.get_y() && (hits & ITEM_HIT_CEILING) != 0) {
@@ -158,7 +162,7 @@ inline void CheckCeiling(Item* item) {
     }
 }
 
-// The item's state machine does not run while one of its system flags is active.
+/** The item's state machine does not run while one of its system flags is active. */
 inline bool IsSystemStopped(Item* item) {
     return (sys::GetActiveSystemFlags() & item->m_SystemFlag) != 0;
 }

@@ -19,7 +19,6 @@ void Fall::postCollision(Npc* npc) {}
 
 void Fall::exit(Npc* npc) {}
 
-// 0x7100545e94
 void Fall::update(Npc* npc) {
     // The NPC's turn and the fall's tilt as matrices; nothing reads them.
     math::Mtx43 turn = math::Mtx43::Identity();

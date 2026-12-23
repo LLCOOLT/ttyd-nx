@@ -15,7 +15,7 @@ void NoTouchGetQuick::postCollision(Item* item) {}
 
 void NoTouchGetQuick::exit(Item* item) {}
 
-// 0x7100556d30
+/** Plays the get animation or hides the item, which is got at once without a touch. */
 void NoTouchGetQuick::enter(Item* item) {
     if (item->m_ModelLoads.hasAnime("取得", item->m_ModelLoads.m_ModelStyle, true)) {
         item->changeAnime("取得", 0, 0.0f, false, false);
@@ -31,7 +31,7 @@ void NoTouchGetQuick::enter(Item* item) {
     }
 }
 
-// 0x7100556e8c
+/** Ends the item with the get effect once the animation is over. */
 void NoTouchGetQuick::update(Item* item) {
     gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd() && item->isVisible()) {

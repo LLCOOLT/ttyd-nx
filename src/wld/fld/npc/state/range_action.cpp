@@ -12,6 +12,7 @@ namespace state {
 
 RangeAction::RangeAction(const char* name, s32 id) : State(name, id), m_Count(0) {}
 
+/** Stops the main script and runs the script for Mario coming into range. */
 void RangeAction::enter(Npc* npc) {
     npc->pauseMainAction();
     npc->m_ActionScripts.stop(npc->m_ActionStopMode);
@@ -20,6 +21,7 @@ void RangeAction::enter(Npc* npc) {
     m_Locked = true;
 }
 
+/** The NPC turns to Mario, unless its direction is fixed. */
 void RangeAction::update(Npc* npc) {
     if (npc->m_FixDirOnTalk) {
         return;
@@ -30,7 +32,7 @@ void RangeAction::update(Npc* npc) {
     npc->m_Dir = math::AngleABf(from, to);
 }
 
-// 0x7100547550
+/** Reacts to a hit; back to normal once Mario has been out of range for some frames. */
 void RangeAction::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
@@ -53,6 +55,7 @@ void RangeAction::postCollision(Npc* npc) {
     }
 }
 
+/** Runs the script for Mario leaving the range; the main script goes on. */
 void RangeAction::exit(Npc* npc) {
     npc->runRangeActionLeave();
     npc->resumeMainAction();

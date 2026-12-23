@@ -55,7 +55,6 @@ namespace wld {
 namespace fld {
 namespace maplink {
 
-// 0x710055ee84
 Manager::Manager()
     : m_OwnsScript(false), m_Flags(0), m_ArriveSide(0), m_Step(0), m_Count(0), m_EnterName(""),
       m_EntryBeroName(""), m_ArriveId(""), m_DownDokanCount(0), m_Started(false),
@@ -98,6 +97,7 @@ Manager::~Manager() {
 }
 
 
+/** The type of the link kind `kind`, one of the tables' Japanese names (the start of it is enough for most). */
 s32 Manager::getLinkType(const char* kind) {
     if (strncmp(kind, "ベロ", strlen("ベロ")) == 0) {
         return LINK_TYPE_BERO;
@@ -141,7 +141,10 @@ s32 Manager::getLinkType(const char* kind) {
     return -1;
 }
 
-// 0x7100560a0c
+/**
+ * The place the player walks to as he arrives by the link `index`; false when it has none. With
+ * `checkGround` it is set on the ground.
+ */
 bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     LinkNode* link = get(index);
     if (link == nullptr) {
@@ -187,7 +190,7 @@ bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     return hit;
 }
 
-// The side of the map a link of type `type` is on.
+/** The side of the map a link of type `type` is on. */
 static s32 GetLinkSide(s32 type) {
     switch (type) {
     case LINK_TYPE_BERO_BG:
@@ -201,7 +204,7 @@ static s32 GetLinkSide(s32 type) {
 }
 
 
-// Whether the player walks out through a link of type `type`.
+/** Whether the player walks out through a link of type `type`. */
 static bool IsWalkLink(s32 type) {
     switch (type) {
     case LINK_TYPE_BERO:
@@ -217,10 +220,14 @@ static bool IsWalkLink(s32 type) {
     }
 }
 
+/** The name of the loaded map. */
 // FAKE: the map's name through a helper, so its address is formed in the entry block until inlining.
 static inline const char* MapName(gmap::Gmap* gmap) { return gmap->m_Name; }
 
-// 0x7100563014
+/**
+ * Leaves the map by the link `name`: keeps the link and works out the map and the link to arrive at.
+ * `start` is true for a link the player walked into.
+ */
 void Manager::exit(const char* name, bool start) {
     LinkNode* link = find(name);
     m_Flags &= ~FLAG_EXIT_EVENT;
@@ -299,27 +306,28 @@ static LinkData s_SaveLink = {
     "",            "",       0,             false, "none", "none",   {false, false}, "OFF",
 };
 
-// The declaration of the script function `func`.
+/** The declaration of the script function `func`. */
 static inline as::string FunctionDecl(const char* func) {
     char decl[256];
     sprintf(decl, "void %s(void)", func);
     return as::string(decl);
 }
 
-// The name of the script thread of the link event `kind` of the map `map`.
+/** The name of the script thread of the link event `kind` of the map `map`. */
 static inline as::string EventName(const char* map, const char* kind) {
     char name[256];
     sprintf(name, "%s_%s", map, kind);
     return as::string(name);
 }
 
+/** Marks the handle as seen by others. */
 // FAKE: `script`'s address escapes here (no code), so its fields are read from the stack again
 // after every call, as in main.
 static inline void Capture(as::ScriptHandle& script) {
     (void)__builtin_annotation(reinterpret_cast<uintptr_t>(&script), "fake");
 }
 
-// handle = ScriptHandle(script), written out (constructor and operator=).
+/** handle = ScriptHandle(script), written out (constructor and operator=). */
 // FAKE: main reads the table entry again in the operator= half. The entry's address goes through
 // FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
 static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& handle, as::Script* script) {
@@ -359,7 +367,7 @@ done:
     handle.m_Ptr = ptr;
 }
 
-// handle = ContextHandle(context), written out (constructor and operator=).
+/** handle = ContextHandle(context), written out (constructor and operator=). */
 // FAKE: the entry's address as an integer and the FAKE_VALUEs keep both pointer reads at [entry,
 // #8] and both serial reads on one offset off the table, as in main.
 static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& handle, as::Context* context) {
@@ -395,7 +403,10 @@ done:
     handle.m_Ptr = ptr;
 }
 
-// 0x7100563180
+/**
+ * Leaves the map by the link `name` from an event: runs the exit function of the map's script, or the
+ * links' own.
+ */
 void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     exit(name, false);
     if (m_ExitLink.nameOrNull() == nullptr) {
@@ -436,6 +447,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     as::g_Manager->executeContext(m_ExitEventContext);
 }
 
+/** Brings Mario into the map by the link he arrives at: stops him and runs the arrival script. */
 void Manager::enterEvent() {
     gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
     g_Manager->m_PlayerManager->find("mario")->changeAnime("静止", 0, 0.0f, false, false);
@@ -532,7 +544,7 @@ __attribute__((noinline)) const char* Manager::getNextFadeIn(const char* name) {
     return *fade != 0 ? fade : nullptr;
 }
 
-// 0x7100563aa4
+/** Of the links that share a locator only `name` stays open. */
 void Manager::selectSameLocateLink(const char* name) {
     if (name == nullptr) {
         return;
@@ -561,7 +573,7 @@ void Manager::selectSameLocateLink(const char* name) {
     // FAKE: out-of-line handle lookup, inlined only at the link, keeps main's null test.
     LinkNode* self = static_cast<LinkNode*>(util::GetHandleObject(handle));
     const char* selfName = self->nameOrNull();
-    // The link's own exit function, with the type taken out of line (as main).
+    // The link's own exit function.
     const char* func = self->m_ExitFunc.c_str();
     if (*func == 0) {
         func = GetDefaultExitFunc(self->getTypeOutOfLine());
@@ -569,7 +581,7 @@ void Manager::selectSameLocateLink(const char* name) {
     g_Manager->m_CasesManager->uncancel(selfName, nullptr, func);
 }
 
-// The links of the map called `map` in the data module `file`, or null.
+/** The links of the map called `map` in the data module `file`, or null. */
 static inline const MapLinkData* FindMapLinksIn(fs::ElfFile* file, const char* map) {
     const MapLinkData* data =
         static_cast<const MapLinkData*>(file->getSymbol("wld::fld::data::maplink::s_mapLink"));
@@ -599,7 +611,7 @@ __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, con
     return FindMapLinksIn(file, map);
 }
 
-// 0x7100560da8
+/** Looks up the link `name` of the map `map`, in the common links too, and keeps it as the one to arrive at. */
 void Manager::setEnterLink(const char* map, const char* name) {
     res::ResElf* mapElf = g_Manager->m_MapElf.get();
     if (mapElf != nullptr && mapElf->m_File != nullptr) {
@@ -663,8 +675,6 @@ void Manager::setEnterLink(const char* map, const char* name) {
             return;
         }
         m_EnterName = map;
-        // Tested as `name == nullptr`: an `!= nullptr` test here is merged with the one above, and
-        // then the paths that have read *name no longer skip this test (main's code skips it).
         if (name == nullptr) {
         } else if (*name == '*') {
             sscanf(name, "*%f,%f,%f,%f", &m_ArrivePos[0], &m_ArrivePos[1], &m_ArrivePos[2], &m_ArrivePos[3]);
@@ -673,7 +683,7 @@ void Manager::setEnterLink(const char* map, const char* name) {
     m_ArriveSide = ARRIVE_NONE;
 }
 
-// 0x7100561550
+/** Replaces the links by the ones of the map `map`, and adds the save link. */
 void Manager::load(fs::ElfFile* file, const char* map) {
     clearLinks();
     const MapLinkData* data = FindMapLinks(file, map);
@@ -703,6 +713,10 @@ void Manager::load(fs::ElfFile* file, const char* map) {
     }
 }
 
+/**
+ * Starts the links of a map: loads the script, picks the link to arrive at and, unless `keepLinks`, loads
+ * the map's links.
+ */
 void Manager::start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name, bool keepLinks) {
     loadScript();
     switch (m_ArriveSide) {
@@ -748,6 +762,7 @@ void Manager::start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name
     m_Ready = true;
 }
 
+/** Runs the exit setup of the link's type and keeps the link's name as the last one left by. */
 void Manager::startExit(const as::ContextHandle* context, LinkNode* link) {
     if (link == nullptr || context == nullptr || context->get() == nullptr) {
         return;
@@ -756,7 +771,7 @@ void Manager::startExit(const as::ContextHandle* context, LinkNode* link) {
     m_Ctrls[link->getType()]->setupExit(as::ContextHandle(context->get()), link);
 }
 
-// 0x71005617e0
+/** Puts Mario at the link he arrives at. */
 void Manager::placePlayer() {
     if (m_EntryBeroName.empty()) {
         return;
@@ -799,6 +814,7 @@ void Manager::loadCommon(fs::ElfFile* file) {
     }
 }
 
+/** Loads and builds the script of the links, waiting for it. */
 void Manager::loadScript() {
     if (m_Script.get() != nullptr) {
         as::g_Manager->releaseScript(m_Script);
@@ -809,14 +825,16 @@ void Manager::loadScript() {
     }
 }
 
-// Whether the context of `handle` is running.
+/** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// The step the exit goes on with once the field runs: 6 waits for the exit event, 7 runs the
-// exit, 11 cancels it.
+/**
+ * The step the exit goes on with once the field runs: 6 waits for the exit event, 7 runs the
+ * exit, 11 cancels it.
+ */
 static inline s32 GetExitStep(u32 flags) {
     s32 step = (flags & Manager::FLAG_EXIT_EVENT) != 0 ? 6 : 7;
     if ((flags & Manager::FLAG_EXIT_CANCEL) != 0) {
@@ -825,7 +843,6 @@ static inline s32 GetExitStep(u32 flags) {
     return step;
 }
 
-// 0x710055fc88
 void Manager::update() {
     switch (m_Step) {
     case 0:
@@ -963,13 +980,17 @@ void Manager::update() {
     }
 }
 
+/** The link of a handle, or null. */
 // FAKE: the node read back through the out-of-line handle lookup, inlined only at the link, keeps
 // main's null test of the slot's object before each serial reload.
 static inline LinkNode* HandleNode(const wld::Handle<LinkNode>& handle) {
     return static_cast<LinkNode*>(util::GetHandleObject(handle));
 }
 
-// 0x7100560298
+/**
+ * The place of the link `index`: the save point, the door's locator, or the link's bounding shape. False
+ * when there is none. With `checkGround` it is set on the ground.
+ */
 bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     LinkNode* link = get(index);
     if (link == nullptr) {
@@ -1034,6 +1055,7 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     return true;
 }
 
+/** The partners that are on the field and ready. */
 // FAKE: party::Manager::getActivePartyList written out as a local inline copy: main inlines it here
 // (its block frequencies hoist the mem::g_Manager GOT load above the chr-list guard); the
 // cross-unit call is not inlined in ours.
@@ -1048,7 +1070,7 @@ static inline std::list<party::Party*> ActivePartyList(party::Manager* manager) 
     return parties;
 }
 
-// 0x7100561918
+/** Puts Mario and his partner at the link they arrive at, facing the way it leads. */
 void Manager::disposPlayer() {
     if (m_EntryBeroName.empty()) {
         return;
@@ -1057,7 +1079,6 @@ void Manager::disposPlayer() {
     f32 y = 0.0f;
     f32 z = 0.0f;
     getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
-    // find() written out: main sets the default direction between the search and the link check.
     u32 index = findIndex(m_EntryBeroName.c_str());
     math::Vec3 vec(0.0f, 0.0f, -1.0f);
     LinkNode* link = get(index);
@@ -1146,6 +1167,7 @@ void Manager::reset() {
     m_LastExitNode = "";
 }
 
+/** The link number `index`, or null. */
 LinkNode* Manager::get(u32 index) {
     if (index >= m_Count) {
         return nullptr;

@@ -567,7 +567,13 @@ public:
     u8 pad_6ac[0x88c - 0x6ac];
     s32 m_GuardInputCount;
     u64 m_GuardInputTime;
-    u8 pad_898[0x8e0 - 0x898];
+    u8 pad_898[0x8a0 - 0x898];
+    // Unknown: only cleared (BattleWork::init).
+    u64 reserved_8a0[4];
+    nn::util::Vector3f reserved_8c0;
+    u64 reserved_8d0;
+    u32 reserved_8d8;
+    u8 pad_8dc[0x8e0 - 0x8dc];
     // The weapon the command is for (TimingASetup reads its "%s_%d" WeaponAC rows).
     data::WEAPON* m_Weapon;  // 0x8e0
     u8 pad_8e8[0x8f0 - 0x8e8];

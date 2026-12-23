@@ -58,8 +58,8 @@ struct SMesh {
     std::weak_ptr<mesh::MeshData> data;
     math::Vec3 m_Offset;  // 0x10: moved by the owner's translation when the shape is placed
     f32 m_Radius;         // 0x20: of the bounding sphere
-    // A byte of its own (the copy constructor copies it alone); the rest up to 0x30 is padding.
-    u8 pad_24;
+    // 0x24: on. A byte of its own (the copy constructor copies it alone); the rest up to 0x30 is padding.
+    bool m_Enabled;
     math::Vec3 m_Center;  // 0x30: of the bounding sphere
 };
 static_assert(sizeof(SMesh) == 0x40, "SMesh layout");

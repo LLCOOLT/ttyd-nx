@@ -467,14 +467,14 @@ static void ExtentionGuard(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             if (ac->m_MarioGuardTime > 0.0f) {
                 ac->m_MarioGuardTime = ac->m_MarioGuardFrames + ac->m_MarioGuardFrames;
             }
             if (ac->m_MarioCounterTime > 0.0f) {
                 ac->m_MarioCounterTime = ac->m_MarioCounterFrames + ac->m_MarioCounterFrames;
             }
-        } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        } else if (unit->m_KindId == UNITKIND_PARTY) {
             if (ac->m_PartyGuardTime > 0.0f) {
                 ac->m_PartyGuardTime = ac->m_PartyGuardFrames + ac->m_PartyGuardFrames;
             }

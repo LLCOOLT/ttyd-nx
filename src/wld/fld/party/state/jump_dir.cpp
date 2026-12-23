@@ -22,12 +22,12 @@ JumpDir::JumpDir(const char* name, s32 id) : State(name, id) {}
 
 void JumpDir::exit(Party* party) {}
 
-// 0x7100574498
+/** Jumps straight ahead. */
 void JumpDir::enter(Party* party) {
     f32 dir = party->m_Dir;
     party->changeAnime("ジャンプ", 0, 0.0f, false, false);
     party->m_Dir = dir;
-    // Main copies the collision object and resets the copy (not the object).
+    // The copy of the collision object is reset, not the object.
     chr::HitObj hitObj(*party->m_HitObj);
     hitObj.isResolved = false;
     hitObj.m_Rising = true;
@@ -50,17 +50,17 @@ void JumpDir::enter(Party* party) {
                            chr::STATUS_JUMP;
 }
 
-// 0x71005745b4
+/** Falls straight ahead once the jump has passed its top. */
 void JumpDir::update(Party* party) {
     if (!party->isDrawn() && party->m_Following &&
-        (party->m_FloatState == nullptr || !party->m_FloatState->floating) &&
+        (party->m_Data == nullptr || !party->m_Data->floating) &&
         party->m_Jump.falling) {
         party->changeState(STATE_FALL_DIR);
     }
     ApplyMoonAnimeSpeed(party);
 }
 
-// 0x71005746f4
+/** The partner jumps forward until it is on the ground. */
 void JumpDir::postCollision(Party* party) {
     // A step of 0.25 along z, turned by the partner's direction.
     f32 angle = party->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);

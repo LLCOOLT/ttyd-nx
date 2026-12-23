@@ -314,10 +314,9 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
            shape->m_Enabled && shape->m_Active;
 }
 
-// The bits of Flags::action the fans react to: Mario's hammer swinging, and the partner's attack.
-// Guess: the names.
-static const u32 ACTION_HAMMER_SWING = 0x2;
-static const u32 ACTION_PARTY_HITTING = 0x2800;
+// The bits of Flags::action while Koops's shell flies out and returns, which the fans react to.
+static const u32 KOURA_ATTACK_ACTIONS =
+    wld::fld::player::ACTION_KOURA_ATTACK | wld::fld::player::ACTION_KOURA_ATTACK_RET;
 
 /** Two more frames of the touch vibration, up to two touches. */
 static inline void AddTouch() {
@@ -548,7 +547,7 @@ stand_in_done:
             if (height <= 0.99f) {
                 collision::hit::ShapeObj* impact =
                     p->m_HitShape->FindShape("hammer_impact");
-                if (IsShapeOn(impact) && (p->m_Flags->action & ACTION_HAMMER_SWING) != 0) {
+                if (IsShapeOn(impact) && (p->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
                     f32 dx = p->m_SystemCtrl->hammerHeadPos.get_x() - fan.pos.get_x();
                     f32 dz = p->m_SystemCtrl->hammerHeadPos.get_z() - fan.pos.get_z();
                     flung = std::sqrt(dx * dx + dz * dz) <= 7.0f;
@@ -572,7 +571,7 @@ stand_in_done:
                 wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
                 if (party != nullptr) {
                     if (party->m_PartyMemberType == 2) {
-                        if ((p->m_Flags->action & ACTION_PARTY_HITTING) != 0) {
+                        if ((p->m_Flags->action & KOURA_ATTACK_ACTIONS) != 0) {
                             flung = math::Vec3Static::Distance(
                                         party->m_Position,
                                         math::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z())) <= 2.4f;

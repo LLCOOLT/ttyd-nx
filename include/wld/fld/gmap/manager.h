@@ -13,24 +13,25 @@ class RoadData;
 namespace fld {
 namespace gmap {
 
+/** The manager of the loaded map's model. */
 class Manager : public chr::Manager {
 public:
     explicit Manager(cam::RoadData* road) : chr::Manager(road) {}
-    ~Manager() override;  // 0x7100515558 (deleting 0x710051555c)
-    // The map of the field (0x71005157dc).
+    ~Manager() override; 
+    /** The map of the field. */
     Gmap* getGmap();
-    // Creates the field's map `name` from the data table's entry `dataName` (0x710051569c).
+    /** Creates the field's map `name` from the data table's entry `dataName`. */
     GmapHandle create(const char* name, const char* dataName);
-    // The map called `name`, or null (0x7100515584).
+    /** The map called `name`, or null. */
     Gmap* find(const char* name);
 
 };
 
-// The map called `name` (0x71003f8600).
+/** The map called `name`. */
 GmapHandle GetHandle(const char* name, GmapHandle owner);
 
-// The map manager, while a field is loaded (0x7102578e58).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The map manager, while a field is loaded.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace gmap

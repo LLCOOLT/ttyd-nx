@@ -1,6 +1,6 @@
 #pragma once
 
-// The area test the area checks of the field's cases share (inline in each).
+// The area test the area checks of the field's cases share.
 
 #include "math/angle.h"
 #include "math/matrix.h"
@@ -11,8 +11,10 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// Whether `pos` is in the box (when there is one) or else the sphere of an area. The param
-// (m_Box, m_Sphere) is passed as a pointer: its fields are read only on their own paths.
+/**
+ * Whether `pos` is in the box (when there is one) or else the sphere of an area. The param
+ * (m_Box, m_Sphere) is passed as a pointer: its fields are read only on their own paths.
+ */
 template <class P>
 static inline bool IsInArea(const P* param, const math::Vec3& pos) {
     if (const AreaBox* box = param->m_Box; box != nullptr) {
@@ -24,7 +26,7 @@ static inline bool IsInArea(const P* param, const math::Vec3& pos) {
         nn::util::neon::MatrixTranspose4x3(&mtx._m, vld1q_f32(rows[0]), vld1q_f32(rows[1]),
                                            vld1q_f32(rows[2]));
         math::Vec3 local = mtx.Transform(diff);
-        const math::Vec3& half = *reinterpret_cast<const math::Vec3*>(box->m_HalfSize);
+        const math::Vec3& half = box->m_HalfSize;
         return !(local.get_z() > half.get_z() || local.get_z() < -half.get_z()) &&
                !(local.get_x() > half.get_x()) && !(local.get_x() < -half.get_x()) &&
                !(local.get_y() > half.get_y() || local.get_y() < -half.get_y());
@@ -38,7 +40,7 @@ static inline bool IsInArea(const P* param, const math::Vec3& pos) {
     return false;
 }
 
-// Position on `chr` checked for area case type `type`.
+/** Position on `chr` checked for area case type `type`. */
 static inline math::Vec3 GetAreaCheckPos(s32 type, chr::Chr* chr) {
     math::Vec3 pos = chr->m_Position;
     switch (type) {
@@ -59,8 +61,10 @@ static inline math::Vec3 GetAreaCheckPos(s32 type, chr::Chr* chr) {
     return pos;
 }
 
-// Whether the character is in the area, by the case's type: head/feet or ahead/behind (-1),
-// feet (0), head (1), or half its height up and half its width ahead (2) or behind (3).
+/**
+ * Whether the character is in the area, by the case's type: head/feet or ahead/behind (-1),
+ * feet (0), head (1), or half its height up and half its width ahead (2) or behind (3).
+ */
 template <class P>
 static inline bool IsChrInArea(const Obj* obj, const P* param, chr::Chr* chr, s32 firstType = 0,
                                s32 secondType = 1) {

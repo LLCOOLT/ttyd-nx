@@ -17,17 +17,16 @@ namespace wld {
 namespace fld {
 namespace nannpc {
 
-Work g_Work;              // 0x710255aaf0
-char g_NameBuffer[0x10];  // 0x710255ab28
-// 0x710255ab40: the unit's initialiser (0x710045d5a0) constructs both and registers their
-// destructor (0x710045d3e0).
+Work g_Work;
+char g_NameBuffer[0x10];
+/** The unit's initialiser constructs both and registers their destructor. */
 MassWork g_MassWork[2];
 
 MassWork& GetMassWorkOutOfLine() {
     return GetMassWork();
 }
 
-// The crowd NPC `id` names: the first slot whose name matches, or null.
+/** The crowd NPC `id` names: the first slot whose name matches, or null. */
 static inline NanNpc* FindNpc(const Id& id) {
     // The kind is read before the size test, the rest after it.
     s32 kind = id.kind;
@@ -61,7 +60,7 @@ static inline NanNpc* FindNpc(const Id& id) {
 const u16 NFLAG_FIXED_PUSH = 2;  // pushes the others by a fixed 0.1 rather than by its speed
 const u16 NFLAG_SEPARATE = 4;    // takes part in the separation
 
-// `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector.
+/** `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector. */
 static math::Vec3 GroundDir(const math::Vec3& v) {
     math::Vec3 dir = v;
     dir.set_y(0.0f);
@@ -72,15 +71,14 @@ static math::Vec3 GroundDir(const math::Vec3& v) {
     return dir;
 }
 
-// Whether `pos` is inside the box from `min` to `max` in the ground plane.
+/** Whether `pos` is inside the box from `min` to `max` in the ground plane. */
 static bool InArea(const math::Vec3& pos, const math::Vec3& min, const math::Vec3& max) {
     return pos.get_x() > min.get_x() && max.get_x() > pos.get_x() && pos.get_z() > min.get_z() &&
            max.get_z() > pos.get_z();
 }
 
-// 0x710045bb50
 void Separate() {
-    // The two boxes the NPCs are kept in: muj_00's, or the other map's deck (the declaration order gives main's registers).
+    // The two boxes the NPCs are kept in: muj_00's, or the other map's deck.
     bool muj00 = strcmp(pouch::g_PouchData->mapName.c_str(), "muj_00") == 0;
     const math::Vec3 areaMin1 = muj00 ? math::Vec3(-27.5f, 0.0f, -54.0f) : math::Vec3(22.5f, 0.0f, -11.2f);
     const math::Vec3 areaMax0 = muj00 ? math::Vec3(-2.5f, 0.0f, -34.2f) : math::Vec3(29.1f, 0.0f, -2.7f);
@@ -164,7 +162,6 @@ void Separate() {
     }
 }
 
-// 0x710045c3c0
 void Update() {
     s32 num = GetMassWork().num;
     for (s32 i = num - 1; i >= 0; i--) {
@@ -175,7 +172,6 @@ void Update() {
     }
 }
 
-// 0x710045c470
 void UpdateWithAnime() {
     s32 num = GetMassWork().num;
     for (s32 i = num - 1; i >= 0; i--) {
@@ -199,9 +195,7 @@ void UpdateWithAnime() {
         npc.paper->texId = anime;
         npc.paper->dir = -npc.dir;
         bool hidden = (npc.flags & 2) != 0;
-        // The flags and the paper are read before the test; the later stores read npc.paper again (main's
-        // load order).
-        Paper* paper = npc.paper;
+        MassNpc* paper = npc.paper;
         if (hidden) {
             // Hidden: out of sight below the map.
             paper->pos.set_x(0.0f);
@@ -215,7 +209,6 @@ void UpdateWithAnime() {
     }
 }
 
-// 0x710045c600
 void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*main)(), s32 count) {
     memset(&g_Work, 0, sizeof(g_Work));
     g_Work.tableSize = count;
@@ -235,7 +228,7 @@ void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*mai
         npc.name[0] = '\0';
         npc.paper = nullptr;
         npc.flags = 0;
-        *reinterpret_cast<u16*>(npc.pad_1a) = 0;
+        npc.reserved_1a = 0;
         npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
         npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -257,7 +250,7 @@ void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*mai
     }
 }
 
-// 0x710045c830
+/** Sorts the crowd NPCs by their depth. */
 void Sort() {
     if (!(g_Work.flags & 1)) {
         return;
@@ -271,7 +264,7 @@ void Sort() {
     qqsort(g_Work.sortTable, static_cast<u32>(g_Work.tableSize), sizeof(SortEntry), CompareSort);
 }
 
-// 0x710045ca00
+/** Gives every NPC of the crowd its start: shown nowhere yet, far below the map. */
 void InitPoses() {
     MassWork& work = GetMassWork();
     s32 num = work.num;
@@ -284,7 +277,6 @@ void InitPoses() {
     }
 }
 
-// 0x710045cb60
 void Main() {
     if (g_Work.preFunc != nullptr) {
         g_Work.preFunc();
@@ -297,7 +289,6 @@ void Main() {
     }
 }
 
-// 0x710045cbb0
 // FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 void AddNpc(__attribute__((noescape)) const Id& id) {
     auto* tableRef = &GetMassWork().table;
@@ -329,9 +320,9 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
         }
         if (npc.paper == nullptr) {
             strcpy(npc.name, name);
-            npc.paper = reinterpret_cast<Paper*>(pose);
+            npc.paper = pose;
             npc.flags = 0;
-            *reinterpret_cast<u16*>(npc.pad_1a) = 0;
+            npc.reserved_1a = 0;
             npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
             npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -347,8 +338,7 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
 }
 
 
-// 0x710045cd20
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width) {
     // The NPC is assumed to exist: the search has no end.
     s32 kind = id.kind;
@@ -377,7 +367,7 @@ __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f
     npc->width = width;
 }
 
-// The table setter's body, inlined into both overloads (main has a copy in the Id overload).
+/** The table setter's body, shared by both overloads. */
 static inline void SetAnimeTableCore(NanNpc* npc, const s16* table, f32 rate) {
     s32 num = 0;
     while (table[num] != -1) {
@@ -401,12 +391,10 @@ static inline void SetAnimeTableCore(NanNpc* npc, const s16* table, f32 rate) {
     npc->animeTable = &table[(s32)(num * dist(math::g_RandomEngine))];
 }
 
-// 0x710045ce60
 void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
     SetAnimeTableCore(npc, table, rate);
 }
 
-// 0x710045cfb0
 void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
     NanNpc* npc = nullptr;
     if (g_Work.tableSize > 0) {
@@ -449,8 +437,7 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
     SetAnimeTableCore(npc, table, rate);
 }
 
-// 0x710045d250
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag) {
     NanNpc* npc = FindNpc(id);
     if (clear == 0) {
@@ -463,7 +450,6 @@ __attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, 
     }
 }
 
-// 0x710045d3c0
 s32 CompareSort(const void* a, const void* b) {
     f32 depthA = static_cast<const SortEntry*>(a)->depth;
     f32 depthB = static_cast<const SortEntry*>(b)->depth;

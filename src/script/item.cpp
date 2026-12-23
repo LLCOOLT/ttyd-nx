@@ -53,8 +53,6 @@ static const s32 ITEM_FLG_EFFECT = 1 << 5;
 static const s32 ITEM_FLG_NO_GET = 1 << 6;
 static const s32 ITEM_FLG_SET_HIRAHIRA = 1 << 7;
 static const s32 ITEM_FLG_NO_GET_COUNTER_ZERO = 1 << 8;
-// The bit of Chr::m_StatusFlags an item keeps while its no-get counter runs.
-static const u32 ITEM_STATUS_NO_GET = 0x10000;
 static const s32 ITEM_FLG_GET_SEQUENCE = 1 << 9;
 static const s32 ITEM_FLG_SEAL_NO_BACK = 1 << 10;
 static const s32 ITEM_FLG_NO_SYSTEM_FLAG = 1 << 11;
@@ -146,14 +144,14 @@ static const wld::fld::item::ItemData* GetDataByIndex(s32 index) {
 
 /** Ends Display, so that Mario can take the item by touching it again. */
 static void Undisplay(ItemHandle handle) {
-    handle->m_ItemFlags &= ~wld::fld::item::ITEM_FLAG_DISPLAY;
+    handle->m_ItemFlags &= ~wld::fld::item::ITEM_FLG_NO_GET;
     as::Context::current()->done();
 }
 
 /** Whether an item is only on display (see Display). */
 static bool isDisplay(ItemHandle handle) {
     as::Context::current()->done();
-    return (handle->m_ItemFlags & wld::fld::item::ITEM_FLAG_DISPLAY) != 0;
+    return (handle->m_ItemFlags & wld::fld::item::ITEM_FLG_NO_GET) != 0;
 }
 
 /** Sets after how many milliseconds an item vanishes. */
@@ -632,7 +630,7 @@ static void WaitIsReady(ItemHandle handle) {
 static void Display(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
-    item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+    item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
     item->m_ItemFlags |= ITEM_FLG_NO_GET;
     as::Context::current()->done();
 }
@@ -923,7 +921,7 @@ static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
 static void GotoWaitState(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
-    item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+    item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
     as::Context::current()->done();
 }
 /** Lets an item fall. */
@@ -942,16 +940,16 @@ static void SetNoGetCounter(ItemHandle handle, s32 count) {
     bool zero = (item->m_ItemFlags & ITEM_FLG_NO_GET_COUNTER_ZERO) != 0;
     if (count < 0) {
         // The default: 30 frames, none for an item whose counter is always zero.
-        u32 flags = item->m_StatusFlags & ~ITEM_STATUS_NO_GET;
-        flags |= zero ? 0 : ITEM_STATUS_NO_GET;
+        u32 flags = item->m_StatusFlags & ~wld::chr::STATUS_NO_TOUCH;
+        flags |= zero ? 0 : wld::chr::STATUS_NO_TOUCH;
         count = zero ? 0 : 30;
         item->m_StatusFlags = flags;
     } else if (zero) {
         count = 0;
-        item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
+        item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
     } else {
-        u32 noGet = count != 0 ? ITEM_STATUS_NO_GET : 0;
-        item->m_StatusFlags = (item->m_StatusFlags & ~ITEM_STATUS_NO_GET) | noGet;
+        u32 noGet = count != 0 ? wld::chr::STATUS_NO_TOUCH : 0;
+        item->m_StatusFlags = (item->m_StatusFlags & ~wld::chr::STATUS_NO_TOUCH) | noGet;
     }
     item->m_NoGetCounter = count;
     as::Context::current()->done();

@@ -23,14 +23,13 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// By the pipe's kind; an up pipe only reads its contact.
-// 0x710057001c
+/** By the pipe's kind; an up pipe only reads its contact. */
 bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = chr::DynamicCast<player::Player>(chr);
     // FAKE: an empty barrier; without it the null `chr` path (main reads the null player's
     // flags) is dropped as undefined.
     FAKE_BARRIER_VOLATILE();
-    if ((player->m_Flags->event & 0x2086) != 0) {
+    if ((player->m_Flags->event & (player::EVENT_FIELD_STOP | player::EVENT_ITEMGET | player::EVENT_EXIT | player::EVENT_ENTER)) != 0) {
         return false;
     }
     Param* param = obj->m_Param.get<Param>();
@@ -48,9 +47,10 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     return _checkDown(obj, player);
 }
 
-// The partner's access contact (group 13) takes the pipe; else the access over the pipe is
-// offered while the player stands on it (group 0), and the pipe is kept as the player's.
-// 0x7100570218
+/**
+ * The partner's access contact (group 13) takes the pipe; else the access over the pipe is
+ * offered while the player stands on it (group 0), and the pipe is kept as the player's.
+ */
 bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     player::PlayerParam* param = player::g_Manager->m_Param.get();
     std::string_view name(obj->m_Name);
@@ -70,8 +70,8 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     }
     u32 flags = point->m_Flags;
     param = player::g_Manager->m_Param.get();
-    bool empty = param->m_SEVariant.empty();
-    const char* cur = param->m_SEVariant.c_str();
+    bool empty = param->m_AccessName.empty();
+    const char* cur = param->m_AccessName.c_str();
     if (empty || cur == nullptr) {
         if ((flags & collision::hit::RELAY_FLAG_STAY) != 0 && !current) {
             std::string_view name(obj->m_Name);
@@ -89,7 +89,6 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     return false;
 }
 
-// 0x7100570510
 bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     if (point == nullptr) {
@@ -126,7 +125,7 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
             cmdActive = true;
         }
         player::Player* mario = player::g_Manager->find("mario");
-        if ((mario->m_Flags->action & 0xa00) != 0) {
+        if ((mario->m_Flags->action & (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) != 0) {
             return false;
         }
         if (cmdActive) {
@@ -139,13 +138,13 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     }
     switch (player->m_Flags->action) {
     case 0:
-    case 0x8000:
+    case player::ACTION_BARREL_MOVE:
         break;
     default:
         return false;
     }
-    f32 sx = player->m_HitOffsetY;
-    f32 sy = player->m_HitOffsetZ;
+    f32 sx = player->m_Key.keys.stickX;
+    f32 sy = player->m_Key.keys.stickY;
     if (sx * sx + sy * sy < 0.0625f) {
         player->m_SystemCtrl->dokanFrame = 0.0f;
         return false;

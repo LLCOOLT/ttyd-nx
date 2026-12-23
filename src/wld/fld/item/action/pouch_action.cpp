@@ -17,18 +17,18 @@ namespace action {
 // The frames a pouch item that was not got waits before it can be got again.
 const s32 NO_GET_FRAMES = 60;
 
-// 0x71005553b8
+/** Whether the pouch has room for the item. */
 bool PouchAction::isGettable(const ItemData* data, s32* unused) {
     return pouch::g_PouchData->canGetItem(data->id);
 }
 
-// 0x71005553cc
+/** Puts the item in the pouch and marks it as found. False when there was no room. */
 bool PouchAction::canGet(const ItemData* data, Item* item) {
     bool got = pouch::g_PouchData->getItem(data->id);
     SetCollected(as::string(data->id));
     if (item != nullptr) {
         // The notice plays the sound instead of the item.
-        item->m_ItemFlags &= ~ITEM_FLAG_GET_SE;
+        item->m_ItemFlags &= ~ITEM_FLG_DISP_UI;
         if (item->m_GetEventName.empty()) {
             item->runGetEvent("item_get_event", false);
         }
@@ -36,13 +36,13 @@ bool PouchAction::canGet(const ItemData* data, Item* item) {
     return got;
 }
 
-// 0x7100555480
+/** Whether the pouch has the item. */
 bool PouchAction::isHeld(const ItemData* data) {
     return pouch::g_PouchData->checkItem(data->id) != 0;
 }
 
-// 0x71005556e0
-void PouchAction::playGetSE(const ItemData* data, bool got, s32 arg2, s32 arg3) {
+/** Shows the notice of what was got (`got`) or did not fit; it plays the sound. */
+void PouchAction::playGetSE(const ItemData* data, bool got, s32, s32) {
     if (data->kind == ITEM_KIND_USE_NORMAL) {
         return;
     }
@@ -52,7 +52,7 @@ void PouchAction::playGetSE(const ItemData* data, bool got, s32 arg2, s32 arg3) 
     news->setMessage(data->labelName, data->id, got);
 }
 
-// 0x71005554ac
+/** Starts the item: got at once, waiting in its place, or coming out of its block. */
 void PouchAction::onEntry(Item* item) {
     ItemStateId id;
     if (item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
@@ -63,7 +63,7 @@ void PouchAction::onEntry(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x7100555558
+/** Starts the get: the quick one or the one with a reaction, by the item's event type. */
 void PouchAction::startGet(Item* item) {
     ItemStateId id;
     if (item->m_GetEventType == 0) {
@@ -76,12 +76,12 @@ void PouchAction::startGet(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x71005555f4
+/** The pouch was full: a placed item goes back into the field, a dropped one starts to vanish. */
 void PouchAction::onGetFailed(Item* item) {
     // The pouch was full: the item enters the field again and plays its own sound next time.
-    item->m_ItemFlags |= ITEM_FLAG_GET_SE;
+    item->m_ItemFlags |= ITEM_FLG_DISP_UI;
     item->m_GetEventName.assign("");
-    bool noWait = (item->m_ItemFlags & ITEM_FLAG_NO_GET_WAIT) != 0;
+    bool noWait = (item->m_ItemFlags & ITEM_FLG_NO_GET_COUNTER_ZERO) != 0;
     if (noWait) {
         item->m_StatusFlags &= ~ITEM_STATUS_NO_TOUCH;
     } else {

@@ -20,7 +20,7 @@ static const u32 BERO_HIT_PLACES = 0x1200c03;
 // FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
-// 0x710057b064
+/** Enters the case that sends the player up the stairs. */
 void LinkStairUp::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_Bero s_Check;
@@ -36,7 +36,6 @@ void LinkStairUp::entry(LinkNode* link) {
     data.m_Script = script;
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);
-    // The search keys read into locals, the argument first (main's reload order after entry()).
     const void* arg = data.m_Arg;
     const char* name = data.m_Name;
     const char* func = data.m_Func;

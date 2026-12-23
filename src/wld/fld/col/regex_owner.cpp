@@ -1,9 +1,8 @@
-// FAKE: main's std::basic_regex<char> destructor is a libc++ linkonce_odr copy kept by a module
-// linked before the field collision manager's (its body sits at 0x710033a7b4, far from
-// wld::fld::col::Manager), so Manager::findAttribute registers its static regex's destructor through
+// FAKE: main's std::basic_regex<char> destructor is a libc++ linkonce_odr copy kept by a
+// module linked before the field collision manager's, so Manager::findAttribute registers its static regex's destructor through
 // the GOT. Under ThinLTO the first module with a copy prevails (data/link_order.txt lists this unit
 // ahead of the others); the manager's copy then becomes available_externally and is reached through
-// the GOT, as in main. Not part of main; which unit really owns the copy is not known.
+// the GOT. Unknown: the unit that really owns the copy.
 
 #include <regex>
 

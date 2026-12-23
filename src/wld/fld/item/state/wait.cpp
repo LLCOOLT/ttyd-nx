@@ -14,20 +14,18 @@ void Wait::postCollision(Item* item) {}
 
 void Wait::exit(Item* item) {}
 
-// 0x71005572ac
 void Wait::enter(Item* item) {
     StartVanish(item);
     item->show();
     // An item that does not check for a fall stays where it lies.
     if (!item->m_CheckWaitFall) {
         if (item->m_GroundInfo->isResolved) {
-            item->m_ItemFlags |= ITEM_FLAG_ON_GROUND;
+            item->m_ItemFlags |= ITEM_FLG_DYNAMIC;
         }
         item->m_StatusFlags |= chr::STATUS_NO_HIT_MAP;
     }
 }
 
-// 0x7100557374
 void Wait::update(Item* item) {
     if (IsSystemStopped(item)) {
         return;

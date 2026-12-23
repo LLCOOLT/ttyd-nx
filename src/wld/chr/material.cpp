@@ -93,7 +93,7 @@ static const char* GetMaterialName(u32 material) {
             return true;                                                                       \
         }                                                                                      \
     }
-#define SE_VARIANT_NAME GetSEVariant(fld::player::g_Manager->m_Param->m_SEVariant)
+#define SE_VARIANT_NAME GetSEVariant(fld::player::g_Manager->m_Param->m_AccessName)
 #define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)         \
     s_Name = base;                                                                             \
     s_Name += "_";                                                                             \

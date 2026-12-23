@@ -22,7 +22,7 @@ static const s32 DOOR_HIT_TYPE = 0xd;
 // main (RelLookupTableConverter only converts a table with one user).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
-// 0x710057a2d0
+/** Enters the case that opens the door when it is pushed. */
 void LinkDoor::entry(LinkNode* link) {
     cases::Check_Door::Param* param = new cases::Check_Door::Param;
     cases::EntryData data;
@@ -44,12 +44,12 @@ void LinkDoor::entry(LinkNode* link) {
     g_Manager->m_CasesManager->entry(data);
 }
 
-// 0x710057a358
+/** Hands the link's name to the script of the arrival. */
 void LinkDoor::setupEnter(as::ContextHandle context, LinkNode* link) {
     CtrlBase::setupEnter(as::ContextHandle(context.get()), link);
 }
 
-// 0x710057a400
+/** Hands the link's name to the script of the exit. */
 void LinkDoor::setupExit(as::ContextHandle context, LinkNode* link) {
     CtrlBase::setupEnter(as::ContextHandle(context.get()), link);
 }

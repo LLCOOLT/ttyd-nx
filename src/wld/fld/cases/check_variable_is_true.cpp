@@ -14,27 +14,26 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// The getter runs in the script of the calling context, or in the script of the getter's module
-// when that does not have it.
-// FIXME: m_GetterContext holds a copy of the getter's declaration.
-// 0x7100571a84
+/**
+ * The getter runs in the script of the calling context, or in the script of the getter's module
+ * when that does not have it.
+ */
 void Check_VariableIsTrue::Param::setGetter(asIScriptFunction* getter) {
     getter->AddRef();
     m_Getter = getter;
     m_Script = as::Context::running()->m_Script;
     const char* decl = m_Getter->GetDeclaration(true, true, false);
     size_t size = strlen(decl) + 1;
-    m_GetterContext = new u8[size];
-    memcpy(m_GetterContext, decl, size);
-    if (as::g_Manager->findFunction(m_Script.get(), reinterpret_cast<const char*>(m_GetterContext), nullptr, false) ==
+    m_GetterDecl = new char[size];
+    memcpy(m_GetterDecl, decl, size);
+    if (as::g_Manager->findFunction(m_Script.get(), m_GetterDecl, nullptr, false) ==
         nullptr) {
         const char* moduleName = as::Context::current()->m_ScriptContext->GetFunction(0)->GetModuleName();
         m_Script = as::g_Manager->findScript(moduleName);
     }
 }
 
-// True once the value is true, until the case has run (m_Done), and again after it turns false.
-// 0x7100571c94
+/** True once the value is true, until the case has run (m_Done), and again after it turns false. */
 bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     as::Variable* variable = param->m_Variable;
@@ -75,7 +74,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
             as::Script* script = param->m_Script.get();
             if (script != nullptr) {
                 param->m_Context = as::g_Manager->createContext(script->m_Name, param->m_Script,
-                                                                reinterpret_cast<const char*>(param->m_GetterContext),
+                                                                param->m_GetterDecl,
                                                                 param->m_Getter, 0, 0x8000, 2);
                 as::g_Manager->executeContext(param->m_Context, &param->m_Changed);
                 param->m_Value = true;
@@ -100,7 +99,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
     return !param->m_Done;
 }
 
-// 0x7100571eb8
+/** Runs the case and marks it done, so that it runs once. */
 void Check_VariableIsTrue::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Done = true;
     // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it

@@ -1,7 +1,7 @@
 #pragma once
 
 // An item on the field (RTTI wld::fld::item::Item, derived from wld::item::ItemBase, a
-// character; constructor 0x7100457428). Only what the natives use is mapped.
+// character).
 
 #include <memory>
 #include <string>
@@ -28,17 +28,18 @@ class Item;
 class Manager;
 using data::ItemData;
 
-// The zero vector the item set-ups start their position from (a function-local static,
-// guard 0x710251c960; main reaches the same one from several files).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * The zero vector the item set-ups start their position from (one static that several files share).
+ */
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) inline const math::Vec3& SetupZeroPos() {
     static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
     return s_Zero;
 }
 
-// What the item manager's entry sets an item up from (0x7100558e7c passes it to Item::setup;
-// the class name is not known). Only what setup reads is mapped. Main builds it member by
-// member (the gaps left as they are), with the speed and the entry count at 1.
+/**
+ * What the item manager's entry sets an item up from (Item::setup).
+ */
 struct SetupParam {
     u8 pad_0[0x8 - 0x0] = {};
     void* mobj = nullptr;           // 0x8: the map object the item comes from, or null
@@ -46,10 +47,7 @@ struct SetupParam {
     const char* itemId = nullptr;   // 0x18: the item's name (IC_COIN when it has no data)
     math::Vec3 pos = SetupZeroPos();  // 0x20
     f32 dir = 0.0f;                 // 0x30
-    union {
-        f32 moveSpeed = 0.0f;       // 0x34
-        f32 unk34;                  // 0x34
-    };
+    f32 moveSpeed = 0.0f;           // 0x34
     f32 speed = 1.0f;               // 0x38: 1 from the script entries
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag = nullptr;  // 0x40: the flag that, once set, keeps the item from being made
@@ -63,7 +61,7 @@ struct SetupParam {
     bool noHitBox = false;          // 0x5b: sets ITEM_STATUS_NO_HIT_BOX
     u8 pad_5c[0x60 - 0x5c];
     void* dispos = nullptr;         // 0x60
-    f32 unk_68 = 0.0f;              // 0x68
+    f32 reserved_68 = 0.0f;         // 0x68: setup copies it to the item; nothing reads it there
     bool outSideControl = false;    // 0x6c
     bool gallery = false;           // 0x6d: set by item::EntryGallery
     u8 pad_6e[0x70 - 0x6e];
@@ -71,39 +69,40 @@ struct SetupParam {
 };
 static_assert(offsetof(SetupParam, entryKind) == 0x4c, "SetupParam layout");
 static_assert(offsetof(SetupParam, entryCount) == 0x70, "SetupParam layout");
-// What the item manager keeps for each item type (RTTI wld::fld::item::Action, abstract; the
-// derived ones are wld::fld::item::action::IconAction, KeyItemAction and PouchAction;
-// 0x7100558f9c gives it by type). Its own slots are defined in wld/fld/item/action.cpp.
+/**
+ * What the item manager keeps for each item type (RTTI wld::fld::item::Action, abstract; the
+ * derived ones are wld::fld::item::action::IconAction, KeyItemAction and PouchAction). Its own slots are defined in wld/fld/item/action.cpp.
+ */
 class Action {
 public:
-    virtual ~Action() {}  // 0x710055513c
-    // Sets the item's collision sizes, weight and hit object up from its model data (0x7100557648).
+    virtual ~Action() {}
+    /** Sets the item's collision sizes, weight and hit object up from its model data. */
     virtual void setupModel(Item* item);
-    // Marks the item's status for the field items (0x7100557750).
+    /** Marks the item's status for the field items. */
     virtual void setupStatus(Item* item);
-    virtual void onSetup(Item* item);  // slot 4 (0x7100557760): empty
-    virtual void onUpdate(Item* item);  // slot 5 (0x7100557764): empty
-    // Whether the item can be taken now (slot 6; a pouch item needs room in its list).
+    virtual void onSetup(Item* item);  // slot 4: empty
+    virtual void onUpdate(Item* item);  // slot 5: empty
+    /** Whether the item can be taken now (slot 6; a pouch item needs room in its list). */
     virtual bool isGettable(const ItemData* data, s32* unused) = 0;
-    // Gives the item to Mario (slot 7): whether it was got.
+    /** Gives the item to Mario (slot 7): whether it was got. */
     virtual bool canGet(const ItemData* data, Item* item) = 0;
-    virtual bool onGet(Item* item);  // slot 8 (0x7100557768): false
-    // Whether Mario already holds the item (slot 9; 0x7100557770: false).
+    virtual bool onGet(Item* item);  // slot 8: false
+    /** Whether Mario already holds the item (slot 9; false). */
     virtual bool isHeld(const ItemData* data);
-    // The get sound of the item (slot 10; 0x7100557778: none).
-    virtual void playGetSE(const ItemData* data, bool got, s32 arg2, s32 arg3);
-    virtual bool hasGetEvent(const ItemData* data);  // slot 11 (0x710055777c): false
-    // Changes the item to the state it enters the field in (slot 12).
+    /** The get sound of the item (slot 10; none). */
+    virtual void playGetSE(const ItemData* data, bool got, s32, s32);
+    virtual bool hasGetEvent(const ItemData* data);  // slot 11: false
+    /** Changes the item to the state it enters the field in (slot 12). */
     virtual void onEntry(Item* item) = 0;
-    // Changes the item to the state it is got in once Mario touches it (slot 13).
+    /** Changes the item to the state it is got in once Mario touches it (slot 13). */
     virtual void startGet(Item* item) = 0;
-    // The get event is over and the item was not got (slot 14).
+    /** The get event is over and the item was not got (slot 14). */
     virtual void onGetFailed(Item* item) = 0;
 };
-// FIXME: the name the item code used before the class name was known.
+// The name the item code uses for it.
 typedef Action ItemType;
 
-// The ids the ItemStateManager constructor stores each state at.
+/** The ids the ItemStateManager constructor stores each state at. */
 enum ItemStateId {
     ITEM_STATE_ENTRY_WAIT = 0,
     ITEM_STATE_WAIT_ORDER = 1,
@@ -124,10 +123,10 @@ enum ItemStateId {
     ITEM_STATE_OUT_SIDE_CONTROL = 16,
     ITEM_STATE_NUM = 17,
 };
-// A field item's state machine (RTTI wld::fld::item::ItemStateManager).
+/** A field item's state machine (RTTI wld::fld::item::ItemStateManager). */
 class ItemStateManager : public base::StateManager<Item, ItemStateId> {
 public:
-    explicit ItemStateManager(Item* item);  // 0x710055a6c8
+    explicit ItemStateManager(Item* item);
     ~ItemStateManager() override;
 
     Item* m_Item;  // 0x40
@@ -135,103 +134,116 @@ public:
 static_assert(sizeof(ItemStateManager) == 0x48, "ItemStateManager layout");
 static_assert(offsetof(ItemStateManager, m_Item) == 0x40, "ItemStateManager layout");
 
-// The bit of Item::m_ItemFlags that Display sets and Undisplay clears.
-const u32 ITEM_FLAG_DISPLAY = 0x40;
-// Bits of Item::m_ItemFlags that getItem tests: its type decides whether it can be got, it
-// plays the get sound, the get effect; and the bit it sets once got.
-const u32 ITEM_FLAG_CHECK_GET = 0x8;
-const u32 ITEM_FLAG_GET_SE = 0x10;
-const u32 ITEM_FLAG_GET_EFFECT = 0x20;
-const u32 ITEM_FLAG_GOT = 0x200;
-// Bits of Item::m_ItemFlags the states test: the item does not wait for its no-get frames (a
-// pouch item that was not got), it lies on the ground (Wait::enter), and Mario takes it by
-// touch in any of his states.
-const u32 ITEM_FLAG_NO_GET_WAIT = 0x100;
-const u32 ITEM_FLAG_ON_GROUND = 0x4000;
-const u32 ITEM_FLAG_ANY_PLAYER_STATE = 0x40000;
+// Bits of Item::m_ItemFlags, with the script's names (item::ITEM_FLG_*, src/script/item.cpp).
+const u32 ITEM_FLG_WALL_CHECK = 1 << 0;
+const u32 ITEM_FLG_FIX_DROP_POS = 1 << 1;
+const u32 ITEM_FLG_FALL_RANDOM = 1 << 2;
+const u32 ITEM_FLG_ADD_POUCH = 1 << 3;             // getItem: the item's type decides whether it can be got
+const u32 ITEM_FLG_DISP_UI = 1 << 4;               // getItem plays the get sound
+const u32 ITEM_FLG_EFFECT = 1 << 5;                // getItem shows the get effect
+const u32 ITEM_FLG_NO_GET = 1 << 6;                // on display only (Display, Undisplay)
+const u32 ITEM_FLG_SET_HIRAHIRA = 1 << 7;
+const u32 ITEM_FLG_NO_GET_COUNTER_ZERO = 1 << 8;   // no wait for the no-get frames
+const u32 ITEM_FLG_GET_SEQUENCE = 1 << 9;          // set once the item is got
+const u32 ITEM_FLG_SEAL_NO_BACK = 1 << 10;
+const u32 ITEM_FLG_NO_SYSTEM_FLAG = 1 << 11;       // the get leaves the item-get system flag alone
+const u32 ITEM_FLG_EFF_HIDE = 1 << 12;
+const u32 ITEM_FLG_NO_RELATE_EFFECT = 1 << 13;
+const u32 ITEM_FLG_DYNAMIC = 1 << 14;              // set as the item comes to lie on the ground (Wait::enter)
+const u32 ITEM_FLG_EFFECT_POST_UPDATE = 1 << 15;
+const u32 ITEM_FLG_NO_AUTO_COLLECT = 1 << 17;
+const u32 ITEM_FLG_FORCE_TOUCH_GET = 1 << 18;      // Mario takes it by touch in any of his states
 
+/** An item in the field. */
 class Item : public wld::item::ItemBase {
 public:
     // The vanishing of a dropped item: a frame count to the start of the blinking, the blinking
     // and the change to the Zombie state once it is over.
     struct Vanish;
 
-    // A frame counter and the frame it runs to.
+    /** A frame counter and the frame it runs to. */
     struct Timer {
         s32 elapsed;
         s32 limit;
     };
-    // The frame the item starts to blink at and the interval of its blinks.
+    /** The frame the item starts to blink at and the interval of its blinks. */
     struct BlinkSpan {
         s32 start;
         s32 interval;
     };
 
-    // Its node has wld::item::ItemBase's between it and Chr's.
+    /** Its node has wld::item::ItemBase's between it and Chr's. */
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Item, wld::item::ItemBase>(); }
 
-    explicit Item(Manager* manager);  // 0x7100457428
-    ~Item() override;                 // 0x71004575c8
-    void updateVisibility() override;  // 0x71004577a8
-    void updateBefore() override;      // 0x71004578f4
-    void updateMove() override;        // 0x7100457904
-    void updateHit() override;         // 0x7100457988
-    void* getDefaultParam() override;  // 0x710045a770: the type node (GetStaticType)
-    void onUpdateBegin() override;     // 0x7100457a50: empty
-    const char* getId() override;      // 0x7100457a54: the data's id
-    void show() override;              // 0x7100457a60
-    void hide() override;              // 0x7100457aa4
+    explicit Item(Manager* manager);
+    ~Item() override;
+    void updateVisibility() override;
+    void updateBefore() override;
+    void updateMove() override;
+    void updateHit() override;
+    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void onUpdateBegin() override;     // empty
+    const char* getId() override;      // The data's id
+    void show() override;
+    void hide() override;
 
-    // Sets the item up from what the manager entered (0x7100457b44).
+    /** Sets the item up from what the manager entered. */
     void setup(const SetupParam* param);
-    // Changes the item's state (0x7100457ac0; the Wait state calls it).
+    /** Changes the item's state (the Wait state calls it). */
     void changeState(ItemStateId id);
-    // Runs the get event `name` of the map's script (0x7100458d84).
+    /** Runs the get event `name` of the map's script. */
     void runGetEvent(const char* name, bool async);
-    // Gets the item: its type's get, the flag, the effect and sound, and its get event and
-    // function (0x71004595c8); whether it was got.
+    /**
+     * Gets the item: its type's get, the flag, the effect and sound, and its get event and function; whether
+     * it was got.
+     */
     bool getItem(bool useEffect, bool useSe);
-    // The EscapeBound state's move: the jump and the step along the direction (0x710045a05c).
+    /** The EscapeBound state's move: the jump and the step along the direction. */
     void moveEscapeBound();
-    // Sets the jump "coin_one" ("coin_one_moon" on the moon map) of a bound or a fall, and slows
-    // the item (0x710045a234).
+    /** Sets the jump "coin_one" ("coin_one_moon" on the moon map) of a bound or a fall, and slows the item. */
     void setBoundJump();
-    // Sets the jump "super_star_entry" and turns the item from Mario (0x710045a328).
+    /** Sets the jump "super_star_entry" and turns the item from Mario. */
     void setEscapeJump();
-    // Points the item's direction away from Mario (0x710045a4f0).
+    /** Points the item's direction away from Mario. */
     void setDirAwayFromPlayer();
 
-    bool getItemManual();  // 0x7100459c70
-    // Plays the effect and sound of getting the item (0x7100459ac8).
+    bool getItemManual();
+    /** Plays the effect and sound of getting the item. */
     void playGetEffect(bool useEffect, bool useSe);
-    // Runs the get function of the map object the item came from (0x71004591d0).
+    /** Runs the get function of the map object the item came from. */
     void runGetFuncForMobj();
-    // Moves the item one frame along its direction at its speed (0x7100459e3c; the update of the
-    // Bound, Fall and WaterFall states).
+    /**
+     * Moves the item one frame along its direction at its speed (the update of the Bound, Fall and WaterFall
+     * states).
+     */
     void moveForward();
-    // Sets the jump of a coin coming out (jump data "coin_entry", or "coin_entry_moon" on the moon
-    // map "moo"; 0x7100459d48, Entry::enter).
+    /**
+     * Sets the jump of a coin coming out (jump data "coin_entry", or "coin_entry_moon" on the moon map "moo";
+     * Entry::enter).
+     */
     void setEntryJump();
 
     std::unique_ptr<ItemStateManager> m_StateManager;  // 0xf20
     const ItemData* m_Data;            // 0xf28
     void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
     void* m_Mobj;           // 0xf38: the map object the item came from (runGetFuncForMobj)
-    // Grouped from the flags to 0xf54: the constructor clears 0xf44 and 0xf4c as two 8-byte
-    // words, each addressed from the object, which a flat member list gives as one paired store.
+    /**
+     * Grouped from the flags to 0xf54: the constructor clears 0xf44 and 0xf4c as two 8-byte
+     * words, each addressed from the object, which a flat member list gives as one paired store.
+     */
     struct {
         u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)
         bool m_EntryStarted;    // 0xf44: set by Entry::enter
-        bool m_UnkF45;          // 0xf45: cleared by the constructor; no other use traced
+        bool reserved_f45;      // 0xf45
         // The item took the ITEMGET system flag out of the ignored ones; it puts it back once its
         // get event is over.
         bool m_ItemGetFlagTaken;  // 0xf46
         // Set by Entry::enter: the Entry state does not move the item while it is set.
         bool m_EntryStopped;  // 0xf47
-        s32 m_UnkF48;           // 0xf48: cleared by the constructor; no other use traced
+        s32 reserved_f48;       // 0xf48
         // The frames the EntryWait state waits before the item enters.
         s32 m_EntryWaitFrames;  // 0xf4c
-        f32 m_UnkF50;           // 0xf50
+        f32 reserved_f50;       // 0xf50: SetupParam::reserved_68
     };
     u8 pad_f54[0xf60 - 0xf54];
     math::Vec3 m_EntryVector;  // 0xf60: zero after construction
@@ -247,8 +259,9 @@ public:
     ItemType* m_TypeHandler;    // 0xf88
     s32 m_EntryKind;            // 0xf90: SetupParam::entryKind (3 for a ...)
     s32 m_VanishState;      // 0xf94 (item::DisableVanish)
+    /** The time until the item blinks and vanishes. */
     struct Vanish {
-        // Runs a frame of the vanishing of `item` (0x710045a62c).
+        /** Runs a frame of the vanishing of `item`. */
         void update(Item* item);
 
         bool active = false;       // 0x00
@@ -259,7 +272,7 @@ public:
     } m_Vanish;
     s32 m_GetEventType;     // 0xfb8: 1 once item::SetItemGetEvent names an event
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
-    bool m_UnkFbd;          // 0xfbd: cleared by the constructor; no other use traced
+    bool reserved_fbd;      // 0xfbd
     // Set while the item is not displayed (updateMove; the O_BOOK items keep it clear).
     bool m_Undisplayed;     // 0xfbe
     u8 pad_fbf[0xfc0 - 0xfbf];
@@ -289,7 +302,6 @@ static_assert(offsetof(Item::Vanish, hideFrame) == 0x1c, "Item::Vanish layout");
 }  // namespace fld
 
 namespace chr {
-// Out of line (0x7100510550): three levels of the type tree are not inlined.
 template <>
 fld::item::Item* DynamicCast<fld::item::Item>(Chr* chr);
 }  // namespace chr
@@ -297,15 +309,15 @@ fld::item::Item* DynamicCast<fld::item::Item>(Chr* chr);
 namespace fld {
 namespace item {
 
-// The script type item::Handle: wld/fld/handles.h. Its constructors:
+/** The script type item::Handle: wld/fld/handles.h. Its constructors: */
 inline ItemHandle::ItemHandle(Item* item) : Handle<Item>(item) {}
 inline ItemHandle::ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag)
     : Handle<Item>(item, tag) {}
 #ifdef TTYD_ITEM_HANDLE_COPY_DEFERRED
-// FAKE: a unit that defines this copies with the out-of-line setLink (inlined only at link time), so
-// the copy keeps util::Handle<Item>'s vtable store before ItemHandle's, as main does in badgeshop's
-// name_disp_all lambda __clone (0x710067a060). Not the default: the script native GetItemHandle
-// loses its owner's base vtable store when every unit copies this way.
+// FAKE: a unit that defines this copies with the out-of-line setLink (inlined only at link time), so the copy
+// keeps util::Handle<Item>'s vtable store before ItemHandle's, as main does in badgeshop's name_disp_all
+// lambda __clone. Not the default: the script native GetItemHandle loses its owner's base vtable store when
+// every unit copies this way.
 inline ItemHandle::ItemHandle(const ItemHandle& h)
     : Handle<Item>(h.get(), typename util::Handle<Item>::DeferredTag()) {}
 #else
@@ -313,12 +325,14 @@ inline ItemHandle::ItemHandle(const ItemHandle& h) : Handle<Item>(h.get()) {}
 #endif
 inline ItemHandle::ItemHandle(const chr::ChrHandle& h) : Handle<Item>(chr::DynamicCast<Item>(h.get())) {}
 
-// The item called `name` (0x71003f8180).
+/** The item called `name`. */
 ItemHandle GetHandle(const char* name, ItemHandle owner);
-// The item called `name`, or null (0x71003f8340; GetHandle inlines it).
+/** The item called `name`, or null. */
 Item* Find(const char* name);
-// Writes the time left before `item` vanishes ("sss:cc", or "---:--" once it is up) to `out` and
-// returns whether the item is vanishing (defined in item.cpp, inlined into Manager::drawDebugName).
+/**
+ * Writes the time left before `item` vanishes ("sss:cc", or "---:--" once it is up) to `out` and returns
+ * whether the item is vanishing.
+ */
 bool GetVanishTime(const Item* item, std::string& out);
 
 }  // namespace item

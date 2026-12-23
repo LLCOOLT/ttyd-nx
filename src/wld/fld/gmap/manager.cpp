@@ -1,4 +1,4 @@
-// The field map's manager (wld::fld::gmap::Manager, 0x7100515558-0x71005158f8).
+// The field map's manager (wld::fld::gmap::Manager).
 
 #include <cstring>
 
@@ -9,10 +9,8 @@ namespace wld {
 namespace fld {
 namespace gmap {
 
-// 0x7100515558
 Manager::~Manager() {}
 
-// 0x710051569c
 GmapHandle Manager::create(const char* name, const char* dataName) {
     Gmap* gmap = new Gmap(this);
     // The entry called `dataName` of the field's map table (null-name terminated).

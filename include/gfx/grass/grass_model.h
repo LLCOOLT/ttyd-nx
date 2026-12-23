@@ -129,6 +129,8 @@ public:
     UniformBuffer m_Bones;                // 0xb48: a BonesBlock
     nn::gfx::RasterizerState m_CullRasterizer;    // 0xbe8: back faces culled
     nn::gfx::RasterizerState m_NoCullRasterizer;  // 0xc18
+    // Bit 0 of m_Behavior: the hammer does not crush the instances.
+    static const u32 BEHAVIOR_NO_CRUSH = 1 << 0;
     // "GobjBehavior": bit 1 picks the second program set, bit 3 lets the normal map count.
     u32 m_Behavior;                       // 0xc48
     // "GobjFitShader": 1 draws with the fit programs.

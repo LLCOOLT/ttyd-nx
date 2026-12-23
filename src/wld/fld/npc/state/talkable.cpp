@@ -18,6 +18,7 @@ namespace state {
 
 Talkable::Talkable(const char* name, s32 id) : State(name, id) {}
 
+/** Mario can talk to the NPC: it stops and plays its talk animation. */
 void Talkable::enter(Npc* npc) {
     npc->pauseMainAction();
     if (npc->m_PauseMainByTalkable) {
@@ -31,10 +32,10 @@ void Talkable::enter(Npc* npc) {
     npc->m_TalkablePhase = 0;
 }
 
-// The player's action flags that hold the NPC's attention (0x86 of the low byte).
-static const u32 TALKABLE_ACTION_MASK = 0x86;
+// What the player does that holds the NPC's attention.
+static const u32 TALKABLE_ACTION_MASK = player::ACTION_HAMMER | player::ACTION_OTOTO | player::ACTION_MENU;
 
-// 0x7100548388
+/** The NPC turns to Mario, unless its direction is fixed. */
 void Talkable::update(Npc* npc) {
     if (npc->m_TalkStarted) {
         return;
@@ -48,8 +49,6 @@ void Talkable::update(Npc* npc) {
             dir = math::AngleABf(from, to);
         } else {
             // Face the side of the camera the player stands on.
-            // FIXME: main reads the eye through the camera manager (+0x8, its camera at 0x18 or
-            // 0xb8 by the flag at 0x480, the eye at +0x208), not through the field's 3D camera.
             math::Vec3 eye = cam::GetCamera()->m_View->m_Eye;
             f32 npcAngle;
             {
@@ -89,8 +88,10 @@ void Talkable::update(Npc* npc) {
     }
 }
 
-// Whether the NPC can still be talked to: its access offers a talk, or the player touches it
-// (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
+/**
+ * Whether the NPC can still be talked to: its access offers a talk, or the player touches it
+ * (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
+ */
 // FAKE: always_inline; main inlines both uses.
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
@@ -107,7 +108,7 @@ __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     return touch != 0 && (npc->m_StatusFlags & 8) != 0 && (npc->m_ReactionFlags & touch) == 0;
 }
 
-// 0x710054855c
+/** Starts the talk when Mario accesses the NPC, reacts to a hit, or goes back to what it did before. */
 void Talkable::postCollision(Npc* npc) {
     if (npc->m_TalkStarted) {
         npc->m_TalkStarted = false;
@@ -147,6 +148,7 @@ void Talkable::postCollision(Npc* npc) {
     npc->changeState(NPC_STATE_NORMAL, false);
 }
 
+/** Mario can no longer talk to the NPC. */
 void Talkable::exit(Npc* npc) {
     npc->m_StatusFlags &= ~NPC_STATUS_TALKABLE;
 }

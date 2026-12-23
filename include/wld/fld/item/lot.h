@@ -9,9 +9,10 @@ namespace wld {
 namespace fld {
 namespace item {
 
-// The entry of `lot` that index `index` (for the fixed entries) or the weight `weight` (for the
-// others) picks, or null. Defined in wld/fld/item/manager.cpp: the script natives that pass
-// constants inline it only at the link, so their loops keep the running weight.
+/**
+ * The entry of `lot` that index `index` (for the fixed entries) or the weight `weight` (for the others) picks,
+ * or null.
+ */
 const ItemLotData::Entry* PickLotEntry(const ItemLotData* lot, s32 index, u32 weight);
 
 }  // namespace item

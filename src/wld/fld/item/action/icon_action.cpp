@@ -13,12 +13,11 @@ namespace fld {
 namespace item {
 namespace action {
 
-// 0x7100554e6c
 bool IconAction::isGettable(const ItemData* data, s32* unused) {
     return true;
 }
 
-// 0x7100554e74
+/** Uses the item at once instead of keeping it. */
 bool IconAction::canGet(const ItemData* data, Item* item) {
     if (item != nullptr) {
         UseItem(ItemHandle(item), std::string(data->id));
@@ -27,7 +26,7 @@ bool IconAction::canGet(const ItemData* data, Item* item) {
     return item != nullptr;
 }
 
-// 0x7100554ff0
+/** Starts the item: got at once, waiting in its place, or coming out of its block. */
 void IconAction::onEntry(Item* item) {
     ItemStateId id;
     if (item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
@@ -38,7 +37,7 @@ void IconAction::onEntry(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x710055509c
+/** Starts the get: the quick one or the one with a reaction, by the item's event type. */
 void IconAction::startGet(Item* item) {
     ItemStateId id;
     if (item->m_GetEventType == 0) {
@@ -51,7 +50,6 @@ void IconAction::startGet(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x7100555138
 void IconAction::onGetFailed(Item* item) {}
 
 }  // namespace action

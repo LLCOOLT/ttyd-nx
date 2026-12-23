@@ -1,4 +1,4 @@
-// An item on the field: wld::fld::item::Item (0x7100457428-0x710045a84c).
+// An item on the field: wld::fld::item::Item.
 
 #include "wld/fld/item/item.h"
 
@@ -25,6 +25,7 @@
 #include "wld/fld/data.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/item/state.h"
@@ -64,21 +65,17 @@ namespace item {
 
 namespace {
 
-// The bit of Chr::m_StatusFlags that keeps the player from touching the item (it has no
-// chr::STATUS_* name).
-const u32 STATUS_NO_TOUCH = 0x10000;
-
-// The field's clock runs (the frame is not paused).
+/** The field's clock runs (the frame is not paused). */
 inline bool IsFieldTimeRunning() {
     return sys::time::g_TimeManager->m_Timers[2].m_Rate > 0.0f;
 }
 
-// The way the model of `chr` turns (chr::PeraType_*).
+/** The way the model of `chr` turns (chr::PeraType_*). */
 inline s32 GetPeraType(const chr::Chr* chr) {
     return chr->m_Direction.m_PeraType;
 }
 
-// The type of the items of kind `kind` (the index of Manager::getAction), 0 for no kind.
+/** The type of the items of kind `kind` (the index of Manager::getAction), 0 for no kind. */
 inline s32 GetKindType(s32 kind) {
     switch (kind) {
     case ITEM_KIND_KEY_NORMAL:
@@ -112,7 +109,7 @@ inline s32 GetKindType(s32 kind) {
     }
 }
 
-// Whether the items of kind `kind` never vanish: the important things and the badges.
+/** Whether the items of kind `kind` never vanish: the important things and the badges. */
 inline bool IsKeptKind(s32 kind) {
     switch (kind) {
     case ITEM_KIND_KEY_NORMAL:
@@ -131,7 +128,7 @@ inline bool IsKeptKind(s32 kind) {
     }
 }
 
-// The entry `name` of the character module's jump table, or null.
+/** The entry `name` of the character module's jump table, or null. */
 inline const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -145,7 +142,7 @@ inline const chr::JumpData* FindJumpData(const char* name) {
     return nullptr;
 }
 
-// Starts the jump `data` from its first frame.
+/** Starts the jump `data` from its first frame. */
 inline void StartJump(Item* item, const chr::JumpData* data) {
     item->m_Jump.data = data;
     std::memcpy(item->m_Jump.params, data->params, sizeof(item->m_Jump.params));
@@ -154,12 +151,14 @@ inline void StartJump(Item* item, const chr::JumpData* data) {
     item->m_Jump.step = 0;
 }
 
-// The table the octant arctangent below scales by (0x7100d18094).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The table the octant arctangent below scales by. */
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
-// The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
-// the octant approximation of the field.
+/**
+ * The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
+ * the octant approximation of the field.
+ */
 inline f32 AngleXZ(f32 dx, f32 dz) {
     f32 ax = std::fabs(dx);
     f32 az = std::fabs(dz);
@@ -198,17 +197,14 @@ inline f32 AngleXZ(f32 dx, f32 dz) {
     return 360.0f - angle;
 }
 
-// The bit of Item::m_ItemFlags that keeps the get from setting the item-get system flag (the
-// script's ITEM_FLG_NO_SYSTEM_FLAG).
-static const u32 ITEM_FLAG_NO_SYSTEM_FLAG = 0x800;
-
-// The name of an item's context: the item's name and `suffix`.
+/** The name of an item's context: the item's name and `suffix`. */
 inline as::string ContextName(const char* name, const char* suffix) {
     char buf[256];
     std::sprintf(buf, "%s_%s", name, suffix);
     return as::string(buf);
 }
 
+/** The loaded script called `name`, or an empty handle. */
 // FAKE: the body of as::Manager::findScript, which main inlines into Item::setup; the manager's own
 // is kept out of line for its other callers.
 inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
@@ -225,6 +221,7 @@ inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     return as::ScriptHandle();
 }
 
+/** The declaration "void <name>(void)", or an empty text without a name. */
 inline std::string VoidFuncDecl(const char* name) {
     char buf[256];
     if (name == nullptr) {
@@ -236,21 +233,20 @@ inline std::string VoidFuncDecl(const char* name) {
 
 }  // namespace
 
-// 0x7100457428
 Item::Item(Manager* manager)
-    : ItemBase(reinterpret_cast<chr::Owner*>(manager), nullptr),
+    : ItemBase(GetOwner(manager), nullptr),
       m_StateManager(new ItemStateManager(this)),
       m_Data(nullptr),
       m_Dispos(nullptr),
       m_Mobj(nullptr),
-      m_ItemFlags(0x3c),
+      m_ItemFlags(ITEM_FLG_FALL_RANDOM | ITEM_FLG_ADD_POUCH | ITEM_FLG_DISP_UI | ITEM_FLG_EFFECT),
       m_EntryStarted(false),
-      m_UnkF45(false),
+      reserved_f45(false),
       m_ItemGetFlagTaken(false),
       m_EntryStopped(false),
-      m_UnkF48(0),
+      reserved_f48(0),
       m_EntryWaitFrames(0),
-      m_UnkF50(0.0f),
+      reserved_f50(0.0f),
       m_EntryVector(math::Vec3::Zero()),
       m_EntrySpeed(0.0f),
       m_FallStartY(0.0f),
@@ -261,7 +257,7 @@ Item::Item(Manager* manager)
       m_VanishState(0),
       m_GetEventType(0),
       m_GetItem(false),
-      m_UnkFbd(false),
+      reserved_fbd(false),
       m_Undisplayed(false),
       m_NoGetCounter(0),
       m_VanishFrames(0.0f),
@@ -273,7 +269,6 @@ Item::Item(Manager* manager)
     m_UseWorkCount = true;
 }
 
-// 0x71004575c8
 Item::~Item() {
     if (!m_GetItem && m_EntryKind == 3 &&
         static_cast<u32>(m_Data->kind - ITEM_KIND_BADGE_JUMP) < 6) {
@@ -281,7 +276,6 @@ Item::~Item() {
     }
 }
 
-// 0x71004577a8
 void Item::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
@@ -289,7 +283,7 @@ void Item::updateVisibility() {
     m_DistanceHidden = false;
     if (m_Dispos != nullptr && m_DistanceHideLength > 0.0f) {
         const math::Vec3& camPos =
-            *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
+            static_cast<const math::Vec3&>(m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
         f32 distSq = (camPos - m_Position).LengthSquared();
         if (std::isnan(distSq)) {
             distSq = 0.0f;
@@ -305,29 +299,28 @@ void Item::updateVisibility() {
     if (IsFieldTimeRunning() && m_NoGetCounter > 0 && !m_ItemGetFlagTaken &&
         sys::GetActiveSystemFlags() == 0) {
         if (--m_NoGetCounter == 0) {
-            m_StatusFlags &= ~STATUS_NO_TOUCH;
+            m_StatusFlags &= ~chr::STATUS_NO_TOUCH;
         }
     }
     m_StateManager->update();
 }
 
-// 0x71004578f4
 void Item::updateBefore() {
     if (m_UpdateEnabled) {
         Chr::updateBefore();
     }
 }
 
-// 0x7100457904
+/** Notes whether the item may be shown (the books always may), then moves it. */
 void Item::updateMove() {
     if (!m_UpdateEnabled) {
         return;
     }
     if (!m_Undisplayed) {
-        if (!(m_ItemFlags & ITEM_FLAG_DISPLAY) && std::strncmp(getId(), "O_BOOK", 6) != 0) {
+        if (!(m_ItemFlags & ITEM_FLG_NO_GET) && std::strncmp(getId(), "O_BOOK", 6) != 0) {
             m_Undisplayed = true;
         }
-    } else if (m_ItemFlags & ITEM_FLAG_DISPLAY) {
+    } else if (m_ItemFlags & ITEM_FLG_NO_GET) {
         m_Undisplayed = false;
     }
     if (m_UpdateEnabled) {
@@ -335,7 +328,7 @@ void Item::updateMove() {
     }
 }
 
-// 0x7100457988
+/** Keeps Mario out of the item where asked, then the character's collision step and the state's. */
 void Item::updateHit() {
     if (!m_UpdateEnabled) {
         return;
@@ -349,15 +342,13 @@ void Item::updateHit() {
     m_StateManager->postCollision();
 }
 
-// 0x7100457a50
 void Item::onUpdateBegin() {}
 
-// 0x7100457a54
 const char* Item::getId() {
     return m_Data->id;
 }
 
-// 0x7100457a60
+/** Shows the item and lets it be touched. */
 void Item::show() {
     m_Visible = true;
     m_HitShape->m_Enabled = true;
@@ -365,22 +356,21 @@ void Item::show() {
     m_FirstInvisible = false;
 }
 
-// 0x7100457aa4
+/** Hides the item and takes it out of the collision. */
 void Item::hide() {
     m_Visible = false;
     m_HitShape->m_Enabled = false;
     setCheckToHitMap(false);
 }
 
-// 0x7100457ac0
 void Item::changeState(ItemStateId id) {
     m_StateManager->change(id);
 }
 
-// Kills `item`'s stay effect and enters effect `name` at the origin in its place: setup's
-// battle effect and the native item::SetStayEffect (which gets it inlined after the link, so
-// the sret temporary of entryEffect does not untail the native's done()). Declared in
-// src/script/item.cpp (wld/fld/item/item.h is wide).
+/**
+ * Kills the item's stay effect and enters the effect `name` at the origin in its place, for the set-up of a
+ * battle's item and for the script.
+ */
 void EnterStayEffect(Item* item, const char* name) {
     if (item->m_StayEffect.isValid()) {
         eft::g_Manager->killEffect(item->m_StayEffect.m_Effect);
@@ -388,7 +378,6 @@ void EnterStayEffect(Item* item, const char* name) {
     item->m_StayEffect = item->entryEffect(name, math::Vec3Static::Zero());
 }
 
-// 0x7100457b44
 void Item::setup(const SetupParam* param) {
     m_AttributeFlags |= 0x40;
     m_ReactionFlags |= 0x123ec3f;
@@ -397,7 +386,8 @@ void Item::setup(const SetupParam* param) {
     m_Direction.setPeraType(3);
     m_MoveSpeed = param->moveSpeed;
     m_JumpGravity = param->speed;
-    std::memcpy(&m_UnkF50, &param->unk_68, sizeof(m_UnkF50));  // copied as a word: not a float in main
+    // FAKE: memcpy: the float is copied as a word.
+    std::memcpy(&reserved_f50, &param->reserved_68, sizeof(reserved_f50));
     if (m_GroundInfo == nullptr) {
         auto* groundInfo = static_cast<chr::GroundInfo*>(mem::g_Manager->Alloc(0xa0, 0x10, 0));
         std::memset(groundInfo, 0, 0xa0);
@@ -517,7 +507,7 @@ void Item::setup(const SetupParam* param) {
     m_EntryKind = param->entryKind;
     m_VanishState = IsKeptKind(m_Data->kind) ? 0 : param->vanishState;
     m_GetItem = false;
-    m_UnkFbd = false;
+    reserved_fbd = false;
     const char* getEvent = m_Data->getEvent;
     m_GetEventName.assign(getEvent != nullptr ? getEvent : "");
     if (getEvent != nullptr) {
@@ -533,7 +523,7 @@ void Item::setup(const SetupParam* param) {
         m_StateManager->change(ITEM_STATE_ENTRY_WAIT);
     } else if (param->noTypeSetup) {
         m_StateManager->change(ITEM_STATE_WAIT);
-        m_StatusFlags &= ~STATUS_NO_TOUCH;
+        m_StatusFlags &= ~chr::STATUS_NO_TOUCH;
     } else {
         m_TypeHandler->onEntry(this);
         if (m_GetEventName.empty() && m_Data->getEvent == nullptr && GetCollectState(m_Data) == 1) {
@@ -544,11 +534,11 @@ void Item::setup(const SetupParam* param) {
     }
 
     if (param->noHitBox) {
-        m_ItemFlags |= 0x2000;
+        m_ItemFlags |= ITEM_FLG_NO_RELATE_EFFECT;
     }
 
     m_HitShapeKind = 3;
-    m_HitObject = reinterpret_cast<chr::HitObject*>(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -584,7 +574,7 @@ void Item::setup(const SetupParam* param) {
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                 modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
-    m_HitObject = reinterpret_cast<chr::HitObject*>(
+    m_HitObject = GetHitObject(
         (m_HitShapeKind != -1) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                                : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
@@ -607,7 +597,7 @@ void Item::setup(const SetupParam* param) {
             root->m_Changed = true;
         }
     } else {
-        const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType);
+        const chr::AccessShape* access = GetAccessShape(modelData);
         if (static_cast<u8>(modelData->m_AccessType) == 0) {
             chr::AccessShape accessShape;
             f32 size = m_HitWidth < m_HitDepth ? m_HitDepth : m_HitWidth;
@@ -697,14 +687,13 @@ void Item::setup(const SetupParam* param) {
     m_UpdateEnabled = true;
 }
 
-// 0x7100458d84
 void Item::runGetEvent(const char* name, bool async) {
     if (m_GetEvent.get() != nullptr) {
         return;
     }
     gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
     show();
-    if (async && !(m_ItemFlags & ITEM_FLAG_NO_SYSTEM_FLAG)) {
+    if (async && !(m_ItemFlags & ITEM_FLG_NO_SYSTEM_FLAG)) {
         m_ItemGetFlagTaken = true;
         sys::SetSystemFlag(sys::SYSTEM_FLAG_ITEMGET, true);
     }
@@ -718,8 +707,7 @@ void Item::runGetEvent(const char* name, bool async) {
     changeState(ITEM_STATE_GET_ACTION);
 }
 
-// 0x71004591d0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Item::runGetFuncForMobj() {
     if (m_GetFuncForMobjEvent.get() != nullptr) {
         return;
@@ -739,18 +727,17 @@ __attribute__((noinline)) void Item::runGetFuncForMobj() {
     }
 }
 
-// 0x71004595c8
 bool Item::getItem(bool useEffect, bool useSe) {
     m_TypeHandler->onGet(this);
-    if (!(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
+    if (!(m_ItemFlags & ITEM_FLG_ADD_POUCH)) {
         m_GetItem = true;
     } else {
         m_GetItem = m_TypeHandler->canGet(m_Data, this);
     }
-    if (useEffect && (m_ItemFlags & ITEM_FLAG_GET_EFFECT)) {
+    if (useEffect && (m_ItemFlags & ITEM_FLG_EFFECT)) {
         playGetEffect(m_GetEventType != 0 && m_Type - 1u < 2, true);
     }
-    if (useSe && (m_ItemFlags & ITEM_FLAG_GET_SE)) {
+    if (useSe && (m_ItemFlags & ITEM_FLG_DISP_UI)) {
         if (m_GetItem) {
             if (IsFieldTimeRunning()) {
                 m_TypeHandler->playGetSE(m_Data, true, 0, 0);
@@ -763,13 +750,13 @@ bool Item::getItem(bool useEffect, bool useSe) {
         pouch::g_Switch->setGswf(m_GetFlag.c_str(), true);
     }
     if (m_GetItem) {
-        m_StatusFlags |= STATUS_NO_TOUCH | chr::STATUS_NO_HIT_MAP;
+        m_StatusFlags |= chr::STATUS_NO_TOUCH | chr::STATUS_NO_HIT_MAP;
         if (m_Dispos != nullptr) {
             dbg::mobj::g_CollectedManager->collect(static_cast<const dbg::mobj::CollectKey*>(m_Dispos));
         }
         m_HouseOut = true;
     }
-    m_ItemFlags |= ITEM_FLAG_GOT;
+    m_ItemFlags |= ITEM_FLG_GET_SEQUENCE;
     if (!m_GetEventName.empty()) {
         runGetEvent(m_GetEventName.c_str(), true);
     }
@@ -792,8 +779,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
     return m_GetItem;
 }
 
-// 0x7100459ac8
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
     if (useEffect) {
         player::Player* mario = player::GetMario();
@@ -806,6 +792,7 @@ __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
         for (u32 i = 0; i < eff->m_EmitterCount; i++) {
             eft::Emitter* emitter = eff->getEmitter(static_cast<s32>(i));
             if (emitter != nullptr) {
+                // FAKE: the emitter keeps its angles as three floats, which these set one by one.
                 gfx::SrtOrderVec3* srt = reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate);
                 eft::SetOrderX(srt, rot.get_x());
                 eft::SetOrderY(srt, rot.get_y());
@@ -818,10 +805,9 @@ __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
     }
 }
 
-// 0x7100459c70
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool Item::getItemManual() {
-    if (!(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
+    if (!(m_ItemFlags & ITEM_FLG_ADD_POUCH)) {
         m_GetItem = true;
     } else {
         m_GetItem = m_TypeHandler->canGet(m_Data, this);
@@ -830,17 +816,16 @@ __attribute__((noinline)) bool Item::getItemManual() {
         pouch::g_Switch->setGswf(m_GetFlag.c_str(), true);
     }
     if (m_GetItem) {
-        m_StatusFlags |= STATUS_NO_TOUCH | chr::STATUS_NO_HIT_MAP;
+        m_StatusFlags |= chr::STATUS_NO_TOUCH | chr::STATUS_NO_HIT_MAP;
         if (m_Dispos != nullptr) {
             dbg::mobj::g_CollectedManager->collect(static_cast<const dbg::mobj::CollectKey*>(m_Dispos));
         }
         m_HouseOut = true;
     }
-    m_ItemFlags |= ITEM_FLAG_GOT;
+    m_ItemFlags |= ITEM_FLG_GET_SEQUENCE;
     return m_GetItem;
 }
 
-// 0x7100459d48
 void Item::setEntryJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_entry_moon" : "coin_entry";
     StartJump(this, FindJumpData(name));
@@ -848,8 +833,7 @@ void Item::setEntryJump() {
     m_StatusFlags = (m_StatusFlags & ~7u) | 6;
 }
 
-// 0x7100459e3c
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Item::moveForward() {
     if (!isVisible()) {
         return;
@@ -878,7 +862,6 @@ __attribute__((noinline)) void Item::moveForward() {
     }
 }
 
-// 0x710045a05c
 void Item::moveEscapeBound() {
     math::Vec3 start = m_Position;
     if (m_StatusFlags & chr::STATUS_FALL) {
@@ -895,7 +878,6 @@ void Item::moveEscapeBound() {
     m_Position = pos;
 }
 
-// 0x710045a234
 void Item::setBoundJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_one_moon" : "coin_one";
     StartJump(this, FindJumpData(name));
@@ -904,7 +886,6 @@ void Item::setBoundJump() {
     m_2ndRot = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// 0x710045a328
 void Item::setEscapeJump() {
     StartJump(this, FindJumpData("super_star_entry"));
     player::Player* mario = player::GetMario();
@@ -913,7 +894,6 @@ void Item::setEscapeJump() {
     m_Dir = 180.0f - angle;
 }
 
-// 0x710045a4f0
 // FAKE: noinline: main keeps it out of line from EscapeBound::postCollision.
 __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
@@ -921,7 +901,6 @@ __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     m_Dir = AngleXZ(m_Position.get_x() - marioPos.get_x(), m_Position.get_z() - marioPos.get_z());
 }
 
-// 0x710045a62c
 void Item::Vanish::update(Item* item) {
     if (!active) {
         return;
@@ -950,8 +929,10 @@ void Item::Vanish::update(Item* item) {
     blinkTimer.elapsed = blinkTimer.elapsed + 1 < blink.interval ? blinkTimer.elapsed + 1 : 0;
 }
 
-// Not in the game as a function of its own: inlined at link time into item::Manager::drawDebugName
-// (0x7100557cf8), which is why its "---:--" copy is two loads from the literal there.
+/**
+ * Writes the time left before the item vanishes ("sss:cc", or "---:--" once it is up) to `out`; whether it is
+ * vanishing.
+ */
 bool GetVanishTime(const Item* item, std::string& out) {
     bool active = item->m_Vanish.active;
     s32 rem = item->m_Vanish.timer.limit + item->m_Vanish.blink.start - item->m_Vanish.timer.elapsed;
@@ -967,7 +948,6 @@ bool GetVanishTime(const Item* item, std::string& out) {
     return active;
 }
 
-// 0x710045a770
 void* Item::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }

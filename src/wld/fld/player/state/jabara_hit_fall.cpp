@@ -21,16 +21,16 @@ namespace state {
 
 namespace {
 
-// The first animation of the player's model, or null.
+/** The first animation of the player's model, or null. */
 inline gfx::ModelAnim* GetModelAnime(Player* player) {
     return player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
 }
 
-// The stick's direction (left or right only: 90 or 270), 0 when the stick's X is off or centred.
+/** The stick's direction (left or right only: 90 or 270), 0 when the stick's X is off or centred. */
 f32 StickDir(Player* player) {
     f32 dir = 0.0f;
     if (!player->isDisableMoveStickX()) {
-        f32 x = player->m_HitOffsetY;
+        f32 x = player->m_Key.keys.stickX;
         if (x < 0.0f || x > 0.0f) {
             dir = math::CalcDir(x, 0.0f);
         }
@@ -40,8 +40,7 @@ f32 StickDir(Player* player) {
 
 }  // namespace
 
-// The grab starts still: the move animation stopped, the side kept, on the ground.
-// 0x71008f2150
+/** The grab starts still: the move animation stopped, the side kept, on the ground. */
 void JabaraGrab::enter(Player* player) {
     player->changeAnime("バーにつかまって移動", 0, 0.0f, false, false);
     if (gfx::ModelAnim* anim = GetModelAnime(player)) {
@@ -54,16 +53,17 @@ void JabaraGrab::enter(Player* player) {
     m_Side = 1.0f;
 }
 
-// While not stopped: A or B lets go (the fall), else the stick moves the player along the bar
-// (its side of the camera picks the direction) and the move animation plays forwards or
-// backwards with the speed.
-// 0x71008f2210
+/**
+ * While not stopped: A or B lets go (the fall), else the stick moves the player along the bar
+ * (its side of the camera picks the direction) and the move animation plays forwards or
+ * backwards with the speed.
+ */
 void JabaraGrab::update(Player* player) {
     StopWait* stop = player->m_StopWait.get();
     if (stop->isStop() || stop->request) {
         return;
     }
-    if (!((player->m_ModeMask | player->m_LectureMask) & 0x80000) &&
+    if (!((player->m_Key.modeMask | player->m_LectureMask) & 0x80000) &&
         (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);
@@ -150,10 +150,9 @@ JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}
 
 JabaraGrab::JabaraGrab(const char* name, s32 id) : State(name, id) {}
 
-// 0x71008f2968
 void JabaraGrab::postCollision(Player* player) {}
 
-// 0x71008f296c
+/** Gives Mario his plain jump back. */
 void JabaraGrab::exit(Player* player) {
     player->m_Direction.m_Flags &= ~chr::DIRECTION_KEEP_SIDE;
     const char* name = player->m_Style->m_JumpDataName;
@@ -174,7 +173,6 @@ void JabaraGrab::exit(Player* player) {
     player->m_SystemCtrl->shipModeEnded = true;
 }
 
-// 0x71008f2a04
 JabaraGrab::~JabaraGrab() {}
 
 }  // namespace state

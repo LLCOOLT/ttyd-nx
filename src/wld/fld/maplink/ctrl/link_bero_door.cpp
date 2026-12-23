@@ -51,9 +51,10 @@ static const u32 BERO_DOOR_HIT_PLACES = 0x1200c03;
 // FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
-// The door is a case the player accesses (Check_Access), like a door, that runs the link's exit
-// like a bero.
-// 0x7100aa69d4
+/**
+ * The door is a case the player accesses (Check_Access), like a door, that runs the link's exit
+ * like a bero.
+ */
 void LinkBeroDoor::entry(LinkNode* link) {
     cases::Check_Access::Param* param = new cases::Check_Access::Param(BERO_DOOR_BALLOON);
     cases::EntryData data;
@@ -72,7 +73,6 @@ void LinkBeroDoor::entry(LinkNode* link) {
     data.m_Script = script;
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);
-    // The search keys read into locals, the argument first (main's reload order after entry()).
     const void* arg = data.m_Arg;
     const char* name = data.m_Name;
     const char* func = data.m_Func;
@@ -82,8 +82,6 @@ void LinkBeroDoor::entry(LinkNode* link) {
     }
 }
 
-// The deleting destructor is 0x7100aa6d64.
-// 0x7100aa6d50
 LinkBeroDoor::~LinkBeroDoor() {}
 
 }  // namespace ctrl
@@ -91,31 +89,30 @@ LinkBeroDoor::~LinkBeroDoor() {}
 }  // namespace fld
 }  // namespace wld
 
-// The request natives' hint helpers (src/script/gor_Irai.cpp, not decompiled yet): the hint
-// level of the current request worked out (0x7100a4e590), and its hint's message (0x7100a4cd50).
+// The request natives' hint helpers (src/script/gor_Irai.cpp): the hint level of the
+// current request worked out, and its hint's message.
 namespace gor_Irai {
 void PrepareHintLevel();
 const char* GetHintMsg();
 s32 GetProgressHintLevel();
 }  // namespace gor_Irai
 
-// ---- The pause menu log's memo and art gallery (ui::hud). FIXME: this code is the pause menu's
-// (it works on g_WinModel and WinWork), not the links'; the unit split puts it after
-// LinkBeroDoor, and it may belong to a file of its own.
+// ---- The pause menu log's memo and art gallery (ui::hud).
+// Unknown: this code is the pause menu's (it works on g_WinModel and WinWork), not the links', but it follows
+// LinkBeroDoor in the game's code; it may come from a file of its own.
 
 namespace ui {
 namespace hud {
 
 namespace {
 
-// Plays a menu sound effect.
+/** Plays a menu sound effect. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Stops the animation on channel `channel` of `layer`'s own model and puts it back to its start
-// (inlined: the frame controller's reset and m_IsEnded cleared).
+/** Stops the animation on channel `channel` of the layer's own model and puts it back to its start. */
 inline void RewindAnim(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return;
@@ -124,22 +121,21 @@ inline void RewindAnim(Layer& layer, s32 channel) {
     if (anim != nullptr) {
         anim->m_Speed = 0.0f;
     }
-    // TODO: the frame controller's reset (m_FrameCtrl's callback, then m_IsEnded and the byte
-    // after it cleared).
     layer.setAnimFrame(channel, 0.0f);
 }
 
+/** Starts the layer's animation `name` on `channel` from its first frame. */
 inline void ResetAnim(Layer& layer, const std::string& name, s32 channel) {
     layer.playAnim(name.c_str(), channel, false, false, false);
     RewindAnim(layer, channel);
 }
 
-// The HUD's art file as a texture archive.
+/** The HUD's art file as a texture archive. */
 inline nn::gfx::ResTextureFile* GetArtTextures() {
     return nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[2]->getData());
 }
 
-// Shows a layer's parts again (Layer::refresh the other way round).
+/** Shows a layer's parts again (Layer::refresh the other way round). */
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
@@ -152,8 +148,10 @@ inline void ShowLayer(Layer& layer) {
     }
 }
 
-// Whether chapter `chapter` of the art gallery is open: the story has passed it and its
-// star pieces are all found; the specials need neither.
+/**
+ * Whether chapter `chapter` of the art gallery is open: the story has passed it and its
+ * star pieces are all found; the specials need neither.
+ */
 inline bool IsArtChapterOpen(s32 chapter) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
@@ -163,7 +161,7 @@ inline bool IsArtChapterOpen(s32 chapter) {
     return false;
 }
 
-// Whether every picture of art chapter `chapter` has been seen.
+/** Whether every picture of art chapter `chapter` has been seen. */
 inline bool IsArtAllSeen(s32 chapter) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (chapter > 8) {
@@ -174,7 +172,7 @@ inline bool IsArtAllSeen(s32 chapter) {
     return pouch->isGalleryArtAllOpen(chapter);
 }
 
-// Sets the explanation of chapter `chapter` of the art gallery.
+/** Sets the explanation of chapter `chapter` of the art gallery. */
 inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
     char label[0x20];
     std::sprintf(label, "MainMenuLog_Gallery_Btn_%02d", chapter);
@@ -196,7 +194,7 @@ inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
     winExplainSet(wp, 0, text, label, text2, -1);
 }
 
-// The names of the memo's page animations, by page (the request tips have their own).
+/** The names of the memo's page animations, by page (the request tips have their own). */
 inline std::vector<std::string> MemoPageAnims(bool in) {
     std::vector<std::string> names;
     names.emplace_back("");
@@ -208,7 +206,7 @@ inline std::vector<std::string> MemoPageAnims(bool in) {
 
 }  // namespace
 
-// Whether the list of the memo's page `page` has no rows; the two text pages have no list.
+/** Whether the list of the memo's page `page` has no rows; the two text pages have no list. */
 static inline bool MemoListEmpty(const WinWork* wp, s32 page) {
     switch (page) {
     case 2:
@@ -219,9 +217,10 @@ static inline bool MemoListEmpty(const WinWork* wp, s32 page) {
     return true;
 }
 
-// Whether the memo's page `page` has more than it shows: the texts of pages 0 and 1 scroll, the
-// star piece and shine sprite lists hold more than 8 rows.
-// 0x7100aa6d90
+/**
+ * Whether the memo's page `page` has more than it shows: the texts of pages 0 and 1 scroll, the
+ * star piece and shine sprite lists hold more than 8 rows.
+ */
 bool winMemoCanScroll(WinWork* wp, s32 page) {
     switch (page) {
     case 0:
@@ -237,8 +236,7 @@ bool winMemoCanScroll(WinWork* wp, s32 page) {
     }
 }
 
-// Slides the memo's pages in up to `page` (each on channel 3 + its number).
-// 0x7100aa6e10
+/** Slides the memo's pages in up to `page` (each on channel 3 + its number). */
 // FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
 // dead-argument elimination drops it at the calls.
 __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
@@ -260,8 +258,7 @@ __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
     }
 }
 
-// Slides the memo's pages after `page` out.
-// 0x7100aa7700
+/** Slides the memo's pages after `page` out. */
 // FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
 // dead-argument elimination drops it at the calls.
 __attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
@@ -283,9 +280,10 @@ __attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
     }
 }
 
-// Shows memo page `page`: the request tip of the current request at its hint level (sliding in
-// on page 0, out on the others), and the page's scroll bar.
-// 0x7100aa7e70
+/**
+ * Shows memo page `page`: the request tip of the current request at its hint level (sliding in
+ * on page 0, out on the others), and the page's scroll bar.
+ */
 void winMemoPageSet(WinWork* wp, s32 page) {
     wp->memoScroll = 0.0f;
     wp->memoScrollTo = 0.0f;
@@ -293,7 +291,7 @@ void winMemoPageSet(WinWork* wp, s32 page) {
         gor_Irai::PrepareHintLevel();
         s32 request = pouch::g_Switch->getGsw("GSW_IRI_NUM");
         s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
-        // The request tips, by request and hint level (0x7100f005a8 + request * 0x38).
+        // The request tips, by request and hint level.
         std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[request][level - 1];
         if (tip.size() != 0) {
             std::string anim = page != 0 ? "MainMenu_Log_Memo_Quest_Tips_Out" : "MainMenu_Log_Memo_Quest_Tips_In";
@@ -324,7 +322,7 @@ void winMemoPageSet(WinWork* wp, s32 page) {
     }
 }
 
-// The channel of the scroll arrows on memo page `page`.
+/** The channel of the scroll arrows on memo page `page`. */
 static inline s32 MemoScrollAnim(s32 page) {
     switch (page) {
     case 0:
@@ -340,7 +338,7 @@ static inline s32 MemoScrollAnim(s32 page) {
     }
 }
 
-// Whether memo page `page` is the quest's. A switch as its siblings: main keeps the answer of each arm.
+/** Whether memo page `page` is the quest's. */
 static inline bool MemoPageIsQuest(s32 page) {
     switch (page) {
     case 0:
@@ -350,7 +348,7 @@ static inline bool MemoPageIsQuest(s32 page) {
     }
 }
 
-// How far the text of page `page` scrolls.
+/** How far the text of page `page` scrolls. */
 static inline f32 MemoScrollMax(const WinWork* wp, s32 page) {
     switch (page) {
     case 0:
@@ -361,8 +359,10 @@ static inline f32 MemoScrollMax(const WinWork* wp, s32 page) {
     return 0.01f;
 }
 
-// The frames of a text's scroll bar: `move` where it stands and `ratio` its length, both in percent. They keep
-// the caller's values when the text is scrolled past its end.
+/**
+ * The frames of a text's scroll bar: `move` where it stands and `ratio` its length, both in percent. They keep
+ * the caller's values when the text is scrolled past its end.
+ */
 static inline void MemoScrollBarFrames(s32 scrollTo, s32 pageHeight, s32 height, s32& move, f32& ratio) {
     if (height != 0 && scrollTo < height) {
         move = std::fmin(std::fmax(scrollTo * 100.0f / height, 0.0f), 100.0f);
@@ -374,7 +374,7 @@ static inline void MemoScrollBarFrames(s32 scrollTo, s32 pageHeight, s32 height,
     }
 }
 
-// The text style of the body text on memo page `page`.
+/** The text style of the body text on memo page `page`. */
 static inline const char* MemoBodyStyle(s32 page) {
     switch (page) {
     case 0:
@@ -390,7 +390,7 @@ static inline const char* MemoBodyStyle(s32 page) {
     }
 }
 
-// Whether the text of page `page` (0 the quest, 1 the way on) is longer than its window.
+/** Whether the text of page `page` (0 the quest, 1 the way on) is longer than its window. */
 static inline bool MemoTextScrolls(const WinWork* wp, s32 page) {
     switch (page) {
     case 0:
@@ -401,7 +401,7 @@ static inline bool MemoTextScrolls(const WinWork* wp, s32 page) {
     return false;
 }
 
-// The height in pixels of memo page `page`'s text window.
+/** The height in pixels of memo page `page`'s text window. */
 static inline s32 MemoPageHeight(s32 page) {
     switch (page) {
     case 0:
@@ -417,7 +417,7 @@ static inline s32 MemoPageHeight(s32 page) {
     }
 }
 
-// The scroll bar's locator on memo page `page`.
+/** The scroll bar's locator on memo page `page`. */
 static inline std::string MemoScrollBarPart(s32 page) {
     switch (page) {
     case 0:
@@ -433,7 +433,7 @@ static inline std::string MemoScrollBarPart(s32 page) {
     }
 }
 
-// The body text's node on memo page `page`.
+/** The body text's node on memo page `page`. */
 static inline std::string MemoBodyNode(s32 page) {
     switch (page) {
     case 0:
@@ -449,7 +449,7 @@ static inline std::string MemoBodyNode(s32 page) {
     }
 }
 
-// The label of the body text on memo page `page`.
+/** The label of the body text on memo page `page`. */
 static inline std::string MemoMessage(WinWork* wp, s32 page) {
     switch (page) {
     case 0:
@@ -465,9 +465,10 @@ static inline std::string MemoMessage(WinWork* wp, s32 page) {
     }
 }
 
-// The memo's main while no list has the cursor: the page turns, the text scrolls, the request
-// tip's pages turn and B closes the log's page (-2).
-// 0x7100aa8260
+/**
+ * The memo's main while no list has the cursor: the page turns, the text scrolls, the request
+ * tip's pages turn and B closes the log's page (-2).
+ */
 s32 winMemoMain(WinWork* wp) {
     bool iri = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
     bool noIri = !iri;
@@ -664,20 +665,20 @@ s32 winMemoMain(WinWork* wp) {
     return 0;
 }
 
-// Where the title of a star piece or shine sprite goes in its text box.
+/** Where the title of a star piece or shine sprite goes in its text box. */
 inline const math::Vec3& MemoTitlePos() {
     static const math::Vec3 s_TitlePos(nn::util::Vector3f::ConstantZero);
     return s_TitlePos;
 }
 
-// The height of the memo locator `name` (0 without one).
+/** The height of the memo locator `name` (0 without one). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline f32 MemoLocatorY(const char* name) {
     gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator(name);
     return (lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
 }
 
-// The push animation of the button under the cursor, if the list has scrolled to it.
+/** The push animation of the button under the cursor, if the list has scrolled to it. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool starPiece) {
     s32 top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
@@ -695,7 +696,9 @@ __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool star
     }
 }
 
-// Fills the window of the star piece or shine sprite under the cursor: its title, its text and how far that scrolls.
+/**
+ * Fills the window of the star piece or shine sprite under the cursor: its title, its text and how far that scrolls.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool starPiece) {
     {
@@ -714,7 +717,7 @@ __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool star
     }
 }
 
-// As winMemoStarPieceSelect and winMemoShineSelect, which main inlines here from their own unit.
+/** As winMemoStarPieceSelect and winMemoShineSelect. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
     s32 prev = g_WinWork.memoStarPieceCursor;
@@ -747,9 +750,10 @@ __attribute__((always_inline)) inline void MemoShineSelect(s32 index) {
     g_WinWork.memoShineCursor = index;
 }
 
-// The memo's star piece and shine sprite lists while one has the cursor: the cursor's moves, A
-// opening the window of the piece or sprite chosen, B giving the cursor back.
-// 0x7100aa92d0
+/**
+ * The memo's star piece and shine sprite lists while one has the cursor: the cursor's moves, A
+ * opening the window of the piece or sprite chosen, B giving the cursor back.
+ */
 s32 winMemoListMain(WinWork* wp) {
     bool starPiece = wp->memoPage == 2;
     f32 scrollV;
@@ -917,9 +921,10 @@ s32 winMemoListMain(WinWork* wp) {
     return 0;
 }
 
-// The window of a star piece or shine sprite: the sticks scroll its text, B closes it and the left button the
-// log's page (-2).
-// 0x7100aaa690
+/**
+ * The window of a star piece or shine sprite: the sticks scroll its text, B closes it and the left button the
+ * log's page (-2).
+ */
 s32 winMemoDetailMain(WinWork* wp) {
     s32 page = wp->memoPage;
     bool starPiece = page == 2;
@@ -1004,7 +1009,7 @@ s32 winMemoDetailMain(WinWork* wp) {
     return 0;
 }
 
-// Gives the fortunes loaded by uranaisi::DataAlloc back (the script function DataFree).
+/** Gives the fortunes loaded by uranaisi::DataAlloc back (the script function DataFree). */
 static void FreeFortuneData() {
     uranaisi::Data& data = uranaisi::g_Data;
     if (data.m_Entries != nullptr) {
@@ -1017,8 +1022,10 @@ static void FreeFortuneData() {
     }
 }
 
-// How many fortunes of the collection `prefix` ("un_starpiece" or "un_supercoin") the fortune
-// teller has told, from the loaded data.
+/**
+ * How many fortunes of the collection `prefix` ("un_starpiece" or "un_supercoin") the fortune
+ * teller has told, from the loaded data.
+ */
 static s32 CountFortunesRead(const char* prefix) {
     s32 count = 0;
     for (s32 i = 0; i < uranaisi::g_Data.m_Count; i++) {
@@ -1029,8 +1036,10 @@ static s32 CountFortunesRead(const char* prefix) {
     return count;
 }
 
-// The label of the next goal's fortune ("%s_%04d" by uranaisi's data prefix) when `number` is the
-// loaded fortune's, else "".
+/**
+ * The label of the next goal's fortune ("%s_%04d" by uranaisi's data prefix) when `number` is the
+ * loaded fortune's, else "".
+ */
 static as::string NextFortuneLabel(s32 number) {
     if (number == uranaisi::g_Data.m_Entries[0].m_No) {
         char label[0x80];
@@ -1040,11 +1049,12 @@ static as::string NextFortuneLabel(s32 number) {
     return as::string("");
 }
 
-// Sets the memo page up: the request's texts and tip, the fortune teller's next goal, the lists
-// of the star pieces and shine sprites told about and not found yet, and the pages' scroll bars;
-// then shows page memoPage (the fortunes alone before the first request, the requests alone before
-// the first fortune).
-// 0x7100aaafc0
+/**
+ * Sets the memo page up: the request's texts and tip, the fortune teller's next goal, the lists
+ * of the star pieces and shine sprites told about and not found yet, and the pages' scroll bars;
+ * then shows page memoPage (the fortunes alone before the first request, the requests alone before
+ * the first fortune).
+ */
 void winMemoSetup(WinWork* wp) {
     bool hasRequests = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
     // 0 the requests alone, 1 the fortunes alone, 2 both.
@@ -1212,7 +1222,6 @@ void winMemoSetup(WinWork* wp) {
 
     // The scroll bars of the pages and lists put back (the lists' only when they have more than
     // the 8 rows shown).
-    // 0x7100aac970
     auto winMemoScrollBarReset = [&](const std::string& part, const std::string& anim, bool on) {
         layer->playPartAnim(part.c_str(), anim.c_str(), 0, false, false, false);
         layer->playPartAnim(part.c_str(), on ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off", 1, false, false, false);
@@ -1234,9 +1243,10 @@ void winMemoSetup(WinWork* wp) {
     winMemoPageSet(wp, wp->memoPage);
 }
 
-// Opens the memo page: the lists' buttons from their first rows shown, the selected button of
-// the list that has the cursor, the line animations and the explanation's window out.
-// 0x7100aacc30
+/**
+ * Opens the memo page: the lists' buttons from their first rows shown, the selected button of
+ * the list that has the cursor, the line animations and the explanation's window out.
+ */
 void winMemoOpen(WinWork* wp) {
     wp->logState = 5;
     winLogMemoOpen(wp);
@@ -1294,9 +1304,10 @@ void winMemoOpen(WinWork* wp) {
     ui::g_Manager->m_Explain->out(1);
 }
 
-// Puts the art gallery's picture viewer away: the dummy picture back on the units and the
-// viewer, and the art file released.
-// 0x7100aad240
+/**
+ * Puts the art gallery's picture viewer away: the dummy picture back on the units and the
+ * viewer, and the art file released.
+ */
 // FAKE: weak: main's callers pass the WinWork; for a non-weak definition dead-argument elimination
 // makes winArtListOpen pass undef (no `mov x0, x19`).
 __attribute__((weak)) void winArtViewExit(WinWork*) {
@@ -1317,14 +1328,16 @@ __attribute__((weak)) void winArtViewExit(WinWork*) {
     }
 }
 
+/** Whether picture `slot` of the art gallery is open. */
 // FAKE: the seen flag read through a PouchStatus reference parameter.
 static inline bool ArtOpen(const pouch::PouchStatus& status, s64 slot) {
     return status.galleryArtOpen[slot];
 }
 
-// Shows the art units of row `row` of the open chapter (four to a row, from the row before):
-// each with its picture and its new mark, those past the chapter's pictures hidden.
-// 0x7100aadde0
+/**
+ * Shows the art units of row `row` of the open chapter (four to a row, from the row before):
+ * each with its picture and its new mark, those past the chapter's pictures hidden.
+ */
 void winArtUnitsSet(WinWork* wp, s32 row) {
     if (ui::g_Manager->m_Files[2] == nullptr) {
         return;
@@ -1352,10 +1365,11 @@ void winArtUnitsSet(WinWork* wp, s32 row) {
     }
 }
 
-// Opens the art list of the chosen chapter: its title, its units from the first row with the
-// cursor's selected, its scroll bar, and the chapter's art file loaded (the viewer put away
-// first when another chapter's file is loaded).
-// 0x7100aad690
+/**
+ * Opens the art list of the chosen chapter: its title, its units from the first row with the
+ * cursor's selected, its scroll bar, and the chapter's art file loaded (the viewer put away
+ * first when another chapter's file is loaded).
+ */
 void winArtListOpen(WinWork* wp) {
     wp->galleryState = 1;
     s32 chapter = wp->artChapter;
@@ -1399,10 +1413,11 @@ void winArtListOpen(WinWork* wp) {
     wp->artSelected = chapter;
 }
 
-// Moves the cursor of the gallery's chapter buttons (two columns) by `dx` and `dy`; only the
-// chapters the story has reached take it, wrapping around when `trigger` is true.
-// "SE_SYS_Menu_Cursor" when it moved, "SE_SYS_Menu_Cursor_NG" when it could not (and `trigger`).
-// 0x7100aadc00
+/**
+ * Moves the cursor of the gallery's chapter buttons (two columns) by `dx` and `dy`; only the
+ * chapters the story has reached take it, wrapping around when `trigger` is true.
+ * "SE_SYS_Menu_Cursor" when it moved, "SE_SYS_Menu_Cursor_NG" when it could not (and `trigger`).
+ */
 s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     s32 cursor = wp->artChapter;
     s32 row = cursor / 2;
@@ -1438,9 +1453,10 @@ s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     return cursor;
 }
 
-// The art gallery's chapter choice: the stick moves the chapter, A opens an open chapter's list,
-// B closes the log's page, +/PAD_LEFT exits (-2). The chapter buttons show which chapters are open and new.
-// 0x7100aade10
+/**
+ * The art gallery's chapter choice: the stick moves the chapter, A opens an open chapter's list,
+ * B closes the log's page, +/PAD_LEFT exits (-2). The chapter buttons show which chapters are open and new.
+ */
 s32 winArtChapterMain(WinWork* wp) {
     s32 chapter = wp->artChapter;
     s32 next;
@@ -1513,14 +1529,15 @@ s32 winArtChapterMain(WinWork* wp) {
     // The cursor finger on the chosen chapter.
     gfx::lct::Locator* lct = button->findLocator("Lct_C_");
     winLogStoneCenterSet(wp, lct == nullptr ? nn::util::Vector3f::ConstantZero
-                                            : reinterpret_cast<const nn::util::Vector3f&>(lct->m_WorldPos));
+                                            : lct->m_WorldPos);
     wp->artChapter = chapter;
     return 0;
 }
 
-// Opens the art gallery's page: the chapter buttons, or the list of the open chapter once its
-// art file has loaded.
-// 0x7100aae8f0
+/**
+ * Opens the art gallery's page: the chapter buttons, or the list of the open chapter once its
+ * art file has loaded.
+ */
 s32 winArtGalleryOpen(WinWork* wp) {
     fs::File* art = ui::g_Manager->m_Files[2];
     if (art == nullptr) {
@@ -1540,13 +1557,14 @@ s32 winArtGalleryOpen(WinWork* wp) {
     return 0;
 }
 
-// Marks the picture under the cursor as seen: its unit's new mark off, and the chapter button's
-// off once every picture of the chapter is seen.
-// 0x7100aaea10
+/**
+ * Marks the picture under the cursor as seen: its unit's new mark off, and the chapter button's
+ * off once every picture of the chapter is seen.
+ */
 void winArtSeenSet(WinWork* wp) {
     s32 chapter = wp->artChapter;
     s32 cursor = wp->artLists[chapter].cursor;
-    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+    // FAKE: `seen` is galleryArtOpen[index], reached through the pouch's address moved by the index.
     FAKE_BARRIER();
     u8* data = reinterpret_cast<u8*>(pouch::g_PouchData) + (chapter * pouch::GALLERY_GROUP_SIZE + cursor);
     FAKE_VALUE(data);
@@ -1563,7 +1581,7 @@ void winArtSeenSet(WinWork* wp) {
                         false, false, false);
 }
 
-// Puts the menu's cursor finger on the unit under the art list's cursor.
+/** Puts the menu's cursor finger on the unit under the art list's cursor. */
 // FAKE: weak: it is inlined only at the link, so the row stored just before is read again.
 __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
     const WinGalleryList& list = wp->artLists[wp->artChapter];
@@ -1583,8 +1601,10 @@ __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
     }
 }
 
-// Selects the unit under the cursor after a move (none while the list is more than a row off its place) and puts the
-// old one back.
+/**
+ * Selects the unit under the cursor after a move (none while the list is more than a row off its place) and puts the
+ * old one back.
+ */
 inline void winArtCursorSelect(WinWork* wp) {
     // FAKE: the old unit's reset written in every arm, two of the tests negated, as main's blocks.
     const WinGalleryList& moved = wp->artLists[wp->artChapter];
@@ -1612,9 +1632,10 @@ inline void winArtCursorSelect(WinWork* wp) {
     wp->artLists[wp->artChapter].selected = unit;
 }
 
-// The art list: the stick moves the cursor over the units (four to a row), A shows the picture
-// in the viewer, B goes back to the chapters and +/PAD_LEFT closes the log's page (-2).
-// 0x7100aaeb90
+/**
+ * The art list: the stick moves the cursor over the units (four to a row), A shows the picture
+ * in the viewer, B goes back to the chapters and +/PAD_LEFT closes the log's page (-2).
+ */
 s32 winArtListMain(WinWork* wp) {
     if (wp->trigger & WIN_KEY_B) {
         winArtSeenSet(wp);

@@ -14,19 +14,19 @@ namespace wld {
 namespace fld {
 namespace party {
 
-// Starts the hint script (src/unknown/7100aa3148.cpp, 0x7100aa3700).
+/** Starts the hint script (src/unknown/7100aa3148.cpp). */
 void StartHintCommand();
-// The thread "party_hint_command" of the hint script (0x7102616c78).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The thread "party_hint_command" of the hint script.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
-// Three steps of SelectHint's script condition (src/unknown/7100aa3148.cpp, 0x7100aa4360).
+/** Three steps of SelectHint's script condition (src/unknown/7100aa3148.cpp). */
 // FAKE: in this unit because main inlines them only at the link; their unit is not known.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
 void RunHintContext(const as::ContextHandle& context, bool* result);
 
-// The script of `handle` while it is registered in the handle table: ScriptHandle(handle.get()).get().
+/** The script of `handle` while it is registered in the handle table: ScriptHandle(handle.get()).get(). */
 as::Script* FindHintScript(const as::ScriptHandle& handle) {
     if (handle.m_Index != as::HandlePtr::INVALID_INDEX) {
         as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
@@ -51,12 +51,12 @@ none:
     return nullptr;
 }
 
-// A new handle to the script of `handle`.
+/** A new handle to the script of `handle`. */
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle) {
     return as::ScriptHandle(handle.get());
 }
 
-// Runs the thread of a hint's condition; `result` gets what its function returns.
+/** Runs the thread of a hint's condition; `result` gets what its function returns. */
 void RunHintContext(const as::ContextHandle& context, bool* result) {
     if (context.get() == nullptr) {
         return;
@@ -68,7 +68,7 @@ namespace state {
 
 CommandHint::CommandHint(const char* name, s32 id) : State(name, id) {}
 
-// 0x7100aa5b20
+/** The partner stands still and tells its hint. */
 void CommandHint::enter(Party* party) {
     party->changeAnime("静止", 0, 0.0f, false, false);
     party->m_MoveSpeed = 0.0f;
@@ -82,7 +82,7 @@ void CommandHint::enter(Party* party) {
     StartHintCommand();
 }
 
-// 0x7100aa5c00
+/** Back to standing once the hint is over. */
 void CommandHint::update(Party* party) {
     as::Context* hint = g_HintContext.get();
     if (hint != nullptr && hint->m_State == as::Context::STATE_RUNNING) {

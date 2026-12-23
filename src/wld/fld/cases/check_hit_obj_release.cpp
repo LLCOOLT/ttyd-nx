@@ -8,8 +8,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// True from the frame the touch ends until the case has run.
-// 0x710057146c
+/** True from the frame the touch ends until the case has run. */
 bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
@@ -34,7 +33,7 @@ bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
     return hit;
 }
 
-// 0x71005715d4
+/** Runs the case; the touch it waited to end is over. */
 void Check_HitObjRelease::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Pending = false;
     // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it

@@ -1,5 +1,5 @@
-// The style change (wld::fld::player::state::StyleChange), and the swing of the characters'
-// "Lct_PrBase" bones (wld::chr::PrBase), which the link placed after it.
+// The style change (wld::fld::player::state::StyleChange), and the swing of the characters' "Lct_PrBase" bones
+// (wld::chr::PrBase).
 
 #include <cmath>
 #include <cstring>
@@ -26,7 +26,7 @@ namespace state {
 
 namespace {
 
-// The first animation of the player's model has reached its end (or there is none).
+/** The first animation of the player's model has reached its end (or there is none). */
 bool IsAnimeAtEnd(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -35,8 +35,7 @@ bool IsAnimeAtEnd(Player* player) {
     return anim->m_FrameCtrl->m_EndFrame == anim->m_FrameCtrl->m_Frame;
 }
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -53,16 +52,15 @@ inline __attribute__((always_inline)) void ChangeMotion(Player* player, const ch
 
 StyleChange::StyleChange(const char* name, s32 id) : StyleChangeState(name, id) {}
 
-// 0x71008df4ac
 StyleChange::~StyleChange() {}
 
-// 0x71008df6a0
+/** Starts the change of motion with its animation. */
 void StyleChange::enter(Player* player) {
     ChangeMotion(player, m_StartStyle.c_str());
     player->changeAnime(m_Anime.c_str(), 0, 0.0f, false, false);
 }
 
-// 0x71008df748
+/** After the animation takes the new motion, calls what waits for it and goes to the next state. */
 void StyleChange::update(Player* player) {
     if (!IsAnimeAtEnd(player)) {
         return;
@@ -73,10 +71,8 @@ void StyleChange::update(Player* player) {
     player->m_StateManager->change(static_cast<PlayerStateId>(getNextId()));
 }
 
-// 0x71008df8cc
 void StyleChange::postCollision(Player* player) {}
 
-// 0x71008df8d0
 void StyleChange::exit(Player* player) {}
 
 }  // namespace state

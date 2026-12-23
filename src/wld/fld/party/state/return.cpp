@@ -13,11 +13,12 @@ namespace state {
 
 Return::Return(const char* name, s32 id) : State(name, id) {}
 
+/** The steps all partner states share after the collision. */
 void Return::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
-// 0x7100574aac
+/** Starts the way back to the last good place. */
 void Return::enter(Party* party) {
     party->m_FollowReset.m_Current = false;
     party->m_ReturnCount = 0;
@@ -33,7 +34,7 @@ void Return::enter(Party* party) {
                            chr::STATUS_GROUND;
 }
 
-// 0x7100574c2c
+/** Moves the partner to the place, faster the longer it takes. */
 void Return::update(Party* party) {
     math::Vec3 dest = party->m_ReturnPos;
     math::Vec3 pos = party->m_Position;
@@ -76,7 +77,7 @@ void Return::update(Party* party) {
     party->changeState(STATE_STAY);
 }
 
-// 0x7100575118
+/** Follows again, facing Mario's side. */
 void Return::exit(Party* party) {
     party->m_FollowReset.m_Current = true;
     party->m_Returned = true;

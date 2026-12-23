@@ -13,6 +13,7 @@ namespace wld {
 namespace fld {
 namespace mobj {
 
+/** The script type for a walk over a list of map objects. */
 class HandleIterator : public chr::HandleIterator {
 public:
     HandleIterator() {}
@@ -21,6 +22,7 @@ public:
     MobjHandle GetHandle() { return MobjHandle(get()); }
 };
 
+/** The script type for a list of map objects. */
 class HandleList : public chr::HandleList {
 public:
     explicit HandleList(const std::list<chr::Chr*>& list) : chr::HandleList(list) {}

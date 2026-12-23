@@ -135,10 +135,8 @@ static inline f32 ClampToExtent(f32 v, f32 extent) {
     return -extent <= clamped ? clamped : -extent;
 }
 
-/** The distance of `d` along `axis`, clamped to [-extent, extent]. */
-static inline f32 BoxAxisDistance(const math::Vec3& axis, const math::Vec3& d, f32 extent) {
-    math::Vec3 m(vmulq_f32(axis._v, d._v));
-    f32 dist = m.get_x() + axis.get_y() * d.get_y() + axis.get_z() * d.get_z();
+/** `dist` clamped to [-extent, extent], tested as BoxAxisDistance tests it. */
+static inline f32 ClampBoxDistance(f32 dist, f32 extent) {
     if (dist > extent) {
         dist = extent;
     }
@@ -146,6 +144,12 @@ static inline f32 BoxAxisDistance(const math::Vec3& axis, const math::Vec3& d, f
         dist = -extent;
     }
     return dist;
+}
+
+/** The distance of `d` along `axis`, clamped to [-extent, extent]. */
+static inline f32 BoxAxisDistance(const math::Vec3& axis, const math::Vec3& d, f32 extent) {
+    math::Vec3 m(vmulq_f32(axis._v, d._v));
+    return ClampBoxDistance(m.get_x() + axis.get_y() * d.get_y() + axis.get_z() * d.get_z(), extent);
 }
 
 /** The point of the box (half extents `extent`, centre `center`, axes the rows of `matrix`) closest to `p`. */
@@ -864,51 +868,18 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     math::Vec3 axis1 = BoxAxis(matrix, 1);
     math::Vec3 axis2 = BoxAxis(matrix, 2);
     math::Vec3 d = center - boxCenter;
-    // FAKE: `qy` is bound to s17, the register it has in main.
-    register f32 qy asm("s17") = boxCenter.get_y();
-    FAKE_VALUE_FP(qy);
-    math::Vec3 m0(vmulq_f32(axis0._v, d._v));
-    register f32 axis0_y asm("s7") = axis0.get_y();
-    register f32 axis0_z asm("s16") = axis0.get_z();
-    f32 xy0 = m0.get_x() + axis0_y * d.get_y();
-    f32 dist0 = xy0 + axis0_z * d.get_z();
-    // FAKE: an empty asm hides `axis0_y` from the optimiser.
-    FAKE_VALUE_FP(axis0_y);
-    FAKE_VALUE_FP(axis0_z);
-    if (dist0 > extent.get_x()) {
-        dist0 = extent.get_x();
-    }
-    if (dist0 < -extent.get_x()) {
-        dist0 = -extent.get_x();
-    }
+    f32 dist0 = ClampBoxDistance(axis0.get_x() * d.get_x() + axis0.get_y() * d.get_y() +
+                                 axis0.get_z() * d.get_z(), extent.get_x());
     f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
-    qy += dist0 * axis0.get_y();
+    f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
     f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
-    f32 dist1 = [&]() {
-        math::Vec3 m1(vmulq_f32(axis1._v, d._v));
-        f32 dist = m1.get_x() + axis1.get_y() * d.get_y() + axis1.get_z() * d.get_z();
-        if (dist > extent.get_y()) {
-            dist = extent.get_y();
-        }
-        if (dist < -extent.get_y()) {
-            dist = -extent.get_y();
-        }
-        return dist;
-    }();
+    f32 dist1 = ClampBoxDistance(axis1.get_x() * d.get_x() + axis1.get_y() * d.get_y() +
+                                 axis1.get_z() * d.get_z(), extent.get_y());
     qx += dist1 * axis1.get_x();
     qy += dist1 * axis1.get_y();
     qz += dist1 * axis1.get_z();
-    f32 dist2 = [&]() {
-        math::Vec3 m2(vmulq_f32(axis2._v, d._v));
-        f32 dist = m2.get_x() + axis2.get_y() * d.get_y() + axis2.get_z() * d.get_z();
-        if (dist > extent.get_z()) {
-            dist = extent.get_z();
-        }
-        if (dist < -extent.get_z()) {
-            dist = -extent.get_z();
-        }
-        return dist;
-    }();
+    f32 dist2 = ClampBoxDistance(axis2.get_x() * d.get_x() + axis2.get_y() * d.get_y() +
+                                 axis2.get_z() * d.get_z(), extent.get_z());
     qx += dist2 * axis2.get_x();
     qy += dist2 * axis2.get_y();
     qz += dist2 * axis2.get_z();
@@ -923,44 +894,25 @@ __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32&
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
-    math::Vec3 axis0 = BoxAxis(matrix, 0);
-    // FAKE: `axis0_v` is bound to v6, the register it has in main.
-    register float32x4_t axis0_v asm("v6") = axis0._v;
-    FAKE_VALUE_FP(axis0_v);
-    axis0._v = axis0_v;
     math::Vec3 d = center;
     d -= boxCenter;
-    f32 dist0y = d.get_y() * axis0.get_y();
-    f32 dist0z = d.get_z() * axis0.get_z();
-    f32 dist0 = (d.get_x() * axis0.get_x() + dist0y) + dist0z;
-    if (dist0 > extent.get_x()) {
-        dist0 = extent.get_x();
-    }
-    if (dist0 < -extent.get_x()) {
-        dist0 = -extent.get_x();
-    }
+    f32 dy = d.get_y();
+    f32 dz = d.get_z();
+    math::Vec3 axis0 = BoxAxis(matrix, 0);
+    math::Vec3 m0(vmulq_f32(d._v, axis0._v));
+    f32 dist0 = ClampBoxDistance(m0.get_x() + dy * axis0.get_y() + dz * axis0.get_z(), extent.get_x());
     f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
     f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
     f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
     math::Vec3 axis1 = BoxAxis(matrix, 1);
-    f32 dist1 = d.get_x() * axis1.get_x() + d.get_y() * axis1.get_y() + d.get_z() * axis1.get_z();
-    if (dist1 > extent.get_y()) {
-        dist1 = extent.get_y();
-    }
-    if (dist1 < -extent.get_y()) {
-        dist1 = -extent.get_y();
-    }
+    f32 dist1 = ClampBoxDistance(d.get_x() * axis1.get_x() + d.get_y() * axis1.get_y() +
+                                 d.get_z() * axis1.get_z(), extent.get_y());
     qx += dist1 * axis1.get_x();
     qy += dist1 * axis1.get_y();
     qz += dist1 * axis1.get_z();
     math::Vec3 axis2 = BoxAxis(matrix, 2);
-    f32 dist2 = d.get_x() * axis2.get_x() + d.get_y() * axis2.get_y() + d.get_z() * axis2.get_z();
-    if (dist2 > extent.get_z()) {
-        dist2 = extent.get_z();
-    }
-    if (dist2 < -extent.get_z()) {
-        dist2 = -extent.get_z();
-    }
+    f32 dist2 = ClampBoxDistance(d.get_x() * axis2.get_x() + d.get_y() * axis2.get_y() +
+                                 d.get_z() * axis2.get_z(), extent.get_z());
     qx += dist2 * axis2.get_x();
     qy += dist2 * axis2.get_y();
     qz += dist2 * axis2.get_z();

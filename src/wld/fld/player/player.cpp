@@ -1,5 +1,6 @@
 #include "wld/chr/kind_cast.h"
 #include "fake.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 #include "wld/fld/player/gold_texture.h"
@@ -170,10 +171,12 @@ bool Player::isDisableHammer() const {
     return m_DisableHammer;
 }
 
+/** Whether Mario has a star, or is about to have one. */
 bool Player::isStar() const {
     return m_Star || m_StarRequest;
 }
 
+/** Forbids the menu, with `withShortcut` also the partner wheel. */
 void Player::setDisableMenu(bool disable, bool withShortcut) {
     m_DisableMenu = disable;
     if (withShortcut) {
@@ -185,13 +188,16 @@ math::Vec3 Player::getMovePower() const {
     return m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT ? math::Vec3(0.0f, 0.0f, 0.0f) : m_MovePower;
 }
 
+/** Forbids the stick to the left and to the right. */
 void Player::setDisableMoveX(bool negative, bool positive) {
     m_DisableMoveX[0] = negative;
     m_DisableMoveX[1] = positive;
 }
 
-// The entry `name` of the player's style table (wld::fld::player::s_playerData), null when there is
-// none.
+/**
+ * The entry `name` of the player's style table (wld::fld::player::s_playerData), null when there is
+ * none.
+ */
 static const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
         g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
@@ -206,12 +212,10 @@ static const PlayerStyle* FindPlayerData(const char* name) {
     return nullptr;
 }
 
-// Takes the style `name` and sizes the collision object and the character from it.
+/** Takes the style `name` and sizes the collision object and the character from it. */
 // FAKE: always_inline; main has the three copies whole (setPeachSizeNormal, Big, Small).
 __attribute__((always_inline)) static inline void SetStyleSize(Player* player, const char* name) {
     *player->m_Style = *FindPlayerData(name);
-    // The hit object's field is addressed before the style is read again (main loads m_HitObj
-    // first; the plain assignment reads the style first and changes the copy above).
     f32& offsetY = player->m_HitObj->offsetY;
     offsetY = player->m_Style->m_HitOffsetY;
     math::Vec3 size = player->m_Style->m_HitSize;
@@ -233,21 +237,22 @@ __attribute__((always_inline)) static inline void SetStyleSize(Player* player, c
     player->setHitSize(math::Vec3(width, height, width));
 }
 
-// 0x7100538498
+/** Princess Peach at her normal size. */
 void Player::setPeachSizeNormal() {
     SetStyleSize(this, "Peach");
 }
 
-// 0x7100538654
+/** Princess Peach made big. */
 void Player::setPeachSizeBig() {
     SetStyleSize(this, "PeachBig");
 }
 
-// 0x7100538810
+/** Princess Peach made small. */
 void Player::setPeachSizeSmall() {
     SetStyleSize(this, "PeachSmall");
 }
 
+/** How big Bowser is in his side scrolling stages (0 to 3), -1 outside them. */
 s32 Player::getKoopa2DLevel() {
     if (!m_Koopa2D) {
         return -1;
@@ -309,6 +314,7 @@ f32 Player::getCenterZ() {
     return m_SystemCtrl->centerPos.get_z();
 }
 
+/** Mario was put somewhere: his system positions follow. */
 void Player::onPosSet() {
     // FAKE: the x and z temporaries order the first store before the address of z.
     f32 x = m_Position.get_x();
@@ -319,51 +325,62 @@ void Player::onPosSet() {
     m_SystemCtrl->prevPos = m_SystemCtrl->pos;
     m_SystemCtrl->centerPos = m_SystemCtrl->pos + math::Vec3(0.0f, 1.0f, 0.0f);
     m_SystemCtrl->setPosY = m_Position.get_y();
-    m_SystemCtrl->setPosCounter = 0;
+    m_SystemCtrl->cameraSlack = 0.0f;
 }
 
+/**
+ * How far the camera looks ahead to the side, by the stick. Not while Mario teeters or a script holds the
+ * camera.
+ */
 f32 Player::getHitOffsetY() {
-    if ((m_Flags->action & ACTION_OTOTO) || (m_Flags->event & EVENT_FLAG_CAMERA_NO_SHIFT)) {
+    if ((m_Flags->action & ACTION_OTOTO) || (m_Flags->event & EVENT_CAMERA_NO_SHIFT)) {
         return 0.0f;
     }
-    return m_HitOffsetY;
+    return m_Key.keys.stickX;
 }
 
+/** How far the camera looks ahead in depth, by the stick. Not while Mario teeters or a script holds the camera. */
 f32 Player::getHitOffsetZ() {
-    if ((m_Flags->action & ACTION_OTOTO) || (m_Flags->event & EVENT_FLAG_CAMERA_NO_SHIFT)) {
+    if ((m_Flags->action & ACTION_OTOTO) || (m_Flags->event & EVENT_CAMERA_NO_SHIFT)) {
         return 0.0f;
     }
-    return m_HitOffsetZ;
+    return m_Key.keys.stickY;
 }
 
+/** Whether Mario is no faster than when he walks. */
 bool Player::isWalkSpeed() {
     return m_MoveSpeed <= getWalkSpeed();
 }
 
+/** Turns all tests against the map on or off. */
 void Player::setCheckToHitMap(bool enable) {
     setCheckToHitMapUpper(enable);
     setCheckToHitMapLower(enable);
     setCheckToHitMapSide(enable);
 }
 
+/** Turns the ceiling test on or off. */
 void Player::setCheckToHitMapUpper(bool enable) {
     if (m_HitObj != nullptr) {
         m_HitObj->checkUpper = enable;
     }
 }
 
+/** Turns the floor test on or off. */
 void Player::setCheckToHitMapLower(bool enable) {
     if (m_HitObj != nullptr) {
         m_HitObj->checkLower = enable;
     }
 }
 
+/** Turns the wall test on or off. */
 void Player::setCheckToHitMapSide(bool enable) {
     if (m_HitObj != nullptr) {
         m_HitObj->checkSide = enable;
     }
 }
 
+/** Whether Mario is stopped by ceilings. */
 bool Player::isCheckToHitMapUpper() {
     bool check = checksHitMap();
     if (m_HitObj != nullptr) {
@@ -372,6 +389,7 @@ bool Player::isCheckToHitMapUpper() {
     return check;
 }
 
+/** Whether Mario stands on floors. */
 bool Player::isCheckToHitMapLower() {
     bool check = checksHitMap();
     if (m_HitObj != nullptr) {
@@ -380,6 +398,7 @@ bool Player::isCheckToHitMapLower() {
     return check;
 }
 
+/** Whether Mario is stopped by walls. */
 bool Player::isCheckToHitMapSide() {
     bool check = checksHitMap();
     if (m_HitObj != nullptr) {
@@ -410,14 +429,14 @@ s32 Player::damageOnlyHP(s32 damage, bool hpLimit1) {
     return pouch::g_PouchData->hp;
 }
 
-// The name of the context running `func` for the character called `name`.
+/** The name of the context running `func` for the character called `name`. */
 static inline as::string ContextName(const char* name, const char* func) {
     char buf[256];
     sprintf(buf, "%s_%s", name, func);
     return as::string(buf);
 }
 
-// The declaration of the script function `func` taking and returning nothing.
+/** The declaration of the script function `func` taking and returning nothing. */
 static inline std::string FunctionDecl(const char* func) {
     char buf[256];
     sprintf(buf, "void %s(void)", func);
@@ -428,13 +447,13 @@ static inline std::string FunctionDecl(const char* func) {
 // so the link does not inline the call.
 u32 PartyCanBeCalled(party::Party* party) __asm__("_ZN3wld3fld5party5Party11canBeCalledEv");
 
+/** The partner's PARTY_* number, read again. */
 // FAKE: the clobber makes the member type read again at the join of two tests.
 static inline s32 ReloadPartyMemberType(const party::Party* party) {
     FAKE_CLOBBER();
     return party->m_PartyMemberType;
 }
 
-// 0x7100532edc
 s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::ChrHandle& chr,
                    const char* func, const as::ScriptHandle* script, bool direct, bool hpLimit1,
                    const math::Vec3& pos, f32 recoverHeight, f32 knockBackDir) {
@@ -494,7 +513,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
                 (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
                 ((partner = m_Party, ReloadPartyMemberType(partner) == 5) && !partner->canBeCalled() &&
-                 (m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+                 (m_Flags->action & ACTION_CLOUDA_WIND))) {
                 m_Party->forceCancelAction();
                 m_Party->damageKnockBack(knockBackDir);
             } else if (m_Party->m_PartyMemberType == 2 && !m_Party->canBeCalled()) {
@@ -509,8 +528,9 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
                 (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
                  !m_Party->canBeCalled()) ||
                 (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
-                 (m_Flags->action & ACTION_NO_PARTY_ABILITY)) ||
-                (m_Party->m_PartyMemberType == 6 && !m_Party->canBeCalled() && (m_Flags->action & ACTION_NO_ACT))) {
+                 (m_Flags->action & ACTION_CLOUDA_WIND)) ||
+                (m_Party->m_PartyMemberType == 6 && !m_Party->canBeCalled() &&
+                 (m_Flags->action & ACTION_VIVIAN_HIDE))) {
                 m_Party->forceCancelAction();
                 m_Party->damageToge();
             } else if (m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) ||
@@ -530,7 +550,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
                 (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
                  !m_Party->canBeCalled()) ||
                 (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
-                 (m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+                 (m_Flags->action & ACTION_CLOUDA_WIND))) {
                 m_Party->forceCancelAction();
                 m_Party->damageFire();
             } else if (m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) ||
@@ -571,6 +591,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
     return pouch::g_PouchData->hp;
 }
 
+/** Mario turns into the paper plane, flying to the side `dir` lies on. */
 void Player::toPlaneMode(f32 dir) {
     state::PlaneMode* plane =
         static_cast<state::PlaneMode*>(m_StateManager->m_States[STATE_PLANE_MODE].get());
@@ -596,6 +617,7 @@ __attribute__((noinline)) void Player::endVivianHide() {
     chr::FindPart(m_HitShape, ".")->SetCollideMask(PLAYER_COLLIDE_MASK);
 }
 
+/** Whether Mario is the paper plane, or still falls while he turns back. */
 bool Player::isPlaneModeAll() {
     if (isState(STATE_PLANE_MODE)) {
         return true;
@@ -609,6 +631,7 @@ bool Player::isPlaneModeAll() {
     return false;
 }
 
+/** Whether Mario turns sideways into Paper Mode right now. */
 bool Player::isBeginSlitMode() {
     if (m_Pera->m_Type != chr::PERA_SLIT) {
         return false;
@@ -616,6 +639,7 @@ bool Player::isBeginSlitMode() {
     return isState(STATE_SLIT_MODE_START);
 }
 
+/** Whether Mario turns back from Paper Mode right now. */
 bool Player::isEndSlitMode() {
     if (m_Pera->m_Type == chr::PERA_SLIT) {
         State* state = m_StateManager->m_Current;
@@ -626,6 +650,7 @@ bool Player::isEndSlitMode() {
     return false;
 }
 
+/** Whether Mario is in Paper Mode, and not changing. */
 bool Player::isSlitMode() {
     if (m_Pera->m_Type != chr::PERA_SLIT) {
         return false;
@@ -641,14 +666,17 @@ bool Player::isRollModeAll() const {
     return m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) || isState(STATE_ROLL_MODE_END);
 }
 
+/** Whether Mario is the paper plane. */
 bool Player::isPlaneMode() const {
     return isState(STATE_PLANE_MODE);
 }
 
+/** Whether Mario is the paper tube. */
 bool Player::isRollMode() {
     return m_Pera->m_Type == chr::PERA_ROLL;
 }
 
+/** Whether Mario faces left; only in Paper Mode and as the tube, else false. */
 bool Player::isModeDirLeft() {
     if (isSlitMode() || isBeginSlitMode() || isEndSlitMode()) {
         return m_Direction.isLeft();
@@ -659,6 +687,7 @@ bool Player::isModeDirLeft() {
     return false;
 }
 
+/** Where the partner follows Mario to. */
 math::Vec3 Player::getPos() {
     return m_FollowPos;
 }
@@ -702,7 +731,7 @@ bool Player::canAct() {
     if (m_StopWait->isStop() || m_StopWait->request) {
         return false;
     }
-    if (m_Flags->action & ACTION_STOP) {
+    if (m_Flags->action & ACTION_MENU) {
         return false;
     }
     if (m_SystemCtrl->type != SYSTEM_CTRL_NONE) {
@@ -717,7 +746,7 @@ bool Player::canAct() {
     if (isModeChange()) {
         return false;
     }
-    if (m_Flags->action & ACTION_NO_ACT) {
+    if (m_Flags->action & ACTION_VIVIAN_HIDE) {
         return false;
     }
     if (m_Flags->outside & OUTSIDE_NO_TOUCH_ITEM) {
@@ -729,7 +758,7 @@ bool Player::canAct() {
     // FAKE: the flags pointer is read again after isBattle (a volatile read).
     Flags* flags = *reinterpret_cast<Flags* const volatile*>(&m_Flags);
     u32 event = flags->event;
-    if ((event & EVENT_LECTURE_ONLY) && !m_LectureMode) {
+    if ((event & EVENT_EVENT) && !m_LectureMode) {
         return false;
     }
     return !(event & EVENT_PARTY_CHANGE);
@@ -759,7 +788,7 @@ __attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, 
                 if (fade == nullptr || fade->isEnd()) {
                     fade = fade::g_Manager->m_Fades[1];
                     if (fade == nullptr || fade->isEnd()) {
-                        return (m_Buttons & BUTTONS_SHORTCUT_MASK) == button && !(m_DisabledButtons & button);
+                        return (m_Key.keys.trigger & BUTTONS_SHORTCUT_MASK) == button && !(m_Key.disabled & button);
                     }
                 }
             }
@@ -772,10 +801,12 @@ bool Player::isEnableShortcut1() {
     return isEnableShortcut(m_ForceShortcut[0], 0x1000, false, false);
 }
 
+/** Whether the second shortcut button works. */
 bool Player::isEnableShortcut2() {
     return isEnableShortcut(m_ForceShortcut[1], 0x2000, false, false);
 }
 
+/** Whether the third shortcut button works. */
 bool Player::isEnableShortcut3() {
     return isEnableShortcut(m_ForceShortcut[2], 0x4000, false, false);
 }
@@ -784,6 +815,7 @@ bool Player::isEnableMenu() {
     return isEnableShortcut(m_ForceMenu, 0x40, true, false);
 }
 
+/** Whether the fourth shortcut button works. */
 bool Player::isEnableShortcut4() {
     return isEnableShortcut(m_ForceShortcut[3], 0x8000, false, false);
 }
@@ -794,7 +826,7 @@ bool Player::isEnablePartyAbility() {
         !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent) && isOnGround() && !m_DisableCallParty) {
         if (!(m_DisableMenu || m_DisableMenuBy[0] || m_DisableMenuBy[1] || m_DisableMenuForParty) ||
             (m_Party != nullptr && m_Party->m_PartyMemberType == 5 &&
-             !(mario->m_Flags->action & ACTION_NO_PARTY_ABILITY))) {
+             !(mario->m_Flags->action & ACTION_CLOUDA_WIND))) {
             if (party::g_Manager->canStartAbility() || isYoshiRide()) {
                 if (!m_DisablePartyAbility && !isState(STATE_OTOTO)) {
                     return true;
@@ -805,8 +837,9 @@ bool Player::isEnablePartyAbility() {
     return false;
 }
 
+/** Whether Mario may ask the partner for a hint: he stands free, nothing is running and no script forbids it. */
 bool Player::isEnableCallPartyHint() {
-    if (!(m_HintFlags & 0x20) && m_SystemCtrl->type == SYSTEM_CTRL_NONE) {
+    if (!(m_Key.keys.mask & 0x20) && m_SystemCtrl->type == SYSTEM_CTRL_NONE) {
         if (m_ForceCallPartyHint) {
             return true;
         }
@@ -823,7 +856,6 @@ bool Player::isEnableCallPartyHint() {
     return false;
 }
 
-// 0x7100531a58
 bool Player::isStartPartyAbility() {
     if (m_ForcePartyAbility) {
         return true;
@@ -850,20 +882,21 @@ bool Player::isStartPartyAbility() {
             return false;
         }
     }
-    // FAKE: `buttons` is bound to w20, the register it has in main.
-    register u32 buttons asm("w20") = m_Buttons;
-    u32 disabled = m_DisabledButtons;
+    u32 buttons = m_Key.keys.trigger;
+    u32 disabled = m_Key.disabled;
     if ((buttons & BUTTONS_SHORTCUT_MASK) == 0x80 && !(disabled & 0x80)) {
         return true;
     }
-    // FAKE: pin buttons to w20 and prevent SimplifyCFG from folding the MarioYoshiRide button check into cset
-    FAKE_USE_VOLATILE(buttons);
     std::string_view name(m_Style->m_Name);
     if (name.size() != 14 || __builtin_expect(std::memcmp(name.data(), "MarioYoshiRide", 14) != 0, 1)) {
         return false;
     }
-    if (__builtin_expect((buttons & 0x80000) != 0, 0) && !(disabled & 0x80000)) {
-        return true;
+    if (__builtin_expect((buttons & 0x80000) != 0, 0)) {
+        // FAKE: `buttons` is read here, so that the two tests stay branches.
+        FAKE_USE_VOLATILE(buttons);
+        if (!(disabled & 0x80000)) {
+            return true;
+        }
     }
     return false;
 }
@@ -878,7 +911,6 @@ bool Player::isPlainStage() const {
     return type != chr::PERA_BACKGROUND && !koopa;
 }
 
-// Inlined at link time only, so it leaves no copy of its own in main (Fall::enter).
 bool IsKoopaSwimming(Player* player) {
     return IsKoopaInWater(player);
 }
@@ -946,10 +978,11 @@ void Player::setupHitObj() {
 
 namespace {
 
-// The groups the NPCs' shapes are in.
+/** The groups the NPCs' shapes are in. */
 const u32 HIT_OWNER_OBJECT_FLAGS =
     collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_ATTACK | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
 
+/** The part of a hit's results that belongs to the map mesh, or null. */
 collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
     if (results == nullptr) {
         return nullptr;
@@ -957,12 +990,7 @@ collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleB
     return static_cast<::collision::result::ResultMeshHit*>(results->Get(typeid(::collision::result::ResultMeshHit)));
 }
 
-static inline f32 ReadActionParamF32(size_t offset) {
-    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_ActionParam) + offset);
-}
-
-
-// Whether batch instance `groupIdx` of `entry` is visible and not marked uncrushable (+0xc48 bit 0).
+/** Whether batch instance `groupIdx` of `entry` is visible and not marked uncrushable. */
 static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entry, const gfx::models::BatchObj* batch,
                                         s32 groupIdx) {
     if (batch->isHidden()) {
@@ -983,10 +1011,10 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
     if (groupData == nullptr) {
         return false;
     }
-    return (groupData->m_Behavior & 1) == 0;
+    return (groupData->m_Behavior & gfx::grass::GrassModel::BEHAVIOR_NO_CRUSH) == 0;
 }
 
-// Computes the world-space position of `inst` using its source model's shape matrix when present.
+/** Computes the world-space position of `inst` using its source model's shape matrix when present. */
 static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* batch,
                                                   const gfx::models::BatchObj::Instance& inst) {
     float32x4x4_t bone = batch->m_Source != nullptr
@@ -998,8 +1026,10 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* b
 }  // namespace
 
 
-// The hammer head's offset over the swing, two keys a frame (frames 0 to 6), before the player's
-// scale and direction.
+/**
+ * The hammer head's offset over the swing, two keys a frame (frames 0 to 6), before the player's
+ * scale and direction.
+ */
 static const nn::util::Vector3fType s_HammerHeadPos[13] = {
     {{-2.9114127f, 2.630854f, -0.2f, 0.0f}},
     {{-2.6412816f, 3.362545f, -0.2f, 0.0f}},
@@ -1016,7 +1046,6 @@ static const nn::util::Vector3fType s_HammerHeadPos[13] = {
     {{1.2393693f, -1.1217959f, -0.2f, 0.0f}},
 };
 
-// 0x7100532f2c (1.0.1)
 bool Player::getHammerHeadPos(f32 frame, math::Vec3* pos) {
     if (frame > 6.0f) {
         frame = 6.0f;
@@ -1050,11 +1079,11 @@ void Player::exitDamageEvent() {
         m_DamageType = 0;
         m_DamageEvent.reset();
         m_DamageChr.reset();
-        m_Flags->event &= ~EVENT_DAMAGE_PARAM;
+        m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM;
         // A damage parameter requested meanwhile takes effect now.
-        if (m_Flags->event & EVENT_DAMAGE_PARAM_REQUEST) {
-            m_Flags->event &= ~EVENT_DAMAGE_PARAM_REQUEST;
-            m_Flags->event |= EVENT_DAMAGE_PARAM;
+        if (m_Flags->event & EVENT_SET_DAMAGE_PARAM_REQUEST) {
+            m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM_REQUEST;
+            m_Flags->event |= EVENT_SET_DAMAGE_PARAM;
         }
     }
 }
@@ -1081,6 +1110,7 @@ void Player::startStayEvent() {
     as::g_Manager->executeContext(m_StayEvent);
 }
 
+/** The partner comes out, with the animation. */
 void Player::startPartyHello() {
     if (m_LectureMode || isRunning(m_PartyEvent)) {
         return;
@@ -1094,6 +1124,7 @@ void Player::startPartyHello() {
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
+/** The partner comes out at once. */
 void Player::startPartyHelloImmediate() {
     if (m_LectureMode || isRunning(m_PartyEvent)) {
         return;
@@ -1107,6 +1138,7 @@ void Player::startPartyHelloImmediate() {
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
+/** The partner goes away, with the animation. */
 void Player::startPartyBye() {
     if (m_LectureMode || isRunning(m_PartyByeEvent)) {
         return;
@@ -1120,6 +1152,7 @@ void Player::startPartyBye() {
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
+/** The partner goes away at once. */
 void Player::startPartyByeImmediate() {
     if (m_LectureMode || isRunning(m_PartyByeEvent)) {
         return;
@@ -1165,14 +1198,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; not mapped). Bit 1 of
-// what is locked and not released stops the player's keys.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
-__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
-
-// 0x710053026c
 void Player::notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) {
     func(m_ModelLoads);
     SubModel* sub = m_SubModel.get();
@@ -1185,7 +1211,6 @@ void Player::notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) {
     func(sub->m_Loads4);
 }
 
-// 0x710052ebf8
 void Player::onEvent(const chr::ChrEvent& event) {
     if (event.get<chr::color::OnSetBadgeColor>() != nullptr && m_SubModel != nullptr) {
         m_SubModel->replayAnime();
@@ -1205,7 +1230,7 @@ namespace player {
 namespace {
 
 
-// Bowser's splash out of and into the water in the 2D stages, by level.
+/** Bowser's splash out of and into the water in the 2D stages, by level. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* player) {
     // One call per case: the strings stay in the code (no lookup table of pointers).
@@ -1226,7 +1251,7 @@ static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* p
 }
 }  // namespace
 
-// 0x71005396dc
+/** Whether Mario is on the ground or falls. */
 bool Player::isFalling() {
     State* state = m_StateManager->m_Current;
     if (state != nullptr && (state->m_Id == STATE_FALL || state->m_Id == STATE_AIR_DOWN)) {
@@ -1235,7 +1260,7 @@ bool Player::isFalling() {
     return isOnGround();
 }
 
-// 0x7100539698
+/** Whether Mario counts as standing: always in the states on the ground, never in a jump, else by the floor. */
 bool Player::isDrawn() {
     State* state = m_StateManager->m_Current;
     if (state != nullptr) {
@@ -1256,10 +1281,9 @@ bool Player::isDrawn() {
     return isOnGround();
 }
 
-// The animation of the approach to a gap in the slit mode by MoveWork::slitDepth (none at 0). The
-// switch becomes a lookup table at 0x7100ed40d0 with a mask of the cases; the hole takes the first
-// case's name.
-// 0x7100539044
+/**
+ * Plays the animation of the approach to a gap in Paper Mode, by MoveWork::slitDepth (none at 0).
+ */
 void Player::setSlitEnterAnime() {
     const char* anime;
     switch (g_MoveWork.slitDepth) {
@@ -1289,16 +1313,14 @@ void Player::setSlitEnterAnime() {
     changeAnime(anime, 0, 0.0f, false, false);
 }
 
-// 0x7100532580
 bool Player::isEnableStatusShow() {
     if (m_SystemCtrl->type != SYSTEM_CTRL_NONE || !canAct() || m_DisableMenu || m_DisableMenuBy[0] ||
         m_DisableMenuBy[1] || m_DisableMenuForParty) {
         return false;
     }
-    return (m_Buttons & BUTTON_STATUS) && !(m_DisabledButtons & BUTTON_STATUS);
+    return (m_Key.keys.trigger & BUTTON_STATUS) && !(m_Key.disabled & BUTTON_STATUS);
 }
 
-// 0x710053170c
 bool Player::isLowPriorityStop() {
     StopWait* stop = m_StopWait.get();
     if (!stop->isStop() && !isState(STATE_STOP)) {
@@ -1311,7 +1333,7 @@ bool Player::isLowPriorityStop() {
     return (type == SYSTEM_CTRL_NONE || stop->priority < 200) && stop->priority != 200;
 }
 
-// 0x7100538fa8
+/** Whether Mario is in any part of the super jump. */
 bool Player::isJabaraJumpAll() {
     State* state = m_StateManager->m_Current;
     if (state == nullptr) {
@@ -1334,7 +1356,6 @@ bool Player::isJabaraJumpAll() {
     default:
         break;
     }
-    // Each airborne state tests the ship flag on its own (main's jump table has one entry each).
     switch (state->m_Id) {
     case STATE_JUMP:
         if (m_SystemCtrl->shipModeEnded) {
@@ -1364,12 +1385,14 @@ bool Player::isJabaraJumpAll() {
     return false;
 }
 
-// 0x710053b244
 chr::ChrHandle PlayerHandle::toChrHandle() const {
     return chr::ChrHandle(get());
 }
 
-// 0x7100531448
+/**
+ * The angle Mario faces against the camera: to the side when seen from the front, turned by 45 degrees from
+ * behind.
+ */
 f32 Player::getFaceAngle() {
     bool front;
     if (chr::PeraCalculator* pera = m_Direction.m_Pera.get()) {
@@ -1393,7 +1416,6 @@ f32 Player::getFaceAngle() {
     return m_Direction.isTargetLeft() ? 315.0f : 45.0f;
 }
 
-// 0x7100536bf8
 void Player::playInSE() {
     chr::Chr::playInSE();
     if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
@@ -1401,7 +1423,7 @@ void Player::playInSE() {
     }
 }
 
-// 0x7100536cb4
+/** Plays the sound of coming out of the water; Bowser also makes a splash. */
 void Player::playOutSE() {
     chr::Chr::playOutSE();
     if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
@@ -1409,7 +1431,6 @@ void Player::playOutSE() {
     }
 }
 
-// 0x71005390d8
 bool Player::isMoonGravity() {
     if (g_MoveWork.moonGravity) {
         return true;
@@ -1432,8 +1453,7 @@ namespace player {
 namespace {
 
 
-// The rate of Bowser's walking (and running) speed at his level, 1 without a level; the names are
-// picked by a switch (main reads them from a lookup table of its own, 0x7100ed4118).
+/** The rate of Bowser's walking (and running) speed at his level, 1 without a level. */
 f32 KoopaWalkSpeedRate(Player* player) {
     const char* name;
     switch (player->getKoopa2DLevel()) {
@@ -1455,7 +1475,7 @@ f32 KoopaWalkSpeedRate(Player* player) {
     return GetParameter(name, 0)->m_Float;
 }
 
-// The rate of Bowser's swimming speed at his level, 1 without a level.
+/** The rate of Bowser's swimming speed at his level, 1 without a level. */
 f32 KoopaSwimSpeedRate(Player* player) {
     const char* name;
     switch (player->getKoopa2DLevel()) {
@@ -1479,7 +1499,7 @@ f32 KoopaSwimSpeedRate(Player* player) {
 
 }  // namespace
 
-// 0x7100535eec
+/** The walking speed, changed by the moon's gravity and, for Bowser, the water. */
 f32 Player::getWalkSpeed() {
     if (IsKoopaInWater(this)) {
         return KoopaWalkSpeedRate(this) * m_Style->m_WalkSpeed;
@@ -1490,7 +1510,7 @@ f32 Player::getWalkSpeed() {
     return m_Style->m_WalkSpeed;
 }
 
-// 0x71005391f8
+/** The running speed, changed by the moon's gravity and, for Bowser, the water. */
 f32 Player::getRunSpeed() {
     if (IsKoopaInWater(this)) {
         return KoopaWalkSpeedRate(this) * m_Style->m_RunSpeed;
@@ -1501,7 +1521,6 @@ f32 Player::getRunSpeed() {
     return m_Style->m_RunSpeed;
 }
 
-// 0x7100539360
 f32 Player::getMoveSpeedMax() {
     if (IsKoopaInWater(this)) {
         return KoopaSwimSpeedRate(this) * m_Style->m_SpeedMax;
@@ -1518,7 +1537,6 @@ f32 Player::getMoveSpeedMax() {
 }
 
 
-// 0x7100531504
 bool Player::isEnableEncount() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request) {
@@ -1526,7 +1544,7 @@ bool Player::isEnableEncount() {
     }
     Flags* flags = m_Flags.get();
     u32 action = flags->action;
-    if (action & ACTION_STOP) {
+    if (action & ACTION_MENU) {
         return false;
     }
     if (IsWinOpening()) {
@@ -1545,23 +1563,22 @@ bool Player::isEnableEncount() {
     if (state != nullptr && state->m_Id == STATE_JABARA_GRAB) {
         return false;
     }
-    if (action & ACTION_NO_ACT) {
+    if (action & ACTION_VIVIAN_HIDE) {
         return false;
     }
     if (flags->outside & OUTSIDE_NO_ENCOUNT) {
         return false;
     }
-    if ((flags->event & EVENT_LECTURE_ONLY) && !m_LectureMode) {
+    if ((flags->event & EVENT_EVENT) && !m_LectureMode) {
         return false;
     }
     return !(flags->event & EVENT_PARTY_CHANGE);
 }
 
 
-// 0x7100539ef8
-// The collide mask of the player's hit shape.
+/** The collide mask of the player's hit shape. */
 u64 Player::getCollisionMask() {
-    u64 mask = g_MoveWork.collideSilhouette ? 0x210b6f080110b1dull : 0x210b6e080110b1dull;
+    u64 mask = g_MoveWork.fallProof ? 0x210b6f080110b1dull : 0x210b6e080110b1dull;
     State* state = m_StateManager->m_Current;
     if (state != nullptr && state->m_Id == STATE_PLANE_MODE) {
         mask = (mask & 0x210b6f08011031dull) | 0x20000000;
@@ -1596,7 +1613,7 @@ u64 Player::getCollisionMask() {
     if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
         mask = (mask & ~1ull) | 0x10000000;
     }
-    if (g_MoveWork.silhouetteFade > 0.0f) {
+    if (g_MoveWork.slitOutTime > 0.0f) {
         mask &= ~0x8000000000ull;
     }
     return mask;
@@ -1622,7 +1639,7 @@ namespace {
 }  // namespace wld
 
 
-// The player's states from AirDown to Stay and the helpers between them (0x7100515fc0-0x710051f88c).
+// The player's states from AirDown to Stay and the helpers between them.
 
 
 #include "global/c_collision_scene.h"
@@ -1642,10 +1659,11 @@ const u64 RECOVER_COLLISION_MASK = 0x0210b6e080110b1d;
 // The attribute bits of the floors the player is not put back on.
 const u64 RECOVER_UNSAFE_ATTRIBUTES = 0x20011080a00080;
 
-// Whether `pos` is no place to put the player back: nothing under it within 1.2, too steep a
-// floor, an unsafe floor or a map object partners do not stand on. `ground` gets the floor's
-// position when it is a good place.
-// 0x7100523420
+/**
+ * Whether `pos` is no place to put the player back: nothing under it within 1.2, too steep a
+ * floor, an unsafe floor or a map object partners do not stand on. `ground` gets the floor's
+ * position when it is a good place.
+ */
 bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     CollisionSegment segment;
     segment.m_Start = pos + math::Vec3(0.0f, 1.2f, 0.0f);
@@ -1680,7 +1698,7 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     if (mobj != nullptr && mobj->m_Dispos != nullptr && mobj->m_Dispos->noPartyStand) {
         return true;
     }
-    // The floor types 0x18, 0x1c, 0x29 and 0x41 (not named).
+    // The floor types 0x18, 0x1c, 0x29 and 0x41.
     switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
     case 0x18:
     case 0x1c:
@@ -1708,7 +1726,7 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(chr::Chr* c
     }
 }
 
-// 0x710053014c
+/** Mario is the paper tube at once, with the muffled music of the mode. */
 void Player::toRollModeImmediate() {
     ChangeMotionInline(this, "ロールモード");
     m_StyleFlags |= chr::STYLE_ROLL_MODE;
@@ -1725,8 +1743,7 @@ void Player::toRollModeImmediate() {
     snd::slot::SetLPFEx("AMB_Master", lpf, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
 }
 
-// The model faces as its set allows after a change of motion (Chr::onAnimeEvent's, inline in
-// applyEntryMode).
+/** The model faces as its set allows after a change of motion (as Chr::onAnimeEvent). */
 static void ApplyPeraType(Player* player) {
     if (player->m_ModelLoads.m_ModelKind == 1 && player->m_ModelLoads.hasBackModel()) {
         player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
@@ -1738,8 +1755,7 @@ static void ApplyPeraType(Player* player) {
 }
 
 
-// 0x710052fc90
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Player::applyEntryMode() {
     if (pouch::g_PouchData->entryMode == ENTRY_MODE_PAPER) {
         ChangeMotionInline(this, "ペーパーモード");
@@ -1790,7 +1806,7 @@ __attribute__((noinline)) void Player::applyEntryMode() {
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
-// Helper for Player::playStampSE() so updateVisibility()'s lambda stays $_0.
+/** Helper for Player::playStampSE() so updateVisibility()'s lambda stays $_0. */
 static inline bool IsBadgeEquipped(const pouch::PouchData* pouch, const char* id) {
     s32 count = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -1801,11 +1817,7 @@ static inline bool IsBadgeEquipped(const pouch::PouchData* pouch, const char* id
     return count != 0;
 }
 
-// The sound of the Pikkyoron badge `kind` (R, Y, B, G, P); `name` is left as it is for any other kind.
-// Shared with PlayAttackFxSE: main reads one table of 8-byte pointers from both, with a sign-extended
-// index (`ldrsw`). The two switches' lookup tables are merged at the link, so the table keeps two
-// users and is not turned into relative offsets; a static array instead gets a zero-extended index
-// (the range test lets CVP prove it positive).
+/** The sound of the Attack FX badge `kind` (R, Y, B, G, P); `name` is left as it is for any other kind. */
 static inline void SetPikkyoronSE(std::string& name, s32 kind) {
     switch (kind) {
     case 0:
@@ -1826,7 +1838,7 @@ static inline void SetPikkyoronSE(std::string& name, s32 kind) {
     }
 }
 
-// 0x7100530318
+/** The step sound of a worn Attack FX badge, one of them at random when there are more. */
 void Player::playStampSE() {
     std::vector<s32> kinds;
     if (IsBadgeEquipped(pouch::g_PouchData, "ITEM_BADGE_PIKKYORO_R")) {
@@ -1864,14 +1876,16 @@ void Player::playStampSE() {
     }
 }
 
+/** The object of a model as a paper character, or null when it is none. */
 static inline gfx::models::PeraChara* CastPeraChara(base::ModelUnit* unit) {
-    const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+    const std::type_info& type = GetTypeInfo(unit);
     void* obj = unit->obj;
-    return *type == typeid(gfx::models::PeraChara)
+    return type == typeid(gfx::models::PeraChara)
                ? static_cast<gfx::models::PeraChara*>(obj)
                : nullptr;
 }
 
+/** Turns the white back of the paper on or off for all of the model's objects. */
 static inline void SetWhiteBackValue(base::Model* model, bool enable) {
     u32 prevObj = model->m_CurrentObj;
     for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
@@ -1891,7 +1905,12 @@ static inline void SetWhiteBackValue(base::Model* model, bool enable) {
     model->m_CurrentObj = prevObj;
 }
 
-// The pera object shown now (the model's current object as a PeraChara, or null).
+/** The star effect with the key it has in ModelObj::m_Components. */
+struct StarEffectKey : gfx::StarEffectComponent {
+    static const u16 KIND = 0x1a;
+};
+
+/** The pera object shown now (the model's current object as a PeraChara, or null). */
 static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
     base::Model* model = player->m_ModelLoads.m_Model.operator->();
     base::ModelUnit* const* objs = model->m_Objs.data();
@@ -1901,7 +1920,7 @@ static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
         __builtin_annotation(reinterpret_cast<uintptr_t>(CastPeraChara(objs[idx])), "fake"));
 }
 
-// 0x7100528038
+/** Shows the paper's back in white while Mario is a shadow, then the character's steps. */
 void Player::updateChildren() {
     if (!m_UpdateEnabled) {
         return;
@@ -1916,6 +1935,7 @@ void Player::updateChildren() {
     Chr::updateChildren();
 }
 
+/** The component T of a model, or null. */
 // FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
 // getCurrentObj()'s empty test and passes a null model into the component search.
 template <class T>
@@ -1923,7 +1943,7 @@ static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
 }
 
-// 0x7100527c70
+/** The steps before the drawing: the offset, the paper models and what they play. */
 void Player::updateBefore() {
     if (!m_UpdateEnabled) {
         return;
@@ -1997,9 +2017,8 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x7100531780
-// FAKE: weak: keeps function-attribute inference off it, so cases::Obj::checkPlayer reads m_Flags
-// again after the call as main does.
+// FAKE: weak: keeps function-attribute inference off it, so cases::Obj::checkPlayer
+// reads m_Flags again after the call as main does.
 __attribute__((weak)) bool Player::isFree() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request || m_InDamageEvent || isRunning(m_DamageEvent) ||
@@ -2009,7 +2028,7 @@ __attribute__((weak)) bool Player::isFree() {
     if (IsWinOpening()) {
         return false;
     }
-    if (m_Flags->event & (EVENT_PARTY_CHANGE | EVENT_LECTURE_ONLY)) {
+    if (m_Flags->event & (EVENT_PARTY_CHANGE | EVENT_EVENT)) {
         return false;
     }
     // Not while the player leaves by a map link.
@@ -2034,8 +2053,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// Slot 34: the footstep sound the model's sound signal asked for this frame (as the base's).
-// 0x7100536170
+/** Slot 34: the footstep sound the model's sound signal asked for this frame (as the base's). */
 void Player::updateModelSrt() {
     snd::Handle soundSignal = m_ModelLoads.m_Model.get()->m_SoundSignal;
     if (!soundSignal.isValid()) {
@@ -2057,9 +2075,10 @@ void Player::updateModelSrt() {
     signal->m_LastName[0] = '\0';
 }
 
-// Slot 35: the base's footstep effect; in Bowser's 2D stages, out of the water, the effect is
-// placed at the effect locator (or the model) without the base's turns.
-// 0x7100536564
+/**
+ * Slot 35: the base's footstep effect; in Bowser's 2D stages, out of the water, the effect is
+ * placed at the effect locator (or the model) without the base's turns.
+ */
 void Player::updateModelAnime() {
     if (!m_Koopa2D) {
         Chr::updateModelAnime();
@@ -2078,7 +2097,7 @@ void Player::updateModelAnime() {
         return;
     }
     u32 material = getFootMaterial();
-    const std::string& footModel = *reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(this) + 0x2e8);
+    const std::string& footModel = m_ModelName;
     std::string model = chr::FindModelName(std::string(footModel));
     if (signal.Get<snd::EffectSignal>()->m_DebugState == 1 && m_FootstepEffect) {
         if (!m_EffectLctName.empty()) {
@@ -2115,6 +2134,7 @@ namespace player {
 
 namespace {
 
+/** The key state all characters share, made at the first use. */
 chr::KeyControl* GetSharedKeys() {
     chr::KeyField** holder = chr::g_KeyFieldHolder;
     if (holder == nullptr) {
@@ -2128,12 +2148,13 @@ chr::KeyControl* GetSharedKeys() {
     return *chr::g_KeyFieldHolder;
 }
 
-// The state machine is the first object the constructor makes, after the shared keys.
+/** The state machine is the first object the constructor makes, after the shared keys. */
 PlayerStateManager* NewStateManager(Player* player) {
-    player->m_KeyControl.control = GetSharedKeys();
+    player->m_Key.shared.control = GetSharedKeys();
     return new PlayerStateManager(player);
 }
 
+/** New stick levels: 0.15 for walking, 0.75 for running. */
 StickParam* NewStickParam() {
     StickParam* param = new StickParam();
     param->walkLevel = 0.15f;
@@ -2141,25 +2162,27 @@ StickParam* NewStickParam() {
     return param;
 }
 
+/** A new hammer, not swinging. */
 Hammer* NewHammer() {
     Hammer* hammer = new Hammer;
     hammer->reset();
     return hammer;
 }
 
-// A new T owned by a pointer returned in the member's own storage: the link-time inliner then knows
-// that the store of the pointer does not touch the new object.
+/** A new T, owned by a pointer returned in the member's own storage. */
 template <class T>
 std::unique_ptr<T> NewUnique() {
     return std::unique_ptr<T>(new T);
 }
 
-// Zeroes the members from `first` up to `last` (not included).
+/** Zeroes the members from `first` up to `last` (not included). */
+// FAKE: the original clears each of these runs with one memset.
 template <class T, class U>
 inline void ClearMembers(T* first, U* last) {
     __builtin_memset(static_cast<void*>(first), 0, reinterpret_cast<char*>(last) - reinterpret_cast<char*>(first));
 }
 
+/** The work of the player's system control, cleared. */
 // FAKE: SystemCtrl's first values in two steps, in the order main's stores have. The members of its
 // own first; the pointer is not known to be apart from these stores.
 SystemCtrl* NewSystemCtrl() {
@@ -2172,7 +2195,7 @@ SystemCtrl* NewSystemCtrl() {
     ClearMembers(&ctrl->stickAngle, &ctrl->fallLimitY);
     ctrl->fallLimitY = __builtin_inff();
     // FAKE: cleared again with the members after it; only its address is computed here.
-    ctrl->jumpCount = 0;
+    ctrl->downDokanWait = 0.0f;
     // FAKE: the annotation keeps this store out of the clear of the members before it.
     ctrl->type = __builtin_annotation(0, "fake");
     ctrl->blinkCount = 0;
@@ -2182,11 +2205,11 @@ SystemCtrl* NewSystemCtrl() {
     ClearMembers(&ctrl->reserved_204, &ctrl->reserved_20c);
     ctrl->onDownDokan = false;
     ctrl->downDokanEntered = false;
-    ClearMembers(&ctrl->reserved_1d0, &ctrl->setPosCounter);
+    ClearMembers(&ctrl->floorOffset, &ctrl->cameraSlack);
     return ctrl;
 }
 
-// The rest, a range at a time; the pointer is returned in the member's own storage (see NewUnique).
+/** The rest, a range at a time; the pointer is returned in the member's own storage (see NewUnique). */
 std::unique_ptr<SystemCtrl> ClearSystemCtrl(SystemCtrl* ctrl) {
     ClearMembers(&ctrl->moveVec, &ctrl->type);
     ClearMembers(&ctrl->reserved_90, &ctrl->pushBoost);
@@ -2196,10 +2219,11 @@ std::unique_ptr<SystemCtrl> ClearSystemCtrl(SystemCtrl* ctrl) {
     ClearMembers(&ctrl->reserved_1e8, &ctrl->pad_201);
     ctrl->reserved_20c = true;
     ctrl->hammerPrevStick = false;
-    ClearMembers(&ctrl->jumpCount, ctrl + 1);
+    ClearMembers(&ctrl->downDokanWait, ctrl + 1);
     return std::unique_ptr<SystemCtrl>(ctrl);
 }
 
+/** Forgets the last damage. Returns false. */
 // FAKE: the damage event's members set again right after they are constructed, each handle's index
 // before its serial as main has them; the first values are dropped. Returns false.
 bool ClearDamageEvent(Player* player) {
@@ -2217,9 +2241,8 @@ bool ClearDamageEvent(Player* player) {
 
 }  // namespace
 
-// 0x710052373c
 Player::Player(Manager* manager)
-    : chr::Chr(reinterpret_cast<chr::Owner*>(manager), nullptr),
+    : chr::Chr(GetOwner(manager), nullptr),
       m_DisableJump(SwitchOff()),
       m_DisableSysAnime(SwitchOff()),
       m_StateManager(NewStateManager(this)),
@@ -2234,7 +2257,6 @@ Player::Player(Manager* manager)
     setWorkCount(16);
 }
 
-// 0x7100523e34
 Player::~Player() {
     if (m_ScriptRes.get() != nullptr) {
         res::ReleaseHandle(res::g_ResManager, res::ResHandle(m_ScriptRes.get()));
@@ -2249,7 +2271,6 @@ static collision::hit::ShapeObj* FindHitPart(collision::object::ObjRoot* shape, 
     return shape->FindShape(name);
 }
 
-// 0x71005246b8
 void Player::setupStyle() {
     if (m_UpdateEnabled) {
         return;
@@ -2289,9 +2310,10 @@ void Player::setupStyle() {
     m_UpdateEnabled = true;
 }
 
-// Whether `target` is good ground to put the player back on: the point and the four points half
-// a unit around it are all good (`out` gets where the point stands). getRecoverPos's check of
-// each direction; inlined into it (no copy left in main; invented name, NAME_PROVENANCE.md).
+/**
+ * Whether `target` is good ground to put the player back on: the point and the four points half a unit around
+ * it are all good (`out` gets where the point stands).
+ */
 static bool IsGoodRecoverPos(const math::Vec3& target, math::Vec3* out) {
     math::Vec3 ground;
     math::Vec3 pos = target;
@@ -2308,7 +2330,10 @@ static bool IsGoodRecoverPos(const math::Vec3& target, math::Vec3* out) {
     return true;
 }
 
-// 0x710052e66c
+/**
+ * Where Mario comes back to after a fall: the last safe place, moved up to 1.3 units away from walls and
+ * edges.
+ */
 math::Vec3 Player::getRecoverPos() {
     math::Vec3 push = fld::item::SetupZeroPos();
     math::Vec3 result = fld::item::SetupZeroPos();
@@ -2320,7 +2345,7 @@ math::Vec3 Player::getRecoverPos() {
     // Sixteen directions around the recover position: the free ones whose ground is good push
     // the position away from the walls.
     for (u32 i = 0; i < 16; i++) {
-        // The step of 1.3 units turned to the i-th direction (math::RotateDir, inlined by the link).
+        // The step of 1.3 units turned to the i-th direction.
         math::Vec3 dir(0.0f, 0.0f, 1.3f);
         math::RotateDir(dir, static_cast<f32>(i) * 0.0625f * 360.0f);
         math::Vec3 offset = fld::item::SetupZeroPos();
@@ -2358,8 +2383,7 @@ math::Vec3 Player::getRecoverPos() {
     return m_RecoverPos;
 }
 
-// The character's paper shows its front face. Direction::isFrontFace with the flip direction tested before
-// the fixed front: main lays the blocks out in this order here.
+/** The character's paper shows its front face. */
 static inline bool IsFrontFace(const chr::Chr& chr) {
     const chr::Direction& d = chr.m_Direction;
     if (chr::PeraCalculator* pera = d.m_Pera.get()) {
@@ -2371,7 +2395,10 @@ static inline bool IsFrontFace(const chr::Chr& chr) {
     return (d.m_Flags & 0x100) != 0;
 }
 
-// 0x710052824c
+/**
+ * Moves Mario, and the offset he is drawn with; then the hit shapes of the fire breath and the others turn
+ * with him.
+ */
 void Player::updateMove() {
     if (!m_UpdateEnabled) {
         return;
@@ -2490,6 +2517,7 @@ void Player::updateMove() {
     }
 }
 
+/** The names of Yoshi's model files by his colour: the model, its back and the 8-bit one. */
 const char* g_YoshiModels[7][3] = {
     {"YOSB", "YOSB_Back", "YOSB_Dot"},
     {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
@@ -2500,7 +2528,7 @@ const char* g_YoshiModels[7][3] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
-// Sets `out` to `pos` lane by lane, the fourth lane cleared (nn::util::VectorLoad from a Float3).
+/** Sets `out` to `pos`, its fourth number to 0. */
 static inline void LoadPosition(math::Vec3* out, const math::Vec3& pos) {
     out->_v = vsetq_lane_f32(pos.get_x(), out->_v, 0);
     out->_v = vsetq_lane_f32(pos.get_y(), out->_v, 1);
@@ -2508,6 +2536,7 @@ static inline void LoadPosition(math::Vec3* out, const math::Vec3& pos) {
     out->_v = vsetq_lane_f32(0.0f, out->_v, 3);
 }
 
+/** The number of elements. */
 // FAKE: element count from the raw byte span, as in pera_calculator_no_flip_for_pera_dir_check.cpp: the division is not
 // exact, so the loop guard compares with 0x100000000.
 template <typename T>
@@ -2517,6 +2546,7 @@ static inline s32 RawCount(const std::vector<T>& v) {
                             sizeof(T));
 }
 
+/** The model in the handle's slot, or null when it is gone. */
 // FAKE: HandleBase::get with the slot's serial passed in, as in chr.cpp: main drops the serial test
 // of the second lookup because the first one was dereferenced.
 static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
@@ -2531,7 +2561,6 @@ static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx,
     return (slotSerial == *serialPtr) ? slotObj : nullptr;
 }
 
-// 0x710052ee50
 void Player::init(const char* id, const char* model) {
     std::strcpy(m_Name, id);
     const data::ModelSet* modelData = data::FindModelPlayer(model);
@@ -2601,10 +2630,10 @@ void Player::init(const char* id, const char* model) {
         if (unit == nullptr) {
             continue;
         }
-        const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+        const std::type_info& type = GetTypeInfo(unit);
         gfx::models::DefaultObj* unitObj = unit->obj;
         gfx::models::PeraChara* pera =
-            *type == typeid(gfx::models::PeraChara) ? static_cast<gfx::models::PeraChara*>(unitObj) : nullptr;
+            type == typeid(gfx::models::PeraChara) ? static_cast<gfx::models::PeraChara*>(unitObj) : nullptr;
         for (size_t j = 0; j < static_cast<u16>(pera->m_G3dModel.GetShapeCount()); j++) {
             pera->m_Shapes[j]->m_UsesSceneShader = false;
         }
@@ -2625,8 +2654,8 @@ void Player::init(const char* id, const char* model) {
             reflArg.m_Scale[0] = 1.0f;
             reflArg.m_Scale[1] = 1.0f;
             reflArg.m_Target = nullptr;
-            reflArg.m_Source = *reinterpret_cast<const gfx::ModelReflectionSource* const*>(
-                reinterpret_cast<const u8*>(m_SubModel.get()) + 0x590);
+            // FAKE: the slit model's reflection component is the source; the source declares the two types apart.
+            reflArg.m_Source = reinterpret_cast<const gfx::ModelReflectionSource*>(m_SubModel->m_ReflectionAlbedo);
             reflection->attach(pera, firstReflection, reflArg);
         }
         if (firstReflection == nullptr) {
@@ -2642,7 +2671,7 @@ void Player::init(const char* id, const char* model) {
     m_PartyScriptRes = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/fld/party/party_api.bin");
 
     m_HitShapeKind = 3;
-    m_HitObject = reinterpret_cast<chr::HitObject*>(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -2674,24 +2703,22 @@ void Player::init(const char* id, const char* model) {
     if (m_HitObj == nullptr) {
         m_HitObj = new chr::HitObj();
     }
-    (*reinterpret_cast<void (**)(Player*)>(*reinterpret_cast<u8**>(this) + 0x228))(this);
+    setupHitObj();
     m_HitObjMode = 0;
-    (*reinterpret_cast<void (**)(Player*, s32)>(*reinterpret_cast<u8**>(this) + 0x1e8))(this, 1);
+    setCheckMapWaterSurface(true);
     m_SystemFlag = 0x10;
 
     LoadPosition(&m_SystemCtrl->pos, m_Position);
     LoadPosition(&m_SystemCtrl->prevPos, m_Position);
     LoadPosition(&m_SystemCtrl->centerPos, m_Position);
-    m_SystemCtrl->setPosCounter = 0;
-    m_StickSpare = true;
+    m_SystemCtrl->cameraSlack = 0.0f;
+    reserved_1174 = true;
 
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
     if (m_SoundActor.isValid()) {
-        void* ptr = m_SoundActor.GetPtr();
-        snd::Actor* actor =
-            ptr != nullptr ? reinterpret_cast<snd::Actor*>(reinterpret_cast<u8*>(ptr) - 0x890) : nullptr;
+        snd::Actor* actor = static_cast<snd::Actor*>(m_SoundActor.GetPtr());
         actor->SetUserParam(1);
     }
 
@@ -2726,12 +2753,12 @@ void Player::init(const char* id, const char* model) {
     }
 
     m_MainLoopEffect = true;
-    *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x1c0) = 80.0f;
-    reinterpret_cast<u8*>(this)[0xc7b] = 1;
+    m_AccessAngle = 80.0f;
+    m_StateReady = true;
 
     // The keys start released (all but KeyState::raw).
     PlayerKey& key = getKey();
-    key.control = *chr::g_KeyFieldHolder;
+    key.shared.control = *chr::g_KeyFieldHolder;
     key.keys.hold = 0;
     key.keys.trigger = 0;
     key.keys.release = 0;
@@ -2769,9 +2796,8 @@ void Player::init(const char* id, const char* model) {
         nn::util::VectorSet(&obj->m_SilhouetteSize, 2.0f, 4.0f, 2.0f);
         for (size_t j = 0; j < obj->m_Shapes.size(); j++) {
             gfx::models::ShapeDraw* shapeDraw = obj->m_ShapeDraws[j].get();
-            if (!reinterpret_cast<const u8*>(shapeDraw)[0x140]) {
-                shapeDraw->initializeQuery(*reinterpret_cast<gfx::MemoryPoolSet* const*>(
-                    reinterpret_cast<const u8*>(obj) + 0x698));
+            if (!shapeDraw->m_CountsSamples) {
+                shapeDraw->initializeQuery(obj->m_BufferMemory.get());
             }
         }
         nn::g3d::Aabb bounds;
@@ -2790,7 +2816,7 @@ void Player::init(const char* id, const char* model) {
         star->m_Phase = 0.0f;
         star->m_IsPaused = false;
         star->m_IsOff = false;
-        obj->m_Components.insert({static_cast<u16>(0x1a), star});  // StarEffectComponent's key
+        obj->m_Components.insert({StarEffectKey::KIND, star});
         star->m_Model = unit->obj;
     }
     current->m_CurrentObj = 0;
@@ -2804,22 +2830,13 @@ void Player::init(const char* id, const char* model) {
     }
 }
 
-static inline f32& moveWorkF(u32 off) {
-    return *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&g_MoveWork) + off);
-}
-
-// FIXME: StarEffectComponent's key in ModelObj::m_Components; it goes into gfx/model_component.h with
-// the match of Player::updateVisibility, together with MoveWork's names of the slit mode's members.
-struct StarEffectKey : gfx::StarEffectComponent {
-    static const u16 KIND = 0x1a;
-};
-
-// Moves the camera's character blend by `step` a frame towards `target`.
+/** Moves the camera's character blend by `step` a frame towards `target`. */
 static inline void setCameraBlend(cam::CharacterBlend* blend, f32 target, f32 step) {
     blend->m_Target = target;
     blend->m_Step = step;
 }
 
+/** Whether the paper boat makes waves: it is on the water and moves. */
 static inline bool showsBoatWave(const Player* player, bool moving) {
     if (player->m_Pera->m_Type != chr::PERA_SHIP) {
         return false;
@@ -2830,18 +2847,18 @@ static inline bool showsBoatWave(const Player* player, bool moving) {
     return !player->isModeChange() && wave;
 }
 
-// Whether the player goes on into the gap he is in, or is through it.
+/** Whether the player goes on into the gap he is in, or is through it. */
 static inline bool IsSlitAdvancing(const MoveWork& work) {
-    if (work.slitDepth > 0 && work.outerMoveX > 0.0f) {
+    if (work.slitDepth > 0 && work.slitFrontMove > 0.0f) {
         return true;
     }
-    if (work.slitDepth < 0 && work.outerMoveZ > 0.0f) {
+    if (work.slitDepth < 0 && work.slitBackMove > 0.0f) {
         return true;
     }
     return work.slitDepth == 4 || work.slitDepth == -4;
 }
 
-// Replaces the wave that follows the ship by one left at its place.
+/** Replaces the wave that follows the ship by one left at its place. */
 static inline void ReplaceShipWave(Player* player) {
     eft::Manager* manager = eft::g_Manager;
     if (player->m_ShipEffect.isValid()) {
@@ -2853,7 +2870,7 @@ static inline void ReplaceShipWave(Player* player) {
     }
 }
 
-// Whether the stick points away from where the ship moves, by 60 degrees or more.
+/** Whether the stick points away from where the ship moves, by 60 degrees or more. */
 static inline bool IsReverse(const Player* player, s32 stickLv, f32 moveDir) {
     if (stickLv != 0) {
         f32 stickA = WrapAngle(player->m_SystemCtrl->stickAngle);
@@ -2876,12 +2893,17 @@ static inline bool IsReverse(const Player* player, s32 stickLv, f32 moveDir) {
 void SetSlitDepth(s32 depth);
 bool IsNot(bool value);
 
-// The slit mode's way through a gap: how deep the player is in the walls in front and behind.
+/** Counts `time` on by this frame's milliseconds. */
+static inline void AddFrameTime(f32& time) {
+    time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
+}
+
+/** The slit mode's way through a gap: how deep the player is in the walls in front and behind. */
 static void UpdateSlitDepth(Player* player) {
     if (player->m_Pera->m_Type == chr::PERA_SLIT &&
         (player->m_StateManager->m_Current == nullptr ||
          (player->m_StateManager->m_Current->m_Id & ~1) != STATE_SLIT_MODE_START)) {
-        g_MoveWork.unk_12c = 0.8f;
+        g_MoveWork.slitDeepDepth = 0.8f;
         bool front;
         bool back;
         f32 frontPos;
@@ -2955,18 +2977,16 @@ static void UpdateSlitDepth(Player* player) {
         }
         back = back && !(backPos < 0.0f);
 
-        g_MoveWork.unk_130 = 200.0f;
+        g_MoveWork.reserved_130 = 200.0f;
         if (front) {
-            moveWorkF(offsetof(MoveWork, unk_134)) +=
-                sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
+            AddFrameTime(g_MoveWork.slitFrontTime);
         } else {
-            moveWorkF(offsetof(MoveWork, unk_134)) = 0.0f;
+            g_MoveWork.slitFrontTime = 0.0f;
         }
         if (back) {
-            moveWorkF(offsetof(MoveWork, unk_138)) +=
-                sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
+            AddFrameTime(g_MoveWork.slitBackTime);
         } else {
-            moveWorkF(offsetof(MoveWork, unk_138)) = 0.0f;
+            g_MoveWork.slitBackTime = 0.0f;
         }
 
         // FAKE: `!back` kept as a value of its own: IsNot is in another unit (style.cpp).
@@ -2974,52 +2994,52 @@ static void UpdateSlitDepth(Player* player) {
         bool playIn = true;
         if (front && !back) {
             f32 depth = std::fmin(std::fmax(1.0f - frontPos, 0.0f), 1.0f);
-            f32 diff = moveWorkF(offsetof(MoveWork, unk_fc)) - depth;
+            f32 diff = g_MoveWork.slitFrontDepth - depth;
             if (diff != 0.0f) {
-                g_MoveWork.outerMoveX = diff;
+                g_MoveWork.slitFrontMove = diff;
             }
-            moveWorkF(offsetof(MoveWork, unk_fc)) = depth;
-            g_MoveWork.outerMoveZ = 0.0f;
-            moveWorkF(offsetof(MoveWork, unk_100)) = 0.0f;
+            g_MoveWork.slitFrontDepth = depth;
+            g_MoveWork.slitBackMove = 0.0f;
+            g_MoveWork.slitBackDepth = 0.0f;
             if (g_MoveWork.slitDepth == -4) {
                 g_MoveWork.slitDepth = 0;
                 playIn = false;
             }
         } else if (!front && !back) {
-            if (g_MoveWork.outerMoveX < 0.0f && g_MoveWork.slitDepth <= -2) {
-                moveWorkF(offsetof(MoveWork, unk_fc)) = 0.5f;
-                moveWorkF(offsetof(MoveWork, unk_100)) = 0.0f;
-                g_MoveWork.outerMoveX = -2.0f;
-                g_MoveWork.outerMoveZ = 0.0f;
+            if (g_MoveWork.slitFrontMove < 0.0f && g_MoveWork.slitDepth <= -2) {
+                g_MoveWork.slitFrontDepth = 0.5f;
+                g_MoveWork.slitBackDepth = 0.0f;
+                g_MoveWork.slitFrontMove = -2.0f;
+                g_MoveWork.slitBackMove = 0.0f;
                 SetSlitDepth(-3);
-            } else if (g_MoveWork.outerMoveZ < 0.0f && g_MoveWork.slitDepth >= 2) {
-                moveWorkF(offsetof(MoveWork, unk_fc)) = 0.0f;
-                moveWorkF(offsetof(MoveWork, unk_100)) = 0.5f;
-                g_MoveWork.outerMoveX = 0.0f;
-                g_MoveWork.outerMoveZ = -2.0f;
+            } else if (g_MoveWork.slitBackMove < 0.0f && g_MoveWork.slitDepth >= 2) {
+                g_MoveWork.slitFrontDepth = 0.0f;
+                g_MoveWork.slitBackDepth = 0.5f;
+                g_MoveWork.slitFrontMove = 0.0f;
+                g_MoveWork.slitBackMove = -2.0f;
                 SetSlitDepth(3);
             } else {
-                moveWorkF(offsetof(MoveWork, unk_fc)) = 0.0f;
-                moveWorkF(offsetof(MoveWork, unk_100)) = 0.0f;
-                g_MoveWork.outerMoveX = 0.0f;
-                g_MoveWork.outerMoveZ = 0.0f;
+                g_MoveWork.slitFrontDepth = 0.0f;
+                g_MoveWork.slitBackDepth = 0.0f;
+                g_MoveWork.slitFrontMove = 0.0f;
+                g_MoveWork.slitBackMove = 0.0f;
                 if (g_MoveWork.slitDepth != 0) {
                     player->playSE("SE_MAR_Slit_Get_Out", 1.0f, 0.0f);
                 }
-                g_MoveWork.unk_104 = 0;
-                moveWorkF(offsetof(MoveWork, unk_134)) = 0.0f;
-                moveWorkF(offsetof(MoveWork, unk_138)) = 0.0f;
+                g_MoveWork.reserved_104 = 0;
+                g_MoveWork.slitFrontTime = 0.0f;
+                g_MoveWork.slitBackTime = 0.0f;
                 SetSlitDepth(0);
             }
         } else if (!front && back) {
             f32 depth = std::fmin(std::fmax(1.0f - backPos, 0.0f), 1.0f);
-            f32 diff = moveWorkF(offsetof(MoveWork, unk_100)) - depth;
+            f32 diff = g_MoveWork.slitBackDepth - depth;
             if (diff != 0.0f) {
-                g_MoveWork.outerMoveZ = diff;
+                g_MoveWork.slitBackMove = diff;
             }
-            moveWorkF(offsetof(MoveWork, unk_100)) = depth;
-            g_MoveWork.outerMoveX = 0.0f;
-            moveWorkF(offsetof(MoveWork, unk_fc)) = 0.0f;
+            g_MoveWork.slitBackDepth = depth;
+            g_MoveWork.slitFrontMove = 0.0f;
+            g_MoveWork.slitFrontDepth = 0.0f;
             if (g_MoveWork.slitDepth == 4) {
                 g_MoveWork.slitDepth = 1;
             }
@@ -3061,30 +3081,31 @@ static void UpdateSlitDepth(Player* player) {
             }
             if (g_MoveWork.slitDepth < 0 && front && !back) {
                 f32 depth = std::fmin(std::fmax(1.0f - frontPos, 0.0f), 1.0f);
-                g_MoveWork.slitDepth = depth > g_MoveWork.unk_12c ? -2 : -1;
+                g_MoveWork.slitDepth = depth > g_MoveWork.slitDeepDepth ? -2 : -1;
             } else if (!noBack && g_MoveWork.slitDepth > 0 && !front) {
                 f32 depth = std::fmin(std::fmax(1.0f - backPos, 0.0f), 1.0f);
-                g_MoveWork.slitDepth = depth > g_MoveWork.unk_12c ? 2 : 1;
+                g_MoveWork.slitDepth = depth > g_MoveWork.slitDeepDepth ? 2 : 1;
             }
         }
     } else {
         if (g_MoveWork.slitDepth != 0) {
             player->playSE("SE_MAR_Slit_Get_Out", 1.0f, 0.0f);
         }
-        g_MoveWork.outerMoveX = 0.0f;
-        g_MoveWork.outerMoveZ = 0.0f;
-        moveWorkF(offsetof(MoveWork, unk_fc)) = 0.0f;
-        moveWorkF(offsetof(MoveWork, unk_100)) = 0.0f;
-        g_MoveWork.unk_104 = 0;
+        g_MoveWork.slitFrontMove = 0.0f;
+        g_MoveWork.slitBackMove = 0.0f;
+        g_MoveWork.slitFrontDepth = 0.0f;
+        g_MoveWork.slitBackDepth = 0.0f;
+        g_MoveWork.reserved_104 = 0;
         g_MoveWork.slitDepth = 0;
-        moveWorkF(offsetof(MoveWork, unk_134)) = 0.0f;
-        moveWorkF(offsetof(MoveWork, unk_138)) = 0.0f;
+        g_MoveWork.slitFrontTime = 0.0f;
+        g_MoveWork.slitBackTime = 0.0f;
     }
 }
 
-// The sounds and effects of what the player stands on and of the ship mode: the map object's vibration, the
-// ship's loop and turn, its wave, and the splashes. One function with both fades of the sounds, as main's stack
-// slots show.
+/**
+ * The sounds and effects of what the player stands on and of the ship mode: the map object's vibration, the
+ * ship's loop and turn, its wave, and the splashes.
+ */
 static void UpdateRideEffects(Player* player) {
     const char* mapName = pouch::g_PouchData->mapName.c_str();
     s32 isNotYuu01 = std::strcmp(mapName, "yuu_01");
@@ -3092,65 +3113,62 @@ static void UpdateRideEffects(Player* player) {
 
     {
         chr::Chr* stand = player->m_StandMobj.get();
-        math::Vec3* vibPos0 = reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player) + 0x1450);
-        math::Vec3* vibPos1 = reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player) + 0x1460);
-        math::Vec3* vibBonePos = reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player) + 0x1470);
         bool vibrate = false;
         if (stand == nullptr) {
-            player->m_ExtraChr.reset();
-            *vibPos0 = math::Vec3Static::Zero();
-            *vibPos1 = math::Vec3Static::Zero();
-            *vibBonePos = math::Vec3Static::Zero();
-        } else if (player->m_ExtraChr.get() != stand) {
-            player->m_ExtraChr.assign(stand);
-            *vibPos0 = math::Vec3(vsetq_lane_f32(0.0f, player->m_ExtraChr.get()->m_Position._v, 3));
-            *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, player->m_ExtraChr.get()->m_Rot._v, 3));
-            gfx::models::DefaultObj* obj = player->m_ExtraChr.get()->m_ModelLoads.m_Model->getCurrentObj();
+            player->m_StandVibChr.reset();
+            player->m_StandVibPos = math::Vec3Static::Zero();
+            player->m_StandVibRot = math::Vec3Static::Zero();
+            player->m_StandVibBonePos = math::Vec3Static::Zero();
+        } else if (player->m_StandVibChr.get() != stand) {
+            player->m_StandVibChr.assign(stand);
+            player->m_StandVibPos = math::Vec3(vsetq_lane_f32(0.0f, player->m_StandVibChr.get()->m_Position._v, 3));
+            player->m_StandVibRot = math::Vec3(vsetq_lane_f32(0.0f, player->m_StandVibChr.get()->m_Rot._v, 3));
+            gfx::models::DefaultObj* obj = player->m_StandVibChr.get()->m_ModelLoads.m_Model->getCurrentObj();
             if (obj != nullptr) {
                 gfx::lct::Manager* locs = obj->m_Locators;
                 s32 boneIdx = gfx::lct::FindBoneIndex(locs->m_Skeleton, "Evt_Vibration");
                 if (boneIdx >= 0) {
                     const nn::util::MatrixRowMajor4x3fType& mtx = locs->m_Skeleton->GetWorldMtxArray()[boneIdx];
-                    *vibBonePos = math::Vec3(vsetq_lane_f32(0.0f, mtx._m.val[3], 3));
+                    player->m_StandVibBonePos = math::Vec3(vsetq_lane_f32(0.0f, mtx._m.val[3], 3));
                 }
             }
         } else {
             const math::Vec3& curPos = stand->m_Position;
             const math::Vec3& curRot = stand->m_Rot;
-            math::Vec3 posMove = curPos - *vibPos0;
-            math::Vec3 rotMove = curRot - *vibPos1;
+            math::Vec3 posMove = curPos - player->m_StandVibPos;
+            math::Vec3 rotMove = curRot - player->m_StandVibRot;
             f32 posDiff = posMove.Length();
             f32 rotDiff = rotMove.Length();
-            *vibPos0 = math::Vec3(vsetq_lane_f32(0.0f, curPos._v, 3));
-            *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, player->m_ExtraChr.get()->m_Rot._v, 3));
+            player->m_StandVibPos = math::Vec3(vsetq_lane_f32(0.0f, curPos._v, 3));
+            player->m_StandVibRot = math::Vec3(vsetq_lane_f32(0.0f, player->m_StandVibChr.get()->m_Rot._v, 3));
             if (posDiff > 0.05f || rotDiff > 0.1f) {
                 vibrate = true;
             } else {
-                math::Vec3 prevBone = *vibBonePos;
-                gfx::models::DefaultObj* obj = player->m_ExtraChr.get()->m_ModelLoads.m_Model->getCurrentObj();
+                math::Vec3 prevBone = player->m_StandVibBonePos;
+                gfx::models::DefaultObj* obj = player->m_StandVibChr.get()->m_ModelLoads.m_Model->getCurrentObj();
                 if (obj != nullptr) {
                     gfx::lct::Manager* locs = obj->m_Locators;
                     s32 boneIdx = gfx::lct::FindBoneIndex(locs->m_Skeleton, "Evt_Vibration");
                     if (boneIdx >= 0) {
                         math::Vec3 curBone(vsetq_lane_f32(
                             0.0f, locs->m_Skeleton->GetWorldMtxArray()[boneIdx]._m.val[3], 3));
-                        *vibBonePos = curBone;
+                        player->m_StandVibBonePos = curBone;
                     }
                 }
-                vibrate = (*vibBonePos - prevBone).Length() > 0.05f;
+                vibrate = (player->m_StandVibBonePos - prevBone).Length() > 0.05f;
             }
         }
 
         bool free = !(player->m_Ride != nullptr && player->m_Ride->chr.isValid());
         vibrate = free && vibrate;
-        bool vibPlaying = player->m_ExtraSe.isValid();
+        bool vibPlaying = player->m_StandVibSe.isValid();
         if (vibrate) {
             if (!vibPlaying) {
-                player->m_ExtraSe = player->playSE("VIB_MOBJ_MoveStep", 1.0f, 0.0f);
+                player->m_StandVibSe = player->playSE("VIB_MOBJ_MoveStep", 1.0f, 0.0f);
             }
         } else if (vibPlaying) {
-            snd::se::Stop(player->m_ExtraSe, snd::Fade(0.0f));
-            player->m_ExtraSe = snd::Handle();
+            snd::se::Stop(player->m_StandVibSe, snd::Fade(0.0f));
+            player->m_StandVibSe = snd::Handle();
         }
         player->m_StandMobj.reset();
     }
@@ -3163,9 +3181,7 @@ static void UpdateRideEffects(Player* player) {
                 player->m_ShipSe = player->playSE("SE_MAR_PaperShip_Move_lp", isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
             }
         } else if (player->m_ShipSe.isValid()) {
-            snd::HandlePtr* ptr = player->m_ShipSe.GetPtr();
-            snd::Voice* voice =
-                ptr != nullptr ? reinterpret_cast<snd::Voice*>(reinterpret_cast<u8*>(ptr) - 0x890) : nullptr;
+            snd::Voice* voice = static_cast<snd::Voice*>(player->m_ShipSe.GetPtr());
             voice->Stop(snd::Fade(snd::data::GetDefineData("SND_FADE_SHIPMODE_OUT")->value.f), false);
             player->m_ShipSe = snd::Handle();
         }
@@ -3175,7 +3191,7 @@ static void UpdateRideEffects(Player* player) {
         const chr::Direction& direction = player->m_Direction;
         bool flipped =
             direction.m_Pera != nullptr ? direction.m_SideChanged : ((direction.m_Flags & 0xf) != 0);
-        if (flipped && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+        if (flipped && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
             player->playSE(player->m_MinigameMode ? "SE_EVT_yuu_Ship_Turn" : "SE_MAR_PaperShip_Turn",
                    isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
         }
@@ -3184,9 +3200,8 @@ static void UpdateRideEffects(Player* player) {
     bool inWater = (static_cast<s32>(player->m_HitFootFlag) < 0);
     bool isDrawn = (player->m_DrawFlags & chr::DRAW_FLAG_DRAWN) != 0;
     bool inWaterDrawn = inWater && isDrawn;
-    f32& lastShipY = *reinterpret_cast<f32*>(reinterpret_cast<u8*>(player) + 0x131c);
     if (!inWater && isDrawn) {
-        lastShipY = player->m_Position.get_y();
+        player->m_LastShipY = player->m_Position.get_y();
     }
 
     if (isNotYuu01 != 0) {
@@ -3225,7 +3240,7 @@ static void UpdateRideEffects(Player* player) {
         s32 stickLv = player->getStateManager()->getStickLevel(pad->m_Sticks[0], pad->m_Sticks[1]);
         f32 moveDir = StickAngle(player->m_MoveVec.get_x(), player->m_MoveVec.get_z());
         bool reverse = IsReverse(player, stickLv, moveDir);
-        if (((g_KeyLock & ~g_KeyLockRelease) & 0x10) == 0) {
+        if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
             if (player->m_Pera->m_Type == chr::PERA_SHIP && !player->isModeChange() && moving) {
                 if (reverse) {
                     if (!player->m_ShipEffectShown) {
@@ -3260,25 +3275,23 @@ static void UpdateRideEffects(Player* player) {
     }
 
     {
-        bool& inWaterSe = *reinterpret_cast<bool*>(reinterpret_cast<u8*>(player) + 0x1318);
-        if (!inWaterSe && inWaterDrawn) {
-            if (player->m_Pera->m_Type == chr::PERA_SHIP && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0 &&
-                lastShipY != player->m_Position.get_y()) {
+        if (!player->m_InWaterSe && inWaterDrawn) {
+            if (player->m_Pera->m_Type == chr::PERA_SHIP && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0 &&
+                player->m_LastShipY != player->m_Position.get_y()) {
                 player->playSE("SE_MAR_PaperShip_Water_In", isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
             }
-            inWaterSe = true;
-            lastShipY = player->m_Position.get_y();
+            player->m_InWaterSe = true;
+            player->m_LastShipY = player->m_Position.get_y();
         }
-        if (inWaterSe && !inWaterDrawn) {
-            if (player->m_Pera->m_Type == chr::PERA_SHIP && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+        if (player->m_InWaterSe && !inWaterDrawn) {
+            if (player->m_Pera->m_Type == chr::PERA_SHIP && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
                 player->playSE("SE_MAR_PaperShip_Water_Out", isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
             }
-            inWaterSe = false;
+            player->m_InWaterSe = false;
         }
     }
 }
 
-// 0x7100524dcc
 void Player::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
@@ -3286,7 +3299,7 @@ void Player::updateVisibility() {
     chr::StyleMode* pera = m_Pera.get();
     bool koopa2d = m_Koopa2D;
     if (pera->m_Type == chr::PERA_BACKGROUND || koopa2d) {
-        m_FallStartYWork = m_Position.get_z();
+        m_KeepPosZ = m_Position.get_z();
     }
     Chr::updateVisibility();
     {
@@ -3303,7 +3316,7 @@ void Player::updateVisibility() {
 
     if (m_StatusFlags & chr::STATUS_MUTEKI) {
         if (m_SystemCtrl->blinkCount != 0) {
-            if ((g_KeyLock & ~g_KeyLockRelease) == 0) {
+            if (sys::GetActiveSystemFlags() == 0) {
                 m_SystemCtrl->blinkCount--;
             }
             if (m_Blink.enabled && m_Blink.frame == 0) {
@@ -3368,10 +3381,10 @@ void Player::updateVisibility() {
                 }
             }
         }
-        if ((m_Flags->event & 0x10) != 0) {
+        if ((m_Flags->event & EVENT_EVENT) != 0) {
             m_HouseOut = true;
         }
-        if (((g_KeyLock & ~g_KeyLockRelease) & 0x38) != 0) {
+        if ((sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_ITEMGET | sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_PAUSE)) != 0) {
             m_HouseOut = true;
         }
     }
@@ -3409,59 +3422,59 @@ blink_done:
         g_MoveWork.heightDamping = 0.0f;
     }
 
-    if (m_Pera->m_Type == chr::PERA_SLIT && g_MoveWork.silhouetteFade > 0.0f) {
-        g_MoveWork.silhouetteFade +=
+    if (m_Pera->m_Type == chr::PERA_SLIT && g_MoveWork.slitOutTime > 0.0f) {
+        g_MoveWork.slitOutTime +=
             sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (-1000.0f / 60.0f);
     } else {
-        g_MoveWork.silhouetteFade = 0.0f;
+        g_MoveWork.slitOutTime = 0.0f;
     }
 
-    g_MoveWork.unk_d8 = 0.02f;
-    g_MoveWork.unk_dc = 1.0f;
-    g_MoveWork.unk_e0 = 8.0f;
-    g_MoveWork.unk_e4 = 250.0f;
-    g_MoveWork.unk_e8 = 0.3f;
-    g_MoveWork.unk_ec = 0.04f;
-    g_MoveWork.unk_f0 = 0.3f;
+    g_MoveWork.slitInMoveScale = 0.02f;
+    g_MoveWork.reserved_dc = 1.0f;
+    g_MoveWork.slitOutMoveScale = 8.0f;
+    g_MoveWork.slitOutDuration = 250.0f;
+    g_MoveWork.slitCameraBlend = 0.3f;
+    g_MoveWork.slitCameraRate = 0.04f;
+    g_MoveWork.slitCameraOutRate = 0.3f;
 
-    f32 maxDepth = std::fmin(std::fmax(std::fmax(moveWorkF(offsetof(MoveWork, unk_fc)), moveWorkF(offsetof(MoveWork, unk_100))), 0.0f), 1.0f);
+    f32 maxDepth = std::fmin(std::fmax(std::fmax(g_MoveWork.slitFrontDepth, g_MoveWork.slitBackDepth), 0.0f), 1.0f);
     f32 moveScale = 1.0f;
     if (maxDepth > 0.0f) {
-        if (g_MoveWork.outerMoveX > 0.0f || g_MoveWork.outerMoveZ > 0.0f) {
-            if (g_MoveWork.unk_118 == 1) {
-                g_MoveWork.unk_118 = 0;
+        if (g_MoveWork.slitFrontMove > 0.0f || g_MoveWork.slitBackMove > 0.0f) {
+            if (g_MoveWork.slitCameraOn == 1) {
+                g_MoveWork.slitCameraOn = 0;
                 if (IsSlitAdvancing(g_MoveWork)) {
-                    setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.unk_e8 * g_MoveWork.unk_f0);
-                    if (g_MoveWork.silhouetteFade <= 0.0f) {
-                        g_MoveWork.silhouetteFade = g_MoveWork.unk_e4;
-                        g_MoveWork.unk_120 = ::intplGetValue(1, 0.0f, 1.0f, maxDepth, 0.95f);
+                    setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.slitCameraBlend * g_MoveWork.slitCameraOutRate);
+                    if (g_MoveWork.slitOutTime <= 0.0f) {
+                        g_MoveWork.slitOutTime = g_MoveWork.slitOutDuration;
+                        g_MoveWork.slitOutRate = ::intplGetValue(1, 0.0f, 1.0f, maxDepth, 0.95f);
                     }
                 } else {
-                    setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.unk_e8 * g_MoveWork.unk_ec);
+                    setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.slitCameraBlend * g_MoveWork.slitCameraRate);
                 }
             }
-        } else if (g_MoveWork.outerMoveX != -2.0f && g_MoveWork.outerMoveZ != -2.0f &&
-                   (g_MoveWork.outerMoveX < 0.0f || g_MoveWork.outerMoveZ < 0.0f)) {
-            moveScale = ::intplGetValue(0, 1.0f, g_MoveWork.unk_d8, maxDepth, 1.0f);
-            if (g_MoveWork.unk_118 == 0) {
-                g_MoveWork.unk_118 = 1;
+        } else if (g_MoveWork.slitFrontMove != -2.0f && g_MoveWork.slitBackMove != -2.0f &&
+                   (g_MoveWork.slitFrontMove < 0.0f || g_MoveWork.slitBackMove < 0.0f)) {
+            moveScale = ::intplGetValue(0, 1.0f, g_MoveWork.slitInMoveScale, maxDepth, 1.0f);
+            if (g_MoveWork.slitCameraOn == 0) {
+                g_MoveWork.slitCameraOn = 1;
                 cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-                f32 target = g_MoveWork.unk_e8;
-                f32 rate = g_MoveWork.unk_ec;
+                f32 target = g_MoveWork.slitCameraBlend;
+                f32 rate = g_MoveWork.slitCameraRate;
                 blend->m_Target = target;
                 blend->m_Step = target * rate;
             }
         }
     }
-    if (g_MoveWork.silhouetteFade > 0.0f) {
-        moveScale *= ::intplGetValue(4, g_MoveWork.unk_120 * g_MoveWork.unk_e0, 1.0f,
-                                     g_MoveWork.unk_e4 - g_MoveWork.silhouetteFade,
-                                     g_MoveWork.unk_e4);
-    } else if (g_MoveWork.unk_118 == 1 && g_MoveWork.slitDepth == 0) {
-        g_MoveWork.unk_118 = 0;
-        setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.unk_e8 * g_MoveWork.unk_ec);
+    if (g_MoveWork.slitOutTime > 0.0f) {
+        moveScale *= ::intplGetValue(4, g_MoveWork.slitOutRate * g_MoveWork.slitOutMoveScale, 1.0f,
+                                     g_MoveWork.slitOutDuration - g_MoveWork.slitOutTime,
+                                     g_MoveWork.slitOutDuration);
+    } else if (g_MoveWork.slitCameraOn == 1 && g_MoveWork.slitDepth == 0) {
+        g_MoveWork.slitCameraOn = 0;
+        setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.slitCameraBlend * g_MoveWork.slitCameraRate);
     }
-    g_MoveWork.unk_124 = maxDepth;
+    g_MoveWork.reserved_124 = maxDepth;
     g_MoveWork.groundMoveScale = moveScale;
 
     // The edges in front of the player (the probe's captures end with this scope).
@@ -3484,8 +3497,7 @@ blink_done:
         // where the ground drops by more than MoveWork::edgeDropHeight (or is missing), unless a
         // wall is hit first. The angle of the probe that found it is written back. Returns 0 for
         // none, 1 for an edge, 2 for an edge when `stopAtNear` is set.
-        // FIXME: the mangled name takes a math::Vec3&, of which only x is read and written.
-        // 0x7100539a08
+        // FAKE: it takes a math::Vec3& of which only x is read and written: its callers pass a lone f32.
         auto probeEdge = [this, &mask](math::Vec3& dirVec, bool stopAtNear, bool sides) -> s32 {
             f32 dir = dirVec.get_x();
             bool noEdge = false;
@@ -3532,7 +3544,7 @@ blink_done:
                         ignore = true;
                     }
                 }
-                if (g_MoveWork.collideSilhouette || ignore) {
+                if (g_MoveWork.fallProof || ignore) {
                     ignore = true;
                 }
                 bool open = !hitWall;
@@ -3546,10 +3558,12 @@ blink_done:
 #pragma clang loop unroll(disable)
                 while (true) {
                     math::Vec3 step = math::Vec3Static::Zero();
-                    // FAKE: select MoveWork byte offsets so clang folds the indexed [x27, x8] load.
+                    // FAKE: picks the member's byte offset and not its value, so that one indexed load is left.
                     u32 frontOff = nearEnd ? offsetof(MoveWork, edgeFrontNear) : offsetof(MoveWork, edgeFrontFar);
                     u32 sideOff = nearEnd ? offsetof(MoveWork, edgeSideNear) : offsetof(MoveWork, edgeSideFar);
-                    math::MoveDir(step, moveWorkF(probe == 0 ? frontOff : sideOff), angle);
+                    f32 distance = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_MoveWork) +
+                                                              (probe == 0 ? frontOff : sideOff));
+                    math::MoveDir(step, distance, angle);
                     math::Vec3 start = eye + step;
                     math::Vec3 end = start - math::Vec3(0.0f, 100.0f, 0.0f);
                     CollisionResult floor;
@@ -3602,10 +3616,10 @@ blink_done:
             }
             return found && stopAtNear ? 2 : static_cast<s32>(found);
         };
-        f32 sx = isDisableMoveStickX() ? 0.0f : m_HitOffsetY;
-        f32 sy = isDisableMoveStickY() ? 0.0f : -m_HitOffsetZ;
+        f32 sx = isDisableMoveStickX() ? 0.0f : m_Key.keys.stickX;
+        f32 sy = isDisableMoveStickY() ? 0.0f : -m_Key.keys.stickY;
         f32 stickAngle = StickAngle(sx, sy);
-        f32 rawStickSum = std::fabs(m_HitOffsetY) + std::fabs(m_HitOffsetZ);
+        f32 rawStickSum = std::fabs(m_Key.keys.stickX) + std::fabs(m_Key.keys.stickY);
         f32 angle2 = m_Dir;
         f32 camAngle = 0.0f;
         {
@@ -3617,11 +3631,11 @@ blink_done:
                 camAngle = math::AngleABf(view->m_Eye._v[0], view->m_Eye._v[2], view->m_At._v[0], view->m_At._v[2]);
             }
         }
-        // The probes' direction is a lone f32 in main's frame (4-byte stores, the lambda reads only x).
         f32 dir1 = stickAngle + camAngle;
         if (sx == 0.0f && sy == 0.0f) {
             dir1 = m_Dir;
         }
+        // FAKE: probeEdge takes the angle as the x of a vector.
         s32 edge1 = probeEdge(reinterpret_cast<math::Vec3&>(dir1), !(rawStickSum < 0.1f), true);
         f32 probeAngle1 = dir1;
 
@@ -3630,6 +3644,7 @@ blink_done:
             math::Vec3 mp = m_MovePower;
             if (mp.get_x() != 0.0f || mp.get_z() != 0.0f) {
                 f32 dir2 = StickAngle(mp.get_x(), mp.get_z());
+                // FAKE: probeEdge takes the angle as the x of a vector.
                 edge2 = probeEdge(reinterpret_cast<math::Vec3&>(dir2), true, false);
                 if (edge2 > 0) {
                     angle2 = dir2;
@@ -3648,8 +3663,8 @@ blink_done:
         s32 activeEdge1 = ototoBlocked ? 0 : edge1;
         bool nearEdge2 = !ototoBlocked && edge2 > 0;
         g_MoveWork.groundMoveLimit = nearEdge2 ? 0.0f : 1.0f;
-        s32 edgeCount = (nearEdge2 | (activeEdge1 == 2)) ? (g_MoveWork.unk_230 + 1) : 0;
-        g_MoveWork.unk_230 = edgeCount;
+        s32 edgeCount = (nearEdge2 | (activeEdge1 == 2)) ? (g_MoveWork.edgeCount + 1) : 0;
+        g_MoveWork.edgeCount = edgeCount;
         f32 speedScale = 1.0f;
         if (activeEdge1 >= 1) {
             s32 c = g_MoveWork.edgeWait + 1;
@@ -3661,10 +3676,10 @@ blink_done:
         g_MoveWork.groundSpeedScale = speedScale;
 
         bool stagger = false;
-        if (edgeCount >= g_MoveWork.unk_220) {
+        if (edgeCount >= g_MoveWork.edgeStaggerEnd) {
             g_MoveWork.groundSpeedScale = 1.0f;
             g_MoveWork.groundMoveLimit = 1.0f;
-        } else if (edgeCount > g_MoveWork.unk_224 && m_Pera->m_Type != chr::PERA_ROLL) {
+        } else if (edgeCount > g_MoveWork.edgeStaggerStart && m_Pera->m_Type != chr::PERA_ROLL) {
             changeAnime("おっとっと弱め", 0, 0.0f, false, false);
             if (!m_DisablePartyAbility) {
                 playSE("V_MAR_StaggerB", 1.0f, 0.0f);
@@ -3707,7 +3722,7 @@ blink_done:
             m_StarTimer = 0;
             m_StarRequest = false;
         }
-        if ((g_KeyLock & ~g_KeyLockRelease) == 0) {
+        if (sys::GetActiveSystemFlags() == 0) {
             m_StarTimer +=
                 static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate);
             gfx::StarEffectComponent* star =
@@ -3749,8 +3764,8 @@ blink_done:
             m_DamageType = 0;
             m_DamageEvent.reset();
             m_DamageChr.reset();
-            m_Flags->event &= ~EVENT_DAMAGE_PARAM;
-            m_Flags->event &= ~EVENT_DAMAGE_PARAM_REQUEST;
+            m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM;
+            m_Flags->event &= ~EVENT_SET_DAMAGE_PARAM_REQUEST;
         }
     } else if (!m_Star && !m_StarRequest && !m_Blink.enabled &&
                !m_StopWait->isStop() && !isEnableMenu() &&
@@ -3777,7 +3792,7 @@ blink_done:
             collision::result::ResultMeshHit* hit = static_cast<collision::result::ResultMeshHit*>(
                 contact->m_Result->Get(typeid(collision::result::ResultMeshHit)));
             if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == 7 || place == 8)) {
-                bool canAct = (m_Flags->action & ACTION_NO_ACT) == 0;
+                bool canAct = (m_Flags->action & ACTION_VIVIAN_HIDE) == 0;
                 bool side = isCheckToHitMapSide();
                 bool partyChange = (m_Flags->event & EVENT_PARTY_CHANGE) != 0;
                 if ((canAct || side) && !partyChange) {
@@ -3792,7 +3807,7 @@ blink_done:
     if (!prevFixAnime && m_DisableSysAnime) {
         m_FixAnime = true;
     }
-    if (!m_Koopa2D || ((g_KeyLock & ~g_KeyLockRelease) & 0x10) == 0) {
+    if (!m_Koopa2D || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
         m_StateManager->update();
     }
     if (!prevFixAnime && m_DisableSysAnime) {
@@ -3818,7 +3833,7 @@ blink_done:
 
     {
         StopWait* stopWait = m_StopWait.get();
-    if (stopWait->request && !stopWait->stopped && !(m_Flags->action & 6) && (stopWait->flags & 3) == 3) {
+    if (stopWait->request && !stopWait->stopped && !(m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) && (stopWait->flags & 3) == 3) {
         m_Position.set_x(m_SetPos.get_x());
         m_Position.set_z(m_SetPos.get_z());
     }
@@ -3834,21 +3849,21 @@ blink_done:
             }
         }
         if (!hasKeyWaitMsg) {
-            *reinterpret_cast<f32*>(reinterpret_cast<u8*>(stopWait) + 0x4c) +=
+            stopWait->stopFrames +=
                 sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         }
     }
     }
 
     {
-        f32 sx = isDisableMoveStickX() ? 0.0f : m_HitOffsetY;
-        f32 sy = isDisableMoveStickY() ? 0.0f : m_HitOffsetZ;
-        m_SlideHistory.push_back(math::Vec3(sx, 0.0f, sy));
-        f32 dot = m_SlideHistory.front().Dot(m_SlideHistory.back());
+        f32 sx = isDisableMoveStickX() ? 0.0f : m_Key.keys.stickX;
+        f32 sy = isDisableMoveStickY() ? 0.0f : m_Key.keys.stickY;
+        m_StickHistory.push_back(math::Vec3(sx, 0.0f, sy));
+        f32 dot = m_StickHistory.front().Dot(m_StickHistory.back());
         m_SlideWithStick = dot < 0.0f;
         u64 maxHistory = static_cast<u64>(collision::dbg::g_DebugFlag.m_SlideHistoryMax);
-        while (m_SlideHistory.size() > maxHistory) {
-            m_SlideHistory.pop_front();
+        while (m_StickHistory.size() > maxHistory) {
+            m_StickHistory.pop_front();
         }
     }
 
@@ -3884,23 +3899,24 @@ blink_done:
     {
         State* st = m_StateManager->m_Current;
         if (st == nullptr || st->m_Id != STATE_YOSHI_FLYING) {
-            f32& flyEnd = *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x1480);
-            if (flyEnd > 0.0f) {
-                flyEnd -= m_Owner->m_Clock->m_Frames;
+            if (m_YoshiFlyEndTime > 0.0f) {
+                m_YoshiFlyEndTime -= m_Owner->m_Clock->m_Frames;
             }
         }
     }
 }
 
-// `offset` turned into the axes of `box`.
+/** `offset` turned into the axes of `box`. */
 static inline math::Vec3 ToBoxLocal(const collision::shape::OBB& box, const math::Vec3& offset) {
     math::Mtx43 rotation = box.matrix;
     rotation.SetTranslate(math::Vec3Static::Zero());
     return math::Mtx43::MakeTranspose(rotation).TransformNormal(offset);
 }
 
-// The next standing contact of group `group` after `prev`, or the first when `prev` is null (as
-// cases::NextOfGroup in cases/obj_check.cpp).
+/**
+ * The next standing contact of group `group` after `prev`, or the first when `prev` is null (as
+ * cases::NextOfGroup in cases/obj_check.cpp).
+ */
 static inline collision::hit::RelayPoint* NextRelayPoint(collision::hit::RelayTable& table,
                                                          const collision::hit::RelayPoint* prev, u32 group) {
     collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[group];
@@ -3916,18 +3932,12 @@ static inline collision::hit::RelayPoint* NextRelayPoint(collision::hit::RelayTa
     return found;
 }
 
-// SystemCtrl 0x1e0: how much farther than MoveWork::moveLimitXZ the camera's point may be from the
-// player (FIXME: the header has it as setPosCounter).
-static inline f32& CameraSlack(SystemCtrl* ctrl) {
-    return reinterpret_cast<f32&>(ctrl->setPosCounter);
-}
-
-// Whether `pos`, or `pos` moved by `move`, lies past the end of `extent` it goes to on one axis of a box.
+/** Whether `pos`, or `pos` moved by `move`, lies past the end of `extent` it goes to on one axis of a box. */
 static inline bool IsBeside(f32 pos, f32 move, f32 extent) {
     return extent < pos || pos + move < -extent;
 }
 
-// Whether the camera follows the player's height: `updateY`, or Bowser swims.
+/** Whether the camera follows the player's height: `updateY`, or Bowser swims. */
 static inline bool FollowsY(Player* player, bool updateY) {
     if (IsKoopaInWater(player)) {
         return true;
@@ -3935,17 +3945,12 @@ static inline bool FollowsY(Player* player, bool updateY) {
     return updateY;
 }
 
-// SystemCtrl 0x1d0: from the player to the middle of the highest floors under it (FIXME: the header has
-// it in parts, as reserved_1d0, setPosOffsetY and reserved_1d8).
-static inline math::Vec3& FloorOffset(SystemCtrl* ctrl) {
-    return *reinterpret_cast<math::Vec3*>(&ctrl->reserved_1d0);
-}
-
-// The position of `chr`.
+/** The position of `chr`. */
 static inline math::Vec3 GetPosition(const chr::Chr* chr) {
     return chr->m_Position;
 }
 
+/** A test without an effect. */
 // FAKE: a branch on the string's first byte around an assume. It leaves no code (code generation drops the assume,
 // then the branch), but gives the string's destructor two more ways in, so its `& 1` stays after the join.
 static inline void FakeFlagTest(const std::string& name) {
@@ -3954,8 +3959,10 @@ static inline void FakeFlagTest(const std::string& name) {
     }
 }
 
-// In a "BB_NoRecover" box: takes the recover position named after the box, and returns false. Else returns
-// whether the player touches none of them.
+/**
+ * In a "BB_NoRecover" box: takes the recover position named after the box, and returns false. Else returns
+ * whether the player touches none of them.
+ */
 static inline bool SearchRecoverPos(Player* player) {
     bool found = false;
     std::string noRecoverPosName;
@@ -3997,13 +4004,13 @@ static inline bool SearchRecoverPos(Player* player) {
     return col::FindHitShape("BB_NoRecover", GetPosition(player), 0.0f).empty();
 }
 
-// Hands the player's position to what the world draws by it.
+/** Hands the player's position to what the world draws by it. */
 static inline void SetScenePlayerPosition(GfxObj* gfxObj, const math::Vec3& position) {
     math::Vec3 pos = position;
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     static_cast<nn::util::Vector3f&>(renderer->m_PlayerPosition) = pos;
     if (renderer->m_LightCastShadowMode == 1) {
-        *reinterpret_cast<nn::util::Vector3f*>(reinterpret_cast<u8*>(renderer) + 0x30) = renderer->m_PlayerPosition;
+        static_cast<nn::util::Vector3f&>(renderer->m_LightCastShadowPos) = renderer->m_PlayerPosition;
         renderer->m_LightCastShadowMode = 2;
     }
     gfxObj->m_DistortionFilter->m_Center._v = pos._v;
@@ -4015,7 +4022,7 @@ static inline void SetScenePlayerPosition(GfxObj* gfxObj, const math::Vec3& posi
     }
 }
 
-// Sets FloorOffset to the middle of the highest of the `floorCount` floors, if there is one.
+/** Sets SystemCtrl::floorOffset to the middle of the highest of the `floorCount` floors, if there is one. */
 static inline void UpdateFloorOffset(Player* player, const chr::MapContact* floor, s32 floorCount) {
     f32 maxY = -std::numeric_limits<f32>::max();
     math::Vec3 sum(0.0f, 0.0f, 0.0f);
@@ -4038,11 +4045,11 @@ static inline void UpdateFloorOffset(Player* player, const chr::MapContact* floo
     }
     if (count > 0) {
         math::Vec3 avg = sum / static_cast<f32>(count);
-        FloorOffset(player->m_SystemCtrl.get()) = avg - player->m_Position;
+        player->m_SystemCtrl->floorOffset = avg - player->m_Position;
     }
 }
 
-// The position of the lowest floor; `lowest` stays when there is none.
+/** The position of the lowest floor; `lowest` stays when there is none. */
 static inline void GetLowestFloor(const chr::MapContact* floor, s32 floorCount, math::Vec3* lowest) {
     f32 minY = std::numeric_limits<f32>::max();
     for (const chr::MapContact* floorEnd = floor + floorCount; floor != floorEnd;) {
@@ -4054,12 +4061,15 @@ static inline void GetLowestFloor(const chr::MapContact* floor, s32 floorCount, 
     }
 }
 
-// 0x7100528bb4
+/**
+ * Mario's collision step: what the hammer, the boots and the body touch, the floor, the walls and the
+ * state's step.
+ */
 void Player::updateHit() {
     if (!m_UpdateEnabled) {
         return;
     }
-    if (m_Koopa2D && *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(&g_MoveWork) + 0x3c)) {
+    if (m_Koopa2D && g_MoveWork.koopa2DHits) {
         updateKoopa2DHit();
     }
     m_DispOffsetPos = m_SystemCtrl->dispOffsetPos;
@@ -4078,14 +4088,13 @@ void Player::updateHit() {
     if (!prevFixAnime && m_DisableSysAnime) {
         m_FixAnime = true;
     }
-    if (!m_Koopa2D || ((g_KeyLock & ~g_KeyLockRelease) & 0x10) == 0) {
+    if (!m_Koopa2D || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
         m_StateManager->postCollision();
     }
     if (!prevFixAnime && m_DisableSysAnime) {
         m_FixAnime = false;
     }
 
-    bool& partyFollowKeep = *reinterpret_cast<bool*>(reinterpret_cast<u8*>(this) + 0x10a8);
     if (canAct()) {
         bool inPartyArea = false;
         math::Vec3 pos = m_Position;
@@ -4151,30 +4160,30 @@ void Player::updateHit() {
             }
         }
         if (inPartyArea) {
-            if (!partyFollowKeep) {
+            if (!m_InPartyArea) {
                 m_FollowPos = followPos;
             }
-            partyFollowKeep = true;
+            m_InPartyArea = true;
         } else {
-            partyFollowKeep = false;
+            m_InPartyArea = false;
             m_FollowPos = m_Position;
         }
     }
 
     if ((m_StatusFlags & chr::STATUS_GROUND) != 0) {
-        FloorOffset(m_SystemCtrl.get()) = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_SystemCtrl->floorOffset = math::Vec3(0.0f, 0.0f, 0.0f);
         if (m_HitObj != nullptr) {
             UpdateFloorOffset(this, m_HitObj->floors.begin(), static_cast<s32>(m_HitObj->floors.count));
         }
     }
     if (collision::dbg::g_DebugFlag.m_NoFloorOffset) {
-        FloorOffset(m_SystemCtrl.get()) = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_SystemCtrl->floorOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     }
 
     math::Vec3 position = GetPosition(this);
-    math::Vec3 offset = FloorOffset(m_SystemCtrl.get());
+    math::Vec3 offset = m_SystemCtrl->floorOffset;
     bool allowPartyY = true;
-    if ((m_Flags->event & 0x04000000u) != 0 && m_Party != nullptr) {
+    if ((m_Flags->event & EVENT_PARTY_COMMAND) != 0 && m_Party != nullptr) {
         allowPartyY = (m_Party->m_PartyMemberType != 2 && m_Party->m_PartyMemberType != 4);
     }
 
@@ -4191,7 +4200,7 @@ void Player::updateHit() {
         m_SystemCtrl->setPosY = effPos.get_y();
     }
 
-    if ((m_Flags->event & 0x200u) == 0) {
+    if ((m_Flags->event & EVENT_CAMERA_NO_FOLLOW) == 0) {
         math::Vec3 setNow = offset + setPos;
         math::Vec3 setPrev = offset + setPosPrev;
         math::Vec3 deltaEff = effPos - setNow;
@@ -4202,13 +4211,13 @@ void Player::updateHit() {
         f32 moveXZ = deltaSet.Length();
         f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         if (distXZ > moveXZ) {
-            CameraSlack(m_SystemCtrl.get()) += distXZ - moveXZ;
-            CameraSlack(m_SystemCtrl.get()) = std::min(CameraSlack(m_SystemCtrl.get()), g_MoveWork.moveLimitXZ);
+            m_SystemCtrl->cameraSlack += distXZ - moveXZ;
+            m_SystemCtrl->cameraSlack = std::min(m_SystemCtrl->cameraSlack, g_MoveWork.moveLimitXZ);
         }
-        CameraSlack(m_SystemCtrl.get()) += rate * -0.08f;
-        CameraSlack(m_SystemCtrl.get()) =
-            std::max(CameraSlack(m_SystemCtrl.get()), 0.0f);
-        f32 limit = g_MoveWork.moveLimitXZ + CameraSlack(m_SystemCtrl.get());
+        m_SystemCtrl->cameraSlack += rate * -0.08f;
+        m_SystemCtrl->cameraSlack =
+            std::max(m_SystemCtrl->cameraSlack, 0.0f);
+        f32 limit = g_MoveWork.moveLimitXZ + m_SystemCtrl->cameraSlack;
         math::Vec3 diff = effPos - m_SystemCtrl->prevPos;
         diff.set_y(0.0f);
         f32 len = diff.Length();
@@ -4342,23 +4351,24 @@ void Player::updateHit() {
         math::Vec3 pos(m_Position);
         f32 radius = gobj->m_MapParams[0];
         if (gfx::GrassDrawObj* grass = gobj->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
-            grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
+            grass->addInfluencer(AsFloat3(pos), radius, 1);
         }
     }
 
-    if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x13a8)) {
+    if (m_ShowRecoverPos) {
         static_cast<void>(math::Mtx43::Identity());
         math::Vec3 recoverPos = getRecoverPos();
         static_cast<void>(recoverPos);
         static_cast<void>(math::Mtx43::Identity());
     }
-    if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x13a9)) {
+    if (m_ShowAccessAngle) {
         f32 worldAngle = Player::getFaceAngle() + m_ModelLoads.m_Model->getCamAngle();
         f32 rad = nn::util::DegreeToRadian(worldAngle);
         f32 s = std::sin(rad);
         f32 c = std::cos(rad);
         static_cast<void>(s);
         static_cast<void>(c);
+        // FAKE: the style's Vec4 is copied as the SDK's colour, in two words.
         reinterpret_cast<nn::util::Color4f&>(dbg::g_DrawManager->m_Style->m_Color) = nn::util::Color4f::ConstantBlue;
         dbg::g_DrawManager->m_Style->m_Segments = 10;
         f32 radMin = nn::util::DegreeToRadian(worldAngle - m_AccessAngle);
@@ -4377,7 +4387,7 @@ void Player::updateHit() {
 
     bool koopa2d = m_Koopa2D;
     if (m_Pera->m_Type == chr::PERA_BACKGROUND || koopa2d) {
-        m_Position.set_z(*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(this) + 0x1300));
+        m_Position.set_z(m_KeepPosZ);
     }
 
     if (isOnGround() && getFootMaterial() == 12) {
@@ -4406,6 +4416,7 @@ void Player::updateHit() {
     m_PartyNoFollowWarpPos = m_Position;
     m_PartyForceRecoverWarpPos = m_Position;
     if (m_Party != nullptr) {
+        // The map's boxes in which a big partner does not follow Mario, and the places it waits at.
         static const char* const s_NoFollowBigNames[16] = {
             "BB_NoFollowPartyBig1",  "BB_NoFollowPartyBig2",  "BB_NoFollowPartyBig3",  "BB_NoFollowPartyBig4",
             "BB_NoFollowPartyBig5",  "BB_NoFollowPartyBig6",  "BB_NoFollowPartyBig7",  "BB_NoFollowPartyBig8",
@@ -4420,6 +4431,7 @@ void Player::updateHit() {
             "BB_NoFollowPartyBig_Pos13", "BB_NoFollowPartyBig_Pos14", "BB_NoFollowPartyBig_Pos15",
             "BB_NoFollowPartyBig_Pos16",
         };
+        // The same for every partner.
         static const char* const s_NoFollowNames[16] = {
             "BB_NoFollowParty1",  "BB_NoFollowParty2",  "BB_NoFollowParty3",  "BB_NoFollowParty4",
             "BB_NoFollowParty5",  "BB_NoFollowParty6",  "BB_NoFollowParty7",  "BB_NoFollowParty8",
@@ -4432,25 +4444,23 @@ void Player::updateHit() {
             "BB_NoFollowParty_Pos9",  "BB_NoFollowParty_Pos10", "BB_NoFollowParty_Pos11", "BB_NoFollowParty_Pos12",
             "BB_NoFollowParty_Pos13", "BB_NoFollowParty_Pos14", "BB_NoFollowParty_Pos15", "BB_NoFollowParty_Pos16",
         };
+        // The places a partner is put at where it must not come back by itself.
         static const char* const s_ForceRecoverPosNames[4] = {
             "BB_ForceRecoverPosParty_Pos1", "BB_ForceRecoverPosParty_Pos2",
             "BB_ForceRecoverPosParty_Pos3", "BB_ForceRecoverPosParty_Pos4",
         };
-        bool& checked = *reinterpret_cast<bool*>(reinterpret_cast<u8*>(this) + 0x10c0);
-        bool* hasBig = reinterpret_cast<bool*>(reinterpret_cast<u8*>(this) + 0x10c1);
-        bool* hasSmall = reinterpret_cast<bool*>(reinterpret_cast<u8*>(this) + 0x10d1);
-        if (!checked) {
-            checked = true;
+        if (!m_NoFollowAreasChecked) {
+            m_NoFollowAreasChecked = true;
             for (s32 i = 0; i < 16; i++) {
                 bool big = fld::g_Manager->m_ColManager->isExistBoundingShape(s_NoFollowBigNames[i]);
-                hasBig[i] = big;
+                m_NoFollowBigExists[i] = big;
                 bool small = fld::g_Manager->m_ColManager->isExistBoundingShape(s_NoFollowNames[i]);
-                hasSmall[i] = small;
+                m_NoFollowExists[i] = small;
             }
         }
         if (m_Party->m_PartyMemberType == 5) {
             for (s32 i = 0; i < 16; i++) {
-                if (!hasBig[i]) {
+                if (!m_NoFollowBigExists[i]) {
                     continue;
                 }
                 bool inArea = !col::FindHitShape(s_NoFollowBigNames[i], math::Vec3(m_Position), 0.0f).empty();
@@ -4466,7 +4476,7 @@ void Player::updateHit() {
         }
         if (!m_PartyNoFollowArea) {
             for (s32 i = 0; i < 16; i++) {
-                if (!hasSmall[i]) {
+                if (!m_NoFollowExists[i]) {
                     continue;
                 }
                 bool inArea = !col::FindHitShape(s_NoFollowNames[i], math::Vec3(m_Position), 0.0f).empty();
@@ -4502,23 +4512,27 @@ void Player::updateHit() {
     }
 }
 
-// A point of Bowser's head in a 2D stage, from where he was (x by his facing): a segment from it
-// up by the frame's rise finds the map objects he butts. Kind 1 tests only while he jumps.
+/**
+ * A point of Bowser's head in a 2D stage, from where he was (x by his facing): a segment from it
+ * up by the frame's rise finds the map objects he butts. Kind 1 tests only while he jumps.
+ */
 struct Koopa2DHeadProbe {
     math::Vec3 offset;
     s32 kind;
 };
 
-// A sphere of Bowser's body in a 2D stage (centre from where he was, x by his facing) that finds
-// the map objects he touches. Kind 1 is off while he is on the ground, 2 while he jumps, 3 while
-// he jumps or falls; kind 0 always tests.
+/**
+ * A sphere of Bowser's body in a 2D stage (centre from where he was, x by his facing) that finds
+ * the map objects he touches. Kind 1 is off while he is on the ground, 2 while he jumps, 3 while
+ * he jumps or falls; kind 0 always tests.
+ */
 struct Koopa2DBodyProbe {
     math::Vec3 offset;
     f32 radius;
     s32 kind;
 };
 
-// Whether a body probe of `kind` is off with Bowser's status flags.
+/** Whether a body probe of `kind` is off with Bowser's status flags. */
 static inline bool IsKoopa2DBodyProbeOff(s32 kind, const Player* player) {
     bool off = false;
     if (kind == 1) {
@@ -4531,18 +4545,17 @@ static inline bool IsKoopa2DBodyProbeOff(s32 kind, const Player* player) {
     return off;
 }
 
-// Whether the object is switched on (a reference, so both flags are read: `cmp`/`ccmp` in main).
+/** Whether the object is switched on. */
 static inline bool IsKoopa2DOwnerOn(const collision::object::ObjRoot& owner) {
     return owner.m_Enabled && owner.m_Active;
 }
 
-// Whether the shape is switched on, with its owner.
+/** Whether the shape is switched on, with its owner. */
 static inline bool IsKoopa2DShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsKoopa2DOwnerOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
 }
 
-// Bowser in the water at his height scaled by `scale`. The scale is a value here (player_local.h's takes a
-// reference): main loads it before the height, so the product has it first.
+/** Bowser in the water at his height scaled by `scale`. */
 static inline bool IsKoopaInWaterAt(Player* player, f32 scale) {
     if (!player->m_Koopa2D) {
         return false;
@@ -4552,7 +4565,7 @@ static inline bool IsKoopaInWaterAt(Player* player, f32 scale) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The map objects that are set up and not being removed.
+/** The map objects that are set up and not being removed. */
 static inline std::list<mobj::Mobj*> GetMobjList() {
     auto& chrList = fld::g_Manager->m_MobjManager->m_ChrList;
     std::list<mobj::Mobj*> list;
@@ -4566,16 +4579,18 @@ static inline std::list<mobj::Mobj*> GetMobjList() {
     return list;
 }
 
-// The pointer itself, as a value the optimizer knows nothing about.
+/** The pointer itself, as a value the optimizer knows nothing about. */
 // FAKE: __builtin_annotation: makes no code; it only keeps what is computed from the pointer where it is used.
 template <class T>
 static inline T* KeepPointer(T* pointer) {
     return reinterpret_cast<T*>(__builtin_annotation(reinterpret_cast<uintptr_t>(pointer), "fake"));
 }
 
-// The head probes: the map objects whose name is that of the part a segment hits from below
-// (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
-// fall. Each object hit gets draw flag bit 31.
+/**
+ * The head probes: the map objects whose name is that of the part a segment hits from below
+ * (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
+ * fall. Each object hit gets draw flag bit 31.
+ */
 // FAKE: always_inline: main has it written out at each use.
 template <s32 N>
 __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2DHead(Player* player, const Koopa2DHeadProbe (&probes)[N],
@@ -4641,11 +4656,10 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
         chr->m_DrawFlags |= 0x80000000;
     }
     hits.clear();
-    // The move makes the vector this helper's own (main numbers its loops' values in that order).
     return std::move(hits);
 }
 
-// The map objects whose shape "." the sphere `probe` touches. `nameLength`: the length of that name.
+/** The map objects whose shape "." the sphere `probe` touches. `nameLength`: the length of that name. */
 // FAKE: always_inline: main has it written out at each of the four uses.
 __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collision::hit::ShapeObj& probe, bool off, size_t nameLength,
                                                                    std::vector<mobj::Mobj*>& hits) {
@@ -4664,8 +4678,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
     }
 }
 
-// ShapeObj::SetShape for a sphere, with the shape written through one pointer (main keeps that pointer for
-// the entry's destructor).
+/** ShapeObj::SetShape for a sphere. */
 // FAKE: always_inline: main has it written out at each use.
 __attribute__((always_inline)) static inline void SetSphere(collision::hit::ShapeObj& obj, const collision::shape::Sphere& value) {
     collision::shape::Sphere* shape = reinterpret_cast<collision::shape::Sphere*>(obj.m_Shape);
@@ -4678,11 +4691,12 @@ __attribute__((always_inline)) static inline void SetSphere(collision::hit::Shap
     obj.MarkChanged();
 }
 
-// The shape entry of a body probe: a sphere that meets the map's areas and objects. `groups`: its group (low word) and
-// the mask of the groups it meets.
+/**
+ * The shape entry of a body probe: a sphere that meets the map's areas and objects. `groups`: its group (low word) and
+ * the mask of the groups it meets.
+ */
 static inline collision::hit::ShapeObj MakeBodyProbe(const Koopa2DBodyProbe& probe, const math::Vec3& from, f32 dir, u64 groups) {
     collision::hit::ShapeObj sphere;
-    // Both words at once: main stores the pair as one constant.
     static_assert(offsetof(collision::hit::ShapeObj, m_CollideMask) == offsetof(collision::hit::ShapeObj, m_Group) + 4,
                   "ShapeObj layout");
     std::memcpy(&sphere.m_Group, &groups, sizeof(groups));
@@ -4696,7 +4710,7 @@ static inline collision::hit::ShapeObj MakeBodyProbe(const Koopa2DBodyProbe& pro
     return sphere;
 }
 
-// The shape entry of level 0's one body probe: a small sphere in front of him.
+/** The shape entry of level 0's one body probe: a small sphere in front of him. */
 static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f32 dir) {
     collision::shape::Sphere shape;
     shape.center._v = (from + math::Vec3(dir, 1.5f, 0.0f))._v;
@@ -4707,8 +4721,10 @@ static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f3
     return sphere;
 }
 
-// One level's probes: the head's, then the body's; each object the body touches gets draw flag
-// bit 30.
+/**
+ * One level's probes: the head's, then the body's; each object the body touches gets draw flag
+ * bit 30.
+ */
 // FAKE: always_inline: main has it written out at each use.
 template <s32 N, s32 M>
 __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player, const Koopa2DHeadProbe (&head)[N],
@@ -4735,7 +4751,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
     }
 }
 
-// Level 0's probes: the head's, then one sphere in front.
+/** Level 0's probes: the head's, then one sphere in front. */
 // FAKE: always_inline: main has it written out at each use.
 __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player, const Koopa2DHeadProbe (&head0)[3], f32 rise,
                                                                   std::vector<mobj::Mobj*>& hits) {
@@ -4754,10 +4770,12 @@ __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player
     }
 }
 
-// Bowser's hits on the map objects of his 2D stages, by his level: the blocks his head butts
-// (draw flag bit 31; the jump turns into a fall) and those his body touches (bit 30).
-// 0x710052af00
+/**
+ * Bowser's hits on the map objects of his 2D stages, by his level: the blocks his head butts
+ * (draw flag bit 31; the jump turns into a fall) and those his body touches (bit 30).
+ */
 void Player::updateKoopa2DHit() {
+    // The spheres of Bowser's body, by his level.
     const Koopa2DBodyProbe body1[] = {
         {math::Vec3(3.2f, 5.5f, 0.0f), 2.4f, 0},
         {math::Vec3(2.6f, 3.0f, 0.0f), 1.6f, 2},
@@ -4774,6 +4792,7 @@ void Player::updateKoopa2DHit() {
         {math::Vec3(5.0f, 4.0f, 0.0f), 3.0f, 3},
         {math::Vec3(-4.3f, 14.2f, -0.0f), 7.4f, 1},
     };
+    // The points of his head, by his level.
     const Koopa2DHeadProbe head0[] = {
         {math::Vec3(1.2f, 1.6f, 0.0f), 1},
         {math::Vec3(0.0f, 1.6f, 0.0f), 0},
@@ -4853,13 +4872,13 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// The offset Bowser's landing smoke is started at.
+/** The offset Bowser's landing smoke is started at. */
 static inline const math::Vec3& LandingSmokeOffset() {
     static const math::Vec3 s_Offset(nn::util::Vector3f::ConstantZero);
     return s_Offset;
 }
 
-// Bowser's big landing shakes the screen for six frames (the camera's first channel).
+/** Bowser's big landing shakes the screen for six frames (the camera's first channel). */
 static inline void ShakeLanding() {
     gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
     shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -4869,10 +4888,11 @@ static inline void ShakeLanding() {
     shake.m_Frames = 6.0f;
 }
 
-// Slot 36: the base's landing sound and effect (with the spin jump's splash on water); Bowser's
-// landing sound, and in his 2D stages his landing by its level: its sound and smoke, and from
-// level 2 on the screen shakes. Not on the water of the 2D stages.
-// 0x710053669c
+/**
+ * Slot 36: the base's landing sound and effect (with the spin jump's splash on water); Bowser's
+ * landing sound, and in his 2D stages his landing by its level: its sound and smoke, and from
+ * level 2 on the screen shakes. Not on the water of the 2D stages.
+ */
 void Player::updateDispModel(bool on) {
     if (!m_Koopa2D) {
         if (m_LandingSE && m_SurfaceFound && isState(STATE_HIP_ATTACK) &&
@@ -4958,8 +4978,10 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// Sizes the collision object and the character from the style in use (SetStyleSize without
-// taking a style).
+/**
+ * Sizes the collision object and the character from the style in use (SetStyleSize without
+ * taking a style).
+ */
 // FAKE: always_inline; main has each copy whole.
 __attribute__((always_inline)) static inline void ApplyStyleSize(Player* player) {
     f32 width = player->m_Style->m_HitSize.get_x() * 2.0f;
@@ -4983,16 +5005,17 @@ __attribute__((always_inline)) static inline void ApplyStyleSize(Player* player)
     hit->minRadius = z < x ? z : x;
 }
 
-// The scale the background takes the player back from.
+/** The scale the background takes the player back from. */
 static inline const math::Vec3& PlainScale() {
     static const math::Vec3 s_Scale(nn::util::Vector3f::ConstantOne);
     return s_Scale;
 }
 
-// Slot 75: the paper mode changed to `event` (chr::STYLE_MODE_*-like numbers: 0 plain, 1 duct,
-// 2 background, 3 slit, 4 roll, 5 ship, 6 Yoshi, 7 barrel, 8 dot). Takes the mode's style and jump,
-// sizes the player for it, and records the pouch's entry mode.
-// 0x7100536ec0
+/**
+ * Slot 75: the paper mode changed to `event` (chr::STYLE_MODE_*-like numbers: 0 plain, 1 duct,
+ * 2 background, 3 slit, 4 roll, 5 ship, 6 Yoshi, 7 barrel, 8 dot). Takes the mode's style and jump,
+ * sizes the player for it, and records the pouch's entry mode.
+ */
 void Player::onAnimeEvent(s32 event) {
     switch (event) {
     case 0: {
@@ -5096,9 +5119,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x710053a510
-// The locator `name` of a render object (main does not test it for null). Through this helper the
-// current object's null path stays, as in main (inline, clang folds getCurrentObj's empty test).
+/** The locator `name` of a render object, or null. */
 template <class Obj>
 static gfx::lct::Locator* FindLocatorIn(Obj* obj, const char* name) {
     s32 bone = obj->m_Locators->findBoneIndex(name);
@@ -5125,7 +5146,6 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x7100530a48
 void Player::playHammerHitEffect(const math::Mtx43& mtx, bool alt) {
     std::string model = chr::FindModelName(std::string(m_SystemCtrl->hammerHitModel));
     if (m_HammerSE) {
@@ -5158,7 +5178,6 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x710053971c
 void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
     // The move of one frame.
     math::Vec3 step = move;
@@ -5176,15 +5195,14 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
         f32 length = dir.Length();
         f32 keep = inertia / (1.0f - inertia);
         f32 whole = length / (1.0f - inertia);
+        f32 add = keep * length;
         if (!dir.Normalize()) {
             dir = math::Vec3(0.0f, 0.0f, 0.0f);
         }
-        // FAKE: `add` is bound to s6, the register it has in main.
-        register f32 add asm("s6") = keep * length;
         f32 rest = whole - m_SlideVec.Length();
-        FAKE_VALUE_FP(add);  // FAKE: binds `add` to s6
+        // FAKE: `length` is read once more here, so that `add` does not take its register.
+        FAKE_VALUE_FP_DEP(rest, length);
         math::Vec3 slide = m_SlideVecPrev + dir * std::max(rest, add);
-        FAKE_USE_FP_VOLATILE(length);  // FAKE: keeps `length` live up to here
         slide -= slide * inertia;
         if (slide.Length() > getRunSpeed()) {
             slide.Normalize();
@@ -5211,7 +5229,6 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x7100534d7c
 void Player::startWaterFall() {
     if (m_SystemCtrl->type == SYSTEM_CTRL_DAMAGE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
         return;
@@ -5229,7 +5246,7 @@ void Player::startWaterFall() {
     }
 }
 
-// 0x71005350f8
+/** Mario fell into the abyss: runs the event that brings him back. */
 void Player::startAbyssFall() {
     if (m_SystemCtrl->type == SYSTEM_CTRL_DAMAGE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
         return;
@@ -5243,7 +5260,7 @@ void Player::startAbyssFall() {
     }
 }
 
-// 0x71005353fc
+/** Mario fell into lava: runs the event that brings him back. */
 void Player::startLavaFall() {
     if (m_SystemCtrl->type == SYSTEM_CTRL_DAMAGE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
         return;
@@ -5266,7 +5283,6 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x7100538c34
 bool Player::isSlitNarrowArea() {
     // Walls on both sides along the camera, in front of the player and behind, two units up; or
     // the player is already in a gap.
@@ -5313,7 +5329,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x7100538020
+/** Mario is Bowser in a side scrolling stage, in the size `mode` (0 to 3). */
 void Player::setKoopa2DMode(s32 mode) {
     m_Koopa2D = true;
     // The level's motion and style.
@@ -5350,15 +5366,13 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// 0x710053a090
+/** Gives Yoshi's models the textures of his colour. */
 void Player::applyYoshiColor() {
-    // The model, its object count and the Yoshi color's file names are read once, before the loop
-    // (main keeps the names' row from the pouch outside the loop).
     base::Model* model = m_ModelLoads.m_Model.get();
     s32 count = static_cast<s32>(model->m_Objs.size());
     const char* const* names = g_YoshiModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
     for (s32 i = 0; i < count; i++) {
-        // The name of the object's g3d file (main reads the file at 0x5f0, not the model).
+        // The name of the object's model file.
         const char* name = model->m_Objs[i]->obj->m_G3dFile->GetName();
         if (std::strncmp(name, "YOSB", 4) != 0) {
             continue;
@@ -5417,13 +5431,13 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// The badges of the Attack FX sounds (the sound each plays: SetPikkyoronSE, table 0x7100ed40a8).
+/** The badges of the Attack FX sounds (the sound each plays: SetPikkyoronSE). */
 static const char* const sAttackFxBadges[] = {
     "ITEM_BADGE_PIKKYORO_R", "ITEM_BADGE_PIKKYORO_Y", "ITEM_BADGE_PIKKYORO_B",
     "ITEM_BADGE_PIKKYORO_G", "ITEM_BADGE_PIKKYORO_P",
 };
 
-// How many of the badge `id` are equipped (the pouch's equipCheckBadge, inline).
+/** How many of the badge `id` are equipped. */
 static inline s32 CountEquippedBadge(const char* id) {
     s32 count = 0;
     pouch::PouchData* data = pouch::g_PouchData;
@@ -5435,7 +5449,6 @@ static inline s32 CountEquippedBadge(const char* id) {
     return count;
 }
 
-// 0x7100530cc4
 void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
     (void)player;
     std::vector<s32> sounds;
@@ -5488,7 +5501,7 @@ void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
 namespace wld {
 namespace fld {
 namespace player {
-RollWork::RollWork() : unused2c(0.0f), unused30(0.0f), unused34(0.0f) {}
+RollWork::RollWork() : soundTurn(0.0f), dustTurn(0.0f), lastStep(0.0f) {}
 
 }  // namespace player
 }  // namespace fld
@@ -5509,10 +5522,9 @@ namespace {
 }  // namespace fld
 }  // namespace wld
 
-// Kept (possibly original): main keeps four copies of a vector-base destructor in this unit (0x71005216dc,
-// 0x71005233e4, 0x710053b2f0, 0x710053f6e0), each taken only as the destructor of PlaneMode's
-// s_Touched/s_TouchedPrev in a static registration record (0x7100f108b0..0x7100f10958) that our
-// toolchain does not emit. The explicit instantiations keep the destructors defined here.
+// Kept (possibly original): main keeps four copies of a vector-base destructor in this unit, each taken only as the destructor of
+// PlaneMode's s_Touched/s_TouchedPrev in a static registration record that our toolchain does not emit. The
+// explicit instantiations keep the destructors defined here.
 template class std::__vector_base<void*, std::allocator<void*> >;
 template class std::__vector_base<u32, std::allocator<u32> >;
 template class std::__vector_base<s32, std::allocator<s32> >;

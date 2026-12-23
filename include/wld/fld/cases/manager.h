@@ -17,6 +17,7 @@ class Player;
 }  // namespace player
 namespace cases {
 
+/** The cases of the map: what may happen, what it waits for and the script function it then runs. */
 class Manager {
 public:
     static const u32 OBJ_NUM = 0x100;
@@ -24,16 +25,19 @@ public:
     Manager();
     virtual ~Manager();
 
-    // Sets a case up from `data` and returns it; when the same case (name, argument and function)
-    // exists already, it only gains the type of `data` (0x710056c504).
+    /**
+     * Sets a case up from `data` and returns it; when the same case (name, argument and function) exists
+     * already, it only gains the type of `data`.
+     */
     ObjHandle entry(EntryData& data);
-    // Disables and re-enables the cases of the map link `name` that run `func`, or all of them
-    // when `func` is null; `arg` picks the cases with a script argument, null the others
-    // (0x710056c6dc, 0x710056c82c).
+    /**
+     * Disables and re-enables the cases of the map link `name` that run `func`, or all of them when `func` is
+     * null; `arg` picks the cases with a script argument, null the others.
+     */
     void cancel(const char* name, const void* arg, const char* func);
     void uncancel(const char* name, const void* arg, const char* func);
 
-    // The enabled case called `name` that runs `func`, or null.
+    /** The enabled case called `name` that runs `func`, or null. */
     Obj* find(const char* name, const void* arg, const char* func) {
         for (u32 i = 0; i < OBJ_NUM; i++) {
             Obj* obj = m_Active[i];
@@ -45,11 +49,13 @@ public:
         return nullptr;
     }
 
-    // Makes the `num` cases, all of them unused (the field's setup, with 0x100; 0x710056c96c).
+    /** Makes the `num` cases, all of them unused (the field's setup, with 0x100). */
     void initialize(u32 num);
-    // Checks every case in use against `player`, and runs the one met with the lowest count
-    // (the nearest of those with FLAG_NEAREST at a draw) or all of them when none has
-    // FLAG_HAS_OPTION; while a case's function runs, waits for its end (0x710056c0cc).
+    /**
+     * Checks every case in use against `player`, and runs the one met with the lowest count (the nearest of
+     * those with FLAG_NEAREST at a draw) or all of them when none has FLAG_HAS_OPTION; while a case's
+     * function runs, waits for its end.
+     */
     void checkPlayer(player::Player* player);
 
     // The cases' slots.
@@ -63,7 +69,7 @@ public:
     // The case whose function runs; no other case runs until its context ends.
     Obj* m_Current;  // 0x2030
     u32 m_FreeCount;  // 0x2038
-    // While set, sys::SetSystemFlag leaves m_IsSystemBusy alone (provisional names).
+    // While set, sys::SetSystemFlag leaves m_IsSystemBusy alone.
     bool m_KeepsSystemBusy;  // 0x203c
     // Whether one of the system flags that stop the field's events is set (STOP, EVENT, BERO,
     // ITEMGET, MENU, DEBUG_PAUSE or BTL).
@@ -72,8 +78,8 @@ public:
 static_assert(sizeof(Manager) == 0x2040, "Manager layout");
 static_assert(offsetof(Manager, m_IsSystemBusy) == 0x203d, "Manager layout");
 
-// The event cases' manager, while a field exists (0x710257a1b8; the field's finalize deletes it).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The event cases' manager, while a field exists (the field's finalize deletes it).
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace cases

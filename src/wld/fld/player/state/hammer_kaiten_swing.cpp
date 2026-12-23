@@ -1,5 +1,5 @@
-// The swing of the spin hammer (wld::fld::player::state::HammerKaitenSwing) and its hit test
-// against the map and the other shapes (0x71009076d8-0x710090c990).
+// The swing of the spin hammer (wld::fld::player::state::HammerKaitenSwing) and its hit test against the map
+// and the other shapes.
 
 #include <algorithm>
 #include <cmath>
@@ -26,12 +26,14 @@
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
 #include "snd/sound_signal.h"
+#include "sys/system.h"
 #include "sys/time/manager.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
 #include "wld/fld/col/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -43,21 +45,18 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
-__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
-
 namespace state {
 
-// The animations of the swing by the hammer's level (16-byte entries: the name and its length),
-// levels 1 to 3, indexed by level - 1: the swing of a charge of one, two and three turns
-// (0x7100eed818, 0x7100eed848, 0x7100eed878), then the stop and the hit.
+/**
+ * The animations of the swing by the hammer's level (16-byte entries: the name and its length), levels 1 to
+ * 3, indexed by level - 1: the swing of a charge of one, two and three turns, then the stop and the hit.
+ */
 struct SwingAnime {
     const char* name;
     u64 length;
 };
 #define SWING_ANIME(name) {name, sizeof(name) - 1}
+// The swings after a charge of one, two and three turns.
 static const SwingAnime s_KaitenSwing1Anime[3] = {
     SWING_ANIME("かいてんハンマーLv1タメ1回転"),
     SWING_ANIME("かいてんハンマーLv2タメ1回転"),
@@ -74,25 +73,25 @@ static const SwingAnime s_KaitenSwing3Anime[3] = {
     SWING_ANIME("かいてんハンマーLv3タメ3回転"),
 };
 #undef SWING_ANIME
-// The swing's stop when the charge ends, levels 1 to 3 (0x7100eed8a8).
+/** The swing's stop when the charge ends, levels 1 to 3. */
 static const SwingAnime s_KaitenSwingStartAnime[3] = {
     {"かいてんハンマーLv1振り停止", sizeof("かいてんハンマーLv1振り停止") - 1},
     {"かいてんハンマーLv2振り停止", sizeof("かいてんハンマーLv2振り停止") - 1},
     {"かいてんハンマーLv3振り停止", sizeof("かいてんハンマーLv3振り停止") - 1},
 };
-// The hit, levels 1 to 3 (0x7100eed8d8).
+/** The hit, levels 1 to 3. */
 static const SwingAnime s_KaitenSwingStopAnime[3] = {
     {"かいてんハンマーLv1ヒット", sizeof("かいてんハンマーLv1ヒット") - 1},
     {"かいてんハンマーLv2ヒット", sizeof("かいてんハンマーLv2ヒット") - 1},
     {"かいてんハンマーLv3ヒット", sizeof("かいてんハンマーLv3ヒット") - 1},
 };
 
-// The name of the swing's shape in the player's set.
+/** The name of the swing's shape in the player's set. */
 static const char sKaitenShapeName[] = "hammer_kaiten";
 // The size the collision object takes during the swing (radius 3.5).
 static const f32 KAITEN_HIT_RADIUS = 3.5f;
 
-// The hammer's level: the move work's override, or the pouch's.
+/** The hammer's level: the move work's override, or the pouch's. */
 static s32 GetHammerLevel() {
     s32 level = g_MoveWork.hammerLevel;
     if (level == 0) {
@@ -101,7 +100,7 @@ static s32 GetHammerLevel() {
     return level;
 }
 
-// The milliseconds the last frame took.
+/** The milliseconds the last frame took. */
 static f32 GetFrameMilliSeconds() {
     return static_cast<f32>(
         nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).GetMilliSeconds());
@@ -112,7 +111,7 @@ static collision::object::ObjRoot* GetShapeRoot(Player* player) {
     return player->m_HitShape;
 }
 
-// The swing's shape, when it is one (the empty entry otherwise).
+/** The swing's shape, when it is one (the empty entry otherwise). */
 static user::HammerKaitenShape* FindKaitenShape(Player* player) {
     collision::hit::ShapeObj* shape = GetShapeRoot(player)->FindShape(sKaitenShapeName);
     if (!shape->m_Active || shape->m_ShapeKind != collision::hit::SHAPE_KIND_HAMMER_KAITEN) {
@@ -124,8 +123,10 @@ static user::HammerKaitenShape* FindKaitenShape(Player* player) {
     return &shape->GetShape<user::HammerKaitenShape>();
 }
 
-// The collision object takes the size `size` (its radii from x and z) and the character the box
-// around it.
+/**
+ * The collision object takes the size `size` (its radii from x and z) and the character the box
+ * around it.
+ */
 static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
     f32 x = size.get_x();
     f32 z = size.get_z();
@@ -141,9 +142,9 @@ static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
     player->setHitSize(math::Vec3(width, height, width));
 }
 
-// 0x710090778c
+/** Starts the spin of the charged level, with its effect. */
 void HammerKaitenSwing::enter(Player* player) {
-    player->m_Flags->action |= 0x2;
+    player->m_Flags->action |= ACTION_HAMMER;
     if (m_Level == 1) {
         s32 level = GetHammerLevel();
         player->changeAnime(s_KaitenSwing1Anime[level - 1].name, 0, 0.0f, false, false);
@@ -178,8 +179,7 @@ void HammerKaitenSwing::enter(Player* player) {
     m_Time = 0.0f;
     m_Hits.clear();
 
-    // The swing's shape, in place of an old one, built with the player's position, facing and the
-    // charge level and copied in (main reads all three before the ShapeObj is allocated).
+    // The swing's shape, in place of an old one, built with the player's position, facing and the charge level.
     {
         collision::object::ObjRoot* old = GetShapeRoot(player);
         if (old->m_Shapes.RemoveShape(sKaitenShapeName)) {
@@ -206,10 +206,11 @@ void HammerKaitenSwing::enter(Player* player) {
     m_Locked = true;
 }
 
-// 0x7100907d80
-// Steps: 0 waits for the swing's animation to pass half way, 1 swings (5 once the level 3
-// swing turned its last turn), 4 ends the swing, 2 hits the ground at level 3, 3 and 6 wait,
-// 7 goes back to standing.
+/**
+ * Steps: 0 waits for the swing's animation to pass half way, 1 swings (5 once the level 3
+ * swing turned its last turn), 4 ends the swing, 2 hits the ground at level 3, 3 and 6 wait,
+ * 7 goes back to standing.
+ */
 void HammerKaitenSwing::update(Player* player) {
     bool swings = m_Step == 5 || m_Step == 1;
     if (!swings) {
@@ -318,8 +319,7 @@ void HammerKaitenSwing::update(Player* player) {
     player->m_StateManager->change(STATE_STAY);
 }
 
-// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as the grass pass below has it
-// inlined: the whole sine is worked out before the cosine, and the (cy, 0) pair is multiplied by (1, 0) as well.
+/** The SDK's MatrixSetRotateXyz: angles in radians about x, then y, then z. */
 inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -377,7 +377,7 @@ inline float32x4x4_t RotateXyz(float32x4_t radian) {
     return m;
 }
 
-// Mtx43::MakeRotation with no translation.
+/** Mtx43::MakeRotation with no translation. */
 static math::Mtx43 MakeTurn(const math::Vec3& v) {
     math::Mtx43 m;
     m._m = RotateXyz(v._v);
@@ -385,7 +385,6 @@ static math::Mtx43 MakeTurn(const math::Vec3& v) {
 }
 
 // Cuts the grass along the swing's head from the shape's first angle to its last, a half step at a time.
-// `headPos` is the caller's: main has one stack slot for both sides.
 template <bool IsLeft>
 // FAKE: always_inline; main has the loop of each side inline in postCollision.
 __attribute__((always_inline)) static void CutGrass(Player* player, const user::HammerKaitenShape& kshape, math::Vec3& headPos) {
@@ -397,20 +396,21 @@ __attribute__((always_inline)) static void CutGrass(Player* player, const user::
         headPos._v = (player->m_Position + turn.Transform(math::Vec3(zOff, 1.0f, 0.0f)))._v;
         gfx::Renderer* renderer = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer;
         if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
-            grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
+            grass->addInfluencer(AsFloat3(headPos), 2.0f, 4);
         }
     }
 }
 
-// 0x7100908670
-// Reads what the swing's shape met this frame: the hammer's hit position and normal, the ground
-// under the head at level 3 (which moves the swing to its stop), and cuts the grass the head
-// passes over.
+/**
+ * Reads what the swing's shape met this frame: the hammer's hit position and normal, the ground
+ * under the head at level 3 (which moves the swing to its stop), and cuts the grass the head
+ * passes over.
+ */
 void HammerKaitenSwing::postCollision(Player* player) {
     m_Locked = false;
     player->getStateManager()->checkGroundChange();
     m_Locked = true;
-    if ((player->m_DrawFlags & 0x84) == 0 && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+    if ((player->m_DrawFlags & (TOUCH_GROUND | TOUCH_FRONT)) == 0 && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);
     }
@@ -504,9 +504,9 @@ void HammerKaitenSwing::postCollision(Player* player) {
     }
 }
 
-// 0x71009090b0
+/** Ends the spin: its hit shape and its effect. */
 void HammerKaitenSwing::exit(Player* player) {
-    player->m_Flags->action &= ~0x2u;
+    player->m_Flags->action &= ~ACTION_HAMMER;
     if (g_MoveWork.kaitenResizesHit) {
         SetKaitenHitSize(player, player->m_Style->m_HitSize);
     }
@@ -534,7 +534,6 @@ using collision::result::ResultPair;
 // still stores them in the static initialiser.
 // The head's path of the spin in the hammer's space: the head's position and direction at each
 // sample, then the edge's every half sample with its side.
-// 0x7102602ed0
 __attribute__((used)) static math::Vec3 s_KaitenHeadPos[13] = {
     math::Vec3(-2.9114127f, 2.630854f, -0.2f),
     math::Vec3(-2.6412816f, 3.362545f, -0.2f),
@@ -550,7 +549,6 @@ __attribute__((used)) static math::Vec3 s_KaitenHeadPos[13] = {
     math::Vec3(1.5245513f, -1.0525122f, -0.2f),
     math::Vec3(1.2393693f, -1.1217959f, -0.2f),
 };
-// 0x7102602fa0
 __attribute__((used)) static math::Vec3 s_KaitenHeadDir[13] = {
     math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
     math::Vec3(-0.2371f, 0.97148526f, 0.0f),
@@ -566,7 +564,6 @@ __attribute__((used)) static math::Vec3 s_KaitenHeadDir[13] = {
     math::Vec3(-0.5154694f, -0.856908f, 0.0f),
     math::Vec3(-0.62433106f, -0.7811598f, 0.0f),
 };
-// 0x7102603070
 __attribute__((used)) static math::Vec3 s_KaitenEdgePos[25] = {
     math::Vec3(-1.9783101f, 0.8734867f, -0.2f),
     math::Vec3(-2.0916207f, 1.144673f, -0.2f),
@@ -594,7 +591,6 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgePos[25] = {
     math::Vec3(2.521379f, 0.5404102f, -0.2f),
     math::Vec3(2.4816186f, 0.43250015f, -0.2f),
 };
-// 0x7102603200
 __attribute__((used)) static math::Vec3 s_KaitenEdgeDir[25] = {
     math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
     math::Vec3(-0.35577774f, 0.9345706f, 0.0f),
@@ -622,7 +618,6 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeDir[25] = {
     math::Vec3(-0.57115734f, -0.8208406f, 0.0f),
     math::Vec3(-0.62433106f, -0.7811598f, 0.0f),
 };
-// 0x7102603390
 __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
     math::Vec3(-0.88321954f, -0.46895975f, 0.0f),
     math::Vec3(-0.9345706f, -0.35577774f, 0.0f),
@@ -652,11 +647,12 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
 };
 
 // The static initialiser builds the tables above and the sweep (its destructor at exit).
-// 0x710090c5b0
 HammerSweep g_HammerKaitenSweep;
 
-// The turn from the samples to the world: mirrored for a spin to the right, then by the camera's angle at "mario" (the
-// player found, for the move that follows).
+/**
+ * The turn from the samples to the world: mirrored for a spin to the right, then by the camera's angle at "mario" (the
+ * player found, for the move that follows).
+ */
 static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check, fld::player::Player** outMario) {
     math::Mtx43 scale = check.m_Shape->m_Left != 0 ? math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, 1.0f))
                                                    : math::Mtx43::MakeScale(math::Vec3(-1.0f, 1.0f, 1.0f));
@@ -668,7 +664,7 @@ static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check, f
     return scale * rot;
 }
 
-// The sweep's frames from `cur` to `end`, one at every whole frame and one at `end`.
+/** The sweep's frames from `cur` to `end`, one at every whole frame and one at `end`. */
 static inline void SampleKaitenFrames(std::vector<HammerSweepFrame>& samples, f32 cur, f32 end) {
     // Kept (possibly original): the pragma: clang unrolls the constant 0..8 pass of HitKaitenIgnoreBlock, main keeps
     // the loop.
@@ -685,8 +681,10 @@ static inline void SampleKaitenFrames(std::vector<HammerSweepFrame>& samples, f3
     }
 }
 
-// Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
-// world spheres (one unit apart at most) overlap, `b`'s groups in `a`'s mask (CollisionStep's test).
+/**
+ * Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
+ * world spheres (one unit apart at most) overlap, `b`'s groups in `a`'s mask (CollisionStep's test).
+ */
 static inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     const collision::object::ObjRoot* oa = a->m_Owner;
     const collision::object::ObjRoot* ob = b->m_Owner;
@@ -711,17 +709,17 @@ static inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     return d.LengthSquared() < reach * reach && hit != 0;
 }
 
-// Whether `a` stops at `b` (else it passes through).
-// Whether the group mask `mask` (kept as a hit index, see StopsAt) has `group`.
+/** Whether the group mask `mask` (kept as a hit index, see StopsAt) has `group`. */
 static inline bool HitsGroup(s32 mask, u32 group) {
     return (static_cast<u32>(mask) & group) != 0;
 }
 
+/** Whether `a` stops at `b` (else it passes through). */
 static inline bool StopsAt(const ShapeObj& a, const ShapeObj& b) {
     return HitsGroup(a.m_BlockedMask, b.m_Group) && HitsGroup(b.m_BlocksMask, a.m_Group);
 }
 
-// A shape met at `frame`, returned by value (main stores both words of the entry as integers).
+/** A shape met at `frame`. */
 static inline HammerKaitenShapeHit MakeShapeHit(ShapeObj* other, f32 frame) {
     HammerKaitenShapeHit hit;
     hit.m_Other = other;
@@ -729,8 +727,10 @@ static inline HammerKaitenShapeHit MakeShapeHit(ShapeObj* other, f32 frame) {
     return hit;
 }
 
-// The head's way from the sample `f0` to `f1`, at its own distance and at 3 from the character, against the other
-// shapes. True when the spin stops at one.
+/**
+ * The head's way from the sample `f0` to `f1`, at its own distance and at 3 from the character, against the other
+ * shapes. True when the spin stops at one.
+ */
 static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx43 turn,
                                    const HammerSweepFrame& f0, const HammerSweepFrame& f1) {
     math::Vec3 upDir = f0.m_Work[0];
@@ -845,7 +845,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
     return false;
 }
 
-// The head's pose at every eighth of the spin's way round.
+/** The head's pose at every eighth of the spin's way round. */
 static inline std::vector<math::Mtx43> MakeKaitenPoses() {
     std::vector<math::Mtx43> poses;
     math::Vec3 axis(0.0f, 0.0f, 1.0f);
@@ -883,7 +883,7 @@ static inline std::vector<math::Mtx43> MakeKaitenPoses() {
     return poses;
 }
 
-// Whether the spin's first eight samples meet a face of the scene; false inside a "BB_IgnoreBlockLv" shape.
+/** Whether the spin's first eight samples meet a face of the scene; false inside a "BB_IgnoreBlockLv" shape. */
 static inline bool HitKaitenIgnoreBlock(HammerKaitenHitCheck& check) {
     if (!fld::col::FindHitShape("BB_IgnoreBlockLv", check.m_Shape->m_Pos, 0.0f).empty()) {
         return false;
@@ -903,7 +903,9 @@ static inline bool HitKaitenIgnoreBlock(HammerKaitenHitCheck& check) {
     return false;
 }
 
-// Sweeps the head from the frame `from` to `to` against the scene and the other shapes until something stops it.
+/**
+ * Sweeps the head from the frame `from` to `to` against the scene and the other shapes until something stops it.
+ */
 static inline void SweepKaiten(HammerKaitenHitCheck& check, f32 from, f32 to, bool ignoresBlock) {
     fld::player::Player* mario;
     math::Mtx43 turn = CalcKaitenTurnMtx(check, &mario);
@@ -940,13 +942,13 @@ static inline void SweepKaiten(HammerKaitenHitCheck& check, f32 from, f32 to, bo
     } while (s < static_cast<s32>(samples.size()) - 1);
 }
 
-// Keeps `faces` as the faces of the check, in place of the old ones.
+/** Keeps `faces` as the faces of the check, in place of the old ones. */
 static inline void SetKaitenFaces(HammerKaitenHitCheck& check, std::unique_ptr<FaceHitList, FaceHitListDeleter> faces) {
     check.m_Faces.reset(faces.get());
     faces.release();
 }
 
-// Collects the map's faces in the box around the whole spin.
+/** Collects the map's faces in the box around the whole spin. */
 static inline void CollectKaitenFaces(HammerKaitenHitCheck& check) {
     u32 maxFaces = collision::dbg::g_DebugFlag.m_HammerFaceMax * 2;
     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
@@ -954,7 +956,6 @@ static inline void CollectKaitenFaces(HammerKaitenHitCheck& check) {
                                              g_HammerKaitenSweep.m_Extent, 0x0011b6f080118b1bULL, maxFaces));
 }
 
-// 0x7100909bb0
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                          std::vector<ResultPair>& results) {
     if (others.empty()) {
@@ -979,8 +980,10 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     SweepKaiten(check, shape.m_FromAngle, shape.m_ToAngle, shape.m_IgnoresBlock);
 }
 
-// Where the line from `a` to `b` meets the one from `c` to `d` seen from above, on the first; `a` when they are
-// parallel.
+/**
+ * Where the line from `a` to `b` meets the one from `c` to `d` seen from above, on the first; `a` when they are
+ * parallel.
+ */
 static inline math::Vec3 CrossXZ(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c, const math::Vec3& d) {
     f32 cross = (a.get_x() - b.get_x()) * (d.get_z() - c.get_z()) - (a.get_z() - b.get_z()) * (d.get_x() - c.get_x());
     if (cross != 0.0f) {
@@ -992,8 +995,10 @@ static inline math::Vec3 CrossXZ(const math::Vec3& a, const math::Vec3& b, const
     return a;
 }
 
-// The mesh shape a map face of the object `object` belongs to: the shape "mesh" of that object, else the first mesh
-// shape that is on (as in HammerHitCheck::entryMeshHit); null for none.
+/**
+ * The mesh shape a map face of the object `object` belongs to: the shape "mesh" of that object, else the first mesh
+ * shape that is on (as in HammerHitCheck::entryMeshHit); null for none.
+ */
 static inline ShapeObj* FindHitMesh(const HammerKaitenHitCheck& check, const char* object) {
     std::string name(object);
     const std::vector<ShapeObj*>& others = *check.m_Others;
@@ -1012,13 +1017,12 @@ static inline ShapeObj* FindHitMesh(const HammerKaitenHitCheck& check, const cha
             return false;
         }
         shape->MarkChanged();
-        // FIXME: main reads the byte at ShapeObj + 0x54 (in m_Shape) as "on".
-        return shape->m_Shape[0x24] != 0;
+        return shape->GetShape<collision::SMesh>().m_Enabled;
     });
     return it == others.end() ? nullptr : *it;
 }
 
-// A cleared result of a face, which does damage.
+/** A cleared result of a face, which does damage. */
 static inline hammerHitResult MakeMeshResult() {
     hammerHitResult result = {};
     result.isDamage = true;
@@ -1026,7 +1030,7 @@ static inline hammerHitResult MakeMeshResult() {
     return result;
 }
 
-// The part for a face, not filled in yet.
+/** The part for a face, not filled in yet. */
 static inline collision::result::ResultMeshHit MakeClearMesh() {
     collision::result::ResultMeshHit mesh;
     mesh.face = 0;
@@ -1035,9 +1039,10 @@ static inline collision::result::ResultMeshHit MakeClearMesh() {
     return mesh;
 }
 
-// Adds the hit of the head with the map's face at `pos` (of the shape `node`) at `frame` to the results, as a hit
-// of `mesh`.
-// Not static: main inlines it only at the link (its two vector parameters keep the best hit in memory until then).
+/**
+ * Adds the hit of the head with the map's face at `pos` (of the shape `node`) at `frame` to the results, as a
+ * hit of `mesh`.
+ */
 void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeObj* mesh, f32 frame, const math::Vec3& pos,
                         const math::Vec3& normal, const char* node, u64 attribute, u32 word28) {
     bool passes = (attribute & 0x80001000) != 0;
@@ -1073,12 +1078,11 @@ struct HeadLine {
     math::Vec3 end;
 };
 
-// The height of `from` for `v`.
+/** The height of `from` for `v`. */
 static inline void CopyHeight(math::Vec3& v, const math::Vec3& from) {
     v.set_y(from.get_y());
 }
 
-// 0x710090b284
 bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from,
                                      const HammerSweepFrame& to, bool wide, bool sceneOnly) {
     f32 toRest = to.m_RestA;
@@ -1112,6 +1116,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
                 continue;
             }
             HeadLine line = {fromHead * frac + m_Shape->m_Pos, toHead * frac + m_Shape->m_Pos};
+            // FAKE: HeadLine is a segment without the constructor of CollisionSegment.
             CollisionSegment& segment = reinterpret_cast<CollisionSegment&>(line);
             segment.m_Start.set_y(yOffset + (fromHead.get_y() + m_Shape->m_Pos.get_y()));
             segment.m_End.set_y(yOffset + (toHead.get_y() + m_Shape->m_Pos.get_y()));
@@ -1191,6 +1196,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         f32 share = 0.5f * ((a - m_Shape->m_Pos).XZ_Length() / headPoint.XZ_Length() +
                             (b - m_Shape->m_Pos).XZ_Length() / headPoint.XZ_Length());
         HeadLine narrowLine = {fromHead * share + m_Shape->m_Pos, toHead * share + m_Shape->m_Pos};
+        // FAKE: HeadLine is a segment without the constructor of CollisionSegment.
         CollisionSegment& narrowSeg = reinterpret_cast<CollisionSegment&>(narrowLine);
         narrowSeg.m_Start.set_y(a.get_y());
         narrowSeg.m_End.set_y(a.get_y());

@@ -1,6 +1,5 @@
-// The field (wld::fld::Manager): its life and its frame (0x71003e23a4-0x71003e3d3c;
-// the map entry and the map loaders after it are in src/wld/res/manager.cpp), and the tables of data_ui.elf that sit
-// before it (0x71003df360-0x71003e1ef0).
+// The field (wld::fld::Manager): its life and its frame (the map entry and the map loaders after it are in
+// src/wld/res/manager.cpp), and the tables of data_ui.elf that sit before it.
 
 #include "wld/fld/manager.h"
 
@@ -56,25 +55,23 @@
 #include "wld/fld/party/party.h"
 
 namespace sys {
-// The game's language (0x710251c740; also declared with the system flags in script/game.h).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The game's language (also declared with the system flags in script/game.h).
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 }  // namespace sys
 
 namespace wld {
 
 namespace chr {
-// The characters' manager (0x710257a1b0): defined with the field's managers, so this file reaches
-// it directly and every other one through the GOT.
+// The characters' manager: defined with the field's managers, so this file reaches it directly and every
+// other one through the GOT.
 Manager* g_Manager = nullptr;
 }  // namespace chr
 
 namespace fld {
 
-// Inline in wld::Manager::initialize in main (0x238 bytes, then the state manager of 14 states).
-// TODO: the floats in the pads (0x88: -200, 0x1c4: 1, 0x224..0x238: the limits) have no names yet.
-// FAKE: always_inline: main has the constructor inline in wld::Manager::initialize; its vtable is
-// read directly here, so it must stay in this unit and be imported there.
+// FAKE: always_inline: the constructor is inline in wld::Manager::initialize, and its vtable is read directly
+// here, so it must stay in this unit and be imported there.
 __attribute__((always_inline)) Manager::Manager()
     : m_Initialized(false),
       m_ExitRequest(false),
@@ -98,25 +95,25 @@ __attribute__((always_inline)) Manager::Manager()
       m_InBattle(false),
       m_ReturnTitle(false),
       m_ReturnStaffCredit(false),
-      pad_7c(),
+      reserved_7c(),
       m_ScriptGroupOpen(false),
-      pad_80(),
-      m_Unk88(-200.0f),
+      reserved_80(0),
+      reserved_88(-200.0f),
       m_MapData(nullptr),
       m_MapModelElfs{nullptr, nullptr},
       m_MapDefaultScript(nullptr),
       m_NpcDefaultScript(nullptr),
       m_ScriptRes(nullptr),
       m_ViewerMode(false),
-      m_Unk1c4(1.0f),
+      reserved_1c4(1.0f),
       m_DebugDrawNearOnly(false),
       m_DebugDrawVisibleOnly(false),
       m_PrevSkip(false),
       m_RequestGameOver(false),
       m_BattleStarting(false),
-      m_NoMenu(), pad_1ce(),
+      m_NoMenu(), reserved_1ce(),
       m_GameOverFrame(0),
-      pad_1f8(),
+      reserved_1f8(),
       m_CinemaIn(false),
       m_CinemaOut(false),
       m_CinemaQuick(false),
@@ -133,19 +130,17 @@ __attribute__((always_inline)) Manager::Manager()
       m_BtlSetupTable(nullptr),
       m_GobjItemParam(nullptr),
       m_DisableCpuBoost(false),
-      m_Unk224{-1000.0f, 1000.0f, -1000.0f, 1000.0f},
-      m_Unk234(40.0f) {
+      reserved_224{-1000.0f, 1000.0f, -1000.0f, 1000.0f},
+      reserved_234(40.0f) {
     m_StateManager = new StateManager(this, 14);
 }
 
-// 0x71003e23a4
 Manager::~Manager() {
     finalize();
     delete m_StateManager;
     // The members' destructors follow (the modules, the string pairs and the system events).
 }
 
-// 0x71003e27e4
 void Manager::finalize() {
     if (!m_Initialized) {
         return;
@@ -205,13 +200,12 @@ void Manager::finalize() {
     m_Initialized = false;
 }
 
-// A manager of the field made with the camera road `road` (read before the allocation).
+/** A manager of the field made with the camera road `road` (read before the allocation). */
 template <class T>
 static inline T* NewWithRoad(cam::RoadData* road) {
     return new T(road);
 }
 
-// 0x71003e2b4c
 void Manager::setup() {
     if (m_Initialized) {
         return;
@@ -225,7 +219,6 @@ void Manager::setup() {
     m_ItemManager = item::g_Manager = NewWithRoad<item::Manager>(m_CameraRoad);
     m_GmapManager = NewWithRoad<gmap::Manager>(m_CameraRoad);
     gmap::g_Manager = m_GmapManager;
-    // Chained `=` (member = global = new): main's `adrp` of the global comes before the member store.
     m_ColManager = col::g_Manager = new col::Manager();
     m_ColManager->initialize();
     m_CasesManager = new cases::Manager();
@@ -256,7 +249,6 @@ void Manager::setup() {
     m_ExitRequest = false;
 }
 
-// 0x71003e30a8
 void Manager::update() {
     if (!m_Initialized) {
         return;
@@ -326,6 +318,7 @@ void Manager::update() {
     updateFade();
 }
 
+/** Runs the fade the script asked for next on the cinema channel, or `name` over `msec` if there is none. */
 static inline void RunCinemaFade(const char* name, s32 msec) {
     fade::Manager* fade = fade::g_Manager;
     if (fade->m_HasNextRun && fade->m_NextRunChannel == fade::CH_Cinema) {
@@ -336,7 +329,6 @@ static inline void RunCinemaFade(const char* name, s32 msec) {
     }
 }
 
-// 0x71003e33b0
 void Manager::updateFade() {
     auto* states = m_StateManager;
     states->m_Changed = false;
@@ -435,7 +427,7 @@ void Manager::updateFade() {
     }
 }
 
-// 0x71003e3bb8
+/** The steps before the drawing for all characters of the map, and the place sounds are heard from. */
 void Manager::updateLate() {
     if (!m_Initialized || !m_InMap || m_InBattle) {
         return;
@@ -461,7 +453,6 @@ void Manager::updateLate() {
     }
 }
 
-// 0x71003e3cd4
 void Manager::changeState(StateId id) { m_StateManager->change(id); }
 
 }  // namespace fld
@@ -483,8 +474,7 @@ bool Manager::isBattle() const {
     return pouch::g_PouchData->gameoverNoCheck;
 }
 
-// The pouch's flag of the same name (chr::Tail::update, which takes it from this unit at the link; provisional
-// name).
+/** The pouch's flag of the same name (chr::Tail::update takes it from here). */
 bool IsGameoverNoCheck() {
     return pouch::g_PouchData->gameoverNoCheck;
 }
@@ -492,7 +482,7 @@ bool IsGameoverNoCheck() {
 }  // namespace fld
 }  // namespace wld
 
-// ---- the tables of data_ui.elf and the item and enemy data (0x71003df360-0x71003e1ef0) --------
+// ---- the tables of data_ui.elf and the item and enemy data --------
 
 namespace wld {
 namespace fld {
@@ -500,7 +490,7 @@ namespace data {
 
 namespace {
 
-// The table `name` of data_ui.elf, or null while the module is not loaded.
+/** The table `name` of data_ui.elf, or null while the module is not loaded. */
 template <class T>
 inline const T* GetUiTable(const char* name) {
     res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
@@ -510,8 +500,10 @@ inline const T* GetUiTable(const char* name) {
     return static_cast<const T*>(elf->getSymbol(name));
 }
 
-// The same with the two failures merged into one null edge, so that a test of the result after it
-// stays a select over a three-way merge, as in the original's loops.
+/**
+ * The same with the two failures merged into one null edge, so that a test of the result after it
+ * stays a select over a three-way merge, as in the original's loops.
+ */
 template <class T>
 inline const T* GetUiTableMerged(const char* name) {
     res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
@@ -522,9 +514,11 @@ inline const T* GetUiTableMerged(const char* name) {
     return table;
 }
 
-// The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
-// the table is missing. The two tests are one condition, which keeps the result a three-way merge
-// (no select of the address) as in the original.
+/**
+ * The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
+ * the table is missing. The two tests are one condition, which keeps the result a three-way merge
+ * (no select of the address) as in the original.
+ */
 template <class T>
 inline const T* GetUiEntry(const char* name, s32 index) {
     res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
@@ -535,14 +529,16 @@ inline const T* GetUiEntry(const char* name, s32 index) {
     return nullptr;
 }
 
-// The item table of data_character_item.elf.
+/** The item table of data_character_item.elf. */
 inline const item::ItemData* GetItemTable() {
     return static_cast<const item::ItemData*>(
         g_Wld->m_ItemData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
 }
 
-// The number of entries of a table that ends with an entry whose `key` is null; the callers have
-// checked that the first entry is not the end.
+/**
+ * The number of entries of a table that ends with an entry whose `key` is null; the callers have
+ * checked that the first entry is not the end.
+ */
 template <class T>
 inline s64 CountEntries(const T* table, const char* const T::*key) {
     s64 count = 0;
@@ -552,7 +548,7 @@ inline s64 CountEntries(const T* table, const char* const T::*key) {
     return count;
 }
 
-// The first item of the shop `shop` (the table has it) and the number of its items.
+/** The first item of the shop `shop` (the table has it) and the number of its items. */
 inline const UIShopData* FindShop(const UIShopData* table, const char* shop, s32* count) {
     const UIShopData* first = table;
     while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
@@ -568,8 +564,10 @@ inline const UIShopData* FindShop(const UIShopData* table, const char* shop, s32
     return first;
 }
 
-// The name the gallery and the collections give chapter `chapter`: the prologue's town, the
-// eight stages and, with `special`, the specials (9); null for another number.
+/**
+ * The name the gallery and the collections give chapter `chapter`: the prologue's town, the
+ * eight stages and, with `special`, the specials (9); null for another number.
+ */
 inline const char* GetChapterName(s32 chapter, bool special) {
     switch (chapter) {
     case 0:
@@ -597,7 +595,7 @@ inline const char* GetChapterName(s32 chapter, bool special) {
     }
 }
 
-// The map group of area index `area` (GetAreaIndex's order), or null.
+/** The map group of area index `area` (GetAreaIndex's order), or null. */
 inline const char* GetAreaName(s32 area) {
     switch (area) {
     case 0: return "gor";
@@ -630,7 +628,7 @@ inline const char* GetAreaName(s32 area) {
     }
 }
 
-// The column of UIIconData::files for the game's language.
+/** The column of UIIconData::files for the game's language. */
 inline s32 GetIconLanguage() {
     switch (sys::g_Language) {
     case nn::settings::Language_Japanese: return 0;
@@ -654,8 +652,10 @@ inline s32 GetIconLanguage() {
     }
 }
 
-// Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
-// found ones.
+/**
+ * Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
+ * found ones.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     switch (area) {
@@ -706,8 +706,8 @@ __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapt
     }
 }
 
-// FAKE: always_inline; main inlines CountCollect and IsCollectAllGot into the Starpiece and Shine
-// wrappers.
+// FAKE: always_inline; main inlines CountCollect and IsCollectAllGot into the
+// Starpiece and Shine wrappers.
 __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s32 area, bool got) {
     std::string name = GetAreaNameString(area);
     if (name.empty()) {
@@ -726,7 +726,7 @@ __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s3
     return count;
 }
 
-// Whether every collection entry of table `tableName` in chapter `chapter` is found.
+/** Whether every collection entry of table `tableName` in chapter `chapter` is found. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
     std::string name = GetChapterNameString(chapter, true);
@@ -745,7 +745,7 @@ __attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName
     return true;
 }
 
-// Clears the flag of every collection entry of table `tableName`.
+/** Clears the flag of every collection entry of table `tableName`. */
 inline void ClearCollectFlags(const char* tableName) {
     const UICollectData* table = GetUiTable<UICollectData>(tableName);
     if (table == nullptr || table->flag == nullptr) {
@@ -761,8 +761,8 @@ inline void ClearCollectFlags(const char* tableName) {
 
 }  // namespace
 
-// 0x71003df360
 namespace {
+/** The first entry of the shop `shop` in the table, and how many it has. The shop must be in the table. */
 inline const UIShopData* FindShopU64(const UIShopData* table, const char* shop, u64* count) {
     const UIShopData* first = table;
     while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
@@ -808,7 +808,6 @@ s32 GetShopPrice(const char* shop, s32 itemIndex) {
     return 0;
 }
 
-// 0x71003df4b0
 s32 GetShopItemCount(const char* shop) {
     const UIShopData* table = GetUiTable<UIShopData>("wld::fld::data::s_UIShopData");
     if (table == nullptr) {
@@ -819,7 +818,6 @@ s32 GetShopItemCount(const char* shop) {
     return count;
 }
 
-// 0x71003df590
 const char* GetIconFile(const char* name) {
     if (name == nullptr) {
         return nullptr;
@@ -837,7 +835,6 @@ const char* GetIconFile(const char* name) {
     return nullptr;
 }
 
-// 0x71003df650
 s32 GetAreaIndex(const std::string& area) {
     if ("gor" == area) return 0;
     if ("tik" == area) return 1;
@@ -868,7 +865,6 @@ s32 GetAreaIndex(const std::string& area) {
     return AREA_NUM;
 }
 
-// 0x71003dfb70
 s32 GetCurrentAreaIndex() {
     std::string map(pouch::g_PouchData->mapName.c_str());
     if (map == "hei_02") {
@@ -901,19 +897,17 @@ s32 GetCurrentAreaIndex() {
     }
 }
 
-// Place `index` of the log's world map, null while the data is not loaded. No body of these two is left
-// in main: the link inlines them in the map page, the first in the list of the open places (the two
-// failures stay one edge), the second at the player's place (a select).
+/** Place `index` of the log's world map, null while the data is not loaded. */
 const UIMapData* GetUIMapData(s32 index) {
     return GetUiEntry<UIMapData>("wld::fld::data::s_UIMapData", index);
 }
 
+/** The world map's entry of the area `area`, or null while the tables are not loaded. */
 const UIMapData* GetUIMapPlace(s32 area) {
     const UIMapData* places = GetUiTable<UIMapData>("wld::fld::data::s_UIMapData");
     return places != nullptr ? &places[area] : nullptr;
 }
 
-// 0x71003e0230
 const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -934,7 +928,7 @@ const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index) {
     return nullptr;
 }
 
-// 0x71003e0450
+/** How many pictures the art gallery has for the chapter. */
 s32 GetGalleryArtCount(s32 chapter) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -952,7 +946,6 @@ s32 GetGalleryArtCount(s32 chapter) {
     return count;
 }
 
-// 0x71003e0650
 const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -973,7 +966,7 @@ const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index)
     return nullptr;
 }
 
-// 0x71003e0890
+/** How many pieces the sound gallery has for the chapter, in the new arrangement or the old one. */
 s32 GetGallerySoundCount(s32 chapter, bool arranged) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -991,31 +984,22 @@ s32 GetGallerySoundCount(s32 chapter, bool arranged) {
     return count;
 }
 
-// 0x71003e0ab0
 void ClearStarpieceFlags() { ClearCollectFlags("wld::fld::data::s_UIStarpieceData"); }
 
-// 0x71003e0b90
 s32 GetStarpieceCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, false); }
 
-// 0x71003e0e40
 s32 GetStarpieceGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, true); }
 
-// 0x71003e1110
 bool IsStarpieceAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIStarpieceData", chapter); }
 
-// 0x71003e1340
 void ClearShineFlags() { ClearCollectFlags("wld::fld::data::s_UIShineData"); }
 
-// 0x71003e1420
 s32 GetShineCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, false); }
 
-// 0x71003e16d0
 s32 GetShineGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, true); }
 
-// 0x71003e19a0
 bool IsShineAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIShineData", chapter); }
 
-// 0x71003e1bd0
 bool IsAcMasterOpen(s32 index) {
     // Held as a void pointer and cast at the use: the null path then keeps its test of the entry.
     const void* entry = GetUiEntry<UIAcMasterData>("wld::fld::data::s_UIAcMasterData", index);
@@ -1042,7 +1026,7 @@ bool IsAcMasterOpen(s32 index) {
     return true;
 }
 
-// The unit data of an enemy kind ("ENEMY_<unit>_BASIC_PARAM"), or null.
+/** The unit data of an enemy kind ("ENEMY_<unit>_BASIC_PARAM"), or null. */
 static const btl::data::UNITDATA* FindEnemyUnitData(const char* unit) {
     char unitName[64];
     sprintf(unitName, "ENEMY_%s_BASIC_PARAM", unit);
@@ -1057,7 +1041,6 @@ static const btl::data::UNITDATA* FindEnemyUnitData(const char* unit) {
     return (*found)->m_Data;
 }
 
-// 0x71003e1ef0
 s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
     switch (kind) {
     case 0: {
@@ -1205,7 +1188,6 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
 namespace btl {
 namespace data {
 
-// 0x71003e1db0
 const EnemyData* FindParamData(const char* id, const char* name) {
     s32 num = *static_cast<const s32*>(g_EnemyDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
     if (name == nullptr || name[0] == '\0') {
@@ -1235,7 +1217,7 @@ const EnemyData* FindParamData(const char* id, const char* name) {
 namespace ui {
 namespace hud {
 
-// 0x71003e1ce0
+/** Sets the flag of every entry of the action command training, so that all of it is mastered. */
 void SetAcMasterFlag() {
     using wld::fld::data::UIAcMasterData;
     const UIAcMasterData* table = wld::fld::data::GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");

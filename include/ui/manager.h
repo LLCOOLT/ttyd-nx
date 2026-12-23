@@ -105,9 +105,8 @@ public:
     hud::Keyboard* m_Keyboard = nullptr;
     hud::TouRanking* m_TouRanking = nullptr;
     PartySelect* m_PartySelect = nullptr;  // 0xd0
-
     hud::Incoming* m_MailNotice = nullptr;  // 0xd8
-    u64 pad_e0 = 0;
+    hud::SaveEffect* m_SaveEffect = nullptr;  // 0xe0: shown while the game is saved
     // Set by main once every item has prepared.
     bool m_ItemsPrepared = false;  // 0xe8
     s32 pad_ec = 0;

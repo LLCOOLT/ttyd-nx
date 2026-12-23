@@ -617,7 +617,7 @@ void UICommandList::openOperation(s32 back) {
     CommandWork* command = wp->m_Command;
     unit::BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
     CommandCursor* cursor =
-        attacker->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+        attacker->m_KindId == UNITKIND_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     StartList(this, command, cursor);
     ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);

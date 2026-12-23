@@ -67,7 +67,6 @@ __attribute__((used)) static math::Vec3 s_AreaB[4] = {
 
 // The names the puni system gives its characters (registered by mri_puni): for each kind, the
 // NPC name (xxxSTRING), the character data (xxxGROUP) and its motions, one per pose (POSE_*_NUM).
-// Names without a registration are invented (docs/NAME_PROVENANCE.md).
 const std::string PUNISTRING = "プニsp";
 const std::string PUNIGROUP = "プニ族ライト";
 const std::string PUNIGROUP_HAGURE = "はぐれプニ族ライト";
@@ -456,8 +455,7 @@ const s32 PUNI_MODE_JUMP = 31;
 const s32 PUNI_MODE_HIGH_JUMP = 32;
 
 /**
- * One character of the puni system (punis, jabbis and the others): 0x290 bytes. Only the members
- * the natives use are mapped.
+ * One character of the puni system (punis, jabbis and the others): 0x290 bytes.
  */
 struct Puni {
     Puni()
@@ -486,7 +484,7 @@ struct Puni {
         m_DokanInSe.Invalidate();
         m_FallSe.Invalidate();
         m_SurpriseSe.Invalidate();
-        m_ExtraSe.Invalidate();
+        m_StandVibSe.Invalidate();
         m_DokanOutCount = 0;
         m_DokanInCount = 0;
         m_Hp = 0;
@@ -626,14 +624,14 @@ struct Puni {
     // The voice played when the wind takes it (SE_EVT_mri_Bubble_Voice1) and when it falls
     // (SE_EVT_mri_Bubble_FallDown).
     snd::Handle m_WindSe;
-    // On the first character only (puniSound; name invented): the pipe sounds out of and into a
+    // On the first character only (puniSound): the pipe sounds out of and into a
     // pipe, the surprise jump's, and how many punis the pipe sounds were last played for. Its
     // m_WindSe is the follow loop.
     snd::Handle m_DokanOutSe;  // 0x200
     snd::Handle m_DokanInSe;   // 0x210
     snd::Handle m_FallSe;
     snd::Handle m_SurpriseSe;  // 0x230
-    snd::Handle m_ExtraSe;  // 0x240
+    snd::Handle m_StandVibSe;  // 0x240
     s32 m_DokanOutCount;  // 0x250
     s32 m_DokanInCount;   // 0x254
     // The battle parameters (PUNI_PARA_*, TOGE_PARA_*).
@@ -714,7 +712,7 @@ struct PuniTarget {
     math::Vec3 m_Pos;
 };
 
-/** The state of the puni system. Only the members the natives use are mapped. */
+/** The state of the puni system. */
 struct PuniSystem {
     static const s32 MOTION_COUNT = 15;
     static const u32 MOTION_END_LOOP = 0xffffffff;  // starts again

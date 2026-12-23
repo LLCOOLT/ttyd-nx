@@ -25,8 +25,7 @@ EndSlitMode::~EndSlitMode() {}
 
 namespace {
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -43,7 +42,7 @@ inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, co
 
 namespace {
 
-// The entry `name` of the player's style table (as player.cpp's).
+/** The entry `name` of the player's style table (as player.cpp's). */
 const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
         g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
@@ -58,7 +57,7 @@ const PlayerStyle* FindPlayerData(const char* name) {
     return nullptr;
 }
 
-// The frame control of the first animation of the player's model, or null.
+/** The frame control of the first animation of the player's model, or null. */
 gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
@@ -66,7 +65,7 @@ gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 
 }  // namespace
 
-// 0x71008f7d8c
+/** Starts the turn back from Paper Mode, with its sound. */
 void EndSlitMode::enter(Player* player) {
     ChangeMotionInline(player, "ペーパーモード");
     player->changeAnime("ペーパー解除", 0, 0.0f, false, false);
@@ -74,13 +73,13 @@ void EndSlitMode::enter(Player* player) {
     f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
     snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
     player->m_StatusFlags &= ~0x186u;
-    // FIXME: the action bit 0x40 is set while the slit mode changes (not named).
-    player->m_Flags->action |= 0x40;
+    player->m_Flags->action |= ACTION_MODE_CHANGE;
 }
 
-// While the animation "ペーパー解除" plays, the hit size grows from the slit mode's style to the
-// plain one with it; then the stay (or back to the stop it came from).
-// 0x71008f7e80
+/**
+ * While the animation "ペーパー解除" plays, the hit size grows from the slit mode's style to the
+ * plain one with it; then the stay (or back to the stop it came from).
+ */
 void EndSlitMode::update(Player* player) {
     if (player->m_SystemCtrl->downDokanWait >= 0.0f) {
         player->m_SystemCtrl->downDokanWait -=
@@ -152,8 +151,7 @@ void EndSlitMode::update(Player* player) {
     }
 }
 
-// Off the ground (unless stopped) the fall.
-// 0x71008f838c
+/** Off the ground (unless stopped) the fall. */
 void EndSlitMode::postCollision(Player* player) {
     player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->m_StopWait->isStop()) {
@@ -162,7 +160,7 @@ void EndSlitMode::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-// 0x71008f8440
+/** Mario is himself again. */
 void EndSlitMode::exit(Player* player) {
     player->setDirFromCamera(true);
     player->getStateManager()->endSlitModeImmediate();

@@ -292,7 +292,7 @@ void BattleCamera::modeHomingParts2(BattleCamera* work, unit::BTLUNIT** units, u
     hitX = hitX + hit->m_HitBaseOffset.get_x() * target->m_StatusMg * static_cast<f32>(face) +
            target->m_StatusMg * hit->m_HitOffset.get_x() * static_cast<f32>(face);
     // In a first-attack battle, Mario's part counts from no further left than the middle.
-    if (units[0]->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_BattleFlags & BATTLEFLAG_FIRST_ATTACK) &&
+    if (units[0]->m_KindId == UNITKIND_MARIO && (g_BattleWork->m_BattleFlags & BATTLEFLAG_FIRST_ATTACK) &&
         from.get_x() < 0.0f) {
         from.set_x(0.0f);
     }

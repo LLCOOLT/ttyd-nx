@@ -22,8 +22,7 @@ class RoadData;
 namespace fld {
 namespace player {
 
-// A character the player can access (an element of PlayerParam::m_AccessList; the class is not
-// mapped).
+/** Something the player can use a button on: a character or a case of the map (PlayerParam::m_AccessList). */
 struct AccessEntry {
     bool active = false;         // 0x0
     chr::Chr* chr = nullptr;  // 0x8
@@ -43,71 +42,72 @@ static_assert(sizeof(AccessEntry) == 0xa0, "AccessEntry layout");
 static_assert(offsetof(AccessEntry, balloon) == 0x58, "AccessEntry layout");
 static_assert(offsetof(AccessEntry, ended) == 0x91, "AccessEntry layout");
 
-// The player's settings (the object at Manager + 0x50; the class is not mapped).
+/**
+ * What the player can do where he stands (Manager::m_Param): the access that is offered, its balloon
+ * over his head, and the balloon of Goombella's tattle.
+ */
 struct PlayerParam {
-    // 0x71008f2ac0: the settings of `player` (0x140 bytes; Manager::entry).
     explicit PlayerParam(Player* player);
-    // FAKE: always_inline: main inlines the destructor into the out-of-line unique_ptr reset
-    // (0x71005231c0); ours calls it (the ChrHandle destructors are in another unit).
+    // FAKE: always_inline: the destructor has to be inlined into the out-of-line reset of the unique_ptr.
     __attribute__((always_inline)) ~PlayerParam() = default;
 
-    // 0x71008f49f0: back to the values a field starts with.
+    /** Back to the values a field starts with. */
     void reset();
 
-    // The mobj in front of the player (player::GetFrontMobj).
-    chr::ChrHandle getFrontMobj();  // 0x71008f4540
+    /** The map object in front of the player (player::GetFrontMobj). */
+    chr::ChrHandle getFrontMobj();
 
-    // Offers the access of `chr`; whether it was taken (0x71008f55b0; not named in
-    // data/functions.csv yet, the name is invented).
+    /** Offers the access of the character `chr`; whether it was taken. */
     bool entryAccess(chr::Chr* chr);
-    // Whether an access by the name `name` is offered (0x71008f43b0; not named in
-    // data/functions.csv yet, the name is invented).
+    /** Whether an access by the name `name` is offered. */
     bool hasAccess(std::string_view name);
-    // The access balloons of the field's cases (wld::fld::cases::ObjCheck::_checkAccess and the
-    // checks; not decompiled, the names are invented). Whether the balloon `balloon` can be
-    // taken now (0x71008f39c8); whether the action balloon of the access `name` is shown
-    // (0x71008f412c); offers the access of the case `name` at its locator `locate`, at `pos`
-    // (and from `prevPos`) with the text `text`, and whether it was taken (0x71008f527c).
+    /** Whether an access with the balloon `balloon` can be taken now. */
     bool canAccess(s32 balloon);
+    /** Whether the balloon of the access `name` is shown. */
     bool isActionBalloon(std::string_view name);
+    /**
+     * Offers the access of the case `name` at its locator `locate`, at `pos` (and from `prevPos`), with
+     * the label `text` for the tattle. Whether it was taken.
+     */
     bool requestAccess(std::string_view name, std::string_view locate, s32 balloon, const math::Vec3* pos,
                        const math::Vec3* prevPos, std::string_view text);
 
-    // The settings' own helpers (src/wld/fld/player/state/jabara_grab.cpp; names invented): the
-    // frame's update (Player::updateMove), the Y button access (offered by requestYAccess at
-    // `pos`, followed by updateYAccess, taken back by cancelYAccess), the wait for an access
-    // (Player::updateHit), the access balloon (Player::updateVisibility) and whether `chr`'s
-    // access shape is hit by `player`.
-    void update();                                  // 0x71008f2c40
-    bool updateYAccess(chr::Chr* chr);              // 0x71008f3f74
-    bool requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos);  // 0x71008f385c
-    void cancelYAccess(chr::Chr* chr);              // 0x71008f3d48
-    // Whether the Y button access is offered and takes the jump's key (PlayerKey::update; no copy
-    // in main, the name is invented).
+    /** One frame: the list of accesses, the one offered and the tattle's balloon (Player::updateMove). */
+    void update();
+    /** Offers the access of `chr` as the one the button takes; whether it was free. */
+    bool updateYAccess(chr::Chr* chr);
+    /** Offers the access `name` with its balloon at `pos` as the one the button takes; whether it was free. */
+    bool requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos);
+    /** Takes the access of `chr` back when it is the one offered. */
+    void cancelYAccess(chr::Chr* chr);
+    /** Whether an access is offered that takes the jump button (PlayerKey::update). */
     bool isYAccessWalk() const;
-    void updateAccessWait();                        // 0x71008f3eb8
-    void updateBalloon();                           // 0x71008f46fc
-    bool isAccessHit(Player* player, chr::Chr* chr);  // 0x71008f4b0c
+    /** Takes the access the player waits for once he is free (Player::updateHit). */
+    void updateAccessWait();
+    /** Opens and closes the access balloon (Player::updateVisibility). */
+    void updateBalloon();
+    /** Whether `chr`'s access shape is hit by `player`. */
+    bool isAccessHit(Player* player, chr::Chr* chr);
 
     Player* m_Player;  // 0x0: the constructor's argument
     std::list<AccessEntry> m_AccessList;  // 0x8
-    chr::ChrHandle m_Unk20;  // 0x20
-    chr::ChrHandle m_Unk40;  // 0x40
-    std::string m_CaseMonoshiriLabel;  // 0x60: the label of the case's monoshiri (GetCaseMonoshiriLabel)
-    std::string m_YAccessName;  // 0x78: emptied by reset (provisional name)
+    // What the balloon of Goombella's tattle ("Balloon_X") is shown for: a character, or the label of a
+    // case (GetCaseMonoshiriLabel); and what it is for next (update).
+    chr::ChrHandle m_MonoshiriChr;      // 0x20
+    chr::ChrHandle m_NextMonoshiriChr;  // 0x40
+    std::string m_MonoshiriLabel;       // 0x60
+    std::string m_NextMonoshiriLabel;   // 0x78
     f32 m_ShellTime;  // 0x90: while positive the partner of type 1 cannot start its ability
     u8 pad_94[0x98 - 0x94];
-    // Tried after the floor material in the names of the player's material sounds
-    // (Chr::playMaterialSE).
-    // FIXME: the cases' access checks compare it with a case's locator (the access taken?).
-    std::string m_SEVariant;  // 0x98
+    // 0x98: the access offered: the character's name or the case's locator, empty without one. The
+    // material sounds also try it as a part of their name (Chr::playMaterialSE).
+    std::string m_AccessName;
     chr::ChrHandle m_AccessWait;  // 0xb0: the character the player waits to access
     bool m_AccessWaiting;  // 0xd0: the player waits to access m_AccessWait
     u8 pad_d1[0xd4 - 0xd1];
-    s32 m_YAccessType;  // 0xd4: what the Y button does (ACCESS_Y_*)
-    // Bit 3: the Y button access takes the jump's key (PlayerKey::update).
-    u32 m_YAccessFlags;  // 0xd8
-    // The Y button access requestYAccess offered: its balloon and where (provisional names).
+    s32 m_YAccessType;  // 0xd4: the balloon shown: what the button does (ACCESS_Y_*)
+    u32 m_YAccessFlags;  // 0xd8: chr::ActionBalloonData::flags of the access offered; bit 3 takes the jump button
+    // The Y button access requestYAccess offered: its balloon and where.
     s32 m_YAccessBalloon;  // 0xdc
     math::Vec3 m_YAccessPos;  // 0xe0
     bool m_YAccessPosSet;  // 0xf0: cleared with the position
@@ -115,7 +115,7 @@ struct PlayerParam {
     u8 pad_f2[0x100 - 0xf2];
     math::Vec3 m_BalloonPos;  // 0x100: zero after reset
     // The access balloon's delay: updateBalloon counts m_BalloonTime up to m_BalloonDelay while
-    // m_BalloonWait is set, then opens it (provisional names).
+    // m_BalloonWait is set, then opens it.
     bool m_BalloonWait;  // 0x110: set by reset
     bool m_BalloonAccess;  // 0x111
     u8 pad_112[0x114 - 0x112];
@@ -123,39 +123,41 @@ struct PlayerParam {
     s32 m_BalloonDelay;  // 0x118
     bool m_DisableAAccessFromPartyAbility;  // 0x11c
     u8 pad_11d[0x120 - 0x11d];
-    // The name of the pipe case the player stands at (Check_Dokan; provisional name).
+    // The name of the pipe case the player stands at (Check_Dokan).
     std::string m_DokanCaseName;  // 0x120
-    u8 m_YAccess;  // 0x138: non-zero while the Y button access is offered
-    u8 m_YAccessSub;  // 0x139: cleared with m_YAccess (provisional name)
-    bool m_YAccessKeep;  // 0x13a: cleared by reset (provisional name)
+    bool m_YAccess;  // 0x138: an access is offered
+    bool m_YAccessNew;  // 0x139: it was just offered; its balloon opens this frame
+    bool m_YAccessKeep;  // 0x13a: it was just taken back; its balloon closes after the delay
     bool m_BalloonForceOff;  // 0x13b (player::EnableBalloonForceOff, DisableBalloonForceOff)
-    bool m_Unk13c;           // 0x13c
+    bool m_BalloonShown;  // 0x13c: the access balloon is open
 };
 static_assert(sizeof(PlayerParam) == 0x140, "PlayerParam layout");
 static_assert(offsetof(PlayerParam, m_AccessWaiting) == 0xd0, "PlayerParam layout");
 static_assert(offsetof(PlayerParam, m_BalloonWait) == 0x110, "PlayerParam layout");
 static_assert(offsetof(PlayerParam, m_BalloonForceOff) == 0x13b, "PlayerParam layout");
 
-// Takes back the access a case `name` at `locate` offered (the player's PlayerParam; 0x71008f59a0,
-// not decompiled, the name is invented).
+/** Takes back the access that the case `name` offers at its locator `locate`. */
 void CancelAccess(std::string_view name, std::string_view locate);
 
 // The PlayerParam::m_YAccessType that cancels the ship mode (player::IsAccessYShipCancel).
 const s32 ACCESS_Y_SHIP_CANCEL = 12;
 
+/** The manager of the player. */
 class Manager : public chr::Manager {
 public:
-    // The manager's debug values (RTTI wld::fld::player::Manager::DebugInfo, derived from
-    // util::Property<DebugInfo>; the object at 0x60). Both names are empty.
-    // Value-initialised as one block of 0xc0 bytes in create, so every tuning value up to 0x120 is
-    // a member of it.
+    /**
+     * The manager's debug values (RTTI wld::fld::player::Manager::DebugInfo, derived from
+     * util::Property<DebugInfo>; the object at 0x60). Both names are empty.
+     * Value-initialised as one block of 0xc0 bytes in create, so every tuning value up to 0x120 is
+     * a member of it.
+     */
     class DebugInfo : public util::Property<DebugInfo> {
     public:
-        const char* GetName() const override;   // 0x7100522f20
-        const char* GetGroup() const override;  // 0x7100522f2c
+        const char* GetName() const override;
+        const char* GetGroup() const override;
 
-        u32 unk_8;                // 0x8
-        bool unk_c;               // 0xc
+        u32 reserved_8;
+        bool reserved_c;
         // 0xd: the walk leans the model toward the camera (PlayerStateManager::updateMoveSpeed).
         bool m_CorrectAngle;
         bool m_HammerTurn;        // 0xe
@@ -165,79 +167,81 @@ public:
         u8 pad_12[0x14 - 0x12];
         f32 m_HammerTurnFrame;    // 0x14
         bool m_HammerPrevStick;   // 0x18
-        bool unk_19;              // 0x19
-        bool unk_1a;              // 0x1a
-        bool unk_1b;              // 0x1b
-        bool unk_1c;              // 0x1c
-        bool unk_1d;              // 0x1d
-        bool unk_1e;              // 0x1e
+        bool reserved_19;
+        bool reserved_1a;
+        bool reserved_1b;
+        bool reserved_1c;
+        bool reserved_1d;
+        bool reserved_1e;
         u8 pad_1f;
-        bool unk_20;            // 0x20
-        bool unk_21;            // 0x21
+        bool reserved_20;
+        bool reserved_21;
         u8 pad_22[0x24 - 0x22];
         // How far past the front and the back a hammer model keeps its side (PeraCalculator_Hammer).
         f32 m_HammerPeraMargin;  // 0x24
-        void* unk_28;            // 0x28
-        bool unk_30;             // 0x30
+        void* reserved_28;
+        bool reserved_30;
         u8 pad_31[0x34 - 0x31];
-        f32 unk_34;              // 0x34
-        f32 unk_38;              // 0x38
+        f32 reserved_34;
+        f32 reserved_38;
         u8 pad_3c[0x40 - 0x3c];
-        math::Vec3 unk_40;       // 0x40
-        f32 unk_50;              // 0x50
-        f32 unk_54;              // 0x54
-        f32 unk_58;              // 0x58
-        f32 unk_5c;              // 0x5c
+        math::Vec3 reserved_40;
+        f32 reserved_50;
+        f32 reserved_54;
+        f32 reserved_58;
+        f32 reserved_5c;
         f32 m_CorrectAngleLimit;  // 0x60: how far it leans (Direction::m_CorrectAngle)
         f32 m_HammerTurnStep;   // 0x64
         f32 m_HammerTurnLimit;  // 0x68
-        f32 unk_6c;             // 0x6c
-        f32 unk_70;             // 0x70
-        s32 unk_74;             // 0x74
-        f32 unk_78;             // 0x78
-        f32 unk_7c;             // 0x7c
-        bool unk_80;            // 0x80
+        f32 reserved_6c;
+        f32 reserved_70;
+        s32 reserved_74;
+        f32 reserved_78;
+        f32 reserved_7c;
+        bool reserved_80;
         u8 pad_81[0x84 - 0x81];
-        f32 unk_84;             // 0x84
-        f32 unk_88;             // 0x88
-        f32 unk_8c;             // 0x8c
-        f32 unk_90;             // 0x90
-        f32 unk_94;             // 0x94
-        f32 unk_98;             // 0x98
-        bool unk_9c;            // 0x9c
+        f32 reserved_84;
+        f32 reserved_88;
+        f32 reserved_8c;
+        f32 reserved_90;
+        f32 reserved_94;
+        f32 reserved_98;
+        bool reserved_9c;
         u8 pad_9d[0xa0 - 0x9d];
-        f32 unk_a0;            // 0xa0
-        f32 unk_a4;            // 0xa4
-        s32 unk_a8;            // 0xa8
-        f32 unk_ac;            // 0xac
+        f32 reserved_a0;
+        f32 reserved_a4;
+        s32 reserved_a8;
+        f32 reserved_ac;
         f32 m_SleepMsec;  // 0xb0 (GetSleepMsec)
-        s32 unk_b4;            // 0xb4
-        void* unk_b8;          // 0xb8
+        u8 pad_b4[0xc0 - 0xb4];
     };
 
-    // 0x7100521938: makes the manager (fld::Manager::setup) with room for one player, and makes
-    // it g_Manager.
+    /** Makes the manager (fld::Manager::setup) with room for one player, and makes it g_Manager. */
     static Manager* create(cam::RoadData* road);
-    explicit Manager(cam::RoadData* road);  // inline in create
-    ~Manager() override;  // 0x7100521710
-    // Slot 4 (0x7100521c58): unlinks the player, destroys it and gives its slot back.
+    explicit Manager(cam::RoadData* road);
+    ~Manager() override;
+    /** Slot 4: unlinks the player, destroys it and gives its slot back. */
     void remove(chr::Chr* chr) override;
-    // Slot 5 (0x7100521dd4): the debug text over the players, with their state's name.
+    /** Slot 5: the debug text over the players, with their state's name. */
     void drawDebugName() override;
-    // 0x710052292c: makes Mario for the side to be played (its model "P_MAR", "P_PCH" or
-    // "P_KPA") in the pool, links it, and gives the manager new settings for it.
+    /**
+     * Makes Mario for the side to be played (its model "P_MAR", "P_PCH" or "P_KPA") in the pool, links it,
+     * and gives the manager new settings for it.
+     */
     PlayerHandle entry();
 
-    // The player called `name` ("mario"), or null (0x7100522814).
+    /** The player called `name` ("mario"), or null. */
     // FAKE: noinline (main calls it from every native): otherwise ThinLTO imports it into the
     // natives' units with player.cpp's copies of the Player and Chr types, which the IR linker
     // fails to merge, and the comparisons with GetMario() get their operands swapped
     // (chr::SetDispOffsetPos).
     __attribute__((noinline)) Player* find(const char* name);
-    // A handle to the manager's first player (0x7100522abc; the HUD's notifications).
+    /** A handle to the manager's first player (the HUD's notifications). */
     PlayerHandle getPlayer();
-    // 0x7100522c20: stops the player `name` for an encounter ("Encount Stop"), keeping its
-    // position, or with `restart` restarts it and puts it back there.
+    /**
+     * Stops the player `name` for an encounter ("Encount Stop"), keeping its position, or with `restart`
+     * restarts it and puts it back there.
+     */
     void encountStop(bool restart, const char* name);
 
     util::FastAllocLite<Player, 0> m_Pool;  // 0x28: the players' storage (one slot)
@@ -254,11 +258,11 @@ static_assert(offsetof(Manager::DebugInfo, m_CorrectAngle) == 0xd, "Manager::Deb
 static_assert(offsetof(Manager::DebugInfo, m_HammerPrevStick) == 0x18, "Manager::DebugInfo layout");
 static_assert(offsetof(Manager::DebugInfo, m_SleepMsec) == 0xb0, "Manager::DebugInfo layout");
 
-// The player manager, while a field is loaded (0x7102578e60).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The player manager, while a field is loaded.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
-// Mario, the player most `player` natives act on.
+/** Mario, the player most `player` natives act on. */
 inline Player* GetMario() {
     return g_Manager->find("mario");
 }

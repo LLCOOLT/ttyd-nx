@@ -306,33 +306,28 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
         f32 z = onCurve.m_Pos[1];
         math::Vec3 point(x, 1e8f, z);
         bool hitArea = collisionCurve(1, area, &point, &inArea);
-        // FAKE: `x_s0` is bound to s0, the register it has in main.
-        register f32 x_s0 asm("s0") = x;
-        register f32 z_s1 asm("s1") = z;
-        asm volatile("" : "+w"(z_s1), "+w"(x_s0));
+        // FAKE: `x` and `z` are read here, so that they are loaded again before the test.
+        FAKE_USE_FP_VOLATILE(x);
+        FAKE_USE_FP_VOLATILE(z);
         if (!hitArea) {
             return true;
         }
-        f32 dx = inArea.m_Pos[0] - x_s0;
-        f32 dz = inArea.m_Pos[1] - z_s1;
+        f32 dx = inArea.m_Pos[0] - x;
+        f32 dz = inArea.m_Pos[1] - z;
         if (dx * dx + dz * dz < 0.001f) {
             return true;
         }
         point = math::Vec3(inArea.m_Pos[0], 1e8f, inArea.m_Pos[1]);
         hit->m_LimitFlags |= inArea.m_LimitFlags;
-        bool hitCurve2 = collisionCurve(0, curve, &point, &onCurve);
-        // FAKE: `inX_s0` is bound to s0, the register it has in main.
-        register f32 inX_s0 asm("s0") = inArea.m_Pos[0];
-        register f32 inZ_s1 asm("s1") = inArea.m_Pos[1];
-        asm volatile("" : "+w"(inZ_s1), "+w"(inX_s0));
-        if (!hitCurve2) {
+        if (!collisionCurve(0, curve, &point, &onCurve)) {
             return true;
         }
         u32 limitFlags = hit->m_LimitFlags;
         *hit = onCurve;
         hit->m_LimitFlags |= limitFlags;
-        moved = (inX_s0 - onCurve.m_Pos[0]) * (inX_s0 - onCurve.m_Pos[0]) +
-                (inZ_s1 - onCurve.m_Pos[1]) * (inZ_s1 - onCurve.m_Pos[1]);
+        dx = inArea.m_Pos[0] - onCurve.m_Pos[0];
+        dz = inArea.m_Pos[1] - onCurve.m_Pos[1];
+        moved = dx * dx + dz * dz;
     } while (!(moved < 0.001f) && round++ < 10);
     return true;
 }

@@ -11,11 +11,13 @@ Draw::Draw(const char* name, s32 id) : State(name, id) {}
 
 void Draw::postCollision(Npc* npc) {}
 
+/** Runs the script for a battle that ended in a draw. */
 void Draw::enter(Npc* npc) {
     npc->m_StatusFlags &= ~NPC_STATUS_DRAW;
     npc->runAction(ACTION_TYPE_DRAW, npc->m_ActionStopMode);
 }
 
+/** Back to normal once the script is over. */
 void Draw::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;
@@ -25,6 +27,7 @@ void Draw::update(Npc* npc) {
     npc->changeState(NPC_STATE_NORMAL, false);
 }
 
+/** Ends the draw script. */
 void Draw::exit(Npc* npc) {
     npc->endAction(ACTION_TYPE_DRAW);
 }

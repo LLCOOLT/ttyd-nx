@@ -14,14 +14,16 @@ void ExitByDashAttack::postCollision(Npc* npc) {}
 
 void ExitByDashAttack::exit(Npc* npc) {}
 
+/** A dash defeated the NPC: it can no longer be hit and runs its script. */
 void ExitByDashAttack::enter(Npc* npc) {
     npc->m_HitShape->m_Enabled = false;
     npc->setCheckToHitMap(false);
     npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
-    npc->m_StateManager.setDefeat(true);
+    npc->m_Dispos.setDefeat(true);
     npc->runAction(ACTION_TYPE_EXIT_BY_DASH_ATTACK, ACTION_STOP_DEFAULT);
 }
 
+/** After the script the NPC is removed, or goes back to normal if it can't be defeated. */
 void ExitByDashAttack::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;

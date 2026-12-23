@@ -291,23 +291,23 @@ public:
     /** The pouch's party id of a partner's UNITKIND_* name, its lecture stand-in's included. */
     s32 getPartyId(std::string kind);
 
-    /** Mario: the player's unit of KIND_ID_MARIO. */
+    /** Mario: the player's unit of UNITKIND_MARIO. */
     unit::BTLUNIT* getMario() {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = m_Units[i];
-            if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
                 return unit;
             }
         }
         return nullptr;
     }
 
-    /** The partner: the player's unit of KIND_ID_PARTY that is not a stand-in. */
+    /** The partner: the player's unit of UNITKIND_PARTY that is not a stand-in. */
     unit::BTLUNIT* getParty() {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = m_Units[i];
             if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-                unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+                unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
                 return unit;
             }
         }
@@ -372,7 +372,8 @@ public:
     bool m_StatusWindowSystem;
     bool m_StatusWindowOn;
     bool m_StatusWindowAPRecovery;
-    u8 pad_18e9[0x18f0 - 0x18e9];
+    u8 pad_18e9[0x18ec - 0x18e9];
+    u32 reserved_18ec;
     // What each partner keeps of its unit between battles and partner changes, by party number
     // (TransPartyId; BTLUNIT::setParamToPouch and setParamFromPouch).
     BattlePartyKeep m_PartyKeep[PARTY_KEEP_MAX];  // 0x18f0
@@ -445,7 +446,8 @@ public:
     // What Mario's status display shows for STATUS_NO_JUMP and STATUS_NO_HAMMER.
     s32 m_MarioJumpDisableDisp;
     s32 m_MarioHammerDisableDisp;
-    u8 pad_24b8[0x24c0 - 0x24b8];
+    u32 reserved_24b8;
+    u8 pad_24bc[0x24c0 - 0x24bc];
     // The event the nanika luck runs (the turn's lucky event of the stage).
     as::ContextHandle m_NanikaLuckEvent{nullptr};  // 0x24c0
     // The items set aside to be used, "ITEM_NULL" for none; consumeReserveItems takes them out

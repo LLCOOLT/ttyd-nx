@@ -15,7 +15,7 @@ void GetQuick::postCollision(Item* item) {}
 
 void GetQuick::exit(Item* item) {}
 
-// 0x7100556b30
+/** Plays the get animation ("取得") without the collision, or hides an item that has none. */
 void GetQuick::enter(Item* item) {
     // Without a get animation the item just disappears.
     if (!item->m_ModelLoads.hasAnime("取得", item->m_ModelLoads.m_ModelStyle, true)) {
@@ -31,7 +31,7 @@ void GetQuick::enter(Item* item) {
     item->setCheckToHitMap(false);
 }
 
-// 0x7100556c08
+/** Ends the item once the animation is over. */
 void GetQuick::update(Item* item) {
     gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd() && item->isVisible()) {

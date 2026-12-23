@@ -112,7 +112,7 @@ void UIEnemyName::update() {
 static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT* actor) {
     switch (kind) {
     case ACTKIND_SELECT_ACT_CLASS:
-        if (actor->m_KindId == unit::KIND_ID_MARIO) {
+        if (actor->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;
@@ -127,7 +127,7 @@ static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT
     case 4:
         return &command->m_SuperActionCursor;
     case 5:
-        if (actor->m_KindId == unit::KIND_ID_MARIO) {
+        if (actor->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;

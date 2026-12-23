@@ -97,7 +97,7 @@ static void EndVivianHide() {
 /** Whether the button of the partner's ability is still held. */
 static bool IsKeepPartyAbilityButton() {
     as::Context::current()->done();
-    return (GetMario()->m_PartyAbilityButtons & PARTY_ABILITY_BUTTON_KEEP) != 0;
+    return (GetMario()->m_Key.keys.hold & BUTTON_PARTY_ABILITY) != 0;
 }
 
 /** Holds Mario still while the partner uses its ability. */
@@ -439,14 +439,14 @@ static bool IsVivianShadow() {
     return FindPart(mario->m_HitShape, ".")->m_Group == VIVIAN_HIDE_GROUP;
 }
 
-/** The same, or the player's actions are turned off (ACTION_NO_ACT). */
+/** The same, or the player is still hidden by Vivian (ACTION_VIVIAN_HIDE). */
 static bool IsVivianShadowAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
     if (FindPart(mario->m_HitShape, ".")->m_Group == VIVIAN_HIDE_GROUP) {
         return true;
     }
-    return (mario->m_Flags->action & ACTION_NO_ACT) != 0;
+    return (mario->m_Flags->action & ACTION_VIVIAN_HIDE) != 0;
 }
 /** Sets whether Mario must stay paper-thin. */
 static void SetFixedSlitMode(bool fixed) {

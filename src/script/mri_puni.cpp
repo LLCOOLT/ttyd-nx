@@ -315,7 +315,7 @@ static void PidersCheck() {
     s32 target = mri::PUNI_TAR_HATE_STA;
     for (wld::fld::npc::Npc* npc : npcs) {
         if (npc == nullptr || !IsReady(*npc) ||
-            !npc->m_IsEnemy || npc->m_StateManager.isDefeated()) {
+            !npc->m_IsEnemy || npc->m_Dispos.isDefeated()) {
             continue;
         }
         if (std::strcmp(npc->getId(), "パイダース") != 0 && std::strcmp(npc->getId(), "パイダースOBB") != 0) {

@@ -7,7 +7,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// 0x7100571030
+/** A new case starts outside the area. */
 void Check_HitObjAreaOut::onEntry(Obj* obj) {
     Param* param = obj->m_Param.get<Param>();
     if (param->m_Hit != nullptr) {
@@ -16,8 +16,10 @@ void Check_HitObjAreaOut::onEntry(Obj* obj) {
     param->m_Inside = false;
 }
 
-// IsInArea, with the box's offset from its center taken before its rows and the sphere's radius
-// read before its offset.
+/**
+ * IsInArea, with the box's offset from its center taken before its rows and the sphere's radius
+ * read before its offset.
+ */
 static inline bool IsInAreaOut(const Check_HitObjAreaOut::Param* param, const math::Vec3& pos) {
     if (const AreaBox* box = param->m_Box; box != nullptr) {
         math::Vec3 p(pos.get_x(), pos.get_y(), pos.get_z());
@@ -27,7 +29,7 @@ static inline bool IsInAreaOut(const Check_HitObjAreaOut::Param* param, const ma
         nn::util::neon::MatrixTranspose4x3(&mtx._m, vld1q_f32(rows[0]), vld1q_f32(rows[1]),
                                            vld1q_f32(rows[2]));
         math::Vec3 local = mtx.Transform(diff);
-        const math::Vec3& half = *reinterpret_cast<const math::Vec3*>(box->m_HalfSize);
+        const math::Vec3& half = box->m_HalfSize;
         if (local.get_z() > half.get_z() || local.get_z() < -half.get_z()) {
             return false;
         }
@@ -56,6 +58,7 @@ static inline bool IsInAreaOut(const Check_HitObjAreaOut::Param* param, const ma
     return false;
 }
 
+/** The case's type. */
 static inline s32 GetCaseType(const Obj* obj) {
     return obj->m_CaseType;
 }
@@ -73,8 +76,7 @@ static inline bool IsChrInAreaOut(const Obj* obj, const Check_HitObjAreaOut::Par
     return false;
 }
 
-// True on the frame the character goes out.
-// 0x71005710a8
+/** True on the frame the character goes out. */
 bool Check_HitObjAreaOut::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     bool inside = IsChrInAreaOut(obj, param, chr);

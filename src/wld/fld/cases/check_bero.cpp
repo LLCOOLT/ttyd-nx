@@ -10,9 +10,10 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// The player, free and with no stopping event flag, touches the link while its case's function
-// is not running.
-// 0x710056fd0c
+/**
+ * The player, free and with no stopping event flag, touches the link while its case's function
+ * is not running.
+ */
 bool Check_Bero::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.
@@ -23,7 +24,7 @@ bool Check_Bero::check(Obj* obj, chr::Chr* chr) {
             type = type->m_Parent;
         } while (type != nullptr && type != target);
     }
-    if (!player->isFree() || (player->m_Flags->event & 0x2086) != 0) {
+    if (!player->isFree() || (player->m_Flags->event & (player::EVENT_FIELD_STOP | player::EVENT_ITEMGET | player::EVENT_EXIT | player::EVENT_ENTER)) != 0) {
         return false;
     }
     if (_isHit(obj, chr) == nullptr) {

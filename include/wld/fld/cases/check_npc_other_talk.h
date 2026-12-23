@@ -14,8 +14,10 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+/** The case of an NPC that talks to another character. */
 class Check_NpcOtherTalk : public ObjCheck {
 public:
+    /** Who talks to whom. */
     struct Param {
         Param() : m_ByChr(false) {}
         npc::NpcHandle m_Npc;  // 0x00: the NPC that talks
@@ -24,7 +26,7 @@ public:
         bool m_ByChr;  // 0x40
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100571850
+    bool check(Obj* obj, chr::Chr* chr) override;
     static Check_NpcOtherTalk* instance() {
         static Check_NpcOtherTalk s_Instance;
         return &s_Instance;

@@ -222,7 +222,7 @@ void Manager::reset() {
     m_SelectWindow = nullptr;
     m_PartySelect = nullptr;
     m_MailNotice = nullptr;
-    pad_e0 = 0;
+    m_SaveEffect = nullptr;
     m_ItemsPrepared = false;
     pad_ec = 0;
     releaseFiles();

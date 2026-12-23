@@ -408,7 +408,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         item->m_GetEventType = 2;
         item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
         item->m_StatusFlags &= ~0x10000;
-        item->m_ItemFlags |= 0x40;
+        item->m_ItemFlags |= wld::fld::item::ITEM_FLG_NO_GET;
         item->setCheckToHitMap(false);
 
         // The goods' access box: those beside the shopkeeper have a narrower one, moved aside.
@@ -1198,7 +1198,7 @@ static void ShopMain() {
         }
     }
     s32 nextCursor =
-        (players->m_Param->m_Unk13c | g_ShopWork.m_Closing) ? -1 : found;
+        (players->m_Param->m_BalloonShown | g_ShopWork.m_Closing) ? -1 : found;
     g_ShopWork.m_Flags |= 1;
     s32 prevCursor = g_ShopWork.m_Unknown144;
     bool stopped = mario->m_StopWait->isStop();
@@ -1277,7 +1277,7 @@ static void ShopMain() {
             OpenItemBalloon(cur);
         } else if (cur == -2) {
             OpenSoldOutBalloon();
-        } else if (!wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) {
+        } else if (!wld::fld::g_Manager->m_PlayerManager->m_Param->m_BalloonShown) {
             ui::g_Manager->m_Balloon->close();
         }
     }

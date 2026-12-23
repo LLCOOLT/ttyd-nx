@@ -69,9 +69,6 @@ bool g_IsMri11;
 bool g_IsMri14;
 bool g_IsMri17;
 
-// Bit of player::Flags::action while the hammer is swung (the script's player::ACTION_HAMMER).
-const u32 ACTION_HAMMER = 0x2;
-
 /**
  * The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN. The halves are built as each difference is
  * computed.
@@ -1271,7 +1268,7 @@ void UpdatePuniCallback() {
     first = g_PuniSystem->m_Mario;
     math::Vec3 firstPos = first->m_Pos;
     mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    if (mario->m_Flags->action & ACTION_HAMMER) {
+    if (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) {
         g_PuniSystem->m_HammerTime += pouch::g_PouchData->fieldTimeStep;
     } else {
         g_PuniSystem->m_HammerTime = 0.0f;
@@ -1347,7 +1344,7 @@ void UpdatePuniCallback() {
             if (g_PuniSystem->m_WindDisp == 0) {
                 cur->m_Wind = CloudWindRate(cur->m_Pos, 1.0f);
             }
-            if (action & ACTION_HAMMER) {
+            if (action & wld::fld::player::ACTION_HAMMER) {
                 f32 dist = (cur->m_Pos - hammerPos).Length();
                 cur->m_SearchDistance = isnan(dist) ? 0.0f : dist;
             } else {
@@ -1389,7 +1386,7 @@ void UpdatePuniCallback() {
                 }
                 if (g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK && cur->m_Number >= DUMMY_NUM &&
                     cur->m_Mode != PUNI_MODE_DAMAGE && cur->m_Mode != PUNI_MODE_DAMAGE_POSE &&
-                    cur->m_Mode != PUNI_MODE_DEAD && (mario->m_Flags->action & ACTION_HAMMER) &&
+                    cur->m_Mode != PUNI_MODE_DEAD && (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) &&
                     g_PuniSystem->m_HammerTime > 10.0f) {
                     f32 angle = fmodf(mario->m_Dir - 90.0f + wld::GetCamDir(), 360.0f);
                     if (isnan(angle)) {
@@ -1529,7 +1526,7 @@ void InitPuniCallback() {
             param.index = -1;
             param.words[1] = -1;
             param.kind = "Mobj_BubbleSoap";
-            param.extra = 0;
+            param.followLocator = nullptr;
             param.reserved_40 = false;
             param.dispos = nullptr;
             param.isAobj = false;

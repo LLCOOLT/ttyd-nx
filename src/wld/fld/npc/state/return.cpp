@@ -2,6 +2,7 @@
 
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/manager.h"
@@ -13,6 +14,7 @@ namespace state {
 
 Return::Return(const char* name, s32 id) : State(name, id) {}
 
+/** The enemy goes back to its place. */
 void Return::enter(Npc* npc) {
     npc->m_FallSpeed = 0.0f;
     npc->m_ForceReturn = false;
@@ -22,6 +24,7 @@ void Return::enter(Npc* npc) {
     npc->m_ChaseWaitFrames = 0;
 }
 
+/** Back to normal once the script is over. */
 void Return::update(Npc* npc) {
     npc->updateFreeFall();
     if (npc->m_StateLocked || npc->m_ActionScripts.isBusy()) {
@@ -30,6 +33,7 @@ void Return::update(Npc* npc) {
     npc->changeState(NPC_STATE_NORMAL, false);
 }
 
+/** Ends the script of the way back. */
 void Return::exit(Npc* npc) {
     npc->m_ForceReturn = false;
     npc->endAction(ACTION_TYPE_RETURN);
@@ -38,11 +42,15 @@ void Return::exit(Npc* npc) {
     }
 }
 
+/** Whether the NPC is in its own chase area. */
 static inline bool IsInTraceArea(const Npc* npc) {
     return IsInsideArea(npc->m_TraceArea, npc);
 }
 
-// 0x7100547f24
+/**
+ * On its way back the NPC can be hit or talked to, waits for Mario to get out of the way, and may see him
+ * again.
+ */
 void Return::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
@@ -71,7 +79,7 @@ void Return::postCollision(Npc* npc) {
             }
         }
     }
-    if (npc->m_Prowl == nullptr) {
+    if (npc->m_Dispos.npcId == nullptr) {
         return;
     }
     // The NPC that stays in its trace area while the player is found waits out the chase, then
@@ -91,7 +99,7 @@ void Return::postCollision(Npc* npc) {
     gfx::CopyInfluencerPos(pos, npc->m_Position);
     auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
     if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
-        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
+        grass->addInfluencer(AsFloat3(pos), radius, 1);
     }
 }
 

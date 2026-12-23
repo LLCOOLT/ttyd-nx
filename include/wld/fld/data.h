@@ -1,8 +1,8 @@
 #pragma once
 
 // The setup tables of contents:/data that wld::Manager::loadData indexes by name. Only the
-// name and the size of each record are known here; the records of the other kinds are mapped
-// with their users (npc::NpcData, item::ItemData, mobj::MobjData).
+// name and the size of each record are here; the records of the other kinds are
+// with their users (npc::NpcData, item::ItemData).
 
 #include "nn/util/util_MathTypes.h"
 #include <stddef.h>
@@ -18,32 +18,69 @@ namespace fld {
 namespace npc {
 struct NpcData;
 }  // namespace npc
+
+namespace mobj {
+
+/**
+ * One entry of a map object's item set: the item (or the item lot) given, and how many times it is given before the next entry.
+ */
+struct MobjItemSet {
+    const char* id;
+    s32 count;
+};
+
+/** How many entries an item set has. */
+const s32 MOBJ_ITEM_SET_NUM = 3;
+
+/** The setup record of a map object kind (an entry of "wld::fld::data::s_mobjData" or "s_aobjData"). */
+struct MobjData {
+    const char* id;  // 0x00: what the map object is known by (Mobj::getId)
+    u8 pad_08[0x10 - 0x08];
+    const char* model;  // 0x10: the kind's model (data::FindModelMobj)
+    u8 pad_18[0x20 - 0x18];
+    MobjItemSet itemSets[MOBJ_ITEM_SET_NUM];  // 0x20: the kind's item set (Mobj::getItemSet)
+    // The kind's script ("default/mobj_default_rsh", "mobj_Locker", ...), or null.
+    const char* script;  // 0x50
+    // The script functions of its init and main (Mobj::runInit, runMain), or null.
+    const char* funcInit;  // 0x58
+    const char* funcMain;  // 0x60
+    const char* funcAction;  // 0x68: the script function of its action (mobj::GetFuncAction), or null
+    u8 pad_70[0x80 - 0x70];
+    bool noSoundActor;  // 0x80: init gives the object no sound actor of its name
+    bool inactive;      // 0x81 (init stores its negation in Mobj::m_KindActive)
+    u8 pad_82[0x90 - 0x82];
+    const char* helpLabel;     // 0x90: Chr::m_HelpLabel
+    const char* soundTrigger;  // 0x98: unless the dispos record names one
+    const char* soundAction;   // 0xa0: the same
+};
+static_assert(sizeof(MobjData) == 0xa8, "MobjData layout");
+static_assert(offsetof(MobjData, script) == 0x50, "MobjData layout");
+static_assert(offsetof(MobjData, soundAction) == 0xa0, "MobjData layout");
+
+}  // namespace mobj
+
 namespace data {
 
-// The record of the NPC kind `id` in "wld::fld::data::s_npcData" (0x71005680c0).
+/** The record of the NPC kind `id` in "wld::fld::data::s_npcData". */
 const npc::NpcData* FindNpcData(const char* id);
 
-// A partner's record ("wld::fld::data::s_partyData").
+/** A partner's record ("wld::fld::data::s_partyData"). */
 struct PartyData {
-    const char* id;
-    union {
-        // FIXME: fld::Manager::loadModels reads the partner's NPC model id here
-        // (data::FindModelNpc), where Party::onAnimeEvent reads the hit width and height.
-        const char* model;  // 0x08
-        struct {
-            // The partner's hit size (Party::onAnimeEvent).
-            f32 hitWidth;   // 0x08
-            f32 hitHeight;  // 0x0c
-        };
-    };
-    f32 hitDepth;   // 0x10
-    u8 pad_14[0x16 - 0x14];
-    s16 hitObjType;  // 0x16: the hit object kind, -1 for the default
-    u8 pad_18[0x28 - 0x18];
-    // The partner's script, "contents:/script/wld/fld/party/<script>.bin" (fld::Manager::
-    // loadScripts), or null.
-    const char* script;  // 0x28
-    u8 pad_30[0x40 - 0x30];
+    const char* id;       // 0x00: "P_LUG" for Luigi
+    const char* model;    // 0x08: its NPC model (data::FindModelNpc)
+    const char* texture;  // 0x10: the model's texture variant, or null
+    bool fixedPera;       // 0x18: the partner keeps the plain pera type
+    u8 pad_19[0x24 - 0x19];
+    bool floating;  // 0x24: it floats (party::IsFloating)
+    u8 pad_25[0x28 - 0x25];
+    // The partner's action script, "contents:/script/wld/fld/party/<script>.bin", or null, and the namespace of
+    // its functions ("void <namespace>::force_cancel_action(void)").
+    const char* script;           // 0x28
+    const char* scriptNamespace;  // 0x30
+    // The partner acts on its own: the party manager skips it when it looks for the partner that follows Mario,
+    // and asks less of it before an ability starts.
+    bool independent;  // 0x38
+    u8 pad_39[0x40 - 0x39];
     // The partner's sound and effect labels (party::ChangeEffectSESet copies the set ones).
     const char* landingSE;  // 0x40
     u8 pad_48[0x50 - 0x48];
@@ -65,11 +102,13 @@ static_assert(sizeof(PartyData) == 0xb8, "PartyData layout");
 static_assert(offsetof(PartyData, voiceSE) == 0x68, "PartyData layout");
 static_assert(offsetof(PartyData, loopStopEffect) == 0xb0, "PartyData layout");
 
-// The record of the partner `id` (0x7100568170).
+/** The record of the partner `id`. */
 const PartyData* FindPartyData(const char* id);
 
-// One file of a model: "contents:/<dir>/<name>.bfres", with the texture variant
-// "<dir>/<name>.<texture>.bntx" when set (fld::LoadNpcModel; the names of the fields are invented).
+/**
+ * One file of a model: "contents:/<dir>/<name>.bfres", with the texture variant "<dir>/<name>.<texture>.bntx"
+ * when set (fld::LoadNpcModel).
+ */
 struct ModelFile {
     const char* m_Directory;
     const char* m_Name;
@@ -77,8 +116,7 @@ struct ModelFile {
     // 0 for a paper model (the battle's map objects and unit models give those a back face;
     // a unit model of kind 1 is drawn with Direction::setPeraType(5)).
     s32 m_Kind;  // 0x18
-    // The slit model the file belongs to (chr::SlitModelCtrl::initialize: 1 the front, 2 the
-    // back; name invented).
+    // The slit model the file belongs to (chr::SlitModelCtrl::initialize: 1 the front, 2 the back).
     s32 m_SlitPart;  // 0x1c
 };
 static_assert(sizeof(ModelFile) == 0x20, "ModelFile layout");
@@ -156,57 +194,96 @@ static_assert(sizeof(ModelSet::ModelAnimes) == 0x18, "ModelSet::ModelAnimes layo
 static_assert(sizeof(ModelSet::StyleAnimes) == 0x18, "ModelSet::StyleAnimes layout");
 static_assert(sizeof(ModelSet::Motion) == 0x18, "ModelSet::Motion layout");
 
-// The record of the NPC model `id` in "wld::fld::data::s_modelNpc" (0x7100567f60).
+/** The record of the NPC model `id` in "wld::fld::data::s_modelNpc". */
 const ModelSet* FindModelNpc(const char* id);
 
-// An item lot an object names (by its id in the field's lot table; 0x10 bytes).
-struct ItemLotRef {
-    const char* lot;
-    u8 pad_8[0x10 - 0x8];
-};
-static_assert(sizeof(ItemLotRef) == 0x10, "ItemLotRef layout");
-// The item lots a map object kind or placement names.
-const s32 OBJ_ITEM_LOT_NUM = 3;
-
-// A record of "wld::fld::data::s_mobjData" or "s_aobjData" (0xa8 bytes, its name first; the map
-// objects map the first as mobj::MobjData).
-struct ObjData {
-    const char* id;
-    u8 pad_8[0x10 - 0x8];
-    // The kind's model (data::FindModelMobj; fld::Manager::loadModels).
-    const char* model;  // 0x10
-    u8 pad_18[0x20 - 0x18];
-    // The item lots of the kind (an animated object's; loadModels loads their items' models).
-    ItemLotRef lots[OBJ_ITEM_LOT_NUM];  // 0x20
-    // The kind's script, "contents:/script/wld/fld/mobj/<script>.bin" (mobj::MobjData::script).
-    const char* script;  // 0x50
-    u8 pad_58[0xa8 - 0x58];
-};
-
-// One map object placed by the map (an entry of "wld::fld::data::s_disposMobj" in data_Mobj.elf
-// or data_Aobj.elf; what fld::Manager::loadScripts, loadModels and disposMap read is mapped).
+/**
+ * One map object placed by the map (an entry of "wld::fld::data::s_disposMobj" in data_Mobj.elf or
+ * data_Aobj.elf). The map, the object's name and the flag group are also what its flag and its switch are found by
+ * (dbg::mobj::GetFlag, GetSwitch).
+ */
 struct DisposMobj {
-    u8 pad_0[0x8];
-    const char* name;  // 0x08: the object's name (mobj::EntryParam::name)
-    const char* kind;  // 0x10: the ObjData id
-    f32 pos[3];        // 0x18
-    f32 rot[3];        // 0x24
-    u8 pad_30[0x60 - 0x30];
-    // The placement's item lots, used when the kind names none.
-    ItemLotRef lots[OBJ_ITEM_LOT_NUM];  // 0x60
-    u8 pad_90[0x98 - 0x90];
-    u64 extra;  // 0x98: handed on as mobj::EntryParam::extra
-    u8 pad_a0[0x158 - 0xa0];
+    const char* mapId;
+    const char* disposId;  // 0x08: the object's name
+    const char* kind;      // 0x10: the MobjData id
+    f32 pos[3];            // 0x18
+    f32 rot[3];            // 0x24
+    // The object starts hidden, its hit shape off (Mobj::init).
+    bool hidden;  // 0x30
+    u8 pad_31[0x38 - 0x31];
+    // Null when the script gives no group.
+    const char* flagGroupId;
+    // What Mobj::init reads: the house the object is in (Chr::m_HouseId), or null.
+    const char* houseId;  // 0x40
+    // Null for a stencil shadow, else the model casts a plain shadow.
+    const void* shadowModel;  // 0x48
+    // The stencil shadows' length (0 keeps the model's) and darkness (negative keeps it).
+    f32 shadowLength;    // 0x50
+    f32 shadowDarkness;  // 0x54
+    bool noShadow;  // 0x58
+    u8 pad_59[0x60 - 0x59];
+    // The item sets the object gives (mobj::IsDisposItemSet), used when the kind names
+    // none; the first id is null for none.
+    mobj::MobjItemSet itemSets[mobj::MOBJ_ITEM_SET_NUM];  // 0x60
+    // The character the object follows, the locator it follows at and whether it keeps its
+    // placement relative to it (Mobj::updateVisibility), or null.
+    const char* followName;     // 0x90
+    const char* followLocator;  // 0x98
+    bool followKeepRelative;    // 0xa0
+    u8 pad_a1[0xb0 - 0xa1];
+    // Partners do not stand on the object (IsUnsafeGround in party.cpp).
+    bool noPartyStand;  // 0xb0
+    u8 pad_b1[0xb4 - 0xb1];
+    // Mobj::m_ItemDir, m_ItemDirRange and m_ItemSpd.
+    f32 itemDir;       // 0xb4
+    f32 itemDirRange;  // 0xb8
+    f32 itemSpd;       // 0xbc
+    // The locator items come out of (mobj::CheckItemAppearLct).
+    const char* itemAppearLct;  // 0xc0
+    u8 pad_c8[0xc9 - 0xc8];
+    // The object is erased by the house the camera is in (Mobj::updateVisibility).
+    bool distErase;  // 0xc9
+    u8 pad_ca[0xd0 - 0xca];
+    // Chr::m_DistEraseParent, or null.
+    const char* distEraseParent;  // 0xd0
+    f32 cameraFadeNear;  // 0xd8: Chr::m_CameraFadeNear, with the fade component
+    u8 pad_dc[0xe0 - 0xdc];
+    // Non-null hides the object while off screen (sets Chr::m_UnkCAC, which Chr::updateHit tests).
+    const char* screenCull;  // 0xe0
+    f32 hideDistance;  // 0xe8: Chr::m_DistanceHideLength when positive (with the fade component)
+    f32 lod1Dist;      // 0xec: Chr::m_LOD1Dist
+    f32 lod2Dist;      // 0xf0: Chr::m_LOD2Dist
+    u8 pad_f4[0xf8 - 0xf4];
+    // The model options, separated by commas: "reflection", "lod", "fade_apply_gi",
+    // "layerd_groupid=<n>", "translucency_render_order=<n>"; or null.
+    const char* options;  // 0xf8
+    bool dynamicBounding;  // 0x100: the model's bounding type is 3
+    u8 pad_101[0x108 - 0x101];
+    // The start animation and whether it starts at a random frame (Mobj::runInit).
+    const char* startAnime;  // 0x108
+    bool startAnimeRandom;   // 0x110
+    u8 pad_111[0x118 - 0x111];
+    // The record's own script functions of the map object's init, main and action, or null
+    // (wld::fld::mobj::Mobj::runInit, runMain, runAction look them up before the kind's).
+    const char* funcInit;    // 0x118
+    const char* funcMain;    // 0x120
+    const char* funcAction;  // 0x128
+    // The script functions called back at init, action start and action end (mobj::CallBack_*),
+    // or null.
+    const char* callBacks[3];  // 0x130
+    // The sound trigger and action, before the kind's (Mobj::init), or null.
+    const char* soundTrigger;  // 0x148
+    const char* soundAction;   // 0x150
 };
-static_assert(sizeof(DisposMobj) == 0x158, "DisposMobj size");
-static_assert(offsetof(DisposMobj, name) == 0x08 && offsetof(DisposMobj, rot) == 0x24 &&
-                  offsetof(DisposMobj, extra) == 0x98,
-              "DisposMobj placement");
-static_assert(offsetof(DisposMobj, lots) == 0x60, "DisposMobj layout");
-static_assert(offsetof(ObjData, model) == 0x10 && offsetof(ObjData, script) == 0x50, "ObjData layout");
+static_assert(sizeof(DisposMobj) == 0x158 && offsetof(DisposMobj, houseId) == 0x40 &&
+                  offsetof(DisposMobj, itemDir) == 0xb4 && offsetof(DisposMobj, options) == 0xf8 &&
+                  offsetof(DisposMobj, soundTrigger) == 0x148,
+              "DisposMobj layout");
 
-// An item placed by the map (an entry of "wld::fld::data::s_disposItem" in data_Item.elf; 0x98
-// bytes; only what fld::Manager::loadModels reads is mapped).
+/**
+ * An item placed by the map (an entry of "wld::fld::data::s_disposItem" in data_Item.elf; 0x98
+ * bytes).
+ */
 struct DisposItem {
     u8 pad_0[0x10];
     const char* item;  // 0x10: the item's id (item::GetData)
@@ -214,8 +291,10 @@ struct DisposItem {
 };
 static_assert(sizeof(DisposItem) == 0x98, "DisposItem size");
 
-// A gobj resource of the map (an entry of "wld::fld::data::s_resourceGobj" in data_GobjRes.elf;
-// 0x18 bytes).
+/**
+ * A gobj resource of the map (an entry of "wld::fld::data::s_resourceGobj" in data_GobjRes.elf;
+ * 0x18 bytes).
+ */
 struct ResourceGobj {
     u8 pad_0[0x8];
     const char* model;  // 0x08: the s_modelGobj entry (FindModelGobj)
@@ -225,9 +304,11 @@ struct ResourceGobj {
 };
 static_assert(sizeof(ResourceGobj) == 0x18 && offsetof(ResourceGobj, group) == 0x10, "ResourceGobj size");
 
-// A batched object group of the map (an entry of "wld::fld::data::s_disposGobj" in
-// data_Gobj.elf, 0x78 bytes): fld::Manager::disposMap hands its settings to every batched
-// model's bones whose names start with `bonePrefix`.
+/**
+ * A batched object group of the map (an entry of "wld::fld::data::s_disposGobj" in
+ * data_Gobj.elf, 0x78 bytes): fld::Manager::disposMap hands its settings to every batched
+ * model's bones whose names start with `bonePrefix`.
+ */
 struct DisposGobj {
     u8 pad_0[0x18];
     const char* bonePrefix;  // 0x18
@@ -238,8 +319,10 @@ struct DisposGobj {
 };
 static_assert(sizeof(DisposGobj) == 0x78 && offsetof(DisposGobj, cullDistance) == 0x64, "DisposGobj layout");
 
-// A bounding shape of the map (an entry of "wld::fld::data::s_data" in data_Bshape.elf, 0x50
-// bytes; fld::Manager::disposMap adds each to col::Manager).
+/**
+ * A bounding shape of the map (an entry of "wld::fld::data::s_data" in data_Bshape.elf, 0x50
+ * bytes; fld::Manager::disposMap adds each to col::Manager).
+ */
 struct DisposBshape {
     const char* map;   // 0x00: the map, with `name` the key of the positions the save keeps
     const char* name;  // 0x08: "EXBB_..." names take their position from the save when it has one
@@ -256,9 +339,11 @@ static_assert(sizeof(DisposBshape) == 0x50 && offsetof(DisposBshape, attribute) 
 // DisposBshape::type: a sphere; any other value is a box.
 const s32 BSHAPE_TYPE_SPHERE = 1;
 
-// The batched object settings of a map ("wld::fld::data::s_gobjParam" of
-// contents:/data/param/data_param_gobj.elf, "wld::fld::data::s_data_num" entries, 0x38 bytes),
-// copied into gfx::GobjManager by fld::Manager::disposMap.
+/**
+ * The batched object settings of a map ("wld::fld::data::s_gobjParam" of
+ * contents:/data/param/data_param_gobj.elf, "wld::fld::data::s_data_num" entries, 0x38 bytes),
+ * copied into gfx::GobjManager by fld::Manager::disposMap.
+ */
 struct GobjParam {
     const char* mapId;      // 0x00: the gmap::MapData::m_MapId it applies to
     f32 params[8];          // 0x08: GobjManager::m_MapParams[0] and [2]-[8]
@@ -268,27 +353,36 @@ struct GobjParam {
 };
 static_assert(sizeof(GobjParam) == 0x38 && offsetof(GobjParam, influenceReach) == 0x30, "GobjParam layout");
 
-// A group of courses ("wld::fld::data::s_gobjItemGroup" of
-// contents:/data/param/data_param_gobj_item.elf, a null-terminated list of pointers).
+/**
+ * A group of courses ("wld::fld::data::s_gobjItemGroup" of
+ * contents:/data/param/data_param_gobj_item.elf, a null-terminated list of pointers).
+ */
 struct GobjItemGroup {
     static const s32 COURSE_NUM = 8;
-    const char* id;                   // 0x00
+    s32 max;                          // 0x00: how many items the courses give at most (PouchData::gobjItemCount)
     const char* courses[COURSE_NUM];  // 0x08: course ids, or null
 };
 static_assert(sizeof(GobjItemGroup) == 0x48, "GobjItemGroup layout");
 static_assert(offsetof(GobjItemGroup, courses) == 0x8, "GobjItemGroup layout");
-// The gobj item settings of a map ("wld::fld::data::s_gobjItemParam" of the same module,
-// "wld::fld::data::s_data_num" entries, 0x20 bytes).
+/**
+ * The gobj item settings of a map ("wld::fld::data::s_gobjItemParam" of the same module,
+ * "wld::fld::data::s_data_num" entries, 0x20 bytes).
+ */
 struct GobjItemParam {
     const char* map;  // 0x00: the map's name, or "default"
-    u8 pad_8[0x18 - 0x8];
+    const char* itemId;  // 0x08: the item given
+    s32 rate;            // 0x10: the chance of one, in percent
+    bool firstAlways;    // 0x14: the map's first one is certain
+    u8 pad_15[0x18 - 0x15];
     // The course group; fld::Manager::disposMap fills it in from the course when null.
     const GobjItemGroup* group;  // 0x18
 };
 static_assert(sizeof(GobjItemParam) == 0x20 && offsetof(GobjItemParam, group) == 0x18, "GobjItemParam layout");
 
-// An item lot ("wld::fld::data::s_data" of the field's lot module, wld::Manager::m_FldData; 0x60
-// bytes, the table ends with a null id).
+/**
+ * An item lot ("wld::fld::data::s_data" of the field's lot module, wld::Manager::m_FldData; 0x60
+ * bytes, the table ends with a null id).
+ */
 struct ItemLot {
     const char* id;
     u8 pad_8[0x10 - 0x8];
@@ -300,34 +394,41 @@ struct ItemLot {
     u8 pad_54[0x60 - 0x54];
 };
 static_assert(sizeof(ItemLot) == 0x60 && offsetof(ItemLot, count) == 0x50, "ItemLot layout");
-// The map object kind `id`: from the map's data module, then the common one, then the field's
-// (0x710055e160).
-const ObjData* FindMobjData(const char* id);
-// The animated object kind `id` in the field's data module (0x710055e300).
-const ObjData* FindAobjData(const char* id);
-// The records of the other model tables (s_modelGobj 0x7100567c60, s_modelItem 0x7100567d10,
-// s_modelMobj 0x7100567dc0 (the map's own model modules first), s_modelPlayer 0x7100568010).
+/** The map object kind `id`: from the map's data module, then the common one, then the field's. */
+const mobj::MobjData* FindMobjData(const char* id);
+/** The animated object kind `id` in the field's data module. */
+const mobj::MobjData* FindAobjData(const char* id);
+/**
+ * The records of the other model tables: s_modelGobj, s_modelItem, s_modelMobj (the map's own model
+ * modules first) and s_modelPlayer.
+ */
 const ModelSet* FindModelGobj(const char* id);
 const ModelSet* FindModelItem(const char* id);
-// FindModelMobj's second argument is not read: the callers pass whether the object is an
-// animated one (EntryParam::isAobj; fld::Manager::loadModels passes 1 for the Aobj table).
+/**
+ * FindModelMobj's second argument is not read: the callers pass whether the object is an
+ * animated one (EntryParam::isAobj; fld::Manager::loadModels passes 1 for the Aobj table).
+ */
 const ModelSet* FindModelMobj(const char* id, bool isAobj);
 const ModelSet* FindModelPlayer(const char* id);
-// The number of entries of the table "wld::fld::data::s_data" of `file` (0x71005678e0).
+/** The number of entries of the table "wld::fld::data::s_data" of `file`. */
 s32 GetDataNum(fs::ElfFile* file);
-// The bounding shape `index` of that table in a data_Bshape module, or null without the table.
+/** The bounding shape `index` of that table in a data_Bshape module, or null without the table. */
 const DisposBshape* GetDisposBshape(fs::ElfFile* file, s32 index);
 
-// A file of the field's data table "wld::fld::data::s_data" ("wld::fld::data::kNum" of them;
-// fld::Manager::cacheLoadMapData loads "contents:<path>").
+/**
+ * A file of the field's data table "wld::fld::data::s_data" ("wld::fld::data::kNum" of them;
+ * fld::Manager::cacheLoadMapData loads "contents:<path>").
+ */
 struct DataFile {
     const char* m_Name;
     const char* m_Path;
 };
 
-// An effect a map places ("wld::fld::data::s_disposEffect", 0x50 bytes; fld::Manager::
-// disposEffects). With a character it plays on the character's joint; with a joint only, on the
-// map model's.
+/**
+ * An effect a map places ("wld::fld::data::s_disposEffect", 0x50 bytes; fld::Manager::
+ * disposEffects). With a character it plays on the character's joint; with a joint only, on the
+ * map model's.
+ */
 struct DisposEffect {
     u8 pad_0[0x8];
     const char* m_Name;   // 0x08: copied into the effect's name

@@ -264,7 +264,7 @@ static bool _check_pose_stay() {
     u32 id = as::Context::running()->m_BattleUnitId;
     unit::BTLUNIT* u = g_BattleWork->m_Units[id];
     bool stay;
-    if (u->m_KindId == unit::KIND_ID_MARIO) {
+    if (u->m_KindId == UNITKIND_MARIO) {
         stay = false;
     } else if (!(g_BattleWork->m_PoseStayFlags & 1)) {
         stay = true;
@@ -1371,7 +1371,7 @@ __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const ch
     g_BattleWork->m_MajinaiDone = done;
     BTLUNIT* system = FindSystemUnit();
     BTLUNIT** it = g_BattleWork->m_Units;
-    while (*it == nullptr || (*it)->m_KindId != unit::KIND_ID_MARIO || (*it)->m_Belong != unit::BTL_BELONG_PLAYER) {
+    while (*it == nullptr || (*it)->m_KindId != UNITKIND_MARIO || (*it)->m_Belong != unit::BTL_BELONG_PLAYER) {
         it++;
     }
     BTLUNIT* mario = *it;

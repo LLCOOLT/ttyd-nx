@@ -15,6 +15,7 @@ void Zombie::postCollision(Mobj* mobj) {}
 
 void Zombie::exit(Mobj* mobj) {}
 
+/** Once the last script is over, removes the object, or turns it into the kind that follows it. */
 void Zombie::update(Mobj* mobj) {
     as::Context* context = mobj->m_EndContext.get();
     if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {

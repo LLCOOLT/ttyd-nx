@@ -440,7 +440,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
 
     unit->m_Belong = entry->m_Alliance;
     unit->m_Rank = unit->m_UnitData->m_Level;
-    if (unit->m_KindId == KIND_ID_MARIO || unit->m_KindId == KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
         unit->m_Rank = static_cast<u8>(pouch::g_PouchData->level);
     }
 
@@ -772,17 +772,17 @@ s32 BTLUNIT::getDispStatus(s32 type) {
         turn = m_DispStatus.m_RegenerationFpTurn;
         break;
     case STATUS_NO_JUMP:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             turn = g_BattleWork->m_MarioJumpDisableDisp;
         }
         break;
     case STATUS_NO_HAMMER:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             turn = g_BattleWork->m_MarioHammerDisableDisp;
         }
         break;
     case STATUS_NO_WAZA:
-        if (m_KindId == KIND_ID_PARTY) {
+        if (m_KindId == UNITKIND_PARTY) {
             turn = m_SkillDisableDisp;
         }
         break;
@@ -790,12 +790,12 @@ s32 BTLUNIT::getDispStatus(s32 type) {
         turn = m_DispStatus.m_MajinaiPowerUpTurn;
         break;
     case STATUS_MAJINAI_DEFENSEUP:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             turn = m_DispStatus.m_MajinaiDefenseUpTurn;
         }
         break;
     case STATUS_DEAD:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             turn = m_DispStatus.m_KoTurn;
         }
         break;
@@ -1093,27 +1093,27 @@ void BTLUNIT::setDispStatus(s32 type, bool keep) {
         m_DispStatus.m_RegenerationFpTurn = turn;
         break;
     case STATUS_NO_JUMP:
-        if (kind == KIND_ID_MARIO) {
+        if (kind == UNITKIND_MARIO) {
             g_BattleWork->m_MarioJumpDisableDisp = turn;
         }
         break;
     case STATUS_NO_HAMMER:
-        if (kind == KIND_ID_MARIO) {
+        if (kind == UNITKIND_MARIO) {
             g_BattleWork->m_MarioHammerDisableDisp = turn;
         }
         break;
     case STATUS_NO_WAZA:
-        if (kind == KIND_ID_PARTY) {
+        if (kind == UNITKIND_PARTY) {
             m_SkillDisableDisp = turn;
         }
         break;
     case STATUS_MAJINAI_POWERUP:
-        if (kind == KIND_ID_MARIO) {
+        if (kind == UNITKIND_MARIO) {
             m_DispStatus.m_MajinaiPowerUpTurn = turn;
         }
         break;
     case STATUS_MAJINAI_DEFENSEUP:
-        if (kind == KIND_ID_MARIO) {
+        if (kind == UNITKIND_MARIO) {
             m_DispStatus.m_MajinaiDefenseUpTurn = turn;
         }
         break;
@@ -1193,27 +1193,27 @@ void BTLUNIT::clearDispStatus(s32 type) {
         m_DispStatus.m_RegenerationFpTurn = 0;
         break;
     case STATUS_NO_JUMP:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             g_BattleWork->m_MarioJumpDisableDisp = 0;
         }
         break;
     case STATUS_NO_HAMMER:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             g_BattleWork->m_MarioHammerDisableDisp = 0;
         }
         break;
     case STATUS_NO_WAZA:
-        if (m_KindId == KIND_ID_PARTY) {
+        if (m_KindId == UNITKIND_PARTY) {
             m_SkillDisableDisp = 0;
         }
         break;
     case STATUS_MAJINAI_POWERUP:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             m_DispStatus.m_MajinaiPowerUpTurn = 0;
         }
         break;
     case STATUS_MAJINAI_DEFENSEUP:
-        if (m_KindId == KIND_ID_MARIO) {
+        if (m_KindId == UNITKIND_MARIO) {
             m_DispStatus.m_MajinaiDefenseUpTurn = 0;
         }
         break;
@@ -1264,11 +1264,11 @@ bool BTLUNIT::isDispStatus() {
     count += m_DispStatus.m_BombCounterTurn;
     count += m_DispStatus.m_RegenerationHpTurn;
     count += m_DispStatus.m_RegenerationFpTurn;
-    if (m_KindId == KIND_ID_MARIO) {
+    if (m_KindId == UNITKIND_MARIO) {
         count += g_BattleWork->m_MarioJumpDisableDisp;
         count += g_BattleWork->m_MarioHammerDisableDisp;
     }
-    if (m_KindId == KIND_ID_PARTY) {
+    if (m_KindId == UNITKIND_PARTY) {
         count += m_SkillDisableDisp;
     }
     count += m_DispStatus.m_KoTurn;
@@ -1340,12 +1340,12 @@ void ChangeStayPose(u32 id) {
 
 /** Mario's unit (side 0), who pays the partner's FP. */
 static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
-    if (unit->m_KindId != KIND_ID_PARTY) {
+    if (unit->m_KindId != UNITKIND_PARTY) {
         return unit;
     }
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* mario = g_BattleWork->m_Units[i];
-        if (mario != nullptr && mario->m_KindId == KIND_ID_MARIO && mario->m_Belong == BTL_BELONG_PLAYER) {
+        if (mario != nullptr && mario->m_KindId == UNITKIND_MARIO && mario->m_Belong == BTL_BELONG_PLAYER) {
             return mario;
         }
     }
@@ -2257,8 +2257,8 @@ static inline s32 GetFlowerFueruValue() { return static_cast<s32>(data::GetParam
 
 void BTLUNIT::reviseHpFp(bool fromPouch) {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if (m_KindId != KIND_ID_PARTY) {
-        if (m_KindId == KIND_ID_MARIO) {
+    if (m_KindId != UNITKIND_PARTY) {
+        if (m_KindId == UNITKIND_MARIO) {
             m_BaseMaxHp = pouch->maxHpBase;
             s32 heart = GetHeartFueruValue();
             m_MaxHp = static_cast<s16>(pouch->maxHpBase + m_BadgeHeartFueru * heart);
@@ -2480,9 +2480,6 @@ snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume
     return voice;
 }
 
-// PARTSATTR_* bit of the part a unit's positioned sounds play from when its body has no model. Name invented.
-static const u32 PARTSATTR_SOUND_SOURCE = 8;
-
 snd::VoiceHandle BTLUNIT::playSe(const char* name, f32 delay, f32 volume, f32 pitch) {
     return getBodyParts()->playSe(name, delay, volume, pitch);
 }
@@ -2586,7 +2583,7 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
 
 void BTLUNIT::setParamFromPouch() {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if (m_KindId == KIND_ID_MARIO) {
+    if (m_KindId == UNITKIND_MARIO) {
         m_Hp = pouch->hp;
         // Which way Mario faces in the field, for a game over in the battle.
         if (!pouch->gameoverNoCheck) {
@@ -2600,7 +2597,7 @@ void BTLUNIT::setParamFromPouch() {
         }
         m_Fp = pouch->fp;
         reviseHpFp(false);
-    } else if (m_KindId == KIND_ID_PARTY) {
+    } else if (m_KindId == UNITKIND_PARTY) {
         s32 id = g_BattleWork->getPartyId(m_Kind);
         m_Hp = pouch::g_PouchData->party[id].hp;
         reviseHpFp(false);
@@ -2624,8 +2621,8 @@ void BTLUNIT::setParamFromPouch() {
  */
 void BTLUNIT::setParamToPouch() {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if (m_KindId != KIND_ID_PARTY) {
-        if (m_KindId == KIND_ID_MARIO) {
+    if (m_KindId != UNITKIND_PARTY) {
+        if (m_KindId == UNITKIND_MARIO) {
             pouch->hp = m_Hp;
             pouch->fp = m_Fp;
         }
@@ -2749,7 +2746,7 @@ void BTLUNIT::checkPinchStatus(bool first) {
         }
     } else if (!(m_StatusFlags & STATUSFLAG_DANGER)) {
         m_StatusFlags |= STATUSFLAG_DANGER;
-        if (!first && m_KindId == KIND_ID_MARIO) {
+        if (!first && m_KindId == UNITKIND_MARIO) {
             CheerPinch(15.0f * 0.01f);
             // FAKE: stops SimplifyCFG sinking the arms' common tail; no code.
             FAKE_BARRIER();
@@ -2765,7 +2762,7 @@ void BTLUNIT::checkPinchStatus(bool first) {
         return;
     }
     m_StatusFlags |= STATUSFLAG_PINCH;
-    if (!(m_StatusFlags & STATUSFLAG_DANGER) && !first && m_KindId == KIND_ID_MARIO) {
+    if (!(m_StatusFlags & STATUSFLAG_DANGER) && !first && m_KindId == UNITKIND_MARIO) {
         CheerPinch(5.0f * 0.01f);
     }
 }
@@ -2846,11 +2843,11 @@ void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
     }
     // The action record: FP spent and moves that cost FP, each up to 100.
     u32* moves = nullptr;
-    if (m_KindId == KIND_ID_MARIO) {
+    if (m_KindId == UNITKIND_MARIO) {
         u32 total = battle->m_MarioFpSpent + static_cast<u8>(cost);
         battle->m_MarioFpSpent = total > 99 ? 100 : total;
         moves = &battle->m_MarioFpMoves;
-    } else if (m_KindId == KIND_ID_PARTY) {
+    } else if (m_KindId == UNITKIND_PARTY) {
         u32 total = battle->m_PartyFpSpent + static_cast<u8>(cost);
         battle->m_PartyFpSpent = total > 99 ? 100 : total;
         moves = &battle->m_PartyFpMoves;
@@ -3403,7 +3400,7 @@ namespace btl {
 
 /** The guard windows of `unit`: Mario's, else the partner's. */
 static inline ACGuardWindow* GetGuardWindow(ACWork* ac, unit::BTLUNIT* unit) {
-    return unit->m_KindId == unit::KIND_ID_MARIO ? reinterpret_cast<ACGuardWindow*>(&ac->m_MarioGuardTime)
+    return unit->m_KindId == UNITKIND_MARIO ? reinterpret_cast<ACGuardWindow*>(&ac->m_MarioGuardTime)
                                                 : reinterpret_cast<ACGuardWindow*>(&ac->m_PartyGuardTime);
 }
 
@@ -3577,7 +3574,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
     unit::BTLUNIT* mario = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-        if (u != nullptr && u->m_KindId == unit::KIND_ID_MARIO && u->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (u != nullptr && u->m_KindId == UNITKIND_MARIO && u->m_Belong == unit::BTL_BELONG_PLAYER) {
             mario = u;
             break;
         }
@@ -3718,7 +3715,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* u = g_BattleWork->m_Units[i];
         if (u != nullptr && !(u->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            u->m_KindId == unit::KIND_ID_PARTY && u->m_Belong == unit::BTL_BELONG_PLAYER) {
+            u->m_KindId == UNITKIND_PARTY && u->m_Belong == unit::BTL_BELONG_PLAYER) {
             bool canGuard = u->m_Kind != "UNITKIND_MARIO_KOURA" && u->m_Status.m_SleepTurn == 0 &&
                             u->m_Status.m_StopTurn == 0 && u->m_Status.m_FreezeTurn == 0 &&
                             u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & unit::STATUSFLAG_TURN) &&
@@ -3986,14 +3983,14 @@ clear:
 }
 
 void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         if (ac->m_MarioGuardTime > 0.0f) {
             ac->m_MarioGuardTime = ac->m_MarioGuardFrames;
         }
         if (ac->m_MarioCounterTime > 0.0f) {
             ac->m_MarioCounterTime = ac->m_MarioCounterFrames;
         }
-    } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    } else if (unit->m_KindId == UNITKIND_PARTY) {
         if (ac->m_PartyGuardTime > 0.0f) {
             ac->m_PartyGuardTime = ac->m_PartyGuardFrames;
         }
@@ -4009,7 +4006,7 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
  */
 static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         if (ac->m_MarioGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_MarioGuardMashTime = 1.0f;
@@ -4018,7 +4015,7 @@ static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_MarioCounterMashTime = 1.0f;
         }
-    } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    } else if (unit->m_KindId == UNITKIND_PARTY) {
         if (ac->m_PartyGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_PartyGuardMashTime = 1.0f;

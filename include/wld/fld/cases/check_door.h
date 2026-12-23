@@ -10,20 +10,21 @@ namespace wld {
 namespace fld {
 namespace cases {
 
+/** The case of a door: Mario pushes it. */
 class Check_Door : public ObjCheck {
 public:
-    // The parameters of a door's case (RTTI wld::fld::cases::Check_Door::Param; 0xc bytes, cleared
-    // by LinkDoor::entry, 0x710057a0a0).
+    /**
+     * The parameters of a door's case (RTTI wld::fld::cases::Check_Door::Param; 0xc bytes, cleared
+     * by LinkDoor::entry).
+     */
     struct Param {
-        // Set member by member (main's LinkDoor::entry clears 0x8 with a 16-bit store, leaving
-        // the padding alone), so no value-initialization.
-        u32 pad_0[2] = {};
+        u32 reserved_0[2] = {};
         bool m_Touching = false;  // 0x8: touched last frame
         u8 m_Entered = 0;         // 0x9: the touch that started at the last change
     };
 
-    void onEntry(Obj* obj) override;               // 0x7100570920
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71005709ac
+    void onEntry(Obj* obj) override;
+    bool check(Obj* obj, chr::Chr* chr) override;
 };
 static_assert(sizeof(Check_Door::Param) == 0xc, "Check_Door::Param layout");
 static_assert(offsetof(Check_Door::Param, m_Entered) == 0x9, "Check_Door::Param layout");

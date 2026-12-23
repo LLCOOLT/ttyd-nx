@@ -12,6 +12,7 @@ namespace state {
 
 Entry::Entry(const char* name, s32 id) : State(name, id) {}
 
+/** The item appears and jumps out of its block. */
 void Entry::enter(Item* item) {
     item->show();
     item->m_EntryStarted = true;
@@ -20,6 +21,7 @@ void Entry::enter(Item* item) {
     item->setCheckMapWaterSurface(true);
 }
 
+/** The item flies on; one that falls more than 10000 is removed. */
 void Entry::update(Item* item) {
     if ((sys::GetActiveSystemFlags() & item->m_SystemFlag) != 0 || item->m_EntryStopped) {
         return;
@@ -31,11 +33,12 @@ void Entry::update(Item* item) {
     }
 }
 
+/** The item no longer looks for water. */
 void Entry::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }
 
-// 0x7100555d6c
+/** The item can be got as soon as Mario touches it. In water it sinks, on the floor it starts to bounce. */
 void Entry::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

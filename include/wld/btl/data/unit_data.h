@@ -20,7 +20,7 @@ struct UNITDATA {
     // The kind's name ("ENEMY_KURIBOO_BASIC_PARAM"); the table has the kind under it and under
     // m_ScriptName (SetupTables).
     const char* m_Name;
-    s32 m_KindId;  // 0x08: KIND_ID_*
+    s32 m_KindId;  // 0x08: UNITKIND_*
     u8 pad_c[0x10 - 0xc];
     // The name the unit's event contexts are called by ("<name>_<unit index>_<event>").
     const char* m_ScriptName;
@@ -169,19 +169,14 @@ struct WEAPON {
     u32 m_TargetFlags;
     // WEAPON_ATTACK_FLAG_*
     u32 m_AttackFlags;
-    // The weapon's element (btl::BattleCheckCounter: 1, 3 and 4 meet the electric counter).
-    u32 m_Element;  // 0xc8
-    // The weapon's damage pattern (BattleCheckDamage, BattleDamageDirect).
-    s32 m_DamagePattern;  // 0xcc
+    u32 m_Element;        // 0xc8: WEAPON_ELEMENT_*
+    s32 m_DamagePattern;  // 0xcc: weapon::ATTACKPATTERN_* (BattleCheckDamage, BattleDamageDirect)
     // Nonzero when the target can counter (superguard) it (BattleActionCommandCheckDefence).
     s32 m_CounterAllowed;  // 0xd0
-    // What the weapon ignores or does (btl::BattlePreCheckDamage: 4 marks the attacker, 8
-    // cannot miss, 0x40000 passes an untouchable part) and the counters it is safe from
-    // (btl::BattleCheckCounter, by the part's PARTSATTRCOUNTER_* bit).
-    u32 m_SpecialFlags;        // 0xd4
-    u32 m_CounterResistFlags;  // 0xd8
+    u32 m_SpecialFlags;        // 0xd4: WEAPON_SPECIAL_FLAG_*
+    u32 m_CounterResistFlags;  // 0xd8: WEAPON_COUNTER_RESIST_*
     // How ChoiceSamplingEnemy picks the weapon's target (btl::weapon::ChoiceSamplingEnemy).
-    u32 m_ChoiceFlags;  // 0xdc
+    u32 m_ChoiceFlags;  // 0xdc: WEAPON_CHOICE_FLAG_*
     // The action command level (btl::weapon::GetWeaponActionLv).
     s32 m_ActionLv;
     u8 pad_e4[0xe8 - 0xe4];
@@ -291,11 +286,103 @@ static_assert(offsetof(WEAPON, m_AllergyRate) == 0x1e0, "WEAPON layout");
 static_assert(offsetof(WEAPON, m_CurePoisonRate) == 0x23c, "WEAPON layout");
 static_assert(offsetof(WEAPON, m_SubScriptFunc) == 0x280, "WEAPON layout");
 
-// WEAPON::m_TargetFlags: the weapon hits one target (CheckWeaponPluralTarget tests the bit clear).
-const u32 WEAPON_TARGET_FLAG_SINGLE = 0x1000000;
-// WEAPON::m_AttackFlags: the weapon is a jump attack, a hammer attack.
-const u32 WEAPON_ATTACK_FLAG_JUMP = 0x1000;
-const u32 WEAPON_ATTACK_FLAG_HAMMER = 0x2000;
+// WEAPON::m_TargetFlags: the units and parts the weapon can hit (btl::SamplingEnemy). SIDE_OWN and SIDE_OTHER are
+// swapped for a confused unit.
+const u32 WEAPON_TARGET_FLAG_NO_MARIO = 1 << 0;        // not Mario or his UNITKIND_MARIO_ETC units
+const u32 WEAPON_TARGET_FLAG_NO_PARTY = 1 << 1;
+const u32 WEAPON_TARGET_FLAG_NO_ENEMY = 1 << 4;
+const u32 WEAPON_TARGET_FLAG_NO_MAPOBJ = 1 << 5;
+const u32 WEAPON_TARGET_FLAG_NO_NPC = 1 << 6;
+const u32 WEAPON_TARGET_FLAG_SIDE_OWN = 1 << 8;        // only the attacker's own side
+const u32 WEAPON_TARGET_FLAG_SIDE_OTHER = 1 << 9;      // only the other side
+const u32 WEAPON_TARGET_FLAG_SIDE_MASK = WEAPON_TARGET_FLAG_SIDE_OWN | WEAPON_TARGET_FLAG_SIDE_OTHER;
+const u32 WEAPON_TARGET_FLAG_NO_SELF = 1 << 12;
+const u32 WEAPON_TARGET_FLAG_NO_SAME_KIND = 1 << 13;   // no other unit of the attacker's kind
+const u32 WEAPON_TARGET_FLAG_ONLY_SELF = 1 << 14;
+const u32 WEAPON_TARGET_FLAG_ONLY_MARIO = 1 << 16;
+const u32 WEAPON_TARGET_FLAG_ONLY_MAPOBJ = 1 << 17;
+const u32 WEAPON_TARGET_FLAG_ONLY_BODY = 1 << 20;      // one body part of each unit
+const u32 WEAPON_TARGET_FLAG_ONLY_BODIES = 1 << 21;    // only body parts
+const u32 WEAPON_TARGET_FLAG_SOUND_SOURCE = 1 << 22;   // PARTSATTR_SOUND_SOURCE parts count as body parts too
+const u32 WEAPON_TARGET_FLAG_SINGLE = 1 << 24;         // one target (CheckWeaponPluralTarget tests the bit clear)
+const u32 WEAPON_TARGET_FLAG_MULTIPLE = 1 << 25;       // all targets at once
+const u32 WEAPON_TARGET_FLAG_COUNT_MASK = WEAPON_TARGET_FLAG_SINGLE | WEAPON_TARGET_FLAG_MULTIPLE;
+const u32 WEAPON_TARGET_FLAG_NONE = 1u << 31;          // no target at all
+
+// WEAPON::m_AttackFlags: what a target must be like for the weapon to reach it (btl::SamplingEnemy), and where the
+// cursor starts.
+const u32 WEAPON_ATTACK_FLAG_TATTLE = 1 << 0;          // only parts that can be tattled
+const u32 WEAPON_ATTACK_FLAG_NO_FLY_2 = 1 << 1;        // no flying units; the same test as NO_FLY
+const u32 WEAPON_ATTACK_FLAG_NO_CEIL = 1 << 2;         // no units on the ceiling
+const u32 WEAPON_ATTACK_FLAG_NO_FLY = 1 << 3;          // no flying units
+const u32 WEAPON_ATTACK_FLAG_NO_GROUND = 1 << 4;       // only flying units, units on the ceiling and high parts
+const u32 WEAPON_ATTACK_FLAG_JUMP = 1 << 12;           // a jump attack
+const u32 WEAPON_ATTACK_FLAG_HAMMER = 1 << 13;         // a hammer attack
+const u32 WEAPON_ATTACK_FLAG_NO_HIGH = 1 << 14;        // no parts with PARTSATTR_HighPosition
+const u32 WEAPON_ATTACK_FLAG_ONLY_HIGH = 1 << 15;      // only parts with PARTSATTR_HighPosition
+const u32 WEAPON_ATTACK_FLAG_HAMMER_SELF = 1 << 20;    // a hammer attack that can still target the attacker itself
+const u32 WEAPON_ATTACK_FLAG_ONLY_FRONT = 1 << 24;     // only the nearest part of each side, no corpses
+const u32 WEAPON_ATTACK_FLAG_NO_KOURA_GUARD = 1 << 25; // no units under the shell shield
+const u32 WEAPON_ATTACK_FLAG_ONLY_SHADOW = 1 << 26;    // no parts with PARTSATTR_ShadowOff
+// The cursor starts on the last target of the attacker's own side, or on the first of the other.
+const u32 WEAPON_ATTACK_FLAG_SELECT_OWN_LAST = 1 << 28;
+const u32 WEAPON_ATTACK_FLAG_SELECT_OTHER_FIRST = 1 << 29;
+const u32 WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK = WEAPON_ATTACK_FLAG_SELECT_OWN_LAST |
+    WEAPON_ATTACK_FLAG_SELECT_OTHER_FIRST;
+
+// WEAPON::m_Element.
+const u32 WEAPON_ELEMENT_NONE = 0;
+const u32 WEAPON_ELEMENT_FIRE = 1;
+const u32 WEAPON_ELEMENT_COLD = 2;
+const u32 WEAPON_ELEMENT_EXPLOSION = 3;
+const u32 WEAPON_ELEMENT_THUNDER = 4;
+
+// WEAPON::m_SpecialFlags. The bits are those of the GameCube release's BattleWeapon.special.
+const u32 WEAPON_SPECIAL_FLAG_BADGE_POWER = 1 << 0;         // the attacker's badges change the power
+const u32 WEAPON_SPECIAL_FLAG_STATUS_POWER = 1 << 1;        // its statuses and Merlee's charm change the power
+const u32 WEAPON_SPECIAL_FLAG_CHARGEABLE = 1 << 2;          // uses up a charge
+const u32 WEAPON_SPECIAL_FLAG_CANNOT_MISS = 1 << 3;
+const u32 WEAPON_SPECIAL_FLAG_DIMINISH_BY_HIT = 1 << 4;     // less power for each hit the target took in this attack
+const u32 WEAPON_SPECIAL_FLAG_DIMINISH_BY_TARGET = 1 << 5;  // less power for each hit the attacker made in it
+const u32 WEAPON_SPECIAL_FLAG_PIERCE_DEFENCE = 1 << 6;
+const u32 WEAPON_SPECIAL_FLAG_CRUSH_ICE = 1 << 7;           // meant to break frozen targets
+const u32 WEAPON_SPECIAL_FLAG_IGNORE_RESIST = 1 << 8;      // resistance does not lower a status's chance
+const u32 WEAPON_SPECIAL_FLAG_IGNITABLE = 1 << 10;          // a fire attack while the attacker burns
+const u32 WEAPON_SPECIAL_FLAG_PIKKYORO = 1 << 11;           // plays the sounds of the Attack FX badges
+const u32 WEAPON_SPECIAL_FLAG_TURN = 1 << 12;               // turns over parts with PARTSATTR_Turn
+const u32 WEAPON_SPECIAL_FLAG_TURN_ROCK = 1 << 13;          // turns over parts with PARTSATTR_Rock
+const u32 WEAPON_SPECIAL_FLAG_LOSE_FEATHER = 1 << 14;       // takes the wings of parts with PARTSATTR_Feather
+const u32 WEAPON_SPECIAL_FLAG_MISS_HIDDEN = 1 << 15;        // misses a hidden unit although it cannot miss
+const u32 WEAPON_SPECIAL_FLAG_CONFUSE = 1 << 16;            // a confused unit may pick it
+const u32 WEAPON_SPECIAL_FLAG_UNGUARDABLE = 1 << 17;
+const u32 WEAPON_SPECIAL_FLAG_HIT_MIRAGE = 1 << 18;         // hits parts with PARTSATTR_MirageBody
+
+// WEAPON::m_CounterResistFlags: the counters the weapon is safe from (btl::BattleCheckCounter).
+const u32 WEAPON_COUNTER_RESIST_THUNDER = 1 << 0;
+const u32 WEAPON_COUNTER_RESIST_THORN_HEAD = 1 << 1;
+const u32 WEAPON_COUNTER_RESIST_THORN_FRONT = 1 << 2;
+const u32 WEAPON_COUNTER_RESIST_THORN_SIDE = 1 << 3;
+const u32 WEAPON_COUNTER_RESIST_FIRE = 1 << 4;
+const u32 WEAPON_COUNTER_RESIST_ICE = 1 << 5;
+const u32 WEAPON_COUNTER_RESIST_POISON = 1 << 6;
+const u32 WEAPON_COUNTER_RESIST_MINE = 1 << 7;
+const u32 WEAPON_COUNTER_RESIST_BOMB = 1 << 8;
+const u32 WEAPON_COUNTER_RESIST_COUNTER = 1 << 9;        // STATUS_COUNTER and the badge that pays damage back
+const u32 WEAPON_COUNTER_RESIST_BOMB_COUNTER = 1 << 10;  // STATUS_BOMB_COUNTER
+
+// WEAPON::m_ChoiceFlags: which targets an enemy prefers (btl::ChoiceSamplingEnemy).
+const u32 WEAPON_CHOICE_FLAG_MARIO = 1 << 0;
+const u32 WEAPON_CHOICE_FLAG_PARTY = 1 << 1;
+const u32 WEAPON_CHOICE_FLAG_FRONT = 1 << 2;          // those early in the order, the nearest
+const u32 WEAPON_CHOICE_FLAG_BACK = 1 << 3;           // those late in the order
+const u32 WEAPON_CHOICE_FLAG_SIDE_OWN = 1 << 4;
+const u32 WEAPON_CHOICE_FLAG_SIDE_OTHER = 1 << 5;
+const u32 WEAPON_CHOICE_FLAG_LOW_HP_RATE = 1 << 8;    // a small part of the most HP left
+const u32 WEAPON_CHOICE_FLAG_HIGH_HP_RATE = 1 << 9;
+const u32 WEAPON_CHOICE_FLAG_LOW_HP = 1 << 10;
+const u32 WEAPON_CHOICE_FLAG_HIGH_HP = 1 << 11;
+const u32 WEAPON_CHOICE_FLAG_PINCH = 1 << 12;
+const u32 WEAPON_CHOICE_FLAG_RANDOM = 1u << 31;       // at random by weight, else the heaviest
 
 /** The function a damage function name stands for, or null. */
 weapon::DamageFunction GetDamageFunction(const char* name);

@@ -410,7 +410,8 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
         if (Player::isRunning(party->m_CancelAction)) {
             busy = true;
         }
-        if ((GetMario()->m_Flags->action & (wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0 &&
+        if ((GetMario()->m_Flags->action &
+             (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) == 0 &&
             !busy) {
             step = 10;
         }
@@ -509,7 +510,8 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             party->cancelAction();
             step = 1;
         } else {
-            if ((mario->m_Flags->action & (0x2000 | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0) {
+            if ((mario->m_Flags->action &
+                 (wld::fld::player::ACTION_KOURA_ATTACK_RET | wld::fld::player::ACTION_KOURA_ATTACK)) == 0) {
                 step = 10;
             } else {
                 step = party != nullptr ? 2 : 10;
@@ -523,7 +525,8 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             busy = true;
         }
         Player* mario2 = GetMario();
-        if ((mario2->m_Flags->action & (wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0 &&
+        if ((mario2->m_Flags->action &
+             (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) == 0 &&
             !busy && !Player::isRunning(party->m_SubCommand)) {
             wait_ground = false;
             step = 10;
@@ -2091,7 +2094,7 @@ static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
 /** The label of what the partner can tell about here. */
 static as::string GetCaseMonoshiriLabel() {
     as::Context::current()->done();
-    return as::string(wld::fld::player::g_Manager->m_Param->m_CaseMonoshiriLabel.c_str());
+    return as::string(wld::fld::player::g_Manager->m_Param->m_MonoshiriLabel.c_str());
 }
 /** Lets the stick move Mario only along the direction `dir`. */
 static void SetStickLimit(f32 dir) {
@@ -2099,10 +2102,10 @@ static void SetStickLimit(f32 dir) {
     f32 rad = nn::util::DegreeToRadian(-dir);
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
-    mario->m_StickLimit = true;
+    mario->m_Key.keys.stickLocked = true;
     // The stick's up direction (0, 1) turned by -dir.
-    mario->m_StickLimitDir.x = cos * 0.0f - sin;
-    mario->m_StickLimitDir.y = sin * 0.0f + cos;
+    mario->m_Key.keys.lockDirX = cos * 0.0f - sin;
+    mario->m_Key.keys.lockDirY = sin * 0.0f + cos;
     as::Context::current()->done();
 }
 

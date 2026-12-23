@@ -14,6 +14,7 @@ namespace ctrl {
 // work variable 2.
 static const s32 LW_LINK_NAME = 2;
 
+/** Hands the link's name to the script of the arrival. */
 void CtrlBase::setupEnter(as::ContextHandle context, LinkNode* link) {
     if (context.get() != nullptr) {
         as::string name(link->nameOrNull());
@@ -21,6 +22,7 @@ void CtrlBase::setupEnter(as::ContextHandle context, LinkNode* link) {
     }
 }
 
+/** Hands the link's name to the script of the exit. */
 void CtrlBase::setupExit(as::ContextHandle context, LinkNode* link) {
     if (context.get() != nullptr) {
         as::string name(link->nameOrNull());
@@ -28,7 +30,10 @@ void CtrlBase::setupExit(as::ContextHandle context, LinkNode* link) {
     }
 }
 
-// 0x7100579718
+/**
+ * The callback of the links' cases: leaves the map by the link the case is named after and hands it to the
+ * running script.
+ */
 void ExitByCase(cases::Obj* obj) {
     const char* name = obj->m_Name;
     g_Instance->exit(name, true);

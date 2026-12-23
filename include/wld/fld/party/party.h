@@ -1,7 +1,6 @@
 #pragma once
 
-// A partner on the field (RTTI wld::fld::party::Party, a character; constructor 0x7100423090).
-// Only what the natives use is mapped.
+// A partner on the field (RTTI wld::fld::party::Party, a character).
 
 #include <deque>
 #include <memory>
@@ -30,17 +29,18 @@ class SlitModelCtrl;
 namespace fld {
 namespace party {
 
-// A timed state effect on a partner (the object at 0x2448; the class is not mapped).
+/** A timed state effect on a partner (the object at 0x2448). */
 class Affect {
 public:
-    // No effect, with every motion empty (0x71005018ac; Party's constructor).
+    /** No effect, with every motion empty (Party's constructor). */
     Affect();
-    // Starts effect `type` on `owner` for `frames` frames, or for good when it is -1 (0x710050196c).
+    /** Starts effect `type` on `owner` for `frames` frames, or for good when it is -1. */
     void start(chr::Chr* owner, s32 type, s32 frames);
-    // Counts a timed effect down and goes back to the base motion when it runs out (0x7100501a58;
-    // Party::updateVisibility).
+    /**
+     * Counts a timed effect down and goes back to the base motion when it runs out (Party::updateVisibility).
+     */
     void update(chr::Chr* owner);
-    // Goes back to the base motion from an effect without a time limit (0x7100501b54).
+    /** Goes back to the base motion from an effect without a time limit. */
     void stop(chr::Chr* owner);
 
     s32 m_Type;      // 0x0: the effect whose motion the partner has
@@ -53,7 +53,7 @@ public:
 };
 static_assert(sizeof(Affect) == 0x150, "Affect size");
 
-// The character a partner targets: one of two (the object at 0x1300; the class is not mapped).
+/** The character a partner targets: one of two (the object at 0x1300). */
 struct Target {
     chr::Chr* get() const { return isSecond ? second : first; }
 
@@ -64,31 +64,9 @@ struct Target {
 static_assert(sizeof(Target) == 0x18, "Target layout");
 static_assert(offsetof(Target, second) == 0x10, "Target layout");
 
-// What a partner floats on (the object at 0x12f0; the class is not mapped).
-struct FloatState {
-    const char* modelId;   // 0x00: "P_LUG" for Luigi (Party::setup)
-    const char* dataName;  // 0x08: the partner's record (data::FindPartyData)
-    const char* texture;  // 0x10: the model's texture variant, or null
-    bool fixedPera;  // 0x18: the partner keeps the plain pera type
-    u8 pad_19[0x24 - 0x19];
-    bool floating;  // 0x24 (IsFloating)
-    u8 pad_25[0x28 - 0x25];
-    // The partner's action script, null for a partner without one, and the namespace of its
-    // functions ("void <namespace>::force_cancel_action(void)").
-    const char* actionScript;     // 0x28
-    const char* actionNamespace;  // 0x30
-    // The partner acts on its own (the party manager skips it when it looks for the partner
-    // following Mario, and asks less of it before an ability starts).
-    bool independent;  // 0x38
-    u8 pad_39[0x68 - 0x39];
-    void* keyControl;  // 0x68: what Party::getKeyControl returns
-};
-static_assert(sizeof(FloatState) == 0x70, "FloatState layout");
-static_assert(offsetof(FloatState, keyControl) == 0x68, "FloatState layout");
-
 class Party;
 class Manager;
-// What party::Manager's create passes (the class name is not known).
+/** What party::Manager's create passes (the class name is not known). */
 struct EntryParam {
     const char* name;            // 0x00: the partner's id
     const data::PartyData* data;  // 0x08: its record (data::FindPartyData)
@@ -99,8 +77,10 @@ struct EntryParam {
 };
 static_assert(offsetof(EntryParam, pos) == 0x20 && sizeof(EntryParam) == 0x30, "EntryParam layout");
 
-// A flag of the partner that scripts request (three bytes; the class name is not known). While the
-// value changes (m_Prev and m_Current differ) the new value counts, else the request.
+/**
+ * A flag of the partner that scripts request (three bytes). While the value changes (m_Prev and m_Current
+ * differ) the new value counts, else the request.
+ */
 struct Flag {
     bool get() const { return m_Prev ? (m_Current && m_Request) : (m_Current || m_Request); }
 
@@ -109,8 +89,10 @@ struct Flag {
     bool m_Request;
 };
 
-// Partner states (RTTI wld::fld::party::PartyStateId): the ids the PartyStateManager constructor
-// stores each state at.
+/**
+ * Partner states (RTTI wld::fld::party::PartyStateId): the ids the PartyStateManager constructor
+ * stores each state at.
+ */
 enum PartyStateId {
     STATE_INIT = 0,
     STATE_STAY = 1,
@@ -132,156 +114,177 @@ enum PartyStateId {
 // A state of the partner's state machine (RTTI wld::base::State<wld::fld::party::Party>).
 typedef base::State<Party> State;
 
-// The partner's state machine (RTTI wld::fld::party::PartyStateManager, the object at 0xf20).
+/** The partner's state machine (RTTI wld::fld::party::PartyStateManager, the object at 0xf20). */
 class PartyStateManager : public base::StateManager<Party, PartyStateId> {
 public:
-    explicit PartyStateManager(Party* party);  // 0x71005769b8
+    explicit PartyStateManager(Party* party);
     ~PartyStateManager() override;
 
     Party* m_Party;  // 0x40
 };
 static_assert(offsetof(PartyStateManager, m_Party) == 0x40, "PartyStateManager layout");
 
+/** A partner in the field. */
 class Party : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Party, chr::Chr>(); }
 
-    // Declared first so that it stays the key function: the vtable is not emitted until the
-    // destructor is written.
-    ~Party() override;  // 0x71004236fc
-    explicit Party(Manager* manager);  // 0x7100423090
-    // Sets the partner up from its entry (party::Manager's create; 0x7100423e90).
+    ~Party() override;
+    explicit Party(Manager* manager);
+    /** Sets the partner up from its entry (party::Manager's create). */
     void init(const EntryParam& param);
-    // Once, after the partner joins the manager's list: its jump data ("party", "party_moon" on
-    // the moon, "luigi" for Luigi) and its collision objects (0x710042627c).
+    /**
+     * Once, after the partner joins the manager's list: its jump data ("party", "party_moon" on the moon,
+     * "luigi" for Luigi) and its collision objects.
+     */
     void setup();
-    // Changes to the state `id`; `force` enters it again when it is the current one
-    // (0x71004261c8).
+    /** Changes to the state `id`; `force` enters it again when it is the current one. */
     void changeState(PartyStateId id, bool force);
-    // Slot 86: m_StateReady (0x7100426414).
+    /** Slot 86: m_StateReady. */
     virtual bool isStateReady();
-    void updateVisibility() override;  // 0x710042641c
-    void updateBefore() override;      // 0x7100429dac
-    void updateMove() override;        // 0x7100429f68
-    void updateHit() override;         // 0x710042ba18
-    // A badge colour change replays the slit model's animations (0x710042cc14).
+    void updateVisibility() override;
+    void updateBefore() override;
+    void updateMove() override;
+    void updateHit() override;
+    /** A badge colour change replays the slit model's animations. */
     void onEvent(const chr::ChrEvent& event) override;
-    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;  // 0x710042cd90
-    // Pushes the partner out of `chr`'s hit width times `range`, at `rate` of the way (all of it
-    // when not above 0 or while m_StrongStopResolve); `keepCount` keeps m_SeparateTime
-    // (0x710042b5c0).
+    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;
+    /**
+     * Pushes the partner out of `chr`'s hit width times `range`, at `rate` of the way (all of it when not
+     * above 0 or while m_StrongStopResolve); `keepCount` keeps m_SeparateTime.
+     */
     void separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount);
-    // Runs the action `action` of the partner's action script (m_ActionDecls with the partner's
-    // name); `wait` steps it at once (0x710042ce3c).
+    /**
+     * Runs the action `action` of the partner's action script (m_ActionDecls with the partner's name); `wait`
+     * steps it at once.
+     */
     as::ContextHandle startAction(s32 action, bool wait, bool flag);
-    // Starts the action that warps the partner to its target when it has a follow reset (the native
-    // WarpFollow).
+    /**
+     * Starts the action that warps the partner to its target when it has a follow reset (the native
+     * WarpFollow).
+     */
     void startWarpFollow();
-    // 0x710042b4ec: neither of the partner's scripts runs and Mario's action flags let it be
-    // called. Not decompiled.
+    /** Neither of the partner's scripts runs and Mario's action flags let it be called. */
     bool canBeCalled();
-    void onUpdateBegin() override;   // 0x710042cc10: empty
-    void updateChildren() override;  // 0x7100429f58
-    void show() override;            // 0x710042cc3c
-    void hide() override;            // 0x710042cce4
-    void updateDispModel(bool on) override;  // 0x710042cd7c
-    void setCheckToHitMap(bool enable) override;       // 0x71004368a4
-    void setCheckToHitMapUpper(bool enable) override;  // 0x71004368f8
-    void setCheckToHitMapLower(bool enable) override;  // 0x7100436908
-    void setCheckToHitMapSide(bool enable) override;   // 0x7100436918
-    bool isCheckToHitMapUpper() override;  // 0x7100436928
-    bool isCheckToHitMapLower() override;  // 0x7100436934
-    bool isCheckToHitMapSide() override;   // 0x7100436940
-    bool isBeginSlitMode() override;  // 0x710043694c
-    bool isEndSlitMode() override;    // 0x7100436970
-    bool isSlitMode() override;       // 0x7100436994
-    bool isModeDirLeft() override;    // 0x71004369e8
-    // Changes to the state `id`, keeping the one left.
+    void onUpdateBegin() override;   // empty
+    void updateChildren() override;
+    void show() override;
+    void hide() override;
+    void updateDispModel(bool on) override;
+    void setCheckToHitMap(bool enable) override;
+    void setCheckToHitMapUpper(bool enable) override;
+    void setCheckToHitMapLower(bool enable) override;
+    void setCheckToHitMapSide(bool enable) override;
+    bool isCheckToHitMapUpper() override;
+    bool isCheckToHitMapLower() override;
+    bool isCheckToHitMapSide() override;
+    bool isBeginSlitMode() override;
+    bool isEndSlitMode() override;
+    bool isSlitMode() override;
+    bool isModeDirLeft() override;
+    /** Changes to the state `id`, keeping the one left. */
     void changeState(PartyStateId id) {
         m_PrevStateId = m_StateManager->m_Current->m_Id;
         m_StateManager->change(id);
     }
 
-    // In the init and stay states always; else the base's answer (0x710042d098).
+    /** In the init and stay states always; else the base's answer. */
     bool isDrawn() override;
-    math::Vec3 getPos() override;     // 0x710042d0c4: Mario's
-    void* getKeyControl() override;   // 0x710042f6c4
-    void* getDefaultParam() override;  // 0x7100437460: the type node (GetStaticType)
-    // The collision kinds the partner's segment tests use: the field's, less what Koops's shell
-    // or Flurrie pass through, and the slit mode's (slot 45;
-    // 0x7100430c10).
+    math::Vec3 getPos() override;     // Mario's
+    void* getKeyControl() override;
+    void* getDefaultParam() override;  // The type node (GetStaticType)
+    /**
+     * The collision kinds the partner's segment tests use: the field's, less what Koops's shell or Flurrie
+     * pass through, and the slit mode's (slot 45).
+     */
     u64 getCollisionMask() override;
-    // Reacts to the animation event `event` (0x7100436a50): 0 sets the direction mode and the
-    // model's "Export" bone, 3 and 8 the hit size and direction mode.
+    /**
+     * Reacts to the animation event `event`: 0 sets the direction mode and the model's "Export" bone, 3 and 8
+     * the hit size and direction mode.
+     */
     void onAnimeEvent(s32 event) override;
-    // In the slit mode these play on the slit model (0x7100436fb0, 0x7100437030, 0x71004370b0,
-    // 0x71004370dc, 0x710043716c).
+    /** In the slit mode these play on the slit model. */
     void startTalk(const char* name) override;
     void startTalkLoop(const char* name) override;
     bool hasTalkAnime(const char* name) override;  // slot 83 (chr.h: stopAnime)
     f32 getModelAlpha() override;
     f32 getModelFrame() override;
-    // Slot 87: a null 16-byte object (0x7100430db8); slot 88: empty (0x710043720c).
+    /** Slot 87: a null 16-byte object; slot 88: empty. */
     virtual std::shared_ptr<void> getExtension();
     virtual void updateAbility();
 
-    // Whether the partner must jump to keep following (0x710042dd1c): it is free to move, and the
-    // segment tests toward the follow destination find a step up it can reach. When the way is
-    // clear and steep, m_FollowDest becomes the newest point of the path.
+    /**
+     * Whether the partner must jump to keep following: it is free to move, and the segment tests toward the
+     * follow destination find a step up it can reach. When the way is clear and steep, m_FollowDest becomes
+     * the newest point of the path.
+     */
     bool checkFollowJump();
-    // Not drawn while it follows, on the ground and culled (0x710042e24c).
+    /** Not drawn while it follows, on the ground and culled. */
     bool isHiddenFollowing();
-    // All four corners of the hit box project off the screen (0x710042e2a8).
+    /** All four corners of the hit box project off the screen. */
     bool isOutOfScreen();
-    // Farther from its target than both their hit widths and 10 (0x710042e550).
+    /** Farther from its target than both their hit widths and 10. */
     bool isFarFromTarget();
-    // Sets the reset of the follow path; when set, the path restarts at the partner's position
-    // (0x710042ed8c; party::AddParty, AddExParty, fld::EndBattle).
+    /**
+     * Sets the reset of the follow path; when set, the path restarts at the partner's position
+     * (party::AddParty, AddExParty, fld::EndBattle).
+     */
     void resetFollow(bool reset);
-    // Runs the return action and moves the follow destination to the target, unless stopped
-    // (0x710042f6d0; the Fall states after a long fall).
+    /**
+     * Runs the return action and moves the follow destination to the target, unless stopped (the Fall states
+     * after a long fall).
+     */
     void returnToTarget();
 
-    // Runs the script function `funcName` as the partner's action (0x710042f4b4).
+    /** Runs the script function `funcName` as the partner's action. */
     void switchAction(std::string funcName);
-    void stopActionScript();  // 0x710042f5cc
-    // Runs the function `decl` of the partner's script as its action, named "<partner>_action",
-    // after stopping the action in progress (0x710042ef08). The function is looked up in the
-    // partner's script, the script resource it was created from, then the map's.
+    void stopActionScript();
+    /**
+     * Runs the function `decl` of the partner's script as its action, named "<partner>_action", after
+     * stopping the action in progress. The function is looked up in the partner's script, the script resource
+     * it was created from, then the map's.
+     */
     as::ContextHandle runAction(const char* decl);
-    // Stops the partner for the stop called `stopName` (party::Stop, StopWait). 0x710042e5dc.
+    /** Stops the partner for the stop called `stopName` (party::Stop, StopWait). */
     void stop(bool waitGround, bool noMove, std::string stopName);
-    // Ends the stop called `stopName` (party::Restart; "#no_name" for an unnamed one). 0x710042e7dc.
+    /** Ends the stop called `stopName` (party::Restart; "#no_name" for an unnamed one). */
     void restart(std::string stopName);
-    // Ends the partner's action; `forceResetFollow` also resets its following (party::StopWait's
-    // force_reset_follow; party::CancelDamage passes false). 0x710042fbb8.
+    /**
+     * Ends the partner's action; `forceResetFollow` also resets its following (party::StopWait's
+     * force_reset_follow; party::CancelDamage passes false).
+     */
     void resetAction(bool forceResetFollow);
 
-    // Runs the action's "call_party" after ending the action in progress (0x710042f7bc).
+    /** Runs the action's "call_party" after ending the action in progress. */
     void callParty();
-    // Stops the partner's command and runs its action's "cancel_action", unless a cancel is
-    // already running (0x710042ff2c); the forced form stops that one first (0x71004303a4).
+    /**
+     * Stops the partner's command and runs its action's "cancel_action", unless a cancel is already running;
+     * the forced form stops that one first.
+     */
     void cancelAction();
     void forceCancelAction();
-    // Starts the action's "stay_event" unless it is running (0x7100430828).
+    /** Starts the action's "stay_event" unless it is running. */
     void startStayEvent();
 
-    // The damage reactions of the party::Damage* natives.
-    void damageKnockBack(f32 dir);                                  // 0x7100432574
-    void damageYoko();                                              // 0x710043307c
-    void damageToge();                                              // 0x7100430fdc
-    void damageToge(const math::Vec3& returnPos);                   // 0x7100433b48
-    void damageElectric();                                          // 0x71004346a8
-    void damageElectric(const math::Vec3& returnPos0, const math::Vec3& returnPos1);  // 0x71004351ac
-    void damageWaterDeep();                                         // 0x7100431aa8
-    void damageFire();                                              // 0x7100435dd8
+    /** The damage reactions of the party::Damage* natives. */
+    void damageKnockBack(f32 dir);
+    void damageYoko();
+    void damageToge();
+    void damageToge(const math::Vec3& returnPos);
+    void damageElectric();
+    void damageElectric(const math::Vec3& returnPos0, const math::Vec3& returnPos1);
+    void damageWaterDeep();
+    void damageFire();
 
-    // What the Dash, Walk, Stay, Landing, Return and EndSlitMode states do after the collision:
-    // changes to the falling states when the partner has left the ground (0x7100577f90).
+    /**
+     * What the Dash, Walk, Stay, Landing, Return and EndSlitMode states do after the collision: changes to
+     * the falling states when the partner has left the ground.
+     */
     void postCollisionCommon();
-    // What the moving states test each update: a step ahead that the partner hops onto (sets
-    // m_StepJump and changes to Jump; 0x7100577390), and Mario's slit mode, which the partner
-    // enters too (BeginSlitMode; 0x7100578120).
+    /**
+     * What the moving states test each update: a step ahead that the partner hops onto (sets m_StepJump and
+     * changes to Jump), and Mario's slit mode, which the partner enters too (BeginSlitMode).
+     */
     void checkStep();
     void checkSlitMode();
 
@@ -309,7 +312,7 @@ public:
     // the menu is open or a map exit runs.
     bool m_Tired;                 // 0x12e8
     u8 pad_12e9[0x12f0 - 0x12e9];
-    FloatState* m_FloatState;     // 0x12f0
+    const data::PartyData* m_Data;  // 0x12f0: the partner's record
     u8 pad_12f8[0x1300 - 0x12f8];
     Target m_Target;              // 0x1300 (GetTargetChr)
     u8 pad_1318[0x1320 - 0x1318];
@@ -333,8 +336,8 @@ public:
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
     u8 pad_1384[0x1390 - 0x1384];
     math::Vec3 m_FollowOffsetPosition;  // 0x1390 (SetFollowOffsetPosition)
-    // Copied each frame from the character the partner follows (0x710042ba18); while set,
-    // leaving the Fall and FallDir states does not show the model again.
+    // Copied each frame from the character the partner follows; while set, leaving the Fall and FallDir
+    // states does not show the model again.
     bool m_KeepHidden;            // 0x13a0
     bool m_JumpDisabled;          // 0x13a1 (party::DisableJump)
     // The follow point reached was a jump point (FollowPoint::mode 1): the partner jumps there.
@@ -360,8 +363,8 @@ public:
     u8 pad_2432[0x2434 - 0x2432];
     // The speed the moving state set (checkStep restores m_MoveSpeed from it).
     f32 m_BaseSpeed;              // 0x2434
-    // Counted down by updateVisibility while the partner may jump; the BeginSlitMode state only
-    // falls once it is 0 (provisional name).
+    // Counted down by updateVisibility while the partner may jump; the BeginSlitMode state only falls once it
+    // is 0.
     u32 m_JumpWait;               // 0x2438
     s32 m_StepCount;              // 0x243c
     bool m_StepCheckRecursive;    // 0x2440
@@ -374,11 +377,11 @@ public:
     // The declarations of the action scripts' functions: "void <name>(string)" for each action
     // (switchAction; party::ResetAction sets "void hammer_hit(string)" in the second).
     std::string m_ActionDecls[3]; // 0x25b8
-    u64 m_Unk2600[2];             // 0x2600
+    u64 reserved_2600[2];
     s32 m_PartyMemberType;        // 0x2610 (GetPartyMemberType)
-    bool m_Unk2614;               // 0x2614
+    bool reserved_2614;
     bool m_Returned;              // 0x2615: set as the Return state is left, cleared as it starts
-    bool m_Unk2616;               // 0x2616
+    bool reserved_2616;
     // The reset of the follow path: m_Current set by resetFollow; while it holds, the restart of
     // the last stop sends the path back to the free points.
     Flag m_FollowReset;           // 0x2617
@@ -395,18 +398,17 @@ public:
     // The partner is to jump after its target (the Dash and Walk states change to Jump).
     bool m_FollowJump;            // 0x2629
     u8 pad_262a[0x262c - 0x262a];
-    s32 m_Unk262c;                // 0x262c
+    s32 reserved_262c;
     s32 m_LostLevel;              // 0x2630 (ResetLostLevel)
     bool m_StepEffectWhileStop;   // 0x2634 (EnableStepEffectWhileStop)
-    bool m_Unk2635;               // 0x2635
+    bool reserved_2635;
     bool m_NoStuckAction;         // 0x2636: a stuck partner does not start the return action
-    bool m_Unk2637;               // 0x2637
+    bool reserved_2637;
     bool m_StopFall;              // 0x2638
     bool m_StopResolve;           // 0x2639
     bool m_StrongStopResolve;     // 0x263a
     bool m_NearFollow;            // 0x263b
-    // (ResetLostLevel.) FIXME: was s32; the moving states compare it with m_TargetDistance as a
-    // float, and checkStep clears it.
+    // The moving states compare it with m_TargetDistance; checkStep and ResetLostLevel clear it.
     f32 m_LostTime;               // 0x263c
     bool m_FollowTakingPlayer;    // 0x2640 (EnableFollowTakingPlayer)
     // Which sides of the map the partner collides with (setCheckToHitMapUpper, ...).
@@ -432,7 +434,7 @@ public:
     bool m_DebugDrawFollowPath;   // 0x269d
     bool m_IsFollower;            // 0x269e: EntryParam::follower
     bool m_DebugDrawFollowRays;   // 0x269f
-    s32 m_Unk26a0;                // 0x26a0
+    s32 reserved_26a0;
     u8 pad_26a4[0x26b0 - 0x26a4];
     // Where the Return state heads: m_ValidHomePos as it started.
     math::Vec3 m_ReturnPos;       // 0x26b0
@@ -440,7 +442,7 @@ public:
     s32 m_ReturnCount;           // 0x26c4: advanced by the Return state's update; cleared by its enter and by Stay's exit
     s32 m_ReturnLimit;            // 0x26c8: the updates the Return state steps toward m_ReturnPos
     u8 pad_26cc[0x26d0 - 0x26cc];
-    math::Vec3 m_Unk26d0[5];      // 0x26d0
+    math::Vec3 reserved_26d0[5];
     u8 pad_2720[0x2730 - 0x2720];
     // Vivian's and Flurrie's move loop, its pitch phase and fade-out time.
     snd::VoiceHandle m_MoveVoice;  // 0x2730
@@ -458,18 +460,18 @@ static_assert(offsetof(Party, m_FollowHistory) == 0x13c0 && offsetof(Party, m_Tr
                   offsetof(Party, m_ReturnPos) == 0x26b0 && offsetof(Party, m_MoveSound) == 0x2748,
               "Party layout");
 
-// The script type party::Handle: wld/fld/handles.h. Its constructors:
+/** The script type party::Handle: wld/fld/handles.h. Its constructors: */
 inline PartyHandle::PartyHandle(Party* party) : Handle<Party>(party) {}
 inline PartyHandle::PartyHandle(Party* party, typename util::Handle<Party>::DeferredTag tag)
     : Handle<Party>(party, tag) {}
 inline PartyHandle::PartyHandle(const PartyHandle& h) : Handle<Party>(h.get()) {}
 inline PartyHandle::PartyHandle(const chr::ChrHandle& h) : Handle<Party>(chr::DynamicCast<Party>(h.get())) {}
 
-// The partner called `name` (0x71003f7ff0), among those of `owner`'s script.
+/** The partner called `name`, among those of `owner`'s script. */
 PartyHandle GetHandle(const char* name, PartyHandle owner);
 
-// The partners' debug names, by party id ("なし", "クリスチーヌ", ...; 0x7100ebe850), and the
-// extra partners', from EXPARTY_NONE (8) on (0x7100ebe8d0). Every unit reaches them directly.
+// The partners' debug names, by party id ("なし", "クリスチーヌ", ...), and the extra partners', from EXPARTY_NONE
+// (8) on. Every unit reaches them directly.
 const s32 EX_PARTY_NAME_COUNT = 13;
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_PartyNames[pouch::PARTY_COUNT];

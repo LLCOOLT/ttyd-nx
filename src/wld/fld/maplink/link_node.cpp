@@ -87,6 +87,7 @@ LinkNode::LinkNode(const LinkData& data) : HandlePtr(HANDLE_TYPE_WORLD) {
     m_Option = data.m_Option;
 }
 
+/** Empties the link. */
 void LinkNode::clear() {
     m_Name.clear();
     m_NextMap.clear();
@@ -118,6 +119,7 @@ void LinkNode::clear() {
     m_Option = false;
 }
 
+/** Takes over everything of the link `link`. */
 void LinkNode::copy(const LinkNode& link) {
     m_Name = link.m_Name;
     m_NextMap = link.m_NextMap;
@@ -149,6 +151,10 @@ void LinkNode::copy(const LinkNode& link) {
     m_Option = link.m_Option;
 }
 
+/**
+ * The direction the link faces, in degrees: the table's angle for pipes in the ground and save points,
+ * turned into the player's for the rest.
+ */
 f32 LinkNode::getDirection() {
     const char* kind = m_Kind.c_str();
     if (strcmp(kind, "土管：上") == 0) {
@@ -189,7 +195,7 @@ __attribute__((noinline)) s32 LinkNode::getTypeOutOfLine() {
 }  // namespace fld
 }  // namespace wld
 
-// Kept (possibly original): an explicit instantiation of as::basic_string::append(const char*, size_t) (0x710055a538),
-// whose copy in the game belongs to this unit. Explicit, it prevails over dbg's implicit copy, so the dbg natives call
-// it without knowing that it returns its string; with dbg's own copy prevailing, the optimiser knows it.
+// Kept (possibly original): an explicit instantiation of as::basic_string::append(const char*, size_t), whose
+// copy in the game belongs to this unit. Explicit, it prevails over dbg's implicit copy, so the dbg natives
+// call it without knowing that it returns its string; with dbg's own copy prevailing, the optimiser knows it.
 template as::basic_string& as::basic_string::append(const char* s, size_t n);

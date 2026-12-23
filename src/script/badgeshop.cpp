@@ -579,7 +579,7 @@ static void Setup() {
                 item->m_GetEventType = 2;
                 item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
                 item->m_StatusFlags &= ~0x10000;
-                item->m_ItemFlags |= 0x40;
+                item->m_ItemFlags |= wld::fld::item::ITEM_FLG_NO_GET;
                 item->show();
                 item->setCheckToHitMap(false);
 
@@ -894,7 +894,7 @@ static void ShopMain() {
     bool access = wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0);
     wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
     if (access) {
-        // FAKE: keeps the settings' two reads (here for m_Unk13c, below for m_ShellTime) from being
+        // FAKE: keeps the settings' two reads (here for m_BalloonShown, below for m_ShellTime) from being
         // joined into one above the test.
         FAKE_BARRIER();
     } else {
@@ -906,7 +906,7 @@ static void ShopMain() {
             found = -1;
         }
     }
-    s32 nextCursor = players->m_Param->m_Unk13c ? -1 : found;
+    s32 nextCursor = players->m_Param->m_BalloonShown ? -1 : found;
     bool stopped = mario->m_StopWait->isStop();
     if (stopped) {
         noAccess = true;

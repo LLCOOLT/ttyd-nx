@@ -31,38 +31,46 @@ namespace cases {
 
 class Obj;
 
-// The condition of a case (RTTI wld::fld::cases::ObjCheck, the base of the Check_* classes).
+/** The condition of a case (RTTI wld::fld::cases::ObjCheck, the base of the Check_* classes). */
 class ObjCheck {
 public:
     virtual ~ObjCheck() {}
-    // The case `obj` was set up with this check.
+    /** The case `obj` was set up with this check. */
     virtual void onEntry(Obj* obj);
-    // Whether `chr` meets the condition of `obj`.
+    /** Whether `chr` meets the condition of `obj`. */
     virtual bool check(Obj* obj, chr::Chr* chr) = 0;
-    // Runs the case's function for `chr` (0x710056e7a4).
+    /** Runs the case's function for `chr`. */
     virtual void run(Obj* obj, chr::Chr* chr);
-    // The case was disabled, and enabled again.
+    /** The case was disabled, and enabled again. */
     virtual void onCancel(Obj* obj);
     virtual void onUncancel(Obj* obj);
 
-    // The contact of `chr` this frame that the case `obj` names by its locator (a hit object
-    // name, or "<name>/<mesh>"), or null (0x710056e994).
+    /**
+     * The contact of `chr` this frame that the case `obj` names by its locator (a hit object name, or
+     * "<name>/<mesh>"), or null.
+     */
     collision::hit::RelayPoint* _isHit(Obj* obj, chr::Chr* chr);
-    // The access balloon `balloon` of the case `obj`: shown over its locator while `chr` touches
-    // it (when `touch`), or while the player's access names its locator (0x710056f1ac).
+    /**
+     * The access balloon `balloon` of the case `obj`: shown over its locator while `chr` touches it (when
+     * `touch`), or while the player's access names its locator.
+     */
     void _checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch);
 };
 
-// An owned object of any type: the parameters of a case's check (RTTI
-// wld::fld::cases::any_unique::any_base and any_ptr<T>).
+/**
+ * An owned object of any type: the parameters of a case's check (RTTI
+ * wld::fld::cases::any_unique::any_base and any_ptr<T>).
+ */
 class any_unique {
 public:
+    /** What the holder knows of any object. */
     class any_base {
     public:
         virtual ~any_base() {}
         virtual const std::type_info& type() const = 0;
     };
 
+    /** The owned object of the type T. */
     template <class T>
     class any_ptr : public any_base {
     public:
@@ -74,7 +82,7 @@ public:
     };
 
     any_unique() : m_Ptr(nullptr) {}
-    // Owns `ptr`.
+    /** Owns `ptr`. */
     template <class T>
     explicit any_unique(T* ptr) : m_Ptr(new any_ptr<T>(ptr)) {}
     ~any_unique() { delete m_Ptr; }
@@ -93,12 +101,12 @@ public:
         m_Ptr = nullptr;
     }
 
-    // The held object's type (typeid(void) when empty).
-    // FAKE: invented out-of-line helper (src/wld/fld/cases/obj.cpp): the callers see it only at
-    // link time.
+    /**
+     * The held object's type (typeid(void) when empty). */
+    // FAKE: invented out-of-line helper (src/wld/fld/cases/obj.cpp): the callers see it only at link time.
     const std::type_info& type() const;
 
-    // The object, which is a T. The release build keeps the type() call of the check.
+    /** The object, which is a T. The release build keeps the type() call of the check. */
     template <class T>
     T* get() {
         const std::type_info& type = m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
@@ -108,7 +116,7 @@ public:
     any_base* m_Ptr;
 };
 
-// What a case is set up from (0x68 bytes).
+/** What a case is set up from (0x68 bytes). */
 struct EntryData {
     typedef void (*Callback)(Obj* obj);
 
@@ -148,6 +156,7 @@ static_assert(sizeof(EntryData) == 0x68, "EntryData layout");
 static_assert(offsetof(EntryData, m_Count) == 0x40, "EntryData layout");
 static_assert(offsetof(EntryData, m_Arg2) == 0x60, "EntryData layout");
 
+/** One entered case. */
 class Obj : public HandlePtr {
 public:
     // m_Flags bits.
@@ -155,7 +164,6 @@ public:
     static const u32 FLAG_HIT = 1u << 1;         // met this frame (checkPlayer, checkChr)
     static const u32 FLAG_KEEP = 1u << 2;        // cancel leaves the case alone
     static const u32 FLAG_HAS_OPTION = 1u << 5;  // set with any of the bits of FLAG_OPTION_MASK
-    // The names of the bits below are provisional.
     static const u32 FLAG_STAY_HIT = 1u << 7;      // a met case stays met while its check fails
     static const u32 FLAG_MESH_SIDE = 1u << 8;     // a mesh contact counts from the side only
     static const u32 FLAG_RESTART = 1u << 9;       // a new hit stops the running function
@@ -169,18 +177,20 @@ public:
     Obj();
     ~Obj() override;
 
-    // Empties the case (0x710056d294).
+    /** Empties the case. */
     void reset();
-    // Fills the case in from `data` (0x710056e5a4).
+    /** Fills the case in from `data`. */
     void setup(EntryData& data);
-    // Whether the player, or another character, meets the case now; a met case keeps the
-    // character in m_Player (0x710056d628, 0x710056d794).
+    /**
+     * Whether the player, or another character, meets the case now; a met case keeps the character in
+     * m_Player.
+     */
     bool checkPlayer(player::Player* player);
     bool checkChr(chr::Chr* chr);
-    // Runs the case's function (0x710056d8f4).
+    /** Runs the case's function. */
     void run();
 
-    // Whether the case is the one called `name` with (`arg` set) or without a script argument.
+    /** Whether the case is the one called `name` with (`arg` set) or without a script argument. */
     bool isSame(const char* name, const void* arg) const {
         if (strcmp(m_Name, name) != 0) {
             return false;
@@ -221,14 +231,14 @@ static_assert(offsetof(Obj, m_Script) == 0xe8, "Obj layout");
 static_assert(offsetof(Obj, m_Arg) == 0x170, "Obj layout");
 static_assert(offsetof(Obj, m_Done) == 0x1e0, "Obj layout");
 
-// A handle to a case (RTTI wld::fld::cases::ObjHandle).
+/** A handle to a case (RTTI wld::fld::cases::ObjHandle). */
 class ObjHandle : public Handle<Obj> {
 public:
     ObjHandle() {}
     explicit ObjHandle(Obj* obj) : Handle<Obj>(obj) {}
     ~ObjHandle() override;
 
-    // Names the case `h` names (src/script/cases.cpp, the script's opAssign).
+    /** Names the case `h` names (src/script/cases.cpp, the script's opAssign). */
     ObjHandle& operator=(const ObjHandle& h);
 };
 

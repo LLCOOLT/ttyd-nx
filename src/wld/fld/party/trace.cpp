@@ -10,6 +10,7 @@ namespace fld {
 namespace party {
 
 namespace {
+/** How many points the list has. */
 s32 Length(const Trace::PointList& list) {
     s32 n = 0;
     for (Trace::PointList::const_iterator it = list.begin(); it != list.end(); ++it) {
@@ -17,6 +18,8 @@ s32 Length(const Trace::PointList& list) {
     }
     return n;
 }
+
+/** Empties the way: all points are free again. */
 void Reset(Trace* trace) {
     trace->m_Path.clear();
     trace->m_Free.clear();
@@ -28,7 +31,6 @@ void Reset(Trace* trace) {
 }
 }  // namespace
 
-// 0x71005787dc
 Trace::Trace(u32 interval) : m_Count(0), m_Interval(interval), m_Restarted(false), m_Forced(false) {
     m_Path.clear();
     m_Free.clear();
@@ -39,7 +41,6 @@ Trace::Trace(u32 interval) : m_Count(0), m_Interval(interval), m_Restarted(false
     m_Restarted = false;
 }
 
-// 0x7100578f90
 void Trace::add(chr::Chr* chr, Party* party, bool force) {
     math::Vec3 pos = chr->m_Position;
     m_Restarted = false;
@@ -111,7 +112,6 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
     push(m_Free.begin());
 }
 
-// 0x7100579414
 void Trace::pop() {
     if (m_Path.empty()) {
         return;

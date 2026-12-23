@@ -82,7 +82,7 @@ static MobjHandle Entry(const as::string& name, const as::string& kind, const ma
     param.rot[2] = rot.get_z();
     param.words[0] = 0;
     param.words[1] = 0;
-    param.extra = 0;
+    param.followLocator = nullptr;
     param.dispos = nullptr;
     param.isAobj = std::strstr(kind.c_str(), "Aobj") != nullptr;
     wld::fld::mobj::Manager* manager = wld::fld::g_Manager->m_MobjManager;
@@ -298,7 +298,7 @@ static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
 static bool IsNextSetOnceItem(MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.operator->();
-    dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
+    wld::fld::data::DisposMobj* dispos = mobj->m_Dispos;
     if (dispos == nullptr || dispos->itemSets[0].id == nullptr) {
         return false;
     }
@@ -307,7 +307,7 @@ static bool IsNextSetOnceItem(MobjHandle handle) {
     // of being folded into the test's load (`ldr x8, [x1, #0x60]!`).
     const wld::fld::mobj::MobjItemSet* set =
         mobj->getItemSet(reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(
-            reinterpret_cast<const u8*>(dispos) + offsetof(dbg::mobj::ObjectKey, itemSets)));
+            reinterpret_cast<const u8*>(dispos) + offsetof(wld::fld::data::DisposMobj, itemSets)));
     if (set == nullptr || set->id == nullptr) {
         return false;
     }
@@ -326,7 +326,7 @@ static bool IsNextSetOnceItem(MobjHandle handle) {
 /** Whether the map gives a map object items of its own. */
 static bool IsDisposItemSet(MobjHandle handle) {
     as::Context::current()->done();
-    dbg::mobj::ObjectKey* dispos = handle->m_Dispos;
+    wld::fld::data::DisposMobj* dispos = handle->m_Dispos;
     if (dispos != nullptr && dispos->itemSets[0].id != nullptr) {
         return true;
     }

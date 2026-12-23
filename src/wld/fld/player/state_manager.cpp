@@ -1,6 +1,5 @@
-// wld::fld::player::PlayerStateManager: the unit after Player's in main (0x710053b324-0x7100543870; its
-// constructor reaches the basic states' vtables, defined with Player, through the GOT). Also StickSpin::update,
-// the state name table and StopWait. Helpers shared with player.cpp are in player_local.h.
+// wld::fld::player::PlayerStateManager, StickSpin::update, the state name table and StopWait. Helpers shared
+// with player.cpp are in player_local.h.
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -131,10 +130,9 @@ namespace player {
 
 namespace {
 
-// The part of the stick's speed Bowser's swimming move gains each frame, by his level; 0 without one.
+/** The part of the stick's speed Bowser's swimming move gains each frame, by his level; 0 without one. */
 f32 KoopaSwimAccelRate(Player* player) {
     const char* name;
-    // main asks for the level twice: once for level 0, once for the others.
     if (player->getKoopa2DLevel() == 0) {
         name = "KOOPA2D_SWIM_ACCEL_RATE_LV0";
     } else {
@@ -156,7 +154,7 @@ f32 KoopaSwimAccelRate(Player* player) {
     return GetParameter(name, 0)->m_Float;
 }
 
-// What his swimming move is scaled by each frame without the stick, by his level; 0 without one.
+/** What his swimming move is scaled by each frame without the stick, by his level; 0 without one. */
 f32 KoopaSwimDecelRate(Player* player) {
     const char* name;
     switch (player->getKoopa2DLevel()) {
@@ -178,7 +176,7 @@ f32 KoopaSwimDecelRate(Player* player) {
     return GetParameter(name, 0)->m_Float;
 }
 
-// The model back to its plain motion ("通常") and its paper type, as the immediate ends leave it.
+/** The model back to its plain motion ("通常") and its paper type, as the immediate ends leave it. */
 // FAKE: always_inline: main has it written out in each immediate end, the player read again after each call.
 __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manager) {
     chr::ModelCtrl& motionLoads = manager->m_Player->m_ModelLoads;
@@ -238,7 +236,7 @@ static inline __attribute__((always_inline)) f32 UpdateStickSpin(StickSpin& spin
     return spin.turned / 360.0f;
 }
 
-// `length` along the camera's side (`front` false) or its depth (`front` true), on the ground.
+/** `length` along the camera's side (`front` false) or its depth (`front` true), on the ground. */
 static inline math::Vec3 CameraAxis(Player* player, bool front, f32 length) {
     f32 angle = player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     f32 s = std::sin(angle);
@@ -253,7 +251,7 @@ static bool StickXOn(const Player& p) { return !p.m_DisableMoveStickX && !p.m_Di
 
 static bool StickYOn(const Player& p) { return !p.m_DisableMoveStickY && !p.m_DisableMoveStickYSys; }
 
-// The slippery mesh attributes (11, 26 and 67).
+/** The slippery mesh attributes (11, 26 and 67). */
 static inline bool IsIceAttribute(u32 attribute) {
     switch (static_cast<u8>(attribute)) {
     case 11:
@@ -264,26 +262,20 @@ static inline bool IsIceAttribute(u32 attribute) {
     return false;
 }
 
-// Whether the down pipe `link` still owns its handle slot (inlined handle test).
+/** Whether the down pipe `link` still owns its handle slot. */
 static inline bool IsLinkAlive(const maplink::LinkNode* link) {
     return link != nullptr && link->m_Index != util::HANDLE_INDEX_NONE &&
            util::g_HandleSlots[link->m_Type][link->m_Index].object == link;
 }
 
-// Bits of Player::m_Buttons and m_DisabledButtons that the mode changes test.
+// Bits of PlayerKey::keys and PlayerKey::disabled that the mode changes test.
 const u32 BUTTON_PLANE_MODE = 0x200;
 
 const u32 BUTTON_ROLL_END = 0x80000;
 
-const u32 BUTTON_KOOPA_BREATH_DISABLED = 0x100000;
-
-// Bit of Player::m_PartyAbilityButtons that starts Bowser's breath.
-const u8 PARTY_ABILITY_BUTTON_BREATH = 0x10;
-
-// The slit mode's button (Player::m_Buttons, PlayerKey::keys.hold and disabled).
+// The slit mode's button.
 const u32 BUTTON_SLIT_MODE = 0x400;
 
-// 0x710053b324
 PlayerStateManager::PlayerStateManager(Player* player) : StateManager(player, STATE_NUM), m_Player(player) {
     m_States[STATE_IDLE] = std::make_unique<state::Idle>("Idle", STATE_IDLE);
     m_States[STATE_INIT] = std::make_unique<state::Init>("Init", STATE_INIT);
@@ -328,7 +320,6 @@ PlayerStateManager::PlayerStateManager(Player* player) : StateManager(player, ST
 
 PlayerStateManager::~PlayerStateManager() {}
 
-// 0x710053c7a8
 void PlayerStateManager::updateMoveSpeed() {
     if ((m_Player->m_StatusFlags & chr::STATUS_NO_CTRL) != 0) {
         m_Player->m_SystemCtrl->stopTime = 0.0f;
@@ -424,7 +415,7 @@ void PlayerStateManager::updateMoveSpeed() {
             lean = player->m_SystemCtrl->stickSide != 0;
         }
         s32 pera = player->m_Pera->m_Type;
-        if (g_MoveWork.outerMoveX == 0.0f && g_MoveWork.outerMoveZ == 0.0f && pera != chr::PERA_DOT &&
+        if (g_MoveWork.slitFrontMove == 0.0f && g_MoveWork.slitBackMove == 0.0f && pera != chr::PERA_DOT &&
             pera != chr::PERA_BACKGROUND && !player->m_Koopa2D && lean) {
             player->m_Direction.m_Flags |= chr::DIRECTION_CORRECT_ANGLE;
             correct = manager->m_DebugInfo.m_CorrectAngleLimit;
@@ -433,7 +424,6 @@ void PlayerStateManager::updateMoveSpeed() {
     m_Player->m_Direction.m_CorrectAngle = correct;
 }
 
-// 0x710053cef0
 s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     const StickParam* param = m_Player->m_StickParam.get();
     f32 length = math::Vec3(x, 0.0f, y).Length();
@@ -467,6 +457,7 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
     return level;
 }
 
+/** Whether Mario is in the background or is Bowser in a side scrolling stage. */
 // FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
 // body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
 // flips.
@@ -476,14 +467,12 @@ static inline bool IsFlatStage(const Player& player) {
     return type == chr::PERA_BACKGROUND || koopa;
 }
 
-// 0x710053d154
 void PlayerStateManager::updateStickDir(bool keep) {
     Player* player = m_Player;
     bool noX = player->isDisableMoveStickX();
-    // FIXME: the stick is read from the words the header calls the hit offsets.
-    f32 x = noX ? 0.0f : player->m_HitOffsetY;
+    f32 x = noX ? 0.0f : player->m_Key.keys.stickX;
     bool noY = player->isDisableMoveStickY();
-    f32 y = noY ? 0.0f : player->m_HitOffsetZ;
+    f32 y = noY ? 0.0f : player->m_Key.keys.stickY;
     bool releasing = false;
     f32 dx;
     f32 dy;
@@ -538,7 +527,6 @@ void PlayerStateManager::updateStickDir(bool keep) {
     m_Player->m_SystemCtrl->stickAngle = WrapAngle(angle + player->m_ModelLoads.m_Model->getCamAngle());
 }
 
-// 0x710053d3a8
 bool PlayerStateManager::canHammerHitEffect() {
     gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
     Player* player = m_Player;
@@ -557,7 +545,6 @@ bool PlayerStateManager::canHammerHitEffect() {
     return true;
 }
 
-// 0x710053d4a0
 void PlayerStateManager::setStyleChange(std::string_view anime, std::string_view startStyle,
                                         std::string_view endStyle, std::function<void()> onEnd) {
     state::StyleChange* change = static_cast<state::StyleChange*>(m_States[STATE_STYLE_CHANGE].get());
@@ -568,7 +555,6 @@ void PlayerStateManager::setStyleChange(std::string_view anime, std::string_view
     change->m_OnEnd = onEnd;
 }
 
-// 0x710053d5a0
 void PlayerStateManager::endJabaraGrabImmediate() {
     Player* player = m_Player;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
@@ -582,7 +568,7 @@ void PlayerStateManager::endJabaraGrabImmediate() {
     player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
 }
 
-// 0x710053d6d8
+/** Mario is himself at once: from Paper Mode. */
 void PlayerStateManager::endSlitModeImmediate() {
     const snd::data::DefineData* fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT");
     f32 fadeTime = fade->value.f;
@@ -599,7 +585,7 @@ void PlayerStateManager::endSlitModeImmediate() {
     player->changeAnime("静止", 0, 0.0f, false, false);
 }
 
-// 0x710053d784
+/** Mario is himself at once: from the paper tube. */
 void PlayerStateManager::endRollModeImmediate() {
     m_Roll.finish(m_Player);
     m_Player->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
@@ -636,7 +622,7 @@ void PlayerStateManager::endRollModeImmediate() {
     m_Player->changeAnime("静止", 0, 0.0f, false, false);
 }
 
-// 0x710053d99c
+/** Mario is himself at once: from the paper plane. */
 void PlayerStateManager::endPlaneModeImmediate() {
     Player* player = m_Player;
     if (!player->m_DisablePaperModeBgmControl) {
@@ -665,7 +651,7 @@ void PlayerStateManager::endPlaneModeImmediate() {
     change(STATE_FALL);
 }
 
-// 0x710053db68
+/** Mario is himself at once: from the paper boat. */
 void PlayerStateManager::endShipModeImmediate() {
     Player* player = m_Player;
     if (!player->m_DisablePaperModeBgmControl) {
@@ -696,14 +682,14 @@ void PlayerStateManager::endShipModeImmediate() {
     change(STATE_FALL);
 }
 
-// 0x710053dd14
+/** Ends the super jump at once. */
 void PlayerStateManager::endJabaraJumpImmediate() {
     ResetMotion(this);
     m_Player->m_SystemCtrl->shipModeEnded = true;
     m_Player->m_StateManager->change(STATE_STAY);
 }
 
-// 0x710053de68
+/** Ends the spin hammer at once. */
 void PlayerStateManager::endHammerKaitenImmediate() {
     ResetMotion(this);
     m_Player->m_StateManager->change(STATE_STAY);
@@ -714,31 +700,28 @@ bool PlayerStateManager::isSlitModeChange() const {
            (m_Current->m_Id == STATE_SLIT_MODE_START || m_Current->m_Id == STATE_SLIT_MODE_END);
 }
 
+/** Whether Mario charges or does the spin hammer. */
 bool PlayerStateManager::isHammerKaiten() const {
     return m_Current != nullptr &&
            (m_Current->m_Id == STATE_KAITEN_HAMMER_SWING || m_Current->m_Id == STATE_KAITEN_HAMMER_START);
 }
 
+/** Whether Mario crouches for the super jump. */
 bool PlayerStateManager::isJabaraJump() const {
     return m_Current != nullptr && m_Current->m_Id == STATE_JABARA_JUMP;
 }
 
-// 0x710053dfb0
 void PlayerStateManager::updateAirStick() {
     // With the bellows the stick's turns count in the air (the spring jump).
     if (pouch::g_PouchData->getBootsLv() == 3) {
-        // FIXME: the words at 0xfcc and 0xfd0 are read as the stick's x and y here; the header
-        // names them the hit offsets (getHitOffsetY, getHitOffsetZ).
-        UpdateStickSpin(m_StickSpin, m_Player->m_HitOffsetY, m_Player->m_HitOffsetZ);
+        UpdateStickSpin(m_StickSpin, m_Player->m_Key.keys.stickX, m_Player->m_Key.keys.stickY);
     }
 }
 
-// 0x710053e274
 f32 StickSpin::update(f32 x, f32 y) {
     return UpdateStickSpin(*this, x, y);
 }
 
-// 0x710053e4dc
 void PlayerStateManager::setSwimJumpData(bool swim) {
     Player* player = m_Player;
     if (!swim) {
@@ -767,13 +750,12 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
     player->m_JumpDataOnce = true;
 }
 
-// The swim jump data for each of Bowser's levels.
+/** The swim jump data for each of Bowser's levels. */
 // FAKE: kept with `used`, or link-time optimisation turns it into a table of relative offsets.
 __attribute__((used)) static const char* const s_SwimJumpNames[] = {
     "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
 };
 
-// 0x710053e708
 void PlayerStateManager::updateJumpData() {
     Player* player = m_Player;
     // Bowser swims when the water reaches up his body (or seven tenths of it).
@@ -801,174 +783,142 @@ void PlayerStateManager::updateJumpData() {
     }
 }
 
-// The names of the states, one function per PlayerStateId in a table the debug print of the
-// player (0x7100521dd4) indexes by the current state's id.
-// 0x710053ea44
+/**
+ * The names of the states, one function per PlayerStateId in a table the debug print of the player indexes by
+ * the current state's id.
+ */
 std::string_view StateNameIdle() {
     return "Idle";
 }
 
-// 0x710053ea54
 std::string_view StateNameInit() {
     return "Init";
 }
 
-// 0x710053ea64
 std::string_view StateNameStay() {
     return "Stay";
 }
 
-// 0x710053ea74
 std::string_view StateNameWalk() {
     return "Walk";
 }
 
-// 0x710053ea84
 std::string_view StateNameRun() {
     return "Run";
 }
 
-// 0x710053ea94
 std::string_view StateNameJump() {
     return "Jump";
 }
 
-// 0x710053eaa4
 std::string_view StateNameFall() {
     return "Fall";
 }
 
-// 0x710053eab4
 std::string_view StateNameAirUp() {
     return "AirUp";
 }
 
-// 0x710053eac4
 std::string_view StateNameAirDown() {
     return "AirDown";
 }
 
-// 0x710053ead4
 std::string_view StateNameHammer() {
     return "Hammer";
 }
 
-// 0x710053eae4
 std::string_view StateNameDamage() {
     return "Damage";
 }
 
-// 0x710053eaf4
 std::string_view StateNameStop() {
     return "Stop";
 }
 
-// 0x710053eb04
 std::string_view StateNameOtoto() {
     return "Ototo";
 }
 
-// 0x710053eb14
 std::string_view StateNameKnockBack() {
     return "KnockBack";
 }
 
-// 0x710053eb24
 std::string_view StateNamePlaneMode() {
     return "PlaneMode";
 }
 
-// 0x710053eb34
 std::string_view StateNameStyleChange() {
     return "StyleChange";
 }
 
-// 0x710053eb44
 std::string_view StateNameHipAttack() {
     return "HipAttack";
 }
 
-// 0x710053eb54
 std::string_view StateNamePartyAbility() {
     return "PartyAbility";
 }
 
-// 0x710053eb64
 std::string_view StateNameHammerKaiten() {
     return "HammerKaiten";
 }
 
-// 0x710053eb74
 std::string_view StateNameYoshiFlying() {
     return "YoshiFlying";
 }
 
-// 0x710053eb84
 std::string_view StateNameKoopaBreath() {
     return "KoopaBreath";
 }
 
-// 0x710053eb94
 std::string_view StateNameJabaraJump() {
     return "JabaraJump";
 }
 
-// 0x710053eba4
 std::string_view StateNameJabaraHitFall() {
     return "JabaraHitFall";
 }
 
-// 0x710053ebb4
 std::string_view StateNameJabaraGrab() {
     return "JabaraGrab";
 }
 
-// 0x710053ebc4
 std::string_view StateNameBeginShipMode() {
     return "BeginShipMode";
 }
 
-// 0x710053ebd4
 std::string_view StateNameEndShipMode() {
     return "EndShipMode";
 }
 
-// 0x710053ebe4
 std::string_view StateNameBeginSlitMode() {
     return "BeginSlitMode";
 }
 
-// 0x710053ebf4
 std::string_view StateNameEndSlitMode() {
     return "EndSlitMode";
 }
 
-// 0x710053ec04
 std::string_view StateNameBeginRollMode() {
     return "BeginRollMode";
 }
 
-// 0x710053ec14
 std::string_view StateNameEndRollMode() {
     return "EndRollMode";
 }
 
-// 0x710053ec24
 std::string_view StateNameWaterUp() {
     return "WaterUp";
 }
 
-// 0x710053ec34
 std::string_view StateNameWaterDown() {
     return "WaterDown";
 }
 
-// 0x710053ec44
 std::string_view StateNameHammerKaitenSwing() {
     return "HammerKaitenSwing";
 }
 
-// 0x710053ee70
 void PlayerStateManager::checkModeChange() {
     bool jump = isStartJump();
     Player* player = m_Player;
@@ -979,11 +929,10 @@ void PlayerStateManager::checkModeChange() {
         } else if (!m_Changed) {
             s32 planes = pouch::g_PouchData->checkItem("ITEM_KEY_PLANE");
             player = m_Player;
-            u32 disabled = player->m_DisabledButtons;
-            if (planes > 0 && (player->m_Buttons & BUTTON_PLANE_MODE) != 0 &&
+            u32 disabled = player->m_Key.disabled;
+            if (planes > 0 && (player->m_Key.keys.trigger & BUTTON_PLANE_MODE) != 0 &&
                 (disabled & BUTTON_PLANE_MODE) == 0) {
-                // TODO: the ground eight units below is looked for and its result dropped; the
-                // plane mode's start is not decided here.
+                // BUG: the ground eight units below is looked for, but the result is thrown away.
                 CollisionSegment segment(
                     math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f))._v)),
                     math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f))._v)));
@@ -991,7 +940,7 @@ void PlayerStateManager::checkModeChange() {
                 g_CollisionScene->checkSegment(&result, segment, nullptr, 0x210b6e080110b1dull);
             }
         }
-    } else if (((player->m_HintFlags | player->m_ModeMask) & 1) == 0) {
+    } else if (((player->m_Key.keys.mask | player->m_Key.modeMask) & 1) == 0) {
         player->m_StatusFlags |= 0x80;
         next = STATE_JUMP;
         if (g_Manager->m_Param->m_ShellTime > 0.0f) {
@@ -1004,11 +953,11 @@ void PlayerStateManager::checkModeChange() {
     }
     s32 side = pouch::g_PouchData->side;
     player = m_Player;
-    u32 party = player->m_PartyAbilityButtons;
-    u32 disabledButtons = player->m_DisabledButtons;
+    u32 hold = player->m_Key.keys.hold;
+    u32 disabledButtons = player->m_Key.disabled;
     if (side == pouch::SIDE_KOOPA) {
-        if ((party >> 4) & 1) {
-            if ((disabledButtons & BUTTON_KOOPA_BREATH_DISABLED) == 0) {
+        if ((hold & BUTTON_KOOPA_BREATH) != 0) {
+            if ((disabledButtons & BUTTON_KOOPA_BREATH) == 0) {
                 next = STATE_KOOPA_BREATH;
             }
         }
@@ -1032,8 +981,7 @@ void PlayerStateManager::checkModeChange() {
                 m_RollSpin.done = false;
                 m_RollSpin.frames = 0.0f;
             }
-            // FIXME: the stick read from the words the header calls the hit offsets.
-            if (m_RollSpin.update(player->m_HitOffsetY, player->m_HitOffsetZ) > 3.0f && canEndSlitMode()) {
+            if (m_RollSpin.update(player->m_Key.keys.stickX, player->m_Key.keys.stickY) > 3.0f && canEndSlitMode()) {
                 next = STATE_ROLL_MODE_START;
             }
         }
@@ -1046,8 +994,8 @@ void PlayerStateManager::checkModeChange() {
         next = STATE_ROLL_MODE_START;
     }
     player = m_Player;
-    u32 disabled = player->m_DisabledButtons;
-    if (player->m_Pera->m_Type == chr::PERA_ROLL && (player->m_Buttons & BUTTON_ROLL_END) != 0 &&
+    u32 disabled = player->m_Key.disabled;
+    if (player->m_Pera->m_Type == chr::PERA_ROLL && (player->m_Key.keys.trigger & BUTTON_ROLL_END) != 0 &&
         (disabled & BUTTON_ROLL_END) == 0) {
         if (canEndRollMode()) {
             next = STATE_ROLL_MODE_END;
@@ -1070,8 +1018,7 @@ void PlayerStateManager::checkModeChange() {
     }
 }
 
-// 0 standing, 1 walking, 2 running, 3 faster. Not static: updateMoveLevel below inlines it here, but the scripts'
-// crowds (gon_03::updateSenkaron, 0x7100a33210) only at the link.
+/** 0 standing, 1 walking, 2 running, 3 faster. */
 s32 GetMoveLevel(PlayerStateManager* manager) {
     f32 speed = manager->m_Player->m_MoveSpeed;
     if (speed <= 0.0f) {
@@ -1086,17 +1033,16 @@ s32 GetMoveLevel(PlayerStateManager* manager) {
     return 3;
 }
 
-// 0x710053f29c
 void PlayerStateManager::updateMoveLevel() {
     s32 move = GetMoveLevel(this);
     Player* player = m_Player;
     f32 x = 0.0f;
     f32 y = 0.0f;
     if (StickXOn(*player)) {
-        x = player->m_HitOffsetY;
+        x = player->m_Key.keys.stickX;
     }
     if (StickYOn(*player)) {
-        y = player->m_HitOffsetZ;
+        y = player->m_Key.keys.stickY;
     }
     if (IsFlatStage(*player)) {
         y = 0.0f;
@@ -1125,7 +1071,6 @@ void PlayerStateManager::updateMoveLevel() {
     change(next);
 }
 
-// 0x710053f42c
 void PlayerStateManager::checkGroundChange() {
     Player* player = m_Player;
     if (player->isPlainStage() && pouch::g_PouchData->side == 0 &&
@@ -1142,7 +1087,6 @@ void PlayerStateManager::checkGroundChange() {
     }
 }
 
-// 0x710053f5a8
 s32 PlayerStateManager::updateStick(bool noX, bool noY) {
     m_Player->m_SystemCtrl->stickOnPrev = m_Player->m_SystemCtrl->stickOn;
     m_Player->m_SystemCtrl->stickAnglePrev = m_Player->m_SystemCtrl->stickAngle;
@@ -1179,19 +1123,18 @@ s32 PlayerStateManager::updateStick(bool noX, bool noY) {
     return level;
 }
 
-// Whether the jump button is pressed and not disabled.
+/** Whether the jump button is pressed and not disabled. */
 static bool JumpPressed(const Player& player) {
-    return (player.m_Buttons & BUTTON_JUMP) && !(player.m_DisabledButtons & BUTTON_JUMP);
+    return (player.m_Key.keys.trigger & BUTTON_JUMP) && !(player.m_Key.disabled & BUTTON_JUMP);
 }
 
-// Whether the Y-access mode is on (bit 0 of the flags and a non-zero mode).
+/** Whether the Y-access mode is on (bit 0 of the flags and a non-zero mode). */
 static bool YAccessOn(const PlayerParam& param) {
-    return (param.m_YAccessFlags & 1) && param.m_YAccess != 0;
+    return (param.m_YAccessFlags & 1) && param.m_YAccess;
 }
 
-// 0x710053f714
-// FAKE: weak: keeps function-attribute inference off it, so PlayerKey::update reads keys.mask again
-// after the call as main does.
+// FAKE: weak: keeps function-attribute inference off it, so PlayerKey::update reads
+// keys.mask again after the call as main does.
 __attribute__((weak)) bool PlayerStateManager::isStartJump() {
     if (m_Changed) {
         return false;
@@ -1210,12 +1153,12 @@ __attribute__((weak)) bool PlayerStateManager::isStartJump() {
     return JumpPressed(*player);
 }
 
-// Whether the hammer button is not pressed or disabled.
+/** Whether the hammer button is not pressed or disabled. */
 static bool HammerBlocked(const Player& player) {
-    return !(player.m_Buttons & BUTTON_HAMMER) || (player.m_DisabledButtons & BUTTON_HAMMER);
+    return !(player.m_Key.keys.trigger & BUTTON_HAMMER) || (player.m_Key.disabled & BUTTON_HAMMER);
 }
 
-// 0x710053f854
+/** Whether the hammer may be swung. */
 bool PlayerStateManager::isStartHammer() {
     if (m_Changed) {
         return false;
@@ -1228,7 +1171,7 @@ bool PlayerStateManager::isStartHammer() {
     return !(blocked || busy);
 }
 
-// 0x710053f96c
+/** Whether the spin jump may start: the second boots or Bowser, in the air, at the right speed, and the button. */
 bool PlayerStateManager::isStartHipAttack() {
     if (m_Changed) {
         return false;
@@ -1239,15 +1182,14 @@ bool PlayerStateManager::isStartHipAttack() {
     }
     f32 speed = m_Player->m_Jump.params[0];
     if (speed > g_MoveWork.hipAttackSpeedMin && speed < g_MoveWork.hipAttackSpeedMax) {
-        bool btn = (m_Player->m_Buttons & BUTTON_HIP_ATTACK) != 0;
-        bool dis = !(m_Player->m_DisabledButtons & BUTTON_HIP_ATTACK);
+        bool btn = (m_Player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) != 0;
+        bool dis = !(m_Player->m_Key.disabled & BUTTON_HIP_ATTACK);
         bool ok = btn && dis;
         return ok && boots;
     }
     return false;
 }
 
-// 0x710053fa60
 bool PlayerStateManager::canBeginSlitMode() {
     bool can = false;
     bool decided = false;
@@ -1257,7 +1199,7 @@ bool PlayerStateManager::canBeginSlitMode() {
             PlayerKey& key = player->getKey();
             can = decided = (key.keys.hold & BUTTON_SLIT_MODE) != 0 && (key.disabled & BUTTON_SLIT_MODE) == 0;
         } else {
-            if ((player->m_Buttons & BUTTON_SLIT_MODE) != 0) {
+            if ((player->m_Key.keys.trigger & BUTTON_SLIT_MODE) != 0) {
                 g_MoveWork.slitToggleOn = !g_MoveWork.slitToggleOn;
             }
             if (g_MoveWork.slitToggleOn) {
@@ -1350,7 +1292,7 @@ bool PlayerStateManager::canBeginSlitMode() {
     return can && free;
 }
 
-// 0x71005400ec
+/** Whether there is room to leave Paper Mode. */
 bool PlayerStateManager::canEndSlitMode() {
     Player* player = m_Player;
     if (player->m_Pera->m_Type != chr::PERA_SLIT) {
@@ -1386,7 +1328,6 @@ bool PlayerStateManager::canEndSlitMode() {
     return !((right && left) || (ahead && behind));
 }
 
-// 0x710054042c
 bool PlayerStateManager::canEndRollMode() {
     Player* player = m_Player;
     if (player->m_MinigameRollMode || player->m_Pera->m_Type != chr::PERA_ROLL) {
@@ -1426,7 +1367,6 @@ bool PlayerStateManager::canEndRollMode() {
     return !((right && left) || (ahead && behind) || above);
 }
 
-// 0x71005407ec
 u8 PlayerStateManager::updateHeight() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return false;
@@ -1454,14 +1394,15 @@ u8 PlayerStateManager::updateHeight() {
     return m_Player->m_Jump.falling;
 }
 
-// Bit 8 of Chr::m_StatusFlags: cleared as the stick moves the player (provisional name).
+// Bit 8 of Chr::m_StatusFlags: cleared as the stick moves the player.
 static const u32 STATUS_IDLE = 0x100;
 
-// Moves the player by the stick: the stick's level sets the target speed (walk or the most the
-// style allows), the move speed turns towards the stick's direction (a sharp turn on Yoshi or a
-// quick stop otherwise), and the move is taken in m_Dir; a push from SystemCtrl is added.
-// Bowser's 2D stages swim under water instead.
-// 0x7100540b24
+/**
+ * Moves the player by the stick: the stick's level sets the target speed (walk or the most the
+ * style allows), the move speed turns towards the stick's direction (a sharp turn on Yoshi or a
+ * quick stop otherwise), and the move is taken in m_Dir; a push from SystemCtrl is added.
+ * Bowser's 2D stages swim under water instead.
+ */
 void PlayerStateManager::updateStickMove() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return;
@@ -1476,7 +1417,7 @@ void PlayerStateManager::updateStickMove() {
     }
     bool background = m_Player->m_Pera->m_Type == chr::PERA_BACKGROUND;
     bool koopa2D = m_Player->m_Koopa2D;
-    // Whether the vertical axis is ignored; an integer, as main compares it with 1.
+    // Whether the vertical axis is ignored.
     s32 fixed = (noY | background) || koopa2D;
     s32 level = updateStick(false, fixed);
     SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
@@ -1652,10 +1593,11 @@ void PlayerStateManager::updateStickMove() {
     }
 }
 
-// Moves the player along the ground for this frame: by the move speed in the player's
-// direction (along the slope of a mesh the relay table reports), or by the slide on slippery
-// ground; then the outside powers, the blocked axes and the run speed's limit.
-// 0x71005417c8
+/**
+ * Moves the player along the ground for this frame: by the move speed in the player's
+ * direction (along the slope of a mesh the relay table reports), or by the slide on slippery
+ * ground; then the outside powers, the blocked axes and the run speed's limit.
+ */
 void PlayerStateManager::updateGroundMove() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return;
@@ -1673,7 +1615,7 @@ void PlayerStateManager::updateGroundMove() {
     f32 speed = m_Player->m_MoveSpeed;
     f32 frames = m_Player->m_Owner->m_Clock->m_Frames;
     f32 scale = g_MoveWork.groundMoveScale;
-    if (g_MoveWork.silhouetteFade > 0.0f && speed < m_Player->getWalkSpeed()) {
+    if (g_MoveWork.slitOutTime > 0.0f && speed < m_Player->getWalkSpeed()) {
         speed = m_Player->getWalkSpeed();
     }
     f32 move = scale * speed;
@@ -1688,7 +1630,7 @@ void PlayerStateManager::updateGroundMove() {
     f32 halfFrames = frames * 0.5f;
     f32 len = move * g_MoveWork.groundSpeedScale;
     math::Vec3 vec = math::Vec3Static::Zero();
-    const math::Vec3& zero = math::Vec3Static::Zero();  // not used; main tests its guard a second time
+    const math::Vec3& zero = math::Vec3Static::Zero();  // not used
     if (len > 0.0f) {
         len = halfFrames * len;
     }
@@ -1699,7 +1641,6 @@ void PlayerStateManager::updateGroundMove() {
             if (__builtin_expect_with_probability(normal.get_y() != 0.0f, 1, 0.7)) {
                 // Along the slope: the direction projected onto the mesh's plane.
                 math::MoveDir(vec, 1.0f, m_Player->m_Dir);
-                // FIXME: the first operand is the constant at 0x7100c372c0 (read as the up axis).
                 math::Vec3 side;
                 side = math::Vec3(0.0f, 1.0f, 0.0f).Cross(vec);
                 vec = side.Cross(normal);
@@ -1757,13 +1698,13 @@ void PlayerStateManager::updateGroundMove() {
     player->m_Position = player->m_Position + vec;
 }
 
-// The horizontal distance from `pos` to `center` (0 if it is not a number).
+/** The horizontal distance from `pos` to `center` (0 if it is not a number). */
 static inline f32 DownDokanDistance(const math::Vec3& pos, const math::Vec3& center) {
     math::Vec3 p = pos;
     p.set_y(center.get_y());
     return math::Vec3Static::Distance(p, center);
 }
-// A copy of a shape of the map's collision data.
+/** A copy of a shape of the map's collision data. */
 // FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
 // which the implicit copy does not do.
 struct ShapeCopy {
@@ -1779,11 +1720,12 @@ struct ShapeCopy {
     u16* m_Group;
     std::string m_Name;
 };
+/** The map's upright box or sphere number `i`, copied without its index. */
 static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetAabb(i);
     return s;
 }
-// The index of the box `name` of `shapes` (not of its children), or -1.
+/** The index of the box `name` of `shapes` (not of its children), or -1. */
 static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
     if (shapes.m_NameOffsets != nullptr) {
         for (u32 i = 0; i < shapes.m_Aabbs.m_Count; i++) {
@@ -1795,11 +1737,12 @@ static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
     return -1;
 }
 
-// Finds the down pipe the player stands over: the area box of each down pipe's locate name in
-// the map's bounding shapes ("parent/child/box" names are searched through every child); a pipe
-// is found when the player is 0.5 to 5 units above the box's centre and within
-// DebugFlag::m_DownDokanRadius of it, and left beyond m_DownDokanLeaveRadius.
-// 0x7100541e28
+/**
+ * Finds the down pipe the player stands over: the area box of each down pipe's locate name in
+ * the map's bounding shapes ("parent/child/box" names are searched through every child); a pipe
+ * is found when the player is 0.5 to 5 units above the box's centre and within
+ * DebugFlag::m_DownDokanRadius of it, and left beyond m_DownDokanLeaveRadius.
+ */
 void PlayerStateManager::checkArea(Player* player) {
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->downDokanName == "") {
@@ -1891,8 +1834,7 @@ void PlayerStateManager::checkArea(Player* player) {
     }
 }
 
-// 0x7100542410
-// Normalises `v`; a vector with no length becomes (0, 0, 0) (the select main keeps after the mask).
+/** Normalises `v`; a vector with no length becomes (0, 0, 0). */
 static inline void NormalizeOrZero(math::Vec3& v) {
     f32 lengthSquared;
     v._v = nn::util::neon::VectorNormalize(&lengthSquared, v._v);
@@ -1909,14 +1851,14 @@ void PlayerStateManager::postCollisionCommon() {
     f32 x = 0.0f;
     f32 y = 0.0f;
     if (!m_Player->isDisableMoveStickX()) {
-        x = m_Player->m_HitOffsetY;  // FIXME: read as the stick's x (see updateAirStick)
+        x = m_Player->m_Key.keys.stickX;
     }
     if (!m_Player->isDisableMoveStickY()) {
-        y = m_Player->m_HitOffsetZ;  // FIXME: and its y
+        y = m_Player->m_Key.keys.stickY;
     }
     s32 level = getStickLevel(x, y);
     Player* player = m_Player;
-    // The stick in the ground plane: its second word along x, its first along z (main's lane order).
+    // The stick in the ground plane: its second word along x, its first along z.
     math::Vec3 stick(y, 0.0f, x);
     NormalizeOrZero(stick);
     for (const collision::hit::HitInfoUnit* info : player->m_HitShape->m_HitInfos.m_Units) {
@@ -1970,7 +1912,6 @@ void PlayerStateManager::postCollisionCommon() {
     }
 }
 
-// 0x7100542788
 bool StopWait::requestStop(Player* player, std::string_view name, const as::ContextHandle& context,
                            bool waitGround, bool noMove, s32 priority, bool waitState, bool noHit,
                            bool autoFall, bool rideOff) {
@@ -2034,7 +1975,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
         flags |= STOP_WAIT_NO_INTERRUPT;
     }
     // Talking turns the sound down, but not for the encounters' stops.
-    if ((player->m_Flags->event & 2) == 0 && (player->m_Flags->event & 4) == 0 && priority != 800 && name != "npc_encount" && name != "Encount Stop") {
+    if ((player->m_Flags->event & EVENT_ENTER) == 0 && (player->m_Flags->event & EVENT_EXIT) == 0 && priority != 800 && name != "npc_encount" && name != "Encount Stop") {
         f32 fade = snd::data::GetDefineData("SND_FADE_TALKING")->value.f;
         snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkField;
         silent.m_BGM.m_Target = snd::data::GetDefineData("SND_VOLUME_TALKING_BGM")->value.f;
@@ -2054,7 +1995,6 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     return true;
 }
 
-// 0x7100542f34
 bool StopWait::restart(Player* player, std::string_view name, bool returnStatus) {
     (void)returnStatus;
     for (StopRestart& entry : restarts) {
@@ -2086,7 +2026,6 @@ bool StopWait::restart(Player* player, std::string_view name, bool returnStatus)
     return true;
 }
 
-// 0x7100543128
 void StopWait::update(Player* player) {
     StopWait* stop = player->m_StopWait.get();
     // A requested stop starts once the player may stop.
@@ -2099,7 +2038,7 @@ void StopWait::update(Player* player) {
                 if (State* current = player->getStateManager()->m_Current) {
                     special = (current->m_Id == STATE_KAITEN_HAMMER_START) | (current->m_Id == STATE_JABARA_JUMP);
                 }
-                wait = special | ((player->m_Flags->action & 6) != 0);
+                wait = special | ((player->m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) != 0);
             }
         }
         if (!wait && ((stop->flags & STOP_WAIT_LANDING) == 0 || (player->m_StatusFlags & chr::STATUS_GROUND) != 0)) {
@@ -2112,7 +2051,7 @@ void StopWait::update(Player* player) {
             player->m_StatusFlags |= (stop->flags & STOP_WAIT_NO_HIT) != 0 ? 0x50000 : 0x40000;
             stop->stopped = true;
             if (stop->priority <= 300) {
-                player->m_Flags->event |= EVENT_STOP_WAIT;
+                player->m_Flags->event |= EVENT_STEALTH;
             }
         }
     }

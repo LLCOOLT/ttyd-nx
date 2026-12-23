@@ -13,6 +13,7 @@ namespace wld {
 namespace fld {
 namespace npc {
 
+/** The script type for a walk over a list of NPCs. */
 class HandleIterator : public chr::HandleIterator {
 public:
     HandleIterator() {}
@@ -21,6 +22,7 @@ public:
     NpcHandle GetHandle() { return NpcHandle(get()); }
 };
 
+/** The script type for a list of NPCs. */
 class HandleList : public chr::HandleList {
 public:
     explicit HandleList(const std::list<chr::Chr*>& list) : chr::HandleList(list) {}

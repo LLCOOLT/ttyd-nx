@@ -39,7 +39,7 @@ namespace state {
 
 namespace {
 
-// The last partner of the party manager's list (a copy of the list is made), or null.
+/** The last partner of the party manager's list (a copy of the list is made), or null. */
 inline Party* LastParty() {
     // FAKE: union with std::list<void*> forces a bitcast around getPartyList()'s sret, triggering
     // SROA's foldGEPPhi (`str [x9, #8]!`) and keeping the empty-list back() load (`[sp, #0x18]`).
@@ -59,8 +59,7 @@ inline Party* LastParty() {
 
 Command::Command(const char* name, s32 id) : State(name, id) {}
 
-// The partner stops where it is and runs its field ability; the other partner turns to Mario.
-// 0x7100571f28
+/** The partner stops where it is and runs its field ability; the other partner turns to Mario. */
 void Command::enter(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     as::Context* hello = mario->m_PartyEvent.get();
@@ -104,12 +103,11 @@ void Command::enter(Party* party) {
 // The walls a partner is pushed out of (the paper-plane partner also hits the 0x8000000 layer).
 #define WALL_MASK(party) ((party)->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
 
-// The first effect of that name, in any category, or null.
+/** The first effect of that name, in any category, or null. */
 static inline eft::Effect* FindWindbreathEffect() {
     const auto& categories = eft::g_Manager->m_Categories;
     for (size_t c = 0; c < categories.size(); c++) {
         eft::EffectList& effects = categories[c]->m_Effects;
-        // An iterator, not a range-for: main keeps the strcmp call.
         for (auto it = effects.begin(); it != effects.end(); ++it) {
             if (it->m_Name[0] != '\0' && std::strcmp(it->m_Name, "Eff_chCLDA_FLD_Windbreath") == 0) {
                 return &*it;
@@ -124,8 +122,7 @@ static inline eft::Effect* FindWindbreathEffect() {
 #define POSITION_BESIDE_CALL(party) \
     (*reinterpret_cast<const math::Vec3*>(reinterpret_cast<uintptr_t>(party) + offsetof(chr::Chr, m_Position)))
 
-// Pushes the partner out of a wall it moved into, and keeps the carried partners at Mario.
-// 0x7100572644
+/** Pushes the partner out of a wall it moved into, and keeps the carried partners at Mario. */
 void Command::postCollision(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     if (party->m_HitShape->isEnabled() && m_HitShapeActive) {
@@ -325,8 +322,7 @@ void Command::postCollision(Party* party) {
     m_HitShapeActive = party->m_HitShape->isEnabled();
 }
 
-// The other partner targets this one again, unless the system's flag 2 is set.
-// 0x7100572e0c
+/** The other partner targets this one again, unless the system's flag 2 is set. */
 void Command::exit(Party* party) {
     party->m_HitCheckFlags &= ~0x800000u;
     Party* last = LastParty();
@@ -337,6 +333,7 @@ void Command::exit(Party* party) {
     }
 }
 
+/** Back to standing once the ability's scripts are over; some grounds cancel it. */
 void Command::update(Party* party) {
     if (party->m_HitFootFlag & (1ull << 53)) {
         party->forceCancelAction();
@@ -345,7 +342,8 @@ void Command::update(Party* party) {
     if (player::Player::isRunning(party->m_CancelAction)) {
         running = true;
     }
-    if (!(player::GetMario()->m_Flags->action & (player::ACTION_NO_ACT | player::ACTION_PARTY_NO_CALL)) && !running &&
+    if (!(player::GetMario()->m_Flags->action &
+          (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) && !running &&
         !player::Player::isRunning(party->m_SubCommand)) {
         party->changeState(STATE_STAY);
     }

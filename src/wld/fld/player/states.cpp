@@ -1,5 +1,4 @@
-// Player state members still to move to their own state files (JabaraJump, WaterUp, HammerKaitenSwing:
-// main has each with its state's unit). The basic states are in player.cpp.
+// State members of the player that are not in their state's file. The basic states are in manager.cpp.
 
 #include <algorithm>
 #include <cmath>
@@ -32,7 +31,6 @@ namespace fld {
 namespace player {
 namespace state {
 
-// 0x71009076d8
 HammerKaitenSwing::~HammerKaitenSwing() {}
 
 JabaraJump::~JabaraJump() {}

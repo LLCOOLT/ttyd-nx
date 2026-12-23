@@ -22,7 +22,7 @@
 #include <cmath>
 
 using wld::fld::nannpc::NanNpc;
-using wld::fld::nannpc::Paper;
+using wld::fld::nannpc::MassNpc;
 
 namespace mri {
 /** Shows and hides the punis' models of the Great Tree. */
@@ -555,7 +555,7 @@ static void SetShadowPos(s32 index, f32 shadowY) {
 
 /** Keeps the paper of a member of the crowd from turning, or lets it turn again. */
 static void FixPeraDir(s32 index, bool is_fix) {
-    Paper* paper = Find(index)->paper;
+    MassNpc* paper = Find(index)->paper;
     if (paper->fixPeraDir != is_fix) {
         paper->fixPeraDir = is_fix;
         paper->fixPeraDirChanged = true;
@@ -564,7 +564,7 @@ static void FixPeraDir(s32 index, bool is_fix) {
 }
 
 /** Keeps a paper from turning, or lets it turn again. */
-static inline void SetPeraDirFix(Paper* paper, bool fix) {
+static inline void SetPeraDirFix(MassNpc* paper, bool fix) {
     if (paper->fixPeraDir != fix) {
         paper->fixPeraDir = fix;
         paper->fixPeraDirChanged = true;
@@ -578,7 +578,7 @@ static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
-            Paper* paper = Find(start_index + i)->paper;
+            MassNpc* paper = Find(start_index + i)->paper;
             SetPeraDirFix(paper, is_fix);
         }
     }
@@ -637,7 +637,7 @@ static void Look(s32 index, s32 codeLook, bool direct) {
     NanNpc* npc = Find(index);
     f32 dir = WrapDir(base - camRy);
     npc->dir = dir;
-    Paper* paper = npc->paper;
+    MassNpc* paper = npc->paper;
     if (direct && (paper->flags & 2) != 0) {
         paper->dir = -dir;
         f32 yaw = CameraYaw();

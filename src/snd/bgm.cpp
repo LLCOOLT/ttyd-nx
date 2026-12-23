@@ -1351,10 +1351,12 @@ prepare:
     u.list.m_Count = 1;
     PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
-    // FAKE: the flag is kept in the register the original uses.
-    register u8 isBeat asm("w9") = 1;
-    FAKE_VALUE(isBeat);
-    *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
+    // FAKE: two empty blocks make the constant of the flags anew after the call, and the barrier keeps the
+    // stores below behind them.
+    FAKE_NEW_BLOCK();
+    FAKE_NEW_BLOCK();
+    entry.m_IsBeat = true;
+    FAKE_BARRIER();
     entry.m_CtrlData = ctrl;
     entry.m_Time = ctrl->m_Beats;
 }
@@ -1406,11 +1408,13 @@ prepare:
     u.list.m_Count = 1;
     PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
-    // FAKE: the flag is kept in the register the original uses.
-    register u8 isBeat asm("w9") = 1;
-    FAKE_VALUE(isBeat);
-    *reinterpret_cast<u8*>(&entry.m_StartOnPrepared) = isBeat;
-    *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
+    // FAKE: two empty blocks make the constant of the flags anew after the call, and the barrier keeps the
+    // stores below behind them.
+    FAKE_NEW_BLOCK();
+    FAKE_NEW_BLOCK();
+    entry.m_StartOnPrepared = true;
+    entry.m_IsBeat = true;
+    FAKE_BARRIER();
     entry.m_CtrlData = ctrl;
     entry.m_Time = ctrl->m_Beats;
 }

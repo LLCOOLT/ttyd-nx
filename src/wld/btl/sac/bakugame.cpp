@@ -226,7 +226,7 @@ void RunEnemySlideEvent(const char* event, const char* func) {
 /** Runs an event of the shell that guards Mario. */
 void RunKouraEvent(const char* event, const char* func) {
     BTLUNIT** units = g_BattleWork->m_Units;
-    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
+    while (*units == nullptr || (*units)->m_KindId != UNITKIND_MARIO ||
            (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
         units++;
     }

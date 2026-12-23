@@ -7,9 +7,7 @@ namespace party {
 
 class Party;
 
-// The first partner of Manager::getActivePartyList, or null when none is out. Not in main as a
-// function: link-time inlining put it into its callers (gor_00's gundan1000tai_areacheck keeps its
-// closing tail call because the list's stack slot comes in only then).
+/** The first partner of Manager::getActivePartyList, or null when none is out. */
 Party* GetFirstActiveParty();
 
 }  // namespace party

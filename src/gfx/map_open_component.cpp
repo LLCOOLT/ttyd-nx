@@ -4,6 +4,7 @@
 
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/util/shader_param.h"
 #include "gfx/util/model.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
@@ -61,11 +62,7 @@ void MapOpenComponent::calc() {
             s32 param = material->FindShaderParamIndex("emission");
             f32 base = 0.0f;
             if (param >= 0) {
-                // FAKE: `res` is bound to x8, the register it has in the original.
-                register const nn::g3d::ResMaterial* res asm("x8") = material->GetResource();
-                register const u8* src asm("x10") = static_cast<const u8*>(material->GetSrcParam());
-                FAKE_VALUE2(res, src);
-                base = *reinterpret_cast<const f32*>(src + res->GetShaderParam(param)->GetSrcOffset());
+                base = util::GetSourceParam<f32>(material, param);
             }
             f32 scale = m_EmissionScale;
             f32 offset = m_EmissionOffset;

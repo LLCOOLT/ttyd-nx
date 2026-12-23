@@ -32,7 +32,7 @@ namespace state {
 // The collide mask of the plane's ground tests (the player's own; script/player.cpp).
 static const u64 PLANE_GROUND_COLLISION_MASK = 0x0210b6e080110b1d;
 
-// The collision object starts again: no push, nothing resolved (as the jump states do).
+/** The collision object starts again: no push, nothing resolved (as the jump states do). */
 static void ResetHitObj(chr::HitObj* hit) {
     hit->m_Rising = true;
     hit->isResolved = false;
@@ -40,20 +40,22 @@ static void ResetHitObj(chr::HitObj* hit) {
     hit->pushCount = 0;
 }
 
+/** The places touched in this frame. */
+// FAKE: both lists are declared as vectors of void* (see the note at PlaneMode::s_Touched).
 static inline std::vector<math::Vec3>& TouchedVec() {
     return reinterpret_cast<std::vector<math::Vec3>&>(PlaneMode::s_Touched);
 }
 
+/** The places touched in the frame before. */
 static inline std::vector<math::Vec3>& TouchedPrevVec() {
     return reinterpret_cast<std::vector<math::Vec3>&>(PlaneMode::s_TouchedPrev);
 }
 
 PlaneMode::PlaneMode(const char* name, s32 id) : State(name, id) {}
 
-// 0x71008dc58c
 PlaneMode::~PlaneMode() {}
 
-// 0x71008dc6b0
+/** Starts the flight with a jump, and muffles the music. */
 void PlaneMode::enter(Player* player) {
     s32 side = m_Side;
     if (!(side != 0)) {
@@ -69,7 +71,6 @@ void PlaneMode::enter(Player* player) {
     } else {
         m_FrontStart = side == PLANE_SIDE_FRONT;
     }
-    // The work is copied from a default-constructed local (main stores it as four 8-byte words).
     Glide glide;
     m_Work = std::make_unique<Glide>(glide);
     m_SubWork = std::make_unique<Roll>();
@@ -100,8 +101,6 @@ void PlaneMode::enter(Player* player) {
     math::Vec3 hitSize(width, height, width);
     math::Vec3 size = hitSize / 2.0f;
     player->setHitSize(hitSize);
-    // The hit object's field is addressed before the style is read again (main loads m_HitObj
-    // first), as in SetStyleSize.
     f32& offsetY = player->m_HitObj->offsetY;
     offsetY = player->m_Style->m_HitOffsetY;
     chr::HitObj* hit = player->m_HitObj;
@@ -133,6 +132,7 @@ void PlaneMode::enter(Player* player) {
 
 namespace {
 
+/** What PlaneStickAngle multiplies its first guess by, for each half degree. */
 const f32 s_PlaneAtanFactor[91] = {
     1.0f,       1.273187f,  1.27303f,   1.272768f,  1.272402f,  1.271932f,  1.271358f,  1.270681f,
     1.269902f,  1.269021f,  1.268038f,  1.266956f,  1.265774f,  1.2644939f, 1.263116f,  1.2616431f,
@@ -148,10 +148,12 @@ const f32 s_PlaneAtanFactor[91] = {
     1.0080971f, 1.004043f,  1.0f,
 };
 
+/** Rounds to the nearest whole number. */
 inline s32 RoundPlaneHalf(f32 x) {
     return x >= 0.0f ? static_cast<s32>(x + 0.5f) : -static_cast<s32>(0.5f - x);
 }
 
+/** The direction of the stick in degrees, from a table of octants. */
 inline f32 PlaneStickAngle(f32 x, f32 z) {
     f32 xabs = std::fabs(x);
     f32 zabs = std::fabs(z);
@@ -186,6 +188,7 @@ inline f32 PlaneStickAngle(f32 x, f32 z) {
     return 360.0f - corrected;
 }
 
+/** Whether the plane's animation is on its last frame. */
 inline bool IsPlaneAnimeAtEnd(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -194,10 +197,12 @@ inline bool IsPlaneAnimeAtEnd(Player* player) {
     return anim->m_FrameCtrl->m_EndFrame == anim->m_FrameCtrl->m_Frame;
 }
 
+/** `value` kept between `low` and `high`. */
 inline f32 ClampRange(f32 value, f32 low, f32 high) {
     return std::fmin(std::fmax(value, low), high);
 }
 
+/** The value between `y0` and `y1` for `x` between `x0` and `x1`. */
 inline f32 EvalRange(const f32& x, f32 x0, f32 x1, f32 y0, f32 y1) {
     if (x0 > x1) {
         std::swap(x0, x1);
@@ -212,13 +217,14 @@ inline f32 EvalRange(const f32& x, f32 x0, f32 x1, f32 y0, f32 y1) {
     return intplGetValue(0, y0, y1, x - x0, x1 - x0);
 }
 
+/** The angle in [0, 360). */
 inline f32 WrapPlaneDeg(f32 angle) {
     return 0.0f + std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f);
 }
 
 }  // namespace
 
-// 0x71008dcaf0
+/** The flight step by step: the jump, the fold, the flight itself, and the ends on the ground or at a wall. */
 void PlaneMode::update(Player* player) {
     switch (m_Step) {
     case 1:
@@ -303,11 +309,11 @@ void PlaneMode::update(Player* player) {
         bool disX = player->m_DisableMoveStickX;
         bool disXSys = player->m_DisableMoveStickXSys;
         bool moveX = disX == 0 && disXSys == 0;
-        f32 stickX = moveX ? player->m_HitOffsetY : 0.0f;
+        f32 stickX = moveX ? player->m_Key.keys.stickX : 0.0f;
         bool disY = player->m_DisableMoveStickY;
         bool disYSys = player->m_DisableMoveStickYSys;
         bool moveY = disY == 0 && disYSys == 0;
-        f32 stickY = moveY ? player->m_HitOffsetZ : 0.0f;
+        f32 stickY = moveY ? player->m_Key.keys.stickY : 0.0f;
         math::Vec3 pos = player->m_Position;
         f32 stickLen = std::sqrt(stickX * stickX + stickY * stickY);
         bool noStick = stickLen < s_Params.m_StickDeadZone;
@@ -728,7 +734,7 @@ void PlaneMode::update(Player* player) {
             m_Step = 8;
             return;
         }
-        u32 mask = player->m_ModeMask | player->m_LectureMask;
+        u32 mask = player->m_Key.modeMask | player->m_LectureMask;
         if ((!player->m_MinigameMode || !(player->m_Position.get_x() < 5.0f)) &&
             (mask & 0x80000) == 0 &&
             (hid::g_Manager->m_PadTrigger & (hid::PAD_B | hid::PAD_Y)) != 0) {
@@ -806,8 +812,6 @@ void PlaneMode::update(Player* player) {
         return;
     case 14:
         // Into the jump (2-4, when set) or the fall; the other reasons fall without the cancel.
-        // The two forced falls are separate (cold) calls of change(Id, bool), out of line in main
-        // and tail-merged there; one shared call would be inlined.
         switch (m_EndReason) {
         case 5:
         case 1:
@@ -835,7 +839,7 @@ void PlaneMode::update(Player* player) {
     }
 }
 
-// 0x71008defdc
+/** Ends the flight at a wall, on the ground, at a steep face or at a house door. */
 void PlaneMode::postCollision(Player* player) {
     if (m_Step != PLANE_STEP_SHORTCUT) {
         return;
@@ -883,7 +887,6 @@ void PlaneMode::postCollision(Player* player) {
     }
 }
 
-// 0x71008df35c
 void PlaneMode::exit
 (Player* player) {
     if (m_Se.isValid()) {

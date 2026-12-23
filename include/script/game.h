@@ -978,8 +978,7 @@ public:
  * given by its half sizes, its centre and the matrix's rows, and a sphere.
  */
 struct AreaBox {
-    f32 m_HalfSize[3];
-    u8 pad_c[0x10 - 0xc];
+    math::Vec3 m_HalfSize;
     const math::Vec3* m_Center;  // 0x10
     const f32 (*m_Rows)[4];      // 0x18: three rows of a 3x4 matrix, the translation last
 };
@@ -1042,7 +1041,7 @@ public:
             : m_Variable(nullptr),
               m_Flag(nullptr),
               m_Getter(nullptr),
-              m_GetterContext(nullptr),
+              m_GetterDecl(nullptr),
               m_Script(),
               m_Context(),
               m_Value(false),
@@ -1052,7 +1051,7 @@ public:
             if (m_Getter != nullptr) {
                 m_Getter->Release();
             }
-            delete[] m_GetterContext;
+            delete[] m_GetterDecl;
         }
 
         /** Reads the value from what `getter` returns, run in the calling script. */
@@ -1061,7 +1060,7 @@ public:
         as::Variable* m_Variable;      // 0x8
         bool* m_Flag;                  // 0x10
         asIScriptFunction* m_Getter;   // 0x18
-        u8* m_GetterContext;           // 0x20
+        char* m_GetterDecl;            // 0x20: a copy of the declaration of m_Getter
         as::ScriptHandle m_Script;     // 0x28: the script the getter runs in
         as::ContextHandle m_Context;   // 0x40: the context that runs the getter
         bool m_Value;    // 0x58
@@ -1095,8 +1094,8 @@ public:
     /** Shows the balloon of `obj` over the character its locator names. */
     static void ShowBalloon(Obj* obj);
     /**
-     * Out of line (check_access.cpp): EntryAccessCore and shop's Setup_core reach the instance's guard
-     * directly, as a static promoted by the link-time import.
+     * The object of EntryAccessCore. Out of line (check_access.cpp): the native reaches its guard directly,
+     * as a static promoted by the link-time import. Shops and bero doors have their own.
      */
     static Check_Access* instance();
 };

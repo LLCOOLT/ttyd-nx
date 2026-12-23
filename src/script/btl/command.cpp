@@ -86,7 +86,7 @@ static void GetTargetEnemy(s32 no, s32& id, s32& parts) {
 /** Whether unit `id` is Mario or a partner. */
 static bool CheckCommandUnit(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
-    bool result = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY);
+    bool result = unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY);
     as::Context::current()->done();
     return result;
 }
@@ -140,7 +140,7 @@ static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
     case command::ACTCLASS_SUPER_ACTION:
         return &command->m_SuperActionCursor;
     case command::ACTCLASS_OPERATION:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;
@@ -149,7 +149,7 @@ static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
     case command::ACTCLASS_CHANGE_PARTY:
         return &command->m_ChangePartyCursor;
     case ACTKIND_SELECT_ACT_CLASS:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;
@@ -201,7 +201,7 @@ static bool CheckWeaponHammerAttack() {
 
 /** Whether `unit` is Mario or a partner. */
 static inline bool IsCommandUnit(const unit::BTLUNIT* unit) {
-    return unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY;
+    return unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY;
 }
 
 /** The weapon of the item an enemy holds (looked up without null checks). */

@@ -73,7 +73,9 @@ static const s32 EXPARTY_MAX = 21;
 
 // Mario's actions while a partner acts on its own: player::ACTION_KOURA_ATTACK, _HOLD, _RET and
 // ACTION_BARREL_MOVE (IsUsingIndependentlyAction).
-static const u32 INDEPENDENT_ACTIONS = 0x800 | 0x1000 | 0x2000 | 0x8000;
+static const u32 INDEPENDENT_ACTIONS =
+    wld::fld::player::ACTION_KOURA_ATTACK | wld::fld::player::ACTION_KOURA_ATTACK_HOLD |
+    wld::fld::player::ACTION_KOURA_ATTACK_RET | wld::fld::player::ACTION_BARREL_MOVE;
 
 /** Lets the partner fall even while it is stopped. */
 static void EnableStopFall(PartyHandle handle) {
@@ -481,7 +483,7 @@ static void DisableFollowTakingPlayer(PartyHandle handle) {
 /** Whether the partner floats in the air. */
 static bool IsFloating(PartyHandle handle) {
     Party* party = handle.get();
-    bool floating = party != nullptr && party->m_FloatState != nullptr && party->m_FloatState->floating;
+    bool floating = party != nullptr && party->m_Data != nullptr && party->m_Data->floating;
     as::Context::current()->done();
     return floating;
 }
@@ -1211,7 +1213,7 @@ static bool IsEventRunning(const as::ContextHandle& handle) {
 }
 // Mario's actions while a partner uses its ability.
 static const u32 ABILITY_ACTIONS =
-    wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL;
+    wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK;
 /** Whether the partner's ability runs: its command or cancel script, or Mario's ability actions. */
 static bool IsUsing(Party* party) {
     bool running = IsEventRunning(party->m_Command);
@@ -1236,7 +1238,7 @@ static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
     as::Context::current()->done();
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
     // The shell actions and the barrel move are tested apart, the action word read for each.
-    return IsUsing(handle.operator->()) || (mario->m_Flags->action & (INDEPENDENT_ACTIONS & ~0x8000)) != 0 ||
+    return IsUsing(handle.operator->()) || (mario->m_Flags->action & (INDEPENDENT_ACTIONS & ~wld::fld::player::ACTION_BARREL_MOVE)) != 0 ||
            (mario->m_Flags->action & 0x8000) != 0;
 }
 /** Whether the partner uses its ability with the button held by the script. */
@@ -1360,7 +1362,7 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
                 party->cancelAction();
             }
         } else if (!force && IsSubCommandRunning(party)) {
-            if (party->m_FloatState->actionScript != nullptr) {
+            if (party->m_Data->script != nullptr) {
                 as::g_Manager->stopContext(party->m_SubCommand, true);
             }
         } else {
@@ -1593,7 +1595,7 @@ static bool isFall() {
     bool fall = false;
     if (party != nullptr) {
         if (!party->isDrawn() && party->m_Following &&
-            (party->m_FloatState == nullptr || !party->m_FloatState->floating)) {
+            (party->m_Data == nullptr || !party->m_Data->floating)) {
             fall = party->m_Jump.falling;
         } else {
             fall = false;

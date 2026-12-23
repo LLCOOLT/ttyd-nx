@@ -193,7 +193,7 @@ static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
             f32 x = math::Randf(vPosA.get_x(), vPosB.get_x());
             f32 y = math::Randf(vPosA.get_y(), vPosB.get_y());
             f32 z = math::Randf(vPosA.get_z(), vPosB.get_z());
-            npc.rotY = 0.0f;
+            npc.rotZ = 0.0f;
             npc.pos = math::Vec3(x, y, z);
             npc.dir = math::Randf(1000.0f) < 500.0f ? 90.0f : 270.0f;
             SetRandomAnime(wld::fld::nannpc::GetMassWork().table[i], "N_WaitB1");
@@ -650,9 +650,9 @@ void bom_01::updateCrowd() {
             npc.pos.set_x(npc.pos.get_x() + step * nn::util::SinEst(rad));
             npc.pos.set_z(npc.pos.get_z() - step * nn::util::CosEst(rad));
             if (bom.m_Turn) {
-                npc.rotY = math::intplGetValue(0, bom.m_TurnRotY, 0.0f, static_cast<f32>(bom.m_Frames),
+                npc.rotZ = math::intplGetValue(0, bom.m_TurnRotY, 0.0f, static_cast<f32>(bom.m_Frames),
                                                static_cast<f32>(bom.m_TurnFrames));
-                npc.pivotY = 1.2f;
+                npc.rotCenterY = 1.2f;
                 f32 t = static_cast<f32>(5 - bom.m_Frames) / 5.0f;
                 t = std::fmin(std::fmax(t, 0.0f), 1.0f);
                 npc.dir = math::intplGetValue(0, bom.m_TurnFrom, bom.m_TurnDir, t, 1.0f);
@@ -661,8 +661,8 @@ void bom_01::updateCrowd() {
             if (bom.m_Frames < 0) {
                 npc.pos = bom.m_Target;
                 if (bom.m_Turn) {
-                    npc.pivotY = 1.2f;
-                    npc.rotY = bom.m_TurnRotY;
+                    npc.rotCenterY = 1.2f;
+                    npc.rotZ = bom.m_TurnRotY;
                     npc.dir = bom.m_TurnDir;
                 }
                 bom.m_State = bom.m_NextState;

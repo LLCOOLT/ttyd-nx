@@ -14,13 +14,11 @@ Jump::Jump(const char* name, s32 id) : State(name, id) {}
 
 void Jump::exit(Party* party) {}
 
-// 0x710057405c
+/** Jumps after Mario. */
 void Jump::enter(Party* party) {
     f32 dir = party->m_Dir;
     party->changeAnime("ジャンプ", 0, 0.0f, false, false);
     party->m_Dir = dir;
-    // Main copies the collision object and resets the copy (not the object). The copy's scope
-    // ends before the sound calls, so its stack slot is shared with their handles.
     {
         chr::HitObj hitObj(*party->m_HitObj);
         hitObj.isResolved = false;
@@ -87,10 +85,10 @@ void Jump::enter(Party* party) {
     }
 }
 
-// 0x7100574264
+/** Falls once the jump has passed its top. */
 void Jump::update(Party* party) {
     if (!party->isDrawn() && party->m_Following &&
-        (party->m_FloatState == nullptr || !party->m_FloatState->floating) &&
+        (party->m_Data == nullptr || !party->m_Data->floating) &&
         party->m_Jump.falling) {
         party->changeState(STATE_FALL);
     }

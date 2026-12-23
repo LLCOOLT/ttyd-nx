@@ -4216,7 +4216,7 @@ static void ClearDbgInput() {
 }
 
 /** The key of a map object's flags: its map, its id and, if there is one, its flag group. */
-static void FillKey(dbg::mobj::ObjectKey& key, const as::string& mapId, const as::string& disposId, const as::string& flagGroupId) {
+static void FillKey(wld::fld::data::DisposMobj& key, const as::string& mapId, const as::string& disposId, const as::string& flagGroupId) {
     key.mapId = mapId.c_str();
     key.disposId = disposId.c_str();
     key.flagGroupId = flagGroupId.length() != 0 ? flagGroupId.c_str() : nullptr;
@@ -4225,7 +4225,7 @@ static void FillKey(dbg::mobj::ObjectKey& key, const as::string& mapId, const as
 /** Whether a map object's flag is set. */
 static bool CheckFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     return dbg::mobj::GetFlag(&key);
 }
@@ -4233,7 +4233,7 @@ static bool CheckFlag(as::string mapId, as::string disposId, as::string flagGrou
 /** Sets a map object's flag. */
 static void SetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     dbg::mobj::SetFlag(&key, true);
 }
@@ -4241,7 +4241,7 @@ static void SetFlag(as::string mapId, as::string disposId, as::string flagGroupI
 /** Clears a map object's flag. */
 static void ResetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     dbg::mobj::SetFlag(&key, false);
 }
@@ -4249,14 +4249,14 @@ static void ResetFlag(as::string mapId, as::string disposId, as::string flagGrou
 /** The number saved for a map object. */
 static s32 CheckSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     return dbg::mobj::GetSwitch(&key);
 }
 
 /** Saves a number for a map object. */
 static void SetSwitch(as::string mapId, as::string disposId, as::string flagGroupId, s32 value) {
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     dbg::mobj::SetSwitch(&key, value);
     as::Context::current()->done();
@@ -4264,7 +4264,7 @@ static void SetSwitch(as::string mapId, as::string disposId, as::string flagGrou
 
 /** Sets the number saved for a map object to 0. */
 static void ResetSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
-    dbg::mobj::ObjectKey key;
+    wld::fld::data::DisposMobj key;
     FillKey(key, mapId, disposId, flagGroupId);
     dbg::mobj::SetSwitch(&key, 0);
     as::Context::current()->done();

@@ -710,8 +710,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool hitFloatGround = false;
     bool canFloat = isParty && floatHeightTest;
     if (!canFloat) {
-        FAKE_BARRIER();  // FAKE: keeps this empty arm in front of the other one
-    } else if (party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
+        FAKE_BARRIER();  // FAKE: (docs/FAKES.md) keeps this empty arm in front of the other one
+    } else if (party->m_Data != nullptr && party->m_Data->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
             groundY = reinterpret_cast<const f32*>(&chr->m_GroundInfo->move)[1] + 0.0f;
@@ -831,7 +831,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         f32 yRangeMin;
         if ((hitCheckFlags & 0x300000u) == 0) {
             if (notPartner || grounded != 0 || isKoops || isYoshi ||
-                (party->m_FloatState != nullptr && party->m_FloatState->floating)) {
+                (party->m_Data != nullptr && party->m_Data->floating)) {
                 yRangeMin = probeOffsetY;
                 FAKE_VALUE_FP(yRangeMin);  // FAKE: keeps this arm a block, as in main
             } else {
@@ -1222,8 +1222,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
         bool floatCheckHit = false;
-        // FAKE: written as !(party == nullptr), so that it stays a test of its own.
-        if (!(party == nullptr) && party->m_FloatState != nullptr && party->m_FloatState->floating &&
+        // FAKE: written as !(party == nullptr) (docs/FAKES.md), so that it stays a test of its own.
+        if (!(party == nullptr) && party->m_Data != nullptr && party->m_Data->floating &&
             !(riseTopY >= curY)) {
             math::Vec3 offset = CameraSideOffset(0.0f);
             // FAKE: `center` and `probeStart` are copies that carry over the calls.
@@ -1641,9 +1641,6 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
     return found;
 }
 
-// Bit of Flags::action while the hammer is swung (the script's player::ACTION_HAMMER).
-const u32 ACTION_HAMMER = 0x2;
-
 /** What an area hit of the player is entered with: the hit records of the player's shapes and the player. */
 struct PlayerAreaContext {
     collision::hit::HitInfoList* m_HitInfos;
@@ -1842,7 +1839,7 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
         }
     }
     const wld::fld::player::Hammer* hammer;
-    if ((player->m_Flags->action & ACTION_HAMMER) != 0 &&
+    if ((player->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0 &&
         (hammer = player->m_Hammer.get(), (hammer->m_HitFlags & wld::fld::player::HAMMER_HIT) != 0) &&
         hammer->m_HitKind == wld::fld::player::HAMMER_HIT_KIND_MESH) {
         const wld::fld::player::state::Hammer* state = static_cast<const wld::fld::player::state::Hammer*>(

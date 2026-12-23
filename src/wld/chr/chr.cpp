@@ -1693,7 +1693,8 @@ Param::~Param() {}
  */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateBefore() {
-    // The paper bounce when a character's paper turn ends; Mario has his own values on side 2.
+    // The paper bounce when a character's paper turn ends: g_MoveWork's turnBounce... for the
+    // others, koopaTurnBounce... for the player as Bowser (use cos, speed, duration, power x, power z).
     PrBase& prBase = getPrBase();
     prBase.entry(this);
     if (m_WasPeraEnd && !m_Direction.isPeraEnd()) {
@@ -1701,27 +1702,27 @@ __attribute__((noinline)) void Chr::updateBefore() {
         if (mario == this && pouch::g_PouchData->side == 2) {
             if (m_BounceEnabled) {
                 m_Bouncing = false;
-                m_BounceLoop = fld::player::g_MoveWork.unk_1a8;
-                m_BounceScaleX = fld::player::g_MoveWork.unk_1ac;
-                // FAKE: the assume gives the load a second use until isel, so the pre-link
-                // SimplifyCFG does not sink this arm's tail into the other's; main's pre-link left
-                // both arms whole (the back end then sinks from ScaleY's store on).
-                f32 scaleY = fld::player::g_MoveWork.unk_1b0;
+                m_BounceLoop = fld::player::g_MoveWork.koopaTurnBounceLoop;
+                m_BounceScaleX = fld::player::g_MoveWork.koopaTurnBounceScaleX;
+                // FAKE: the assume gives the load a second use until isel, so the
+                // pre-link SimplifyCFG does not sink this arm's tail into the other's; main's
+                // pre-link left both arms whole (the back end then sinks from ScaleY's store on).
+                f32 scaleY = fld::player::g_MoveWork.koopaTurnBounceScaleY;
                 __builtin_assume(scaleY == scaleY);
                 m_BounceScaleY = scaleY;
                 m_BounceTime = 0.0f;
-                m_BounceFrame = fld::player::g_MoveWork.unk_1b4;
-                m_BounceSpeed = fld::player::g_MoveWork.unk_1b8;
+                m_BounceFrame = fld::player::g_MoveWork.koopaTurnBounceFrame;
+                m_BounceSpeed = fld::player::g_MoveWork.koopaTurnBounceSpeed;
             }
         } else {
             if (m_BounceEnabled) {
                 m_Bouncing = false;
-                m_BounceLoop = fld::player::g_MoveWork.unk_194;
-                m_BounceScaleX = fld::player::g_MoveWork.unk_198;
-                m_BounceScaleY = fld::player::g_MoveWork.unk_19c;
+                m_BounceLoop = fld::player::g_MoveWork.turnBounceLoop;
+                m_BounceScaleX = fld::player::g_MoveWork.turnBounceScaleX;
+                m_BounceScaleY = fld::player::g_MoveWork.turnBounceScaleY;
                 m_BounceTime = 0.0f;
-                m_BounceFrame = fld::player::g_MoveWork.unk_1a0;
-                m_BounceSpeed = fld::player::g_MoveWork.unk_1a4;
+                m_BounceFrame = fld::player::g_MoveWork.turnBounceFrame;
+                m_BounceSpeed = fld::player::g_MoveWork.turnBounceSpeed;
             }
         }
     }
@@ -3032,7 +3033,7 @@ Param::Param()
       m_HitCorrect(0),
       m_DrawFlags(0),
       m_GroundFlags(0),
-      reserved_21c{},
+      m_ExtraReactionMask(0),
       m_HitMapFlag(0),
       m_HitMapSideMaterial(0),
       m_HitMapSidePos(),
@@ -3443,7 +3444,7 @@ void Chr::checkHit(void* data, bool react) {
     bool otherIsNotPlayer = otherChr == nullptr || DynamicCast<fld::player::Player>(otherChr) == nullptr;
 
     bool canCheckPlayerJump = true;
-    if (mario->m_YoshiFlyEndValue > 0.0f) {
+    if (mario->m_YoshiFlyEndTime > 0.0f) {
         canCheckPlayerJump = false;
     } else if (mario->m_StateManager->m_Current != nullptr) {
         canCheckPlayerJump = mario->m_StateManager->m_Current->m_Id != fld::player::STATE_YOSHI_FLYING;
@@ -3611,7 +3612,7 @@ void Chr::checkHit(void* data, bool react) {
                 }
             } else {
                 if (mobj == nullptr || otherIsNotPlayer ||
-                    !(mario->m_Flags->action & fld::player::ACTION_PARTY_NO_CALL)) {
+                    !(mario->m_Flags->action & fld::player::ACTION_KOURA_ATTACK)) {
                     info->m_Place = collision::hit::HIT_PLACE_STAMP;
                 } else {
                     info->m_Place = collision::hit::HIT_PLACE_FRONT;
@@ -3638,7 +3639,7 @@ post_reaction:
         fld::npc::Npc* hitNpc = dynamic_cast<fld::npc::Npc*>(this);
         if (hitNpc == nullptr) {
             info->m_Place = static_cast<u32>(-1);
-        } else if (!hitNpc->m_IsEnemy || !fld::player::g_MoveWork.unk_10f) {
+        } else if (!hitNpc->m_IsEnemy || !fld::player::g_MoveWork.enemyTouchCounts) {
             info->m_Place = static_cast<u32>(-1);
         }
     } else if (mario->m_SystemCtrl->onDownDokan) {
@@ -3972,7 +3973,7 @@ void Chr::updateMove() {
     }
 
     m_HitResultFlags &= ~0x18001du;
-    reserved_21c = 0;
+    m_ExtraReactionMask = 0;
     m_GroundFlags = m_DrawFlags;
     m_DrawFlags = 0;
     m_HitChr.assign(nullptr);

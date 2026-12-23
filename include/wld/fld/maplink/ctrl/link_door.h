@@ -9,12 +9,13 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** A door. */
 class LinkDoor : public CtrlBase {
 public:
     ~LinkDoor() override;
-    void entry(LinkNode* link) override;  // 0x710057a0a0
-    void setupEnter(as::ContextHandle context, LinkNode* link) override;  // 0x710057a358
-    void setupExit(as::ContextHandle context, LinkNode* link) override;   // 0x710057a400
+    void entry(LinkNode* link) override;
+    void setupEnter(as::ContextHandle context, LinkNode* link) override;
+    void setupExit(as::ContextHandle context, LinkNode* link) override;
 };
 
 }  // namespace ctrl

@@ -710,9 +710,6 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
     for (u32 i = 0; i < n; i++) {
         timeRate += static_cast<const EasingParam*>(list.At(i))->GetTimeRate();
     }
-    // FAKE: `rTimeRate` is bound to s12, the register it has in main.
-    register f32 rTimeRate asm("s12") = timeRate;
-    FAKE_USE_FP_VOLATILE(rTimeRate);
     f32 t = rate / time_s;
     f32 value = CurveValue<f32>::Zero();
     f32 sum = 0.0f;
@@ -737,11 +734,10 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
         value += delta;
         begin = end;
     }
-    // FAKE: `rValue` is bound to s11, the register it has in main.
-    register f32 rValue asm("s11") = value;
-    FAKE_USE_FP_VOLATILE(rValue);
-    return (value + Evaluate<f32>(t - begin, span, *static_cast<const EasingParam*>(list.At(i))) * curveLength) /
-           length;
+    f32 result = value + Evaluate<f32>(t - begin, span, *static_cast<const EasingParam*>(list.At(i))) * curveLength;
+    // FAKE: `value` is read once more here, so that it lives longer than `timeRate`.
+    FAKE_VALUE_FP_DEP(result, value);
+    return result / length;
 }
 
 /** The same, written to `out`; the vector kinds do nothing. */

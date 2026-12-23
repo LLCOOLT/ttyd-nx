@@ -12,6 +12,7 @@ namespace wld {
 namespace fld {
 namespace npc {
 
+/** The script's own placement of an NPC (EntryGenerate takes it); its members are those of DisposNpc. */
 struct DisposData {
     as::string dataName;   // 0x0 (not registered)
     as::string name;       // m_name
@@ -22,7 +23,7 @@ struct DisposData {
     bool enemy;            // m_enemy
     u8 pad_5a[0x60 - 0x5a];
     as::string btlSetId;   // m_btlSetId
-    as::string modelName;  // 0x78 (not registered)
+    as::string defeatFlagKind;  // 0x78 (not registered): see DisposNpc
     u32 mapCheck;          // 0x90 (DisposNpc::mapCheck)
     bool traceHitOff;      // 0x94 (DisposNpc::traceHitOff)
     u8 pad_95[0x98 - 0x95];
@@ -44,9 +45,9 @@ struct DisposData {
     s32 traceType;                 // 0xec (DisposNpc::traceType)
     const char* traceActionType;   // 0xf0 (DisposNpc::traceActionType)
     f32 distanceHideLength;        // 0xf8 (DisposNpc::distanceHideLength)
-    bool unk_fc;                   // 0xfc (DisposNpc::unk_10c)
+    bool reserved_fc;
     u8 pad_fd[0x100 - 0xfd];
-    f32 unk_100;                   // 0x100 (DisposNpc::unk_110)
+    f32 reserved_100;
     u8 pad_104[0x108 - 0x104];
     as::string funcInit;    // m_func_INIT
     as::string funcEntry;   // m_func_ENTRY

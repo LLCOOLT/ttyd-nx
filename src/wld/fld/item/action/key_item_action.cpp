@@ -11,12 +11,14 @@ namespace fld {
 namespace item {
 namespace action {
 
-// 0x7100555174
 bool KeyItemAction::isGettable(const ItemData* data, s32* unused) {
     return true;
 }
 
-// 0x710055517c
+/**
+ * Puts the key item in the pouch, marks it as found and starts the common get event unless the item has its
+ * own.
+ */
 bool KeyItemAction::canGet(const ItemData* data, Item* item) {
     SetCollected(as::string(data->id));
     pouch::g_PouchData->getItem(data->id);
@@ -26,12 +28,12 @@ bool KeyItemAction::canGet(const ItemData* data, Item* item) {
     return true;
 }
 
-// 0x7100555218
+/** Whether the pouch has the key item. */
 bool KeyItemAction::isHeld(const ItemData* data) {
     return pouch::g_PouchData->checkItem(data->model) != 0;
 }
 
-// 0x7100555244
+/** Starts the item: got at once, waiting in its place, or coming out of its block. */
 void KeyItemAction::onEntry(Item* item) {
     ItemStateId id;
     if (item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
@@ -42,7 +44,7 @@ void KeyItemAction::onEntry(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x71005552f0
+/** Starts the get: the quick one or the one with a reaction, by the item's event type. */
 void KeyItemAction::startGet(Item* item) {
     ItemStateId id;
     if (item->m_GetEventType == 0) {
@@ -55,7 +57,6 @@ void KeyItemAction::startGet(Item* item) {
     item->m_StateManager->change(id);
 }
 
-// 0x710055538c
 void KeyItemAction::onGetFailed(Item* item) {}
 
 }  // namespace action

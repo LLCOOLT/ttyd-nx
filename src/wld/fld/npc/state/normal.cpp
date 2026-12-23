@@ -15,6 +15,7 @@ namespace state {
 
 Normal::Normal(const char* name, s32 id) : State(name, id) {}
 
+/** Runs the main script, unless it still runs, and forgets the chase. */
 void Normal::enter(Npc* npc) {
     npc->m_ExitReason = 0;
     if (!npc->keepMainAction() && npc->m_StateReady) {
@@ -26,6 +27,7 @@ void Normal::enter(Npc* npc) {
     npc->m_ChaseWaitFrames = 0;
 }
 
+/** Lets the NPC fall, and makes the steps of one that strolls quieter while Mario is stopped. */
 void Normal::update(Npc* npc) {
     npc->updateFreeFall();
     if (npc->m_UrouroMoving) {
@@ -36,11 +38,16 @@ void Normal::update(Npc* npc) {
     }
 }
 
+/** The NPC no longer strolls. */
 void Normal::exit(Npc* npc) {
     npc->m_UrouroMoving = false;
     npc->m_FootstepSEVolume = 1.0f;
 }
 
+/**
+ * What makes the NPC leave its normal life: a hit, a talk, Mario in the way or in range, or an enemy that
+ * sees him.
+ */
 void Normal::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
@@ -51,13 +58,8 @@ void Normal::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
     u32 marioFlags = mario->m_StatusFlags;
-    // A talk offer, a block or a range action changes the state and then still goes through the
-    // idle checks below (main jumps from the inlined changeState into them). Each path keeps the
-    // previous action with Npc::pushActionPrev; the back end inlines it except under the block,
-    // which reads as a cold call site because IsTalkOffered is still a call (a plain 50% branch)
-    // when the inliner weighs it. The range test comes before the block test so that the block
-    // path, not the range one, ends right before the state change: otherwise the range path's
-    // `next = RANGE_ACTION` falls through into it and is tail-merged with its other copy.
+    // A talk offer, a block or a range action changes the state and then still goes through the idle checks
+    // below. Each path keeps the previous action with Npc::pushActionPrev.
     if ((npc->m_ReactionFlags & drawFlags) != 0) {
         bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
         if (react) {
@@ -95,7 +97,7 @@ void Normal::postCollision(Npc* npc) {
     if (npc->m_IsEnemy && sys::GetActiveSystemFlags() != 0) {
         return;
     }
-    if (npc->m_Prowl == nullptr) {
+    if (npc->m_Dispos.npcId == nullptr) {
         return;
     }
     if (npc->m_ReturnEnabled &&

@@ -317,7 +317,7 @@ void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
     CommandWork* command = g_BattleWork->m_Command;
     unit::BTLUNIT* attacker = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
-    CommandCursor* cursor = attacker != nullptr && attacker->m_KindId != unit::KIND_ID_MARIO
+    CommandCursor* cursor = attacker != nullptr && attacker->m_KindId != UNITKIND_MARIO
                                 ? &command->m_PartyActClass
                                 : &command->m_MarioActClass;
     // The buttons from the back of the ring to the front.
@@ -1078,7 +1078,7 @@ void UIRingCommand::getRingCenter(math::Vec3* center) {
         if (attacker != nullptr) {
             math::Vec3 marioPos = mario->m_Position;
             math::Vec3 partyPos = party->m_Position;
-            bool behind = attacker->m_KindId == unit::KIND_ID_MARIO ? marioPos.get_x() < partyPos.get_x()
+            bool behind = attacker->m_KindId == UNITKIND_MARIO ? marioPos.get_x() < partyPos.get_x()
                                                                     : partyPos.get_x() < marioPos.get_x();
             if (behind) {
                 *center = m_Layout->getLocatorWorldPos("Lct_Btn_Main_Back");

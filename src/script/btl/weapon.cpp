@@ -156,13 +156,6 @@ static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* unit, s32 id) {
     return parts;
 }
 
-// The target flags of the two sides: a confused unit's weapon aims at the other one.
-static const u32 WEAPON_TARGET_SIDE_MASK = 0x300;
-static const u32 WEAPON_TARGET_SIDE_OWN = 0x100;
-static const u32 WEAPON_TARGET_SIDE_OTHER = 0x200;
-// The attack flag that keeps the weapon facing the side's own way.
-static const u32 WEAPON_ATTACK_FLAG_SAME_DIR = 0x10000000;
-
 /** Fills the battle's target table with the parts on side `belong` the weapon of unit `id` can target. */
 static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     s32 index = BattleTransID(as::Context::current(), id);
@@ -171,7 +164,7 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
     u32 targetFlags = data->m_TargetFlags;
     u32 attackFlags = data->m_AttackFlags;
-    s32 dir = (attackFlags & WEAPON_ATTACK_FLAG_SAME_DIR) ? face : -face;
+    s32 dir = (attackFlags & data::WEAPON_ATTACK_FLAG_SELECT_OWN_LAST) ? face : -face;
     work.m_Weapon = data;
     unit::BTLUNIT* const* attacker = &g_BattleWork->m_Units[static_cast<u32>(index)];
     work.m_AttackUnitId = index;
@@ -180,11 +173,13 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     work.m_AttackFlags = attackFlags;
     work.m_Dir = dir;
     if ((*attacker)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-        u32 side = work.m_TargetFlags & WEAPON_TARGET_SIDE_MASK;
-        if (side == WEAPON_TARGET_SIDE_OWN) {
-            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OTHER;
-        } else if (side == WEAPON_TARGET_SIDE_OTHER) {
-            work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OWN;
+        u32 side = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
+        if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+        } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
+            work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
+                data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     wld::btl::SamplingEnemy(&work);
@@ -309,7 +304,7 @@ static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     bool enough = false;
     if (unit != nullptr) {
         data::WEAPON* data = FindWeapon(weapon);
-        unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+        unit::BTLUNIT* owner = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
         s32 fp = owner->m_Fp;
         if (fp >= unit->getWeaponCost(data)) {
             s32 ap = pouch::g_PouchData->ap;

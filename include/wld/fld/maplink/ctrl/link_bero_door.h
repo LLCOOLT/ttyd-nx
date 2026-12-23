@@ -9,10 +9,11 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** A way out at the map's edge that is opened like a door. */
 class LinkBeroDoor : public CtrlBase {
 public:
     ~LinkBeroDoor() override;
-    void entry(LinkNode* link) override;  // 0x7100aa69d4
+    void entry(LinkNode* link) override;
 };
 
 }  // namespace ctrl

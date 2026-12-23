@@ -16,13 +16,14 @@ namespace fld {
 namespace player {
 namespace state {
 
-// Bowser stands in the water of a 2D stage ("BB_Water"), looked for at his height scaled by
-// MoveWork::koopaWaterCheckScale, then at 0.7 of it (as player.cpp's).
+/**
+ * Bowser stands in the water of a 2D stage ("BB_Water"), looked for at his height scaled by
+ * MoveWork::koopaWaterCheckScale, then at 0.7 of it (as player.cpp's).
+ */
 static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    // The first point in a block of its own: the second one takes its stack slot.
     {
         PlayerStyle* style = player->m_Style.get();
         f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
@@ -40,7 +41,7 @@ static bool IsKoopaInWater(Player* player) {
     return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The entry `name` of wld::chr::s_jumpData (as player.cpp's).
+/** The entry `name` of wld::chr::s_jumpData (as player.cpp's). */
 static const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -55,12 +56,13 @@ static const chr::JumpData* FindJumpData(const char* name) {
     return nullptr;
 }
 
+/** A zero vector. */
 static const math::Vec3& ZeroOffset() {
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     return s_Zero;
 }
 
-// 0x71008fabc8
+/** Bowser starts a stroke up in the water. */
 void WaterUp::enter(Player* player) {
     player->getStateManager()->setSwimJumpData(true);
     player->changeAnime("泳ぎ", 0, 0.0f, false, false);
@@ -71,7 +73,7 @@ void WaterUp::enter(Player* player) {
     hit->clearPushes();
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
-    player->m_SystemCtrl->jumpCount = 0;
+    player->m_SystemCtrl->downDokanWait = 0.0f;
     // The bubbles of Bowser's level.
     switch (player->getKoopa2DLevel()) {
     case 0:
@@ -102,7 +104,7 @@ void WaterUp::enter(Player* player) {
     }
 }
 
-// The A button: a new stroke in the water, else the jump out of it.
+/** The A button: a new stroke in the water, else the jump out of it. */
 static void StrokeOrJump(Player* player, bool force) {
     if (IsKoopaInWater(player)) {
         player->m_StateManager->change(STATE_WATER_UP, force);
@@ -114,7 +116,7 @@ static void StrokeOrJump(Player* player, bool force) {
     player->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
 }
 
-// 0x71008fae58
+/** Bowser swims up; at the end of the stroke he sinks, and above the water he jumps. */
 void WaterUp::update(Player* player) {
     g_MoveWork.waterUpEndTime = 200.0f;
     g_MoveWork.waterUpAnimeTime = 500.0f;
@@ -142,10 +144,9 @@ void WaterUp::update(Player* player) {
     }
 }
 
-// 0x71008fb4a8
+/** A wall stops the way forward. */
 void WaterUp::postCollision(Player* player) {
-    // FIXME: m_DrawFlags bit 8 is not named.
-    if (player->m_DrawFlags & 0x100) {
+    if (player->m_DrawFlags & TOUCH_WALL) {
         player->m_SystemCtrl->moveVec = ZeroOffset();
     }
 }

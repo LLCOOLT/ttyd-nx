@@ -366,7 +366,7 @@ inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
         return;
     }
     f32 volume;
-    if (!(mario->m_MoveColorLv <= 96.0f) && actUnit->m_KindId != unit::KIND_ID_PARTY) {
+    if (!(mario->m_MoveColorLv <= 96.0f) && actUnit->m_KindId != UNITKIND_PARTY) {
         volume = 1.0f;
     } else {
         volume = 0.5f;
@@ -449,12 +449,12 @@ void CommandWork::startCommandInput() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             party = unit;
             break;
         }
     }
-    if (party == nullptr || attacker->m_KindId == unit::KIND_ID_MARIO) {
+    if (party == nullptr || attacker->m_KindId == UNITKIND_MARIO) {
         m_ChangeTime = snd::data::GetDefineData("BTL_CMD_CHANGE_TIME_MARIO")->value.f / 16.666666f;
         if (party != nullptr) {
             ::ui::hud::StatusHpMario();
@@ -976,7 +976,7 @@ bool CommandWork::startAudienceAttack() {
     BTLUNIT* mario;
     for (s32 i = 0;; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             mario = unit;
             break;
         }
@@ -1033,11 +1033,6 @@ extern const char* g_ConfuseOperationWeaponMario1;
 extern const char* g_ConfuseOperationWeaponParty1;
 extern const char* g_ConfuseOperationWeaponMario2;
 extern const char* g_ConfuseOperationWeaponParty2;
-
-// WEAPON::m_TargetFlags' target count bits (the plural bit's name invented) and the
-// WEAPON::m_SpecialFlags bit of the weapons a confused unit may pick (name invented).
-const u32 WEAPON_TARGET_FLAG_COUNT_MASK = 0x3000000;
-const u32 WEAPON_SPECIAL_FLAG_CONFUSE = 0x10000;
 
 namespace {
 
@@ -1099,7 +1094,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         g_ACHelpDisp.m_Speed = 10.0f;
     }
     if (unit->m_Belong != unit::BTL_BELONG_PLAYER ||
-        (unit->m_KindId != unit::KIND_ID_MARIO && unit->m_KindId != unit::KIND_ID_PARTY)) {
+        (unit->m_KindId != UNITKIND_MARIO && unit->m_KindId != UNITKIND_PARTY)) {
         return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
     }
     if (m_MultiItemKind != 0) {
@@ -1109,7 +1104,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
 
     // The menu class: neither the items nor the special moves.
     makeActClassTable();
-    CommandCursor* classCursor = GetActingUnit()->m_KindId != unit::KIND_ID_MARIO ? &m_PartyActClass : &m_MarioActClass;
+    CommandCursor* classCursor = GetActingUnit()->m_KindId != UNITKIND_MARIO ? &m_PartyActClass : &m_MarioActClass;
     s32 num = 0;
     for (s32 i = 0; i < classCursor->m_Num; i++) {
         if (m_Ring[i].m_Enable && m_Ring[i].m_Kind != seq::ACTCLASS_ITEM && m_Ring[i].m_Kind != seq::ACTCLASS_SUPER_ACTION) {
@@ -1140,8 +1135,8 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         num = 0;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             const data::WEAPON* weapon = m_Weapons[i].m_Weapon;
-            if (m_Weapons[i].m_Enable && (weapon->m_SpecialFlags & WEAPON_SPECIAL_FLAG_CONFUSE) &&
-                (weapon->m_TargetFlags & WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE) {
+            if (m_Weapons[i].m_Enable && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CONFUSE) &&
+                (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE) {
                 picks[num++] = i;
             }
         }
@@ -1153,8 +1148,8 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         if (m_Weapons[cursor->m_Index].m_Enable) {
             selectWeaponDecide(m_ActKind, cursor->m_Index);
             data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
-            if ((weapon->m_SpecialFlags & WEAPON_SPECIAL_FLAG_CONFUSE) &&
-                (weapon->m_TargetFlags & WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE) {
+            if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CONFUSE) &&
+                (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_COUNT_MASK) == data::WEAPON_TARGET_FLAG_SINGLE) {
                 s32 count = g_WeaponTargetWork.m_TargetCount;
                 if (!(count > 0)) {
                     return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
@@ -1191,7 +1186,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     case seq::ACTCLASS_OPERATION: {
         // An operation: the partner change, running away or defending.
         makeOperationTable();
-        CommandCursor* cursor = GetActingUnit()->m_KindId != unit::KIND_ID_MARIO ? &m_PartyOperation : &m_MarioOperation;
+        CommandCursor* cursor = GetActingUnit()->m_KindId != UNITKIND_MARIO ? &m_PartyOperation : &m_MarioOperation;
         num = 0;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             s32 kind = m_Operations[i].m_Kind;
@@ -1212,12 +1207,12 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         m_OperationKind = operation.m_Kind;
         switch (m_OperationKind) {
         case 1:
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario1));
             }
             return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponParty1));
         case 2:
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario2));
             }
             return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponParty2));
@@ -1228,7 +1223,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         case seq::ACT_OPERATION_APPEAL:
             return MakeStringWork("btldefaultevt_Appeal");
         case seq::ACT_OPERATION_DEFEND:
-            if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            if (unit->m_KindId == UNITKIND_MARIO) {
                 return MakeStringWork("btldefaultevt_Defend");
             }
             return MakeStringWork("btldefaultevt_DefendParty");
@@ -1313,7 +1308,7 @@ bool CommandWork::checkChangePositionEnable() {
     }
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* mario = g_BattleWork->m_Units[i];
-        if (mario == nullptr || mario->m_KindId != unit::KIND_ID_MARIO || mario->m_Belong != unit::BTL_BELONG_PLAYER) {
+        if (mario == nullptr || mario->m_KindId != UNITKIND_MARIO || mario->m_Belong != unit::BTL_BELONG_PLAYER) {
             continue;
         }
         if (!CanChangePosition(mario) || (mario->m_Attribute & unit::UNITATTR_Hide)) {
@@ -1555,11 +1550,11 @@ void CommandWork::checkPinchStatus(bool first) {
     }
     // Mario or the partner in danger, then in a pinch, plays the pinch sound every second.
     BTLUNIT* unit = FindPinchUnit(unit::STATUSFLAG_DANGER);
-    bool ok = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
+    bool ok = unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) &&
               unit->m_Hp > 0;
     if (!ok) {
         unit = FindPinchUnit(unit::STATUSFLAG_PINCH);
-        ok = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
+        ok = unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) &&
              unit->m_Hp > 0;
     }
     if (!ok) {
@@ -2300,7 +2295,8 @@ void CommandWork::seqFirstAct() {
                     u->m_EntryEventContext = handle;
                     continue;
                 }
-                if ((setData->m_Flags & 0x100000) && (u->m_KindId == 4 || u->m_KindId == 6)) {
+                if ((setData->m_Flags & 0x100000) &&
+                    (u->m_KindId == UNITKIND_MARIO || u->m_KindId == UNITKIND_PARTY)) {
                     u->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
                     u->m_Attribute |= unit::UNITATTR_DispOff;
                     continue;
@@ -2308,7 +2304,7 @@ void CommandWork::seqFirstAct() {
                 const char* func = nullptr;
                 if (fld::g_Manager->m_PlayerManager->find("mario") != nullptr &&
                     fld::g_Manager->m_PlayerManager->find("mario")->isYoshiRide() &&
-                    (u->m_KindId == unit::KIND_ID_MARIO ||
+                    (u->m_KindId == UNITKIND_MARIO ||
                      // FAKE: operator==(string, const char*) written out.
                      (u->m_KindBase.size() == 20 &&
                       u->m_KindBase.compare(0, std::string::npos, "UNITKIND_PARTY_YOSHI", 20) == 0))) {

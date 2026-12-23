@@ -176,6 +176,10 @@ struct UnitMove {
 };
 static_assert(sizeof(UnitMove) == 0x90, "UnitMove layout");
 
+// A bit of UNITPARTS::m_Attribute beside the script's PARTSATTR_*: the part a unit's positioned sounds play from when
+// its body has no model (BTLUNIT::playSe). Name invented.
+const s32 PARTSATTR_SOUND_SOURCE = 1 << 3;
+
 /** A part of a battle unit. */
 class UNITPARTS : public HandlePtr {
 public:

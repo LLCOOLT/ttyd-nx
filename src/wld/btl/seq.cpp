@@ -138,7 +138,7 @@ __attribute__((always_inline)) inline void RunRecoveryEventInt(BTLUNIT* unit, co
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayRecoverySe(BTLUNIT* unit) {
     unit->playSePos("SE_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
-    if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
         unit->getBodyParts()->playSe("VIB_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
     }
 }
@@ -862,9 +862,9 @@ void CommandWork::seqTurn() {
                         BattleDamageDirect(unit::BTLID_SYSTEM, unit, nullptr, 1, 0, 0,
                                            BTL_CODE_FLAG_LASTATTACK | BTL_CODE_DMG_COLD, 0, 0, 0, true,
                                            unit::BTLID_SYSTEM, 0);
-                        if (unit->m_Status.m_FreezeKindId == unit::KIND_ID_MARIO) {
+                        if (unit->m_Status.m_FreezeKindId == UNITKIND_MARIO) {
                             g_BattleWork->m_MarioFireDamageCount++;
-                        } else if (unit->m_Status.m_FreezeKindId == unit::KIND_ID_PARTY) {
+                        } else if (unit->m_Status.m_FreezeKindId == UNITKIND_PARTY) {
                             g_BattleWork->m_PartyFireDamageCount++;
                         }
                     }
@@ -1228,7 +1228,7 @@ inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
     if (kindOneOnly) {
         for (; i < UNIT_MAX; i++) {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_UnitOrder[i]);
-            if (unit == nullptr || unit->m_KindId != 1) {
+            if (unit == nullptr || unit->m_KindId != UNITKIND_ENEMY) {
                 continue;
             }
             s32 turn, power;
@@ -1450,7 +1450,7 @@ void CommandWork::seqMove() {
                     unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
                 }
             }
-            if (BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)->m_KindId == unit::KIND_ID_MARIO) {
+            if (BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)->m_KindId == UNITKIND_MARIO) {
                 // Without a jump (hammer) badge or better boots (hammer), the jump (hammer)
                 // command needs no list; with the badge switch, when it offers one weapon.
                 pouch::PouchData* pouch = pouch::g_PouchData;
@@ -1602,9 +1602,9 @@ void CommandWork::seqAct() {
         g_BattleWork->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
         ResetGuardInput(g_BattleWork->m_AC);
         bool stopped = true;
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == UNITKIND_MARIO) {
             stopped = IsStatusStopped(unit);
-        } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        } else if (unit->m_KindId == UNITKIND_PARTY) {
             stopped = IsStatusStopped(unit);
         }
         if (stopped) {
@@ -1616,7 +1616,7 @@ void CommandWork::seqAct() {
             BattleSetSeq(g_BattleWork, SEQ_ACT, 0x600000f);
             return;
         }
-        if (unit->m_KindId == unit::KIND_ID_MARIO && (unit->m_Attribute & unit::UNITATTR_Hide)) {
+        if (unit->m_KindId == UNITKIND_MARIO && (unit->m_Attribute & unit::UNITATTR_Hide)) {
             BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000004);
             return;
         }
@@ -1719,7 +1719,7 @@ void CommandWork::seqAct() {
         ui::UIAC* ac = g_BattleWork->m_UIManager->getUI<ui::UIAC>();
         ac->m_AddAudience = true;
         ResetGuardInput(g_BattleWork->m_AC);
-        if (unit->m_KindId == 1) {
+        if (unit->m_KindId == UNITKIND_ENEMY) {
             g_BattleWork->m_BattleFlags |= BATTLE_FLAG_GUARD;
             ResetGuardInput(g_BattleWork->m_AC);
         }
@@ -1832,7 +1832,7 @@ void CommandWork::seqAct() {
         {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
-                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY))) {
                 if (!waitAllActiveEvtEndEx(false, true)) {
                     return;
                 }
@@ -1952,7 +1952,8 @@ void CommandWork::seqAct() {
             // The act is over: one move less, unless the unit hustles.
             if (unit->m_StatusFlags & unit::STATUSFLAG_HUSTLE) {
                 unit->m_StatusFlags &= ~unit::STATUSFLAG_HUSTLE;
-            } else if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (unit->m_KindId != unit::KIND_ID_MARIO && unit->m_KindId != unit::KIND_ID_PARTY) ||
+            } else if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) ||
+                       (unit->m_KindId != UNITKIND_MARIO && unit->m_KindId != UNITKIND_PARTY) ||
                        (g_BattleWork->m_ACMasterMode == 0 || g_BattleWork->m_ACMasterMode == 0x10 || g_BattleWork->m_ACMasterMode == 0x20)) {
                 unit->m_MoveCount--;
             }
@@ -1991,7 +1992,7 @@ void CommandWork::seqAct() {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
             // FAKE: the same wait in both arms: the original keeps the tests.
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
-                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY))) {
                 if (!waitAllActiveEvtEnd(false)) {
                     return;
                 }
@@ -2084,7 +2085,7 @@ void CommandWork::seqAct() {
         {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
-                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY))) {
                 if (!waitAllActiveEvtEnd(false)) {
                     return;
                 }
@@ -2158,7 +2159,8 @@ void CommandWork::seqAct() {
         // FAKE: the same wait in both arms: the original keeps the tests.
         if (num > 1 && ((unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)),
                         ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
-                         (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))))) {
+                         (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO ||
+                                              unit->m_KindId == UNITKIND_PARTY))))) {
             if (!waitAllActiveEvtEnd(false)) {
                 return;
             }

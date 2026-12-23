@@ -31,16 +31,17 @@ namespace state {
 
 Stay::Stay(const char* name, s32 id) : State(name, id) {}
 
+/** The steps all partner states share after the collision. */
 void Stay::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
-// Mario rides Yoshi (his style "MarioYoshiRide"): the partner keeps its animation.
+/** Mario rides Yoshi (his style "MarioYoshiRide"): the partner keeps its animation. */
 static inline bool IsYoshiRide(player::Player* mario) {
     return mario != nullptr && mario->isYoshiRide();
 }
 
-// 0x7100575260
+/** Stands still, tired when the partner is low on HP. */
 void Stay::enter(Party* party) {
     bool keepAnime = IsYoshiRide(fld::g_Manager->m_PlayerManager->find("mario"));
     if (player::Player::isRunning(party->m_DamageEvent)) {
@@ -58,7 +59,7 @@ void Stay::enter(Party* party) {
     StopJump(party);
     party->m_StayTime = 0;
     party->m_StatusFlags |= chr::STATUS_GROUND;
-    if (party->m_FloatState != nullptr && party->m_FloatState->floating) {
+    if (party->m_Data != nullptr && party->m_Data->floating) {
         party->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL);
     }
     party->m_StayCount = 0;
@@ -105,7 +106,7 @@ void Stay::enter(Party* party) {
     }
 }
 
-// Whether the segment from the partner to Mario, both moved by `offset`, hits the map.
+/** Whether the segment from the partner to Mario, both moved by `offset`, hits the map. */
 static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& offset) {
     CollisionSegment seg;
     seg.m_Start = party->m_Position + offset;
@@ -114,8 +115,7 @@ static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& o
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
-// The same test for the two sideways offsets. main clears w of both sums twice there (once in the
-// first test), which the integer-view zero before operator='s own zero gives.
+/** The same test for the two sideways offsets. */
 static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec3& offset) {
     CollisionSegment seg;
     seg.m_Start = math::Vec3(nn::util::neon::VectorZeroW((party->m_Position + offset)._v));
@@ -124,8 +124,7 @@ static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
-// Follows again once the target has gone far enough (inline in Stay::update; the party comes by
-// reference, which sets main's frame).
+/** Follows again once the target has gone far enough. */
 static inline void FollowWhenFar(Party*& party, bool canFollow) {
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
         party->m_TargetDistance > party->m_LostTime) {
@@ -147,11 +146,10 @@ static inline void FollowWhenFar(Party*& party, bool canFollow) {
     }
 }
 
-// 0x710057562c
+/** Starts to walk, run or jump after Mario, or the event for standing a while. */
 void Stay::update(Party* party) {
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     u32 flags = sys::GetActiveSystemFlags();
-    // Declared in this order, main's join sets noMario's register before yoshiRide's.
     bool yoshiRide;
     bool noMario;
     if (!(flags & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO))) {
@@ -159,7 +157,7 @@ void Stay::update(Party* party) {
         yoshiRide = IsYoshiRide(mario);
     } else {
         // In the menu or through a map exit only while Mario's event flag 0x4 is set.
-        if (!(flags & sys::SYSTEM_FLAG_BERO) || mario == nullptr || !(mario->m_Flags->event & 0x4)) {
+        if (!(flags & sys::SYSTEM_FLAG_BERO) || mario == nullptr || !(mario->m_Flags->event & player::EVENT_EXIT)) {
             return;
         }
         noMario = false;
@@ -227,6 +225,7 @@ void Stay::update(Party* party) {
     party->checkSlitMode();
 }
 
+/** Stops the event for standing a while. */
 void Stay::exit(Party* party) {
     party->m_StayCount = 0;
     party->m_ReturnCount = 0;

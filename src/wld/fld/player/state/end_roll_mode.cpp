@@ -27,8 +27,7 @@ void EndRollMode::postCollision(Player* player) {}
 
 namespace {
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -43,7 +42,7 @@ inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, co
 
 }  // namespace
 
-// The entry `name` of the player's style table (as player.cpp's).
+/** The entry `name` of the player's style table (as player.cpp's). */
 static const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
         g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
@@ -58,13 +57,13 @@ static const PlayerStyle* FindPlayerData(const char* name) {
     return nullptr;
 }
 
-// The frame control of the first animation of the player's model, or null.
+/** The frame control of the first animation of the player's model, or null. */
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
-// 0x71008f9b38
+/** Starts the change back from the paper tube, with the music as before. */
 void EndRollMode::enter(Player* player) {
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
@@ -101,7 +100,7 @@ void EndRollMode::enter(Player* player) {
     }
 }
 
-// 0x71008f9d98
+/** Lets the hit size grow back with the animation, then stands. */
 void EndRollMode::update(Player* player) {
     player->getStateManager()->m_Roll.updateEnd(player);
     // The collision object grows from the roll mode's size back to the plain one as the
@@ -141,7 +140,7 @@ void EndRollMode::update(Player* player) {
     }
 }
 
-// 0x71008fa0c8
+/** Mario is himself again, at once when the change was not finished. */
 void EndRollMode::exit(Player* player) {
     player->getStateManager()->m_Roll.finish(player);
     player->m_StyleFlags &= ~(chr::STYLE_SLIT_MODE | chr::STYLE_SLIT_NARROW);

@@ -16,6 +16,7 @@ void Zombie::postCollision(Item* item) {}
 
 void Zombie::exit(Item* item) {}
 
+/** Waits for the get event, lets the player go and has the item removed. */
 void Zombie::update(Item* item) {
     as::Context* event = item->m_GetEvent.get();
     if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {

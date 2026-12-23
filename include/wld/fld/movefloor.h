@@ -1,8 +1,7 @@
 #pragma once
 
 // The work object of a moving floor (the script namespace `movefloor`): the pointer an
-// as::Variable holds after Alloc. Only what the natives use is mapped; the names are the
-// natives'.
+// as::Variable holds after Alloc. The names are the natives'.
 
 #include "types.h"
 
@@ -14,8 +13,10 @@ namespace movefloor {
 const u8 FLAG_NO_STOP = 0x1;  // no stop or quake frames (GetStopFrame, GetQuakeFrame)
 const u8 FLAG_PAUSE = 0x2;    // IsPause
 
-// Alloc takes it from g_ScriptAllocator (0x90 bytes, cleared) and fills it from the local work
-// variables of the floor's script.
+/**
+ * Alloc takes it from g_ScriptAllocator (0x90 bytes, cleared) and fills it from the local work
+ * variables of the floor's script.
+ */
 struct Work {
     u32 flags;                // 0x00: FLAG_*
     s32 kind;                 // 0x04 (movefloor::GetKind, MOVE_FLOOR_KIND_*)

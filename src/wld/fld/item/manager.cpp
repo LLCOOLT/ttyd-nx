@@ -37,7 +37,6 @@ namespace wld {
 namespace fld {
 namespace item {
 
-// 0x7100557784 (misnamed ChrHandle::ChrHandle(const ItemHandle&) in functions.csv)
 chr::ChrHandle ItemHandle::toChrHandle() const {
     return chr::ChrHandle(get());
 }
@@ -47,15 +46,14 @@ Manager::Manager(cam::RoadData* road)
       m_DropItemMax(0x100),
       m_DisposItemMax(0xff),
       m_VanishCount(false),
-      m_Unk59(false),
-      m_Unk5a(false),
-      m_Unk5c(0),
+      reserved_59(false),
+      reserved_5a(false),
+      reserved_5c(0),
       m_DropDisabled(false),
       m_CommonEventDisabled(false) {
     m_ItemAlloc.Initialize(0x400, 0x20);
 }
 
-// 0x7100557830
 Manager::~Manager() {
     m_ItemAlloc.Finalize();
 }
@@ -63,7 +61,6 @@ Manager::~Manager() {
 // The size of the item pool's slots.
 const size_t ITEM_SLOT_SIZE = 0x1090;
 
-// 0x7100558de8
 void Manager::remove(chr::Chr* chr) {
     m_ChrList.erase(*chr);
     Item* item = chr::DynamicCast<Item>(chr);
@@ -71,7 +68,6 @@ void Manager::remove(chr::Chr* chr) {
     m_ItemAlloc.Free(item);
 }
 
-// 0x7100558e7c
 ItemHandle Manager::entry(const SetupParam* param) {
     // An item whose get flag is already set is not made again.
     if (param->getFlag != nullptr && pouch::g_Switch->getGswf(param->getFlag)) {
@@ -83,7 +79,6 @@ ItemHandle Manager::entry(const SetupParam* param) {
     return ItemHandle(item);
 }
 
-// 0x7100558f9c
 Action* Manager::getAction(s32 type) {
     static action::IconAction s_IconAction;
     static action::PouchAction s_PouchAction;
@@ -100,7 +95,6 @@ Action* Manager::getAction(s32 type) {
     return &s_IconAction;
 }
 
-// 0x71005590a4
 void Manager::setUseEvent(const as::string& id) {
     for (UseEvent& event : m_UseEvents) {
         if (event.itemId == id) {
@@ -111,21 +105,18 @@ void Manager::setUseEvent(const as::string& id) {
     }
 }
 
-// 0x71005585ec
 void Manager::clearUseEvents() {
     for (UseEvent& event : m_UseEvents) {
         event = {as::string(""), as::string("")};
     }
 }
 
-// 0x71005586f0
 std::string MakeDisposGetFlag(const std::string& map, const std::string& name) {
     std::string upper(map);
     std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
     return "GSWF_" + upper + "_$$ITEM_" + name;
 }
 
-// 0x7100558b3c
 bool Manager::isDisposGot(const DisposData* dispos) {
     const char* flag = dispos->getFlag;
     if (flag != nullptr) {
@@ -148,7 +139,6 @@ __attribute__((used)) static const char* const s_ItemStateNames[ITEM_STATE_NUM] 
     "OutSideControl",
 };
 
-// 0x7100557ac8
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
@@ -178,7 +168,6 @@ void Manager::drawDebugName() {
     }
     for (std::list<chr::Chr*>& group : groups) {
         {
-            // Not a math::Vec3 of its own: main leaves the result uninitialised before the call.
             nn::util::Vector3fType screen;
             math::Vec3 pos = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
@@ -222,7 +211,6 @@ void Manager::drawDebugName() {
     }
 }
 
-// 0x7100559200
 s32 GetCollectState(const ItemData* data) {
     switch (data->kind) {
     case ITEM_KIND_IMMEDIATELY:
@@ -256,7 +244,7 @@ s32 GetCollectState(const ItemData* data) {
     }
 }
 
-// 0x7100559230
+/** How far the item `id` has been collected (GetCollectState), 0 for an unknown one. */
 s32 GetType(const char* id) {
     const ItemData* data = GetData(id);
     if (data == nullptr) {
@@ -265,12 +253,14 @@ s32 GetType(const char* id) {
     return GetCollectState(data);
 }
 
+/** The flag of an item that has been collected. */
 // FAKE: the name is ours and nothing calls it, so the link drops it. Main places
 // std::operator+(const char*, const as::basic_string&) between GetType and UseItem and append(const
 // char*, size_t) at the end of this unit, so a function here built a flag name from an as::string;
 // the suffix gives append a second user, which keeps it out of line.
 as::string MakeCollectedFlag(const as::string& id) { return "SysItem_" + id + "_Collected"; }
 
+/** The loaded script called `name`, or an empty handle. */
 // FAKE: the body of as::Manager::findScript, which main inlines into UseItem, as in party.cpp.
 static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
@@ -286,6 +276,7 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
     return as::ScriptHandle();
 }
 
+/** Sets a script call's argument to a string. */
 // FAKE: UseItem's argument setters. The string goes by value so the temporary gets no lifetime
 // markers and keeps a stack slot of its own in each branch, as in main; the int form keeps main's
 // load order.
@@ -293,6 +284,7 @@ static inline void SetArgString(as::Context* context, u32 index, as::string valu
     context->m_ScriptContext->SetArgObject(index, &value);
 }
 
+/** The name "<prefix>_<suffix>" of a script thread. */
 // FAKE: the name buffer in its own scope, so it is dead before the context runs and shares its
 // stack slot with executeContext's std::function, as in main.
 static inline as::string MakeContextName(const std::string& prefix, const char* suffix) {
@@ -301,11 +293,11 @@ static inline as::string MakeContextName(const std::string& prefix, const char* 
     return as::string(name);
 }
 
+/** Sets a script call's argument. */
 static inline void SetArgDWord(as::Context* context, u32 index, u32 value) {
     context->m_ScriptContext->SetArgDWord(index, value);
 }
 
-// 0x7100559360
 void UseItem(ItemHandle item, const std::string& id) {
     const ItemData* data = GetData(id.c_str());
     if (strcmp(data->id, "IC_STAR") == 0) {
@@ -367,7 +359,6 @@ void UseItem(ItemHandle item, const std::string& id) {
     pouch->coin = std::min<s16>(std::max<s16>(pouch->coin + 1, 0), pouch::COIN_MAX);
 }
 
-// 0x7100559e70
 std::string GetCollectedFlag(const as::string& id) {
     std::string flag("");
     flag.append("SysItem_");
@@ -376,7 +367,6 @@ std::string GetCollectedFlag(const as::string& id) {
     return flag;
 }
 
-// 0x7100559fb0
 bool SetCollected(const as::string& id) {
     std::string flag = GetCollectedFlag(id);
     bool collected = pouch::g_Switch->getGswf(flag.c_str());
@@ -384,13 +374,11 @@ bool SetCollected(const as::string& id) {
     return !collected;
 }
 
-// 0x710055a070
 bool IsCollected(const as::string& id) {
     std::string flag = GetCollectedFlag(id);
     return pouch::g_Switch->getGswf(flag.c_str());
 }
 
-// 0x710055b420
 const ItemData* GetData(const char* id) {
     res::ResElf* elf = g_Wld->m_ItemData.getAs<res::ResElf>();
     return elf->m_File->findRecord<ItemData>("wld::fld::data::s_Data", id);
@@ -426,19 +414,18 @@ const ItemLotData::Entry* PickLotEntry(const ItemLotData* lot, s32 index, u32 we
 
 namespace data {
 
-// 0x710055e160
-const ObjData* FindMobjData(const char* id) {
+const mobj::MobjData* FindMobjData(const char* id) {
     // The map's own and the common map objects first, then the field's.
     if (fld::g_Manager->m_MapModelElfs[1] != nullptr && fld::g_Manager->m_MapModelElfs[1]->m_File != nullptr) {
-        const ObjData* data =
-            fld::g_Manager->m_MapModelElfs[1]->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
+        const mobj::MobjData* data =
+            fld::g_Manager->m_MapModelElfs[1]->m_File->findRecord<mobj::MobjData>("wld::fld::data::s_mobjData", id);
         if (data != nullptr) {
             return data;
         }
     }
     if (fld::g_Manager->m_TestMobjElf != nullptr && fld::g_Manager->m_TestMobjElf->m_File != nullptr) {
-        const ObjData* data =
-            fld::g_Manager->m_TestMobjElf->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
+        const mobj::MobjData* data =
+            fld::g_Manager->m_TestMobjElf->m_File->findRecord<mobj::MobjData>("wld::fld::data::s_mobjData", id);
         if (data != nullptr) {
             return data;
         }
@@ -447,13 +434,12 @@ const ObjData* FindMobjData(const char* id) {
     if (file == nullptr) {
         return nullptr;
     }
-    return file->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
+    return file->findRecord<mobj::MobjData>("wld::fld::data::s_mobjData", id);
 }
 
-// 0x710055e300
-const ObjData* FindAobjData(const char* id) {
+const mobj::MobjData* FindAobjData(const char* id) {
     fs::ElfFile* file = g_Wld->m_AobjData.getAs<res::ResElf>()->m_File;
-    return file->findRecord<ObjData>("wld::fld::data::s_aobjData", id);
+    return file->findRecord<mobj::MobjData>("wld::fld::data::s_aobjData", id);
 }
 
 }  // namespace data
@@ -463,7 +449,10 @@ const ObjData* FindAobjData(const char* id) {
 namespace dbg {
 namespace mobj {
 
-// 0x7100558890
+/**
+ * Sets the flag that says the item placed in the map was taken: the item's own GSWF or LSWF, else one named
+ * after the map and the item.
+ */
 void CollectedManager::collect(const CollectKey* key) {
     const char* flag = key->flagGroupId;
     if (flag != nullptr) {

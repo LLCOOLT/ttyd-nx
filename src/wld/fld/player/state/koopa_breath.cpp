@@ -16,6 +16,7 @@
 #include "collision/object/obj_root.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/col/manager.h"
+#include "wld/fld/chr_views.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 
@@ -26,14 +27,14 @@ namespace state {
 
 KoopaBreath::~KoopaBreath() {}
 
-// 0x71008f0718
+/** Ends the fire breath. */
 void KoopaBreath::exit(Player* player) {
     reset(player);
 }
 
 namespace {
 
-// The first animation of the player's model is still playing.
+/** The first animation of the player's model is still playing. */
 bool IsAnimePlaying(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr) {
@@ -43,8 +44,10 @@ bool IsAnimePlaying(Player* player) {
     return ctrl != nullptr && !(ctrl->m_Frame >= ctrl->m_EndFrame);
 }
 
-// Scales every emitter of `effect` by `scale` (eft::Effect::setScale with the three values in one
-// vector).
+/**
+ * Scales every emitter of `effect` by `scale` (eft::Effect::setScale with the three values in one
+ * vector).
+ */
 static inline void SetEffectScale(eft::Effect* effect, const math::Vec3& scale) {
     for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
         eft::Emitter* emitter = effect->getEmitter(i);
@@ -54,12 +57,13 @@ static inline void SetEffectScale(eft::Effect* effect, const math::Vec3& scale) 
     }
 }
 
+/** The part of the player's hit shape called `name`. */
 /** The hit shape part called `name`. */
 static inline collision::hit::ShapeObj* FindPart(Player* player, std::string_view name) {
     return player->m_HitShape->FindShape(name);
 }
 
-// Turns the breath's two hit shapes on or off.
+/** Turns the breath's two hit shapes on or off. */
 void EnableBreathHit(Player* player, bool enable) {
     collision::hit::ShapeObj* part = FindPart(player, "breath_hit");
     if (part->m_Active) {
@@ -71,9 +75,11 @@ void EnableBreathHit(Player* player, bool enable) {
     }
 }
 
-// Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
-// his feet. The height is taken before the point is built and the scale read inside it: the
-// multiply then keeps the height as its first operand.
+/**
+ * Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
+ * his feet. The height is taken before the point is built and the scale read inside it: the
+ * multiply then keeps the height as its first operand.
+ */
 bool IsInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style.get();
     f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
@@ -81,8 +87,10 @@ bool IsInWater(Player* player, f32 scale) {
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
-// The same check at the height MoveWork sets. The position is copied before the scale is read, so
-// the scale ranks after the height and the multiply keeps the height first (reset).
+/**
+ * The same check at the height MoveWork sets. The position is copied before the scale is read, so
+ * the scale ranks after the height and the multiply keeps the height first (reset).
+ */
 bool IsInWater(Player* player) {
     PlayerStyle* style = player->m_Style.get();
     f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
@@ -93,7 +101,7 @@ bool IsInWater(Player* player) {
 
 }  // namespace
 
-// 0x71008efb6c
+/** Starts the fire breath: Bowser stands still. */
 void KoopaBreath::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_MoveSpeed = 0.0f;
@@ -101,13 +109,10 @@ void KoopaBreath::enter(Player* player) {
     m_Step = -1;
 }
 
-// The breath's steps: -1 and 0 the stance, 1 its start, 2 the fire while B is held, 3 its end;
-// then the stay (or the water's fall).
-// Each level's two sounds are played in its case: the late SimplifyCFG sinks the second call into
-// one block after the lookup-table pass, so the volume 1.0f stays in d8 across the voice's call.
-// The scale switch becomes a lookup table indexed with sxtw. The breath is stopped written out
-// (the fade keeps its own slot, frame 0x110).
-// 0x71008efc04
+/**
+ * The breath's steps: -1 and 0 the stance, 1 its start, 2 the fire while B is held, 3 its end; then the stay
+ * (or the water's fall).
+ */
 void KoopaBreath::update(Player* player) {
     if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
         player->getStateManager()->updateHeight();
@@ -254,15 +259,16 @@ void KoopaBreath::update(Player* player) {
     }
 }
 
-// The landing and the leaving of the ground meanwhile: on landing Bowser's landing sound by his
-// level (from level 2 the screen shakes); off an edge in the water, the swim's fall.
-// 0x71008f0488
+/**
+ * The landing and the leaving of the ground meanwhile: on landing Bowser's landing sound by his
+ * level (from level 2 the screen shakes); off an edge in the water, the swim's fall.
+ */
 void KoopaBreath::postCollision(Player* player) {
     if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0) {
         if (!(player->m_StatusFlags & chr::STATUS_GROUND) || player->isOnGround()) {
             return;
         }
-        player->m_Flags->action |= ACTION_MOVE;
+        player->m_Flags->action |= ACTION_JUMP;
         player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_FALL;
         if (!player->m_Koopa2D) {
             return;
@@ -282,7 +288,7 @@ void KoopaBreath::postCollision(Player* player) {
     if (!player->isOnGround()) {
         return;
     }
-    player->m_Flags->action &= ~ACTION_MOVE;
+    player->m_Flags->action &= ~ACTION_JUMP;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
     player->updateDispModel(false);
     switch (player->getKoopa2DLevel()) {
@@ -317,14 +323,13 @@ void KoopaBreath::postCollision(Player* player) {
     }
 }
 
-// Ends the breath: its hit shapes, effect and sound, then the stay's animation (the water's when
-// Bowser swims in a 2D stage).
-// 0x71008f071c
+/**
+ * Ends the breath: its hit shapes, effect and sound, then the stay's animation (the water's when
+ * Bowser swims in a 2D stage).
+ */
 void KoopaBreath::reset(Player* player) {
     m_Step = -1;
     EnableBreathHit(player, false);
-    // StopBreath written out: the fade temporary stays the function's own (no lifetime markers),
-    // so it keeps its slot apart from the water checks' (main's frame 0x100).
     if (m_Effect.isValid()) {
         eft::g_Manager->fadeEffect(m_Effect.m_Effect);
     }

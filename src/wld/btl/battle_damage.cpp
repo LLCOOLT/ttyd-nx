@@ -27,6 +27,7 @@
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/btl/weapon/constants.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/system.h"
 
@@ -54,6 +55,10 @@ namespace {
 static u32 s_DamageElement;
 
 
+
+// A bit of a damage result, next to the BTL_CODE_FLAG_* ones: the attack had power before the defence was taken off.
+// A blocked hit then still shows its effect.
+const u32 RESULT_FLAG_HAD_POWER = 1 << 28;
 
 /** A hundred-sided die: 0 to 99. */
 inline s32 Rand100() {
@@ -150,12 +155,12 @@ static inline void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code);
 
 /** The unit whose FP `unit` pays with: Mario for a party member (GetFpPayer of btlunit.cpp). */
 static inline unit::BTLUNIT* FpPayer(unit::BTLUNIT* unit) {
-    if (unit->m_KindId != unit::KIND_ID_PARTY) {
+    if (unit->m_KindId != UNITKIND_PARTY) {
         return unit;
     }
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* mario = g_BattleWork->m_Units[i];
-        if (mario != nullptr && mario->m_KindId == unit::KIND_ID_MARIO && mario->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (mario != nullptr && mario->m_KindId == UNITKIND_MARIO && mario->m_Belong == unit::BTL_BELONG_PLAYER) {
             return mario;
         }
     }
@@ -233,7 +238,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         part = static_cast<unit::UNITPARTS*>(__builtin_assume_aligned(target->findBodyParts(), 16));
     }
     target->m_DamageParts = part;
-    if ((target->m_Attribute & unit::UNITATTR_NoSpin) && pattern - 0x15 < 4) {
+    if ((target->m_Attribute & unit::UNITATTR_NoSpin) && pattern - weapon::ATTACKPATTERN_CHUCHURINA_BINTA_L < 4) {
         target->m_DamagePattern = 0;
     } else {
         target->m_DamagePattern = pattern;
@@ -252,7 +257,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     f32 scale = ui::g_DispScale;
 
     bool tookDamage;
-    if (!(result & 0x2000) && (damage != 0 || fpDamage != 0)) {
+    if (!(result & BTL_CODE_FLAG_ABSORB) && (damage != 0 || fpDamage != 0)) {
         f32 px, py, pz;
         f32 hx, hy, hz;
         LoadPartPosition(independent, owner, part, &hx, &hy, &hz);
@@ -287,14 +292,14 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
         default:
-            if (target->m_DamagePattern != 0x1a) {
+            if (target->m_DamagePattern != weapon::ATTACKPATTERN_BG_FALL_DOWN) {
                 effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou", math::Vec3(px, py, pz), 1.0f,
                               math::Vec3(0.0f, 0.0f, 0.0f));
             }
             break;
         }
         if (target->m_Belong == 0) {
-            if (damage > 0 && !(target->m_Attribute & 0x400000)) {
+            if (damage > 0 && !(target->m_Attribute & unit::UNITATTR_NoDispDamage)) {
                 if (pattern == 0x1c) {
                     target->playSe("SE_EFF_Heart_Damage", 0.0f, 1.0f, 0.0f);
                     g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->healHP(px, py, pz, damage, true);
@@ -321,7 +326,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                 }
             }
         } else {
-            if (damage > 0 && !(target->m_Attribute & 0x400000)) {
+            if (damage > 0 && !(target->m_Attribute & unit::UNITATTR_NoDispDamage)) {
                 g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, damage, false);
             }
             if (fpDamage > 0) {
@@ -352,7 +357,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             }
         }
     } else {
-        if (!(result & 0x2000)) {
+        if (!(result & BTL_CODE_FLAG_ABSORB)) {
             f32 px, py, pz;
             f32 hx, hy, hz;
             LoadPartPosition(independent, owner, part, &hx, &hy, &hz);
@@ -367,7 +372,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             pz = scale * hz;
             switch (result & 0xff) {
             case BTL_CODE_DMG_NORMAL:
-                if (result & 0x10000000) {
+                if (result & RESULT_FLAG_HAD_POWER) {
                     switch (static_cast<u8>(s_DamageElement)) {
                     case BTL_CODE_DMG_FIRE:
                         effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(px, py, pz), 1.0f,
@@ -394,7 +399,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                                       math::Vec3(0.0f, 0.0f, 0.0f));
                         break;
                     }
-                    if (!(result & 0x4000)) {
+                    if (!(result & BTL_CODE_FLAG_INVALID_ATTACK)) {
                         if (target->m_Belong == 0) {
                             g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, true);
                         } else {
@@ -403,9 +408,9 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                     }
                 }
                 break;
-            case 0x14:
-            case 0x20:
-                if (result & 0x10000000) {
+            case BTL_CODE_NOTHING:
+            case BTL_CODE_DMG_NOTHING:
+                if (result & RESULT_FLAG_HAD_POWER) {
                     switch (static_cast<u8>(s_DamageElement)) {
                     case BTL_CODE_DMG_FIRE:
                         effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Fire", math::Vec3(px, py, pz), 1.0f,
@@ -432,7 +437,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                                       math::Vec3(0.0f, 0.0f, 0.0f));
                         break;
                     }
-                    if (!(result & 0x4000)) {
+                    if (!(result & BTL_CODE_FLAG_INVALID_ATTACK)) {
                         if (target->m_Belong == 0) {
                             g_BattleWork->m_UIManager->getUI<ui::UIDamage>()->damageHP(px, py, pz, 0, true);
                         } else {
@@ -457,9 +462,9 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     target->m_TotalHpDamage += damage;
     target->m_TotalFpDamage += fpDamage;
 
-    if (!(target->m_Attribute & 0x40000000) && !(part->m_Attribute & 0x800000)) {
+    if (!(target->m_Attribute & unit::UNITATTR_HPInfinity) && !(part->m_Attribute & unit::PARTSATTR_HPInfinity)) {
         target->m_HpGaugeFrom = target->m_Hp;
-        if (!(g_BattleWork->m_BattleFlags & 0x200000)) {
+        if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
             target->m_Hp -= damage;
         }
         if (target->m_Hp > target->m_MaxHp) {
@@ -480,7 +485,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         s32 curFp = FpPayer(target)->m_Fp;
         s32 newFp = curFp - fpDamage;
         target->m_FpRealDamage = curFp < fpDamage ? curFp : fpDamage;
-        if (!(g_BattleWork->m_BattleFlags & 0x200000)) {
+        if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
             if (newFp < 0) {
                 newFp = 0;
             }
@@ -491,12 +496,12 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
 
     if (tookDamage) {
         u32* total = nullptr;
-        if (target->m_KindId == unit::KIND_ID_MARIO) {
+        if (target->m_KindId == UNITKIND_MARIO) {
             if (g_BattleWork->m_MarioHitsTaken <= 99) {
                 g_BattleWork->m_MarioHitsTaken++;
             }
             total = &g_BattleWork->m_MarioDamageTaken;
-        } else if (target->m_KindId == unit::KIND_ID_PARTY) {
+        } else if (target->m_KindId == UNITKIND_PARTY) {
             if (g_BattleWork->m_PartyHitsTaken <= 99) {
                 g_BattleWork->m_PartyHitsTaken++;
             }
@@ -512,22 +517,22 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     s32* count = nullptr;
     if (attacker != nullptr) {
         if (tookDamage || fpDamage > 0) {
-            if (attacker->m_KindId == unit::KIND_ID_MARIO) {
+            if (attacker->m_KindId == UNITKIND_MARIO) {
 #if TTYD_VERSION >= 101
                 if (pattern != 0x1c)
 #endif
                 {
                     count = &g_BattleWork->m_MarioFireDamageCount;
                 }
-            } else if (attacker->m_KindId == unit::KIND_ID_PARTY) {
+            } else if (attacker->m_KindId == UNITKIND_PARTY) {
                 count = &g_BattleWork->m_PartyFireDamageCount;
             }
         }
     } else if (source != nullptr) {
         if (tookDamage || fpDamage > 0) {
-            if (source->m_KindId == unit::KIND_ID_MARIO) {
+            if (source->m_KindId == UNITKIND_MARIO) {
                 count = &g_BattleWork->m_MarioFireDamageCount;
-            } else if (source->m_KindId == unit::KIND_ID_PARTY) {
+            } else if (source->m_KindId == UNITKIND_PARTY) {
                 count = &g_BattleWork->m_PartyFireDamageCount;
             }
         }
@@ -568,43 +573,47 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     if (target->m_Hp <= 0) {
         s32 kindId = target->m_KindId;
         target->m_Hp = 0;
-        if (result & 0x100) {
-            if (target->m_Attribute & 0x10000) {
-                damageFlags = result | 0x200;
+        if (result & BTL_CODE_FLAG_LASTATTACK) {
+            if (target->m_Attribute & unit::UNITATTR_Undead) {
+                damageFlags = result | BTL_CODE_FLAG_FATAL;
                 switch (static_cast<u8>(result)) {
-                case 0x19:
-                case 0x1a:
-                case 0x30:
-                case 0x33:
-                case 0x34:
-                case 0x38:
-                    damageFlags = result | 0x600;
+                case BTL_CODE_DMG_FIRE:
+                case BTL_CODE_DMG_EXPLOSION:
+                case BTL_CODE_COUNTERDMG_FIRE:
+                case BTL_CODE_COUNTERDMG_MINE:
+                case BTL_CODE_COUNTERDMG_BOMB:
+                case BTL_CODE_COUNTERDMG_BOMB_COUNTER:
+                    damageFlags = result | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD;
                     break;
                 }
             } else {
-                damageFlags = result | 0x600;
+                damageFlags = result | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD;
                 // FAKE: Mario's and the partner's arm are the same: one test of both kinds folds to an
                 // `orr`, the original compares twice and shares one copy of the call.
-                if (kindId == unit::KIND_ID_MARIO    ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
-                    : kindId == unit::KIND_ID_PARTY ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
+                if (kindId == UNITKIND_MARIO    ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
+                    : kindId == UNITKIND_PARTY ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
                                                        : HoldsLifeShroom(target)) {
-                    damageFlags = result | 0xe00;
+                    damageFlags = result | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD |
+                        BTL_CODE_FLAG_EMERGENCY_REVIVAL;
                 }
             }
-            if (target->m_DamagePattern == 0x19 &&
-                ((damageFlags & 0xd00) != 0x500 || target->m_Regist->m_Values[0x10] == 0)) {
+            if (target->m_DamagePattern == weapon::ATTACKPATTERN_BLOW &&
+                ((damageFlags & (BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL_UNDEAD |
+                                 BTL_CODE_FLAG_EMERGENCY_REVIVAL)) !=
+                     (BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL_UNDEAD) ||
+                     target->m_Regist->m_Values[0x10] == 0)) {
                 target->m_DamagePattern = 0;
             }
-            if (damageFlags & 0x400) {
-                if (target->m_KindId == unit::KIND_ID_PARTY) {
+            if (damageFlags & BTL_CODE_FLAG_FATAL_UNDEAD) {
+                if (target->m_KindId == UNITKIND_PARTY) {
                     g_BattleWork->m_Audience->leaveBooing();
                 }
-                if (target->m_KindId == 1) {
-                    g_BattleWork->m_Audience->m_BaseFlags |= 0x1000;
+                if (target->m_KindId == UNITKIND_ENEMY) {
+                    g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_KILL_ENEMY;
                 }
             }
         }
-    } else if (target->m_DamagePattern == 0x19) {
+    } else if (target->m_DamagePattern == weapon::ATTACKPATTERN_BLOW) {
         target->m_DamagePattern = 0;
     }
 
@@ -612,7 +621,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     if (pattern == 0x1d) {
         return;
     }
-    if (pattern == 0x1b && target->m_Hp > 0) {
+    if (pattern == weapon::ATTACKPATTERN_NO_DAMAGE_FINISH && target->m_Hp > 0) {
         if (target->m_Kind == "UNITKIND_ENEMY_KAMEC_OBABA" || target->m_Kind == "UNITKIND_ENEMY_BOMHEI") {
             RunDirectDamageEvent(target, damageFlags);
         }
@@ -630,11 +639,11 @@ const s32 DAMAGE_PATTERN_NO_ICE = 0x1e;
 
 /** The rank of a partner, -1 for any other unit. */
 inline s32 PartyLv(unit::BTLUNIT* unit) {
-    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_PARTY) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
         return pouch::g_PouchData->party[id].lv;
     }
-    if (unit->m_KindId == 1) {
+    if (unit->m_KindId == UNITKIND_ENEMY) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
         return pouch::g_PouchData->party[id].lv;
     }
@@ -688,9 +697,9 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
         // The party id is looked up here, not through PartyLv: a by-value string argument written in
         // this function has no lifetime markers, so its slot is not shared with the status slots.
         s32 id;
-        if (attacker->m_KindId == unit::KIND_ID_PARTY) {
+        if (attacker->m_KindId == UNITKIND_PARTY) {
             id = g_BattleWork->getPartyId(attacker->m_Kind);
-        } else if (attacker->m_KindId == 1) {
+        } else if (attacker->m_KindId == UNITKIND_ENEMY) {
             id = g_BattleWork->getPartyId(attacker->m_Kind);
         } else {
             goto ice;
@@ -726,7 +735,7 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
 __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, unit::BTLUNIT* attacker,
                                                            s32 kind, u32 flags) {
     new (out) std::string("");
-    if (!(flags & 0x80000)) {
+    if (!(flags & BTL_CODE_FLAG_COUNTER_AC_SUCCESS)) {
         return;
     }
     if (kind == DAMAGE_KIND_HAMMER) {
@@ -857,7 +866,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
 
     if (damage >= 1) {
         switch (target->m_KindId) {
-        case unit::KIND_ID_MARIO: {
+        case UNITKIND_MARIO: {
             u32 code = result & 0xff;
             switch (code) {
             case BTL_CODE_DMG_FIRE:
@@ -913,7 +922,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
             }
             break;
         }
-        case unit::KIND_ID_PARTY: {
+        case UNITKIND_PARTY: {
             u32 code = result & 0xff;
             switch (code) {
             case BTL_CODE_DMG_FIRE:
@@ -1029,9 +1038,12 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
                              snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if (damage == 0 && fpDamage == 0 && fpLost == 0) {
-        if (pattern != 2 && pattern != 3 && pattern != 0x14 && pattern != 0x15 && pattern != 0x16) {
+        if (pattern != weapon::ATTACKPATTERN_DAMAGE_MOTION && pattern != weapon::ATTACKPATTERN_DAMAGE_MOTION_BLOW &&
+            pattern != weapon::ATTACKPATTERN_CHUCHURINA_ITEMSTEAL &&
+            pattern != weapon::ATTACKPATTERN_CHUCHURINA_BINTA_L &&
+            pattern != weapon::ATTACKPATTERN_CHUCHURINA_BINTA_R) {
             switch (target->m_KindId) {
-            case unit::KIND_ID_MARIO: {
+            case UNITKIND_MARIO: {
                 SoundNameBuffer name;
                 MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
                                       pattern);
@@ -1039,7 +1051,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
                                  snd::Fade(0.0f), 0.0f, 1.0f);
                 break;
             }
-            case unit::KIND_ID_PARTY: {
+            case UNITKIND_PARTY: {
                 SoundNameBuffer name;
                 MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
                                       pattern);
@@ -1068,20 +1080,20 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
  */
 // FAKE: inline: inlines into BattleCheckDamage fatal branch while keeping freeze call out of line.
 inline void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags) {
-    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+    if (unit->m_KindId == UNITKIND_MARIO) {
         if (pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0) {
-            *flags |= 0x800;
+            *flags |= BTL_CODE_FLAG_EMERGENCY_REVIVAL;
         }
-    } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    } else if (unit->m_KindId == UNITKIND_PARTY) {
         if (pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0) {
-            *flags |= 0x800;
+            *flags |= BTL_CODE_FLAG_EMERGENCY_REVIVAL;
         }
     } else {
         const char* itemName = unit->m_PossessionItem.c_str();
         u32 hash = snd::fnd::CalcCrc32(itemName, 0);
         const fld::item::ItemData* item = (*fld::data::g_ItemFind.SearchHash(itemName, hash))->m_Data;
         if (strcmp(item->id, "ITEM_USE_KINKYUU_KINOKO") == 0) {
-            *flags |= 0x800;
+            *flags |= BTL_CODE_FLAG_EMERGENCY_REVIVAL;
         }
     }
 }
@@ -1107,7 +1119,7 @@ static inline __attribute__((always_inline)) f32 FindParamValue(const char* name
 __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags) {
     u32 result = 0;
-    if ((flags & 0x20000000) != 0) {
+    if ((flags & BTL_CODE_FLAG_ACFAIL_NO_EFFECT) != 0) {
         return 0;
     }
 
@@ -1278,14 +1290,14 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             s32 count;
             if (data::GetWeapon(g_WeaponNormalCharge) == weapon || data::GetWeapon(g_WeaponNormalChargeP) == weapon) {
                 count = pouch::g_PouchData->equipCheckBadge(
-                    attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P");
+                    attacker->m_KindId == UNITKIND_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P");
                 if (count >= 2) {
                     strength = strength + count - 1;
                 }
             } else if (data::GetWeapon(g_WeaponSuperCharge) == weapon ||
                        data::GetWeapon(g_WeaponSuperChargeP) == weapon) {
                 count = pouch::g_PouchData->equipCheckBadge(
-                    attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_SUPER_CHARGE" : "ITEM_BADGE_SUPER_CHARGE_P");
+                    attacker->m_KindId == UNITKIND_MARIO ? "ITEM_BADGE_SUPER_CHARGE" : "ITEM_BADGE_SUPER_CHARGE_P");
                 if (count >= 2) {
                     strength = strength + count * 2 - 2;
                 }
@@ -1580,7 +1592,7 @@ bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* 
     s32 resist;
     if (type == STATUS_CONFUSION) {
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0 &&
-            (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY)) {
+            (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY)) {
             rate = 0;
         }
         resist = unit->m_Regist->m_Values[4];
@@ -1588,9 +1600,9 @@ bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* 
         resist = GetRegistStatus(unit->m_Regist->m_Values, type);
     }
 
-    if (!(special & 0x100) || resist == 0) {
+    if (!(special & data::WEAPON_SPECIAL_FLAG_IGNORE_RESIST) || resist == 0) {
         rate = (rate * resist) / 100;
-        if (!(special & 0x100) && resist > 0) {
+        if (!(special & data::WEAPON_SPECIAL_FLAG_IGNORE_RESIST) && resist > 0) {
             rate += levelDiff;
         }
     }
@@ -1894,7 +1906,7 @@ canceled_status: {
                       math::Vec3(0.0f, 0.0f, 0.0f));
         snd::se::PlayPos("", "SE_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale, ez * ui::g_DispScale,
                          snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale,
                              ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -1906,7 +1918,7 @@ canceled_status: {
                       math::Vec3(0.0f, 0.0f, 0.0f));
         snd::se::PlayPos("", "SE_EFF_Funyafunya_to_Kachikachi", ex * ui::g_DispScale, ey * ui::g_DispScale,
                          ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Funyafunya_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
                              ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -1917,7 +1929,7 @@ canceled_status: {
                       math::Vec3(0.0f, 0.0f, 0.0f));
         snd::se::PlayPos("", "SE_EFF_Kachikachi_to_Funyafunya", ex * ui::g_DispScale, ey * ui::g_DispScale,
                          ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Kachikachi_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
                              ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -1936,7 +1948,7 @@ canceled_status: {
         effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Minimini_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
                              ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -1945,7 +1957,7 @@ canceled_status: {
         effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Dekadeka_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
                              ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -2123,7 +2135,7 @@ after_effect:
             break;
         }
 
-        if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
             switch (type) {
             case STATUS_SLEEP:
                 snd::se::PlayPos("", "VIB_EFF_Sleep", hx, hy, hz, snd::Fade(0.0f), 0.0f, 1.0f);
@@ -2215,16 +2227,16 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         return 1;
     }
     u32 special = weapon->m_SpecialFlags;
-    if (special & 4) {
+    if (special & data::WEAPON_SPECIAL_FLAG_CHARGEABLE) {
         attacker->m_Token |= 8;
         special = weapon->m_SpecialFlags;
     }
-    if ((part->m_Attribute & 0x4000) && !(special & 0x40000)) {
+    if ((part->m_Attribute & unit::PARTSATTR_MirageBody) && !(special & data::WEAPON_SPECIAL_FLAG_HIT_MIRAGE)) {
         return 2;
     }
-    if (special & 8) {
+    if (special & data::WEAPON_SPECIAL_FLAG_CANNOT_MISS) {
         // An attack that cannot miss.
-        if ((special & 0x8000) && (target->m_Attribute & unit::UNITATTR_Hide)) {
+        if ((special & data::WEAPON_SPECIAL_FLAG_MISS_HIDDEN) && (target->m_Attribute & unit::UNITATTR_Hide)) {
             return 4;
         }
         return 1;
@@ -2233,7 +2245,7 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         return 4;
     }
     u32 attr = target->m_Attribute;
-    if (((attr & unit::UNITATTR_Dodge_All) && !(weapon->m_TargetFlags & 0x2000000)) ||
+    if (((attr & unit::UNITATTR_Dodge_All) && !(weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_MULTIPLE)) ||
         ((attr & unit::UNITATTR_Dodge_Jump) &&
          ((weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_JUMP) || IsWeapon(weapon, "PARTY_WEAPON_PWD_NORMAL"))) ||
         ((attr & unit::UNITATTR_Dodge_Hammer) &&
@@ -2249,10 +2261,12 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
     if (attr & unit::UNITATTR_Hide) {
         return 4;
     }
-    if ((part->m_CounterAttribute & 2) && !(weapon->m_CounterResistFlags & 4) && attacker->m_BadgeTogeWoGuard == 0) {
+    if ((part->m_CounterAttribute & unit::PARTSATTRCOUNTER_ThornFront) &&
+        !(weapon->m_CounterResistFlags & data::WEAPON_COUNTER_RESIST_THORN_FRONT) &&
+        attacker->m_BadgeTogeWoGuard == 0) {
         return 5;
     }
-    if (flags & 0x100000) {
+    if (flags & BTL_CODE_FLAG_ALWAYS_HIT) {
         return 1;
     }
     // The lucky badges: each worn one dodges by its rate.
@@ -2293,10 +2307,10 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         accuracy = accuracy * (s32)ParamValue("GURUGURU_DOWN_RATE") / 100;
     }
     StageWork* stage = g_BattleWork->m_StageWork;
-    if (stage->m_FogTurnCountP > 0 && (target->m_KindId == unit::KIND_ID_PARTY || target->m_KindId == 4)) {
+    if (stage->m_FogTurnCountP > 0 && (target->m_KindId == UNITKIND_PARTY || target->m_KindId == UNITKIND_MARIO)) {
         accuracy = accuracy * (s32)ParamValue("FOG_HIT_RATE") / 100;
     }
-    if (stage->m_FogTurnCountE > 0 && target->m_KindId == 1) {
+    if (stage->m_FogTurnCountE > 0 && target->m_KindId == UNITKIND_ENEMY) {
         accuracy = accuracy * (s32)ParamValue("FOG_HIT_RATE") / 100;
     }
     if (Rand100() >= accuracy) {
@@ -2311,7 +2325,8 @@ static inline bool CanGuardAttack(unit::BTLUNIT* target, data::WEAPON* weapon) {
            target->m_Status.m_SleepTurn == 0 && target->m_Status.m_StopTurn == 0 &&
            target->m_Status.m_FreezeTurn == 0 && target->m_Status.m_KoTurn == 0 &&
            !(target->m_StatusFlags & unit::STATUSFLAG_TURN) && target->m_Hp > 0 &&
-           !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) && weapon->m_DamagePattern != 0x1b;
+           !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) &&
+           weapon->m_DamagePattern != weapon::ATTACKPATTERN_NO_DAMAGE_FINISH;
 }
 
 /** Where the "nice" of a guard shows, higher for the one of the two who stands behind. */
@@ -2319,8 +2334,8 @@ static inline math::Vec3 GetGuardSuccessPos(unit::BTLUNIT* target) {
     math::Vec3 pos;
     pos = target->m_Position;
     pos.set_y(pos.get_y() + 40.0f);
-    if ((static_cast<u32>(target->m_KindId) & ~2U) == 4U) {
-        unit::BTLUNIT* other = (target->m_KindId == unit::KIND_ID_PARTY) ? g_BattleWork->getMario() : GetParty();
+    if ((static_cast<u32>(target->m_KindId) & ~2U) == UNITKIND_MARIO) {
+        unit::BTLUNIT* other = (target->m_KindId == UNITKIND_PARTY) ? g_BattleWork->getMario() : GetParty();
         if (other != nullptr && target->m_Position.get_x() <= other->m_Position.get_x()) {
             pos.set_y(pos.get_y() + 20.0f);
         }
@@ -2330,14 +2345,14 @@ static inline math::Vec3 GetGuardSuccessPos(unit::BTLUNIT* target) {
 
 /** Opens the guard windows that are still open to their full length again. */
 static inline void ResetGuardWindowTimes(ACWork* ac, unit::BTLUNIT* target) {
-    if (target->m_KindId == unit::KIND_ID_MARIO) {
+    if (target->m_KindId == UNITKIND_MARIO) {
         if (ac->m_MarioGuardTime > 0.0f) {
             ac->m_MarioGuardTime = ac->m_MarioGuardFrames;
         }
         if (ac->m_MarioCounterTime > 0.0f) {
             ac->m_MarioCounterTime = ac->m_MarioCounterFrames;
         }
-    } else if (target->m_KindId == unit::KIND_ID_PARTY) {
+    } else if (target->m_KindId == UNITKIND_PARTY) {
         if (ac->m_PartyGuardTime > 0.0f) {
             ac->m_PartyGuardTime = ac->m_PartyGuardFrames;
         }
@@ -2351,7 +2366,7 @@ static inline void ResetGuardWindowTimes(ACWork* ac, unit::BTLUNIT* target) {
 static inline void CheckSuperguardMash(unit::BTLUNIT* target) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
-    if (target->m_KindId == unit::KIND_ID_MARIO) {
+    if (target->m_KindId == UNITKIND_MARIO) {
         if (ac->m_MarioGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_MarioGuardMashTime = 1.0f;
@@ -2360,7 +2375,7 @@ static inline void CheckSuperguardMash(unit::BTLUNIT* target) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_MarioCounterMashTime = 1.0f;
         }
-    } else if (target->m_KindId == unit::KIND_ID_PARTY) {
+    } else if (target->m_KindId == UNITKIND_PARTY) {
         if (ac->m_PartyGuardMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_PartyGuardMashTime = 1.0f;
@@ -2557,7 +2572,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     u32 stayOut;
     if (CanGuardAttack(target, weapon)) {
         s32 acDefence = g_BattleWork->m_AC->m_ResultACDefence;
-        if (!(weapon->m_SpecialFlags & 0x20000)) {
+        if (!(weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_UNGUARDABLE)) {
             if (acDefence == AC_DEFENCE_COUNTER) {
                 math::Vec3 pos = GetGuardSuccessPos(target);
                 g_BattleWork->m_UIManager->getUI<ui::UIAC>()->showSuccess(BTL_PRIZELV_COUNTER, pos.get_x(), pos.get_y(),
@@ -2573,37 +2588,40 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 target->m_LastAttackHitCount = attacker->m_AttackHitCount;
                 switch (weapon->m_CounterAllowed) {
                 case 2: {
-                    result = flags | 0x2c;
+                    result = flags | BTL_CODE_AVOID_COUNTER_AC;
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
                     return BTL_CODE_AC_COUNTER;
                 }
                 case 3: {
                     flags |= BTL_CODE_FLAG_LASTATTACK;
-                    result = flags | 0x2c;
+                    result = flags | BTL_CODE_AVOID_COUNTER_AC;
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
                     return BTL_CODE_AC_COUNTER;
                 }
                 case 4: {
                     flags |= BTL_CODE_FLAG_LASTATTACK;
-                    result = flags | 0x2c;
+                    result = flags | BTL_CODE_AVOID_COUNTER_AC;
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
                     if (attacker->m_CounteredEvent != 0) {
-                        RunDamageEventWith(attacker, 0x139, unit::UnitWork(reinterpret_cast<void*>(attacker->m_CounteredEvent)));
+                        RunDamageEventWith(attacker, BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER_AC,
+                                           unit::UnitWork(reinterpret_cast<void*>(attacker->m_CounteredEvent)));
                     } else {
-                        BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0, 0x139, 0, 0, 0, true,
+                        BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0,
+                                           BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER_AC, 0, 0, 0, true,
                                            target->m_Id, weapon->m_SpecialFlags);
                     }
                     return -1;
                 }
                 default:
                     flags |= BTL_CODE_FLAG_LASTATTACK;
-                    result = flags | 0x2c;
+                    result = flags | BTL_CODE_AVOID_COUNTER_AC;
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
-                    BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0, 0x139, 0, 0, 0, true,
+                    BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0,
+                                           BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER_AC, 0, 0, 0, true,
                                        target->m_Id, weapon->m_SpecialFlags);
                     return -1;
                 }
@@ -2666,13 +2684,17 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             BattleDamageSound(attacker, target, part, 999, 0, 0, result, weapon->m_DamagePattern, 0, 0);
             explode = true;
         } else if (part->m_CounterAttribute & unit::PARTSATTRCOUNTER_Mine) {
-            if (weapon->m_Element == 1 || weapon->m_Element == 3 || weapon->m_Element == 4 ||
-                ((weapon->m_SpecialFlags & 0x400) && HasStatus(attacker, STATUS_FIRE))) {
+            if (weapon->m_Element == data::WEAPON_ELEMENT_FIRE ||
+                weapon->m_Element == data::WEAPON_ELEMENT_EXPLOSION ||
+                weapon->m_Element == data::WEAPON_ELEMENT_THUNDER ||
+                ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_IGNITABLE) &&
+                 HasStatus(attacker, STATUS_FIRE))) {
                 explode = true;
             }
         }
         if (explode) {
-            RunTargetDamageEvent(target, 0x71a);
+            RunTargetDamageEvent(target, BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL |
+                                             BTL_CODE_FLAG_FATAL_UNDEAD | BTL_CODE_DMG_EXPLOSION);
             damage = 0;
             fpDamage = 0;
             statusRes = 0;
@@ -2683,7 +2705,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
 
     if (CanGuardAttack(target, weapon)) {
         s32 acDefence = g_BattleWork->m_AC->m_ResultACDefence;
-        if (!(weapon->m_SpecialFlags & 0x20000)) {
+        if (!(weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_UNGUARDABLE)) {
             if (acDefence >= AC_DEFENCE_GUARD) {
                 math::Vec3 pos = GetGuardSuccessPos(target);
                 g_BattleWork->m_UIManager->getUI<ui::UIAC>()->showSuccess(BTL_PRIZELV_GUARD, pos.get_x(), pos.get_y(),
@@ -2702,17 +2724,19 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         }
     }
 
-    if ((weapon->m_SpecialFlags & 0x1000) && (part->m_Attribute & unit::PARTSATTR_Turn)) {
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_TURN) && (part->m_Attribute & unit::PARTSATTR_Turn)) {
         flags |= BTL_CODE_FLAG_TURN;
         dummyTurnCheck = true;
     } else {
         dummyTurnCheck = false;
     }
-    if ((weapon->m_SpecialFlags & 0x2000) && (part->m_Attribute & unit::PARTSATTR_Rock)) {
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_TURN_ROCK) &&
+        (part->m_Attribute & unit::PARTSATTR_Rock)) {
         flags |= BTL_CODE_FLAG_TURN;
         dummyTurnCheck = true;
     }
-    if ((weapon->m_SpecialFlags & 0x4000) && (part->m_Attribute & unit::PARTSATTR_Feather)) {
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_LOSE_FEATHER) &&
+        (part->m_Attribute & unit::PARTSATTR_Feather)) {
         flags |= BTL_CODE_FLAG_LOST_FEATHER;
         dummyTurnCheck = true;
     }
@@ -2721,7 +2745,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         stayOut |= BTL_CODE_FLAG_SINGLE;
         flags = stayOut;
     }
-    if (weapon->m_SpecialFlags & 0x800) {
+    if (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_PIKKYORO) {
         u32 stayFlags = g_BattleWork->m_PoseStayFlags;
         s32 num = (stayFlags & 0x100) ? 1 : 0;
         bool hasB = (stayFlags & 0x200) != 0;
@@ -2804,7 +2828,8 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     if (!(result & BTL_CODE_FLAG_ABSORB) && weapon->m_FPDamageFunction != nullptr &&
         !(part->m_Attribute & unit::PARTSATTR_Invincible)) {
         u32 curFlags = flags;
-        if (attacker == nullptr || !(weapon->m_SpecialFlags & 1) || attacker->m_BadgeIchikaBachika == 0 ||
+        if (attacker == nullptr || !(weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_BADGE_POWER) ||
+            attacker->m_BadgeIchikaBachika == 0 ||
             (g_BattleWork->m_AC->m_Result & AC_RESULT_SUCCESS)) {
             weapon::DamageFunction fn = data::GetDamageFunction(weapon->m_FPDamageFunction);
             s32 fp = 0;
@@ -2842,11 +2867,13 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     }
 
     {
-        u32 absorbFlag = resCopy & 0x10000000u;
+        u32 absorbFlag = resCopy & RESULT_FLAG_HAD_POWER;
         if (dummyTurnCheck & ((result & 0xff) == BTL_CODE_DMG_NOTHING)) {
             result = absorbFlag | flags | BTL_CODE_DMG_NORMAL;
         }
-        if ((result & 0xff) == BTL_CODE_DMG_NOTHING && (weapon->m_DamagePattern == 0x13 || weapon->m_DamagePattern == 0x1b)) {
+        if ((result & 0xff) == BTL_CODE_DMG_NOTHING &&
+            (weapon->m_DamagePattern == weapon::ATTACKPATTERN_ULTRA_HAMMER_FINISH ||
+             weapon->m_DamagePattern == weapon::ATTACKPATTERN_NO_DAMAGE_FINISH)) {
             result = flags | BTL_CODE_DMG_NORMAL;
         }
         if ((result & 0xff) == BTL_CODE_DMG_NOTHING && statusRes != 0) {
@@ -2871,16 +2898,18 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     if ((flags & BTL_CODE_FLAG_LASTATTACK) && (statusRes & 0x10)) {
         target->m_DamagePattern = 0;
         BattleDamageSound(attacker, target, part, 999, 0, statusRes, 0x1f, 0, 0, 0);
-        u32 localDmgCode = 0x718;
+        u32 localDmgCode = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD |
+            BTL_CODE_DMG_NORMAL;
         CheckDamageCodeEmergencyRevival(target, &localDmgCode);
         RunTargetDamageEvent(target, static_cast<s32>(localDmgCode));
         ret = BTL_CODE_HIT;
         goto after_damage;
     }
 
-    if ((flags & BTL_CODE_FLAG_LASTATTACK) && (weapon->m_SpecialFlags & 0x80)) {
+    if ((flags & BTL_CODE_FLAG_LASTATTACK) && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CRUSH_ICE)) {
         if (HasStatus(target, STATUS_FREEZE) && Rand100() < 0) {
-            u32 dmgCode = 0x8718;
+            u32 dmgCode = BTL_CODE_FLAG_CRUSH_ICE_DEAD | BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL |
+                          BTL_CODE_FLAG_FATAL_UNDEAD | BTL_CODE_DMG_NORMAL;
             CheckDamageCodeEmergencyRevival(target, &dmgCode);
             target->startDamageEvent(static_cast<s32>(dmgCode));
             ret = BTL_CODE_HIT;
@@ -2890,7 +2919,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
 
     if (!(statusRes != 0 || damage != 0 || fpDamage != 0 || dummyTurnCheck)) {
         ret = BTL_CODE_NOTHING;
-        if (target->m_KindId == UNITKIND_ENEMY && weapon->m_DamagePattern != 0x1b) {
+        if (target->m_KindId == UNITKIND_ENEMY && weapon->m_DamagePattern != weapon::ATTACKPATTERN_NO_DAMAGE_FINISH) {
             g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE;
         }
     } else {
@@ -2902,10 +2931,10 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
 
     {
         s32 pattern = weapon->m_DamagePattern;
-        if (pattern == 0x14) {
-            pattern = (counter.m_Result == 0) ? 0x14 : 0;
+        if (pattern == weapon::ATTACKPATTERN_CHUCHURINA_ITEMSTEAL) {
+            pattern = (counter.m_Result == 0) ? weapon::ATTACKPATTERN_CHUCHURINA_ITEMSTEAL : 0;
         }
-        if (pattern == 0x10 || pattern == 0xe) {
+        if (pattern == weapon::ATTACKPATTERN_ULTRA_HAMMER || pattern == weapon::ATTACKPATTERN_KAITEN_HAMMER) {
             u32 targetAttr = target->m_Attribute;
             s32 blowRand = Rand100();
             s32 blowRate = target->m_UnitData->m_BlowRate;
@@ -3103,60 +3132,66 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
     const u32& resist = weapon->m_CounterResistFlags;
 
     // The contact hazards stop the attack: the first that applies.
-    if ((counter & 1) && attacker->m_BadgeTogeWoGuard == 0 && !(resist & 2)) {
-        work->m_Type = 0x2d;
-        work->m_Result = 0x12d;
+    if ((counter & unit::PARTSATTRCOUNTER_ThornHead) && attacker->m_BadgeTogeWoGuard == 0 &&
+        !(resist & data::WEAPON_COUNTER_RESIST_THORN_HEAD)) {
+        work->m_Type = BTL_CODE_COUNTERDMG_THORN_HEAD;
+        work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_THORN_HEAD;
         work->m_Count = 1;
-        work->m_HitEvent = 0x21;
-        *flags |= 0x100;
+        work->m_HitEvent = BTL_CODE_AVOID_COUNTER_THORN_HEAD;
+        *flags |= BTL_CODE_FLAG_LASTATTACK;
         work->m_AttackHits = false;
-    } else if ((counter & 2) && attacker->m_BadgeTogeWoGuard == 0 && !(resist & 4)) {
-        work->m_Type = 0x2e;
-        work->m_Result = 0x12e;
+    } else if ((counter & unit::PARTSATTRCOUNTER_ThornFront) && attacker->m_BadgeTogeWoGuard == 0 &&
+               !(resist & data::WEAPON_COUNTER_RESIST_THORN_FRONT)) {
+        work->m_Type = BTL_CODE_COUNTERDMG_THORN_FRONT;
+        work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_THORN_FRONT;
         work->m_Count = 1;
-        work->m_HitEvent = 0x22;
-        *flags |= 0x100;
+        work->m_HitEvent = BTL_CODE_AVOID_COUNTER_THORN_FRONT;
+        *flags |= BTL_CODE_FLAG_LASTATTACK;
         work->m_AttackHits = false;
-    } else if ((counter & 4) && attacker->m_BadgeTogeWoGuard == 0 && !(resist & 8)) {
-        work->m_Type = 0x2f;
-        work->m_Result = 0x12f;
+    } else if ((counter & unit::PARTSATTRCOUNTER_ThornSide) && attacker->m_BadgeTogeWoGuard == 0 &&
+               !(resist & data::WEAPON_COUNTER_RESIST_THORN_SIDE)) {
+        work->m_Type = BTL_CODE_COUNTERDMG_THORN_SIDE;
+        work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_THORN_SIDE;
         work->m_Count = 1;
-        work->m_HitEvent = 0x23;
-        *flags |= 0x100;
+        work->m_HitEvent = BTL_CODE_AVOID_COUNTER_THORN_SIDE;
+        *flags |= BTL_CODE_FLAG_LASTATTACK;
         work->m_AttackHits = false;
-    } else if ((counter & 0x30) && attacker->m_BadgeIcenoChikara == 0 && !(resist & 0x10)) {
-        work->m_Type = 0x30;
-        work->m_Result = 0x130;
+    } else if ((counter & (unit::PARTSATTRCOUNTER_Fire | unit::PARTSATTRCOUNTER_Spread_Fire)) &&
+               attacker->m_BadgeIcenoChikara == 0 && !(resist & data::WEAPON_COUNTER_RESIST_FIRE)) {
+        work->m_Type = BTL_CODE_COUNTERDMG_FIRE;
+        work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_FIRE;
         work->m_Count = 1;
-        work->m_HitEvent = 0x24;
-        *flags |= 0x100;
+        work->m_HitEvent = BTL_CODE_AVOID_COUNTER_FIRE;
+        *flags |= BTL_CODE_FLAG_LASTATTACK;
         work->m_AttackHits = false;
-        if (counter & 0x20) {
+        if (counter & unit::PARTSATTRCOUNTER_Spread_Fire) {
             work->m_Burn = true;
         }
-    } else if ((counter & 0xc0) && !(resist & 0x20)) {
-        work->m_Type = 0x31;
-        work->m_Result = 0x131;
+    } else if ((counter & (unit::PARTSATTRCOUNTER_Ice | unit::PARTSATTRCOUNTER_Spread_Ice)) &&
+               !(resist & data::WEAPON_COUNTER_RESIST_ICE)) {
+        work->m_Type = BTL_CODE_COUNTERDMG_ICE;
+        work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_ICE;
         work->m_Count = 1;
-        work->m_HitEvent = 0x25;
-        *flags |= 0x100;
+        work->m_HitEvent = BTL_CODE_AVOID_COUNTER_ICE;
+        *flags |= BTL_CODE_FLAG_LASTATTACK;
         work->m_AttackHits = false;
-        if (counter & 0x80) {
+        if (counter & unit::PARTSATTRCOUNTER_Spread_Ice) {
             work->m_Freeze = true;
         }
     } else {
-        if ((counter & 0xc00) && !(resist & 1)) {
+        if ((counter & (unit::PARTSATTRCOUNTER_Thunder | unit::PARTSATTRCOUNTER_Spread_Thunder)) &&
+            !(resist & data::WEAPON_COUNTER_RESIST_THUNDER)) {
             s32 turn;
             s32 strength;
-            attacker->getStatus(6, &turn, &strength);
+            attacker->getStatus(STATUS_BIRIBIRI, &turn, &strength);
             if (turn == 0 && attacker->m_BadgeBiribiri == 0) {
-                work->m_Type = 0x32;
-                work->m_Result = 0x132;
+                work->m_Type = BTL_CODE_COUNTERDMG_THUNDER;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_THUNDER;
                 work->m_Count++;
-                work->m_HitEvent = 0x26;
-                *flags |= 0x100;
+                work->m_HitEvent = BTL_CODE_AVOID_COUNTER_THUNDER;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
                 work->m_AttackHits = false;
-                if (counter & 0x800) {
+                if (counter & unit::PARTSATTRCOUNTER_Spread_Thunder) {
                     work->m_Electric = true;
                 }
                 goto done;
@@ -3164,119 +3199,122 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
         }
         s32 turn;
         s32 strength;
-        if ((counter & 0x1000) && !(resist & 0x80)) {
+        if ((counter & unit::PARTSATTRCOUNTER_Mine) && !(resist & data::WEAPON_COUNTER_RESIST_MINE)) {
             // The poison elements as a switch (a bit test of 0x1a is 4 bytes smaller).
             bool poisonHit = false;
             switch (weapon->m_Element) {
-            case 1:
-            case 3:
-            case 4:
+            case data::WEAPON_ELEMENT_FIRE:
+            case data::WEAPON_ELEMENT_EXPLOSION:
+            case data::WEAPON_ELEMENT_THUNDER:
                 poisonHit = true;
                 break;
             }
-            if (!poisonHit && (weapon->m_SpecialFlags & 0x400)) {
-                attacker->getStatus(8, &turn, &strength);
+            if (!poisonHit && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_IGNITABLE)) {
+                attacker->getStatus(STATUS_FIRE, &turn, &strength);
                 poisonHit = turn != 0;
             }
             if (poisonHit) {
-                work->m_Type = 0x33;
-                work->m_Result = 0x133;
+                work->m_Type = BTL_CODE_COUNTERDMG_MINE;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_MINE;
                 work->m_Count++;
-                *flags |= 0x100;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
             }
         }
-        if ((counter & 0x2000) && !(resist & 0x100)) {
-            work->m_Type = 0x34;
-            work->m_Result = 0x134;
+        if ((counter & unit::PARTSATTRCOUNTER_Bomb) && !(resist & data::WEAPON_COUNTER_RESIST_BOMB)) {
+            work->m_Type = BTL_CODE_COUNTERDMG_BOMB;
+            work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_BOMB;
             work->m_Count++;
-            *flags |= 0x100;
+            *flags |= BTL_CODE_FLAG_LASTATTACK;
         }
-        target->getStatus(6, &turn, &strength);
-        if ((turn != 0 || target->m_BadgeBiribiri != 0 || (counter & 0xc00) != 0) && !(resist & 1)) {
-            attacker->getStatus(6, &turn, &strength);
+        target->getStatus(STATUS_BIRIBIRI, &turn, &strength);
+        if ((turn != 0 || target->m_BadgeBiribiri != 0 ||
+             (counter & (unit::PARTSATTRCOUNTER_Thunder | unit::PARTSATTRCOUNTER_Spread_Thunder)) != 0) &&
+             !(resist & data::WEAPON_COUNTER_RESIST_THUNDER)) {
+            attacker->getStatus(STATUS_BIRIBIRI, &turn, &strength);
             if (turn == 0 && attacker->m_BadgeBiribiri == 0) {
-                work->m_Type = 0x36;
-                work->m_Result = 0x136;
+                work->m_Type = BTL_CODE_COUNTERDMG_BIRIBIRI;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_BIRIBIRI;
                 work->m_Count++;
-                *flags |= 0x100;
-                if (counter & 0x800) {
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
+                if (counter & unit::PARTSATTRCOUNTER_Spread_Thunder) {
                     work->m_Electric = true;
                 }
             }
         }
-        target->getStatus(0x15, &turn, &strength);
-        if (turn != 0 && !(resist & 0x200)) {
+        target->getStatus(STATUS_COUNTER, &turn, &strength);
+        if (turn != 0 && !(resist & data::WEAPON_COUNTER_RESIST_COUNTER)) {
             if (attacker->m_Kind == "UNITKIND_ENEMY_PRINCE_MASH" ||
                 attacker->m_Kind == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
-                work->m_Type = 0x3a;
-                work->m_Result = 0x13a;
-                *flags |= 0x100;
+                work->m_Type = BTL_CODE_COUNTERDMG_AVOID_COUNTER;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_AVOID_COUNTER;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
                 work->m_PrinceMash = true;
             } else {
-                work->m_Type = 0x37;
-                work->m_Result = 0x137;
-                *flags |= 0x100;
+                work->m_Type = BTL_CODE_COUNTERDMG_COUNTER;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
                 work->m_Payback = true;
             }
         }
-        if ((counter & 0x300) && !(resist & 0x40)) {
-            work->m_Type = 0x35;
-            work->m_Result = 0x135;
-            *flags |= 0x100;
+        if ((counter & (unit::PARTSATTRCOUNTER_Poison | unit::PARTSATTRCOUNTER_Spread_Poison)) &&
+            !(resist & data::WEAPON_COUNTER_RESIST_POISON)) {
+            work->m_Type = BTL_CODE_COUNTERDMG_POISON;
+            work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_POISON;
+            *flags |= BTL_CODE_FLAG_LASTATTACK;
             work->m_Payback = true;
-            if (counter & 0x200) {
+            if (counter & unit::PARTSATTRCOUNTER_Spread_Poison) {
                 work->m_Poison = true;
             }
         }
-        target->getStatus(0x16, &turn, &strength);
-        if (turn != 0 && !(resist & 0x400)) {
-            work->m_Type = 0x38;
-            work->m_Result = 0x138;
-            *flags |= 0x100;
+        target->getStatus(STATUS_BOMB_COUNTER, &turn, &strength);
+        if (turn != 0 && !(resist & data::WEAPON_COUNTER_RESIST_BOMB_COUNTER)) {
+            work->m_Type = BTL_CODE_COUNTERDMG_BOMB_COUNTER;
+            work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_BOMB_COUNTER;
+            *flags |= BTL_CODE_FLAG_LASTATTACK;
             work->m_HoldFast = true;
         }
-        if (target->m_BadgeDamageGaeshi != 0 && !(resist & 0x200)) {
+        if (target->m_BadgeDamageGaeshi != 0 && !(resist & data::WEAPON_COUNTER_RESIST_COUNTER)) {
             if (attacker->m_Kind == "UNITKIND_ENEMY_PRINCE_MASH" ||
                 attacker->m_Kind == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
-                work->m_Type = 0x3a;
-                work->m_Result = 0x13a;
-                *flags |= 0x100;
+                work->m_Type = BTL_CODE_COUNTERDMG_AVOID_COUNTER;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_AVOID_COUNTER;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
                 work->m_PrinceMash = true;
             } else {
-                work->m_Type = 0x37;
-                work->m_Result = 0x137;
-                *flags |= 0x100;
+                work->m_Type = BTL_CODE_COUNTERDMG_COUNTER;
+                work->m_Result = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER;
+                *flags |= BTL_CODE_FLAG_LASTATTACK;
                 work->m_ReturnPostage = true;
             }
         }
     }
 
 done:
-    // The counter's number for the scripts, by type (0x32 and 0x39 give 0).
+    // The counter's number for the scripts, by type (BTL_CODE_COUNTERDMG_THUNDER and _COUNTER_AC give 0).
     switch (work->m_Type) {
-    case 0x2d:
-        return 8;
-    case 0x2e:
-        return 7;
-    case 0x2f:
-        return 9;
-    case 0x30:
-        return 10;
-    case 0x31:
-        return 11;
-    case 0x33:
-        return 12;
-    case 0x34:
-        return 13;
-    case 0x35:
-        return 15;
-    case 0x36:
-        return 14;
-    case 0x37:
-        return 16;
-    case 0x38:
-        return 17;
-    case 0x3a:
+    case BTL_CODE_COUNTERDMG_THORN_HEAD:
+        return BTL_CODE_PRECOUNTER_THORN_HEAD;
+    case BTL_CODE_COUNTERDMG_THORN_FRONT:
+        return BTL_CODE_PRECOUNTER_THORN_FRONT;
+    case BTL_CODE_COUNTERDMG_THORN_SIDE:
+        return BTL_CODE_PRECOUNTER_THORN_SIDE;
+    case BTL_CODE_COUNTERDMG_FIRE:
+        return BTL_CODE_PRECOUNTER_FIRE;
+    case BTL_CODE_COUNTERDMG_ICE:
+        return BTL_CODE_PRECOUNTER_ICE;
+    case BTL_CODE_COUNTERDMG_MINE:
+        return BTL_CODE_PRECOUNTER_MINE;
+    case BTL_CODE_COUNTERDMG_BOMB:
+        return BTL_CODE_PRECOUNTER_BOMB;
+    case BTL_CODE_COUNTERDMG_POISON:
+        return BTL_CODE_PRECOUNTER_POISON;
+    case BTL_CODE_COUNTERDMG_BIRIBIRI:
+        return BTL_CODE_PRECOUNTER_BIRIBIRI;
+    case BTL_CODE_COUNTERDMG_COUNTER:
+        return BTL_CODE_PRECOUNTER_COUNTER;
+    case BTL_CODE_COUNTERDMG_BOMB_COUNTER:
+        return BTL_CODE_PRECOUNTER_BOMB_COUNTER;
+    case BTL_CODE_COUNTERDMG_AVOID_COUNTER:
         return 18;
     default:
         return 0;
@@ -3305,7 +3343,7 @@ __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, uni
     f32 hitOffsetZ = hitBase.get_z();
     f32 hitCursorOffsetZ = part->m_HitOffset.get_z();
     math::Vec3 offset = unit->m_StatusEffectOffset;
-    if (unit->m_Attribute & 2) {
+    if (unit->m_Attribute & unit::UNITATTR_Ceil) {
         if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
             unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
             y -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
@@ -3349,32 +3387,35 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     s32 turn, power;
     s32 element = weapon->m_Element;
     s_DamageElement = 0;
-    if (attacker != nullptr && (weapon->m_SpecialFlags & 0x400) != 0) {
-        attacker->getStatus(8, &turn, &power);
+    if (attacker != nullptr && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_IGNITABLE) != 0) {
+        attacker->getStatus(STATUS_FIRE, &turn, &power);
         if (turn != 0) {
-            element = 1;
+            element = data::WEAPON_ELEMENT_FIRE;
         }
     }
-    *result = flags | 0x20;
+    *result = flags | BTL_CODE_DMG_NOTHING;
     weapon::DamageFunction dmgFn = data::GetDamageFunction(weapon->m_DamageFunction);
     if (dmgFn == nullptr) {
         return 0;
     }
-    if (attacker != nullptr && (weapon->m_SpecialFlags & 1) != 0 && attacker->m_BadgeIchikaBachika != 0 &&
-        (g_BattleWork->m_AC->m_Result & 2) == 0 && (flags & 0x20000) == 0) {
+    if (attacker != nullptr && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_BADGE_POWER) != 0 &&
+        attacker->m_BadgeIchikaBachika != 0 &&
+        (g_BattleWork->m_AC->m_Result & AC_RESULT_SUCCESS) == 0 && (flags & BTL_CODE_FLAG_ATTACK_AC_SUCCESS) == 0) {
         return 0;
     }
 
     s32 dmg = dmgFn(attacker, weapon, target, part);
-    if ((g_BattleWork->m_BattleFlags & 0x200000) == 0 && g_BattleWork->m_MajinaiDone == 1 &&
-        (weapon->m_SpecialFlags & 2) != 0 && attacker->m_KindId == 4) {
+    if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) == 0 && g_BattleWork->m_MajinaiDone == 1 &&
+        (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0 &&
+        attacker->m_KindId == UNITKIND_MARIO) {
         dmg += static_cast<s32>(ParamValue("MAJINAI_UP_POWER"));
     }
 
-    if ((weapon->m_SpecialFlags & 1) != 0) {
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_BADGE_POWER) != 0) {
         dmg += attacker->m_BadgePowerPlus + attacker->m_BadgeMorohaNoYaiba;
         if (attacker->m_BadgeIchikaBachika != 0) {
-            if ((g_BattleWork->m_AC->m_Result & 2) == 0 && (flags & 0x20000) == 0) {
+            if ((g_BattleWork->m_AC->m_Result & AC_RESULT_SUCCESS) == 0 &&
+                (flags & BTL_CODE_FLAG_ATTACK_AC_SUCCESS) == 0) {
                 return 0;
             }
             dmg += attacker->m_BadgeIchikaBachika;
@@ -3387,53 +3428,53 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
             s32 rate = static_cast<s32>(ParamValue("PINCH_POWER"));
             dmg += attacker->m_BadgePinchDeGanbaru * rate;
         }
-        if (attacker->m_BadgeIcenoChikara != 0 && (part->m_Attribute & 0x100) != 0) {
+        if (attacker->m_BadgeIcenoChikara != 0 && (part->m_Attribute & unit::PARTSATTR_Fire) != 0) {
             s32 rate = static_cast<s32>(ParamValue("ICEBADGE_POWER_VALUE"));
             dmg += attacker->m_BadgeIcenoChikara * rate;
         }
     }
 
-    if ((weapon->m_SpecialFlags & 4) != 0) {
-        attacker->getStatus(0x10, &turn, &power);
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CHARGEABLE) != 0) {
+        attacker->getStatus(STATUS_CHARGE, &turn, &power);
         if (turn != 0) {
-            attacker->getStatus(0x10, &turn, &power);
+            attacker->getStatus(STATUS_CHARGE, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
         attacker->m_Token |= 8;
     }
-    if ((weapon->m_SpecialFlags & 2) != 0) {
-        attacker->getStatus(10, &turn, &power);
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0) {
+        attacker->getStatus(STATUS_BIG, &turn, &power);
         if (turn != 0) {
-            attacker->getStatus(10, &turn, &power);
+            attacker->getStatus(STATUS_BIG, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
     }
-    if ((weapon->m_SpecialFlags & 2) != 0) {
-        attacker->getStatus(0xc, &turn, &power);
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0) {
+        attacker->getStatus(STATUS_TUYOTUYO, &turn, &power);
         if (turn != 0) {
-            attacker->getStatus(0xc, &turn, &power);
+            attacker->getStatus(STATUS_TUYOTUYO, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
     }
-    if ((weapon->m_SpecialFlags & 1) != 0) {
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_BADGE_POWER) != 0) {
         dmg -= attacker->m_BadgeNamakuraYaiba + attacker->m_HeartSuitoruPoint + attacker->m_FlowerSuitoruPoint;
     }
-    if ((weapon->m_SpecialFlags & 2) != 0) {
-        attacker->getStatus(0xb, &turn, &power);
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0) {
+        attacker->getStatus(STATUS_SMALL, &turn, &power);
         if (turn != 0) {
-            attacker->getStatus(0xb, &turn, &power);
+            attacker->getStatus(STATUS_SMALL, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
     }
-    if ((weapon->m_SpecialFlags & 2) != 0) {
-        attacker->getStatus(0xd, &turn, &power);
+    if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0) {
+        attacker->getStatus(STATUS_YOWAYOWA, &turn, &power);
         if (turn != 0) {
-            attacker->getStatus(0xd, &turn, &power);
+            attacker->getStatus(STATUS_YOWAYOWA, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
     }
 
-    u32 outFlags = dmg > 0 ? (flags | 0x10000000) : flags;
+    u32 outFlags = dmg > 0 ? (flags | RESULT_FLAG_HAD_POWER) : flags;
     // FAKE: two more reads of `element` keep it in w21 and spill `result` instead; the read of `result`
     // captures it, so BattleCheckDamage keeps its variable in memory.
     FAKE_USE_VOLATILE(result);
@@ -3443,38 +3484,38 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     s32 defAttr;
     u32 elemFlag;
     switch (element) {
-    case 1:
+    case data::WEAPON_ELEMENT_FIRE:
         partDef = part->m_Defence[1];
         defAttr = part->m_DefenceAttr[1];
-        elemFlag = 0x19;
+        elemFlag = BTL_CODE_DMG_FIRE;
         break;
-    case 2:
+    case data::WEAPON_ELEMENT_COLD:
         partDef = part->m_Defence[2];
         defAttr = part->m_DefenceAttr[2];
-        elemFlag = 0x1b;
+        elemFlag = BTL_CODE_DMG_COLD;
         break;
-    case 3:
+    case data::WEAPON_ELEMENT_EXPLOSION:
         partDef = part->m_Defence[3];
         defAttr = part->m_DefenceAttr[3];
-        elemFlag = 0x1a;
+        elemFlag = BTL_CODE_DMG_EXPLOSION;
         break;
-    case 4:
+    case data::WEAPON_ELEMENT_THUNDER:
         partDef = part->m_Defence[4];
         defAttr = part->m_DefenceAttr[4];
-        elemFlag = 0x1c;
+        elemFlag = BTL_CODE_DMG_THUNDER;
         break;
     default:
         partDef = part->m_Defence[0];
         defAttr = part->m_DefenceAttr[0];
-        elemFlag = 0x18;
+        elemFlag = BTL_CODE_DMG_NORMAL;
         break;
     }
 
     *result = elemFlag | outFlags;
     s_DamageElement = *result;
-    if ((part->m_Attribute & 0x20000000) != 0) {
+    if ((part->m_Attribute & unit::PARTSATTR_Invincible) != 0) {
         RegistEffectEntry(target, part, element);
-        *result = outFlags | 0x4020;
+        *result = outFlags | BTL_CODE_FLAG_INVALID_ATTACK | BTL_CODE_DMG_NOTHING;
         return 0;
     }
 
@@ -3482,26 +3523,27 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     s32 def = 0;
     if (defAttr != 3) {
         s32 totalDef = target->m_BadgeBougyoPlus + partDef;
-        if (target->m_BadgeNiceDeBougyo != 0 && (outFlags & 0x40000) != 0) {
+        if (target->m_BadgeNiceDeBougyo != 0 && (outFlags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS) != 0) {
             totalDef += target->m_BadgeNiceDeBougyo;
         }
-        if ((target->m_StatusFlags & 0x01000000) != 0) {
+        if ((target->m_StatusFlags & unit::STATUSFLAG_DEFEND) != 0) {
             totalDef += static_cast<s32>(ParamValue("DEFEND_COMMAND_DF_VALUE"));
         }
-        target->getStatus(0xe, &turn, &power);
+        target->getStatus(STATUS_HARD, &turn, &power);
         if (turn != 0) {
-            target->getStatus(0xe, &turn, &power);
+            target->getStatus(STATUS_HARD, &turn, &power);
             totalDef += power;
         }
-        target->getStatus(0xf, &turn, &power);
+        target->getStatus(STATUS_SOFT, &turn, &power);
         if (turn != 0) {
-            target->getStatus(0xf, &turn, &power);
+            target->getStatus(STATUS_SOFT, &turn, &power);
             totalDef = std::max(0, totalDef + power);
         }
-        if ((g_BattleWork->m_BattleFlags & 0x200000) == 0 && g_BattleWork->m_MajinaiDone == 2 && target->m_KindId == 4) {
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) == 0 && g_BattleWork->m_MajinaiDone == 2 &&
+            target->m_KindId == UNITKIND_MARIO) {
             totalDef += static_cast<s32>(data::GetParamData("MAJINAI_UP_DEFENCE", 0)->m_Value);
         }
-        if ((part->m_Attribute & 0x80) != 0) {
+        if ((part->m_Attribute & unit::PARTSATTR_DfReviseUnitwork1) != 0) {
             s32 workVal = 0;
             s32 type = target->m_UnitWork[1].m_Type;
             if (type == unit::UNITWORK_INT || type == unit::UNITWORK_STRING || type == unit::UNITWORK_POINTER) {
@@ -3511,7 +3553,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
             }
             totalDef = std::max(0, totalDef + workVal);
         }
-        if ((weapon->m_SpecialFlags & 0x40) != 0 && totalDef > 0) {
+        if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_PIERCE_DEFENCE) != 0 && totalDef > 0) {
             totalDef = 0;
         }
         def = totalDef;
@@ -3523,23 +3565,23 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
         finalDmg += target->m_BadgeMorohaNoYaiba;
     }
     if (finalDmg > 0) {
-        if ((weapon->m_SpecialFlags & 0x10) != 0) {
+        if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_DIMINISH_BY_HIT) != 0) {
             finalDmg -= target->m_HpDamageCount;
             if (finalDmg < 2) {
                 finalDmg = 1;
             }
         }
-        if ((weapon->m_SpecialFlags & 0x20) != 0) {
+        if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_DIMINISH_BY_TARGET) != 0) {
             finalDmg -= attacker->m_AttackHitCount;
             if (finalDmg < 2) {
                 finalDmg = 1;
             }
         }
     }
-    if ((outFlags & 0x40000) != 0) {
+    if ((outFlags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS) != 0) {
         finalDmg -= 1;
     }
-    if (element == 1) {
+    if (element == data::WEAPON_ELEMENT_FIRE) {
         finalDmg -= target->m_BadgeIcenoChikara;
     }
     if (notDokuKinoko) {
@@ -3565,7 +3607,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     case 2:
         RegistEffectEntry(target, part, element);
         finalDmg = 0;
-        extraFlag = 0x4000;
+        extraFlag = BTL_CODE_FLAG_INVALID_ATTACK;
         break;
     }
     finalDmg = std::max(0, finalDmg);
@@ -3574,9 +3616,9 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     FAKE_VALUE(finalDmg);
     if (defAttr == 3) {
         finalDmg = -finalDmg;
-        *result |= 0x2000;
+        *result |= BTL_CODE_FLAG_ABSORB;
     } else if (finalDmg == 0) {
-        *result = outFlags | extraFlag | 0x20;
+        *result = outFlags | extraFlag | BTL_CODE_DMG_NOTHING;
     }
     return finalDmg;
 }
@@ -3734,7 +3776,7 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
     }
     ez += unit->m_StatusMg * unit->m_StatusEffectOffset.get_z();
 
-    if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
         switch (status) {
         case STATUS_SLEEP:
             effect::Entry(g_BattleWork->m_EffectManager, "sleep",
@@ -4035,7 +4077,7 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
     }
     snd::se::PlayPos("miss", "SE_EFF_StatusEffect_Miss", ex * wld::btl::ui::g_DispScale, ey * wld::btl::ui::g_DispScale,
                      ez * wld::btl::ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-    if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
         snd::se::PlayPos("", "VIB_EFF_StatusEffect_Miss", ex * wld::btl::ui::g_DispScale, ey * wld::btl::ui::g_DispScale,
                          ez * wld::btl::ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
     }

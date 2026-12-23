@@ -1,5 +1,5 @@
-// The field characters looked up by name (0x71003f7cd0-0x71003f8850): the GetHandle functions the
-// script natives call, with the handle templates' members.
+// The field characters looked up by name: the GetHandle functions the script natives call, with the handle
+// templates' members.
 //
 // FAKE: the find paths pass util::Handle<T>::DeferredTag{} so HandleBase::setLink() runs at link
 // time after storing util::Handle<T>'s vtable (avoiding pre-LTO dead-store elimination of that
@@ -133,7 +133,7 @@ GmapHandle GetHandle(const char* name, GmapHandle owner) {
 }  // namespace fld
 }  // namespace wld
 
-// The handle templates' vtables and deleting destructors live here in main (0x71003f8788...);
+// The handle templates' vtables and deleting destructors live here;
 // the headers' extern template declarations keep the other units from emitting them.
 // Kept (possibly original): instantiated here, the file that has the code in main.
 template class util::Handle<wld::fld::player::Player>;

@@ -9,10 +9,11 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
+/** A pit to the map below. */
 class LinkPitfall : public CtrlBase {
 public:
     ~LinkPitfall() override;
-    void entry(LinkNode* link) override;  // 0x710057a984
+    void entry(LinkNode* link) override;
 };
 
 }  // namespace ctrl

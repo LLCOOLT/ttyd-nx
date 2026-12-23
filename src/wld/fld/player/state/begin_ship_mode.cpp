@@ -26,13 +26,14 @@ BeginShipMode::~BeginShipMode() {}
 
 void BeginShipMode::postCollision(Player* player) {}
 
+/** Mario's effects may show again. */
 void BeginShipMode::exit(Player* player) {
     player->m_EraseEffectForPlaceShip = false;
 }
 
 namespace {
 
-// The first animation of the player's model has reached its end (or there is none).
+/** The first animation of the player's model has reached its end (or there is none). */
 bool IsAnimeAtEnd(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -43,9 +44,10 @@ bool IsAnimeAtEnd(Player* player) {
 
 }  // namespace
 
-// The jump into the ship: the music's low-pass, the jump from the jump data's words, the camera
-// blend and the partner's goodbye.
-// 0x71008f680c
+/**
+ * The jump into the ship: the music's low-pass, the jump from the jump data's words, the camera
+ * blend and the partner's goodbye.
+ */
 void BeginShipMode::enter(Player* player) {
     m_Step = 1;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
@@ -79,8 +81,7 @@ void BeginShipMode::enter(Player* player) {
     SetGoldTextureInline(player);
 }
 
-// Sets the character's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined, as main has it here).
+/** Sets the character's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
 __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
     if (chr->m_ModelLoads.m_MotionSource == nullptr) {
@@ -93,9 +94,10 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
     chr->m_ModelLoads.reload();
 }
 
-// The steps: 1 the jump up to its peak, 2 the paper's turn (to the back when m_Angle is 180 or
-// more), 3 its animation, 4 the boat's turn, 5 its animation, 6 the ship mode set and the stay.
-// 0x71008f69f8
+/**
+ * The steps: 1 the jump up to its peak, 2 the paper's turn (to the back when m_Angle is 180 or
+ * more), 3 its animation, 4 the boat's turn, 5 its animation, 6 the ship mode set and the stay.
+ */
 void BeginShipMode::update(Player* player) {
     f32 angle = std::fmod(m_Angle, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);

@@ -15,7 +15,7 @@ const u32 ITEM_FIND_CAPACITY = 0x200;
 
 typedef snd::fnd::StringFind<const item::ItemData> ItemFind;
 
-// The table as the item resource exports it.
+/** The table as the item resource exports it. */
 inline const item::ItemData* Table() {
     return static_cast<const item::ItemData*>(
         g_Wld->m_ItemData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
@@ -23,11 +23,9 @@ inline const item::ItemData* Table() {
 
 }  // namespace
 
-// The static initialiser (0x7100401090) makes the index with room for every item and registers
-// its destructor.
+/** The static initialiser makes the index with room for every item and registers its destructor. */
 ItemFind g_ItemFind(ITEM_FIND_CAPACITY);
 
-// 0x71003ffe70
 void SetupData() {
     for (s32 i = 0; i < g_ItemFind.m_Capacity; i++) {
         ItemFind::SearchData& entry = g_ItemFind.m_SearchData[i];
@@ -61,24 +59,31 @@ void SetupData() {
     }
 }
 
-// 0x71003ffff0
 const item::ItemData* GetItemTable() {
     return Table();
 }
 
-// 0x7100400030
 const item::ItemData* GetItemData(s32 index) {
     const item::ItemData* table = Table();
     return table != nullptr ? &table[index] : nullptr;
 }
 
-// 0x7100400090
 const item::ItemData* GetItemData(const char* id) {
     return g_ItemFind.Get(id);
 }
 
-// The place of the item called `id` in the index; -1 as a u32 for a name the table does not have. The callers that
-// have the search inline merge the two results at 64 bits.
+/** Where in the index the entry `*found` is. */
+// FAKE: the entries are counted by an unsigned division of the distance in bytes, the index read first.
+static inline size_t SearchIndex(ItemFind::SearchData* const* found) {
+    const char* base = reinterpret_cast<const char*>(g_ItemFind.m_SearchData);
+    const char* entry = reinterpret_cast<const char*>(*found);
+    return static_cast<size_t>(entry - base) / sizeof(ItemFind::SearchData);
+}
+
+/**
+ * The place of the item called `id` in the index; -1 as a u32 for a name the table does not have. The callers that
+ * have the search inline merge the two results at 64 bits.
+ */
 static inline size_t FindItemIndex(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {
         return static_cast<u32>(-1);
@@ -88,12 +93,9 @@ static inline size_t FindItemIndex(const char* id) {
     if (found == nullptr) {
         return static_cast<u32>(-1);
     }
-    const char* base = reinterpret_cast<const char*>(g_ItemFind.m_SearchData);
-    const char* entry = reinterpret_cast<const char*>(*found);
-    return static_cast<size_t>(entry - base) / sizeof(ItemFind::SearchData);
+    return SearchIndex(found);
 }
 
-// 0x7100400100
 s32 GetItemIndex(const char* id) {
     return static_cast<s32>(FindItemIndex(id));
 }
@@ -109,12 +111,9 @@ s32 GetItemIndexNarrow(const char* id) {
     if (found == nullptr) {
         return -1;
     }
-    const char* base = reinterpret_cast<const char*>(g_ItemFind.m_SearchData);
-    const char* entry = reinterpret_cast<const char*>(*found);
-    return static_cast<s32>(static_cast<u64>(entry - base) / sizeof(ItemFind::SearchData));
+    return static_cast<s32>(SearchIndex(found));
 }
 
-// 0x7100400180
 const char* GetItemName(s32 index) {
     return GetItemData(index)->id;
 }

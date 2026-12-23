@@ -23,7 +23,7 @@ static inline unit::BTLUNIT* FindGenkiParty() {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }
@@ -34,7 +34,7 @@ static inline unit::BTLUNIT* FindGenkiParty() {
 static inline unit::BTLUNIT* FindGenkiMario() {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
     }

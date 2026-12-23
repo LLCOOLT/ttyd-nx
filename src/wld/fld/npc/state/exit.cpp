@@ -11,12 +11,13 @@ Exit::Exit(const char* name, s32 id, s32 actionType) : State(name, id), m_Action
 
 void Exit::postCollision(Npc* npc) {}
 
+/** Marks the NPC as defeated, runs the script of its end and takes it from its parent. */
 void Exit::enter(Npc* npc) {
     if (!npc->m_DeleteOnDefeat) {
         return;
     }
     if (!npc->m_Undead && !npc->m_IsChild) {
-        npc->m_StateManager.setDefeat(true);
+        npc->m_Dispos.setDefeat(true);
     }
     npc->m_StatusFlags |= NPC_STATUS_DRAW | NPC_STATUS_ESCAPED;
     npc->runAction(m_ActionType, ACTION_STOP_DEFAULT);
@@ -27,6 +28,7 @@ void Exit::enter(Npc* npc) {
     npc->setCheckToHitMap(false);
 }
 
+/** After the script the NPC is removed, or goes back to its event or to normal if it stays in the field. */
 void Exit::update(Npc* npc) {
     if (npc->m_DeleteOnDefeat && npc->m_ActionScripts.isBusy()) {
         return;
@@ -47,6 +49,7 @@ void Exit::update(Npc* npc) {
     npc->changeState(next, false);
 }
 
+/** Ends the script of the state. */
 void Exit::exit(Npc* npc) {
     npc->endAction(m_ActionType);
 }

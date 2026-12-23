@@ -20,12 +20,12 @@ namespace state {
 
 FallDir::FallDir(const char* name, s32 id) : State(name, id), m_Time(0.0f) {}
 
-// 0x7100573b14
+/** Starts to fall straight ahead. */
 void FallDir::enter(Party* party) {
     f32 dir = party->m_Dir;
     party->changeAnime("ジャンプ下り", 0, 0.0f, false, false);
     party->m_Dir = dir;
-    // Main copies the collision object and resets the copy (not the object).
+    // The copy of the collision object is reset, not the object.
     chr::HitObj hitObj(*party->m_HitObj);
     hitObj.isResolved = false;
     hitObj.m_Rising = false;
@@ -48,7 +48,7 @@ void FallDir::enter(Party* party) {
                            chr::STATUS_JUMP | chr::STATUS_FALL;
 }
 
-// 0x7100573c40
+/** A fall of three seconds brings the partner back to Mario. */
 void FallDir::update(Party* party) {
     if (!player::GetMario()->m_StopWait->isStop()) {
         m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -60,7 +60,7 @@ void FallDir::update(Party* party) {
     ApplyMoonAnimeSpeed(party);
 }
 
-// 0x7100573db8
+/** The partner falls forward until it is on the ground. */
 void FallDir::postCollision(Party* party) {
     // A step of 0.25 along z, turned by the partner's direction (as JumpDir).
     f32 angle = party->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
@@ -77,6 +77,7 @@ void FallDir::postCollision(Party* party) {
     }
 }
 
+/** Shows the model again, unless it stays hidden. */
 void FallDir::exit(Party* party) {
     if (party->m_KeepHidden) {
         return;

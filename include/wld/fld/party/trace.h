@@ -3,9 +3,6 @@
 // The path a partner follows (wld::fld::party::Trace, the object at Party + 0x13f0; 0x102c
 // bytes): up to 64 points (RTTI wld::fld::party::Trace::TracePoint) where its target was, the
 // newest at the front of m_Path.
-//
-// FIXME: party.h maps the same object member by member (FollowPoint, m_FollowFree, m_FollowPath,
-// m_FollowPoints, m_FollowPointCount, m_FollowPathFull); Party should hold a Trace instead.
 
 #include <array>
 
@@ -22,6 +19,7 @@ namespace party {
 
 class Party;
 
+/** The way the one ahead went, which a partner follows. */
 class Trace {
 public:
     class TracePoint : public nn::util::IntrusiveListBaseNode<TracePoint> {
@@ -37,13 +35,14 @@ public:
     typedef nn::util::IntrusiveList<TracePoint, nn::util::IntrusiveListBaseNodeTraits<TracePoint>> PointList;
     static const s32 POINT_COUNT = 64;
 
-    // The points all free; one is taken every `interval` updates (0x71005787dc).
+    /** The points all free; one is taken every `interval` updates. */
     explicit Trace(u32 interval);
-    // Takes the position of `chr`, the target of `party`, every m_Interval calls (0x7100578f90):
-    // none when it has not moved, and the path restarts once `party` is far from it. `force`
-    // takes it even when near the last point.
+    /**
+     * Takes the position of `chr`, the target of `party`, every m_Interval calls: none when it has not moved,
+     * and the path restarts once `party` is far from it. `force` takes it even when near the last point.
+     */
     void add(chr::Chr* chr, Party* party, bool force);
-    // Hands the oldest point back (0x7100579414; Party::updateVisibility, after it heads there).
+    /** Hands the oldest point back (Party::updateVisibility, after it heads there). */
     void pop();
 
     PointList m_Free;  // 0x0

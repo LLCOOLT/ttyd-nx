@@ -24,8 +24,7 @@ void BeginRollMode::postCollision(Player* player) {}
 
 namespace {
 
-// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined).
+/** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
@@ -40,7 +39,7 @@ inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, co
 
 }  // namespace
 
-// The entry `name` of the player's style table (as player.cpp's).
+/** The entry `name` of the player's style table (as player.cpp's). */
 static const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
         g_Wld->m_PlayerData.getAs<res::ResElf>()->getSymbol("wld::fld::player::s_playerData"));
@@ -55,13 +54,13 @@ static const PlayerStyle* FindPlayerData(const char* name) {
     return nullptr;
 }
 
-// The frame control of the first animation of the player's model, or null.
+/** The frame control of the first animation of the player's model, or null. */
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
     gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
-// Turns the player to the camera's side and works the roll's angles out from there.
+/** Turns the player to the camera's side and works the roll's angles out from there. */
 static void ResetRollDir(Player* player) {
     player->m_Direction.setPeraType(chr::PeraType_Nothing);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
@@ -76,7 +75,7 @@ static void ResetRollDir(Player* player) {
     player->getStateManager()->m_Roll.updateLct(player);
 }
 
-// 0x71008f91bc
+/** Starts the change into the paper tube, with the muffled music. */
 void BeginRollMode::enter(Player* player) {
     ChangeMotionInline(player, "ロールモード");
     player->changeAnime("ロール変身", 0, 0.0f, false, false);
@@ -103,7 +102,7 @@ void BeginRollMode::enter(Player* player) {
     player->startPartyBye();
 }
 
-// 0x71008f93d4
+/** Waits for the animation; the tube's model comes in after frame 42. */
 void BeginRollMode::update(Player* player) {
     // Restarted unless the roll's transformation is already playing in the roll motion.
     if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "ロール変身" ||
@@ -150,7 +149,7 @@ void BeginRollMode::update(Player* player) {
     }
 }
 
-// 0x71008f9918
+/** Mario is the tube: the plain animation, and the camera goes back. */
 void BeginRollMode::exit(Player* player) {
     ChangeMotionInline(player, "ロールモード");
     player->changeAnime("静止", 0, 0.0f, false, false);

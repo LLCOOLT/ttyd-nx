@@ -15,6 +15,7 @@ void Prepare::postCollision(Npc* npc) {}
 
 void Prepare::exit(Npc* npc) {}
 
+/** Once the init script is over, picks the state the NPC starts in: gone, waiting for its entry, or normal. */
 void Prepare::update(Npc* npc) {
     // The init action still runs (isBusy for the first action alone).
     chr::ScriptFunc* init = &npc->m_ActionScripts.m_Funcs[ACTION_TYPE_INIT];
@@ -29,7 +30,7 @@ void Prepare::update(Npc* npc) {
     }
     npc->m_StateReady = true;
     NpcStateId next;
-    if (npc->m_StateManager.isDefeated()) {
+    if (npc->m_Dispos.isDefeated()) {
         next = NPC_STATE_DEAD;
     } else {
         next = npc->isPreEntry() ? NPC_STATE_ENTRY_WAIT : NPC_STATE_NORMAL;

@@ -16,9 +16,9 @@ const char* g_MountName = "save";
 
 /**
  * Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and its
- * directories when it is opened for writing.
+ * directories when it is opened for writing. Returns the result, which stays in m_Result.
  */
-void Storage::open(const char* path, int mode) {
+nn::Result Storage::open(const char* path, int mode) {
     mount();
     if (mode & nn::fs::OpenMode_Write) {
         {
@@ -27,27 +27,20 @@ void Storage::open(const char* path, int mode) {
             strcpy(dir, path);
             size_t i = m_MountNameLength + 2;
             size_t length = strlen(path);
-            if (i < length) {
-                nn::Result result = nn::Result();
-                do {
-                    if (dir[i] == '/') {
-                        dir[i] = '\0';
-                        result = nn::fs::CreateDirectory(dir);
-                        dir[i] = '/';
-                        if (nn::fs::IsResultPathAlreadyExists(result)) {
-                            result = nn::Result();
-                        }
-                        m_Result = result;
+            nn::Result result = nn::Result();
+            for (; i < length; i++) {
+                if (dir[i] == '/') {
+                    dir[i] = '\0';
+                    result = nn::fs::CreateDirectory(dir);
+                    dir[i] = '/';
+                    if (nn::fs::IsResultPathAlreadyExists(result)) {
+                        result = nn::Result();
                     }
-                    i++;
-                } while (i < length);
-                // FAKE: `res` is bound to w0, the register it has in main.
-                register u32 res asm("w0") = *reinterpret_cast<u32*>(&result);
-                FAKE_VALUE(res);
-                *reinterpret_cast<u32*>(&result) = res;
-                if (result.IsFailure()) {
-                    return;
+                    m_Result = result;
                 }
+            }
+            if (result.IsFailure()) {
+                return m_Result;
             }
         }
         nn::fs::DirectoryEntryType type;
@@ -56,10 +49,10 @@ void Storage::open(const char* path, int mode) {
             m_Result = nn::fs::CreateFile(path, 0);
         }
         if (m_Result.IsFailure()) {
-            return;
+            return m_Result;
         }
     }
-    m_Result = nn::fs::OpenFile(&m_File, path, mode);
+    return m_Result = nn::fs::OpenFile(&m_File, path, mode);
 }
 namespace {
 

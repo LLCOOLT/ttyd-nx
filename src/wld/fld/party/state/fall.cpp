@@ -21,9 +21,8 @@ void Fall::postCollision(Party* party) {
     party->changeState(std::strcmp(party->m_Name, "P_KPAO") == 0 ? STATE_LANDING : STATE_STAY);
 }
 
-// 0x7100573690
 void Fall::enter(Party* party) {
-    // Main copies the collision object and resets the copy (not the object).
+    // The copy of the collision object is reset, not the object.
     chr::HitObj hitObj(*party->m_HitObj);
     hitObj.isResolved = false;
     hitObj.m_Rising = false;
@@ -52,7 +51,6 @@ void Fall::enter(Party* party) {
                            chr::STATUS_JUMP | chr::STATUS_FALL;
 }
 
-// 0x71005737ac
 void Fall::update(Party* party) {
     player::Player* mario = player::GetMario();
     bool stopped = mario->m_StopWait->isStop();

@@ -18,11 +18,10 @@ Walk::Walk(const char* name, s32 id) : State(name, id) {}
 
 void Walk::exit(Party* party) {}
 
-// 0x7100576310
+/** Starts to walk, slower in Paper Mode and in the moon's gravity. */
 void Walk::enter(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     party->changeAnime(IsTired(party) ? "歩き(ヘロヘロ)" : "歩き", 0, 4.0f, false, false);
-    // The slit mode's slower speed is stored once for both arms (main shares that store).
     f32 slow;
     if (mario->isMoonGravity()) {
         f32 scale = player::g_MoveWork.moonSpeedScale;
@@ -59,7 +58,7 @@ done:
     party->m_StatusFlags |= chr::STATUS_GROUND;
 }
 
-// 0x710057656c
+/** Walks after Mario; changes to running or standing by the distance. */
 void Walk::update(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
@@ -104,14 +103,14 @@ void Walk::update(Party* party) {
     party->checkSlitMode();
 }
 
+/** The steps all partner states share after the collision. */
 void Walk::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
 }  // namespace state
 
-// The script's opImplConv to chr::Handle.
-// 0x710057690c
+/** The script's opImplConv to chr::Handle. */
 chr::ChrHandle PartyHandle::toChrHandle() const {
     return chr::ChrHandle(get());
 }

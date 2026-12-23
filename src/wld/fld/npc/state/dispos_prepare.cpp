@@ -13,6 +13,7 @@ void DisposPrepare::enter(Npc* npc) {}
 
 void DisposPrepare::exit(Npc* npc) {}
 
+/** Runs the init script and waits for it in the next state. */
 void DisposPrepare::update(Npc* npc) {
     npc->runAction(ACTION_TYPE_INIT, npc->m_ActionStopMode);
     npc->m_InitActionRun = true;
