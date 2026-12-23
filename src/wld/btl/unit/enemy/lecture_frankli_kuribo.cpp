@@ -7,9 +7,10 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA lecture_frankli_kuriboo_data_table[] = {
-    {67, "lectureFrankliKuribo_battle_end"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_BATTLE_END, "lectureFrankliKuribo_battle_end"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_lecture_frankli_kuriboo("ENEMY_LECTURE_FRANKLI_KURIBOO_BASIC_PARAM", 0x12000000,

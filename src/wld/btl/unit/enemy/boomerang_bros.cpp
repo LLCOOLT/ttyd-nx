@@ -7,9 +7,10 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA boomerang_bros_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_boomerang_bros("ENEMY_BOOMERANG_BROS_BASIC_PARAM", 0, "ENEMY_BOOMERANG_BROS_REGIST_STATUS", 4,

@@ -1,5 +1,5 @@
-// The battle's action record: judging the Glitz Pit's battle conditions from it (unit ui/hud by
-// the unit table; GameCube TTYD's battle_actrecord.c).
+// The battle's action record: judging the Glitz Pit's battle conditions from it (after GameCube TTYD's
+// battle_actrecord.c).
 
 #include "wld/btl/battle.h"
 
@@ -25,6 +25,7 @@ const s32 RULE_KEEP_KEPT = 6;
 // A bound of 0xff and up stands for none.
 const u32 RULE_PARAM_NONE = 0xff;
 
+/** How many actions of Mario the record counts. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline u32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
@@ -32,6 +33,7 @@ __attribute__((always_inline)) inline u32 MarioActions(BattleWork* wp) {
            wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
+/** The same for the partner. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline u32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
@@ -39,6 +41,7 @@ __attribute__((always_inline)) inline u32 PartyActions(BattleWork* wp) {
            wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
+/** Judges a condition to do nothing for some turns: `count` actions so far. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
     if (wp->m_TurnCount <= rec->m_RuleParam2 || rec->m_RuleParam2 >= RULE_PARAM_NONE) {
@@ -53,8 +56,7 @@ __attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBa
     }
 }
 
-// Main tests the loose limit first and picks between kept and loose with a select, so the second
-// test is a conditional value.
+/** Judges a condition not to do something: broken from `m_RuleParam2` uses on, loose from `m_RuleParam` on. */
 inline void CheckNoUse(FieldBattleInfo* rec, u32 count) {
     if (count >= rec->m_RuleParam2) {
         rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
@@ -63,7 +65,7 @@ inline void CheckNoUse(FieldBattleInfo* rec, u32 count) {
     }
 }
 
-// The loose/broken choice is a select in main (cinc), so it is a conditional value here.
+/** Judges a condition on a count of uses: kept from `m_RuleParam` uses on, loose from `m_RuleParam2` on. */
 inline void CheckUse(FieldBattleInfo* rec, u32 count) {
     if (count >= rec->m_RuleParam) {
         rec->m_RuleKeepResult = RULE_KEEP_KEPT;
@@ -74,11 +76,10 @@ inline void CheckUse(FieldBattleInfo* rec, u32 count) {
 
 }  // namespace
 
-// Judges the turn conditions at the start of a turn: the party must not have acted before turn
-// m_RuleParam2, and must have by turn m_RuleParam. The action and the attack conditions each judge
-// once after picking their count (main has one copy of the judgement per group); the party's
-// actions are added one by one after Mario's, which keeps main's single add chain.
-// 0x710046e170
+/**
+ * Judges the turn conditions at the start of a turn: the party must not have acted before turn m_RuleParam2,
+ * and must have by turn m_RuleParam.
+ */
 void BtlActRec_JudgeTurnRuleKeep() {
     BattleWork* wp = g_BattleWork;
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
@@ -116,14 +117,11 @@ void BtlActRec_JudgeTurnRuleKeep() {
     }
 }
 
-// Judges the match's condition from the action record when the battle ends.
-// 0x710046e360
+/** Judges the match's condition from the action record when the battle ends. */
 void BtlActRec_JudgeRuleKeep() {
     BattleWork* wp = g_BattleWork;
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
     unit::BTLUNIT* mario = wp->getMario();
-    // The rule is read once into a local: main's inner tests on it fold into the one jump table,
-    // which needs the same value as the switch before the party lookup is inlined.
     s32 match = rec->m_ArenaMatch;
     switch (match) {
     case 0:

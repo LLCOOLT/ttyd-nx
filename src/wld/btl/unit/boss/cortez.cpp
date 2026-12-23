@@ -15,16 +15,17 @@ data::ENTRYUNIT entry_sword = {"コルテスのソード", 1, 0x4000004, math::V
 
 data::ENTRYUNIT entry_saber = {"コルテスのサーベル", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA cortez_data_table[] = {
-    {11, "cortez_damage_sub_event"},
-    {51, "cortez_predead_event"},
-    {52, "cortez_dead_event"},
-    {79, "mode2_honeduka_damage_event"},
-    {38, "cortez_ac_counter_damage_event"},
-    {41, "avoid_thorn_event"},
-    {39, "avoid_thorn_event"},
-    {8, "cortez_recovery_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEFAULT_EVENT, "cortez_damage_sub_event"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "cortez_predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "cortez_dead_event"},
+    {BATTLEDATAINDEX_ORIGINAL, "mode2_honeduka_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "cortez_ac_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE, "avoid_thorn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "avoid_thorn_event"},
+    {BATTLEDATAINDEX_RECOVERY_EVENT, "cortez_recovery_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_cortez("ENEMY_CORTEZ_BASIC_PARAM", 0x200000, "ENEMY_CORTEZ_REGIST_STATUS", 19,

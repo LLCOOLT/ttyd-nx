@@ -7,14 +7,15 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA togedaruma_data_table[] = {
-    {15, "dmg_turn_event"},
-    {39, "dmg_avoid_counter_thorn_head_event"},
-    {41, "dmg_avoid_counter_thorn_side_event"},
-    {40, "dmg_avoid_counter_thorn_front_event"},
-    {62, "btldefaultevt_Reaction"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_head_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE, "dmg_avoid_counter_thorn_side_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_FRONT, "dmg_avoid_counter_thorn_front_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_togedaruma("ENEMY_TOGEDARUMA_BASIC_PARAM", 0, "ENEMY_TOGEDARUMA_REGIST_STATUS", 1,

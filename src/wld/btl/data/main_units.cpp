@@ -1,5 +1,5 @@
-// The battle unit data that main defines itself, added to the battle data module before the
-// unit ELFs load (wld::btl::data::AddMainUnitData, called once the ELFs are read).
+// The battle unit data that is part of the program, added to the battle data module before the unit modules
+// load (wld::btl::data::AddMainUnitData).
 
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
@@ -9,10 +9,9 @@ namespace wld {
 namespace btl {
 
 namespace unit {
-// FAKE: hidden declarations: main reaches the unit tables with adrp/add.
+// FAKE: hidden declarations: the original reaches the unit tables with adrp/add.
 #pragma GCC visibility push(hidden)
-// TODO: each table is defined in its unit's file, in that file's namespace (unit::enemy,
-// unit::party, unit::boss, ...); these declarations stand in for those headers.
+// The units' tables, each defined in its unit's file.
 extern data::ENTRYUNIT entry_koura;
 extern data::ENTRYUNIT partyBarrel_entry_bomzou;
 extern data::BATTLEDATA data_table_kuribo[];
@@ -87,8 +86,7 @@ extern data::BATTLEDATA kamecGreen_data_table_sky[];
 extern data::ENTRYUNIT entry_togenoko_ace;
 extern data::ENTRYUNIT entry_bubble;
 extern data::ENTRYUNIT entry_claw;
-// The actors of the play (enemy::act_mario_entry): main reaches the array with adrp/add, but a global
-// defined in another file is reached through the GOT, so this stands in for it.
+/** The actors of the play (enemy::act_mario_entry). */
 extern data::ENTRYUNIT act_mario_actors[];
 extern data::ENTRYUNIT entry_lecture_frankli;
 #pragma GCC visibility pop
@@ -126,7 +124,6 @@ extern data::ENTRYUNIT g_PartyEntryUnits[PARTY_KEEP_MAX];
 
 namespace data {
 
-// 0x71004702e0
 void AddMainUnitData() {
     AddEntryUnit("entry_koura", &unit::entry_koura);
     AddEntryUnit("partyBarrel_entry_bomzou", &unit::partyBarrel_entry_bomzou);

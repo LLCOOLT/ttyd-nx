@@ -1,7 +1,6 @@
 #pragma once
 
-// The constants registered in script namespace btl::seq, in the order
-// main stores them (.rodata).
+// The constants registered in script namespace btl::seq, in the original's order.
 
 #include "types.h"
 
@@ -37,8 +36,7 @@ const s32 ACTCLASS_OPERATION = 5;
 const s32 ACTCLASS_PARTY_TECH = 6;
 const s32 ACTCLASS_CHANGE_POSITION = 7;
 const s32 ACTCLASS_CHANGE_PARTY = 8;
-// The item menu again for the next item of a Double or Triple Dip (CommandWork::m_ActKind; the
-// name is not known, the value is from 0x71006c418c).
+// The item menu again for the next item of a Double or Triple Dip (CommandWork::m_ActKind). Name invented.
 const s32 ACTCLASS_MULTI_ITEM_SELECT = 11;
 const s32 ACTCLASS_LECTURE_END = 12;
 const s32 ACTCLASS_GUARD = 13;

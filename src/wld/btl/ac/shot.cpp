@@ -1,5 +1,4 @@
-// The bomb shot action command (unit ui/hud, entry 13 of the action command table at
-// 0x7100ecefe0).
+// The bomb shot action command (entry 13 of the action command table).
 
 #include <cstdlib>
 #include <random>
@@ -21,7 +20,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100476530
 template <>
 UIShot* Manager::getUI<UIShot>() {
     return DynamicCast<UIShot>(m_UIs[UI_INDEX_SHOT].get());
@@ -37,7 +35,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// The angle a shot leaves at: between two frames when the field clock runs slow.
+/** The angle a shot leaves at: between two frames when the field clock runs slow. */
 inline f32 ShotAimAngle(ACWork* ac, u32 parity) {
     f32 ang;
     if (FrameStep() <= 1.0f) {
@@ -49,7 +47,7 @@ inline f32 ShotAimAngle(ACWork* ac, u32 parity) {
     return ang;
 }
 
-// The power output for gauge value `p`, at least the minimum power.
+/** The power output for gauge value `p`, at least the minimum power. */
 inline void ShotSetPower(ACWork* ac, f32 p) {
     ac->m_OutputParams[1] = static_cast<s32>(p);
     if (static_cast<f32>(static_cast<s32>(p)) < ac->m_ShotPowerMin) {
@@ -57,7 +55,7 @@ inline void ShotSetPower(ACWork* ac, f32 p) {
     }
 }
 
-// Records the next shot.
+/** Records the next shot. */
 inline void ShotRecord(ACWork* ac, u32 parity, bool good) {
     ac->m_OutputParams[2] = static_cast<s32>(ShotAimAngle(ac, parity));
     ac->m_OutputParams[0] = 1;
@@ -69,16 +67,16 @@ inline void ShotRecord(ACWork* ac, u32 parity, bool good) {
     ac->m_OutputParams[3]++;
 }
 
-// Fires the next shot.
+/** Fires the next shot. */
 inline void ShotFire(ACWork* ac, bool good) {
     u32 parity = (ac->m_ShotParity >> 1) | (ac->m_ShotParity << 31);
     ac->m_ShotParity = parity;
-    // FAKE: makes the shot's record read g_PouchData again, as main does.
+    // FAKE: makes the shot's record read g_PouchData again, as the original does.
     FAKE_CLOBBER();
     ShotRecord(ac, parity, good);
 }
 
-// Swings the aim between its limits.
+/** Swings the aim between its limits. */
 inline void ShotSwing(ACWork* ac) {
     if (ac->m_ShotAngleSpeed != 0.0f) {
         ac->m_ShotAngle += ac->m_ShotAngleSpeed * FrameStep();
@@ -100,9 +98,10 @@ inline void ShotSwing(ACWork* ac) {
     ac->m_ShotTime += 8.0f;
 }
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise. A shot fired by the clock or by m_AutoSuccessCount runs the frame again.
-// 0x7100475d00
+/**
+ * Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. A shot
+ * fired by the clock or by m_AutoSuccessCount runs the frame again.
+ */
 s32 ShotMain() {
     ACWork* ac = g_BattleWork->m_AC;
     bool again;
@@ -125,10 +124,11 @@ s32 ShotMain() {
             f32 speed = static_cast<f32>(ac->m_Params[6]);
             ac->m_ShotIndex = 0;
             ac->m_ShotAngleStep = 0.0f;
-            // FAKE: main reads the old origin before the parity's store and fills it in lane by lane.
+            // FAKE: the original reads the old origin before the parity's store and fills it in lane by lane.
             math::Vec3 origin(ac->m_ShotOrigin._v);
             ac->m_ShotParity = (sys::g_Counter << 1) | (sys::g_Counter >> 31);
-            // FAKE: main reads and writes the work again after the parity's store, but has 0.1 at hand before it.
+            // FAKE: the original reads and writes the work again after the parity's store, but has 0.1 at
+            // hand before it.
             FAKE_CLOBBER();
             FAKE_USE_FP_VOLATILE(0.1f);
             ac->m_Delay = 30.0f;
@@ -176,7 +176,7 @@ s32 ShotMain() {
                                             : static_cast<s32>(p);
                 u32 parity = (ac->m_ShotParity >> 1) | (ac->m_ShotParity << 31);
                 ac->m_ShotParity = parity;
-                // FAKE: makes the angle read g_PouchData again, as main does.
+                // FAKE: makes the angle read g_PouchData again, as the original does.
                 FAKE_CLOBBER();
                 ac->m_OutputParams[2] = static_cast<s32>(ShotAimAngle(ac, parity));
                 ac->m_OutputParams[0] = 1;
@@ -250,7 +250,7 @@ s32 ShotMain() {
                 u32 parity = (ac->m_ShotParity >> 1) | (ac->m_ShotParity << 31);
                 ac->m_ShotParity = parity;
                 ac->m_OutputParams[1] = static_cast<s32>(sum * 0.5f);
-                // FAKE: makes the shot's record read g_PouchData again, as main does.
+                // FAKE: makes the shot's record read g_PouchData again, as the original does.
                 FAKE_CLOBBER();
                 ShotRecord(ac, parity, true);
                 if (ac->m_ShotIndex >= ac->m_Params[1]) {
@@ -308,14 +308,12 @@ s32 ShotMain() {
     return 1;
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100476630
+/** The command's result (ACWork::m_Result). */
 s32 ShotResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command; a unit playing it itself closes its display first.
-// 0x7100476650
+/** Stops the command; a unit playing it itself closes its display first. */
 void ShotStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {

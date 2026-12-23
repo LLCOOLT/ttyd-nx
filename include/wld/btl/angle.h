@@ -9,7 +9,7 @@
 namespace wld {
 namespace btl {
 
-// An angle in degrees brought into [0, 360); NaN becomes 0.
+/** An angle in degrees brought into [0, 360); NaN becomes 0. */
 inline f32 ReviseAngle(f32 angle) {
     angle = std::fmod(angle, 360.0f);
     if (std::isnan(angle)) {

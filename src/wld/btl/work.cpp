@@ -1,7 +1,5 @@
-// The battle's work objects (no RTTI): the command menu (wld::btl::CommandWork), the audience
-// (AudienceWork) and the stage (StageData, StageWork). main keeps them in one file: its first
-// and last functions reach the same file-local data, and one static initialiser (0x71006f3c40)
-// serves the whole range 0x71006cacb0-0x71006f45b0.
+// The battle's work objects: the command menu (wld::btl::CommandWork), the audience (AudienceWork) and the
+// stage (StageData, StageWork).
 
 #include <algorithm>
 #include <cmath>
@@ -70,13 +68,12 @@
 #include "wld/gfx_obj.h"
 #include "wld/res/res_model.h"
 
-// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
-// Kept (possibly original): instantiated in another file, as in main.
+// Instantiated in src/wld/fld/mobj/mobj.cpp.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
 namespace chr {
-// The model's render object shown now (its getCurrentObj, out of line in src/wld/chr/chr.cpp).
+/** The model's render object shown now (its getCurrentObj, out of line in src/wld/chr/chr.cpp). */
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 }  // namespace chr
 }  // namespace wld
@@ -86,7 +83,7 @@ namespace btl {
 
 using namespace audience;
 
-// Hides the list's cursor and scroll arrows and slides its buttons out.
+/** Hides the list's cursor and scroll arrows and slides its buttons out. */
 static inline void PlayCommandListOut(ui::UICommandList* list) {
     ui::UICommandListEntries* entries = list->m_Entries;
     list->m_Cursor->hide();
@@ -97,7 +94,7 @@ static inline void PlayCommandListOut(ui::UICommandList* list) {
     list->m_State = ui::COMMAND_LIST_STATE_OUT;
 }
 
-// Plays the key assignment window's closing if it is shown.
+/** Plays the key assignment window's closing if it is shown. */
 static inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     if (keyAssign->m_State == ui::KEY_ASSIGN_STATE_SHOWN) {
         keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_Off", 1, 0, 0.0f);
@@ -106,7 +103,7 @@ static inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     }
 }
 
-// Hides the audience attack button while it is up and gives it the state `state`.
+/** Hides the audience attack button while it is up and gives it the state `state`. */
 static inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
     if (attack->m_State != 0 && attack->m_State != 3) {
         attack->m_Button->hide();
@@ -127,6 +124,7 @@ void CommandWork::closeRing() {
     m_Flags &= ~COMMAND_FLAG_RING;
 }
 
+/** Closes the command ring with the audience's attack prompt and the button help. */
 void CommandWork::endRing() {
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 0);
@@ -134,12 +132,14 @@ void CommandWork::endRing() {
     m_Flags &= ~COMMAND_FLAG_RING;
 }
 
-// FAKE: noinline: main calls it from mainSubList.
+// FAKE: noinline: the original calls it from mainSubList.
+/** Closes the partner list. */
 __attribute__((noinline)) void CommandWork::closeSubList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_SUB_LIST;
 }
 
+/** Closes the tactics list and the ring. */
 void CommandWork::closeSubListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
@@ -159,35 +159,40 @@ __attribute__((noinline)) void CommandWork::cancelSubList() {
     m_Flags &= ~COMMAND_FLAG_SUB_LIST;
 }
 
+/** Slides the item use list out and closes the ring. */
 void CommandWork::cancelRingList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     m_Flags &= ~COMMAND_FLAG_RING_LIST;
 }
 
-// FAKE: noinline: main calls it from mainOperationList.
+// FAKE: noinline: the original calls it from mainOperationList.
+/** Closes the weapon or item list. */
 __attribute__((noinline)) void CommandWork::closeOperationList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
+/** Slides the weapon or item list out. */
 void CommandWork::cancelOperationList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-// FAKE: noinline: main calls it from mainOperationList.
+// FAKE: noinline: the original calls it from mainOperationList.
+/** Closes the weapon or item list and the ring. */
 __attribute__((noinline)) void CommandWork::closeOperationListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-// The battle pad's keys pressed and repeating this frame (pad 0).
+/** The battle pad's keys pressed and repeating this frame (pad 0). */
 // FAKE: the pressed keys come from BtlPadGetTrigger in sub.cpp, only inlined at the link.
 static inline u32 PadTrigger() {
     return BtlPadGetTrigger(0);
 }
+/** The keys pressed or repeated this frame. */
 static inline u32 PadRepeat() {
     return g_BtlPads[0].m_Repeat[0];
 }
@@ -196,13 +201,13 @@ const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 const u32 PAD_KEY_LEFT = BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT;
 const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
 
-// A sound of the menus.
+/** A sound of the menus. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// The disabled button under the cursor of an open list plays its push.
+/** The disabled button under the cursor of an open list plays its push. */
 static inline void PushDisabledButtons(ui::UICommandList* list) {
     switch (list->m_State) {
     case 0:
@@ -218,7 +223,7 @@ static inline void PushDisabledButtons(ui::UICommandList* list) {
     }
 }
 
-// Whether the menus take input now: the menu's event started, or the ring stands still.
+/** Whether the menus take input now: the menu's event started, or the ring stands still. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -227,11 +232,10 @@ __attribute__((always_inline)) static inline bool IsCommandInputReady() {
 
 // The battle pad key that opens the tattle list from the ring (bit 0 of the battle pad's keys).
 const u32 BTLPAD_KEY_MONOSIRI = 1;
-// The ring's automatic turn after B with the badge switch: -1 or 1 a step at a time, 0 when off
-// (0x71025b32b0; name invented).
+// The ring's automatic turn after B with the badge switch: -1 or 1 a step at a time, 0 when off (name
+// invented).
 static s32 s_RingAutoTurn;
 
-// 0x71006cacb0
 void CommandWork::openRing(s32 mode) {
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
         makeACMasterActClassTable();
@@ -275,15 +279,15 @@ void CommandWork::openRing(s32 mode) {
     s_RingAutoTurn = 0;
 }
 
-// The audience's base flags that keep the tattle list shut (meaning not traced).
+// AudienceWork::m_BaseFlags bits that keep the tattle list shut. Unknown: what sets them.
 const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI = 0xc0000;
 // The two halves of it: perAct does nothing with the first, and stops after the cheer with the second.
 const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT = 0x40000;
 const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_CHEER = 0x80000;
-// BattleWork::m_BattleFlags bit that keeps the position change off (meaning not traced).
+// BattleWork::m_BattleFlags bit that keeps the position change off. Unknown: what sets it.
 const u32 BATTLEFLAG_NO_CHANGE_POSITION = 0x400000;
 
-// Whether a button of the ring is coming back or growing back.
+/** Whether a button of the ring is coming back or growing back. */
 static inline bool IsRingButtonBack(ui::UIRingCommand* ring) {
     s32 i;
     for (i = 0; i < ring->m_Cursor->m_Num; i++) {
@@ -295,7 +299,6 @@ static inline bool IsRingButtonBack(ui::UIRingCommand* ring) {
     return i < ring->m_Cursor->m_Num;
 }
 
-// 0x71006cb7c4
 bool CommandWork::mainRing() {
     unit::BTLUNIT* act = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     // Nothing happens while a button of the ring is coming back or growing back.
@@ -554,7 +557,7 @@ bool CommandWork::mainRing() {
             snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
             cursor->m_Index = cursor->m_Num - 1;
         }
-    } else if (!isCommandEventEnd() && (PadTrigger() & BTLPAD_Y) &&
+    } else if (!startAudienceAttack() && (PadTrigger() & BTLPAD_Y) &&
                !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION) && checkChangePositionEnable()) {
         snd::se::Play("", "SE_BTL_SYS_Location_Change", snd::Fade(0.0f), 0.0f, 1.0f);
         endRingKeepAttack();
@@ -565,7 +568,10 @@ bool CommandWork::mainRing() {
     return false;
 }
 
-// 0x71006cbcf8
+/**
+ * One frame of the partner list: moves the cursor and takes A (change to the partner) or B (back). True once
+ * the choice is made.
+ */
 bool CommandWork::mainSubList() {
     if (!IsCommandInputReady()) {
         return false;
@@ -623,14 +629,14 @@ bool CommandWork::mainSubList() {
         m_State = 0x17;
         return true;
     }
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         m_EventStarted = 1;
         closeSubListAndKeyAssign();
     }
     return false;
 }
 
-// Whether `unit` can pay for `weapon` now: the FP (Mario's for the partner) and the star power.
+/** Whether `unit` can pay for `weapon` now: the FP (Mario's for the partner) and the star power. */
 static inline bool CanPayWeapon(unit::BTLUNIT* unit, data::WEAPON* weapon) {
     if (unit->getFp() < (s32)unit->getWeaponCost(weapon)) {
         return false;
@@ -639,7 +645,10 @@ static inline bool CanPayWeapon(unit::BTLUNIT* unit, data::WEAPON* weapon) {
     return weapon->m_SpCost * 100 <= ap;
 }
 
-// 0x71006cc3dc
+/**
+ * Fills the choices of item use: one item, and Double Dip and Triple Dip with their badges, off when the FP
+ * is short.
+ */
 void CommandWork::makeMultiItemTable() {
     BattleWork* wp = g_BattleWork;
     unit::BTLUNIT* act = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
@@ -694,7 +703,7 @@ void CommandWork::makeMultiItemTable() {
     }
 }
 
-// 0x71006cc9b4
+/** One frame of the item use list (one item, Double Dip, Triple Dip). True once the choice is made. */
 bool CommandWork::mainRingList() {
     CommandCursor* cursor = &m_MultiItemCursor;
     // With the menu's event started, the cursor kept is taken at once when it can be (the event
@@ -760,14 +769,17 @@ bool CommandWork::mainRingList() {
         m_Flags &= ~COMMAND_FLAG_RING_LIST;
         return true;
     }
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         m_EventStarted = 1;
         cancelRingList();
     }
     return false;
 }
 
-// 0x71006ccf64
+/**
+ * One frame of the tactics list (m_Operations): an operation with an event of its own, or the change of
+ * partner. True once the choice is made.
+ */
 bool CommandWork::mainSubListOverRing() {
     if (m_EventStarted != 0) {
         m_RestoreCursor = 0;
@@ -851,18 +863,16 @@ bool CommandWork::mainSubListOverRing() {
         m_Flags &= ~COMMAND_FLAG_SUB_LIST;
         return true;
     }
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         m_EventStarted = 1;
         closeSubListAndRing();
     }
     return false;
 }
 
-// 0x71006cdf38
 void CommandWork::startTargetSelect() {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
-    // FAKE: keeps getUnit()'s range check from folding after the member-function-pointer call
-    // below.
+    // FAKE: keeps getUnit()'s range check from folding after the member-function-pointer call below.
     FAKE_VALUE(unit);
     m_Flags |= COMMAND_FLAG_SELECT_TARGET;
     unit::UNITPARTS* parts;
@@ -871,8 +881,8 @@ void CommandWork::startTargetSelect() {
         strcpy(parts->m_PoseName, "N_FightA1");
     } else {
         s32 turn, power;
-        // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
-        // BTLUNIT::getStatus's body; without it the closing startSelect() is not a tail call.
+        // FAKE: noescape stands for the nocapture that link-time optimisation infers in the original
+        // from BTLUNIT::getStatus's body; without it the closing startSelect() is not a tail call.
         using NoEscapeGetStatus = void (unit::BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
         (unit->*reinterpret_cast<NoEscapeGetStatus>(&unit::BTLUNIT::getStatus))(STATUS_BOMB_COUNTER, &turn, &power);
         s32 t = turn;
@@ -894,7 +904,7 @@ void CommandWork::startTargetSelect() {
     g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->startSelect();
 }
 
-// 0x71006cd714
+/** Puts the acting unit in its fighting pose once its present animation has ended. */
 void CommandWork::changeFightingPose2() {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     s32 kind = unit->m_KindId;
@@ -908,8 +918,7 @@ void CommandWork::changeFightingPose2() {
             ended = anim == nullptr || anim->m_IsLooped;
         }
     }
-    // ChangePose (no blend, flags 3) with the pose copied in each arm and the rest written once after
-    // them: main has one shared copy of the rest.
+    // ChangePose (no blend, flags 3).
     unit::UNITPARTS* parts;
     if (kind == unit::KIND_ID_MARIO) {
         if (!ended) {
@@ -941,7 +950,7 @@ void CommandWork::changeFightingPose2() {
     parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x69b) | 3;
 }
 
-// The context `handle` names if it is still registered, else null.
+/** The context `handle` names if it is still registered, else null. */
 static inline as::Context* GetLiveContext(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     if (context == nullptr) {
@@ -954,9 +963,8 @@ static inline as::Context* GetLiveContext(const as::ContextHandle& handle) {
     return context;
 }
 
-// 0x71006ce3dc
 bool CommandWork::waitCommandEvent() {
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         m_EventStarted = 1;
         as::Context* running = GetLiveContext(m_Event);
         if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
@@ -966,14 +974,13 @@ bool CommandWork::waitCommandEvent() {
         m_Flags |= COMMAND_FLAG_OPENED;
         return false;
     }
-    // FAKE: serial read first, the lookup below on a handle built from it: main loads the handle's
-    // serial once, before the inlined IsRunningEvent, and reuses it below.
+    // FAKE: serial read first, the lookup below on a handle built from it: the original loads the
+    // handle's serial once, before the inlined IsRunningEvent, and reuses it below.
     u64 serial = m_Event.m_Serial;
     if (unit::IsRunningEvent(m_Event)) {
         return false;
     }
     // The event's result: nonzero goes back to the menu (step 7), else the menu ends (0x24).
-    // FIXME: the result is the Variable at 0x200 of the context, taken here as m_LocalWork[0].
     as::ContextHandle h;
     h.m_Index = m_Event.m_Index;
     h.m_Serial = serial;
@@ -998,12 +1005,11 @@ bool CommandWork::waitCommandEvent() {
         m_EventEnded = true;
         m_State = 0x24;
     }
-    // FAKE: the state tested for the result (always true): main keeps each path's state store and
-    // `true` apart instead of one shared store.
+    // FAKE: the state tested for the result (always true): the original keeps each path's state store
+    // and `true` apart instead of one shared store.
     return m_State != 0;
 }
 
-// 0x71006cdc50
 void CommandWork::openWeaponList(s32 kind, s32 mode) {
     makeSelectWeaponTable(kind);
     BattleWork* wp = g_BattleWork;
@@ -1014,7 +1020,10 @@ void CommandWork::openWeaponList(s32 kind, s32 mode) {
     m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
 }
 
-// 0x71006ce76c
+/**
+ * One frame of the weapon or item list of class `kind` (ACTCLASS_*): the entry chosen goes on to the choice
+ * of its target. True once the choice is made.
+ */
 bool CommandWork::mainOperationList(s32 kind) {
     unit::BTLUNIT* act = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     if (m_EventStarted != 0) {
@@ -1102,17 +1111,15 @@ bool CommandWork::mainOperationList(s32 kind) {
         m_State = 1;
         return true;
     }
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         closeOperationListAndRing();
         m_EventStarted = 1;
     }
     return false;
 }
 
-// The unit data entry of the event a unit runs to leave at the level-up ("lvup_delete").
-static const s32 BATTLEDATA_LVUP_DELETE = 0x47;
 
-// 0x71006ce580
+
 void DisableEnemyUnitDisp() {
     // Every unit but Mario, the partners and the system NPC leaves the screen: by its own
     // event, or hidden at once (the barrel stays).
@@ -1128,11 +1135,11 @@ void DisableEnemyUnitDisp() {
             unit->m_Kind != "UNITKIND_PARTY_BARREL") {
             continue;
         }
-        unit::UnitWork event = unit::FindUnitData(unit, BATTLEDATA_LVUP_DELETE);
+        unit::UnitWork event = unit::FindUnitData(unit, BATTLEDATAINDEX_EVT_LVUP_DELETE);
         if (event.getInt() != 0) {
             as::ContextHandle context = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName,
                                                            unit->m_Id, "lvup_delete",
-                                                           reinterpret_cast<const char*>(event.getEventFunc()), 0);
+                                                           event.getEventFuncName(), 0);
             context->m_BattleUnitId = unit->m_Id;
         } else if (unit->m_Kind != "UNITKIND_PARTY_BARREL") {
             unit->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
@@ -1151,6 +1158,7 @@ void DisableEnemyUnitDisp() {
     }
 }
 
+/** The body part of unit `i`, looked up by its id. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsForUnit(u64 i, unit::BTLUNIT* unit) {
     s32 body = -1;
@@ -1164,6 +1172,7 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsForUn
     return owner != nullptr ? owner->getParts(body) : nullptr;
 }
 
+/** Whether unit `i` is on the player's side, alive and can be chosen. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit::BTLUNIT* unit) {
     if (unit == nullptr) {
@@ -1174,17 +1183,19 @@ __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit
            !(parts->m_Attribute & unit::PARTSATTR_NoSelect);
 }
 
-// A player unit for a member to target: alive and selectable, and with `canAct` also neither
-// asleep, stunned, frozen nor down; null when there is none.
-// FAKE: always_inline: main inlines it into both findTargetPlayer and findTargetPlayerEx.
+/**
+ * A player unit for a member to target: alive and selectable, and with `canAct` also neither
+ * asleep, stunned, frozen nor down; null when there is none.
+ */
+// FAKE: always_inline: the original inlines it into both findTargetPlayer and findTargetPlayerEx.
 __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(bool canAct) {
     s32 power;
     s32 ids[UNIT_MAX];
     u64 i = 0;
     s32 num = 0;
-    // FAKE: __builtin_expect_with_probability(canAct, 1, 0.55): without a slight bias, Clang places
-    // the non-canAct loop first (`tbnz w1, #0`), whereas higher probabilities hoist `g_BattleWork`
-    // above the branch.
+    // FAKE: __builtin_expect_with_probability(canAct, 1, 0.55): without a slight bias, Clang places the
+    // non-canAct loop first (`tbnz w1, #0`), whereas higher probabilities hoist `g_BattleWork` above the
+    // branch.
     if (__builtin_expect_with_probability(canAct, 1, 0.55)) {
         for (; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1236,19 +1247,17 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(boo
     return g_BattleWork->getUnit(id);
 }
 
-// 0x71006ce880
-// FAKE: inline noinline: main calls it out of line, and clang would inline it, and mainMember
+// FAKE: inline noinline: the original calls it out of line, and clang would inline it, and mainMember
 // passes `this`, which a strong definition loses to dead argument elimination.
 inline __attribute__((noinline)) unit::BTLUNIT* AudienceWork::findTargetPlayer(s32 kind) {
     return FindTargetPlayer(kind & 1);
 }
 
-// 0x71006cec4c
 unit::BTLUNIT* AudienceWork::findTargetPlayerEx(s32 no) {
-    // The same code as findTargetPlayer in main.
     return FindTargetPlayer(no & 1);
 }
 
+/** A random living enemy that can be chosen, or null. */
 unit::BTLUNIT* AudienceWork::findTargetEnemy() {
     s32 ids[UNIT_MAX];
     u64 i = 0;
@@ -1280,7 +1289,7 @@ unit::BTLUNIT* AudienceWork::findTargetEnemy() {
     return g_BattleWork->getUnit(id);
 }
 
-// 0x71006ceee4
+/** The same without the large bosses and their parts. */
 unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
     (void)no;
     s32 ids[UNIT_MAX];
@@ -1343,7 +1352,6 @@ unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
     return g_BattleWork->getUnit(id);
 }
 
-// 0x71006cfadc
 void AudienceWork::main() {
     bool wasOpen = (m_BaseFlags & AUDIENCE_BASE_FLAG_COMMAND) != 0;
     u32 flags = g_BattleWork->m_BattleFlags;
@@ -1353,7 +1361,7 @@ void AudienceWork::main() {
             g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = true;
         }
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
-            // FAKE: empty asm barrier: main tests the arena flag twice, reloading it.
+            // FAKE: empty asm barrier: the original tests the arena flag twice, reloading it.
             BattleWork* work = g_BattleWork;
             FAKE_VALUE(work);
             if (work->m_FieldBattleInfo->m_ArenaMatch != 0) {
@@ -1374,7 +1382,6 @@ void AudienceWork::main() {
 // The most star power one act's cheer gives.
 const s32 AUDIENCE_CHEER_PP_MAX = 800;
 
-// 0x71006cfba8
 void AudienceWork::perAct() {
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT) {
         return;
@@ -1502,8 +1509,8 @@ void AudienceWork::perAct() {
     m_BaseFlags &= ~AUDIENCE_BASE_FLAG_ACT_MASK;
 }
 
-// AudienceWork::m_BaseFlags: a phase's reaction is due (GameCube TTYD's
-// AUDIENCE_FLAG_PHASE_REACTION), and the two bits that skip it (meaning not traced).
+// AudienceWork::m_BaseFlags: a phase's reaction is due (GameCube TTYD's AUDIENCE_FLAG_PHASE_REACTION), and
+// the two bits that skip it. Unknown: what sets those.
 const u32 AUDIENCE_BASE_FLAG_PHASE_REACTION = 0x8;
 const u32 AUDIENCE_BASE_FLAG_NO_PHASE_REACTION = 0xc0000;
 // The steps of checkReactionPerPhase (GameCube TTYD's checkPhaseReactionState).
@@ -1520,7 +1527,7 @@ const s32 PHASE_REACTION_PICK = 13;
 const s32 PHASE_REACTION_END = 15;
 const s32 PHASE_REACTION_DONE = 20;  // (name invented) the end without the turn's countdowns
 
-// Whether member `member` is a free member of kind `kind` in status `status`.
+/** Whether member `member` is a free member of kind `kind` in status `status`. */
 static inline bool IsFreeMemberIn(const AudienceMember& member, s32 kind, s32 status) {
     return (member.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && member.m_Kind == kind &&
            member.m_Status == status;
@@ -1547,7 +1554,7 @@ const s32 PHASE_EVENT_GUEST_PLAYER = 14;
 const s32 PHASE_EVENT_GUEST_ENEMY = 15;
 const s32 PHASE_EVENT_GUEST_ALL = 16;
 
-// Whether the member is in a status an event can interrupt and may throw items.
+/** Whether the member is in a status an event can interrupt and may throw items. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsReactiveMember(const AudienceMember& member) {
     return !(member.m_Status >= AUDIENCE_STATUS_ENTER && member.m_Status <= AUDIENCE_STATUS_SLEEP) &&
@@ -1555,7 +1562,7 @@ static inline __attribute__((always_inline)) bool IsReactiveMember(const Audienc
            (member.m_Flags & BATTLE_AUDIENCE_FLAG_ITEMTHROW);
 }
 
-// Lists the seats of the reactive free members of kind `kind` and returns how many.
+/** Lists the seats of the reactive free members of kind `kind` and returns how many. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) s32 CollectReactiveMembers(const AudienceMember* members, s32 kind, s32* seats) {
     s32 num = 0;
@@ -1567,25 +1574,28 @@ static inline __attribute__((always_inline)) s32 CollectReactiveMembers(const Au
     return num;
 }
 
-// Whether a guest's seat holds a reactive free member of kind `kind`.
+/** Whether a guest's seat holds a reactive free member of kind `kind`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsGuestReady(const AudienceMember& member, s32 kind) {
     return (member.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && member.m_Kind == kind && IsReactiveMember(member);
 }
 
-// detectPakkunEatTarget's code for PHASE_REACTION_PICK (audience_status.cpp; inlined at link time).
+/** detectPakkunEatTarget for PHASE_REACTION_PICK (audience_status.cpp). */
 s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no);
 
 // FAKE: always_inline: passing a default-constructed ContextHandle by value gives each call site a
-// separate stack slot with no lifetime markers (clang 13 quirk, see include/as/manager.h:192),
-// while `ev = src;` immediately overwrites it so DSE removes the default-ctor stores from the
-// prologue.
+// separate stack slot with no lifetime markers (clang 13 quirk, see include/as/manager.h:192), while `ev
+// = src;` immediately overwrites it so DSE removes the default-ctor stores from the prologue.
+/** Whether the event `src` names runs. */
 static inline __attribute__((always_inline)) bool IsRunningEventCopy(as::ContextHandle ev, const as::ContextHandle& src) {
     ev = src;
     return unit::IsRunningEvent(ev);
 }
 
-// 0x71006d07ac
+/**
+ * The audience's reaction to a phase: picks an event for it by the members present (an item thrown to help,
+ * an attack, a member eaten, ...) and runs it step by step. True while it runs.
+ */
 bool AudienceWork::checkReactionPerPhase() {
     s32 kinds[AUDIENCE_EVENT_MAX];
     s32 params[AUDIENCE_EVENT_MAX];
@@ -1677,8 +1687,6 @@ bool AudienceWork::checkReactionPerPhase() {
         for (s32 i = 0; i < num; i++) {
             s32 addKind;
             switch (kinds[i]) {
-            // The members are read through getMember, inlined at the link: main steps the pointer before the
-            // counter in these scans.
             case PHASE_EVENT_KINOPIO_ITEM: {
                 s32 m;
                 for (m = 0; m < PHASE_EVENT_SEATS; m++) {
@@ -2418,19 +2426,28 @@ void AudienceWork::changeStatus(s32 no, s32 status) {
     }
 }
 
-// The seats of each row of the audience for each stage set (PouchData::batStageSet), centred in
-// the row's AUDIENCE_COLUMNS.
+/**
+ * The seats of each row of the audience for each stage set (PouchData::batStageSet), centred in
+ * the row's AUDIENCE_COLUMNS.
+ */
 static const s32 s_RowSeats[4][AUDIENCE_ROW_NUM] = {
     {18, 16, 16, 0, 0, 0, 0, 0, 0, 0},
     {18, 18, 18, 16, 16, 14, 0, 0, 0, 0},
     {20, 20, 20, 20, 18, 18, 18, 16, 0, 0},
     {20, 20, 20, 20, 20, 20, 20, 20, 20, 20},
 };
-// How much an empty seat of each row and of each column weighs when a newcomer picks one: the
-// front rows and the middle columns first.
+/**
+ * How much an empty seat of each row and of each column weighs when a newcomer picks one: the
+ * front rows and the middle columns first.
+ */
 static const s32 s_RowWeight[AUDIENCE_ROW_NUM] = {10000, 1000, 100, 10, 5, 2, 1, 1, 1, 1};
+/** How likely a newcomer takes a seat in each column: the middle first. */
 static const s32 s_ColumnWeight[AUDIENCE_COLUMNS] = {1, 1, 2, 2, 4, 4, 8, 8, 16, 16, 16, 16, 8, 8, 4, 4, 2, 2, 1, 1};
 
+/**
+ * Seats a member of kind `kind` at `no` in `status`; false when the seat is taken. A large member takes two
+ * seats.
+ */
 bool AudienceWork::entry(s32 no, s32 kind, s32 status) {
     AudienceMember* member = &m_Members[no];
     if (!g_AudienceKindParams[static_cast<u32>(kind)].m_Large) {
@@ -2516,7 +2533,6 @@ static const u32 AUDIENCE_NO_LEAVE_STATUS_MASK = 0x326fc000;
 // The kinds of audience entry weights (AudienceWork::m_EntryKindRates).
 static const s32 AUDIENCE_ENTRY_KIND_NUM = 14;
 
-// 0x71006d2b08
 void AudienceWork::resetMember(s32 no) {
     AudienceMember* member = &m_Members[no];
     base::Model* model = member->m_Model.get();
@@ -2543,7 +2559,6 @@ void AudienceWork::resetMember(s32 no) {
     }
 }
 
-// 0x71006d3d84
 s32 AudienceWork::addNum(s32 num) {
     s32 count = 0;
     if (pouch::g_PouchData->starStones == 0 || num == 0 ||
@@ -2623,8 +2638,7 @@ s32 AudienceWork::addNum(s32 num) {
     return count;
 }
 
-// 0x71006d3288
-// FAKE: noinline: main calls it out of line from settingAudience.
+// FAKE: noinline: the original calls it out of line from settingAudience.
 __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
     s32 seats[AUDIENCE_MAX];
     s32 num = 0;
@@ -2658,8 +2672,8 @@ __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
         addRow(8);
         addRow(9);
     }
-    // FAKE: the single return sits before the pick: clang emits the return in the `done` block, so the -1
-    // path is the next block after the test and the test stays `num > 0` as in main.
+    // FAKE: the single return sits before the pick: clang emits the return in the `done` block, so the
+    // -1 path is the next block after the test and the test stays `num > 0` as in main.
     s32 result = -1;
     if (num > 0) {
         goto pick;
@@ -2671,9 +2685,7 @@ pick:
     goto done;
 }
 
-// 0x71006d2f78
 bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
-    // Taken before the tests: main sign-extends `no` once, up front.
     AudienceMember* member = &m_Members[no];
     if ((m_BaseFlags & AUDIENCE_BASE_FLAG_NO_ITEM_MASK) ||
         !pouch::g_Switch->getGswf("GSWF_BTL_LECTURE_AUDIENCE_THROW")) {
@@ -2695,8 +2707,7 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
                             BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) != BATTLE_AUDIENCE_FLAG_ENABLE) {
         return false;
     }
-    // The statuses from AUDIENCE_STATUS_ITEMON (8) on that a member cannot take an item in. A switch:
-    // its bit test checks the range with `cmp #21; b.hs` as main does.
+    // The statuses from AUDIENCE_STATUS_ITEMON (8) on that a member cannot take an item in.
     switch (member->m_Status) {
     case 8: case 9: case 11: case 12: case 13: case 14: case 15: case 16: case 17:
     case 21: case 22: case 25: case 26: case 27: case 28:
@@ -2713,8 +2724,6 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
     s32 hp2 = data::GetParamData("ADJUST_PLAYER_HP2", 0)->m_Value;
     const char* thrown = item;
     u32 kind = member->m_Kind;
-    // Kinds 0 to 2 and Luigi (14). A switch: main tests the kinds with a bit mask and places the
-    // other kinds' block after the return, as a switch's default.
     switch (kind) {
     case 0:
     case 1:
@@ -2770,7 +2779,6 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
     return false;
 }
 
-// 0x71006d2e88
 // FAKE: noinline: itemOn calls it out of line.
 __attribute__((noinline)) void AudienceItem::clear() {
     m_Flags = 0;
@@ -2785,14 +2793,14 @@ __attribute__((noinline)) void AudienceItem::clear() {
     m_Target = math::Vec3::Zero();
     m_TargetUnit = -1;
     m_TargetPart = 0;
-    m_Model.reset();
-    m_Shadow.reset();
-    m_Effect.reset();
+    m_Item.reset();
+    m_Mobj.reset();
+    m_UnitModel.reset();
     m_Force = false;
     m_Sound = snd::Handle();
 }
 
-// Whether member `m` is free and waiting, as joy needs it.
+/** Whether member `m` is free and waiting, as joy needs it. */
 static inline bool IsJoyMember(const AudienceMember* m) {
     return (m->m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && m->m_ItemOnIndex == -1 &&
            static_cast<u32>(m->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP;
@@ -2833,7 +2841,6 @@ __attribute__((noinline)) void AudienceWork::enterFew() {
     addTargetNum(m_BaseNum * 0.02f, 0.0f);
 }
 
-// 0x71006d2448
 s32 AudienceWork::detectPakkunEatTarget(s32 no) {
     s32 side = Irand(2);
     s32 column = no % AUDIENCE_COLUMNS;
@@ -2916,7 +2923,6 @@ inline void AudienceWork::joyMember(s32 no, s32 raiseRate, s32 jumpRate, s32 jum
     }
 }
 
-// 0x71006e0fcc
 void AudienceWork::joy(s32 raiseRate, s32 jumpRate, s32 jump2Rate, s32 kind) {
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         if (kind == 3) {
@@ -2927,7 +2933,7 @@ void AudienceWork::joy(s32 raiseRate, s32 jumpRate, s32 jump2Rate, s32 kind) {
     }
 }
 
-// The suffix of the audience's voices for each stage set (PouchData::batStageSet).
+/** The suffix of the audience's voices for each stage set (PouchData::batStageSet). */
 // FAKE: `used` keeps the table one of pointers.
 __attribute__((used)) static const char* const s_StageVoiceSuffix[] = {
     "_Gymnasium",
@@ -2936,8 +2942,10 @@ __attribute__((used)) static const char* const s_StageVoiceSuffix[] = {
     "_OperaHouse",
 };
 
-// The name of one of the audience's voices: `name` with the suffix of the stage set, and
-// "_NoVoice" when 70% of the audience or more are Piranha Plants.
+/**
+ * The name of one of the audience's voices: `name` with the suffix of the stage set, and
+ * "_NoVoice" when 70% of the audience or more are Piranha Plants.
+ */
 static std::string MakeAudienceVoiceName(const char* name) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
     std::string result(name);
@@ -2958,7 +2966,7 @@ static std::string MakeAudienceVoiceName(const char* name) {
     return result;
 }
 
-// The name of one of the audience's voices, made by MakeAudienceVoiceName (0x71006d78a0).
+/** The name of one of the audience's voices, made by MakeAudienceVoiceName. */
 class AudienceVoiceName {
 public:
     explicit AudienceVoiceName(const char* name);
@@ -2968,9 +2976,9 @@ public:
     std::string m_Name;
 };
 
-// 0x71006d78a0
 AudienceVoiceName::AudienceVoiceName(const char* name) : m_Name(MakeAudienceVoiceName(name)) {}
 
+/** Plays the sound of the audience coming in, by how many members are seated. */
 void AudienceWork::soundEnter() {
     AudienceSound* sound = m_Sound;
     s32 num = 0;
@@ -3012,14 +3020,16 @@ void AudienceWork::soundEnter() {
         snd::se::Play("audience_enter", AudienceVoiceName(name).c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Whether `member` is in the audience and awake: a sleeping member counts from its second turn
-// of sleep.
+/**
+ * Whether `member` is in the audience and awake: a sleeping member counts from its second turn
+ * of sleep.
+ */
 static inline bool IsAwakeMember(const AudienceMember* member) {
     return (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
            (member->m_Status != AUDIENCE_STATUS_SLEEP || member->m_Seq >= 2);
 }
 
-// The number of members in the audience that are awake.
+/** The number of members in the audience that are awake. */
 static inline s32 GetAwakeNum() {
     s32 num = 0;
     s64 i = 0;
@@ -3034,8 +3044,10 @@ static inline s32 GetAwakeNum() {
     return num;
 }
 
-// The step of the audience's voices for `num` members: 1 for one, up to 9 for 151 to 200, 0 for
-// none or more.
+/**
+ * The step of the audience's voices for `num` members: 1 for one, up to 9 for 151 to 200, 0 for
+ * none or more.
+ */
 static inline s32 GetVoiceStep(s32 num) {
     if (num == 0) {
         return 0;
@@ -3070,8 +3082,10 @@ static inline s32 GetVoiceStep(s32 num) {
     return 0;
 }
 
-// The number of the voices of each kind (AUDIENCE_KIND_*) out of a number, shared by the number
-// of awake members of each kind that are not entering (0x71006d8120). Luigi gets one voice at most.
+/**
+ * The number of the voices of each kind (AUDIENCE_KIND_*) out of a number, shared by the number of awake
+ * members of each kind that are not entering. Luigi gets one voice at most.
+ */
 class AudienceVoiceNum {
 public:
     explicit AudienceVoiceNum(s32 num);
@@ -3079,14 +3093,14 @@ public:
     std::vector<s32> m_Num;
 };
 
-// Whether `member` is in the audience, has finished entering and is awake.
+/** Whether `member` is in the audience, has finished entering and is awake. */
 static inline bool IsVoiceMember(const AudienceMember* member) {
     return (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
            member->m_Status != AUDIENCE_STATUS_ENTER && member->m_Status != AUDIENCE_STATUS_ENTER_SIDE &&
            (member->m_Status != AUDIENCE_STATUS_SLEEP || member->m_Seq >= 2);
 }
 
-// The body of AudienceVoiceNum's constructor.
+/** The body of AudienceVoiceNum's constructor. */
 static inline std::vector<s32> CalcVoiceNum(s32 num) {
     std::vector<s32> kindNum(AUDIENCE_KIND_NUM);
     std::vector<s32> voiceNum(AUDIENCE_KIND_NUM);
@@ -3097,7 +3111,6 @@ static inline std::vector<s32> CalcVoiceNum(s32 num) {
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         AudienceMember* member = GetAudienceMember(i);
         if (IsVoiceMember(member)) {
-            // main indexes with the kind zero-extended.
             kindNum[static_cast<u32>(member->m_Kind)]++;
         }
     }
@@ -3133,7 +3146,7 @@ static inline std::vector<s32> CalcVoiceNum(s32 num) {
 
 AudienceVoiceNum::AudienceVoiceNum(s32 num) : m_Num(CalcVoiceNum(num)) {}
 
-// Swaps two members of `seats` picked at random.
+/** Swaps two members of `seats` picked at random. */
 static inline void SwapRandomSeats(std::vector<AudienceMember*>& seats) {
     s32 size = seats.size();
     if (size != 0) {
@@ -3145,9 +3158,11 @@ static inline void SwapRandomSeats(std::vector<AudienceMember*>& seats) {
     }
 }
 
-// Sorts the members in the front rows into `groups` by where they sit, `num`
-// (AudienceVoiceNum) of each kind; Luigi goes first in his group. With `noEscaping` the members
-// that are escaping are not counted for the middle seats (0x71006d85a0).
+/**
+ * Sorts the members in the front rows into `groups` by where they sit, `num` (AudienceVoiceNum) of each kind;
+ * Luigi goes first in his group. With `noEscaping` the members that are escaping are not counted for the
+ * middle seats.
+ */
 void SortVoiceMembers(std::vector<s32> num, std::vector<std::vector<AudienceMember*>>* groups, bool noEscaping) {
     s32 count = 0;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -3280,7 +3295,7 @@ void SortVoiceMembers(std::vector<s32> num, std::vector<std::vector<AudienceMemb
     }
 }
 
-// Stops `voice` if it is still playing.
+/** Stops `voice` if it is still playing. */
 static inline void StopVoice(snd::VoiceHandle& voice, f32 fade) {
     if (voice.isValid()) {
         snd::se::Stop(voice, snd::Fade(fade));
@@ -3317,7 +3332,7 @@ void AudienceWork::soundBingoStop() {
     StopCrisisVoices();
 }
 
-// Inlined at link only (BattleBreakSlot_Main).
+/** Inlined at link only (BattleBreakSlot_Main). */
 s32 AudienceWork::countStatus(s32 low, s32 high) {
     s32 count = 0;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -3330,9 +3345,9 @@ s32 AudienceWork::countStatus(s32 low, s32 high) {
     return count;
 }
 
-// `voice` with the suffix of the stage set.
-// FAKE: not a function of main (no symbol in either; always inlined into PlayMemberVoice). Built in
-// a helper that returns the string so that no lifetime.start of the name lies between the stage-set
+/** `voice` with the suffix of the stage set. */
+// FAKE: not a function of the original (no symbol in either; always inlined into PlayMemberVoice). Built
+// in a helper that returns the string so that no lifetime.start of the name lies between the stage-set
 // load and strlen (soundNoize's rotated loop folds its two loads).
 static inline std::string StageVoice(const char* voice) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
@@ -3341,7 +3356,7 @@ static inline std::string StageVoice(const char* voice) {
     return name;
 }
 
-// Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member.
+/** Plays `voice` (one of the voices of `member`'s kind) for the stage set at the member. */
 static inline snd::VoiceHandle PlayMemberVoice(const AudienceMember* member, const char* voice, f32 wait, f32 vol) {
     std::string name = StageVoice(voice);
     return snd::se::Play("", name.c_str(), member->m_SoundHandle, snd::Fade(0.0f), wait, vol);
@@ -3364,7 +3379,7 @@ struct StageVoiceName {
     }
 };
 
-// PlayMemberVoice through StageVoiceName (see there).
+/** PlayMemberVoice through StageVoiceName (see there). */
 static inline snd::VoiceHandle PlayMemberVoiceKept(const AudienceMember* member, const char* voice, f32 wait,
                                                     f32 vol) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
@@ -3392,6 +3407,7 @@ snd::VoiceHandle AudienceWork::playMemberVoice(s32 no, const char* name, f32 wai
     return playVoice(&m_Members[no], name, wait);
 }
 
+/** Plays the cheer for the number of members awake. */
 void AudienceWork::soundCheer() {
     AudienceSound* sound = m_Sound;
     s32 num = GetAwakeNum();
@@ -3439,7 +3455,7 @@ void AudienceWork::soundCheer() {
     }
 }
 
-// The number of members in the audience that have finished entering and are awake.
+/** The number of members in the audience that have finished entering and are awake. */
 static inline s32 GetVoiceMemberNum() {
     s32 num = 0;
     s64 i = 0;
@@ -3454,7 +3470,7 @@ static inline s32 GetVoiceMemberNum() {
     return num;
 }
 
-// The number of members whose own great cheers are still playing.
+/** The number of members whose own great cheers are still playing. */
 static inline s32 GetGreatCheersNum() {
     s32 num = 0;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -3468,7 +3484,7 @@ static inline s32 GetGreatCheersNum() {
     return num;
 }
 
-// CalcVoiceNum for soundGreatCheers: no voices when `num` is not positive.
+/** CalcVoiceNum for soundGreatCheers: no voices when `num` is not positive. */
 std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
     std::vector<s32> kindNum(AUDIENCE_KIND_NUM);
     std::vector<s32> voiceNum(AUDIENCE_KIND_NUM);
@@ -3476,15 +3492,12 @@ std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
         kindNum[kind] = 0;
         voiceNum[kind] = 0;
     }
-    // `num > 0`, not `num <= 0`: the caller's num is max(n, 0), and only a compare equal to the
-    // max's own (`n > 0`) is folded onto n (main tests n and keeps the max for the uses below).
     if (!(num > 0)) {
         return kindNum;
     }
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         AudienceMember* member = GetAudienceMember(i);
         if (IsVoiceMember(member)) {
-            // main indexes with the kind zero-extended.
             kindNum[static_cast<u32>(member->m_Kind)]++;
         }
     }
@@ -3518,13 +3531,15 @@ std::vector<s32> CalcGreatCheersVoiceNum(s32 num) {
     return voiceNum;
 }
 
-// SortVoiceMembers for soundGreatCheers: empties `groups` first and counts every awake member
-// for the middle seats.
+/**
+ * SortVoiceMembers for soundGreatCheers: empties `groups` first and counts every awake member
+ * for the middle seats.
+ */
 static void SortGreatCheersMembers(std::vector<s32> num, std::vector<std::vector<AudienceMember*>>* groups) {
-    // FAKE: main reads each group's begin back for the clear below (`ldr x8, [x0]; str x8, [x0, #8]`
-    // ten times); without the clobber GVN forwards the caller's fresh `groups(10)` zeros (operator
-    // new is noalias before the link) and stores null. GetAwakeNum is written out so that the
-    // clobber lies after its load of g_BattleWork (main schedules that load first in its block).
+    // FAKE: the original reads each group's begin back for the clear below (`ldr x8, [x0]; str x8, [x0, #8]`
+    // ten times); without the clobber GVN forwards the caller's fresh `groups(10)` zeros (operator new is
+    // noalias before the link) and stores null. GetAwakeNum is written out so that the clobber lies after its
+    // load of g_BattleWork (the original schedules that load first in its block).
     BattleWork* work = g_BattleWork;
     FAKE_CLOBBER();
     s32 count = 0;
@@ -3659,9 +3674,10 @@ static void SortGreatCheersMembers(std::vector<s32> num, std::vector<std::vector
     }
 }
 
-// Great cheers that add to the ones still playing: only as many members start cheering as the
-// audience's voice step leaves free.
-// 0x71006d99a8
+/**
+ * Great cheers that add to the ones still playing: only as many members start cheering as the audience's voice
+ * step leaves free.
+ */
 void AudienceWork::soundGreatCheers() {
     AudienceSound* sound = m_Sound;
     if (!sound->m_BurstVoice.isValid()) {
@@ -3715,7 +3731,7 @@ void AudienceWork::soundGreatCheers() {
     }
 }
 
-// 0x71006db998
+/** Plays the great cheers anew, stopping the ones that play. */
 void AudienceWork::soundGreatCheersEx() {
     AudienceSound* sound = m_Sound;
     if (sound->m_BurstVoice.isValid()) {
@@ -3769,6 +3785,7 @@ void AudienceWork::soundGreatCheersEx() {
     }
 }
 
+/** Plays the surprise, unless a burst of voices already plays. */
 void AudienceWork::soundSurprise() {
     AudienceSound* sound = m_Sound;
     if (!sound->m_BurstVoice.isValid()) {
@@ -3818,7 +3835,7 @@ void AudienceWork::soundSurprise() {
     }
 }
 
-// 0x71006de830
+/** Starts the surprised voices of the audience in a crisis, a group of members at a time. */
 void AudienceWork::soundCrisis() {
     AudienceSound* sound = m_Sound;
     sound->m_Crisis = true;
@@ -3842,6 +3859,7 @@ void AudienceWork::soundCrisis() {
     }
 }
 
+/** Plays the booing for the number of members awake. */
 void AudienceWork::soundBooing() {
     AudienceSound* sound = m_Sound;
     s32 num = GetAwakeNum();
@@ -3889,6 +3907,7 @@ void AudienceWork::soundBooing() {
     }
 }
 
+/** Plays the screams of a fleeing audience. */
 void AudienceWork::soundEscape() {
     AudienceSound* sound = m_Sound;
     s32 num = GetAwakeNum();
@@ -3936,6 +3955,7 @@ void AudienceWork::soundEscape() {
     }
 }
 
+/** Plays the audience's special cheer for the number of members awake. */
 void AudienceWork::soundSpecial() {
     AudienceSound* sound = m_Sound;
     s32 num = GetAwakeNum();
@@ -3983,7 +4003,7 @@ void AudienceWork::soundSpecial() {
     }
 }
 
-// Stops the crisis voices and the voices of the audience's reactions.
+/** Stops the crisis voices and the voices of the audience's reactions. */
 static inline void StopReactionVoices(f32 fade) {
     AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
     if (sound->m_Crisis) {
@@ -4005,6 +4025,7 @@ static inline void StopReactionVoices(f32 fade) {
     sound->m_Crisis = false;
 }
 
+/** Stops the noise loop and the reaction voices with a fade of `fade`. */
 void AudienceWork::soundNoizeStop(f32 fade) {
     AudienceSound* sound = m_Sound;
     sound->m_Noize = false;
@@ -4219,7 +4240,7 @@ void AudienceWork::soundFever(bool keepVolume) {
     }
 }
 
-// Restarts the fever loop with the voice that matches the number of awake members.
+/** Restarts the fever loop with the voice that matches the number of awake members. */
 static inline void RefreshFeverVoice(AudienceSound* fever) {
     if (!fever->m_FeverVoice.isValid()) {
         return;
@@ -4260,7 +4281,6 @@ static inline void RefreshFeverVoice(AudienceSound* fever) {
     fever->m_FeverName = name;
 }
 
-// 0x71006e0488
 void AudienceWork::refreshVoiceLoops() {
     AudienceSound* sound = m_Sound;
     if (sound->m_FeverVoice.isValid()) {
@@ -4316,7 +4336,7 @@ void AudienceWork::refreshVoiceLoops() {
     }
 }
 
-// FAKE: noinline: main calls it out of line from stage script and AddAudienceForEnemyLevels.
+// FAKE: noinline: the original calls it out of line from stage script and AddAudienceForEnemyLevels.
 __attribute__((noinline)) void AudienceWork::stepTargetNum(f32 num) {
     if (num == 0.0f) {
         return;
@@ -4347,19 +4367,18 @@ __attribute__((noinline)) void AudienceWork::stepTargetNum(f32 num) {
     } while (num != 0.0f);
 }
 
-// Whether `member` is in the audience and takes part: neither leaving, asleep nor in its shell.
+/** Whether `member` is in the audience and takes part: neither leaving, asleep nor in its shell. */
 static inline bool IsPPMember(const AudienceMember* member) {
     return (member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
            !(member->m_Status >= AUDIENCE_STATUS_ESCAPE && member->m_Status <= AUDIENCE_STATUS_SLEEP) &&
            member->m_Status != AUDIENCE_STATUS_SHELL;
 }
 
-// The rate GetParamData keeps under `name`.
+/** The rate GetParamData keeps under `name`. */
 static inline f32 GetParamRate(const char* name) {
     return data::GetParamData(name, 0)->m_Value;
 }
 
-// 0x71006d3890
 void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     m_LastApInfoReport = *report;
     BattleWork* wp = g_BattleWork;
@@ -4370,7 +4389,7 @@ void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     for (s32 kind = 0; kind < AUDIENCE_KIND_NUM; kind++) {
         s32 num = 0;
         const AudienceMember* member = m_Members;
-        // Kept (possibly original): unroll(disable): main keeps the member count a loop; clang unrolls it twice.
+        // FAKE: unroll(disable): the original keeps the member count a loop; clang unrolls it twice.
 #pragma clang loop unroll(disable)
         for (s64 no = 0; no < AUDIENCE_MAX; no++, member++) {
             if (IsPPMember(member) && member->m_Kind == kind) {
@@ -4422,14 +4441,13 @@ void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     }
 }
 
-// Whether member `m` is in the audience and seated (not entering, leaving or hit away).
+/** Whether member `m` is in the audience and seated (not entering, leaving or hit away). */
 static inline bool IsSeatedMember(const AudienceMember* m) {
     return (m->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
                           BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == BATTLE_AUDIENCE_FLAG_ENABLE &&
            static_cast<u32>(m->m_Status - AUDIENCE_STATUS_ENTER) > AUDIENCE_STATUS_DAMAGE_ESCAPE - AUDIENCE_STATUS_ENTER;
 }
 
-// 0x71006cf60c
 void AudienceWork::init() {
     ui::UIAudience* ui = g_BattleWork->m_UIManager->getUI<ui::UIAudience>();
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
@@ -4485,10 +4503,8 @@ void AudienceWork::init() {
     addNum(target - num);
 }
 
-// 0x71006d6674
 AudienceSound::~AudienceSound() = default;
 
-// 0x71006d294c
 void AudienceWork::end() {
     for (s32 no = 0; no < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; no++) {
         resetMember(no);
@@ -4498,8 +4514,8 @@ void AudienceWork::end() {
         delete m_Sound;
         m_Sound = nullptr;
     }
-    if (m_LoopSound.isValid()) {
-        snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
+    if (m_FuseSound.isValid()) {
+        snd::se::Stop(m_FuseSound, snd::Fade(0.0f));
     }
     // The audience the battle ends with stays for the next one.
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -4514,7 +4530,6 @@ void AudienceWork::end() {
     }
 }
 
-// 0x71006d413c
 as::ContextHandle AudienceWork::runMemberEvent(s32 no, bool back, const char* name, const char* func) {
     AudienceMember* member = &m_Members[no];
     if (member->m_Event.get() != nullptr) {
@@ -4542,7 +4557,6 @@ as::ContextHandle AudienceWork::runMemberEvent(s32 no, bool back, const char* na
     return as::ContextHandle(member->m_Event.get());
 }
 
-// 0x71006d48f8
 void AudienceWork::requestTurnEvents() {
     // Mario's unit.
     unit::BTLUNIT* mario = nullptr;
@@ -4595,8 +4609,6 @@ void AudienceWork::requestTurnEvents() {
     for (s32 i = 0; i < group->m_UnitNum; i++, unit++) {
         const data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Get(unit->m_Kind);
         sum += data::g_UnitDataTable.Get(fix->m_BasicParam)->m_Level;
-        // Doubled in the loop: LICM sinks it into the exit block (main: `lsl` there, 0 on the
-        // zero-trip path).
         levels = sum * 2;
     }
     u32 rank = mario->m_Rank;
@@ -4610,9 +4622,9 @@ void AudienceWork::requestTurnEvents() {
     }
     if (g_BattleWork->m_Turn == limit) {
         requestEvent(6, -1);
-        // FAKE: main reloads the turn once after the (inlined) request, in a block both of its
-        // exits reach: its GVN saw one predecessor without the value (the request was still a
-        // call) and PRE'd the load. The barrier joins the inlined exits the same way.
+        // FAKE: the original reloads the turn once after the (inlined) request, in a block both of its exits
+        // reach: its GVN saw one predecessor without the value (the request was still a call) and PRE'd the
+        // load. The barrier joins the inlined exits the same way.
         FAKE_BARRIER();
     }
     if (g_BattleWork->m_Turn >= limit) {
@@ -4648,7 +4660,6 @@ void AudienceWork::requestTurnEvents() {
     addNum(target - num);
 }
 
-// 0x71006d584c
 void AudienceWork::caseAppeal(unit::BTLUNIT* unit) {
     if (getPPAudienceNumHalf(10) + getPPAudienceNumHalf(0) > 0) {
         s32 changeFlag = static_cast<s32>(sac::GetParam("AP_POINT_CALCULATE_APPEAL_CHANGE_FLAG"));
@@ -4682,7 +4693,6 @@ void AudienceWork::caseAppeal(unit::BTLUNIT* unit) {
     addTargetNum(m_BaseNum * 0.049999997f, 0.0f);
 }
 
-// 0x71006d64d0
 void AudienceWork::initSound() {
     AudienceSound* sound = m_Sound;
     if (sound == nullptr) {
@@ -4710,9 +4720,8 @@ void AudienceWork::initSound() {
     sound->m_Work[4] = 0;
     sound->m_CrisisGroups[7].clear();
     sound->m_CrisisGroups[8].clear();
-    // FAKE: three FAKE_VALUE(sound): keeps m_Work[1..2] from coalescing with m_Work[3..4] and fills
-    // the A57 cycle before m_CrisisGroups[9].clear() so stp [x19, #8] schedules before str [x19,
-    // #0x170].
+    // FAKE: three FAKE_VALUE(sound): keeps m_Work[1..2] from coalescing with m_Work[3..4] and fills the
+    // A57 cycle before m_CrisisGroups[9].clear() so stp [x19, #8] schedules before str [x19, #0x170].
     FAKE_VALUE(sound);
     FAKE_VALUE(sound);
     FAKE_VALUE(sound);
@@ -4728,7 +4737,6 @@ void AudienceWork::initSound() {
     sound->m_EffectLevel = 1.0f;
 }
 
-// 0x71006e1264
 s32 AudienceWork::getPPAudienceNumHalf(s32 offset) {
     s32 num = 0;
     for (u32 row = 0; row < AUDIENCE_ROW_NUM; row++) {
@@ -4742,7 +4750,6 @@ s32 AudienceWork::getPPAudienceNumHalf(s32 offset) {
     return num;
 }
 
-// 0x71006e46dc
 void AudienceWork::decideThrowItem() {
     s32 rate0 = sac::GetParam("THROW_ITEM_0_THROW_RATE");
     s32 rate1 = sac::GetParam("THROW_ITEM_1_THROW_RATE");
@@ -4763,15 +4770,12 @@ void AudienceWork::decideThrowItem() {
     m_PresentHitCount = 0;
 }
 
-// Whether member `no` of `work` is in the audience and not the second seat of a large member.
-// setupMember reads the flags through it: main's load is a fresh address (this + no * 0x340),
-// not the member pointer kept from the start, which a `member->m_Flags` test reuses.
+/** Whether member `no` of `work` is in the audience and not the second seat of a large member. */
 static inline bool IsSetupMemberSeated(const AudienceWork* work, s32 no) {
     return (work->m_Members[no].m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
            BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
-// 0x71006e6a18
 void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     AudienceMember* member = &m_Members[no];
     StageData* stage = g_BattleWork->m_StageData;
@@ -4801,8 +4805,6 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     if (status == AUDIENCE_STATUS_ENTER || status == AUDIENCE_STATUS_ENTER_SIDE) {
         member->m_Position.set_y(-2000.0f);
     }
-    // This order keeps main's stores: the two rotations merge into one clear, the other zeroed
-    // vectors stay apart (the front's store sits between them).
     member->m_Move = math::Vec3(0.0f, 0.0f, 0.0f);
     member->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
     member->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -4840,7 +4842,6 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
         const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
         if (anim != nullptr) {
             if (base::Model* model = member->m_Model.get()) {
-                // Taken before the call: main keeps its address across it.
                 s32& anime = member->m_Anime;
                 model->changeAnime(anim, 0, 0);
                 anime = AUDIENCE_POSE_WAIT_BACK;
@@ -4855,13 +4856,13 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     }
 }
 
-// Whether `member` is in the audience, awake and not leaving.
+/** Whether `member` is in the audience, awake and not leaving. */
 static inline bool IsNoizeMember(const AudienceMember* member) {
     return IsAwakeMember(member) &&
            !(member->m_Status >= AUDIENCE_STATUS_ESCAPE && member->m_Status <= AUDIENCE_STATUS_DAMAGE_ESCAPE);
 }
 
-// The number of members in the audience that are awake and not leaving.
+/** The number of members in the audience that are awake and not leaving. */
 static inline s32 GetNoizeNum() {
     s32 num = 0;
     AudienceMember* member = g_BattleWork->m_Audience->m_Members;
@@ -4873,7 +4874,6 @@ static inline s32 GetNoizeNum() {
     return num;
 }
 
-// 0x71006df780
 void AudienceWork::soundNoize() {
     AudienceSound* sound = m_Sound;
     if (sound->m_FeverVoice.isValid()) {
@@ -4953,7 +4953,10 @@ void AudienceWork::soundNoize() {
     }
 }
 
-// 0x71006d6830
+/**
+ * The audience's sound each frame: fades the noise loop, changes it with the number of members, and keeps the
+ * crisis voices going.
+ */
 void AudienceWork::mainSound() {
     AudienceSound* sound = m_Sound;
     s32 num = GetNoizeNum();
@@ -4975,7 +4978,7 @@ void AudienceWork::mainSound() {
                 for (s32 j = 0; j < memberNum; j++) {
                     AudienceMember* member = group[j];
                     if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
-                        // Written here, the fade has a slot of its own (main keeps it apart from playVoice's).
+                        // FAKE: written out, so that the fade has a stack slot of its own.
                         if (member->m_CrisisVoice.isValid()) {
                             snd::se::Stop(member->m_CrisisVoice, snd::Fade(0.0f));
                         }
@@ -5004,7 +5007,6 @@ void AudienceWork::mainSound() {
     }
     if (sound->m_NoizeVoice.isValid()) {
         snd::se::SetVolume(sound->m_NoizeVoice, sound->m_NoizeVolume, snd::Fade(0.0f));
-        // Two calls: SimplifyCFG hoists the vtable load above the volume's select, as in main.
         if (num != 0) {
             sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeExEx(1.0f, 500.0f);
         } else {
@@ -5019,7 +5021,6 @@ void AudienceWork::mainSound() {
         AudienceMember* member = m_Members;
         while (no < AUDIENCE_MAX) {
             if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
-                // The screen position is cleared after the world one is computed (main's store order).
                 math::Vec3 screen;
                 math::Vec3 world = m_Members[no].m_Position * ui::g_DispScale;
                 screen = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -5065,16 +5066,20 @@ void AudienceWork::mainSound() {
     }
 }
 
-// The seats around the one a falling object of kind 7 hits, as (column, row) steps: a diamond
-// three seats wide (0x7100d32ee8).
+/**
+ * The seats around the one a falling object of kind 7 hits, as (column, row) steps: a diamond three seats
+ * wide.
+ */
 static const s32 s_FallObjectDiamond[24][2] = {
     {0, 3},   {-1, 2},  {0, 2},  {1, 2},  {-2, 1},  {-1, 1}, {0, 1},  {1, 1},
     {2, 1},   {-3, 0},  {-2, 0}, {-1, 0}, {1, 0},   {2, 0},  {3, 0},  {-2, -1},
     {-1, -1}, {0, -1},  {1, -1}, {2, -1}, {-1, -2}, {0, -2}, {1, -2}, {0, -3},
 };
 
-// Whether the member at seat `no` can run away from a falling object: the audience allows bad
-// events and the member is seated, free and in a status it can leave.
+/**
+ * Whether the member at seat `no` can run away from a falling object: the audience allows bad
+ * events and the member is seated, free and in a status it can leave.
+ */
 static inline bool CanEscapeFall(const AudienceWork* audience, s32 no) {
     if (static_cast<u32>(no) >= AUDIENCE_MAX) {
         return false;
@@ -5104,7 +5109,7 @@ static inline bool CanEscapeFall(const AudienceWork* audience, s32 no) {
     }
 }
 
-// The member at seat `no` is hit by the falling object, unless it is busy or intruding.
+/** The member at seat `no` is hit by the falling object, unless it is busy or intruding. */
 static inline void HitByFall(AudienceWork* audience, s32 no) {
     const AudienceMember* member = &audience->m_Members[no];
     if ((member->m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
@@ -5113,7 +5118,6 @@ static inline void HitByFall(AudienceWork* audience, s32 no) {
     }
 }
 
-// 0x71006d5c30
 void AudienceWork::fallObject(s32 no, s32 type) {
     s32 escaped = 0;
     switch (type) {
@@ -5193,8 +5197,7 @@ void AudienceWork::fallObject(s32 no, s32 type) {
     soundBingoOut(-(punies > escaped ? punies : escaped), punies > escaped);
 }
 
-// The base audience count for each of Mario's levels (0x7100d32fe0; after GameCube TTYD's
-// BattleAudienceSettingAudience).
+/** The base audience count for each of Mario's levels (after GameCube TTYD's BattleAudienceSettingAudience). */
 static const f32 s_LevelBaseNum[65] = {
     8.0f,   11.0f,  14.0f,  17.0f,  20.0f,  23.0f,  26.0f,  29.0f,  32.0f,  35.0f,  38.0f,  41.0f,  44.0f,
     47.0f,  50.0f,  53.0f,  56.0f,  59.0f,  62.0f,  65.0f,  68.0f,  71.0f,  74.0f,  77.0f,  80.0f,  83.0f,
@@ -5203,7 +5206,7 @@ static const f32 s_LevelBaseNum[65] = {
     164.0f, 167.0f, 170.0f, 173.0f, 176.0f, 179.0f, 182.0f, 185.0f, 188.0f, 191.0f, 194.0f, 197.0f, 200.0f,
 };
 
-// Looks up the first BattleParamData entry named `name` directly from g_ParamDataRes.
+/** Looks up the first BattleParamData entry named `name` directly from g_ParamDataRes. */
 static inline f32 FindBattleParamValue(const char* name) {
     const data::ParamData* param = static_cast<const data::ParamData*>(
         data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -5214,7 +5217,7 @@ static inline f32 FindBattleParamValue(const char* name) {
     return param->m_Value;
 }
 
-// Seats a non-large guest member at bench slot `no` around `baseX`.
+/** Seats a non-large guest member at bench slot `no` around `baseX`. */
 static inline void SetupGuestBenchMember(AudienceWork* work, s32 no, AudienceMember* member, s32 kind, f32 baseX) {
     if (!g_AudienceKindParams[kind].m_Large &&
         !(member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED))) {
@@ -5228,7 +5231,6 @@ static inline void SetupGuestBenchMember(AudienceWork* work, s32 no, AudienceMem
     }
 }
 
-// 0x71006e1510
 void AudienceWork::settingAudience() {
     s32 order[AUDIENCE_ENTRY_KIND_NUM] = {};
     s32 kindRates[AUDIENCE_ENTRY_KIND_NUM] = {};
@@ -5239,10 +5241,10 @@ void AudienceWork::settingAudience() {
     s32 seats[AUDIENCE_MAX] = {};
     s32 stageSet = pouch->batStageSet;
     s32 firstAttack = battleInfo->m_FirstAttack;
-    // FAKE: main reads the set data again after the seat array is cleared (kept in its own register for the
-    // group and flag reads below; the kind counts go through the first read) where clang reuses the first
-    // read; a volatile read forces the re-read
-    // (an asm clobber would also do, but any inline asm stops AArch64CompressJumpTables: main's byte table).
+    // FAKE: the original reads the set data again after the seat array is cleared (kept in its own register
+    // for the group and flag reads below; the kind counts go through the first read) where clang reuses the
+    // first read; a volatile read forces the re-read (an asm clobber would also do, but any inline asm stops
+    // AArch64CompressJumpTables: the original's byte table).
     BattleSetData* set = *reinterpret_cast<BattleSetData* volatile*>(&battleInfo->m_SetData);
     // The stage holds 50 more members for each stage set, none before the first crystal star.
     switch (stageSet) {
@@ -5402,7 +5404,8 @@ void AudienceWork::settingAudience() {
     bool canGuest = !(set->m_Flags & 0x1000);
     bool canLuigi = allowLuigi && canGuest;
     std::memset(kindCounts, 0, sizeof(kindCounts));
-    // FAKE: the total below is summed over a copy taken here: main reads the kind rates before the
+    // FAKE: the total below is summed over a copy taken here: the original reads the kind rates before
+    // the
     // target count is converted, which decides the registers of the merged rates.
     s32 rates[AUDIENCE_ENTRY_KIND_NUM];
     std::memcpy(rates, kindRates, sizeof(rates));
@@ -5466,7 +5469,6 @@ void AudienceWork::settingAudience() {
         while (currentTotal < targetCount) {
             s32 kind = order[idx];
             if (kindRates[kind] >= 1) {
-                // One shared count and total update for both sizes (main adds a 1 or 2 held in a register).
                 s32 add = 1;
                 if (g_AudienceKindParams[kind].m_Large) {
                     if (currentTotal > targetCount - 2) {
@@ -5572,19 +5574,20 @@ void AudienceWork::settingAudience() {
 }
 
 // FAKE: gfx::Handle::operator-> with the first animation's name read between the slot's loads and the
-// serial test, where main reads it (as bakugame.cpp's HeihoWithAnime).
+// serial test, where the original reads it (as bakugame.cpp's HeihoWithAnime).
+/** The member's model, or null once it is gone, with its first animation in `anime`. */
 inline base::Model* ModelWithAnime(const AudienceMember* member, const char*& anime) {
     u32 slotIndex = member->m_Model.m_Index;
     ::util::HandleSlot* slots = ::util::g_HandleSlots[member->m_Model.m_Type];
     ::util::HandleSlot& slot = slots[slotIndex];
-    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    base::Model* object = static_cast<base::Model*>(slot.object);
     u64 serial = slot.serial;
     u64 expected = member->m_Model.m_Serial;
     anime = member->m_Anims[0];
     return serial == expected ? object : nullptr;
 }
 
-// While an audience item may be thrown, one member in a random order throws one now and then (inlined).
+/** While an audience item may be thrown, one member in a random order throws one now and then. */
 static inline void ThrowAudienceItem(AudienceWork* audience) {
     if ((g_BattleWork->m_BattleFlags & 0x40) && audience->m_ItemThrowCount < audience->m_ItemThrowMax) {
         s32 seats[AUDIENCE_MAX];
@@ -5611,7 +5614,6 @@ static inline void ThrowAudienceItem(AudienceWork* audience) {
     }
 }
 
-// 0x71006e36a0
 void AudienceWork::mainEvent() {
     // The members on the right (columns 10-19) and on the left who are in the audience.
     m_LeftNum = 0;
@@ -5636,9 +5638,9 @@ void AudienceWork::mainEvent() {
         }
     }
     m_Num = m_RightNum + m_LeftNum;
-    m_AttackedPosition = math::Vec3::Zero();
-    s32 attackedNum = m_AttackedNum;
-    m_AttackedNum = 0;
+    m_FuseBombPosition = math::Vec3::Zero();
+    s32 fuseBombNum = m_FuseBombNum;
+    m_FuseBombNum = 0;
     m_FrameCount++;
     AudienceMember* member = m_Members;
     s32 i = 0;
@@ -5689,7 +5691,7 @@ void AudienceWork::mainEvent() {
                 shadow->m_CastShadow = false;
             }
             // FAKE: the target through the out-of-line copy of getCurrentObj, inlined at the link: it keeps
-            // main's test for the empty object list.
+            // the original's test for the empty object list.
             member->m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
                 chr::ForEachModelGetObj(member->m_Model.operator->()));
             member->m_Model->m_Visible = false;
@@ -5776,7 +5778,6 @@ void AudienceWork::mainEvent() {
                 }
             }
             f32 y = (member->m_OffsetPosition + member->m_SubOffsetPosition).get_y();
-            // The fall is added as a vector (main writes the whole vectors back, not only their y).
             math::Vec3 fall(0.0f, member->m_Gravity, 0.0f);
             f32 speed = (member->m_SubOffsetPosition + fall).get_y();
             member->m_OffsetPosition.set_y(y);
@@ -5826,26 +5827,27 @@ void AudienceWork::mainEvent() {
         }
     }
     if (g_BattleWork->m_SeqEnd >= 0x7000001) {
-        if (m_LoopSound.isValid()) {
-            snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
-            m_LoopSound.Invalidate();
+        if (m_FuseSound.isValid()) {
+            snd::se::Stop(m_FuseSound, snd::Fade(0.0f));
+            m_FuseSound.Invalidate();
         }
-    } else if (attackedNum != m_AttackedNum) {
-        if (m_AttackedNum == 0) {
-            if (m_LoopSound.isValid()) {
-                snd::se::Stop(m_LoopSound, snd::Fade(0.0f));
-                m_LoopSound.Invalidate();
+    } else if (fuseBombNum != m_FuseBombNum) {
+        if (m_FuseBombNum == 0) {
+            if (m_FuseSound.isValid()) {
+                snd::se::Stop(m_FuseSound, snd::Fade(0.0f));
+                m_FuseSound.Invalidate();
             }
         } else {
-            m_LoopSound = snd::se::PlayPos(
+            m_FuseSound = snd::se::PlayPos(
                 "fuse", "SE_BTL_Audience_BOMHY_Fuse_lp",
-                m_AttackedPosition.get_x(), m_AttackedPosition.get_y(), m_AttackedPosition.get_z(),
+                m_FuseBombPosition.get_x(), m_FuseBombPosition.get_y(), m_FuseBombPosition.get_z(),
                 snd::Fade(0.0f), 0.0f, 1.0f);
         }
     }
     ThrowAudienceItem(this);
 }
 
+/** The weapons of the rubbish the audience throws: a can, a brick, a bone and a hammer. */
 static const char* const s_TrashAttackWeapons[] = {
     "OTHER_WEAPON_AUDIENCE_AKIKAN_ATTACK",
     "OTHER_WEAPON_AUDIENCE_BRICK_ATTACK",
@@ -5853,23 +5855,23 @@ static const char* const s_TrashAttackWeapons[] = {
     "OTHER_WEAPON_AUDIENCE_HAMMER_ATTACK",
 };
 
-// The item kinds the party can use.
+/** The item kinds the party can use. */
 static inline bool IsUseItemKind(s32 kind) {
     return kind >= fld::item::ITEM_KIND_USE_NORMAL && kind <= fld::item::ITEM_KIND_USE_COOK;
 }
 
-// Whether the item is one the party can use.
+/** Whether the item is one the party can use. */
 static inline bool IsUseItem(const char* name) {
     const fld::item::ItemData* data = fld::item::GetData(name);
     return data != nullptr && data->kind >= fld::item::ITEM_KIND_USE_NORMAL && data->kind <= fld::item::ITEM_KIND_USE_COOK;
 }
 
-// Plays a sound on a member's sound handle.
+/** Plays a sound on a member's sound handle. */
 static inline snd::VoiceHandle PlayMemberSe(const char* name, snd::Handle& handle) {
     return snd::se::Play("", name, handle, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// BTLUNIT::isShadowGuard, written out for mainMember only.
+/** BTLUNIT::isShadowGuard, written out for mainMember only. */
 // FAKE: the odds of the name test (and of `transTurn <= 0` at the call): together they decide which of two
 // constants gets x21 and keep the block order.
 static inline bool IsShadowGuardOdds(const unit::BTLUNIT* unit) {
@@ -5883,7 +5885,10 @@ static inline bool IsShadowGuardOdds(const unit::BTLUNIT* unit) {
     return false;
 }
 
-// 0x71006e4960
+/**
+ * The members' frame: their items' throws, their status events, their jumps, falls and moves, and what is
+ * thrown at them.
+ */
 void AudienceWork::mainMember() {
     AudienceItem* item = m_Items;
     for (s64 i = 0; i < AUDIENCE_ITEM_MAX; i++, item++) {
@@ -5907,15 +5912,15 @@ void AudienceWork::mainMember() {
                 !(g_BattleWork->m_Audience->m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) {
                 break;
             }
-            if (chr::Chr* item0Chr = reinterpret_cast<mobj::MobjHandle&>(m_Items[0].m_Shadow).get()) {
+            if (chr::Chr* item0Chr = m_Items[0].m_Mobj.get()) {
                 if (!item0Chr->m_StateReady) {
                     break;
                 }
-            } else if (chr::Chr* item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Effect).get()) {
+            } else if (chr::Chr* item0Chr = m_Items[0].m_UnitModel.get()) {
                 if (!item0Chr->m_StateReady) {
                     break;
                 }
-            } else if (chr::Chr* item0Chr = reinterpret_cast<item::ItemHandle&>(m_Items[0].m_Model).get()) {
+            } else if (chr::Chr* item0Chr = m_Items[0].m_Item.get()) {
                 if (!item0Chr->m_StateReady) {
                     break;
                 }
@@ -6034,18 +6039,18 @@ void AudienceWork::mainMember() {
                 item->m_TargetPart = partResult;
                 math::Vec3 targetPos = target->getHitPos(target->findBodyParts());
                 f32 startX = item->m_Position.get_x();
-                mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                mobj::Mobj* mobj = item->m_Mobj.get();
                 if (mobj != nullptr) {
                     mobj->changeAnime("投げられる", 0, 0.0f, false, false);
                 }
                 PlayMemberSe("SE_BTL_CMN_Audience_Throw", m_Members[item->m_MemberNo].m_SoundHandle);
                 playVoice(&m_Members[item->m_MemberNo], 2, 0.0f);
                 if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
-                    mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                    mobj::Mobj* m = item->m_Mobj.get();
                     item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Spin",
                                                   snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
                 } else if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0) {
-                    mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                    mobj::Mobj* m = item->m_Mobj.get();
                     item->m_Sound = snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Spin",
                                                   snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
                 }
@@ -6191,7 +6196,7 @@ void AudienceWork::mainMember() {
                             item->m_Count = 5.0f;
                             item->m_Seq = 7;
                         } else if (m_PresentResult == AUDIENCE_ITEMTYPE_DAMAGE) {
-                            if (mobj::Mobj* mobj = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get()) {
+                            if (mobj::Mobj* mobj = item->m_Mobj.get()) {
                                 if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0 ||
                                     std::strcmp(item->m_ItemNo, "ITEM_TRASH_BONE") == 0) {
                                     if (item->m_Velocity.get_x() < 0.0f) {
@@ -6253,11 +6258,11 @@ void AudienceWork::mainMember() {
                 const char* name = item->m_ItemNo;
                 if (item->m_TargetPart != 0) {
                     if (std::strcmp(name, "ITEM_TRASH_BONE") == 0) {
-                        mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                        mobj::Mobj* m = item->m_Mobj.get();
                         snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Bone_Landing1",
                                       snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
                     } else if (std::strcmp(name, "ITEM_TRASH_HAMMER") == 0) {
-                        mobj::Mobj* m = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow).get();
+                        mobj::Mobj* m = item->m_Mobj.get();
                         snd::se::Play("itemOn", "SE_BTL_CMN_Audience_Throw_Hammer_Landing1",
                                       snd::Handle(m->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
                     }
@@ -6290,8 +6295,9 @@ void AudienceWork::mainMember() {
                     } else {
                         math::Vec3 pos = item->m_Position;
                         f32 s = ui::g_DispScale;
-                        // FAKE: the unused `voice`: main loads the position as one vector for both arms; without
-                        // the local the two arms' lane reads merge too and it is loaded as scalars.
+                        // FAKE: the unused `voice`: the original loads the position as one vector for
+                        // both arms; without the local the two arms' lane reads merge too and it is
+                        // loaded as scalars.
                         snd::VoiceHandle voice = snd::se::PlayPos(
                             "itemOn", "SE_BTL_CMN_Audience_Throw_Item_Landing_Miss", pos.get_x() * s,
                             pos.get_y() * s, s * pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -6351,8 +6357,8 @@ void AudienceWork::mainMember() {
                 item->m_Velocity = math::Vec3(vx, vy, vz);
                 rem -= dt;
             }
-            mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
-            item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
+            mobj::MobjHandle& mobjHandle = item->m_Mobj;
+            unit::ModelHandle& unitModelHandle = item->m_UnitModel;
             if (mobj::Mobj* mobj = mobjHandle.get()) {
                 if (item->m_Position.get_y() <= 0.0f) {
                     const char* name = item->m_ItemNo;
@@ -6388,7 +6394,7 @@ void AudienceWork::mainMember() {
                     }
                 }
             } else {
-                if (effectHandle.get() != nullptr) {
+                if (unitModelHandle.get() != nullptr) {
                     if (item->m_Position.get_y() <= 0.0f) {
                         item->m_Position.set_y(0.0f);
                         item->m_Seq = 6;
@@ -6409,8 +6415,8 @@ void AudienceWork::mainMember() {
             if (count <= 0.0f) {
                 goto clear_wait;
             }
-            mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
-            item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
+            mobj::MobjHandle& mobjHandle = item->m_Mobj;
+            unit::ModelHandle& unitModelHandle = item->m_UnitModel;
             if (mobjHandle.get() != nullptr) {
                 if (std::strcmp(item->m_ItemNo, "ITEM_TRASH_HAMMER") == 0) {
                     if (count < 30.0f) {
@@ -6429,7 +6435,7 @@ void AudienceWork::mainMember() {
                         }
                     }
                 }
-            } else if (effectHandle.get() != nullptr) {
+            } else if (unitModelHandle.get() != nullptr) {
                 if (count < 30.0f) {
                     if (static_cast<s32>(count) & 2) {
                         item->m_Flags &= ~BATTLE_AUDIENCEITEM_FLAG_DRAW;
@@ -6478,7 +6484,7 @@ void AudienceWork::mainMember() {
     }
 }
 
-// True for the animations a member plays facing the same way on either side.
+/** True for the animations a member plays facing the same way on either side. */
 static inline bool IsNoFlipAnime(s32 anime) {
     switch (anime) {
     case 1:
@@ -6497,7 +6503,6 @@ static inline bool IsNoFlipAnime(s32 anime) {
     }
 }
 
-// 0x71006e6f08
 void AudienceWork::dispAudience() {
     const f32 degToRad = 0.017453289f;
     s32 i = 0;
@@ -6527,9 +6532,9 @@ void AudienceWork::dispAudience() {
         }
         math::Vec3 offset = member->m_RotateOffset;
         math::Vec3 scale = member->m_Scale;
-        // The pivot the member turns about, scaled with it. Its components are multiplied again after the side
-        // test: the extra vector products (merged late) hold the FPR count that makes early MachineLICM
-        // leave SetScale's third mask load in the loop, as in main.
+        // The pivot the member turns about, scaled with it.
+        // FAKE: its components are multiplied again after the side test, which keeps SetScale's third
+        // mask load in the loop.
         math::Vec3 pivot(vmulq_f32(offset._v, scale._v));
         f32 side = 1.0f;
         if (member->m_Dir < 180.0f && !IsNoFlipAnime(member->m_Anime)) {
@@ -6547,7 +6552,7 @@ void AudienceWork::dispAudience() {
         f32 scaleY = s.get_y();
         f32 scaleZ = s.get_z();
         math::Mtx43 worldMtx = math::Mtx43::Identity();
-        // The scale, x mirrored for the side (x set last: setting it first makes shuffles main does not have).
+        // The scale, x mirrored for the side.
         math::Vec3 mirrored;
         mirrored._v = vsetq_lane_f32(scaleY, mirrored._v, 1);
         mirrored._v = vsetq_lane_f32(scaleZ, mirrored._v, 2);
@@ -6566,7 +6571,7 @@ void AudienceWork::dispAudience() {
         using nn::util::neon::VectorSetLanes;
         f32 sxcy = sx * cy;
         f32 sxsy = sx * sy;
-        // The rotation, filled column by column (main computes the elements in this order).
+        // The rotation, filled column by column.
         // FAKE: zero that the optimiser does not see as a constant. The position vector below starts
         // from it, so instruction selection keeps its three lane writes where they are written.
         float32x4_t zero = vreinterpretq_f32_u32(vdupq_n_u32(__builtin_annotation(0u, "fake")));
@@ -6597,10 +6602,9 @@ void AudienceWork::dispAudience() {
         move = worldMtx.get_axis_w();
         f32 posY = pos.get_y();
         if (member->m_Kind == 4) {
-            posY += member->m_Unk1B8;
+            posY += member->m_FloatOffsetY;
         }
         if (base::Model* model = member->m_Model.get()) {
-            // Set lane by lane, y and z after x is in.
             math::Vec3 world(zero);
             f32 offsetX = pos.get_x() * dispScale;
             f32 offsetZ = pos.get_z() * dispScale;
@@ -6608,14 +6612,13 @@ void AudienceWork::dispAudience() {
             f32 moveZ = move.get_z();
             world._v = vsetq_lane_f32(worldX, world._v, 0);
             f32 worldZ = offsetZ + moveZ;
-            // A named local: its debug value gives the product main's register.
+            // FAKE: a named local: the product then has the original's register.
             f32 offsetY = posY * dispScale;
             f32 worldY = move.get_y() + offsetY;
             world._v = vsetq_lane_f32(worldY, world._v, 1);
             world._v = vsetq_lane_f32(worldZ, world._v, 2);
             worldMtx.set_axis_w(world);
-            // Srt::setWorldMatrix, as main inlines it: the matrix stored whole (its own body uses a
-            // word-copy fake for its out-of-line match).
+            // FAKE: Srt::setWorldMatrix written out: the matrix stored whole.
             gfx::Srt& srt = model->getSrt();
             srt.m_IsDirty = true;
             srt.m_IsMatrixSet = true;
@@ -6624,7 +6627,7 @@ void AudienceWork::dispAudience() {
             float32x4_t r1 = srt.m_WorldMatrix._m.val[1];
             float32x4_t r2 = srt.m_WorldMatrix._m.val[2];
             float32x4_t r3 = srt.m_WorldMatrix._m.val[3];
-            // The z lanes are read first. One flag, updated per lane: a single && chain keeps some branches.
+            // Whether the matrix is still the identity.
             f32 az = r0[2];
             f32 bz = r1[2];
             f32 cz = r2[2];
@@ -6660,7 +6663,7 @@ void AudienceWork::dispAudience() {
     }
 }
 
-// The handle's item, or null.
+/** The handle's item, or null. */
 // FAKE: ItemHandle::get() written out with the object cast to Item before its null test, so that the
 // test and the lookup after it load the object with one type (dispItem keeps the loaded pointer).
 static item::Item* GetThrownItem(const item::ItemHandle& handle) {
@@ -6675,8 +6678,10 @@ static item::Item* GetThrownItem(const item::ItemHandle& handle) {
     return slot.serial == handle.m_Serial ? item : nullptr;
 }
 
-// Stops the animations of all of the item's channels (a function of its own: the lookup of its
-// argument keeps its null path in dispItem).
+/**
+ * Stops the animations of all of the item's channels (a function of its own: the lookup of its
+ * argument keeps its null path in dispItem).
+ */
 static void DestroyItemAnimes(item::Item* item) {
     for (u64 i = 0; item->m_ModelLoads.m_AnimeNames.size() > i; i++) {
         if (!item->m_ModelLoads.m_AnimeNames[i].empty()) {
@@ -6686,14 +6691,17 @@ static void DestroyItemAnimes(item::Item* item) {
     }
 }
 
-// 0x71006e785c
+/**
+ * Places the models of the thrown items (the rubbish is a map object, a coin or an item an item model), and
+ * hides or releases those no longer drawn.
+ */
 void AudienceWork::dispItem() {
     f32 coinOffset = sac::GetParam("THROW_COIN_OFFSET_HEIGHT") / 10.0f;
     AudienceItem* item = m_Items;
     for (s32 i = 0; i < AUDIENCE_ITEM_MAX; i++, item++) {
-        item::ItemHandle& itemHandle = reinterpret_cast<item::ItemHandle&>(item->m_Model);
-        mobj::MobjHandle& mobjHandle = reinterpret_cast<mobj::MobjHandle&>(item->m_Shadow);
-        item::ItemHandle& effectHandle = reinterpret_cast<item::ItemHandle&>(item->m_Effect);
+        item::ItemHandle& itemHandle = item->m_Item;
+        mobj::MobjHandle& mobjHandle = item->m_Mobj;
+        unit::ModelHandle& unitModelHandle = item->m_UnitModel;
         u32 flags = item->m_Flags;
         if ((flags & (BATTLE_AUDIENCEITEM_FLAG_ENABLE | BATTLE_AUDIENCEITEM_FLAG_DRAW)) !=
             (BATTLE_AUDIENCEITEM_FLAG_ENABLE | BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
@@ -6704,12 +6712,12 @@ void AudienceWork::dispItem() {
                     mobjChr->attach();
                     mobjHandle.reset();
                 }
-            } else if (chr::Chr* effectChr = effectHandle.get()) {
+            } else if (chr::Chr* unitModelChr = unitModelHandle.get()) {
                 if (flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
-                    effectChr->hide();
+                    unitModelChr->hide();
                 } else {
-                    effectChr->attach();
-                    effectHandle.reset();
+                    unitModelChr->attach();
+                    unitModelHandle.reset();
                 }
             } else if (chr::Chr* itemChr = itemHandle.get()) {
                 if (flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
@@ -6785,7 +6793,6 @@ void AudienceWork::dispItem() {
     }
 }
 
-// 0x71006e7f68
 void StageData::init() {
     m_Flags = 0;
     m_Size = math::Vec3Static::Zero();
@@ -6796,14 +6803,13 @@ void StageData::init() {
     g_BattleWork->m_StageWork->init();
 }
 
-// 0x71006e807c
 void StageData::changeSubRenderParams(const char* id, f32 msec) {
     gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id), msec * 0.001f, 0, 0);
     strcpy(m_PrevSubRenderParams, m_SubRenderParams);
     strcpy(m_SubRenderParams, id);
 }
 
-// Both are inlined at the link everywhere they are used.
+/** The height of the floor under `pos`. */
 f32 GetFloorHeightAt(const math::Vec3& pos) {
     StageData* stage = g_BattleWork->m_StageData;
     return stage->m_Depth >= pos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
@@ -6831,49 +6837,50 @@ s32 StageWork::findObject(const char* name) {
 }
 
 
-// The stage's own objects (0x7100edd3f0-0x7100ede750, in this order): their names, kinds,
-// belongings and places. The nozzles, speakers and floor only lend their names (StageWork::init
-// takes their data from the stage data of the stage set); the spotlight and the cover are used
-// as they are.
+/**
+ * The stage's own objects (in this order): their names, kinds, belongings and places. The nozzles, speakers
+ * and floor only lend their names (StageWork::init takes their data from the stage data of the stage set); the
+ * spotlight and the cover are used as they are.
+ */
 static StageObjectFixData s_NozzleFixData[2] = {
     {"nozzle_l", 1, stage::BTLBGSETBELONG_NOZZLE, "nozzle_l", {}, {-100.0f, 0.0f, 90.0f}},
     {"nozzle_r", 1, stage::BTLBGSETBELONG_NOZZLE, "nozzle_r", {}, {100.0f, 0.0f, 90.0f}},
 };
-// Ended by an entry without a name.
+/** Ended by an entry without a name. */
 static StageObjectFixData s_SpotlightFixData[2] = {
     {"spotlight", 4, stage::BTLBGSETBELONG_SPOT_LIGHT, "spotlight1", {}, {0.0f, 240.0f, 0.0f}},
     {nullptr, 4, stage::BTLBGSETBELONG_SPOT_LIGHT, "spotlight2"},
 };
 static StageObjectFixData s_CoverFixData = {
     "cover", 12, stage::BTLBGSETBELONG_LIGHTING + 1, "cover", {}, {0.0f, -50.0f, -546.0f}};
-// The speakers of stage sets 0 and 1, and of stage set 2.
+/** The speakers of stage sets 0 and 1, and of stage set 2. */
 static StageObjectFixData s_SpeakerFixData[2] = {
     {"speaker_l", 9, stage::BTLBGSETBELONG_SPEAKER, "speaker", {}, {-210.0f, 0.0f, 84.0f}},
     {"speaker_r", 9, stage::BTLBGSETBELONG_SPEAKER, "speaker", {}, {210.0f, 0.0f, 84.0f}},
 };
+/** The speakers of the theatre stage. */
 static StageObjectFixData s_TheaterSpeakerFixData[2] = {
     {"speaker_l", 9, stage::BTLBGSETBELONG_SPEAKER, "speaker", {}, {-140.0f, 266.0f, 84.0f}},
     {"speaker_r", 9, stage::BTLBGSETBELONG_SPEAKER, "speaker", {}, {140.0f, 266.0f, 84.0f}},
 };
 static StageObjectFixData s_FloorFixData = {"floor", 10, stage::BTLBGSETBELONG_FLOOR, "floor"};
-// The stage data of each stage set (0x7100ede750).
+/** The stage data of each stage set. */
 static const char* s_StageDataNames[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
 
 }  // namespace btl
 }  // namespace wld
 
-// Names `object` (as in src/script/btl.cpp; the class is complete here).
+/** Names `object` (as in src/script/btl.cpp; the class is complete here). */
 inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
 
 namespace wld {
 namespace btl {
 
-// The battle map object called `name` that is live, or null.
+/** The battle map object called `name` that is live, or null. */
 // FAKE: defined in handles.cpp, so that it is only inlined at the link.
 mobj::Mobj* FindStageMobj(const char* name);
 
-// The first of the `num` stage objects `objects` not in use (m_Id below 1), or null. The search
-// is unrolled where it is inlined, with the count known.
+/** The first of the `num` stage objects `objects` not in use (m_Id below 1), or null. */
 inline StageObject* FindFreeObject(StageObject* objects, s32 num) {
     for (s32 i = 0; i < num; i++) {
         if (objects[i].m_Id < 1) {
@@ -6884,13 +6891,13 @@ inline StageObject* FindFreeObject(StageObject* objects, s32 num) {
 }
 
 namespace mobj {
-// Sets the speed of the animation on channel `index` of `mobj`'s render object (mobj.cpp).
+/** Sets the speed of the animation on channel `index` of `mobj`'s render object (mobj.cpp). */
 void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index);
 }  // namespace mobj
 
 namespace {
 
-// The object called `name` of the stage data `stage` (which has it: the search has no end).
+/** The object called `name` of the stage data `stage` (which has it: the search has no end). */
 inline StageObjectFixData* FindStageFixData(const char* name, const char* stage) {
     StageObjectFixData* fixes = data::GetBattleStageData(stage)->m_Objects;
     s32 i = 0;
@@ -6900,8 +6907,7 @@ inline StageObjectFixData* FindStageFixData(const char* name, const char* stage)
     return &fixes[i];
 }
 
-// The last transform of a new object, out of reach so that StageWork::main moves its map object
-// at once.
+/** The last transform of a new object, out of reach so that StageWork::main moves its map object at once. */
 inline void ResetLastTransform(StageObject* object) {
     const math::Vec3 away(999.0f, 999.0f, 999.0f);
     object->m_LastPosition = away;
@@ -6910,8 +6916,10 @@ inline void ResetLastTransform(StageObject* object) {
     object->m_LastShake = away;
 }
 
-// Puts `object` (number `id`) to use with `fix`: its belonging and position from the data, no
-// rotation.
+/**
+ * Puts `object` (number `id`) to use with `fix`: its belonging and position from the data, no
+ * rotation.
+ */
 inline void SetupObject(StageObject* object, const StageObjectFixData* fix, s32 id) {
     object->m_FixData = fix;
     object->m_Belong = fix->m_Belong;
@@ -6921,8 +6929,10 @@ inline void SetupObject(StageObject* object, const StageObjectFixData* fix, s32 
     ResetLastTransform(object);
 }
 
-// Puts `object` (number `id`) to use with `fix`: its belonging, position and rotation from the
-// data.
+/**
+ * Puts `object` (number `id`) to use with `fix`: its belonging, position and rotation from the
+ * data.
+ */
 inline void SetupTurnedObject(StageObject* object, const StageObjectFixData* fix, s32 id) {
     object->m_FixData = fix;
     object->m_Belong = fix->m_Belong;
@@ -6932,14 +6942,16 @@ inline void SetupTurnedObject(StageObject* object, const StageObjectFixData* fix
     ResetLastTransform(object);
 }
 
-// Holds channel 0 of `object`'s map object at `frame`.
+/** Holds channel 0 of `object`'s map object at `frame`. */
 inline void HoldFrame(StageObject* object, f32 frame) {
     object->m_Mobj->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
     mobj::SetAnimeSpeedOf(object->m_Mobj.operator->(), 0.0f, 0);
 }
 
-// Runs the function `func` of the stage's script as the event `name` in `event` when `count`
-// objects of its area exist and the set names a function.
+/**
+ * Runs the function `func` of the stage's script as the event `name` in `event` when `count`
+ * objects of its area exist and the set names a function.
+ */
 inline void RunCtrlEvent(as::ContextHandle& event, s32 count, const char* const& funcName, const char* name) {
     if (count > 0) {
         const char* func = funcName;
@@ -6951,7 +6963,7 @@ inline void RunCtrlEvent(as::ContextHandle& event, s32 count, const char* const&
 
 }  // namespace
 
-// The lighting rig's entry in a stage set's stage data (null without one).
+/** The lighting rig's entry in a stage set's stage data (null without one). */
 static inline StageObjectFixData* FindLightingData(const char* stage) {
     data::BattleStageData* data = data::GetBattleStageData(stage);
     for (s32 i = 0; i < static_cast<s32>(data->m_ObjectNum); i++) {
@@ -6962,13 +6974,11 @@ static inline StageObjectFixData* FindLightingData(const char* stage) {
     return nullptr;
 }
 
-// The stage's set-up for a battle: the stage objects of the battle set (the background walls
-// with their sides), the nozzles, spotlight, seats, curtains, cover, rope, speakers, floor and
-// lighting rig of the stage set, each holding its first pose, then the stage's scripts and the
-// walls that count as down from the start.
-// TODO: not matching yet: registers and block placement differ in the battle set's loop (main keeps its
-// latch in one place) and in the seats' search (where `set` is reloaded).
-// 0x71006e8c28
+/**
+ * The stage's set-up for a battle: the stage objects of the battle set (the background walls with their
+ * sides), the nozzles, spotlight, seats, curtains, cover, rope, speakers, floor and lighting rig of the stage
+ * set, each holding its first pose, then the stage's scripts and the walls that count as down from the start.
+ */
 void StageWork::init() {
     const BgSetAttackData* bgSet = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack;
     u32 partNum = bgSet->m_MobjNum;
@@ -7019,8 +7029,8 @@ void StageWork::init() {
     IronFrameFlag hasIronFrame = {false};
     const char* curtainPattern = "Ptn1";
     if (parts != nullptr) {
-        // FAKE: the loop sets its own flag through a reference: the variable is promoted after all the others, which
-        // gives main's order of the zeroes stored before the loop and at its exit.
+        // FAKE: the loop sets its own flag through a reference: the variable is promoted after all the
+        // others, which gives the original's order of the zeroes stored before the loop and at its exit.
         IronFrameFlag iron = {false};
         bool& ironFrame = iron.m_Set;
         u32 left = partNum;
@@ -7221,9 +7231,9 @@ void StageWork::init() {
 
                 // The walls start held at the start of their opening, on their stage set's animation,
                 // with their pre-opening light.
-                // FAKE: one more basic block before the test for the walls, which emits nothing: it settles a tie of the
-                // register allocator as in main (the object stays in a register over the FindStageMobj search, the
-                // lighting delay on the stack).
+                // FAKE: one more basic block before the test for the walls, which emits nothing: it settles a
+                // tie of the register allocator as in the original (the object stays in a register over the
+                // FindStageMobj search, the lighting delay on the stack).
                 belong = object->m_Belong;
                 FAKE_NEW_BLOCK();
                 if (static_cast<u32>(belong) <= stage::BTLBGSETBELONG_C) {
@@ -7269,8 +7279,8 @@ void StageWork::init() {
             }
         }
         hasIronFrame = iron;
-        // FAKE: two instructions for the scheduler that emit nothing: they fill the first cycle of the loop's exit
-        // block, so that the flag is stored before the next global's page is formed, as in main.
+        // FAKE: two instructions for the scheduler that emit nothing: they fill the first cycle of the loop's
+        // exit block, so that the flag is stored before the next global's page is formed, as in the original.
         FAKE_BARRIER();
         FAKE_BARRIER();
     }
@@ -7291,7 +7301,7 @@ void StageWork::init() {
             mobj->hide();
         }
     } else {
-        // FIXME: the second name is that of the stage data's entry after the first one found.
+        // The second name is that of the stage data's entry after the first one found.
         fix = s_NozzleFixData;
         for (const s32 end = id + 2; id != end; id++, fix++) {
             object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
@@ -7409,7 +7419,7 @@ void StageWork::init() {
         fix = s_TheaterSpeakerFixData;
     }
     if (fix != nullptr) {
-        // FIXME: as for the nozzles, the second name is that of the entry after the first found.
+        // As for the nozzles, the second name is that of the entry after the first one found.
         for (s32 i = 0; i < 2; i++, fix++) {
             object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
             if (object == nullptr) {
@@ -7497,8 +7507,7 @@ void StageWork::init() {
     // The lighting rig of stage sets 1 to 3, from its set's own stage data, stopped with its
     // lights off; the battle set's lighting timing becomes its stay delay.
     if (FindStageMobj("lighting") != nullptr) {
-        // FIXME: with stage set 0 (which has no lighting map object) the entry after the floor's
-        // would be taken.
+        // Stage set 0 has no lighting map object; `fix` would still be the entry after the floor's.
         switch (static_cast<u16>(set)) {
         case 1:
             fix = FindLightingData("bti_02");
@@ -7600,14 +7609,14 @@ void StageWork::init() {
                                         "btl_stage_speaker_cone_anime", 0);
 }
 
-// The part of a battle map object (wld::btl::mobj::Mobj, not mapped yet) the stage uses.
+/** The part of a battle map object (wld::btl::mobj::Mobj) the stage uses. */
 class StageMobj : public wld::HandlePtr {
 public:
-    // Takes the object out of the battle.
+    /** Takes the object out of the battle. */
     virtual void remove();
 };
 
-// Stops the context `handle` names if it is registered and runs, and empties the handle.
+/** Stops the context `handle` names if it is registered and runs, and empties the handle. */
 static inline void StopRunningEvent(as::ContextHandle& handle) {
     as::Context* context = handle.get();
     if (context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
@@ -7621,21 +7630,25 @@ static inline void StopRunningEvent(as::ContextHandle& handle) {
     }
 }
 
-// Whether `a` and `b` differ in x, y or z.
+/** Whether `a` and `b` differ in x, y or z. */
 static inline bool Differs(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
-// Where the map object of `object` goes: the object's position, offset and shake, in display
-// units.
+/**
+ * Where the map object of `object` goes: the object's position, offset and shake, in display
+ * units.
+ */
 static inline math::Vec3 DispPosition(const StageObject& object) {
     math::Vec3 pos = object.m_Position + object.m_OffsetPosition + object.m_Shake;
     f32 scale = ui::g_DispScale;
     return math::Vec3(pos.get_x() * scale, pos.get_y() * scale, pos.get_z() * scale);
 }
 
-// Sets the baked lighting fade of the material `material` of the map object `mobj` to `rate`,
-// if the fade names one.
+/**
+ * Sets the baked lighting fade of the material `material` of the map object `mobj` to `rate`,
+ * if the fade names one.
+ */
 static inline void SetMaterialBakeFade(mobj::Mobj* mobj, const char* material, f32 rate) {
     if (material == nullptr || material[0] == '\0') {
         return;
@@ -7643,9 +7656,11 @@ static inline void SetMaterialBakeFade(mobj::Mobj* mobj, const char* material, f
     mobj->setBakeFade(material, rate);
 }
 
-// Fades the baked lighting of the materials of fade `index` of the object's fixed data with the
-// animation of its map object `mobj`, while the animation the fade names plays.
-// FAKE: always_inline: main has the seven copies in StageWork::main.
+/**
+ * Fades the baked lighting of the materials of fade `index` of the object's fixed data with the
+ * animation of its map object `mobj`, while the animation the fade names plays.
+ */
+// FAKE: always_inline: the original has the seven copies in StageWork::main.
 __attribute__((always_inline)) static inline void FadeBakedLighting(const StageObject* object, mobj::Mobj* mobj,
                                                                     const StageObjectFixData* fix, s32 index) {
     const StageObjectBakeFade& fade = fix->m_BakeFades[index];
@@ -7663,7 +7678,7 @@ __attribute__((always_inline)) static inline void FadeBakedLighting(const StageO
             return;
         }
     }
-    // FAKE: main compares the first fade's name through the pointer read above and reads the
+    // FAKE: the original compares the first fade's name through the pointer read above and reads the
     // others' again from the object; the two are the same.
     if (std::strcmp(playing, index == 0 ? fadeAnime : object->m_FixData->m_BakeFades[index].m_Anime) != 0) {
         return;
@@ -7685,9 +7700,10 @@ __attribute__((always_inline)) static inline void FadeBakedLighting(const StageO
     }
 }
 
-// The stage's frame: each object's map object follows the object, shows or hides with it and
-// fades the baked lighting of its materials with its animation.
-// 0x71006ee2e8
+/**
+ * The stage's frame: each object's map object follows the object, shows or hides with it and fades the baked
+ * lighting of its materials with its animation.
+ */
 void StageWork::main() {
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         StageObject* object = &m_Objects[i];
@@ -7729,8 +7745,6 @@ void StageWork::main() {
             m_LastBRotation = m_BRotation;
         }
 
-        // The last store differs between the cases (scale or rotation), so the compiler does not
-        // share it between them.
         switch (belong) {
         case stage::BTLBGSETBELONG_A1:
         case stage::BTLBGSETBELONG_A1P:
@@ -7868,15 +7882,15 @@ void StageWork::end() {
     StopRunningEvent(m_SpeakerEvent);
 }
 
-// True while the context `handle` names runs.
+/** True while the context `handle` names runs. */
 static inline bool IsBusy(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// unit::IsRunningEvent(handle), with the handle's serial read before the table's.
-// FAKE: the serial read into a local first; the copies in main's StageNozzleTurn load it before the
-// table's.
+/** unit::IsRunningEvent(handle), with the handle's serial read before the table's. */
+// FAKE: the serial read into a local first; the copies in the original's StageNozzleTurn load it before
+// the table's.
 __attribute__((always_inline)) static inline bool IsRunningSerialFirst(const as::ContextHandle& handle) {
     as::Context* context = nullptr;
     if (handle.m_Index != as::HandlePtr::INVALID_INDEX) {
@@ -7891,9 +7905,11 @@ __attribute__((always_inline)) static inline bool IsRunningSerialFirst(const as:
            context->m_State == as::Context::STATE_RUNNING;
 }
 
-// Runs the function `func` of the stage's script as the event of nozzle `nozzle` and sets the
-// nozzle's turn state to `turn`, unless the nozzle's event still runs (`busy`: what IsBusy
-// said of it).
+/**
+ * Runs the function `func` of the stage's script as the event of nozzle `nozzle` and sets the
+ * nozzle's turn state to `turn`, unless the nozzle's event still runs (`busy`: what IsBusy
+ * said of it).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void RunNozzleEvent(StageWork* stage, u32 nozzle, bool busy,
                                                                  s32 turn, const char* func) {
@@ -7912,7 +7928,7 @@ __attribute__((always_inline)) static inline void RunNozzleEvent(StageWork* stag
     }
 }
 
-// Starts turning nozzle `nozzle` unless it turns already (0x71006f0630).
+/** Starts turning nozzle `nozzle` unless it turns already. */
 void StartNozzleTurn(u32 nozzle) {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (stage->m_NozzleDir[nozzle] == 1) {
@@ -7921,7 +7937,7 @@ void StartNozzleTurn(u32 nozzle) {
     RunNozzleEvent(stage, nozzle, IsBusy(stage->m_NozzleTurnEvent[nozzle]), 1, "_nozzle_turn_event");
 }
 
-// Turns nozzle `nozzle` the other way: back when it stands turned, else out (0x71006f11f0).
+/** Turns nozzle `nozzle` the other way: back when it stands turned, else out. */
 void StageNozzleTurn(s32 nozzle) {
     StageWork* stage = g_BattleWork->m_StageWork;
     u32 no = nozzle;
@@ -7962,7 +7978,6 @@ void StageWork::closeWall() {
                                       "_close_wall_event", 0);
 }
 
-// 0x71006f0b94
 bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
     if (pouch::g_PouchData->batStageSet <= 0) {
         return false;
@@ -8039,9 +8054,6 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
     return true;
 }
 
-// 0x71006f0f74
-// TODO: one line off: main ORs P | E, ours E | P (Reassociate ranks E - 1 above P - 1, because E is
-// loaded after P's check). The gotos give main's layout: one call per script, result kept in w19.
 // FAKE: noinline: CommandWork::startTurn calls it out of line.
 __attribute__((noinline)) bool StageWork::turnFog() {
     // Runs the end script of whichever fogs ran out this turn: fog_pe_end for both, fog_p_end for
@@ -8062,8 +8074,8 @@ __attribute__((noinline)) bool StageWork::turnFog() {
     if (m_FogTurnCountE > 0) {
         m_FogTurnCountE--;
         // FAKE: both counts read into locals and tested with a logical or. A bitwise or (or the same test on
-        // the fields) has its operands put in value-rank order, enemy count first; main ors the player's
-        // count first.
+        // the fields) has its operands put in value-rank order, enemy count first; the original ors the
+        // player's count first.
         int p = m_FogTurnCountP;
         int e = m_FogTurnCountE;
         result = p != 0 || e != 0;
@@ -8104,12 +8116,11 @@ s32 StageWork::endFog() {
     return 0;
 }
 
-// 0x71006f126c
-// Starts the stage's "_object_fall_event", keeps it in `member` and returns a copy of it.
-// FAKE: a helper so the copy is built in the return slot (NRVO; objectFallCheck's early returns
-// return temporaries), field by field with a fresh lookup: its stores' addresses are known before
-// the member's lookup, which keeps the merge block after that lookup small enough to be
-// jump-threaded, but only after GVN, as in main.
+/** Starts the stage's "_object_fall_event", keeps it in `member` and returns a copy of it. */
+// FAKE: a helper so the copy is built in the return slot (NRVO; objectFallCheck's early returns return
+// temporaries), field by field with a fresh lookup: its stores' addresses are known before the member's
+// lookup, which keeps the merge block after that lookup small enough to be jump-threaded, but only after
+// GVN, as in main.
 static inline as::ContextHandle RunObjectFall(as::ContextHandle& member) {
     as::ContextHandle event = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
                                              "_object_fall_event", 0);
@@ -8135,7 +8146,7 @@ __attribute__((noinline)) as::ContextHandle StageWork::objectFallCheck() {
     return RunObjectFall(m_ObjectFallEvent);
 }
 
-// True while the context `handle` names is registered and runs.
+/** True while the context `handle` names is registered and runs. */
 static inline bool IsEventRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
@@ -8143,17 +8154,19 @@ static inline bool IsEventRunning(const as::ContextHandle& handle) {
            context->m_State == as::Context::STATE_RUNNING;
 }
 
-// Stops the context `handle` names, if any.
+/** Stops the context `handle` names, if any. */
 static inline void StopEvent(const as::ContextHandle& handle) {
     as::ContextHandle context(handle.get());
     as::g_Manager->stopContext(context, true);
 }
 
-// Knocks over a background wall (`name`, "_object_turn_event_A1P" and the like) by the set's
-// function `func` (the name itself without one), unless a fall runs already or the battle is on
-// the audience's area: the control event of its area stops and the fall becomes the stage's
-// current event (m_Events[0]).
-// FAKE: always_inline: main inlines all six calls into aftereffect.
+/**
+ * Knocks over a background wall (`name`, "_object_turn_event_A1P" and the like) by the set's
+ * function `func` (the name itself without one), unless a fall runs already or the battle is on
+ * the audience's area: the control event of its area stops and the fall becomes the stage's
+ * current event (m_Events[0]).
+ */
+// FAKE: always_inline: the original inlines all six calls into aftereffect.
 __attribute__((always_inline)) static inline void RunWallFallEvent(StageWork* stage, as::ContextHandle& ctrl, const char* func, const char* name) {
     if (IsEventRunning(stage->m_Events[0]) || (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)) {
         return;
@@ -8172,8 +8185,10 @@ __attribute__((always_inline)) static inline void RunWallFallEvent(StageWork* st
     }
 }
 
-// The same for an A2 wall, which falls whatever runs (outside the audience's area) and does not
-// become the current event.
+/**
+ * The same for an A2 wall, which falls whatever runs (outside the audience's area) and does not
+ * become the current event.
+ */
 static inline void RunA2FallEvent(as::ContextHandle& ctrl, const char* func, const char* name) {
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
         return;
@@ -8186,7 +8201,7 @@ static inline void RunA2FallEvent(as::ContextHandle& ctrl, const char* func, con
     unit::RunEvent(g_StageScript.getAs<res::ResScript>(), name, 0, func, 0);
 }
 
-// The weight index `roll` falls in among `num` weights (`num` when past them all).
+/** The weight index `roll` falls in among `num` weights (`num` when past them all). */
 static inline s32 PickRate(const s32* rates, s32 num, u32 roll) {
     s32 i = 0;
     for (; i < num; i++) {
@@ -8197,7 +8212,7 @@ static inline s32 PickRate(const s32* rates, s32 num, u32 roll) {
     return i;
 }
 
-// unit::IsRunningEvent on a copy of `src`.
+/** unit::IsRunningEvent on a copy of `src`. */
 // FAKE: always_inline: out of line at first, the copy is dropped as read-only.
 __attribute__((always_inline)) static inline bool IsRunningCopy(const as::ContextHandle& src) {
     as::ContextHandle event;
@@ -8205,13 +8220,14 @@ __attribute__((always_inline)) static inline bool IsRunningCopy(const as::Contex
     return unit::IsRunningEvent(event);
 }
 
-// FAKE: `src` by value: an argument passed by value has no lifetime markers, so aftereffect's fog
-// event keeps a stack slot of its own, as in main.
+// FAKE: `src` by value: an argument passed by value has no lifetime markers, so aftereffect's fog event
+// keeps a stack slot of its own, as in main.
+/** Puts the handle `src` in `dst`. */
 __attribute__((always_inline)) static inline void SetEvent(as::ContextHandle& dst, as::ContextHandle src) {
     dst = src;
 }
 
-// Turns nozzle `turn`, or both for 2, when the stage may attack.
+/** Turns nozzle `turn`, or both for 2, when the stage may attack. */
 static inline void TurnNozzles(StageWork* stage, s32 turn) {
     if (pouch::g_PouchData->batStageSet > 0 &&
         !(g_BattleWork->m_BattleFlags & (BATTLEFLAG_BADGE_SWITCH | BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA))) {
@@ -8225,7 +8241,7 @@ static inline void TurnNozzles(StageWork* stage, s32 turn) {
     }
 }
 
-// A roll for the weights `rates` (0 when they add up to 0).
+/** A roll for the weights `rates` (0 when they add up to 0). */
 static inline s32 RollRates(const s32* rates, s32 num) {
     s32 total = 0;
     for (s32 i = 0; i < num; i++) {
@@ -8234,10 +8250,11 @@ static inline s32 RollRates(const s32* rates, s32 num) {
     return total != 0 ? math::Randi(std::abs(total) - 1) : 0;
 }
 
-// An attack's effect on the stage, by the weapon's weights: the background walls it knocks over
-// (A1 and A2 in front, B at the back once every A1 wall is down; Mario low on HP may spare his
-// side), then the fog, the nozzles' turn and work, the falling frame and the falling objects.
-// 0x71006f13c4
+/**
+ * An attack's effect on the stage, by the weapon's weights: the background walls it knocks over (A1 and A2 in
+ * front, B at the back once every A1 wall is down; Mario low on HP may spare his side), then the fog, the
+ * nozzles' turn and work, the falling frame and the falling objects.
+ */
 void StageWork::aftereffect(data::WEAPON* weapon) {
     // Only in the lecture that breaks the stage (GSWF_BTL_LECTURE_STAGE_BREAK) or with
     // BATTLEFLAG_LECTURE_WALL_FALL_A1, and never with BATTLEFLAG_BADGE_SWITCH.
@@ -8545,9 +8562,7 @@ void StageWork::aftereffect(data::WEAPON* weapon) {
     }
 }
 
-// The unit with index `id`, or null (GameCube TTYD's BattleGetUnitPtr). Out of line, unlike
-// BattleWork::getUnit: seqTurn's loops keep its range test (`cmp w21, #0x40; b.hs`), so it was
-// inlined only at link time, after the loops were rotated. No copy is left in main.
+/** The unit with index `id`, or null (GameCube TTYD's BattleGetUnitPtr). */
 unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id) {
     if (id >= 0 && id < UNIT_MAX) {
         return work->m_Units[id];
@@ -8555,9 +8570,7 @@ unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id) {
     return nullptr;
 }
 
-// Puts `unit` (or null) at index `id` of the units (GameCube TTYD's BattleSetUnitPtr). Out of line as
-// BattleGetUnitPtr: BattleUnitDelete keeps its range test (`cmp w23, #0x3f; b.hi`) after the search
-// loop, so it was inlined only at link time. No copy is left in main.
+/** Puts `unit` (or null) at index `id` of the units (GameCube TTYD's BattleSetUnitPtr). */
 void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit) {
     if (id < 0 || id >= UNIT_MAX) {
         return;
@@ -8565,8 +8578,10 @@ void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit) {
     work->m_Units[id] = unit;
 }
 
-// The state of sequence `type` of the battle (GameCube TTYD's BattleGetSeq). Out of line as
-// BattleGetUnitPtr: seqTurn reads its state through it, so the battle work is read again after it.
+/**
+ * The state of sequence `type` of the battle (GameCube TTYD's BattleGetSeq). Out of line as
+ * BattleGetUnitPtr: seqTurn reads its state through it, so the battle work is read again after it.
+ */
 s32 BattleGetSeq(BattleWork* work, s32 type) {
     switch (type) {
     case 0:
@@ -8589,7 +8604,7 @@ s32 BattleGetSeq(BattleWork* work, s32 type) {
     return 0;
 }
 
-// Sets the state of sequence `type` of the battle (GameCube TTYD's BattleSetSeq).
+/** Sets the state of sequence `type` of the battle (GameCube TTYD's BattleSetSeq). */
 void BattleSetSeq(BattleWork* work, s32 type, s32 seq) {
     switch (type) {
     case 0:
@@ -8619,12 +8634,14 @@ void BattleSetSeq(BattleWork* work, s32 type, s32 seq) {
     }
 }
 
-// FAKE: here and not in its callers' unit, so that CommandWork::seqAct inlines it only at the link (seqMove
-// calls it too, but matches without this): main drops the null path of the lookup's loop there.
+// FAKE: here and not in its callers' unit, so that CommandWork::seqAct inlines it only at the link
+// (seqMove calls it too, but matches without this): the original drops the null path of the lookup's
+// loop there.
 unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work) { return work->getMario(); }
 
-// FAKE: the two helpers below are here so that CommandWork::seqMove inlines them only at the link: its stack slots (the
-// event's handle above the badge lookup's hash) and the null UIElementAP it does not test show it.
+// FAKE: the two helpers below are here so that CommandWork::seqMove inlines them only at the link: its
+// stack slots (the event's handle above the badge lookup's hash) and the null UIElementAP it does not
+// test show it.
 void RunPuniEscapeEvent(AudienceWork* audience) {
     if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
         audience->m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape_with_camera", 0);
@@ -8641,8 +8658,7 @@ s32 CountElementAPStars(ui::UIElementAP& ui) {
     return num;
 }
 
-// Whether the unit is dead (its STATUS_DEAD turns are not 0; the stage's fog and falling-object
-// waits, inlined into them at link time).
+/** Whether the unit is dead (its STATUS_DEAD turns are not 0). */
 bool IsUnitDead(unit::BTLUNIT* unit) {
     s32 turn;
     s32 power;
@@ -8650,8 +8666,8 @@ bool IsUnitDead(unit::BTLUNIT* unit) {
     return turn != 0;
 }
 
-// FAKE: CommandWork::makeACMasterActClassTable's tests of the jump and the partner's moves, here so
-// that they are inlined only after the link (see the declaration in seq_command.h).
+// FAKE: CommandWork::makeACMasterActClassTable's tests of the jump and the partner's moves, here so that
+// they are inlined only after the link (see the declaration in seq_command.h).
 bool IsACMasterSelectAction(BattleWork* wp, u32 mask) { return (wp->m_ACMasterSelectAction & mask) != 0; }
 
 }  // namespace btl

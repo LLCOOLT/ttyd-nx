@@ -7,9 +7,10 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA gundan_zako_magician_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gundan_zako_magician("ENEMY_GUNDAN_ZAKO_MAGICIAN_BASIC_PARAM", 0,

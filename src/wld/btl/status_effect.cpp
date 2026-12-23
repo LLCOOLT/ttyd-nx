@@ -1,5 +1,5 @@
-// The effects of the units' statuses and the status change messages (unit ui/hud_3, from
-// 0x71004bb5c0; the GameCube's battle_status_effect.c).
+// The effects of the units' statuses and the status change messages (after the GameCube release's
+// battle_status_effect.c).
 
 #include "wld/btl/status_effect.h"
 
@@ -35,8 +35,10 @@ namespace {
 const u32 STATUS_EFFECT_HIDE_ATTR =
     unit::UNITATTR_DispOff | unit::UNITATTR_NoStatusEffect | unit::UNITATTR_KouraGuardEnable | unit::UNITATTR_Hide;
 
-// Fades out the effect `handle` names (or, with `kill`, destroys it at once) and empties the
-// handle; nothing if it names none.
+/**
+ * Fades out the effect `handle` names (or, with `kill`, destroys it at once) and empties the
+ * handle; nothing if it names none.
+ */
 inline void DeleteEffect(effect::EffectHandle& handle, bool kill) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -53,7 +55,7 @@ inline void DeleteEffect(effect::EffectHandle& handle, bool kill) {
     handle.reset();
 }
 
-// Starts the effect `label` under the name `name` out of sight, unless `handle` names one.
+/** Starts the effect `label` under the name `name` out of sight, unless `handle` names one. */
 inline void EntryEffect(effect::EffectHandle& handle, const char* name, const char* label) {
     if (handle.get() == nullptr) {
         handle = effect::Entry(g_BattleWork->m_EffectManager, name, label,
@@ -61,8 +63,10 @@ inline void EntryEffect(effect::EffectHandle& handle, const char* name, const ch
     }
 }
 
-// BTLUNIT::findBodyParts without its null test on the way (the caller drops the result; only the search
-// through the parts is left of it). Name invented.
+/**
+ * BTLUNIT::findBodyParts without its null test on the way (the caller drops the result; only the search
+ * through the parts is left of it). Name invented.
+ */
 inline UNITPARTS* LookUpBodyParts(BTLUNIT* unit) {
     s32 id = -1;
     for (UNITPARTS* body = unit->m_Parts; body != nullptr; body = body->m_Next) {
@@ -81,8 +85,10 @@ inline UNITPARTS* LookUpBodyParts(BTLUNIT* unit) {
     return parts;
 }
 
-// The position of the unit's body: its model's while the model is placed, else the body part's (read
-// even when there is no body part, as main does).
+/**
+ * The position of the unit's body: its model's while the model is placed, else the body part's (read even
+ * when there is no body part).
+ */
 inline void GetBodyPartsModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
     UNITPARTS* body = unit->findBodyParts();
     if (body == nullptr || !body->getModelPosition(x, y, z)) {
@@ -90,7 +96,7 @@ inline void GetBodyPartsModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
     }
 }
 
-// The position of the unit's body: its model's while the model is placed, else the unit's.
+/** The position of the unit's body: its model's while the model is placed, else the unit's. */
 inline void GetBodyModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
     UNITPARTS* body = unit->findBodyParts();
     if (body == nullptr || !body->getModelPosition(x, y, z)) {
@@ -100,7 +106,7 @@ inline void GetBodyModelPos(BTLUNIT* unit, f32* x, f32* y, f32* z) {
     }
 }
 
-// Places the effect at `pos` (battle units), shown unless the unit's attributes hide it.
+/** Places the effect at `pos` (battle units), shown unless the unit's attributes hide it. */
 inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -113,11 +119,11 @@ inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 
         effect->m_Visible = false;
     } else {
         effect->m_Visible = true;
-        FAKE_BARRIER();  // FAKE: main keeps one store in each arm
+        FAKE_BARRIER();  // FAKE: the original keeps one store in each arm
     }
 }
 
-// The same for the flames, which get their size as well.
+/** The same for the flames, which get their size as well. */
 inline void PlaceFireEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -131,11 +137,11 @@ inline void PlaceFireEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, 
         effect->m_Visible = false;
     } else {
         effect->m_Visible = true;
-        FAKE_BARRIER();  // FAKE: main keeps one store in each arm
+        FAKE_BARRIER();  // FAKE: the original keeps one store in each arm
     }
 }
 
-// The same for the ice block, scaled by `scale`; a hidden one does not break with an effect.
+/** The same for the ice block, scaled by `scale`; a hidden one does not break with an effect. */
 inline void PlaceFreezeEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z, f32 scale) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -158,20 +164,20 @@ inline void PlaceFreezeEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x
     }
 }
 
-// The turns left of the status `type`.
+/** The turns left of the status `type`. */
 inline s32 GetStatusTurn(BTLUNIT* unit, s32 type) {
     s32 turn, power;
     unit->getStatus(type, &turn, &power);
     return turn;
 }
 
-// True for the bat enemies, whose sparks sit lower.
+/** True for the bat enemies, whose sparks sit lower. */
 inline bool IsBasabasa(const std::string& kind) {
     return kind == "UNITKIND_ENEMY_BASABASA" || kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
            kind == "UNITKIND_ENEMY_BASABASA_GREEN";
 }
 
-// The smoke of a size change, at the unit's feet.
+/** The smoke of a size change, at the unit's feet. */
 inline effect::Effect* EntrySizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name) {
     handle = effect::Entry(g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke",
                            math::Vec3(nn::util::neon::VectorClearW(unit->m_Position._v)) * ui::g_DispScale,
@@ -179,22 +185,23 @@ inline effect::Effect* EntrySizeSmoke(BTLUNIT* unit, effect::EffectHandle& handl
     return handle.get();
 }
 
-// A handle to `object` (empty when it is null or has no slot).
+/** A handle to `object` (empty when it is null or has no slot). */
 inline util::HandleBase HandleOf(util::HandlePtr* object) {
     util::HandleBase handle;
     handle.assign(object);
     return handle;
 }
 
-// FAKE: a handle table row with its serial read as a pointer. The rows are looked up three times in a row
-// (is the effect there, is it there now, the effect); main reads the row again for the third, and GVN only
-// leaves it alone when the serial is loaded with another type.
+// FAKE: a handle table row with its serial read as a pointer. The rows are looked up three times in a
+// row (is the effect there, is it there now, the effect); the original reads the row again for the
+// third, and GVN only leaves it alone when the serial is loaded with another type.
+/** A row of the handle table as this file reads it. */
 struct HandleRow {
     const void* m_Serial;
     effect::Effect* m_Effect;
 };
 
-// `handle`'s effect, which is known to be there (EffectHandle::operator-> through HandleRow).
+/** `handle`'s effect, which is known to be there (EffectHandle::operator-> through HandleRow). */
 inline effect::Effect* GetPlacedEffect(const effect::EffectHandle& handle) {
     u32 index = handle.m_Index;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
@@ -203,9 +210,9 @@ inline effect::Effect* GetPlacedEffect(const effect::EffectHandle& handle) {
     return row.m_Serial == reinterpret_cast<const void*>(handle.m_Serial) ? effect : nullptr;
 }
 
-// HandleBase::isValid.
-// FAKE: spelled out so that the slot's serial goes through an empty asm: the compare then leaves the
-// handle's own serial, not the slot's, for the lookup after it (main's registers).
+/** HandleBase::isValid. */
+// FAKE: spelled out so that the slot's serial goes through an empty asm: the compare then leaves the handle's
+// own serial, not the slot's, for the lookup after it (the original's registers).
 inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
         return false;
@@ -221,8 +228,10 @@ inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
     return slotSerial == serial;
 }
 
-// True when the attack change effect is there. Its timer starts again at 60 frames whenever it has run
-// out with no effect there.
+/**
+ * True when the attack change effect is there. Its timer starts again at 60 frames whenever it has run
+ * out with no effect there.
+ */
 inline bool CheckAttackEffect(const effect::EffectHandle& handle, f32& time) {
     if (time <= 0.0f) {
         if (handle.isValid()) {
@@ -233,8 +242,10 @@ inline bool CheckAttackEffect(const effect::EffectHandle& handle, f32& time) {
     return IsEffectPlaced(handle);
 }
 
-// Places one of the attack change effects (started elsewhere) a little in front of the middle of the
-// unit, and counts its timer down.
+/**
+ * Places one of the attack change effects (started elsewhere) a little in front of the middle of the
+ * unit, and counts its timer down.
+ */
 inline void PlaceAttackEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32& time) {
     if (CheckAttackEffect(handle, time)) {
         f32 x = unit->m_Position.get_x();
@@ -252,8 +263,7 @@ inline void PlaceAttackEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32& 
 
 }  // namespace
 
-// The ice block breaks: its effect and sound where the block was, then the block is removed.
-// 0x71004bd240
+/** The ice block breaks: its effect and sound where the block was, then the block is removed. */
 static void BSE_FreezeDelete(BTLUNIT* unit) {
     if (unit->m_FreezeBreak) {
         unit->m_FreezeBreak = false;
@@ -288,6 +298,7 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
         // FAKE: the annotation hides `__builtin_bit_cast(u32, scale)` from the optimiser.
         scale = unit->m_StatusMg *
                 __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, scale), "fake"));
+        // FAKE: hides the value from the optimizer.
         brkEff->m_Position = math::Vec3(
             x * ui::g_DispScale, y * ui::g_DispScale,
             z * __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, ui::g_DispScale), "fake")));
@@ -309,7 +320,6 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
     unit->m_FreezeStarted = false;
 }
 
-// 0x71004bb5c0
 void BattleStatusEffectMain(BTLUNIT* unit) {
     // Sleep: the Zs above the body.
     if (GetStatusTurn(unit, STATUS_SLEEP) != 0) {
@@ -317,7 +327,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         f32 px, py, pz;
         GetBodyModelPos(unit, &px, &py, &pz);
         float32x4_t offset = unit->m_SleepEffectOffset._v;
-        FAKE_KEEP_VECTOR(offset);  // FAKE: main reads the offset as one vector
+        FAKE_KEEP_VECTOR(offset);  // FAKE: the original reads the offset as one vector
         f32 ox = offset[0];
         f32 oy = (unit->m_Height + offset[1]) * unit->m_StatusMg * 1.4f;
         f32 oz = offset[2];
@@ -415,10 +425,10 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         if (unit->m_Big && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
             if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke")) {
                 static_cast<util::HandleBase&>(smoke->m_FollowUnit) = HandleOf(unit);
-                smoke->m_Follow = true;
-                smoke->m_FollowScale = true;
-                smoke->m_FollowUnitArg2 = false;
-                smoke->m_FollowUnitArg3 = false;
+                smoke->m_FollowUnitOn = true;
+                smoke->m_FollowUnitPosOnly = true;
+                smoke->m_FollowUnitIgnoreVisible = false;
+                smoke->reserved_cc3 = false;
             }
             // The sound of the change back only while the unit lives and the battle goes on.
             if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
@@ -441,10 +451,10 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         if (unit->m_Small && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
             if (effect::Effect* smoke = EntrySizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke")) {
                 static_cast<util::HandleBase&>(smoke->m_FollowUnit) = HandleOf(unit);
-                smoke->m_Follow = true;
-                smoke->m_FollowScale = true;
-                smoke->m_FollowUnitArg2 = false;
-                smoke->m_FollowUnitArg3 = false;
+                smoke->m_FollowUnitOn = true;
+                smoke->m_FollowUnitPosOnly = true;
+                smoke->m_FollowUnitIgnoreVisible = false;
+                smoke->reserved_cc3 = false;
             }
             // The sound of the change back only while the unit lives and the battle goes on.
             if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
@@ -470,7 +480,6 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
     }
 }
 
-// 0x71004bcf20
 void BattleStatusEffectDelete(BTLUNIT* unit) {
     DeleteEffect(unit->m_SleepEffect, true);
     DeleteEffect(unit->m_BiribiriEffect, false);
@@ -487,7 +496,6 @@ void BattleStatusEffectDelete(BTLUNIT* unit) {
     }
 }
 
-// 0x71004bd5a0
 bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     s32 state = unit->m_BurnDamageFlameState;
     if (state == 0 || unit->m_BurnDamageFlameActive != 1) {
@@ -579,7 +587,7 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
 
 namespace {
 
-// The priority of a status change in the queues, -1 for a status without a message.
+/** The priority of a status change in the queues, -1 for a status without a message. */
 inline s8 GetStatusChangePriority(s32 type) {
     switch (type) {
     case STATUS_CHARGE:
@@ -637,7 +645,7 @@ inline s8 GetStatusChangePriority(s32 type) {
 
 const s32 STATUS_CHANGE_INFO_MAX = 6;
 
-// The statuses whose messages show, by priority (BattleStatusChangeMsgMain sorts them by age).
+/** The statuses whose messages show, by priority (BattleStatusChangeMsgMain sorts them by age). */
 const s32 s_StatusChangeMsgPriority[] = {
     STATUS_CHARGE, STATUS_POISON, STATUS_SLEEP, STATUS_STAN, STATUS_GURUGURU, STATUS_CONFUSION,
     STATUS_BIRIBIRI, STATUS_DODGE, STATUS_FIRE, STATUS_FREEZE, STATUS_BIG, STATUS_SMALL,
@@ -649,18 +657,18 @@ const s32 STATUS_CHANGE_MSG_SHOWN = sizeof(s_StatusChangeMsgPriority) / sizeof(s
 
 }  // namespace
 
-// The order BattleStatusChangeMsgMain shows the waiting messages in (0x71025736a0).
+/** The order BattleStatusChangeMsgMain shows the waiting messages in. */
 static s32 s_StatusChangeMsgOrder[STATUS_CHANGE_MSG_MAX];
-// The text of the message, as UTF-8 (0x7102604890).
+/** The text of the message, as UTF-8. */
 static char s_StatusChangeMsgText[0xa00];
-// The messages of each status: its Japanese name and the labels of its change and its recovery
-// (0x7100ed1c20).
+/** The messages of each status: its Japanese name and the labels of its change and its recovery. */
 struct StatusChangeMsgDef {
     s32 m_Status;  // -1: the end
     const char* m_Name;
     const char* m_ChangeLabel;
     const char* m_RecoverLabel;
 };
+/** The messages of each status change. */
 static const StatusChangeMsgDef s_StatusChangeMsgDefs[] = {
     {STATUS_POISON, "どく", "msg_st_chg_poison", "msg_st_chg_poison"},
     {STATUS_CHARGE, "チャージ", "msg_st_chg_charge", "msg_st_chg_charge3"},
@@ -689,7 +697,6 @@ static const StatusChangeMsgDef s_StatusChangeMsgDefs[] = {
     {-1, "", "", ""},
 };
 
-// 0x71004bdd90
 void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32 changed) {
     unit::StatusChangeInfo* e = unit->m_StatusChangeInfo;
     s32 pri = GetStatusChangePriority(type);
@@ -727,8 +734,8 @@ void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32
             break;
         }
         e[i].m_Stagger = i * 10;
-        e[i].pad_10[0] = 0;
-        e[i].pad_10[1] = 0;
+        e[i].reserved_10[0] = 0;
+        e[i].reserved_10[1] = 0;
         n++;
     }
     s32 offset = n == 0 ? 0x3c : 0x50;
@@ -740,7 +747,6 @@ void BattleStatusChangeInfoSetAnnouce(BTLUNIT* unit, s32 type, s32 strength, s32
     }
 }
 
-// 0x71004be7e0
 void BattleStatusChangeMsgSetAnnouce(BTLUNIT* unit, s32 index, s32 changed, s32 strength, s32 serial) {
     StatusChangeMsg* msg = &g_BattleWork->m_StatusChangeMsgs[index];
     msg->m_UnitId = unit->m_Id;
@@ -760,7 +766,6 @@ void BattleStatusChangeMsgSetAnnouce(BTLUNIT* unit, s32 index, s32 changed, s32 
     msg->m_Flags |= flag;
 }
 
-// 0x71004be860
 void BattleStatusChangeMsgAdjust() {
     BattleWork* wp = g_BattleWork;
     for (u32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
@@ -789,7 +794,7 @@ void BattleStatusChangeMsgAdjust() {
     }
 }
 
-// Empties announcement `work` (as ui::Manager::clearWork does each).
+/** Empties announcement `work` (as ui::Manager::clearWork does each). */
 static inline void ClearAnnounce(ui::Manager::Work& work) {
     work.m_Id = 0;
     for (s32 i = 0; i < 4; i++) {
@@ -799,7 +804,6 @@ static inline void ClearAnnounce(ui::Manager::Work& work) {
     memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
 }
 
-// 0x71004bea40
 bool BattleStatusChangeMsgMain() {
     BattleWork* wp = g_BattleWork;
     s32 count = 0;
@@ -886,15 +890,14 @@ bool BattleStatusChangeMsgMain() {
             info.m_Strength = 0;
             info.m_Stagger = 0;
             info.m_StackOffset = 0;
-            info.pad_10[0] = 0;
-            info.pad_10[1] = 0;
+            info.reserved_10[0] = 0;
+            info.reserved_10[1] = 0;
         }
         unit->m_StatusChangeSerial = 0;
     }
     return ret;
 }
 
-// 0x71004bf310
 bool BattleStatusChangeMsgCheck() {
     BattleWork* wp = g_BattleWork;
     if (wp->m_BattleFlags2 & 8) {
@@ -910,7 +913,6 @@ bool BattleStatusChangeMsgCheck() {
 
 namespace ui {
 
-// 0x71004bf20c
 template <>
 UIMessage* Manager::getUI<UIMessage>() {
     return DynamicCast<UIMessage>(m_UIs[UI_INDEX_MESSAGE].get());

@@ -1,5 +1,4 @@
-// The second power gauge action command (unit ui/hud, entry 11 of the action command table at
-// 0x7100ecefe0).
+// The second power gauge action command (entry 11 of the action command table).
 
 #include <random>
 
@@ -18,7 +17,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x71004749f0
 template <>
 UIPowerGaugeLv2* Manager::getUI<UIPowerGaugeLv2>() {
     return DynamicCast<UIPowerGaugeLv2>(m_UIs[UI_INDEX_POWER_GAUGE_LV2].get());
@@ -38,9 +36,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100474550
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 PowerGaugeLv2Main() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -50,8 +46,8 @@ s32 PowerGaugeLv2Main() {
         ac->m_OutputParams[0] = 0;
         ac->m_ResultAC = 0;
         ac->m_Result = 1;
-        // FAKE: the block from m_PowerLv2Time to m_PowerLv2Active is written as one aggregate
-        // (rates zero, set below), as if it were a sub-struct of ACWork.
+        // FAKE: the block from m_PowerLv2Time to m_PowerLv2Active is written as one aggregate (rates
+        // zero, set below), as if it were a sub-struct of ACWork.
         struct Init {
             f32 time;
             s32 maxFrames;
@@ -194,15 +190,12 @@ s32 PowerGaugeLv2Main() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100474af0
+/** The command's result (ACWork::m_Result). */
 s32 PowerGaugeLv2Result() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one unless bit 0 of its display flags is
-// set.
-// 0x7100474b10
+/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
 void PowerGaugeLv2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & 1)) {

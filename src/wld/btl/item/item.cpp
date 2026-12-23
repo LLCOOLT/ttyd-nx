@@ -41,8 +41,10 @@ namespace item {
 
 namespace {
 
-// Puts the model where it is not seen (the reflection of a hidden item), and has its locators
-// recomputed if it moved.
+/**
+ * Puts the model where it is not seen (the reflection of a hidden item), and has its locators
+ * recomputed if it moved.
+ */
 inline void HideModel(gfx::models::DefaultObj* model) {
     auto* translate = model->m_Translate;
     translate->setX(0.0f);
@@ -55,7 +57,6 @@ inline void HideModel(gfx::models::DefaultObj* model) {
 
 }  // namespace
 
-// 0x710079b040
 void Item::updateVisibility() {
     if (m_UpdateEnabled) {
         Chr::updateVisibility();
@@ -63,7 +64,6 @@ void Item::updateVisibility() {
     m_StateManager.update();
 }
 
-// 0x710079b090
 void Item::updateBefore() {
     if (m_UpdateEnabled) {
         Chr::updateBefore();
@@ -75,12 +75,10 @@ void Item::updateBefore() {
     }
 }
 
-// 0x710079bd38
 void* Item::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 
-// 0x710079b1b4
 void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 height) {
     std::strcpy(m_Name, name);
     m_Data = fld::item::GetData(id);
@@ -89,7 +87,6 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     res::PushCategory(1);
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
     const fld::data::ModelData* model = fld::data::FindModelItem(data->model);
-    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), false, nullptr, true, nullptr);
     res::g_ResManager->popCategory();
 
@@ -103,8 +100,7 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     m_RenderWidth = model->m_RenderWidth;
     m_RenderHeight = model->m_RenderHeight;
     m_RenderDepth = model->m_RenderDepth;
-    // A battle item has no hit object. FIXME: the shape is handed to the collision's shape manager
-    // as an object root.
+    // A battle item has no hit object.
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
     }
@@ -120,13 +116,12 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     m_StateManager.change(ITEM_STATE_INIT);
 }
 
-// 0x710079b460
 void Item::setupModel() {
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
     fld::data::FindModelItem(data->model);
     m_ModelLoads.m_ModelKind = 0;
     const char* name = m_Name;
-    // FAKE: through the helper: its option temporary takes main's frame slot.
+    // FAKE: through the helper: its option temporary takes the original's frame slot.
     chr::BuildModelSet(m_ModelLoads.m_Set.get(), m_ModelLoads.m_Model.get(), name, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
@@ -181,15 +176,15 @@ void Item::setupModel() {
     (void)model;
 }
 
-// The character's current model in fade type 4 (the fade keeps the model's own opacity), with its
-// fade component (component id 6) made the first time, bound to the model looked up again.
-// 0x710079c428
+/**
+ * The character's current model in fade type 4 (the fade keeps the model's own opacity), with its fade
+ * component (component id 6) made the first time, bound to the model looked up again.
+ */
 void SetOriginalOpacityFade(chr::Chr* chr) {
     if (chr->m_ModelLoads.m_Model.get() == nullptr) {
         return;
     }
-    // The current model as getCurrentObj gives it, null when the model has no objects. Main keeps that
-    // null arm though the find reads through it, and looks the model up again for the new component.
+    // The current model as getCurrentObj gives it, null when the model has no objects.
     base::Model* model = chr->m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj;
     if (model->m_Objs.empty()) {

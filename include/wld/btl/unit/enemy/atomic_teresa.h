@@ -34,14 +34,14 @@ const u8 ATM_TERESA_STATE_SHRINK = 31;       // shrinking away
 const u8 ATM_TERESA_STATE_BREATH_HIT = 51;   // the breath attack's stream, on target
 const u8 ATM_TERESA_STATE_BREATH_MISS = 52;  // and missed
 
-// The swarm's crowd entries (0x7100edf510), drawn by teresa_entry's SetupWithCount.
+/** The swarm's crowd entries, drawn by teresa_entry's SetupWithCount. */
 extern const fld::nannpc::Entry teresa_ext_entries[];
 
 // AtmTeresa::animType.
 const u8 ATM_TERESA_ANIM_FLOAT = 0;   // texture frames 0-7 looping
 const u8 ATM_TERESA_ANIM_GATHER = 1;  // texture 8, then 9-15
 
-// One small Boo (0x60 bytes).
+/** One small Boo (0x60 bytes). */
 struct AtmTeresa {
     u8 state;      // 0x00
     u8 animType;   // 0x01 (ATM_TERESA_ANIM_*)
@@ -64,26 +64,26 @@ static_assert(sizeof(AtmTeresa) == 0x60, "AtmTeresa layout");
 static_assert(offsetof(AtmTeresa, start) == 0x20, "AtmTeresa layout");
 static_assert(offsetof(AtmTeresa, se) == 0x48, "AtmTeresa layout");
 
-// The small Boos (0x71025b8a50, allocated by TeresaExtInit) and the swarm's turn, 0 to 360
-// (0x71025b8a98).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The small Boos (allocated by TeresaExtInit) and the swarm's turn, 0 to 360.
 extern __attribute__((visibility("hidden"))) AtmTeresa* teresa;
 extern __attribute__((visibility("hidden"))) f32 teresa_count;
-// The Atomic Boo's unit (atmic_teresa_id_set), its attack's target and part (target_id_set), and
-// the scale the Atomic Boo eases to (0x7100edf6a8-0x7100edf6b4).
+// The Atomic Boo's unit (atmic_teresa_id_set), its attack's target and part (target_id_set), and the scale the
+// Atomic Boo eases to.
 extern __attribute__((visibility("hidden"))) s32 atmic_teresa_id;
 extern __attribute__((visibility("hidden"))) s32 target_unit_id;
 extern __attribute__((visibility("hidden"))) s32 target_parts_id;
 extern __attribute__((visibility("hidden"))) f32 atmic_teresa_scale;
 
-// The large crowd's init and main hooks of the swarm (teresa_ext_init, teresa_ext_main).
-void TeresaExtInit();  // 0x7100706460
-void TeresaExtMain();  // 0x7100706670
-// The bodies of the natives teresa_wait_breath and teresa_wait_breath2: 2 once all 30 Boos
-// reached the end of the breath attack's stream (60) or its return (70) and were moved on, else
-// 0.
-s32 TeresaWaitBreath();   // 0x7100708030
-s32 TeresaWaitBreath2();  // 0x71007082b0
+/** The large crowd's init and main hooks of the swarm (teresa_ext_init, teresa_ext_main). */
+void TeresaExtInit();
+void TeresaExtMain();
+/**
+ * The bodies of the natives teresa_wait_breath and teresa_wait_breath2: 2 once all 30 Boos
+ * reached the end of the breath attack's stream (60) or its return (70) and were moved on, else
+ * 0.
+ */
+s32 TeresaWaitBreath();
+s32 TeresaWaitBreath2();
 
 }  // namespace enemy
 }  // namespace unit

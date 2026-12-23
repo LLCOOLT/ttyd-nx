@@ -8,46 +8,47 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+/** The events of unit_prince_mush by index. */
 data::BATTLEDATA prince_mash_data_table[] = {
-    {50, "btldefaultevt_Dummy"},
-    {9, "attack_declare_event"},
-    {62, "btldefaultevt_Reaction"},
-    {29, "counter_damage_event"},
-    {30, "counter_damage_event"},
-    {31, "counter_damage_event"},
-    {32, "counter_damage_event"},
-    {33, "counter_damage_event"},
-    {34, "counter_damage_event"},
-    {35, "counter_damage_event"},
-    {36, "counter_damage_event"},
-    {37, "counter_damage_event"},
-    {38, "counter_damage_event"},
-    {46, "avoid_dodge_event"},
-    {12, "damage_pose_event"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_DODGE, "avoid_dodge_event"},
+    {BATTLEDATAINDEX_DMG_EVENT_WHEN_POSE_CHANGE, "damage_pose_event"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events of unit_prince_mush_bunshin by index. */
 data::BATTLEDATA prince_mash_bunsin_data_table[] = {
-    {9, "attack_declare_event"},
-    {62, "btldefaultevt_Reaction"},
-    {29, "counter_damage_event"},
-    {30, "counter_damage_event"},
-    {31, "counter_damage_event"},
-    {32, "counter_damage_event"},
-    {33, "counter_damage_event"},
-    {34, "counter_damage_event"},
-    {35, "counter_damage_event"},
-    {36, "counter_damage_event"},
-    {37, "counter_damage_event"},
-    {38, "counter_damage_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
-// Hidden: the battle data module reaches it with adrp/add (src/wld/btl/data/main_units.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The unit kind's entry (data/main_units.cpp registers it).
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_prince_mash = {
     "プリンス・マッシュの分身", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 

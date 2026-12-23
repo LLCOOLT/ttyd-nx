@@ -9,12 +9,13 @@ namespace enemy {
 
 data::ENTRYUNIT entry_phantom = {"ファントム", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA phantom_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {13, "damage_fire_explosion_event"},
-    {42, "avoid_fire_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRE_EVENT, "damage_fire_explosion_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_FIRE, "avoid_fire_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_phantom("ENEMY_PHANTOM_BASIC_PARAM", 0x4, "ENEMY_PHANTOM_REGIST_STATUS", 2, "phantom_parts",

@@ -1,7 +1,7 @@
-// The battle's helpers (no RTTI): the key record (BtlPad), the display's frame, the move and
-// interpolation maths, the unit id lookup, the splines, the camera, the audience members' status
-// events and the target sampling. They follow GameCube TTYD's battle_pad.c, battle_disp.c,
-// battle_sub.c, battle_camera.c and battle_detect.c (0x7100450200-0x7100457428).
+// The battle's helpers (no RTTI): the key record (BtlPad), the display's frame, the move and interpolation
+// maths, the unit id lookup, the splines, the camera, the audience members' status events and the target
+// sampling. They follow GameCube TTYD's battle_pad.c, battle_disp.c, battle_sub.c, battle_camera.c and
+// battle_detect.c.
 
 #include <cmath>
 #include <cstdio>
@@ -58,7 +58,7 @@ namespace wld {
 namespace btl {
 
 namespace ui {
-// Defined here: BattleCamera::main and moveTo read it directly (0x7100ece6c8).
+// The scale from battle units to display units.
 f32 g_DispScale = 1.0f;
 }  // namespace ui
 
@@ -69,7 +69,7 @@ const u32 BTLPAD_STICK_BITS = 0xffff0000;
 // The BattleWork::m_BattleFlags bit that shuts the keys out (it has no BATTLEFLAG_* name).
 const u32 BATTLEFLAG_PAD_DISABLE = 0x2000000;
 
-// Moves each history of `pad` on by one entry; the newest entry stays where it is.
+/** Moves each history of `pad` on by one entry; the newest entry stays where it is. */
 inline void ShiftHistory(BtlPad* pad) {
     for (s32 i = BTL_PAD_HISTORY - 2; i >= 0; i--) {
         pad->m_Trigger[i + 1] = pad->m_Trigger[i];
@@ -81,11 +81,13 @@ inline void ShiftHistory(BtlPad* pad) {
 }  // namespace
 
 // FAKE: defined here, out of the battle menus' unit, so that it is only inlined at the link.
+/** The keys pressed this frame on pad `pad`. */
 u32 BtlPadGetTrigger(s32 pad) {
     return g_BtlPads[pad].m_Trigger[0];
 }
 
 // FAKE: defined here for the same reason: the action commands' step loops call it until the link.
+/** Which of `keys` are held. */
 u32 BtlPadCheckNow(u32 keys) {
     return g_BtlPads[0].m_Hold[0] & keys;
 }
@@ -96,7 +98,10 @@ bool BtlIsCommandInputReady() {
     return command->m_EventStarted != 0 || command->m_RingTurning;
 }
 
-// 0x7100450200
+/**
+ * Reads a pad for the frame: the held, pressed, released and repeated keys, the stick as directions, and
+ * their history a frame each.
+ */
 void BtlPadUpdate(BtlPad* pad, s32 chan) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     pad->m_Data[1] = pad->m_Data[0];
@@ -186,7 +191,6 @@ void BtlPadUpdate(BtlPad* pad, s32 chan) {
     }
 }
 
-// 0x71004505a0
 const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
     if (table == nullptr) {
         return nullptr;
@@ -199,20 +203,15 @@ const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
     return nullptr;
 }
 
-// The colour the units' rainbow cycles through, a step of 6 (0x71025d6ac0, 0x7100ee01d0,
-// 0x7100ee01d4, 0x7100ee01d8).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The colour the units' rainbow cycles through, a step of 6.
 extern __attribute__((visibility("hidden"))) u8 g_RainbowStep;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowR;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowG;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowB;
 
-// 0x71004508d0
 void DispMain() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: a volatile read of g_BattleWork. Main reads it at the top of each iteration; written
-        // plainly, GVN load PRE moves the read to the preheader and after the disp call (an empty asm
-        // also works but makes the jump table below 4-byte entries).
+        // FAKE: a volatile read of g_BattleWork, which keeps the read at the top of each iteration.
         unit::BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i];
         if (unit != nullptr) {
             unit->disp();
@@ -275,10 +274,7 @@ void DispMain() {
     work->m_Camera->main();
 }
 
-// 0x7100450ac0
-// math::SinRad and math::CosRad, not the SDK estimates inline: link-time optimisation inlines the
-// bodies already simplified in math.cpp, so the sine's reduced angle (selects only, its sign
-// unused) stays apart from the cosine's (branches with the sign), as in main.
+/** Moves (x, z) by `distance` in direction `angle` (degrees, 0 along -Z, 90 along +X). */
 void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
     f32 rad = angle * 6.2831855f / 360.0f;
     f32 s = math::SinRad(rad);
@@ -287,7 +283,6 @@ void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
     *z = *z - c * distance;
 }
 
-// 0x7100450c50
 void MovePos(f32 distance, f32 angle, math::Vec3& pos) {
     f32 rad = angle * 6.2831855f / 360.0f;
     f32 s = math::SinRad(rad);
@@ -297,7 +292,6 @@ void MovePos(f32 distance, f32 angle, math::Vec3& pos) {
     pos.set_x(x);
 }
 
-// 0x7100450de0
 f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps) {
     if (steps == 0 || cur >= steps) {
         return end;
@@ -364,7 +358,6 @@ f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps) {
     return 0.0f;
 }
 
-// 0x7100451730
 s32 BattleTransID(as::Context* context, s64 id) {
     if (id >= 0) {
         return id;
@@ -395,11 +388,11 @@ s32 BattleTransID(as::Context* context, s64 id) {
 
 // FAKE: invented helper, not in main. False when the partner attacks and stands left of Mario: the
 // layouts then go behind (UIShot::start; inlined at the link).
+/** Whether the acting one of Mario and his partner stands in front (Mario always does). */
 bool IsLayoutFront() {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     unit::BTLUNIT* party = g_BattleWork->getParty();
     if (party != nullptr && mario != nullptr) {
-        // The positions are read before the kind test: main loads them first and joins both tests in one compare.
         f32 partyX = party->m_Position.get_x();
         f32 marioX = mario->m_Position.get_x();
         return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO ||
@@ -408,10 +401,9 @@ bool IsLayoutFront() {
     return true;
 }
 
-// The heap the battle allocates its work from (0x710254cbd8).
+// The heap the battle allocates its work from.
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
 
-// 0x71004518b0
 void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     f32* h = static_cast<f32*>(g_BattleAllocator.Allocate(n * sizeof(f32), 0x20));
     math::Vec3* d = static_cast<math::Vec3*>(g_BattleAllocator.Allocate(n * sizeof(math::Vec3), 0x20));
@@ -464,8 +456,7 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     table[n - 2].set_y(table[n - 2].get_y() - h[n - 2] * table[n - 1].get_y());
     table[n - 2].set_z(table[n - 2].get_z() - h[n - 2] * table[n - 1].get_z());
     for (s32 i = n - 2; i > 0; i--) {
-        // x through named locals: their debug values put table[i]'s load more than 30 instructions
-        // before the x store, so VectorCombine leaves it a whole q store as in main.
+        // FAKE: named locals: the optimizer then keeps x a whole vector store.
         f32 cx = table[i].get_x();
         const f32& step = h[i];
         f32 nx = table[i + 1].get_x();
@@ -478,8 +469,9 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     g_BattleAllocator.Free(h);
 }
 
-// 0x7100451ea0
-// FAKE: noinline: main calls it out of line from BarriernSatelliteToMain and UpdateSatelliteMove.
+// FAKE: noinline: the original calls it out of line from BarriernSatelliteToMain and
+// UpdateSatelliteMove.
+/** The point at `t` on the spline through `n` points, whose times and table SplineMakeTable made. */
 __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     if (n == 2) {
         out->set_x(points[0].get_x() + (points[1].get_x() - points[0].get_x()) * t);
@@ -516,7 +508,6 @@ __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, mat
     out->set_z(points[i].get_z() + dt * (az + bz));
 }
 
-// 0x7100452080
 s32 TransPartyId(const std::string& kind) {
     if (kind == "UNITKIND_PARTY_CHRISTINE") {
         return 0;
@@ -544,13 +535,15 @@ s32 TransPartyId(const std::string& kind) {
 
 namespace unit {
 
-// The common battle script the recovery events run in (0x7102573ba8).
+// The common battle script the recovery events run in.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
 
 namespace {
 
-// Runs `func` of the common battle script as event `name` for `unit`, with `amount` in its
-// first local work variable.
+/**
+ * Runs `func` of the common battle script as event `name` for `unit`, with `amount` in its
+ * first local work variable.
+ */
 inline void RunRecoverEvent(BTLUNIT* unit, s32 amount, const char* name, const char* func) {
     as::ContextHandle handle = RunEvent(g_CommonScript.getAs<res::ResScript>(), name, unit->m_Id, func, 0);
     as::Context* context = handle.get();
@@ -563,17 +556,15 @@ inline void RunRecoverEvent(BTLUNIT* unit, s32 amount, const char* name, const c
 
 }  // namespace
 
-// 0x71004525f0
 void RunRecoverHpEvent(BTLUNIT* unit, s32 amount) {
     RunRecoverEvent(unit, amount, "heal_hp", "btl_recover_hp");
 }
 
-// 0x7100452720
+/** Runs the event of `unit` winning back `amount` FP. */
 void RunRecoverFpEvent(BTLUNIT* unit, s32 amount) {
     RunRecoverEvent(unit, amount, "heal_fp", "btl_recover_fp");
 }
 
-// 0x7100452850
 std::string GetSoundSignalName(BTLUNIT* unit, const char* name) {
     s32 turn;
     s32 strength;
@@ -599,7 +590,6 @@ std::string GetSoundSignalName(BTLUNIT* unit, const char* name) {
 
 }  // namespace unit
 
-// 0x71004549c4
 void BattleCamera::setMode(s32 pri, s32 mode) {
     if (m_PriLimit > pri) {
         return;
@@ -621,7 +611,6 @@ void BattleCamera::setMode(s32 pri, s32 mode) {
     m_ModeStep = 0;
 }
 
-// 0x71004572d0
 // FAKE: noescape, as declared in wld/btl/battle.h.
 void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
                         unit::BTLUNIT** __attribute__((noescape)) target) {
@@ -672,10 +661,9 @@ namespace btl {
 
 namespace sac {
 
-// The models of the crystal stars (0x7100ece690).
+/** The models of the crystal stars. */
 extern __attribute__((visibility("hidden"))) const char* const g_StarModelNames[];
 
-// 0x7100452290
 item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect) {
     item::ItemHandle handle;
     item::Manager* manager = static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
@@ -727,14 +715,13 @@ namespace btl {
 
 namespace {
 
-// The way to the 3D camera's view, which the battle camera moves. The named locals here and in the
-// Set/Move helpers below matter to the code: their debug values put more than 30 instructions between
-// a lane's load and its store in moveTo, so VectorCombine leaves whole vector stores as in main (rule
-// L111). The products in GetMove stay unnamed, for the A57 FP load balancing pass.
+/** The way to the 3D camera's view, which the battle camera moves. */
+// FAKE: the named locals here and in the Set/Move helpers below keep moveTo's whole vector stores.
 inline GfxObj* GetGfxObj(Manager* wld) {
     GfxObj* gfxObj = wld->m_GfxObj;
     return gfxObj;
 }
+/** Scene `index` of the graphics object. */
 inline GfxObj::Scene* GetScene(GfxObj* gfxObj, s32 index) {
     GfxObj::Scene* scene = &gfxObj->m_Scenes[index];
     return scene;
@@ -744,6 +731,7 @@ inline gfx::Camera* GetCamera3d(GfxObj* gfxObj, s32 index) {
     gfx::Camera* camera = scene->m_Camera3d;
     return camera;
 }
+/** The 3D camera's view and projection. */
 inline gfx::cam::Viewproj* GetViewproj() {
     Manager* wld = g_Wld;
     GfxObj* gfxObj = GetGfxObj(wld);
@@ -751,6 +739,7 @@ inline gfx::cam::Viewproj* GetViewproj() {
     gfx::cam::Viewproj* viewproj = camera;
     return viewproj;
 }
+/** The 3D camera's view. */
 inline gfx::cam::View* GetView() {
     gfx::cam::Viewproj* viewproj = GetViewproj();
     gfx::cam::View* view = viewproj->m_View;
@@ -759,32 +748,35 @@ inline gfx::cam::View* GetView() {
 
 }  // namespace
 
-// Its eye, at and up as math::Vec3, whose set_z also clears w as main's stores do. From here to MoveAtZ
-// the helpers have external linkage: with internal linkage ArgumentPromotion loads `delta` before the
-// view, which swaps the operands of the adds.
+/** Its eye. */
+// FAKE: from here to MoveAtZ the helpers have external linkage: with internal linkage `delta` would be loaded
+// before the view.
 inline math::Vec3& GetEye() {
     gfx::cam::View* view = GetView();
     math::Vec3& eye = static_cast<math::Vec3&>(view->m_Eye);
     return eye;
 }
+/** The point the camera looks at. */
 inline math::Vec3& GetAt() {
     gfx::cam::View* view = GetView();
     math::Vec3& at = static_cast<math::Vec3&>(view->m_At);
     return at;
 }
+/** The camera's up direction. */
 inline math::Vec3& GetUp() {
     gfx::cam::View* view = GetView();
     math::Vec3& up = static_cast<math::Vec3&>(view->m_Up);
     return up;
 }
 
-// How far a step moves the view: `delta` in the battle's units, times the frame's rate.
+/** How far a step moves the view: `delta` in the battle's units, times the frame's rate. */
 inline f32 GetMove(const f32* delta, f32 rate) {
     f32 d = *delta;
     f32 scale = ui::g_DispScale;
     return rate * (d * scale);
 }
 
+/** Set and move the components of the eye and of the point looked at; a move takes `rate` of `delta`. */
 inline void SetEyeX(f32 x) {
     math::Vec3& eye = GetEye();
     eye.set_x(x);
@@ -842,9 +834,11 @@ inline void MoveAtZ(const f32* delta, f32 rate) {
 
 namespace {
 
-// The fraction of the distance a speed level steps each frame: 1 / 1.5, 1 / 15, 1 / 5, all of it,
-// 1 / 200, 1 / 100, 1 / 400, 1 / 8; levels 8 and up are 1 / 10 for the zoom and none for the
-// move.
+/**
+ * The fraction of the distance a speed level steps each frame: 1 / 1.5, 1 / 15, 1 / 5, all of it,
+ * 1 / 200, 1 / 100, 1 / 400, 1 / 8; levels 8 and up are 1 / 10 for the zoom and none for the
+ * move.
+ */
 inline bool GetMoveDivisor(s32 lv, f32* divisor) {
     static const f32 s_Divisors[] = {1.5f, 15.0f, 5.0f, 1.0f, 200.0f, 100.0f, 400.0f, 8.0f};
     if (lv < 0 || lv > 7) {
@@ -856,7 +850,6 @@ inline bool GetMoveDivisor(s32 lv, f32* divisor) {
 
 }  // namespace
 
-// 0x7100453e84
 void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ,
                           f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     // Declared here, not in the clamp: a scope's end there would let its last test fold to an fcsel.
@@ -949,6 +942,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 15.0f;
                 MoveEyeX(dX, rate);
                 MoveEyeY(dY, rate);
+                // BUG: *dZ is still the step of the frame before; the zoom part below moves z again.
                 MoveEyeZ(dZ, rate);
                 MoveAtX(dAtX, rate);
                 MoveAtY(dAtY, rate);
@@ -1028,6 +1022,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 *dAtY = (atY - GetAt().get_y() / ui::g_DispScale) / 8.0f;
                 MoveEyeX(dX, rate);
                 MoveEyeY(dY, rate);
+                // BUG: *dZ is still the step of the frame before; the zoom part below moves z again.
                 MoveEyeZ(dZ, rate);
                 MoveAtX(dAtX, rate);
                 MoveAtY(dAtY, rate);
@@ -1085,6 +1080,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
     }
 }
 
+/** The 3D camera's projection. */
 inline gfx::cam::Projection* GetProj() {
     gfx::cam::Viewproj* viewproj = GetViewproj();
     gfx::cam::Projection* proj = viewproj->m_Projection;
@@ -1092,7 +1088,7 @@ inline gfx::cam::Projection* GetProj() {
 }
 
 
-// The small modes (camera.cpp), inlined here at the link.
+/** The small modes (camera.cpp). */
 void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeCursor(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
@@ -1109,9 +1105,9 @@ void CameraModeWin(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f
 void CameraModeLose(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeEscape(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 
-// Gives the sound its listener: the field's only in a battle, the battle's always.
-// FAKE: x, y, z and the game are read again in the arm of the calls only; main keeps the values it
-// has on the other path.
+/** Gives the sound its listener: the field's only in a battle, the battle's always. */
+// FAKE: x, y, z and the game are read again in the arm of the calls only; the original keeps the values
+// it has on the other path.
 static inline void SetListener(const math::Vec3& pos, f32 x, f32 y, f32 z, f32 dir) {
     snd::Game* game = snd::g_GogoS;
     wld::fld::Manager* field = wld::fld::g_Manager;
@@ -1126,7 +1122,6 @@ static inline void SetListener(const math::Vec3& pos, f32 x, f32 y, f32 z, f32 d
     game->SetSurroundCenter(x, y, z, dir);
 }
 
-// 0x7100452ae8
 void BattleCamera::main() {
     unit::BTLUNIT* units[2];
     unit::UNITPARTS* parts[2];
@@ -1271,7 +1266,7 @@ void BattleCamera::main() {
             case 16:
                 m_ListenerPos.set_z(m_ListenerPos.get_z() + (ui::g_DispScale * 120.0f - m_ListenerPos.get_z()) / 3.0f);
                 break;
-            // The same as the default: main tests these modes one by one (not 14 and 15).
+            // The same as the default.
             case 0:
             case 1:
             case 2:
@@ -1379,8 +1374,10 @@ namespace btl {
 
 namespace {
 
-// The forward level of a position: 40-unit bands from x = -800, 0 to 48, turned round for a
-// negative `dir` (GameCube TTYD's BtlCompForwardLv).
+/**
+ * The forward level of a position: 40-unit bands from x = -800, 0 to 48, turned round for a
+ * negative `dir` (GameCube TTYD's BtlCompForwardLv).
+ */
 inline s32 CompForwardLv(s32 dir, f32 x) {
     s32 lv = 0;
     if (x > -800.0f) {
@@ -1394,6 +1391,7 @@ inline s32 CompForwardLv(s32 dir, f32 x) {
 
 }  // namespace
 
+/** The part `id` of `unit`; its first part when it has only one or `id` is negative. */
 static unit::UNITPARTS* FindPartsById(unit::BTLUNIT* unit, s32 id) {
     // A unit of one part, or a negative id, gives its first part.
     unit::UNITPARTS* parts = unit->m_Parts;
@@ -1408,6 +1406,7 @@ static unit::UNITPARTS* FindPartsById(unit::BTLUNIT* unit, s32 id) {
     return parts;
 }
 
+/** Takes target `idx` out of the list and steps both counts back. */
 static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
     for (s32 k = idx; k < count - 1; k++) {
         work->m_Targets[k] = work->m_Targets[k + 1];
@@ -1416,14 +1415,16 @@ static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
     idx--;
 }
 
-// Whether a part cannot be a target of a weapon with target flag 0x100000: only a part with attribute bits 0, 1 or
-// (with flag 0x400000) 3 can.
+/**
+ * Whether a part cannot be a target of a weapon with target flag 0x100000: only a part with attribute bits 0, 1 or
+ * (with flag 0x400000) 3 can.
+ */
 static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
     u32 kind = parts->m_Attribute & 0xb;
     return (parts->m_Attribute & 0x40000) || kind == 0 || (!(flags & 0x400000) && kind == 8);
 }
 
-// Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit.
+/** Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit. */
 static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponTarget* self, unit::BTLUNIT* unit,
                                 const unit::UNITPARTS* parts, u32 mask) {
     if ((parts->m_Attribute & mask) != 0x2) {
@@ -1440,12 +1441,12 @@ static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponT
     return false;
 }
 
-// Whether `unit` is the confused attacker itself.
+/** Whether `unit` is the confused attacker itself. */
 static inline bool IsConfusedSelf(const unit::BTLUNIT* attacker, const unit::BTLUNIT* unit) {
     return (attacker->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && attacker == unit;
 }
 
-// Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side).
+/** Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side). */
 static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, const WeaponTarget* self) {
     for (s32 j = 0; j < count; j++) {
         const WeaponTarget* other = &work->m_Targets[j];
@@ -1476,7 +1477,6 @@ static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, 
     }
 }
 
-// 0x71004558c0
 void SamplingEnemy(WeaponTargetWork* work) {
     if (work->m_SamplingUnitId < 0) {
         work->m_TargetCount = -1;
@@ -1499,8 +1499,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::UNITPARTS* parts = unit->m_Parts;
         s32 groups = unit->m_FixData->m_Group;
         for (s32 n = 0; n < groups; n++, parts = parts->m_Next) {
-            // FAKE: an empty asm, one more instruction on the loop's trace, so that AArch64StorePairSuppress leaves the
-            // position and aim stores unpaired.
+            // FAKE: an empty asm, one more instruction on the loop's trace, so that
+            // AArch64StorePairSuppress leaves the position and aim stores unpaired.
             FAKE_BARRIER();
             if (parts->m_Attribute & 0x10000) {
                 continue;
@@ -1619,8 +1619,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
         }
     }
 
-    // FAKE: the count is copied into a local declared after the index: the order of the loop's phis, and so its
-    // registers, follows the declarations.
+    // FAKE: the count is copied into a local declared after the index: the order of the loop's phis, and
+    // so its registers, follows the declarations.
     s32 index = 0;
     s32 rest = count;
     for (; index < rest; index++) {
@@ -1668,16 +1668,17 @@ void SamplingEnemy(WeaponTargetWork* work) {
 
 // FAKE: GetUnitFp, GetUnitMaxFp: BTLUNIT::getFp and getMaxFp without the null path that btlunit.cpp's
 // copies keep; weak, so that they are inlined at the link only, as the getters are in main.
+/** The FP `unit` pays with (a partner uses Mario's). */
 __attribute__((weak)) s32 GetUnitFp(unit::BTLUNIT* unit) {
     unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_Fp;
 }
+/** The most FP of the same. */
 __attribute__((weak)) s32 GetUnitMaxFp(unit::BTLUNIT* unit) {
     unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_MaxFp;
 }
 
-// 0x71004567f0
 void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* partsId) {
     *unitId = -1;
     *partsId = 0;

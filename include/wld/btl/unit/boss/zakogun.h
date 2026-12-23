@@ -24,7 +24,7 @@ const s32 ZAKOGUN_GROUP1_NUM = 6;
 const s32 ZAKOGUN_GROUP2_NUM = 25;
 const s32 ZAKOGUN_GROUP3_NUM = 500;
 
-// One member of the horde (0xa0 bytes).
+/** One member of the horde (0xa0 bytes). */
 struct ZakoGun {
     s8 reserved;      // 0x00: only cleared
     // The member's state; -1 once it has left (the escape natives wait for it). Group 1: 20 in
@@ -49,7 +49,7 @@ struct ZakoGun {
     math::Vec3 target;  // 0x60
     math::Vec3 vel;     // 0x70
     math::Vec3 ofs;     // 0x80
-    // The turn in degrees about x, y and z: plain floats (main stores them one by one).
+    // The turn in degrees about x, y and z.
     nn::util::Float3 rot;  // 0x90
     u8 pad_9c[0xa0 - 0x9c];
 };
@@ -57,9 +57,10 @@ static_assert(sizeof(ZakoGun) == 0xa0, "ZakoGun layout");
 static_assert(offsetof(ZakoGun, poseBase) == 0x30, "ZakoGun layout");
 static_assert(offsetof(ZakoGun, rot) == 0x90, "ZakoGun layout");
 
-// FAKE: one of the work's models. Main never stores the handle's vptr in the work: it sets only the
-// handle's fields after it (util::HandleData's defaults), so the handle sits in raw storage with only
-// those constructed.
+// FAKE: one of the work's models. The original never stores the handle's vptr in the work: it sets only
+// the handle's fields after it (util::HandleData's defaults), so the handle sits in raw storage with
+// only those constructed.
+/** A model of the horde. */
 class ZakoModelSlot {
 public:
     ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Type = util::HANDLE_TYPE_NONE; d->m_Object = nullptr; }
@@ -74,22 +75,22 @@ private:
     alignas(ModelHandle) u8 m_Storage[sizeof(ModelHandle)];
 };
 
-// The horde's shared work (0x1a0 bytes; allocated by ZakogunExtInit).
+/** The horde's shared work (0x1a0 bytes; allocated by ZakogunExtInit). */
 struct ZakoGunWork {
     // The formation in use: 0 to 2 for group1 to group3.
     s32 flag = 0;      // 0x00
     // The index of the unit the formation attacks (BattleWork::m_Units).
     s32 targetId = 0;  // 0x04
     u8 pad_8[0x10 - 0x8];
-    math::Vec3 unk_10;  // 0x10: only cleared
+    math::Vec3 reserved_10;  // 0x10: only cleared
     // The third formation's ball (ZakogunAttack32): its state and timer, position, turn and speed,
     // and the time of its stop.
     s32 state = 0;        // 0x20
     f32 timer = 0.0f;     // 0x24
     u8 pad_28[0x30 - 0x28];
     math::Vec3 pos;   // 0x30
-    math::Vec3 unk_40;  // 0x40: only cleared
-    math::Vec3 unk_50;  // 0x50: only cleared
+    math::Vec3 reserved_40;  // 0x40: only cleared
+    math::Vec3 reserved_50;  // 0x50: only cleared
     // The ball's radius: the members gather in a 22 by 22 grid over it (ZakogunExtMain3).
     f32 radius = 0.0f;  // 0x60
     f32 angle = 0.0f;   // 0x64
@@ -106,9 +107,9 @@ struct ZakoGunWork {
     // The members that have landed (ZakogunAttack2).
     s32 count = 0;      // 0xb8
     u8 pad_bc[0xc0 - 0xbc];
-    // The rolling sound of the third formation's ball.
-    // FAKE: main stores the ball sound's index before its serial, as snd::Handle::Invalidate does
-    // (the default constructor's stores before it are dead).
+    /** The rolling sound of the third formation's ball. */
+    // FAKE: the original stores the ball sound's index before its serial, as snd::Handle::Invalidate
+    // does (the default constructor's stores before it are dead).
     struct BallSe : snd::VoiceHandle {
         BallSe() { Invalidate(); }
         using snd::VoiceHandle::operator=;
@@ -131,31 +132,38 @@ static_assert(offsetof(ZakoGunWork, radius) == 0x60, "ZakoGunWork layout");
 static_assert(offsetof(ZakoGunWork, timer2) == 0xb0, "ZakoGunWork layout");
 static_assert(offsetof(ZakoGunWork, models) == 0xe0, "ZakoGunWork layout");
 
-// The work (0x71025b5e90) and the members (0x71025b5e98), defined with group1.
+// The work and the members, defined with group1.
 extern ZakoGunWork* zakogun_work;
 extern ZakoGun* zakogun;
 
-// The first unit of one of the three groups, or null (0x71006fb1f0).
+/** The first unit of one of the three groups, or null. */
 BTLUNIT* FindZakoGroup();
 
-// The large crowd's init and frame hooks zakogun_entry sets the horde up with (0x71006f8b50,
-// 0x71006f9030); the frame is the dispatcher of the formations' frames (the GameCube release's
-// zakogun_ext_main1 to 3), which runs the other two.
+/**
+ * The large crowd's init and frame hooks zakogun_entry sets the horde up with; the frame is the dispatcher of
+ * the formations' frames (the GameCube release's zakogun_ext_main1 to 3), which runs the other two.
+ */
 void ZakogunExtInit();
 void ZakogunExtMain();
-void ZakogunExtMain2();  // 0x71006fd980
-void ZakogunExtMain3();  // 0x71006ffb30
+void ZakogunExtMain2();
+void ZakogunExtMain3();
 
-// The set-up of member `i` and its pose (the GameCube release's zakogun_ext_init123_common): the
-// pose shown below the stage facing right, the member cleared (0x71006fb8d0).
+/**
+ * The set-up of member `i` and its pose (the GameCube release's zakogun_ext_init123_common): the pose shown
+ * below the stage facing right, the member cleared.
+ */
 void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i);
 
-// Gives every member the still animation of the formation again (0x71006fb110; the GameCube
-// release's zakogun_damage_pose_cancel).
+/**
+ * Gives every member the still animation of the formation again (the GameCube release's
+ * zakogun_damage_pose_cancel).
+ */
 void ZakogunDamagePoseCancel(bool isFirstCall);
 
-// Sets member `zako`'s texture animation to `num` textures from `base`, `div` frames each, unless
-// it shows it already (the GameCube release's zakogun_set_pose).
+/**
+ * Sets member `zako`'s texture animation to `num` textures from `base`, `div` frames each, unless
+ * it shows it already (the GameCube release's zakogun_set_pose).
+ */
 inline void ZakogunSetPose(ZakoGun* zako, s32 base, s32 num, s32 div) {
     if (zako->posePrev == base || zako->poseBase != base) {
         zako->posePrev = zako->poseBase;

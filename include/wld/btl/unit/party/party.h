@@ -19,15 +19,17 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The level of the partner's moves: its pouch entry's (-1 before its first rank).
+/** The level of the partner's moves: its pouch entry's (-1 before its first rank). */
 inline s32 GetPartyWeaponLevel() {
     BTLUNIT* party = g_BattleWork->getParty();
     s32 id = g_BattleWork->getPartyId(party->m_Kind);
     return pouch::g_PouchData->party[id].lv;
 }
 
-// Adds the weapon called `name` to the command menu's list at entry `*num` (no item; the name's
-// message and the icon from the weapon) and counts it (the partners' MakeWeaponTable).
+/**
+ * Adds the weapon called `name` to the command menu's list at entry `*num` (no item; the name's
+ * message and the icon from the weapon) and counts it (the partners' MakeWeaponTable).
+ */
 inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -48,9 +50,11 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s3
     (*num)++;
 }
 
-// The moves of a partner by level where the first is a name of its own and the others are in
-// `weapons` (at the indices of ranks 0, 1 and 2).
-// FAKE: always_inline: main has the whole table in each partner's function.
+/**
+ * The moves of a partner by level where the first is a name of its own and the others are in
+ * `weapons` (at the indices of ranks 0, 1 and 2).
+ */
+// FAKE: always_inline: the original has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first,
                                                                 const char** weapons, s32 lv0, s32 lv1, s32 lv2) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
@@ -68,7 +72,7 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
     }
 }
 
-// FAKE: always_inline: main has the whole table in each partner's function.
+// FAKE: always_inline: the original has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -85,8 +89,8 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
     }
 }
 
-// The same where each rank is tested on its own (Clauda, Yoshi).
-// FAKE: always_inline: main has the whole table in each partner's function.
+/** The same where each rank is tested on its own (Clauda, Yoshi). */
+// FAKE: always_inline: the original has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -107,39 +111,43 @@ __attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork*
 // (ChristineDictionary).
 const s32 CHRISTINE_WORK_DICTIONARY = 0;
 
-// One step of the Tattle window that Goombella's _dictionary drives for the unit `id` and its
-// target `targetId` (0x7100713530; the steps as mario::MarioDictionary's).
+/**
+ * One step of the Tattle window that Goombella's _dictionary drives for the unit `id` and its target
+ * `targetId` (the steps as mario::MarioDictionary's).
+ */
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId);
-// The message of the tattle of the unit with index `id` (0x7100713430).
+/** The message of the tattle of the unit with index `id`. */
 as::string ChristineGetTattle(u32 id, s32 partsId);
-// Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on).
+/** Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on). */
 void ChristineSetTattleFlag(u32 id);
 
-// The bodies of vivian_hide_start and vivian_hide_end (0x7100715320, 0x7100715220).
+/** The bodies of vivian_hide_start and vivian_hide_end. */
 void VivianHideStart();
 void VivianHideEnd();
 
-// The body of _shot_move: one frame of the shot of the unit `id` at `angle` with `power`, its
-// position and speed back in `*x`, `*y`, `*z` and `*speed`; non-zero once it is over
-// (0x7100abb0e0; the name invented after the native).
+/**
+ * The body of _shot_move: one frame of the shot of the unit `id` at `angle` with `power`, its position and
+ * speed back in `*x`, `*y`, `*z` and `*speed`; non-zero once it is over (the name invented after the native).
+ */
 s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed);
 
-// The strength of Ms. Mowz's monochrome, 0 to 255 (0x71025c0e78; mono_on raises it, mono_main
-// applies it, ChuchurinaMonoOff lowers it). Hidden: main reaches it directly (adrp) from the
-// natives' file too.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The strength of Ms. Mowz's monochrome, 0 to 255 (mono_on raises it, mono_main applies it, ChuchurinaMonoOff
+// lowers it).
 extern __attribute__((visibility("hidden"))) f32 chuchurina_mono_alpha;
 
-// The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the
-// part's model drawn in monochrome; 0x7100713d10) and mono_off (the monochrome faded out, 2 once
-// it is off; 0x7100713f40). `id` is the unit of the script.
+/**
+ * The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the part's model
+ * drawn in monochrome) and mono_off (the monochrome faded out, 2 once it is off). `id` is the unit of the
+ * script.
+ */
 void ChuchurinaMonoCaptureEvent(u32 id);
 s32 ChuchurinaMonoOff(u32 id);
 
-// The bodies of btl_yoshi_yoroyoro_jump_calc_param (the unit's move to (x, y, z) over 180
-// frames: its speed and frame count back in `*speed` and `*moveCount`; 0x7100715ab0) and
-// btl_yoshi_yoroyoro_jump_move (one frame of the wobbling move, 2 once it has arrived;
-// 0x7100715df0).
+/**
+ * The bodies of btl_yoshi_yoroyoro_jump_calc_param (the unit's move to (x, y, z) over 180 frames: its speed
+ * and frame count back in `*speed` and `*moveCount`) and btl_yoshi_yoroyoro_jump_move (one frame of the
+ * wobbling move, 2 once it has arrived).
+ */
 s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount);
 s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount);
 

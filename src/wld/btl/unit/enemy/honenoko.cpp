@@ -9,12 +9,13 @@ namespace enemy {
 
 data::ENTRYUNIT entry_honenoko = {"ホネノコ", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA honenoko_data_table[] = {
-    {62, "btldefaultevt_Reaction_karon"},
-    {52, "dead_event"},
-    {17, "fake_dead_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_karon"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_FAKE_DEAD_EVENT, "fake_dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_honenoko("ENEMY_HONENOKO_BASIC_PARAM", 0, "ENEMY_HONENOKO_REGIST_STATUS", 4, "honenoko_parts",

@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA gullible_nokotarou_data_table[] = {
-    {52, "dead_event_nokotarou"},
-    {15, "dmg_turn_event"},
-    {62, "btldefaultevt_Reaction_nokotarou"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_nokotarou"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_nokotarou"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gullible_nokotarou("ENEMY_GULLIBLE_NOKOTAROU_BASIC_PARAM", 0x10000000,

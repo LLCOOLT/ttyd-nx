@@ -11,11 +11,12 @@ data::ENTRYUNIT entry_gesso_left_arm_entry_data = {"ゲッソーの左腕", 1, 0
 
 data::ENTRYUNIT entry_gesso_right_arm_entry_data = {"ゲッソーの右腕", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA gesso_data_table[] = {
-    {53, "dead_subevent"},
-    {51, "bossGesso_predead_event"},
-    {52, "bossGesso_dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE, "dead_subevent"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "bossGesso_predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "bossGesso_dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gesso("ENEMY_GESSO_BASIC_PARAM", 0x200000, "ENEMY_GESSO_REGIST_STATUS", 1, "bossGesso_parts",

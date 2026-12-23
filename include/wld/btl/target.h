@@ -14,6 +14,7 @@ struct WEAPON;
 
 const s32 WEAPON_TARGET_MAX = 74;
 
+/** A target of a weapon: a unit and its part. */
 struct WeaponTarget {
     s32 m_UnitId;
     s32 m_PartsId;
@@ -32,6 +33,7 @@ struct WeaponTarget {
 static_assert(sizeof(WeaponTarget) == 0x30, "WeaponTarget layout");
 static_assert(offsetof(WeaponTarget, m_InFront) == 0x28, "WeaponTarget layout");
 
+/** The targets of the weapon in use, in the order the cursor visits them. */
 struct WeaponTargetWork {
     // The weapon sampled for (CommandWork::selectWeaponDecide).
     data::WEAPON* m_Weapon;
@@ -50,8 +52,7 @@ struct WeaponTargetWork {
     union {
         // The unit sampled for; negative for none (SamplingEnemy then leaves no target).
         s32 m_SamplingUnitId;  // 0xf24
-        // FIXME: CommandWork::selectWeaponDecide and checkWeaponTargetNum store the weapon's
-        // m_TargetFlags here (its sign bit would be the "none" above).
+        // The target flags of the weapon chosen (WEAPON::m_TargetFlags).
         u32 m_TargetFlags;
     };
     u32 m_AttackFlags;  // 0xf28: the weapon's m_AttackFlags
@@ -62,16 +63,15 @@ struct WeaponTargetWork {
 static_assert(sizeof(WeaponTargetWork) == 0xf30, "WeaponTargetWork layout");
 static_assert(offsetof(WeaponTargetWork, m_Dir) == 0xf2c, "WeaponTargetWork layout");
 
-// The table (0x7102559ba0), reached directly from several btl units in main; the file that
-// defines it is not decompiled.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The table of the targets of the weapon in use.
 extern __attribute__((visibility("hidden"))) WeaponTargetWork g_WeaponTargetWork;
 
-// Fills `work` with every part the weapon of its unit can target, with each part's position and
-// forward level (0x71004558c0, after GameCube TTYD's _btlSamplingEnemy).
+/**
+ * Fills `work` with every part the weapon of its unit can target, with each part's position and forward level
+ * (after GameCube TTYD's _btlSamplingEnemy).
+ */
 void SamplingEnemy(WeaponTargetWork* work);
-// Picks the unit and part to target from `work` by `flags` (0x71004567f0, after
-// BattleChoiceSamplingEnemy).
+/** Picks the unit and part to target from `work` by `flags` (after BattleChoiceSamplingEnemy). */
 void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unit, s32* parts);
 
 }  // namespace btl

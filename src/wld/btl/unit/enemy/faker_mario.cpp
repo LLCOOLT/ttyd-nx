@@ -21,18 +21,19 @@ data::ENTRYUNIT entry_gullible_clauda = {"だまされクラウダ", 1, 0x400000
 
 data::ENTRYUNIT entry_gullible_yoshi = {"だまされチビヨッシー", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA faker_mario_data_table[] = {
-    {51, "predead_event_fmario"},
-    {52, "dead_event_fmario"},
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_fmario"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_fmario"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_faker_mario("ENEMY_FAKER_MARIO_BASIC_PARAM", 0, "ENEMY_FAKER_MARIO_REGIST_STATUS", 1,
                                    "fakerMario_parts", "fakerMario_init_event", faker_mario_data_table);
 
-// The entry of the fake Mario's table for the gullible partner `party` (null for another kind).
-// FAKE: always_inline: main inlines both calls; clang finds it too large.
+/** The entry of the fake Mario's table for the gullible partner `party` (null for another kind). */
+// FAKE: always_inline: the original inlines both calls; clang finds it too large.
 __attribute__((always_inline)) static inline FakerParam* GetFakerParam(BTLUNIT* unit, BTLUNIT* party) {
     FakerParam* params = static_cast<FakerParam*>(unit->m_KindWork);
     if (party->m_Kind == "UNITKIND_ENEMY_GULLIBLE_CHRISTINE") {
@@ -50,9 +51,10 @@ __attribute__((always_inline)) static inline FakerParam* GetFakerParam(BTLUNIT* 
     return nullptr;
 }
 
-// The partner `partyId` takes back its size, statuses, disabled commands, HP and FP from the
-// fake Mario `id`'s table (the native _load_param).
-// 0x710070cb70
+/**
+ * The partner `partyId` takes back its size, statuses, disabled commands, HP and FP from the fake Mario `id`'s
+ * table (the native _load_param).
+ */
 void FakerMarioLoadParam(u32 id, u32 partyId) {
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
     BTLUNIT* party = BattleGetUnitPtr(g_BattleWork, partyId);
@@ -69,9 +71,10 @@ void FakerMarioLoadParam(u32 id, u32 partyId) {
     party->m_Fp = param->m_Fp;
 }
 
-// The partner `partyId` gives its size, statuses, disabled commands, HP and FP to the fake Mario
-// `id`'s table (the native _save_param).
-// 0x710070cd30
+/**
+ * The partner `partyId` gives its size, statuses, disabled commands, HP and FP to the fake Mario `id`'s table
+ * (the native _save_param).
+ */
 void FakerMarioSaveParam(u32 id, u32 partyId) {
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
     BTLUNIT* party = BattleGetUnitPtr(g_BattleWork, partyId);

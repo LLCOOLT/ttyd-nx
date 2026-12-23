@@ -15,28 +15,25 @@ namespace btl {
 namespace unit {
 namespace mario {
 
+/** The unit's events by index. */
 data::BATTLEDATA mario_data_table[] = {
-    {5, "mario_appeal_event"},
-    {6, "mario_attack_audience_event"},
-    {50, "btldefaultevt_Dummy"},
-    {54, "mario_emergency_revival_event"},
-    {52, "mario_dead_event"},
-    {69, "mario_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {70, "mario_ride_btl_entry_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "mario_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "mario_attack_audience_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_DMG_EMERGENCY_REVIVAL_EVENT, "mario_emergency_revival_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "mario_dead_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "mario_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER, "mario_ride_btl_entry_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_mario("MARIO_MARIO_BASIC_PARAM", 0x2040000, "MARIO_MARIO_REGIST_STATUS", 4,
                              "unitpartsdata_Mario", "mario_init_event", mario_data_table);
 
-// One step of the Tattle window that Mario's _dictionary drives, by the step in the unit work
-// MARIO_WORK_DICTIONARY of `id`: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
-// waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
-// 0x7100712e70
-// Slides the Tattle window out. A helper of its own: inlined, its fade temporary gets a lifetime
-// and shares its stack slot with the unit table's lookup key.
+/** Slides the Tattle window out. */
+// FAKE: a helper of its own: the inlined fade then shares its stack slot with the unit table's lookup key.
 static void CloseMonosiriView() {
     ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
     view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);

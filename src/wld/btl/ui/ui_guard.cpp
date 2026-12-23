@@ -321,7 +321,7 @@ bool CommandWork::mainMonosiriList() {
         m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;
         return true;
     }
-    if (isCommandEventEnd()) {
+    if (startAudienceAttack()) {
         m_EventStarted = 1;
         closeSubListAndRing();
     }

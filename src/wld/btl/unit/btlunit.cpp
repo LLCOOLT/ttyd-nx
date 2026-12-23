@@ -1,7 +1,6 @@
-// wld::btl::unit::BTLUNIT: the battle unit entry (0x710071690c, 13.0 KB) and the members
-// decompiled so far.
+// wld::btl::unit::BTLUNIT: the battle unit entry (13.0 KB) and the members decompiled so far.
 
-// FAKE: the hash of a table search escapes, as in main (BattleActionCommandGuardMain).
+// FAKE: the hash of a table search escapes, as in the original (BattleActionCommandGuardMain).
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 #include "wld/fld/find_function.h"
 #include "wld/btl/unit/btlunit.h"
@@ -58,19 +57,19 @@
 
 namespace wld {
 namespace btl {
-// Defined in work.cpp, inlined here at link time.
+/** Defined in work.cpp. */
 void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit);
 
 namespace unit {
 
-// Forgets the script a handle names.
+/** Forgets the script a handle names. */
 inline void InvalidateContext(as::ContextHandle& handle) {
     handle.m_Index = as::HandlePtr::INVALID_INDEX;
     handle.m_Serial = 0;
     handle.m_Ptr = nullptr;
 }
 
-// Gives every field of a new unit its starting value.
+/** Gives every field of a new unit its starting value. */
 inline void BTLUNIT::clear() {
     m_Id = 0;
     m_KindBase = "UNITKIND_NULL";
@@ -171,7 +170,7 @@ inline void BTLUNIT::clear() {
         m_UnitWorkEftHandle[i].m_Effect = nullptr;
     }
 
-    std::memset(&m_DamageParts, 0, offsetof(BTLUNIT, m_TurnClearValue) - offsetof(BTLUNIT, m_DamageParts));
+    std::memset(&m_DamageParts, 0, offsetof(BTLUNIT, m_TurnAttackedCount) - offsetof(BTLUNIT, m_DamageParts));
     m_AttackWeaponId = "";
     m_DamageWeaponId = "";
 
@@ -209,7 +208,7 @@ inline void BTLUNIT::clear() {
 
     m_DataEventSerial = 100;
     InvalidateContext(m_DataEventChildContext);
-    m_ActWork = 0;
+    m_CounteredEvent = 0;
     m_TalkBodyId = -1;
     m_TalkPose = nullptr;
     m_TalkPoseName[0] = '\0';
@@ -235,7 +234,7 @@ inline void BTLUNIT::clear() {
     m_KindWork = nullptr;
     m_KindWorkFree = nullptr;
 
-    m_Effect1740.assign(nullptr);
+    reserved_1740.assign(nullptr);
     m_SleepEffect.assign(nullptr);
     m_FireEffect.assign(nullptr);
     m_FreezeEffect.assign(nullptr);
@@ -255,20 +254,20 @@ inline void BTLUNIT::clear() {
     m_Big = false;
     m_SmallSmokeEffect.assign(nullptr);
     m_Small = false;
-    m_Effect18b0.assign(nullptr);
+    reserved_18b0.assign(nullptr);
     m_TuyotuyoEffect.assign(nullptr);
     m_TuyotuyoEffectTime = 0.0f;
     m_YowayowaEffect.assign(nullptr);
     m_YowayowaEffectTime = 0.0f;
 
-    std::memset(&pad_19ec[4], 0, offsetof(BTLUNIT, m_SoundSignalAddName) - (offsetof(BTLUNIT, pad_19ec) + 4));
+    std::memset(&reserved_19f0, 0, sizeof(reserved_19f0) + sizeof(m_AttackCount));
     std::memset(&m_StatusIconWork, 0,
                 offsetof(BTLUNIT, m_StatusChangeSerial) + sizeof(m_StatusChangeSerial) -
                     offsetof(BTLUNIT, m_StatusIconWork));
     m_SoundSignalAddName = "";
 }
 
-// Gives every field of a new unit's part its starting value.
+/** Gives every field of a new unit's part its starting value. */
 inline void UNITPARTS::clear() {
     m_HomePosition = math::Vec3::Zero();
     m_Position = math::Vec3::Zero();
@@ -295,8 +294,8 @@ inline void UNITPARTS::clear() {
     m_MoveDirection = 0;
     m_RotDir = 0.0f;
     m_FaceDirection = 0;
-    m_Vec130 = math::Vec3::Zero();
-    std::memset(pad_140, 0, offsetof(UNITPARTS, m_MoveMode) + sizeof(m_MoveMode) - offsetof(UNITPARTS, pad_140));
+    reserved_130 = math::Vec3::Zero();
+    std::memset(reserved_140, 0, sizeof(reserved_140) + sizeof(m_MoveMode));
     m_JumpSound = nullptr;
     m_LandSound = nullptr;
     m_JumpSoundName[0] = '\0';
@@ -319,7 +318,7 @@ inline void UNITPARTS::clear() {
     m_MotionSpeed = 1.0f;
     m_MotionFrame = 0.0f;
     m_PoseBlend = 0.0f;
-    std::memset(&m_Unknown4d0, 0, offsetof(UNITPARTS, m_Disp) + offsetof(UnitPartsDisp, pad_c) - offsetof(UNITPARTS, m_Unknown4d0));
+    std::memset(&reserved_4d0, 0, offsetof(UNITPARTS, m_Disp) + offsetof(UnitPartsDisp, pad_c) - offsetof(UNITPARTS, reserved_4d0));
 
     for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
         m_Disp.m_BlurWork[i].flags = 0;
@@ -335,23 +334,24 @@ inline void UNITPARTS::clear() {
         m_BlurModels[i].assign(nullptr);
     }
 
-    // Written again below: main takes this address before it clears the colours (what was written here is not known).
     m_BarrelBombHitLeft = 0.0f;
     m_BarrelBombHitRight = 0.0f;
-    // FAKE: two overlapping clears: main stores 8 bytes at 0x9e0 and 8 at 0x9e6, each with its own address.
+    // FAKE: two overlapping clears: the original stores 8 bytes at 0x9e0 and 8 at 0x9e6, each with its
+    // own address.
     std::memset(&m_BaseRed, 0, offsetof(UNITPARTS, pad_9e8) - offsetof(UNITPARTS, m_BaseRed));
     std::memset(&m_Blue, 0, offsetof(UNITPARTS, pad_9ee) - offsetof(UNITPARTS, m_Blue));
     m_Model.assign(nullptr);
-    std::memset(pad_9c0, 0, 4);
+    m_DamageFlashTimer = 0.0f;
     m_EntryIndex = 0;
-    m_Unknown9f0 = 0;
+    // FAKE: cleared with memset: a float store would be joined with the next one.
+    std::memset(&m_DangerSeFrame, 0, sizeof(m_DangerSeFrame));
     m_BarrelBombHitLeft = 50.0f;
     m_BarrelBombHitRight = 50.0f;
     m_SetupReady = false;
 }
 
-// Stores the fields of an empty handle, for the constructor that stores the vptr only.
-// FAKE: main clears m_ScriptRes's serial before the two empty strings declared ahead of it.
+/** Stores the fields of an empty handle, for the constructor that stores the vptr only. */
+// FAKE: the original clears m_ScriptRes's serial before the two empty strings declared ahead of it.
 inline util::HandleData::NoInit ClearHandleFields(util::HandleData& handle) {
     handle.m_Serial = 0;
     handle.m_Index = util::HANDLE_INDEX_NONE;
@@ -360,30 +360,33 @@ inline util::HandleData::NoInit ClearHandleFields(util::HandleData& handle) {
     return util::HandleData::NoInit();
 }
 
-// Inlined into BattleUnitEntry.
-// FAKE: always_inline: main inlines it as the only call of a local function.
+/** Inlined into BattleUnitEntry. */
+// FAKE: always_inline: the original inlines it as the only call of a local function.
 __attribute__((always_inline)) BTLUNIT::BTLUNIT()
     : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_ScriptRes(ClearHandleFields(m_ScriptRes)), m_InitEventContext(nullptr),
       m_WaitEventContext(nullptr), m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
       m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr),
       m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr),
       m_DataEventChildContext(nullptr) {}
-// Clears the links and the name: BattleUnitEntry keeps &m_Next of the last part from this memset
-// for the `prev->m_Next = nullptr` after its loop.
-// FAKE: always_inline: main inlines it as the only call of a local function.
+/**
+ * Clears the links and the name: BattleUnitEntry keeps &m_Next of the last part from this memset
+ * for the `prev->m_Next = nullptr` after its loop.
+ */
+// FAKE: always_inline: the original inlines it as the only call of a local function.
 __attribute__((always_inline)) UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD), m_Move() {
     std::memset(&m_Next, 0, offsetof(UNITPARTS, pad_28) - offsetof(UNITPARTS, m_Next));
 }
 
-// A slot of `pool` for a T, before its constructor runs.
+/** A slot of `pool` for a T, before its constructor runs. */
 template <class T, u32 N, class Index>
 inline T* AllocSlot(util::FastAllocBase<T, N, Index>& pool) {
     return static_cast<T*>(pool.Alloc());
 }
 
-// Puts a unit into the battle: makes it in a free place from its data, with its parts and models.
-// Null when every place is taken.
-// 0x710071690c
+/**
+ * Puts a unit into the battle: makes it in a free place from its data, with its parts and models. Null when
+ * every place is taken.
+ */
 BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     s32 id;
     for (id = 0; id < UNIT_MAX; id++) {
@@ -408,12 +411,14 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     unit->m_Id = id;
 
     data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Find(entry->m_Name);
-    // FAKE: FAKE_VALUE: stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
+    // FAKE: FAKE_VALUE: stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr`
+    // checks.
     FAKE_VALUE(fix);
     unit->m_FixData = fix;
     unit->m_DataTable = unit->m_FixData->m_DataTable;
     data::UNITDATA* ud0 = data::g_UnitDataTable.Find(unit->m_FixData->m_BasicParam);
-    // FAKE: FAKE_VALUE: stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
+    // FAKE: FAKE_VALUE: stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr`
+    // checks.
     FAKE_VALUE(ud0);
     unit->m_UnitData = ud0;
     unit->m_KindBase = unit->m_UnitData->m_Name;
@@ -592,7 +597,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_PoseSpeedRate = 1.0f;
         parts->m_PoseFrameRate = 1.0f;
         parts->m_EntryIndex = -1;
-        parts->m_Unknown4d0 = 0;
+        parts->reserved_4d0 = 0;
         parts->m_DispMode = 0;
         parts->m_Name = parts->m_Data->m_Name;
         parts->m_FirstDisp = true;
@@ -800,9 +805,11 @@ s32 BTLUNIT::getDispStatus(s32 type) {
 
 void BTLUNIT::getPrevStatus(s32 type, s32* turn, s32* power) { m_PrevStatus.get(type, turn, power); }
 
-// Works out how many acts the unit has this turn: twice as many while it is Fast, half as many
-// while it is Slow (a unit with one act gets it only after waiting). Does nothing while it acts or
-// once it has used one.
+/**
+ * Works out how many acts the unit has this turn: twice as many while it is Fast, half as many
+ * while it is Slow (a unit with one act gets it only after waiting). Does nothing while it acts or
+ * once it has used one.
+ */
 void BTLUNIT::calcMoveCount() {
     if (m_Token & UNITTOKEN_ACT) {
         return;
@@ -1011,6 +1018,10 @@ bool BTLUNIT::setStatus(s32 type, s32 turn, s32 power) {
 
 void BTLUNIT::resetMoveCount() { calcMoveCount(); }
 
+/**
+ * Shows status `type` on the unit for a turn, or until it is cleared with `keep`, without giving it the
+ * status.
+ */
 void BTLUNIT::setDispStatus(s32 type, bool keep) {
     s32 turn = keep ? 99 : 1;
     s32 kind = m_KindId;
@@ -1109,6 +1120,7 @@ void BTLUNIT::setDispStatus(s32 type, bool keep) {
     }
 }
 
+/** Ends the show of status `type`. */
 void BTLUNIT::clearDispStatus(s32 type) {
     switch (type) {
     case STATUS_ALLERGY:
@@ -1224,6 +1236,7 @@ bool BTLUNIT::checkStatus(s32 type) {
     return false;
 }
 
+/** Whether any status is shown on the unit. */
 bool BTLUNIT::isDispStatus() {
     s32 count = 0;
     count += m_DispStatus.m_SleepTurn;
@@ -1280,7 +1293,7 @@ void BTLUNIT::enableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = fals
 
 void BTLUNIT::disableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = true; }
 
-// Plays the pose the body has for situation `type` (POSETYPE_*).
+/** Plays the pose the body has for situation `type` (POSETYPE_*). */
 void BTLUNIT::changePoseType(s32 type) { getBodyParts()->changePoseType(type); }
 
 void UNITPARTS::changePoseType(s32 type) {
@@ -1302,7 +1315,7 @@ void UNITPARTS::changePoseTypeForce(s32 type) {
     }
 }
 
-// Plays the pose the part has for situation `type` from the start, and keeps it.
+/** Plays the pose the part has for situation `type` from the start, and keeps it. */
 void UNITPARTS::changePoseTypeForceHold(s32 type) {
     const char* pose = FindPoseUnchecked(this, type);
     ChangePose(this, pose, 0.0f, 0x203, true, IsDamagePose(type));
@@ -1325,7 +1338,7 @@ void ChangeStayPose(u32 id) {
     }
 }
 
-// Mario's unit (side 0), who pays the partner's FP.
+/** Mario's unit (side 0), who pays the partner's FP. */
 static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
     if (unit->m_KindId != KIND_ID_PARTY) {
         return unit;
@@ -1336,19 +1349,18 @@ static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
             return mario;
         }
     }
-    // FAKE: FAKE_VALUE_VOLATILE: hides the null so the dereference after the search keeps its null
-    // path; volatile, so callers in other units do not see getFp and getMaxFp as read-only.
+    // FAKE: FAKE_VALUE_VOLATILE: hides the null so the dereference after the search keeps its null path;
+    // volatile, so callers in other units do not see getFp and getMaxFp as read-only.
     BTLUNIT* none = nullptr;
     FAKE_VALUE_VOLATILE(none);
     return none;
 }
 
-// 0x710071bef0
 s32 BTLUNIT::getFp() {
     return GetFpPayer(this)->m_Fp;
 }
 
-// 0x710071bf50
+/** The most FP of the one who pays for the unit (Mario for a partner). */
 s32 BTLUNIT::getMaxFp() {
     return GetFpPayer(this)->m_MaxFp;
 }
@@ -1411,7 +1423,8 @@ void UNITPARTS::setMoveTargetPosition(f32 x, f32 y, f32 z) {
 
 // FAKE: UNITPARTS::getPosition's body as a free function of another unit, inlined in the status effects at
 // link time only: as a member its `this` is never null, so the callers' null path (which reads through a
-// null part) folds away. Name invented.
+// null part) folds away. Name invented. See docs/FAKES.md.
+/** The part's place: its own when it is independent, else from its unit's place and its offset. */
 void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
     if (parts->m_Attribute & PARTSATTR_Independence) {
         *x = parts->m_Position.get_x();
@@ -1431,9 +1444,9 @@ void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
     *z = uz + oz;
 }
 
-// FAKE: in this unit only so that it is inlined at the link. Name invented. No copy of it is left in main:
-// the third formation of the X-Naut horde (ZakogunExtMain3) inlines it at the link, which decides that
-// loop's registers; a helper of its own unit gives others.
+// FAKE: in this unit only so that it is inlined at the link. Name invented. No copy of it is left in the
+// original: the third formation of the X-Naut horde (ZakogunExtMain3) inlines it at the link, which
+// decides that loop's registers; a helper of its own unit gives others.
 void LoadDispOffset(const BTLUNIT* unit, f32* x, f32* y, f32* z) {
     if (unit == nullptr) {
         *x = 0.0f;
@@ -1474,6 +1487,7 @@ void UNITPARTS::setBakeFadeSrcTexture(const char* material, const char* texture)
     }
 }
 
+/** Sets the texture the baked light of `material` fades to. */
 void UNITPARTS::setBakeFadeDstTexture(const char* material, const char* texture) {
     Model* model = m_Model.get();
     if (model != nullptr) {
@@ -1481,22 +1495,21 @@ void UNITPARTS::setBakeFadeDstTexture(const char* material, const char* texture)
     }
 }
 
-// 0x710071ecc4
 BTLUNIT::~BTLUNIT() {}
 
-// Stops the unit's damage, waiting and attack events to make room for a phase event.
+/** Stops the unit's damage, waiting and attack events to make room for a phase event. */
 void BTLUNIT::phaseEventStartDeclare() {
     StopEvent(m_DamageEventContext);
     StopEvent(m_WaitEventContext);
     StopEvent(m_AttackEventContext);
 }
 
-// Starts the unit's waiting event again, and returns the script that runs it.
+/** Starts the unit's waiting event again, and returns the script that runs it. */
 as::ContextHandle BTLUNIT::startWaitEvent() {
     StopEvent(m_WaitEventContext);
     as::ContextHandle handle =
         RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "wait",
-                     reinterpret_cast<const char*>(m_WaitEvent.m_Func.getEventFunc()), 0);
+                     m_WaitEvent.m_Func.getEventFuncName(), 0);
     handle->m_BattleUnitId = m_Id;
     m_WaitEventContext = handle;
     as::ContextHandle result;
@@ -1504,8 +1517,10 @@ as::ContextHandle BTLUNIT::startWaitEvent() {
     return result;
 }
 
-// Starts `func` of the unit's script as a second waiting event, and returns the script that runs
-// it.
+/**
+ * Starts `func` of the unit's script as a second waiting event, and returns the script that runs
+ * it.
+ */
 as::ContextHandle BTLUNIT::startWaitSubEvent(const char* func) {
     StopEvent(m_WaitSubEventContext);
     as::ContextHandle handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "wait_sub", func, 0);
@@ -1814,7 +1829,7 @@ void BTLUNIT::equipItem(u32 flags, std::string item) {
     }
 }
 
-// The badge `item` taken off again (see BTLUNIT::equipItem).
+/** The badge `item` taken off again (see BTLUNIT::equipItem). */
 static void UnequipItem(BTLUNIT* unit, u32 flags, std::string item) {
     if (item == "ITEM_NULL") {
         return;
@@ -2197,7 +2212,6 @@ static void UnequipItem(BTLUNIT* unit, u32 flags, std::string item) {
     }
 }
 
-// 0x710071dd10
 void BTLUNIT::unequipItem(u32 flags, const char* item) {
     if (m_Kind == "UNITKIND_NPC_SYSTEM") {
         return;
@@ -2237,7 +2251,7 @@ void BTLUNIT::unequipItem(u32 flags, const char* item) {
     reviseHpFp(false);
 }
 
-// The HP and FP each ITEM_BADGE_HEART_FUERU and ITEM_BADGE_FLOWER_FUERU add.
+/** The HP and FP each ITEM_BADGE_HEART_FUERU and ITEM_BADGE_FLOWER_FUERU add. */
 static inline s32 GetHeartFueruValue() { return static_cast<s32>(data::GetParamData("HEART_FUERU_VALUE", 0)->m_Value); }
 static inline s32 GetFlowerFueruValue() { return static_cast<s32>(data::GetParamData("FLOWER_FUERU_VALUE", 0)->m_Value); }
 
@@ -2283,7 +2297,7 @@ void BTLUNIT::reviseHpFp(bool fromPouch) {
 
 const char* BTLUNIT::getTalkSound() const { return m_TalkSound[0] != '\0' ? m_TalkSound : ""; }
 
-// The sound of the unit's defeat, "" if it has none.
+/** The sound of the unit's defeat, "" if it has none. */
 const char* BTLUNIT::getDeadSound() const {
     return m_UnitData->m_DeadSound != nullptr ? m_UnitData->m_DeadSound : "";
 }
@@ -2292,7 +2306,7 @@ const char* BTLUNIT::getDeadSound() const {
 static const s32 EVENT_RUN_CTRL = 0x80;
 static const u32 EVENT_CREATE_FLAGS = 2;
 
-// The script module of `handle` as a script handle, empty when it names none.
+/** The script module of `handle` as a script handle, empty when it names none. */
 static inline as::ScriptHandle GetScriptOf(const res::ResHandle& handle) {
     if (handle.get() == nullptr) {
         return as::ScriptHandle();
@@ -2300,20 +2314,24 @@ static inline as::ScriptHandle GetScriptOf(const res::ResHandle& handle) {
     return handle.getAs<res::ResScript>()->getScript();
 }
 
-// The ground suffixes of a landing sound by the battle stage's ground (PouchStatus::batStageSet):
-// a unit's under and over y -25 (0x7100edf9b8, 0x7100edf9d8) and a part's (0x7100edfa88).
+/**
+ * The ground suffixes of a landing sound by the battle stage's ground (PouchStatus::batStageSet): a unit's
+ * under and over y -25 and a part's.
+ */
 static const char* const s_UnitLandSuffixLow[] = {
     "_AudienceGymnasium",
     "_AudienceSmallTheater",
     "_AudienceLargeTheater",
     "_AudienceOperaHouse",
 };
+/** The endings of a unit's landing sounds by stage set. */
 static const char* const s_UnitLandSuffixHigh[] = {
     "_Gymnasium",
     "_SmallTheater",
     "_LargeTheater",
     "_OperaHouse",
 };
+/** The same for a part. */
 static const char* const s_PartsLandSuffix[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -2321,8 +2339,10 @@ static const char* const s_PartsLandSuffix[] = {
     "_OperaHouse",
 };
 
-// "<sound><suffix>" in `buffer`, or "<sound>_Plain" when the sound data has no such sound; ""
-// for no sound.
+/**
+ * "<sound><suffix>" in `buffer`, or "<sound>_Plain" when the sound data has no such sound; ""
+ * for no sound.
+ */
 static inline const char* MakeLandSound(char* buffer, const char* sound, const char* const* suffixes) {
     if (sound == nullptr || sound[0] == '\0') {
         return "";
@@ -2335,20 +2355,17 @@ static inline const char* MakeLandSound(char* buffer, const char* sound, const c
     return buffer;
 }
 
-// 0x710071c660
 const char* BTLUNIT::getLandSound() {
     static char s_Name[0x100];
     const char* const* suffixes = m_Position.get_y() < -25.0f ? s_UnitLandSuffixLow : s_UnitLandSuffixHigh;
     return MakeLandSound(s_Name, m_LandSound, suffixes);
 }
 
-// 0x7100721c04
 const char* UNITPARTS::getLandSound() {
     static char s_Name[0x100];
     return MakeLandSound(s_Name, m_LandSound, s_PartsLandSuffix);
 }
 
-// 0x710072222c
 void UNITPARTS::stopSoundSignal(f32 fade) {
     Model* model = m_Model.get();
     if (model == nullptr) {
@@ -2360,8 +2377,7 @@ void UNITPARTS::stopSoundSignal(f32 fade) {
     }
 }
 
-// Sets the ending added to the names of the sounds in the part's animations.
-// 0x7100722300
+/** Sets the ending added to the names of the sounds in the part's animations. */
 void UNITPARTS::setSoundSignalAddName(const char* name) {
     Model* model = m_Model.get();
     if (model == nullptr) {
@@ -2373,8 +2389,7 @@ void UNITPARTS::setSoundSignalAddName(const char* name) {
     }
 }
 
-// Plays the sounds in the part's animations under their plain names again.
-// 0x71007223c8
+/** Plays the sounds in the part's animations under their plain names again. */
 void UNITPARTS::clearSoundSignalAddName() {
     Model* model = m_Model.get();
     if (model == nullptr) {
@@ -2386,10 +2401,8 @@ void UNITPARTS::clearSoundSignalAddName() {
     }
 }
 
-// 0x710071ef48
 UNITPARTS::~UNITPARTS() {}
 
-// 0x71007217a0
 void UNITPARTS::setBakeFade(const char* name, f32 fade) {
     Model* model = m_Model.get();
     if (model == nullptr) {
@@ -2401,7 +2414,6 @@ void UNITPARTS::setBakeFade(const char* name, f32 fade) {
     }
 }
 
-// 0x7100720b5c
 void UNITPARTS::setPoseSpeedRate(f32 rate) {
     m_PoseSpeedRate = rate;
     Model* model = m_Model.get();
@@ -2419,7 +2431,6 @@ void UNITPARTS::setPoseSpeedRate(f32 rate) {
     }
 }
 
-// 0x7100721cc4
 snd::VoiceHandle UNITPARTS::playSe(const char* name, f32 delay, f32 volume, f32 pitch) {
     snd::VoiceHandle voice;
     Model* model = m_Model.get();
@@ -2434,7 +2445,6 @@ snd::VoiceHandle UNITPARTS::playSe(const char* name, f32 delay, f32 volume, f32 
     return voice;
 }
 
-// 0x7100721e6c
 snd::VoiceHandle UNITPARTS::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
     snd::VoiceHandle voice;
     BTLUNIT* unit = m_Unit;
@@ -2449,9 +2459,7 @@ snd::VoiceHandle UNITPARTS::playSePos(const char* name, f32 delay, f32 volume, f
     return voice;
 }
 
-// Plays sound `name` at the part, never far from the middle of the stage. `delay` waits before it
-// starts.
-// 0x7100722040
+/** Plays sound `name` at the part, never far from the middle of the stage. `delay` waits before it starts. */
 snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume, f32 pitch) {
     snd::VoiceHandle voice;
     Model* model = m_Model.get();
@@ -2459,7 +2467,7 @@ snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume
         return voice;
     }
     // The model's sound position, its horizontal coordinate kept within 20 of the stage's middle.
-    snd::fnd::Vec3 pos = snd::Handle(model->m_SoundActor).Get<snd::Actor>()->GetVelocity();
+    snd::fnd::Vec3 pos = snd::Handle(model->m_SoundActor).Get<snd::Actor>()->GetSurroundPos();
     if (pos.x < -20.0f) {
         pos.x = -20.0f;
     } else if (pos.x > 20.0f) {
@@ -2472,16 +2480,13 @@ snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume
     return voice;
 }
 
-// The attribute of the part a unit's positioned sounds play from when its body has no model.
-// TODO: the name of PARTSATTR bit 3 (missing from the constants).
+// PARTSATTR_* bit of the part a unit's positioned sounds play from when its body has no model. Name invented.
 static const u32 PARTSATTR_SOUND_SOURCE = 8;
 
-// 0x710071c8a4
 snd::VoiceHandle BTLUNIT::playSe(const char* name, f32 delay, f32 volume, f32 pitch) {
     return getBodyParts()->playSe(name, delay, volume, pitch);
 }
 
-// 0x710071c910
 snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
     UNITPARTS* body = findBodyParts();
     if (body->m_Model.get() == nullptr) {
@@ -2498,7 +2503,6 @@ snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32
     return body->playSeVecPos(name, delay, volume, pitch);
 }
 
-// 0x710071a430
 math::Vec3 BTLUNIT::getHitPos(UNITPARTS* parts) {
     s32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -2518,8 +2522,7 @@ __attribute__((noinline)) void BTLUNIT::getHitPos(UNITPARTS* parts, math::Vec3* 
     *out = getHitPos(parts);
 }
 
-// 0x7100724280
-// The manager is read first and the script's resource is not checked (main calls getAs directly).
+/** Whether `script` has the function `func`. The script's resource is not checked. */
 bool HasEventFunction(res::ResHandle& script, const char* func) {
     as::Manager* manager = as::g_Manager;
     as::ScriptHandle module = script.getAs<res::ResScript>()->getScript();
@@ -2532,7 +2535,6 @@ bool HasEventFunction(res::ResHandle& script, const char* func) {
 static inline std::string FormatEventName(const char* kind, u32 id, const char* event);
 static inline std::string FormatEventDecl(const char* func);
 
-// 0x7100724470
 as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, const char* func, s32 arg) {
     as::ContextHandle context;
     as::Manager* manager = as::g_Manager;
@@ -2546,8 +2548,8 @@ as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, con
     return context;
 }
 
-// 0x7100719be0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** Takes every status off the unit, with the glow of a charge on its models. */
 __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
     memset(&m_Status, 0, sizeof(m_Status));
     for (s32 i = 0; i < UNIT_PARTS_MAX; i++) {
@@ -2575,14 +2577,13 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
         info.m_Strength = 0;
         info.m_Stagger = 0;
         info.m_StackOffset = 0;
-        info.pad_10[0] = 0;
-        info.pad_10[1] = 0;
+        info.reserved_10[0] = 0;
+        info.reserved_10[1] = 0;
     }
     m_StatusChangeSerial = 0;
     g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>()->resetIcons(this);
 }
 
-// 0x7100719dcc
 void BTLUNIT::setParamFromPouch() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (m_KindId == KIND_ID_MARIO) {
@@ -2617,9 +2618,10 @@ void BTLUNIT::setParamFromPouch() {
     }
 }
 
-// Writes Mario's HP and FP, or the partner's HP, back to the pouch. A partner's statuses are kept
-// too, for when it comes back into the battle.
-// 0x710071bb1c
+/**
+ * Writes Mario's HP and FP, or the partner's HP, back to the pouch. A partner's statuses are kept too, for
+ * when it comes back into the battle.
+ */
 void BTLUNIT::setParamToPouch() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (m_KindId != KIND_ID_PARTY) {
@@ -2640,10 +2642,7 @@ void BTLUNIT::setParamToPouch() {
     }
 }
 
-// FIXME: the pools of the units (0x7102557bf0, 0x1a10 bytes a unit) and the parts
-// (0x7102557c18, 0xa00 bytes a part) are not in the headers yet; BattleUnitEntry takes from
-// them and BattleUnitDelete gives back to them (a free list of u16 indices and its count).
-// 0x7100719f90
+// Stops a unit's scripts and gives it and its parts back to their pools.
 bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     s32 slot = 0;
     for (; slot < UNIT_MAX; slot++) {
@@ -2673,8 +2672,8 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     }
     BattleStatusEffectDelete(unit);
     g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>();
-    g_BattleAllocator.Free(unit->m_DeleteWork);
-    unit->m_DeleteWork = nullptr;
+    g_BattleAllocator.Free(unit->m_StatusIconWork);
+    unit->m_StatusIconWork = nullptr;
     if (unit->m_KindWork != nullptr) {
         if (unit->m_KindWorkFree != nullptr) {
             unit->m_KindWorkFree(unit);
@@ -2706,9 +2705,9 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     return true;
 }
 
-// Moves the audience count by `rate` of its base count, the cheer of a unit falling into danger.
+/** Moves the audience count by `rate` of its base count, the cheer of a unit falling into danger. */
 static inline void CheerPinch(f32 rate) {
-    // FIXME: AudienceWork::addTargetNum(m_BaseNum * rate, 0.0f) inlined up to its steps.
+    // AudienceWork::addTargetNum(m_BaseNum * rate, 0.0f).
     AudienceWork* audience = g_BattleWork->m_Audience;
     f32 num = audience->m_BaseNum * rate;
     f32 extra = audience->m_TargetExtraNum + 0.0f;
@@ -2743,7 +2742,6 @@ static inline void CheerPinch(f32 rate) {
     }
 }
 
-// 0x710071bc4c
 void BTLUNIT::checkPinchStatus(bool first) {
     if (m_Hp > m_UnitData->m_PinchHp || m_Hp >= m_MaxHp) {
         if (m_StatusFlags & STATUSFLAG_DANGER) {
@@ -2772,7 +2770,6 @@ void BTLUNIT::checkPinchStatus(bool first) {
     }
 }
 
-// 0x710071bfb0
 s32 BTLUNIT::getWeaponCost(data::WEAPON* weapon) {
     s32 cost = weapon->m_ItemValue;
     const char* id = weapon->m_ItemId;
@@ -2825,12 +2822,12 @@ s32 BTLUNIT::getWeaponCost(data::WEAPON* weapon) {
     return result;
 }
 
-// Sets the FP of the unit that pays FP for `unit` (Mario for a partner), as a 16-bit value.
+/** Sets the FP of the unit that pays FP for `unit` (Mario for a partner), as a 16-bit value. */
 static inline void SetFpPayerFp(BTLUNIT* unit, s16 fp) {
     GetFpPayer(unit)->m_Fp = fp;
 }
 
-// Adds `add` to the pouch's star power (in hundredths), kept between 0 and the maximum.
+/** Adds `add` to the pouch's star power (in hundredths), kept between 0 and the maximum. */
 static inline void AddPouchAp(s32 add) {
     s16 ap = pouch::g_PouchData->ap + add;
     if (ap < 0) {
@@ -2839,7 +2836,7 @@ static inline void AddPouchAp(s32 add) {
     pouch::g_PouchData->ap = std::min(ap, pouch::g_PouchData->maxAp);
 }
 
-// 0x710071c278
+/** Pays the FP of `weapon` and counts it in the action record. */
 void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
     s32 fp = GetFpPayer(this)->m_Fp;
     s32 cost = getWeaponCost(weapon);
@@ -2867,8 +2864,9 @@ void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
     }
 }
 
-// FAKE: __builtin_annotation: keep Loop 1's 64-bit id distinct from -250000000 and prevent
-// SimplifyCFG from merging UNITWORK_POINTER and UNITWORK_STRING.
+// FAKE: __builtin_annotation: keep Loop 1's 64-bit id distinct from -250000000 and prevent SimplifyCFG
+// from merging UNITWORK_POINTER and UNITWORK_STRING.
+/** The shell that guards unit `id`, or null, and its index in `outIndex`. */
 static inline BTLUNIT* getGuardKouraImpl(s32 id, bool isNone, s32* outIndex) {
     BTLUNIT* koura;
     s32 i;
@@ -2911,8 +2909,7 @@ static inline BTLUNIT* getGuardKouraImpl(s32 id, bool isNone, s32* outIndex) {
     return koura;
 }
 
-// 0x710071ce00
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
     s32 id = m_Id;
     s32 id2 = __builtin_annotation(id, "fake");
@@ -2929,7 +2926,6 @@ __attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
     return koura;
 }
 
-// 0x710071ca28
 void BTLUNIT::hpGaugeMain() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     if (m_HpGaugeTimer > 0.0f) {
@@ -2963,7 +2959,7 @@ void BTLUNIT::hpGaugeMain() {
     }
 }
 
-// The items an enemy can use from its hold (GetUsableItem).
+/** The items an enemy can use from its hold (GetUsableItem). */
 static const char* const s_EnemyUsableItems[] = {
     "ITEM_USE_KAMINARI_GOROGORO", "ITEM_USE_FIRE_FLOWER",     "ITEM_USE_POW_BLOCK",
     "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
@@ -2977,10 +2973,7 @@ static const char* const s_EnemyUsableItems[] = {
     "ITEM_USE_NANIGA_OKORUKANA",  "ITEM_USE_SHIKAESHINO_KONA",
 };
 
-// 0x710071cbb8
 const char* GetUsableItem(const char* item) {
-    // FIXME: main inlines the item index's search for the first seven names (StringFind over
-    // 0x7102554c68) and calls GetItemData for the others.
     const fld::item::ItemData* data = fld::data::GetItemData(item);
     if (data->kind >= fld::item::ITEM_KIND_BADGE_JUMP && data->kind <= fld::item::ITEM_KIND_BADGE_OTHER) {
         return item;
@@ -2993,14 +2986,13 @@ const char* GetUsableItem(const char* item) {
     return "ITEM_NULL";
 }
 
-// 0x710071f4d0
 as::ContextHandle BTLUNIT::runDamageEvent(s32 code, const UnitWork& func) {
     StopEvent(m_DamageEventContext);
     StopEvent(m_WaitEventContext);
     StopEvent(m_PhaseEventContext);
     StopEvent(m_AttackEventContext);
     as::ContextHandle handle = RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "damage",
-                                            reinterpret_cast<const char*>(func.getEventFunc()), 0);
+                                            func.getEventFuncName(), 0);
     handle->m_BattleUnitId = m_Id;
     m_DamageEventContext = handle;
     m_DamageCode = code;
@@ -3009,7 +3001,6 @@ as::ContextHandle BTLUNIT::runDamageEvent(s32 code, const UnitWork& func) {
     return result;
 }
 
-// 0x710071f890
 as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
     as::ContextHandle handle;
     if (m_DamageEvent.m_Func.getInt() != 0) {
@@ -3020,7 +3011,7 @@ as::ContextHandle BTLUNIT::startDamageEvent(s32 code) {
     return result;
 }
 
-// 0x710071f9a0
+/** Runs the unit's event for the phase, or the one for an attack in unison. */
 as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
     // FAKE: UninitHandle + [[clang::nomerge]] + __builtin_expect on expanded lookup
     // keep RunUnitEvent sret writes direct, prevent prelink tail merging, and give
@@ -3034,7 +3025,7 @@ as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
     if (unison) {
         UninitHandle u;
         new (&u.h) as::ContextHandle(RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
-                                                  reinterpret_cast<const char*>(m_UnisonPhaseEvent.m_Func.getEventFunc()), 0));
+                                                  m_UnisonPhaseEvent.m_Func.getEventFuncName(), 0));
         u.h->m_BattleUnitId = m_Id;
         // FAKE: nomerge keeps this call apart from its twin.
         [[clang::nomerge]] m_PhaseEventContext.as::Handle<as::Context>::operator=(u.h);
@@ -3042,7 +3033,7 @@ as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
     } else {
         UninitHandle u;
         new (&u.h) as::ContextHandle(RunUnitEvent(m_ScriptRes, m_UnitData->m_ScriptName, m_Id, "phase",
-                                                  reinterpret_cast<const char*>(m_PhaseEvent.m_Func.getEventFunc()), 0));
+                                                  m_PhaseEvent.m_Func.getEventFuncName(), 0));
         u.h->m_BattleUnitId = m_Id;
         // FAKE: nomerge keeps this call apart from its twin.
         [[clang::nomerge]] m_PhaseEventContext.as::Handle<as::Context>::operator=(u.h);
@@ -3063,8 +3054,10 @@ as::ContextHandle BTLUNIT::startPhaseEvent(bool unison) {
     return result;
 }
 
-// Turns on the locator `name` of the model's current render object, if its skeleton has the
-// bone, without hiding it by scale.
+/**
+ * Turns on the locator `name` of the model's current render object, if its skeleton has the
+ * bone, without hiding it by scale.
+ */
 static inline void EnableDecalLocator(Model* model, const char* name) {
     gfx::lct::Manager* locators = model->m_ModelLoads.m_Model.get()->getCurrentObj()->m_Locators;
     if (locators->findBoneIndex(name) < 0) {
@@ -3077,7 +3070,6 @@ static inline void EnableDecalLocator(Model* model, const char* name) {
     locator->m_IsShownByScale = false;
 }
 
-// 0x7100720c08
 bool UNITPARTS::isSetupReady() {
     if (m_SetupReady) {
         return true;
@@ -3109,7 +3101,6 @@ bool UNITPARTS::isSetupReady() {
     return true;
 }
 
-// 0x71007214d4
 void UNITPARTS::createLocator() {
     if (m_Model.get() == nullptr) {
         return;
@@ -3139,8 +3130,10 @@ void UNITPARTS::createLocator() {
     }
 }
 
-// The ground suffixes of a footstep of a part's model by the battle stage's ground, for a unit
-// under y -25 (0x7100edfa68); over it, s_PartsLandSuffix's.
+/**
+ * The ground suffixes of a footstep of a part's model by the battle stage's ground, for a unit under y -25;
+ * over it, s_PartsLandSuffix's.
+ */
 static const char* const s_PartsFootstepSuffixLow[] = {
     "_AudienceGymnasium",
     "_AudienceSmallTheater",
@@ -3148,7 +3141,6 @@ static const char* const s_PartsFootstepSuffixLow[] = {
     "_AudienceOperaHouse",
 };
 
-// 0x71007218b0
 void UNITPARTS::soundSignalMain() {
     Model* model = m_Model.get();
     if (model == nullptr) {
@@ -3176,6 +3168,7 @@ void UNITPARTS::soundSignalMain() {
         if (turn != 0) {
             add.append("_Big");
         } else {
+            // FAKE: hides the value from the optimizer.
             m_Unit->getStatus(__builtin_annotation(STATUS_SMALL, "fake"), &turn, &power);
             if (turn != 0) {
                 add.append("_Small");
@@ -3212,23 +3205,24 @@ void UNITPARTS::soundSignalMain() {
     }
 }
 
-// The name a unit's event runs under: kind, unit number and event.
+/** The name a unit's event runs under: kind, unit number and event. */
 static inline std::string FormatEventName(const char* kind, u32 id, const char* event) {
     char buf[0x100];
     sprintf(buf, "%s_%d_%s", kind, id, event);
     return std::string(buf);
 }
 
-// How function `func` is written when it is looked up in a script.
+/** How function `func` is written when it is looked up in a script. */
 static inline std::string FormatEventDecl(const char* func) {
     char buf[0x100];
     sprintf(buf, "void %s(void)", func);
     return std::string(buf);
 }
 
-// The event runs from the item script when it has the function, else from the sub script when
-// that has it, else from the unit's own script (or from no module when it has none).
-// 0x7100724990
+/**
+ * The event runs from the item script when it has the function, else from the sub script when that has it,
+ * else from the unit's own script (or from no module when it has none).
+ */
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
                                const char* func, s32 arg) {
     as::ContextHandle context;
@@ -3261,14 +3255,13 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     return context;
 }
 
-// The name a unit's second event runs under: kind, unit number, second number and event.
+/** The name a unit's second event runs under: kind, unit number, second number and event. */
 static inline std::string FormatSubEventName(const char* kind, u32 id, u32 sub, const char* event) {
     char buf[0x100];
     sprintf(buf, "%s_%d_%d_%s", kind, id, sub, event);
     return std::string(buf);
 }
 
-// 0x71007256c0
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
                                const char* event, const char* func, s32 arg) {
     as::ContextHandle context;
@@ -3294,7 +3287,6 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     return context;
 }
 
-// 0x7100725f40
 as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(name, 0, "none").c_str(), as::ScriptHandle(),
@@ -3303,7 +3295,6 @@ as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
     return context;
 }
 
-// 0x71007261e0
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(name, id, "none").c_str(), as::ScriptHandle(),
@@ -3312,7 +3303,6 @@ as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) 
     return context;
 }
 
-// 0x7100726480
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(), as::ScriptHandle(),
@@ -3321,17 +3311,17 @@ as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, cons
     return context;
 }
 
-// Starts the event `event` (function `func`) of `unit` from its own kind script and marks the
-// context as the unit's. Not a row of main: out of line here, its callers get it inlined only at
-// the link, after their own closing done() was marked a tail call (the handle's slot escapes
-// into RunUnitEvent only in this unit; _bomzou_explosion).
+/**
+ * Starts the event `event` (function `func`) of `unit` from its own kind script and marks the context as the
+ * unit's.
+ */
+// FAKE: out of line, so that its callers inline it only when the program is linked.
 void RunUnitOwnEvent(BTLUNIT* unit, const char* event, const char* func) {
     as::ContextHandle handle =
         RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
     handle.get()->m_BattleUnitId = unit->m_Id;
 }
 
-// 0x7100726720
 void KillEvent(const as::ContextHandle& handle) {
     as::ContextHandle context(handle.get());
     as::g_Manager->stopContext(context, true);
@@ -3340,7 +3330,7 @@ void KillEvent(const as::ContextHandle& handle) {
 // The category the borrowed scripts are loaded into.
 static const u32 SUB_SCRIPT_CATEGORY = 1;
 
-// Loads the kind script `dir`/`name` into `handle`, releasing what it held.
+/** Loads the kind script `dir`/`name` into `handle`, releasing what it held. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void LoadKindScript(res::ResHandle& handle, const char* dir, const char* name) {
     if (handle.get() != nullptr) {
@@ -3354,19 +3344,19 @@ __attribute__((always_inline)) static inline void LoadKindScript(res::ResHandle&
     handle = loaded;
 }
 
-// 0x7100726850
 void LoadSubScript(const char* dir, const char* name) { LoadKindScript(g_SubScript, dir, name); }
 
-// 0x7100726a40
+/** Releases the script of the shared battle events. */
 void ReleaseSubScript() {
     if (g_SubScript.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(g_SubScript.get()));
     }
 }
 
-// 0x7100726b20
-// Unlike LoadSubScript, the release goes through a by-value handle (its own stack slot, no lifetime
-// markers) and the path buffer is declared first (the highest slot).
+/**
+ * Unlike LoadSubScript, the release goes through a by-value handle (its own stack slot, no lifetime markers)
+ * and the path buffer is declared first (the highest slot).
+ */
 void LoadItemScript(const char* dir, const char* name) {
     char path[0x100];
     if (g_ItemScript.get() != nullptr) {
@@ -3379,25 +3369,22 @@ void LoadItemScript(const char* dir, const char* name) {
     g_ItemScript = loaded;
 }
 
-// 0x7100726d10
+/** Stops every event of the shared battle script. */
 void StopSubScript() {
     if (g_SubScript.get() != nullptr) {
         as::g_Manager->stopScript(GetScriptOf(g_SubScript), true);
     }
 }
 
-// 0x7100726e30
+/** Stops every event of the item script. */
 void StopItemScript() {
     if (g_ItemScript.get() != nullptr) {
         as::g_Manager->stopScript(GetScriptOf(g_ItemScript), true);
     }
 }
 
-// FIXME: g_SubScript and g_ItemScript (0x7100edfaa8, 0x7100edfac8) are declared in the header; the
-// unit that defines them (and registers their destructors) is not known yet.
 
-// 0x7100726f60
-// btl::pm2's RunFuncInit: it checks the unit id and does nothing else in this build.
+/** btl::pm2's RunFuncInit: it checks the unit id and does nothing else in this build. */
 static void RunFuncInit(s32 id, const as::string& func) {
     BattleTransID(as::Context::current(), id);
     as::Context::current()->done();
@@ -3414,20 +3401,19 @@ static as::RegisterGlobalFunction s_RunFuncInit("btl::pm2", asFUNCTION(RunFuncIn
 namespace wld {
 namespace btl {
 
-// The guard windows of `unit`: Mario's, else the partner's.
+/** The guard windows of `unit`: Mario's, else the partner's. */
 static inline ACGuardWindow* GetGuardWindow(ACWork* ac, unit::BTLUNIT* unit) {
     return unit->m_KindId == unit::KIND_ID_MARIO ? reinterpret_cast<ACGuardWindow*>(&ac->m_MarioGuardTime)
                                                 : reinterpret_cast<ACGuardWindow*>(&ac->m_PartyGuardTime);
 }
 
-// 0x7100722490
 void BattleAcHelpMain() {
     BattleWork* work;
     switch (g_ACHelpDisp.m_State) {
     case ACHELP_STATE_HIDDEN:
     case ACHELP_STATE_STOPPED: {
-        // FAKE: FAKE_VALUE_VOLATILE: keeps the g_BattleWork load in the hidden/stopped branch
-        // instead of hoisting it into the entry block.
+        // FAKE: FAKE_VALUE_VOLATILE: keeps the g_BattleWork load in the hidden/stopped branch instead of
+        // hoisting it into the entry block.
         BattleWork** p = &g_BattleWork;
         FAKE_VALUE_VOLATILE(p);
         work = *p;
@@ -3470,7 +3456,7 @@ void BattleAcHelpMain() {
     }
 }
 
-// Counts down `time` by this frame's step while it runs.
+/** Counts down `time` by this frame's step while it runs. */
 static inline void StepGuardTime(f32& time) {
     if (time > 0.0f) {
         time -= pouch::g_PouchData->fieldTimeStep;
@@ -3487,13 +3473,14 @@ __attribute__((always_inline)) inline bool IsRunningEventInline(const as::Contex
            context->m_State == as::Context::STATE_RUNNING;
 }
 
-// The same for a context known to be registered.
+/** Whether `context`, known to be registered, runs. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsContextRunning(as::Context* context) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// A copy of `handle` with its pointer looked up again.
+/** A copy of `handle` with its pointer looked up again. */
+// FAKE: always_inline.
 __attribute__((always_inline)) inline as::ContextHandle CopyHandle(const as::ContextHandle& handle) {
     as::ContextHandle copy;
     copy.m_Serial = handle.m_Serial;
@@ -3502,25 +3489,26 @@ __attribute__((always_inline)) inline as::ContextHandle CopyHandle(const as::Con
     return copy;
 }
 
-// FAKE: main's KillEvent and IsRunningEvent take the handle by value (the same code as a reference to it): each
-// call has its own copy on the stack.
+// FAKE: the original's KillEvent and IsRunningEvent take the handle by value (the same code as a
+// reference to it): each call has its own copy on the stack.
 typedef void (*KillEventByValue)(as::ContextHandle);
 typedef bool (*IsRunningEventByValue)(as::ContextHandle);
 #define KILL_EVENT(handle) reinterpret_cast<KillEventByValue>(&unit::KillEvent)(CopyHandle(handle))
 #define IS_RUNNING_EVENT(handle) reinterpret_cast<IsRunningEventByValue>(&unit::IsRunningEvent)(CopyHandle(handle))
 
-// Whether neither window of a guard key is open.
+/** Whether neither window of a guard key is open. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsWindowClosed(const f32& guard, const f32& counter) {
     return counter <= 0.0f && guard <= 0.0f;
 }
 
-// Whether `key` was pressed this frame and its window may open.
+/** Whether `key` was pressed this frame and its window may open. */
+// FAKE: always_inline.
 __attribute__((always_inline)) inline bool IsGuardPress(bool enabled, u32 key) {
     return (g_BtlPads[0].m_Trigger[0] & key) && enabled;
 }
 
-// IsRunningEventInline with the state tested on its own: one block for every "no" (the damage event's test).
+/** IsRunningEventInline with the state tested on its own: one block for every "no" (the damage event's test). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsEventActive(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
@@ -3533,13 +3521,14 @@ __attribute__((always_inline)) inline bool IsEventActive(const as::ContextHandle
     return false;
 }
 
-// The same for the guard key, tested after the counter key: the counter's test is written the other way round.
+/** The same for the guard key, tested after the counter key: the counter's test is written the other way round. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsWindowOpenable(const f32& guard, const f32& counter) {
     return !(counter > 0.0f) && guard <= 0.0f;
 }
 
-// UIMessage::isOpen, inlined at both calls as main has it.
+/** UIMessage::isOpen. */
+// FAKE: always_inline.
 __attribute__((always_inline)) inline bool IsMessageOpenInline(const ui::UIMessage* message) {
     for (s32 i = 0; i < ui::MESSAGE_EXPLAIN_MAX; i++) {
         if (message->m_Explains[i].m_State != ui::UIMessage::EXPLAIN_STATE_CLOSED) {
@@ -3549,6 +3538,7 @@ __attribute__((always_inline)) inline bool IsMessageOpenInline(const ui::UIMessa
     return false;
 }
 
+/** Sets how fast the part's pose plays, on the part and on its model. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetPoseSpeedRateInline(unit::UNITPARTS* parts, f32 rate) {
     parts->m_PoseSpeedRate = rate;
@@ -3569,7 +3559,6 @@ __attribute__((always_inline)) inline void SetPoseSpeedRateInline(unit::UNITPART
 
 }  // namespace
 
-// 0x7100722fb4
 void BattleActionCommandGuardMain(ACWork* ac) {
     data::WeaponAC* defence = data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     data::WeaponAC* counter = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
@@ -3841,7 +3830,6 @@ void BattleActionCommandGuardMain(ACWork* ac) {
     }
 }
 
-// 0x7100723ac8
 void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 result) {
     if (result == -1) {
         g_BattleWork->m_Audience->declareACBad(weapon);
@@ -3875,8 +3863,10 @@ void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 re
     audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD;
 }
 
-// How many of `keys` the last `frames` frames of the guard's key history hold.
-// The counter window counts the B bit first.
+/**
+ * How many of `keys` the last `frames` frames of the guard's key history hold.
+ * The counter window counts the B bit first.
+ */
 static inline s32 CountCounterKeys(ACWork* ac, s32 frames) {
     s32 count = 0;
     for (s32 i = 0; i < frames; i++) {
@@ -3887,6 +3877,7 @@ static inline s32 CountCounterKeys(ACWork* ac, s32 frames) {
     return count;
 }
 
+/** How often one of `keys` was pressed in the last `frames` frames. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
     s32 count = 0;
@@ -3903,13 +3894,12 @@ static inline __attribute__((always_inline)) s32 CountGuardKeys(ACWork* ac, s32 
     return count;
 }
 
-// 0x7100723bd8
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon) {
     data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     // The counter window's frames by difficulty.
     s32 counterFrames[7];
-    // FAKE: `Find` written out with the name's hash in the first word of counterFrames: main makes
-    // one frame address for the search's hash argument and for the counter window's table.
+    // FAKE: `Find` written out with the name's hash in the first word of counterFrames: the original
+    // makes one frame address for the search's hash argument and for the counter window's table.
     u32& hash = reinterpret_cast<u32&>(counterFrames[0]);
     const snd::fnd::StringFind<data::WeaponAC>& table = data::g_WeaponACTable;
     data::WeaponAC* counterAC = nullptr;
@@ -3921,8 +3911,8 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
         counterFrames[i] = counterAC->m_Params[i][0];
     }
     ac->m_ResultACDefence = 0;
-    // FAKE: __builtin_annotation: keeps &counterFrames in a register from the entry block on. The
-    // assume is its second use, so InstCombine leaves it there.
+    // FAKE: __builtin_annotation: keeps &counterFrames in a register from the entry block on. The assume
+    // is its second use, so InstCombine leaves it there.
     uintptr_t frameAddress = __builtin_annotation(reinterpret_cast<uintptr_t>(counterFrames), "fake");
     __builtin_assume(frameAddress != 0);
     const s32* frameTable = reinterpret_cast<const s32*>(frameAddress);
@@ -3964,8 +3954,7 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
         const s32 lastFrame = AC_GUARD_KEY_HISTORY_MAX - 1;
         u32 last;
         s32 count;
-        // FIXME: BATTLEFLAG_BADGE_SWITCH is the flag main tests; with it the guard and counter
-        // lectures count only their own button.
+        // In the action command master's guard and counter lectures only their own button counts.
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
             g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
             count = CountGuardKeys(g_BattleWork->m_AC, lastFrame, BTLPAD_A);
@@ -3996,7 +3985,6 @@ clear:
     return result;
 }
 
-// 0x71007240b8
 void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
         if (ac->m_MarioGuardTime > 0.0f) {
@@ -4015,8 +4003,10 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
     }
 }
 
-// The guard result of a unit whose press came too early: AC_DEFENCE_MASHED (the mash time
-// starting again) while one of its windows is kept shut, else AC_DEFENCE_NO_PRESS.
+/**
+ * The guard result of a unit whose press came too early: AC_DEFENCE_MASHED (the mash time
+ * starting again) while one of its windows is kept shut, else AC_DEFENCE_NO_PRESS.
+ */
 static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
     ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
@@ -4040,7 +4030,6 @@ static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
     }
 }
 
-// 0x710072412c
 void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit) {
     if (ac->m_ResultACDefence == AC_DEFENCE_GUARD || ac->m_ResultACDefence == AC_DEFENCE_COUNTER) {
         return;
@@ -4048,7 +4037,6 @@ void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit) {
     ResetGuardResult(ac, unit);
 }
 
-// 0x71007241d8
 void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) { ResetGuardResult(ac, unit); }
 
 }  // namespace btl

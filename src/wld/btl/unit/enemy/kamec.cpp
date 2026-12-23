@@ -9,38 +9,42 @@ namespace enemy {
 
 data::ENTRYUNIT btl_kamec_entry_kamec = {"カメックの分身", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The events of unit_kamec by index. */
 data::BATTLEDATA btl_kamec_data_table[] = {
-    {62, "btldefaultevt_Reaction_kamec"},
-    {52, "kamec_subset_dead_event"},
-    {61, "kamec_subset_blow_dead_event"},
-    {48, "avoid_miss_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_kamec"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "kamec_subset_dead_event"},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "kamec_subset_blow_dead_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit flies. */
 data::BATTLEDATA btl_kamec_data_table_sky[] = {
-    {62, "btldefaultevt_Reaction_kamec"},
-    {52, "kamec_subset_dead_event"},
-    {61, "kamec_subset_blow_dead_event"},
-    {48, "avoid_miss_event"},
-    {16, "dmg_fall_event"},
-    {50, "dmg_first_attack_pos"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_kamec"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "kamec_subset_dead_event"},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "kamec_subset_blow_dead_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_LOST_FEATHER, "dmg_fall_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events of unit_kamec_bunsin by index. */
 data::BATTLEDATA btl_kamec_data_table_bunsin[] = {
-    {62, "btldefaultevt_Reaction_kamec"},
-    {48, "avoid_miss_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_kamec"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The flying double's events by index. */
 data::BATTLEDATA btl_kamec_data_table_sky_bunsin[] = {
-    {62, "btldefaultevt_Reaction_kamec"},
-    {48, "avoid_miss_event"},
-    {16, "dmg_fall_event"},
-    {50, "dmg_first_attack_pos"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_kamec"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_LOST_FEATHER, "dmg_fall_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_kamec("ENEMY_KAMEC_BASIC_PARAM", 0, "ENEMY_KAMEC_REGIST_STATUS", 3, "btl_kamec_parts",

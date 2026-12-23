@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace npc {
 
+/** The unit's events by index. */
 data::BATTLEDATA system_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_system("NPC_SYSTEM_BASIC_PARAM", 0x52000000, "NPC_SYSTEM_REGIST_STATUS", 1, "system_parts",

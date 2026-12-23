@@ -9,11 +9,12 @@ namespace enemy {
 
 data::ENTRYUNIT entry_togezo_hyper = {"ハイパートゲゾー", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA hyper_jyugem_data_table[] = {
-    {39, "avoid_counter_thorn_head_event"},
-    {62, "btldefaultevt_Reaction_jyugem"},
-    {50, "dmg_first_attack_pos_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "avoid_counter_thorn_head_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_jyugem"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "dmg_first_attack_pos_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_hyper_jyugem("ENEMY_HYPER_JYUGEM_BASIC_PARAM", 0x4, "ENEMY_HYPER_JYUGEM_REGIST_STATUS", 2,

@@ -1,5 +1,4 @@
-// The signal timing action command (unit ui/hud, entry 12 of the action command table at
-// 0x7100ecefe0).
+// The signal timing action command (entry 12 of the action command table).
 
 #include <random>
 
@@ -17,7 +16,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100475984
 template <>
 UISignalTiming* Manager::getUI<UISignalTiming>() {
     return DynamicCast<UISignalTiming>(m_UIs[UI_INDEX_SIGNAL_TIMING].get());
@@ -29,6 +27,7 @@ namespace ac {
 
 namespace {
 
+/** The buttons and the stick's directions the signals can show. */
 const u32 s_SignalButtons[4] = {BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y};
 const u32 s_SignalStickDirs[4] = {BTLPAD_STICK_UP, BTLPAD_STICK_DOWN, BTLPAD_STICK_LEFT, BTLPAD_STICK_RIGHT};
 
@@ -36,9 +35,10 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// Runs a frame of the command; a step that finishes the command runs the next step in the same frame.
-// Always returns 1.
-// 0x71004751c0
+/**
+ * Runs a frame of the command; a step that finishes the command runs the next step in the same frame. Always
+ * returns 1.
+ */
 s32 SignalTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
     bool loop;
@@ -283,14 +283,12 @@ s32 SignalTimingMain() {
     return 1;
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100475a90
+/** The command's result (ACWork::m_Result). */
 s32 SignalTimingResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one.
-// 0x7100475ab0
+/** Stops the command: moves its step to the stopping one. */
 void SignalTimingStop() {
     g_BattleWork->m_AC->m_Timer = 1004;
 }

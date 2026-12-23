@@ -1,5 +1,4 @@
-// The air gauge action command (unit ui/hud, entry 8 of the action command table at
-// 0x7100ecefe0).
+// The air gauge action command (entry 8 of the action command table).
 
 #include <cmath>
 #include <random>
@@ -19,7 +18,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x71004739e4
 template <>
 UIAirGauge* Manager::getUI<UIAirGauge>() {
     return DynamicCast<UIAirGauge>(m_UIs[UI_INDEX_AIR_GAUGE].get());
@@ -35,12 +33,14 @@ namespace {
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
+/** How fast the gauge falls once the button has rested for `frame` frames. */
 struct AirGaugeDecayEntry {
     s32 frame;
     f32 rate;
     bool mashing;
 };
 
+/** The gauge's fall by the frames since the last press; ended by -1. */
 AirGaugeDecayEntry s_AirGaugeDecayTable[] = {
     {0, 0.0f, true},
     {20, 1.0f, true},
@@ -53,9 +53,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x71004734c0
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 AirGaugeMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -68,6 +66,7 @@ s32 AirGaugeMain() {
         ac->m_OutputParams[2] = 0;
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
+        // FAKE: m_AirGauge to m_AirMashing, cleared by their distance from m_AirTime.
         __builtin_memset(reinterpret_cast<u8*>(&ac->m_AirTime) + 4, 0, 13);
 
         return 1;
@@ -120,6 +119,7 @@ s32 AirGaugeMain() {
             ac->m_AirTime += stepAnn;
             if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
                 ac->m_OutputParams[1] = 1;
+                // FAKE: BTLPAD_A, read as a byte.
                 u8 trig = reinterpret_cast<const u8*>(&g_BtlPads[0].m_Trigger[0])[1] & 1;
                 // FAKE: keep trig load before canPress in ReassociatePass without INLINEASM.
                 u8 cp = static_cast<u8>(__builtin_annotation(static_cast<u32>(canPress), "cp"));
@@ -288,14 +288,12 @@ s32 AirGaugeMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100473af0
+/** The command's result (ACWork::m_Result). */
 s32 AirGaugeResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one.
-// 0x7100473b10
+/** Stops the command: moves its step to the stopping one. */
 void AirGaugeStop() {
     g_BattleWork->m_AC->m_Timer = 1002;
 }

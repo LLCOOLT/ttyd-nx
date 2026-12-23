@@ -1,7 +1,6 @@
 #pragma once
 
-// The constants registered in script namespace btl::stage, in the order
-// main stores them (.rodata).
+// The constants registered in script namespace btl::stage, in the original's order.
 
 #include "types.h"
 

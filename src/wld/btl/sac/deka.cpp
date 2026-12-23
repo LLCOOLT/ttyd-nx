@@ -1,4 +1,4 @@
-// The Deka (Earth Tremor) special move (unit ui/hud_3): the GameCube release's sac_deka.c.
+// The Deka (Earth Tremor) special move (after the GameCube release's sac_deka.c).
 
 #include <math.h>
 #include <stdio.h>
@@ -55,13 +55,13 @@ namespace sac {
 
 namespace {
 
+/** The effect of the star stone. */
 inline effect::Effect* GetStarEffect(item::Item* star) {
     return star->m_Effect.unchecked();
 }
 
 }  // namespace
 
-// 0x71004cb0c0
 void DekaCreateTiming() {
     ACWork* ac = g_BattleWork->m_AC;
     memcpy(ac->m_DekaPrevTimings, ac->m_DekaTimings, sizeof(ac->m_DekaTimings));
@@ -146,8 +146,10 @@ void DekaCreateTiming() {
     }
 }
 
-// One frame of the star stone: it rises over Mario, flies to its place, grows with each round and
-// falls to make the quake.
+/**
+ * One frame of the star stone: it rises over Mario, flies to its place, grows with each round and
+ * falls to make the quake.
+ */
 static void DekaStarStone(ACWork* ac) {
     static const s32 s_Wobble[] = {1, 2, 0, 2, 3, 1, 3, 4, 2, 4, 5};
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -431,7 +433,7 @@ static void DekaStarStone(ACWork* ac) {
     }
 }
 
-// Reads the wave's points from the floor's locators.
+/** Reads the wave's points from the floor's locators. */
 static void DekaUpdateWave(SacDekaWave* wave) {
     s32 floorIdx = g_BattleWork->m_StageWork->findObject("floor");
     if (floorIdx >= 0) {
@@ -456,7 +458,7 @@ static void DekaUpdateWave(SacDekaWave* wave) {
     }
 }
 
-// Puts a hit enemy in its damage pose (and the Shadow Queen's head in its own).
+/** Puts a hit enemy in its damage pose (and the Shadow Queen's head in its own). */
 void DekaDamagePose(unit::BTLUNIT* unit, unit::UNITPARTS* body) {
     body->changePoseType(POSETYPE_DMG_DEFAULT);
     if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN") {
@@ -473,14 +475,14 @@ void DekaDamagePose(unit::BTLUNIT* unit, unit::UNITPARTS* body) {
     }
 }
 
-// Whether the unit has the status `type`.
+/** Whether the unit has the status `type`. */
 static inline bool HasStatus(unit::BTLUNIT* unit, s32 type) {
     s32 turn, power;
     unit->getStatus(type, &turn, &power);
     return turn != 0;
 }
 
-// Moves the enemies on the wave: it lifts and turns them, and the first lift hits.
+/** Moves the enemies on the wave: it lifts and turns them, and the first lift hits. */
 static void DekaMoveEnemies() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 id = 0;
@@ -677,7 +679,8 @@ static void DekaMoveEnemies() {
         }
         if (isWanwan) {
             unit::UNITPARTS* body = unit->findBodyParts();
-            // FAKE: main keeps the path without a body part, which reads through the null all the same.
+            // FAKE: the original keeps the path without a body part, which reads through the null all the
+            // same.
             FAKE_BARRIER_VOLATILE();
             if (body->m_Position.get_y() <= body->m_HomePosition.get_y()) {
                 body->m_Position.set_y(body->m_HomePosition.get_y());
@@ -691,8 +694,10 @@ static void DekaMoveEnemies() {
     }
 }
 
-// The rounds: a running round is the gauge and its sound, the round's end, missed timings and the
-// button presses.
+/**
+ * The rounds: a running round is the gauge and its sound, the round's end, missed timings and the
+ * button presses.
+ */
 static void DekaRounds() {
     ACWork* ac = g_BattleWork->m_AC;
 
@@ -870,7 +875,7 @@ static void DekaRounds() {
     }
 }
 
-// The gauge's display: it slides in from the left, shows, blinks and slides out.
+/** The gauge's display: it slides in from the left, shows, blinks and slides out. */
 static void DekaGaugeDisp() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_DekaDispStep) {
@@ -917,7 +922,7 @@ static void DekaGaugeDisp() {
     }
 }
 
-// One timing's display.
+/** One timing's display. */
 static inline void DekaTimingStep(s32 i) {
     SacDekaTiming& t = g_BattleWork->m_AC->m_DekaTimings[i];
     switch (t.m_State) {
@@ -939,8 +944,7 @@ static inline void DekaTimingStep(s32 i) {
     }
 }
 
-// The timings' displays, two in each turn (main's first two copies of the step keep the source's block
-// order and the other six do not).
+/** The timings' displays, two in each turn. */
 static void DekaTimingDisp() {
     for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i += 2) {
         DekaTimingStep(i);
@@ -948,14 +952,14 @@ static void DekaTimingDisp() {
     }
 }
 
-// Runs a frame of the deka game (main_deka; Earth Tremor):
-// rounds of buttons on a running gauge (the gauge's sound rises with it), the "nice" event for
-// each round, the gauge's display, the timings' displays, the star stone and the quake. 2 when
-// the game is over (or its wave buffer is missing), 0 otherwise.
-// 0x71004c6ff0
+/**
+ * Runs a frame of the deka game (main_deka; Earth Tremor): rounds of buttons on a running gauge (the gauge's
+ * sound rises with it), the "nice" event for each round, the gauge's display, the timings' displays, the star
+ * stone and the quake. 2 when the game is over (or its wave buffer is missing), 0 otherwise.
+ */
 s32 DekaMain(bool first, s32 arg) {
     ACWork* ac = g_BattleWork->m_AC;
-    // The pool slot holding the wave buffer, read again after the first frame's set-up.
+    // The pool slot that holds the wave buffer.
     SacDekaWave**& waveHolder = ac->m_DekaWave;
     if (first) {
         ac->m_DekaDispStep = 0;
@@ -1037,7 +1041,8 @@ s32 DekaMain(bool first, s32 arg) {
         }
         work->m_DekaWave = reinterpret_cast<SacDekaWave**>(waveSlot);
         SacDekaWave* initWave = *work->m_DekaWave;
-        // FAKE: main keeps the path where no block was free, which reads through the null all the same.
+        // FAKE: the original keeps the path where no block was free, which reads through the null all the
+        // same.
         FAKE_ASSUME_NONNEG(reinterpret_cast<__INTPTR_TYPE__>(waveSlot));
         for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX; i++) {
             f32 scale = ui::g_DispScale;
@@ -1084,8 +1089,7 @@ s32 DekaMain(bool first, s32 arg) {
 
 namespace weapon {
 
-// The power of the Deka (Earth Tremor) game's result.
-// (In this unit in main, between the game's functions.)
+/** The power of the Deka (Earth Tremor) game's result. */
 s32 weaponGetPower_Deka(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target, unit::UNITPARTS* parts) {
     return g_BattleWork->m_AC->m_DekaResult + 1;
 }

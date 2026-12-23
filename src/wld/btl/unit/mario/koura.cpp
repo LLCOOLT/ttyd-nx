@@ -7,14 +7,15 @@ namespace btl {
 namespace unit {
 namespace mario {
 
+/** The unit's events by index. */
 data::BATTLEDATA koura_data_table[] = {
-    {63, "koura_open"},
-    {64, "koura_close"},
-    {11, "damage_core"},
-    {65, "pose_tbl_reset"},
-    {66, "destroy_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_KOURA_OPEN, "koura_open"},
+    {BATTLEDATAINDEX_EVT_KOURA_CLOSE, "koura_close"},
+    {BATTLEDATAINDEX_DMG_DEFAULT_EVENT, "damage_core"},
+    {BATTLEDATAINDEX_EVT_KOURA_HP_CHECK, "pose_tbl_reset"},
+    {BATTLEDATAINDEX_EVT_KOURA_DESTROY, "destroy_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_koura("MARIO_KOURA_BASIC_PARAM", 0x10000000, "MARIO_KOURA_REGIST_STATUS", 2, "koura_parts",

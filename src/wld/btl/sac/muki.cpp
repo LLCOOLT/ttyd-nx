@@ -1,4 +1,4 @@
-// The Muki (Power Lift) special move (unit ui/hud_3): the GameCube release's sac_muki.c.
+// The Muki (Power Lift) special move: the GameCube release's sac_muki.c.
 
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +43,7 @@ namespace sac {
 
 namespace {
 
-// Moves the shown value of a gauge a tenth of the way towards the real one, at least 0.1 a frame.
+/** Moves the shown value of a gauge a tenth of the way towards the real one, at least 0.1 a frame. */
 inline void StepMukiDisp(f32& disp, f32 target) {
     f32 diff = target - disp;
     if (diff != 0.0f) {
@@ -77,9 +77,11 @@ inline void StepMukiDisp(f32& disp, f32 target) {
 
 // MainMuki static sub-stages
 
-// The course of the game: the squares of the grid appear, the gauges slide in, arrows and mushrooms
-// come up until the time or the arrows run out, then everything closes and the rating for the
-// levels earned is shown.
+/**
+ * The course of the game: the squares of the grid appear, the gauges slide in, arrows and mushrooms
+ * come up until the time or the arrows run out, then everything closes and the rating for the
+ * levels earned is shown.
+ */
 void MukiBase() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -227,9 +229,11 @@ void MukiBase() {
     StepMukiDisp(ac->m_MukiDefDisp, ac->m_MukiDef);
 }
 
-// The cursor on the grid of nine squares. The stick moves it (slower after a poison mushroom) and A
-// hits what is in its square: a red arrow raises attack, a blue one defense, and a poison mushroom
-// weakens Mario for a while.
+/**
+ * The cursor on the grid of nine squares. The stick moves it (slower after a poison mushroom) and A
+ * hits what is in its square: a red arrow raises attack, a blue one defense, and a poison mushroom
+ * weakens Mario for a while.
+ */
 void MukiCursor() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -397,7 +401,6 @@ void MukiCursor() {
                 ac->m_MukiCursorTimer = moveFrame;
             }
         } else {
-            // The clamp in each arm, as main lays it out.
             moveFrame = GetParam("SAC_MUKI_DOKU_CURSOR_MOVE_FRAME");
             if (ac->m_MukiCursorTimer > moveFrame) {
                 ac->m_MukiCursorTimer = moveFrame;
@@ -420,8 +423,10 @@ void MukiCursor() {
     }
 }
 
-// A frame of the nine squares: each grows in after a random delay, now and then shows an arrow or a
-// mushroom, rests after it, and shrinks away at the end.
+/**
+ * A frame of the nine squares: each grows in after a random delay, now and then shows an arrow or a
+ * mushroom, rests after it, and shrinks away at the end.
+ */
 void MukiPoint() {
     for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
         ACWork::MukiHit& hit = g_BattleWork->m_AC->m_MukiHits[i];
@@ -452,7 +457,8 @@ void MukiPoint() {
                 hit.m_Timer = 0.0f;
                 hit.m_State = 4;
                 hit.m_Scale = math::Vec3(0.5f, 0.5f, 1.0f);
-                // FAKE: main indexes with the counter's low 32 bits sign-extended (lsl #0x20; add ..., asr #28).
+                // FAKE: the original indexes with the counter's low 32 bits sign-extended (lsl #0x20; add
+                // ..., asr #28).
                 ui::UIMuki* ui = g_BattleWork->m_UIManager->getUI<ui::UIMuki>();
                 s64 offset = static_cast<s64>(i) << 32;
                 FAKE_VALUE(offset);
@@ -527,8 +533,10 @@ void MukiPoint() {
     }
 }
 
-// A frame of the arrows and mushrooms: each spins in as a random kind, stays for a while and spins
-// out. A hit removes it at once.
+/**
+ * A frame of the arrows and mushrooms: each spins in as a random kind, stays for a while and spins
+ * out. A hit removes it at once.
+ */
 void MukiIcon() {
     for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
         ACWork* work = g_BattleWork->m_AC;
@@ -601,7 +609,8 @@ void MukiIcon() {
             panel.m_Rot.set_y(0.0f);
             // fall through
         case 4: {
-            // FAKE: a link-time guard keeps the timer a load until link time (main adds step + timer).
+            // FAKE: a link-time guard keeps the timer a load until link time (the original adds step +
+            // timer).
             if (chr::IsAlbedoPrelinkGuard()) {
                 FAKE_CLOBBER();
             }
@@ -643,8 +652,10 @@ void MukiIcon() {
     }
 }
 
-// The star that rises out of Mario at the start, grows while it spins, then leaves through the top
-// of the screen.
+/**
+ * The star that rises out of Mario at the start, grows while it spins, then leaves through the top
+ * of the screen.
+ */
 void MukiStar() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* starMario = g_BattleWork->getMario();
@@ -652,7 +663,7 @@ void MukiStar() {
     case 1:
         ac->m_MukiStarStoneStep = 2;
         ac->m_MukiStarStoneFrame = 0.0f;
-        ac->m_MukiObject = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 2, false);
+        ac->m_MukiStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 2, false);
         ac->m_MukiStarStonePos.set_x(starMario->m_Position.get_x());
         ac->m_MukiStarStonePos.set_y(starMario->m_Position.get_y());
         ac->m_MukiStarStonePos.set_z(starMario->m_Position.get_z());
@@ -672,14 +683,15 @@ void MukiStar() {
         if (time <= 100) {
             ac->m_MukiStarStonePos.set_x(IntplValue(ac->m_MukiStarStoneStart.get_x(), ac->m_MukiStarStoneEnd.get_x(),
                                                     0, time, 100, false));
-            // FAKE: main addresses y from the work itself ([x20, #0x3574]), not from the vector's address.
+            // FAKE: the original addresses y from the work itself ([x20, #0x3574]), not from the vector's
+            // address.
             *reinterpret_cast<f32*>(reinterpret_cast<u8*>(ac) + (offsetof(ACWork, m_MukiStarStonePos) + 4)) =
                 IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(),
                            0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
             ac->m_MukiStarStonePos.set_z(IntplValue(ac->m_MukiStarStoneStart.get_z(), ac->m_MukiStarStoneEnd.get_z(),
                                                     0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
-            // FAKE: lane shuffle: main broadcasts the scale out of the z lane of (0, 0, s)
+            // FAKE: lane shuffle: the original broadcasts the scale out of the z lane of (0, 0, s)
             // (zip2/uzp1/ext), not with a dup, as MainStar; Vec3(s, s, s) gives the dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             ac->m_MukiStarStoneScale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
@@ -710,7 +722,7 @@ void MukiStar() {
         break;
     }
 
-    if (item::Item* star = ac->m_MukiObject.get()) {
+    if (item::Item* star = ac->m_MukiStar.get()) {
         star->m_Position = ac->m_MukiStarStonePos * ui::g_DispScale;
         star->m_2ndRot = ac->m_MukiStarStoneRot;
         f32 size = ac->m_MukiStarStoneScale.get_x() * 1.5f;
@@ -720,7 +732,6 @@ void MukiStar() {
 
 }  // namespace
 
-// 0x71004d0890
 s32 MainMuki(bool first, s32 arg) {
     ACWork* ac = g_BattleWork->m_AC;
     if (first) {
@@ -736,7 +747,7 @@ s32 MainMuki(bool first, s32 arg) {
         ACWork::MukiHit* hit = ac->m_MukiHits;
         SacMukiPanel* panel = ac->m_MukiPanels;
         // FAKE: three link-time guards end the compile-time memset scans and keep the loop from
-        // unrolling before link time, as main's store order shows.
+        // unrolling before link time, as the original's store order shows.
         ac->m_MukiFlags = 0;
         if (chr::IsAlbedoPrelinkGuard()) {
             FAKE_CLOBBER();
@@ -787,8 +798,8 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiStarStoneVel = math::Vec3(0.0f, 0.0f, 0.0f);
         ac->m_MukiStarStoneScale = math::Vec3(0.0f, 0.0f, 0.0f);
         ac->m_MukiStarStoneRot = math::Vec3(0.0f, 0.0f, 0.0f);
-        ac->m_MukiObject.reset();
-        memset(ac->m_MukiWork, 0, sizeof(ac->m_MukiWork));
+        ac->m_MukiStar.reset();
+        memset(ac->reserved_35f0, 0, sizeof(ac->reserved_35f0));
         ac->m_MukiNoPoisonCount = 0;
         ac->m_MukiPowerLeft = 0;
         ac->m_MukiDefenseLeft = 0;

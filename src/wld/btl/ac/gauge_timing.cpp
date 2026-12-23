@@ -1,5 +1,4 @@
-// The stick gauge action command (unit ui/hud, entry 5 of the action command table at
-// 0x7100ecefe0).
+// The stick gauge action command (entry 5 of the action command table).
 
 #include <cmath>
 #include <cstddef>
@@ -23,7 +22,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100472710
 template <>
 UIGaugeTiming* Manager::getUI<UIGaugeTiming>() {
     return DynamicCast<UIGaugeTiming>(m_UIs[UI_INDEX_GAUGE_TIMING].get());
@@ -40,12 +38,12 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-// Whether the wave gauge is going down at `deg` of its turn: its second and fourth quarter.
+/** Whether the wave gauge is going down at `deg` of its turn: its second and fourth quarter. */
 inline bool IsWaveFalling(f32 deg) {
     return !(deg <= 90.0f) && (deg <= 180.0f || !(deg <= 270.0f));
 }
 
-// Whether the straight gauge is past the middle of its window (half of it on each side of 50).
+/** Whether the straight gauge is past the middle of its window (half of it on each side of 50). */
 inline bool IsGaugePast(const ACWork* ac, f32 gauge) {
     f32 half = static_cast<f32>(ac->m_Params[5]) * 0.5f;
     return gauge - 50.0f >= half;
@@ -53,9 +51,7 @@ inline bool IsGaugePast(const ACWork* ac, f32 gauge) {
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100471db0
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 GaugeTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -75,8 +71,8 @@ s32 GaugeTimingMain() {
         ac->m_StickSound.clear();
         ac->m_StickMaxFrames = ac->m_Params[1];
         for (s32 i = 0; i < AC_STICK_GAUGE_LOG_MAX; i++) {
-            // FAKE: the entry's address as an integer keeps the loop from becoming one memset (main has
-            // separate stores with an address each).
+            // FAKE: the entry's address as an integer keeps the loop from becoming one memset (the original
+            // has separate stores with an address each).
             *reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(ac) + offsetof(ACWork, m_StickGaugeLog) +
                                     i * sizeof(f32)) = 0.0f;
         }
@@ -359,15 +355,12 @@ s32 GaugeTimingMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100472810
+/** The command's result (ACWork::m_Result). */
 s32 GaugeTimingResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one unless bit 0 of its display flags is
-// set.
-// 0x7100472830
+/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
 void GaugeTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & 1)) {

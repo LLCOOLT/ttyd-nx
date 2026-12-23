@@ -1,5 +1,4 @@
-// The levelled mashed-button (with the stick flick) action command (unit ui/hud, entry 4 of the action command table at
-// 0x7100ecefe0).
+// The levelled mashed-button (with the stick flick) action command (entry 4 of the action command table).
 
 #include <algorithm>
 #include <cmath>
@@ -21,7 +20,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100471bec
 template <>
 UIRepeatDlyLv* Manager::getUI<UIRepeatDlyLv>() {
     return DynamicCast<UIRepeatDlyLv>(m_UIs[UI_INDEX_REPEAT_DLY_LV].get());
@@ -39,9 +37,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 void RepeatDlyLvStop();
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100471250
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 RepeatDlyLvMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -321,7 +317,8 @@ s32 RepeatDlyLvMain() {
             f32 gauge = ac->m_RepeatLvGauge;
             s32 resultAC;
             if (ac->m_Flag & 0x20) {
-                // FAKE: keeps the test below a block of its own, as in main (a select of both tests without it).
+                // FAKE: keeps the test below a block of its own, as in the original (a select of both tests
+                // without it).
                 FAKE_BARRIER();
                 if (gauge <= 0.0f) {
                     resultAC = 4;
@@ -361,14 +358,12 @@ s32 RepeatDlyLvMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100471d90
+/** The command's result (ACWork::m_Result). */
 s32 RepeatDlyLvResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command; a unit playing it itself closes its display first.
-// 0x7100471cf0
+/** Stops the command; a unit playing it itself closes its display first. */
 void RepeatDlyLvStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {

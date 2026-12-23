@@ -17,17 +17,15 @@ namespace unit {
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 
-// Inlined into ModelManager::entry.
+/** Inlined into ModelManager::entry. */
 inline Model::Model(ModelManager* manager)
-    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_Group(manager->m_Group), m_Manager(manager),
+    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
       m_StateManager(this) {
     m_BoneWorldPos = nullptr;
     m_BoneNum = 0;
     m_MoveStartPosition = math::Vec3();
     m_MovePosition = math::Vec3();
     m_MoveTargetPosition = math::Vec3();
-    // The non-zero store ends the scan that makes one memset of the zeros above; the model data's zeros
-    // below are another (main emits the two blocks in this order).
     m_NextState = MODEL_STATE_MAIN;
     m_ModelData = nullptr;
     m_Placement = nullptr;
@@ -40,16 +38,14 @@ inline Model::Model(ModelManager* manager)
     }
 }
 
-ModelManager::ModelManager(void* group) : m_Group(group), m_EntryCount(0) {
+ModelManager::ModelManager(BattleWork* work) : m_BattleWork(work), m_EntryCount(0) {
     m_ModelAlloc.Initialize(0x200, 0x20);
 }
 
-// 0x71007a244c
 ModelManager::~ModelManager() {
     m_ModelAlloc.Finalize();
 }
 
-// 0x71007a266c
 void ModelManager::update() {
     if (m_Stopped) {
         return;
@@ -61,7 +57,6 @@ void ModelManager::update() {
     drawDebugState();
 }
 
-// 0x71007a26f0
 void ModelManager::updateBefore() {
     if (m_Stopped) {
         return;
@@ -82,7 +77,6 @@ void ModelManager::updateBefore() {
     }
 }
 
-// 0x71007a2790
 void ModelManager::remove(chr::Chr* chr) {
     m_ChrList.erase(m_ChrList.iterator_to(*chr));
     Model* model = chr::KindCast<Model>(chr);
@@ -90,7 +84,6 @@ void ModelManager::remove(chr::Chr* chr) {
     m_ModelAlloc.Free(model);
 }
 
-// 0x71007a2908
 ModelHandle ModelManager::entry(const char* name, const char* file) {
     Model* model = new (m_ModelAlloc.Alloc()) Model(this);
     m_ChrList.push_back(*model);
@@ -106,7 +99,7 @@ ModelHandle ModelManager::entry(const char* name, const char* file) {
     return ModelHandle(model);
 }
 
-// The chr as a battle model, or null when it is none (KindCast with the failed walk tested first).
+/** The chr as a battle model, or null when it is none (KindCast with the failed walk tested first). */
 static inline Model* CastToModel(chr::Chr* chr) {
     if (chr != nullptr) {
         const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
@@ -125,12 +118,11 @@ static inline Model* CastToModel(chr::Chr* chr) {
     return nullptr;
 }
 
-// Whether the chr is in the scene and ready (not removed).
+/** Whether the chr is in the scene and ready (not removed). */
 static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
-// 0x71007a2c00
 Model* ModelManager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         Model* model = CastToModel(&chr);
@@ -146,7 +138,7 @@ Model* ModelManager::find(const char* name) {
 }  // namespace btl
 }  // namespace wld
 
-// The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007a2fc0).
+/** The manager's pool set-up, out of line here; BattleWork::init calls it. */
 template void util::FastAllocBase<wld::btl::unit::Model, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
 // Kept (possibly original): explicit instantiation, the counterpart of the extern template in the field object unit.
 template class util::FastAllocLite<wld::btl::unit::Model, 0>;

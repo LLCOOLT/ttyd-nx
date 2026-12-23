@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 
+#include "fake.h"
 #include "fs/elf_file.h"
 #include "gfx/lct/locator.h"
 #include "gfx/model_translucent_renderer.h"
@@ -48,6 +49,7 @@ ModelStateManager::~ModelStateManager() {}
 
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in the natives of
 // src/script/btl/unit_2.cpp that reach a part's model.
+/** The object `handle` names, or null. */
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -61,8 +63,10 @@ static T* GetObject(const util::Handle<T>& handle) {
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
 }
 
-// The locator called `name` on the current render object of the part's model, created if there
-// is none yet; null without a model, a render object or such a bone.
+/**
+ * The locator called `name` on the current render object of the part's model, created if there
+ * is none yet; null without a model, a render object or such a bone.
+ */
 static gfx::lct::Locator* FindLocator(UNITPARTS* p, const char* name) {
     if (Model* model = p->m_Model.get()) {
         if (wld::base::Model* base = GetObject(model->m_ModelLoads.m_Model)) {
@@ -97,6 +101,7 @@ math::Vec3 UNITPARTS::getLocatorScale(const char* name) {
     return scale;
 }
 
+/** The rotation of the locator `name` of the part's model. */
 math::Vec3 UNITPARTS::getLocatorRotate(const char* name) {
     math::Vec3 rotate;
     if (gfx::lct::Locator* locator = FindLocator(this, name)) {
@@ -111,13 +116,15 @@ namespace {
 // (GameCube TTYD's BATTLE_FLAG_FORCE_ITEM_ICONS).
 const u32 BATTLE_FLAG2_FORCE_ITEM_ICONS = 0x20000;
 
-// The statuses whose poses a unit plays, first found first (GameCube TTYD's _status_pose_table).
+/** The statuses whose poses a unit plays, first found first (GameCube TTYD's _status_pose_table). */
 const s32 s_StatusPoseTable[] = {0x1b, 2, 9, 1, 4, 5, 3};
 // The status of no pose (POSETYPE_NORMAL's).
 const s32 STATUS_POSE_NONE = 0x21;
 
-// Starts `pose` on the part with its unit's automatic blend if one is running: from the blend's
-// frame and with bit 10 of the anime flags.
+/**
+ * Starts `pose` on the part with its unit's automatic blend if one is running: from the blend's
+ * frame and with bit 10 of the anime flags.
+ */
 inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
     BTLUNIT* unit = p->m_Unit;
     if (!unit->m_AnimeAutoBlendEnabled || unit->m_AnimeAutoBlendFirst) {
@@ -130,7 +137,6 @@ inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
 
 }  // namespace
 
-// 0x71007a3660
 const fld::data::ModelData* FindModelBattle(const char* id) {
     fs::ElfFile* file = g_Wld->m_ModelBattleData.getAs<res::ResElf>()->m_File;
     if (file == nullptr) {
@@ -154,7 +160,7 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
     return nullptr;
 }
 
-// Names nothing again, the index first (the blur models' handles).
+/** Names nothing again, the index first (the blur models' handles). */
 static inline void InvalidateHandle(util::HandleBase& handle) {
     handle.m_Index = util::HANDLE_INDEX_NONE;
     handle.m_Serial = 0;
@@ -162,7 +168,6 @@ static inline void InvalidateHandle(util::HandleBase& handle) {
     handle.m_Object = nullptr;
 }
 
-// 0x71007a370c
 void DispEntAnime(BTLUNIT* unit) {
     for (UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
         if (p->m_PoseTable == nullptr || p->m_Data->m_ModelName == nullptr) {
@@ -196,7 +201,6 @@ void DispEntAnime(BTLUNIT* unit) {
     }
 }
 
-// 0x71007a3930
 s32 GetStatusPoseType(BTLUNIT* unit) {
     if (unit->m_Attribute & UNITATTR_Corpse) {
         return 0x1b;
@@ -212,7 +216,7 @@ s32 GetStatusPoseType(BTLUNIT* unit) {
     return STATUS_POSE_NONE;
 }
 
-// The pose for the status type `type` of the part's unit, or its pose at low HP.
+/** The pose for the status type `type` of the part's unit, or its pose at low HP. */
 static inline const char* SelectPose(BTLUNIT* unit, UNITPARTS* parts, s32 type) {
     s32 poseType = STATUS_NORMAL;
     if (type != STATUS_NORMAL) {
@@ -231,11 +235,11 @@ static inline const char* SelectPose(BTLUNIT* unit, UNITPARTS* parts, s32 type) 
     return SearchPoseTable(parts->m_PoseTable, poseType);
 }
 
-// Defined in model.cpp.
+/** Defined in model.cpp. */
 void SetOpacity(Model* model, f32 opacity);
 void SetBlendColor(Model* model, const math::Vec3& color);
 
-// Whether the unit has the status `type`.
+/** Whether the unit has the status `type`. */
 static inline bool HasStatus(BTLUNIT* unit, s32 type) {
     s32 turn;
     s32 power;
@@ -243,7 +247,7 @@ static inline bool HasStatus(BTLUNIT* unit, s32 type) {
     return turn != 0;
 }
 
-// Chooses how the part is drawn (m_DispMode) and whether its pose changes to paper.
+/** Chooses how the part is drawn (m_DispMode) and whether its pose changes to paper. */
 void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
     bool hasPaper = false;
     if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_PERA_DIRECT)) {
@@ -274,8 +278,8 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
             hasPaper = true;
         }
     }
-    // FAKE: the assumption makes no code; it keeps the compiler from testing the flags above a
-    // third time.
+    // FAKE: the assumption makes no code; it keeps the compiler from testing the flags above a third
+    // time.
     __builtin_assume(reinterpret_cast<void*>(unit) != parts);
     if (hasPaper) {
         if (parts->m_Attribute & PARTSATTR_DisablePaperAnim) {
@@ -292,18 +296,18 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
     }
 }
 
-// A handle whose copy looks its context up again, as Handle's assignment does.
+/** A handle whose copy looks its context up again, as Handle's assignment does. */
 // FAKE: as::ContextHandle's own copy constructor is the default one.
 struct EventHandle : as::ContextHandle {
     EventHandle(const as::ContextHandle& handle) { as::ContextHandle::operator=(handle); }
 };
 
-// IsRunningEvent for a handle passed by value.
+/** IsRunningEvent for a handle passed by value. */
 static inline bool IsRunningCopy(EventHandle handle) {
     return IsRunningEvent(handle);
 }
 
-// Srt::setWorldMatrix with a plain copy of the matrix.
+/** Srt::setWorldMatrix with a plain copy of the matrix. */
 // FAKE: src/gfx/srt.cpp copies it in 8-byte words, for the function's own body.
 static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4x3fType& matrix) {
     srt.m_IsDirty = true;
@@ -312,8 +316,8 @@ static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4
     srt.m_IsIdentity = srt.isIdentity();
 }
 
-// Not static, as the two below: main optimises each on its own before it inlines them at the link.
-// Sets the effects of the part's paper models and keeps its place this frame in its blur history.
+/** Sets the effects of the part's paper models and keeps its place this frame in its blur history. */
+// FAKE: not static, as the two below: each is optimised on its own before it is inlined.
 void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash, bool isBlack,
                    BTLUNIT* unit) {
     bool isPoison = HasStatus(unit, STATUS_POISON);
@@ -369,8 +373,10 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
     }
 }
 
-// Colours the part's model for this frame and sets its effects. A function of its own: the event handle
-// it copies lives as long as this, not as long as DispParts.
+/**
+ * Colours the part's model for this frame and sets its effects. A function of its own: the event handle
+ * it copies lives as long as this, not as long as DispParts.
+ */
 void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
     u32 drawColor;
     std::memcpy(&drawColor, &parts->m_Red, sizeof(u32));
@@ -379,8 +385,8 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
     bool isFlash = false;
     bool isBlack = false;
     bool turnGray = false;
-    // FAKE: the annotated 60 is a value and not a constant until code generation, which then makes
-    // the timer's float before the two stores, as in main.
+    // FAKE: the annotated 60 is a value and not a constant until code generation, which then makes the
+    // timer's float before the two stores, as in main.
     f32 flashTimer;
     if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BURNED) {
         flashTimer = static_cast<f32>(__builtin_annotation(60, "fake"));
@@ -416,7 +422,7 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
     DispPartsEffect(parts, model, turnGray, isFlash, isBlack, unit);
 }
 
-// Places the part's model for this frame, then colours it.
+/** Places the part's model for this frame, then colours it. */
 void DispParts(UNITPARTS* parts) {
     Model* model = parts->m_Model.get();
     if (model == nullptr || parts->m_DrawAlpha == 0) {
@@ -584,8 +590,10 @@ void DispParts(UNITPARTS* parts) {
     DispPartsColor(parts, model, unit);
 }
 
-// `out` is the colour of the frame `i` of the blur: from the entry's first colour to its second over
-// five frames, times the part's colour then.
+/**
+ * `out` is the colour of the frame `i` of the blur: from the entry's first colour to its second over
+ * five frames, times the part's colour then.
+ */
 static inline void GetBlurColor(nn::util::Color4u8* out, const UNITPARTS::BlurEntry& entry, s32 i) {
     u8 a = ((5 - i) * entry.blurColor[0][3] / 5 + i * entry.blurColor[1][3] / 5);
     out->a = a * out->a / 255;
@@ -597,7 +605,7 @@ static inline void GetBlurColor(nn::util::Color4u8* out, const UNITPARTS::BlurEn
     out->b = b * out->b / 255;
 }
 
-// Draws the part's motion blur: its last five frames.
+/** Draws the part's motion blur: its last five frames. */
 void DispPartsBlur(UNITPARTS* parts) {
     bool blurPoison = HasStatus(parts->m_Unit, STATUS_POISON);
     for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
@@ -650,7 +658,6 @@ void DispPartsBlur(UNITPARTS* parts) {
     }
 }
 
-// 0x71007a3ca4
 void BTLUNIT::disp() {
     if (m_KindId == UNITKIND_MARIO_ETC) {
         bool work2NonZero = true;
@@ -761,8 +768,8 @@ void BTLUNIT::disp() {
             parts->isSetupReady();
             Model* model = parts->m_Model.get();
             if (!model->m_StateReady) {
-                // FAKE: a jump to the end of the body: main keeps this path's step to the next part
-                // before the loop's first block; `continue` puts it here.
+                // FAKE: a jump to the end of the body: the original keeps this path's step to the next
+                // part before the loop's first block; `continue` puts it here.
                 goto next;
             }
 
@@ -835,7 +842,7 @@ void BTLUNIT::disp() {
                     }
                 }
             }
-            parts->m_Unknown4d0 = 0;
+            parts->reserved_4d0 = 0;
             parts->m_AnimeFlags &= ~(0x400u | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
 
             SetPartsDispMode(this, parts);
@@ -895,8 +902,8 @@ void BTLUNIT::disp() {
                 DispParts(parts);
             }
 
-            // FAKE: a block of its own between the read and the test: the handle slots' address
-            // then stays in one register all through DispParts, as in main.
+            // FAKE: a block of its own between the read and the test: the handle slots' address then
+            // stays in one register all through DispParts, as in main.
             u32 attribute = parts->m_Attribute;
             FAKE_NEW_BLOCK();
             if (attribute & PARTSATTR_BlurOn) {
@@ -905,8 +912,9 @@ void BTLUNIT::disp() {
         }
 
             if (m_Attribute & UNITATTR_NoShadow) {
-                // FAKE: nomerge keeps the two disableShadow calls apart: keeps both disableShadow() calls separate
-                // as in main (0x7a6380, 0x7a6394); SimplifyCFG merges them otherwise.
+                // FAKE: nomerge keeps the two disableShadow calls apart: keeps both disableShadow()
+                // calls separate as in the original (0x7a6380, 0x7a6394); SimplifyCFG merges them
+                // otherwise.
                 [[clang::nomerge]] model->disableShadow();
             } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
                 // FAKE: nomerge keeps the two disableShadow calls apart
@@ -980,7 +988,6 @@ void BTLUNIT::disp() {
     }
 }
 
-// 0x71007a6650
 void UnitItemDisp(BTLUNIT* unit) {
     const char* item = GetUsableItem(unit->m_PossessionItem.c_str());
     BattleWork* battle = g_BattleWork;
@@ -991,7 +998,6 @@ void UnitItemDisp(BTLUNIT* unit) {
         return;
     }
     if (unit->m_PossessionItemIcon.get() == nullptr) {
-        // FIXME: m_ItemManager is declared a chr::Manager in BattleWork.
         item::Manager* manager = static_cast<item::Manager*>(battle->m_ItemManager);
         unit->m_PossessionItemIcon = manager->entry(0.0f, unit->m_UnitData->m_ScriptName, item);
     }
@@ -1012,7 +1018,7 @@ void UnitItemDisp(BTLUNIT* unit) {
     }
     pos += unit->m_PositionItemBaseOffset;
     pos += unit->m_PositionItemOffset;
-    // FAKE: main rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s: a shuffle
+    // FAKE: the original rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s: a shuffle
     // taking x and w from the w-cleared sum and y, z from the sum itself.
     float32x4_t lanes = pos._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
@@ -1021,7 +1027,6 @@ void UnitItemDisp(BTLUNIT* unit) {
     unit->m_PossessionItemIcon.get()->show();
 }
 
-// 0x71007a6908
 void UNITPARTS::changeGroup(const char* group) {
     Model* model = m_Model.get();
     if (model == nullptr || model->m_ModelLoads.m_Model.get() == nullptr || model->m_ModelLoads.m_MotionSource == nullptr) {
@@ -1033,7 +1038,7 @@ void UNITPARTS::changeGroup(const char* group) {
     }
 }
 
-// 0x71007a69e8
+/** Plays pose `pose` on channel `ch` of the part's model; with `force` also when it plays already. */
 void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     if (ch == 0) {
         ChangePose(this, pose, 0.0f, 3, false, force);
@@ -1054,7 +1059,7 @@ void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     }
 }
 
-// 0x71007a6b80
+/** Ends the pose on channel `ch` of the part's model. */
 void UNITPARTS::deletePoseCh(s32 ch) {
     if (ch == 0) {
         return;
@@ -1071,7 +1076,6 @@ void UNITPARTS::deletePoseCh(s32 ch) {
     model->m_ModelLoads.m_Model.get()->destroyAnime(ch);
 }
 
-// 0x71007a6c48
 void UNITPARTS::changePoseAutoBlend(const char* pose, bool keepMotion) {
     if (pose == nullptr || pose[0] == '\0') {
         return;
@@ -1081,7 +1085,6 @@ void UNITPARTS::changePoseAutoBlend(const char* pose, bool keepMotion) {
     ChangePoseBlended(this, pose, keepMotion);
 }
 
-// 0x71007a6d78
 void UNITPARTS::changeTalkPose(const char* pose, bool loop, bool immediate) {
     if (pose == nullptr || pose[0] == '\0') {
         return;
@@ -1112,7 +1115,6 @@ void UNITPARTS::changeTalkPose(const char* pose, bool loop, bool immediate) {
 
 extern "C" const void* const _ZTVN3wld3chr9ChrHandleE[];
 
-// 0x71007a6ff8
 void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit) {
     Model* model = parts->m_Model.get();
     if (model == nullptr) {
@@ -1143,8 +1145,7 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
     model->setFollow(*hp, param);
 }
 
-// 0x71007a7178
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     Model* model = parts->m_Model.get();
     if (model == nullptr || model->m_ModelLoads.m_Model.get() == nullptr || model->m_Ride == nullptr) {
@@ -1160,7 +1161,6 @@ __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     model->m_HitResultFlags &= ~0x1000000u;
 }
 
-// 0x71007a7250
 void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::util::Color4u8 color) {
     for (s32 i = 4; i > 0; i--) {
         parts->m_Disp.m_BlurWork[i] = parts->m_Disp.m_BlurWork[i - 1];

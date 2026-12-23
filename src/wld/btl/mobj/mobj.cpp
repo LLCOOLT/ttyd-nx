@@ -42,7 +42,7 @@ namespace {
 // The open sounds of the map objects (addOpenSound).
 std::vector<snd::Handle> s_OpenSounds;
 
-// The current render object of the object's model, or null.
+/** The current render object of the object's model, or null. */
 inline gfx::models::DefaultObj* GetObj(Mobj* mobj) {
     base::Model* model = mobj->m_ModelLoads.m_Model.get();
     return model->getCurrentObj();
@@ -50,7 +50,6 @@ inline gfx::models::DefaultObj* GetObj(Mobj* mobj) {
 
 }  // namespace
 
-// 0x710079e6dc
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) Mobj::~Mobj() {
     if (m_Ride != nullptr) {
@@ -60,7 +59,6 @@ __attribute__((noinline)) Mobj::~Mobj() {
     }
 }
 
-// 0x710079e854
 void Mobj::updateVisibility() {
     if (m_UpdateEnabled) {
         Chr::updateVisibility();
@@ -68,7 +66,6 @@ void Mobj::updateVisibility() {
     m_StateManager.update();
 }
 
-// 0x710079e8a4
 void Mobj::updateBefore() {
     // On a ride, the object's position follows the matrix of what it rides, turned by
     // m_RideRotate and moved by m_RideOffset.
@@ -84,10 +81,10 @@ void Mobj::updateBefore() {
                 m_RideRotate.get_x() * 0.017453292f,
                 m_RideRotate.get_y() * 0.017453292f,
                 m_RideRotate.get_z() * 0.017453292f));
-            // FAKE: the inner test reads m_Ride as a void*. Main's merge passes the tested m_Ride
-            // itself to getMtx on the null path: GVN coerces the test's load to the merge's type
-            // with a bitcast, which CVP cannot see through, so no null constant reaches the phi
-            // (tested as Ride*, CVP puts null there and SimplifyCFG drops the null path).
+            // FAKE: the inner test reads m_Ride as a void*. The original's merge passes the tested
+            // m_Ride itself to getMtx on the null path: GVN coerces the test's load to the merge's type
+            // with a bitcast, which CVP cannot see through, so no null constant reaches the phi (tested
+            // as Ride*, CVP puts null there and SimplifyCFG drops the null path).
             if (*reinterpret_cast<void**>(&m_Ride) != nullptr) {
                 // The four axes are read before any of the products (the order of the pre-RA schedule).
                 math::Vec3 ax = rotation.get_axis_x();
@@ -111,7 +108,6 @@ void Mobj::updateBefore() {
     }
 }
 
-// 0x710079ea9c
 void Mobj::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
     // The load runs in the resource category 1.
@@ -121,7 +117,6 @@ void Mobj::init(const char* name, const char* modelId) {
     fld::data::ModelFile* files = const_cast<fld::data::ModelFile*>(m_ModelData->m_Files);
     const char* texture = files->m_Texture;
     files->m_Texture = nullptr;
-    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
                        nullptr);
     files->m_Texture = texture;
@@ -134,7 +129,6 @@ void Mobj::init(const char* name, const char* modelId) {
     m_RenderWidth = m_ModelData->m_RenderWidth;
     m_RenderHeight = m_ModelData->m_RenderHeight;
     m_RenderDepth = m_ModelData->m_RenderDepth;
-    // FIXME: the shape is handed to the collision's shape manager as an object root.
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
     }
@@ -145,7 +139,6 @@ void Mobj::init(const char* name, const char* modelId) {
     m_StateManager.change(MOBJ_STATE_INIT);
 }
 
-// 0x710079eccc
 void Mobj::setup() {
     if (m_ModelData == nullptr) {
         m_ModelLoads.m_ModelKind = 0;
@@ -175,7 +168,6 @@ void Mobj::setup() {
     m_ModelLoads.m_Model.get()->m_SoundSignalTarget->m_Owner = this;
 }
 
-// 0x710079ef9c
 math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
     if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
         gfx::lct::Manager* locators = obj->m_Locators;
@@ -186,7 +178,6 @@ math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
     return math::Vec3::Zero();
 }
 
-// 0x710079f1c8
 void Mobj::setModelFadeModeToOriginalOpacity() {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
@@ -196,21 +187,19 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
         // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
-        // link, it keeps the empty-list test that main has.
+        // link, it keeps the empty-list test that the original has.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeType = 4;
 }
 
-// 0x710079f494
 void Mobj::setBakeFade(const char* material, f32 rate) {
     if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
         obj->setBakeFade(material, rate);
     }
 }
 
-// Sets the speed of the animation on channel `index` of `mobj`'s render object (name invented; declared in
-// work.cpp). No copy in main: StageWork::init gets it inlined at link time.
+/** Sets the speed of the animation on channel `index` of `mobj`'s render object. Name invented. */
 // FAKE: out of line here so that the inlining happens at link time.
 void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
@@ -219,7 +208,6 @@ void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
     }
 }
 
-// 0x710079f4e0
 void Mobj::setBakeFadeSrcTexture(const char* material, const char* texture) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
@@ -228,7 +216,7 @@ void Mobj::setBakeFadeSrcTexture(const char* material, const char* texture) {
     gfx::util::SetBakeFadeSrcTexture(obj, std::string(material), std::string(texture));
 }
 
-// 0x710079f6d0
+/** Sets the texture the baked light of `material` fades to. */
 void Mobj::setBakeFadeDstTexture(const char* material, const char* texture) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
@@ -239,9 +227,11 @@ void Mobj::setBakeFadeDstTexture(const char* material, const char* texture) {
 
 namespace {
 
-// Puts `texture` of the model's own "<file>.bntx" on every "_MM" sampler of `material`: the
-// source texture (`dst` false) or the destination (true, "_MM2").
-// FAKE: always_inline: main inlines it into both setBakeFadeSrcTextureFromRes and
+/**
+ * Puts `texture` of the model's own "<file>.bntx" on every "_MM" sampler of `material`: the
+ * source texture (`dst` false) or the destination (true, "_MM2").
+ */
+// FAKE: always_inline: the original inlines it into both setBakeFadeSrcTextureFromRes and
 // setBakeFadeDstTextureFromRes.
 __attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj, const char* material,
                                                                      const char* texture, bool dst) {
@@ -292,17 +282,15 @@ __attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj,
 
 }  // namespace
 
-// 0x710079f8c0
 void Mobj::setBakeFadeSrcTextureFromRes(const char* material, const char* texture) {
     SetBakeFadeTextureFromRes(this, material, texture, false);
 }
 
-// 0x710079fb44
+/** The same with a texture out of the object's own files. */
 void Mobj::setBakeFadeDstTextureFromRes(const char* material, const char* texture) {
     SetBakeFadeTextureFromRes(this, material, texture, true);
 }
 
-// 0x710079fdb0
 void Mobj::addOpenSound(snd::Handle& sound) {
     if (strcmp(m_ModelLoads.m_AnimeNames[0].c_str(), "展開") != 0) {
         return;
@@ -327,7 +315,6 @@ void Mobj::addOpenSound(snd::Handle& sound) {
     }
 }
 
-// 0x71007a0010
 void* Mobj::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }

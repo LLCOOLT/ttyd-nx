@@ -7,28 +7,30 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The events of unit_mahorn by index. */
 data::BATTLEDATA mahorn_data_table[] = {
-    {29, "counter_damage_event"},
-    {30, "counter_damage_event"},
-    {31, "counter_damage_event"},
-    {32, "counter_damage_event"},
-    {33, "counter_damage_event"},
-    {34, "counter_damage_event"},
-    {35, "counter_damage_event"},
-    {36, "counter_damage_event"},
-    {37, "counter_damage_event"},
-    {38, "counter_damage_event"},
-    {62, "btldefaultevt_Reaction"},
-    {48, "avoid_miss_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The unit's second table of events by index; the scripts choose it by its name. */
 data::BATTLEDATA mahorn_data_table2[] = {
-    {48, "avoid_miss_event"},
-    {62, "btldefaultevt_Reaction"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_mahorn("ENEMY_MAHORN_BASIC_PARAM", 0x4, "ENEMY_MAHORN_REGIST_STATUS", 6, "mahorn_parts",

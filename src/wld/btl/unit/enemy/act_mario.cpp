@@ -7,13 +7,16 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA act_mario_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
-// The actors of the play. The battle data module registers the entries from the second on as
-// act_teresa1, act_teresa2, act_atomic_teresa, act_kinopio1, act_kinopio2, act_kinopiko and
-// act_christine.
+/**
+ * The actors of the play. The battle data module registers the entries from the second on as
+ * act_teresa1, act_teresa2, act_atomic_teresa, act_kinopio1, act_kinopio2, act_kinopiko and
+ * act_christine.
+ */
 data::ENTRYUNIT act_mario_entry[] = {
     {"俳優クラウダ", 0, 0x4000004, math::Vec3(-140.0f, 0.0f, 5.0f)},
     {"俳優テレサ", 1, 0x4000004, math::Vec3(45.0f, 40.0f, 0.0f)},

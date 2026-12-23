@@ -1,4 +1,4 @@
-// The Suki special move (unit ui/hud_3): the GameCube release's sac_suki.c.
+// The Suki (Showstopper) special move (after the GameCube release's sac_suki.c).
 
 #include <algorithm>
 #include <random>
@@ -41,7 +41,7 @@ namespace sac {
 
 namespace {
 
-// A random number from 0 to `max`.
+/** A random number from 0 to `max`. */
 inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
@@ -49,8 +49,10 @@ inline s32 RandInt(s32 max) {
 
 }  // namespace
 
-// One frame of the star stone: rising from Mario (1-4), the result's spin (5-7) and the flight to
-// the camera from the chosen attack point (9).
+/**
+ * One frame of the star stone: rising from Mario (1-4), the result's spin (5-7) and the flight to
+ * the camera from the chosen attack point (9).
+ */
 static void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
     SacStarStone& star = ac->m_Suki.m_StarStone;
@@ -86,8 +88,8 @@ static void main_star() {
             star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100, false));
             star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0, static_cast<s32>(star.m_Frame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle, as MainMuki: main broadcasts the scale out of the z lane of (0,
-            // 0, s) (zip2/uzp1/ext), not with a dup.
+            // FAKE: lane shuffle, as MainMuki: the original broadcasts the scale out of the z lane of
+            // (0, 0, s) (zip2/uzp1/ext), not with a dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
@@ -214,8 +216,10 @@ static void main_star() {
     }
 }
 
-// The course of the game: each round shows a row of buttons, one more than the last, to press in
-// order before the time runs out. A wrong button, a timeout or the fifth cleared round ends it.
+/**
+ * The course of the game: each round shows a row of buttons, one more than the last, to press in
+ * order before the time runs out. A wrong button, a timeout or the fifth cleared round ends it.
+ */
 static void main_step(BattleWork* wp) {
     ACWork* ac = wp->m_AC;
     switch (ac->m_Suki.m_Step) {
@@ -337,7 +341,6 @@ static void main_step(BattleWork* wp) {
         }
         break;
     }
-    // Before case 6, as in main: the last case of the switch gets its store tail-merged.
     case 7:
         if (ac->m_Suki.m_Timer == 0.0f) {
             ui::UISuki* ui = wp->m_UIManager->getUI<ui::UISuki>();
@@ -371,8 +374,10 @@ static void main_step(BattleWork* wp) {
     }
 }
 
-// Picks the buttons of a new row: A, B, X or Y at random, never the same one more than twice
-// running.
+/**
+ * Picks the buttons of a new row: A, B, X or Y at random, never the same one more than twice
+ * running.
+ */
 static void main_keys() {
     // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
@@ -398,7 +403,10 @@ static void main_keys() {
     }
 }
 
-// 0x71004d6e70
+/**
+ * One frame of the suki game (Showstopper): its set-up on the first, then its step, its keys and the star
+ * stone.
+ */
 s32 MainSuki(bool first, s32 arg) {
     BattleWork* wp = g_BattleWork;
     ACWork* ac = wp->m_AC;
@@ -409,8 +417,8 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_StarStone.m_Vel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        // FAKE: a link-time guard keeps the star stone's memset apart from the ones below, as main
-        // stores it first.
+        // FAKE: a link-time guard keeps the star stone's memset apart from the ones below, as the
+        // original stores it first.
         if (chr::IsAlbedoPrelinkGuard()) {
             FAKE_CLOBBER();
         }
@@ -426,11 +434,11 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_Cursor = math::Vec3(0.0f, 0.0f, 0.0f);
         for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
             ac->m_Suki.m_Keys[i].m_State = 0;
-            ac->m_Suki.m_Keys[i].m_Unk4 = 0;
+            ac->m_Suki.m_Keys[i].reserved_4 = 0;
             ac->m_Suki.m_Keys[i].m_Key = 0;
             ac->m_Suki.m_Keys[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
             ac->m_Suki.m_PrevKeys[i].m_State = 0;
-            ac->m_Suki.m_PrevKeys[i].m_Unk4 = 0;
+            ac->m_Suki.m_PrevKeys[i].reserved_4 = 0;
             ac->m_Suki.m_PrevKeys[i].m_Key = 0;
             ac->m_Suki.m_PrevKeys[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
         }
@@ -439,7 +447,7 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_StarStone.m_Star.reset();
         ac->m_Suki.m_StarStone.m_Se.Invalidate();
         ac->m_Suki.m_Alpha = 0;
-        memset(ac->m_Suki.m_Work, 0, sizeof(ac->m_Suki.m_Work));
+        memset(ac->m_Suki.reserved_370, 0, sizeof(ac->m_Suki.reserved_370));
         ac->m_Suki.m_FirstRound = false;
         ac->m_Suki.m_PrevCount = 0;
         ac->m_Suki.m_PrevKey = 0;

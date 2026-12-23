@@ -12,11 +12,14 @@
 
 namespace wld {
 namespace btl {
+
+class BattleWork;
+
 namespace mobj {
 
 class Mobj;
 
-// The ids the MobjStateManager constructor stores each state at.
+/** The ids the MobjStateManager constructor stores each state at. */
 enum MobjStateId {
     MOBJ_STATE_IDLE = 0,
     MOBJ_STATE_INIT = 1,
@@ -24,11 +27,11 @@ enum MobjStateId {
     MOBJ_STATE_NUM = 3,
 };
 
-// A battle map object's state machine (RTTI wld::btl::mobj::MobjStateManager, 0x48 bytes).
+/** A battle map object's state machine (RTTI wld::btl::mobj::MobjStateManager, 0x48 bytes). */
 class MobjStateManager : public base::StateManager<Mobj, MobjStateId> {
 public:
-    explicit MobjStateManager(Mobj* mobj);  // 0x71007a0364
-    ~MobjStateManager() override;          // 0x71007a0584 (deleting)
+    explicit MobjStateManager(Mobj* mobj);
+    ~MobjStateManager() override;
 
     Mobj* m_Mobj;  // 0x40: the owner again
 };
@@ -37,49 +40,54 @@ static_assert(offsetof(MobjStateManager, m_Mobj) == 0x40, "MobjStateManager layo
 
 class Manager;
 
+/** A map object of the battle's stage. */
 class Mobj : public wld::mobj::MobjBase {
 public:
-    // Made in a slot of the manager's pool (inlined into Manager::entry).
+    /** Made in a slot of the manager's pool. */
     explicit Mobj(Manager* manager);
-    virtual ~Mobj();  // 0x710079e6dc
+    virtual ~Mobj();
 
     static const chr::ChrType* GetStaticType() {
         return chr::StaticChrType<Mobj, wld::mobj::MobjBase>();
     }
 
-    // The base updates while m_UpdateEnabled, then the state machine (slots 3 and 4).
-    void updateVisibility() override;  // 0x710079e854
-    void updateBefore() override;      // 0x710079e8a4
-    void* getDefaultParam() override;  // 0x71007a0010: the type node (GetStaticType)
+    /** The base updates while m_UpdateEnabled, then the state machine (slots 3 and 4). */
+    void updateVisibility() override;
+    void updateBefore() override;
+    void* getDefaultParam() override;  // the type node (GetStaticType)
 
-    // Names the object `name` and loads the model of the map object model `modelId`
-    // (0x710079ea9c).
+    /** Names the object `name` and loads the model of the map object model `modelId`. */
     void init(const char* name, const char* modelId);
-    // Sets the map object up once its models are loaded (the Init state's update).
-    void setup();  // 0x710079eccc
-    // The world position of the locator `node` of the model's skeleton (zero without one;
-    // btl::mobj::GetLocatorWorldPos, 0x710079ef9c).
+    /** Sets the map object up once its models are loaded (the Init state's update). */
+    void setup();
+    /**
+     * The world position of the locator `node` of the model's skeleton (zero without one;
+     * btl::mobj::GetLocatorWorldPos).
+     */
     math::Vec3 getLocatorWorldPos(const char* node);
-    // Puts the model's fade back to the materials' own opacity (0x710079f1c8; named after
-    // btl::stage SetObjectModelFadeModeToOriginalOpacity).
+    /**
+     * Puts the model's fade back to the materials' own opacity (named after btl::stage
+     * SetObjectModelFadeModeToOriginalOpacity).
+     */
     void setModelFadeModeToOriginalOpacity();
-    // The bake fade of the material `material` (btl::mobj::BlendMM; 0x710079f494).
+    /** The bake fade of the material `material` (btl::mobj::BlendMM). */
     void setBakeFade(const char* material, f32 rate);
-    // The bake fade's source and destination textures of `material` (BlendMM; 0x710079f4e0,
-    // 0x710079f6d0).
+    /** The bake fade's source and destination textures of `material` (BlendMM). */
     void setBakeFadeSrcTexture(const char* material, const char* texture);
     void setBakeFadeDstTexture(const char* material, const char* texture);
-    // The same from the textures of the model's own resource file ("<file>.bntx"): every
-    // sampler of `material` whose name ends in "_MM" gets `texture` (btl::mobj::MineResBlendMM;
-    // 0x710079f8c0, 0x710079fb44).
+    /**
+     * The same from the textures of the model's own resource file ("<file>.bntx"): every sampler of `material`
+     * whose name ends in "_MM" gets `texture` (btl::mobj::MineResBlendMM).
+     */
     void setBakeFadeSrcTextureFromRes(const char* material, const char* texture);
     void setBakeFadeDstTextureFromRes(const char* material, const char* texture);
-    // While the object plays its "展開" (open) animation: turns the open sounds already playing
-    // down by SND_MOBJ_OPEN_VOLUME_RATE and keeps `sound` with them (the sound signal target's
-    // notifyVoice; 0x710079fdb0).
+    /**
+     * While the object plays its "展開" (open) animation: turns the open sounds already playing down by
+     * SND_MOBJ_OPEN_VOLUME_RATE and keeps `sound` with them (the sound signal target's notifyVoice).
+     */
     void addOpenSound(snd::Handle& sound);
 
-    void* m_Group;       // 0xf20: the manager's (Manager::m_Group)
+    BattleWork* m_BattleWork;  // 0xf20: the manager's
     Manager* m_Manager;  // 0xf28
     MobjStateManager m_StateManager;  // 0xf30
     s32 m_NextState;  // 0xf78: the state the Init state changes to once the setup is done
@@ -112,7 +120,7 @@ public:
     u8 pad_1034[0x1040 - 0x1034];
 };
 static_assert(sizeof(Mobj) == 0x1040, "Mobj layout");
-static_assert(offsetof(Mobj, m_Group) == 0xf20, "Mobj layout");
+static_assert(offsetof(Mobj, m_BattleWork) == 0xf20, "Mobj layout");
 static_assert(offsetof(Mobj, m_RideOffset) == 0xfa0, "Mobj layout");
 static_assert(offsetof(Mobj, m_MoveCount) == 0xfe0, "Mobj layout");
 static_assert(offsetof(Mobj, m_Moving) == 0x1030, "Mobj layout");
@@ -121,7 +129,5 @@ static_assert(offsetof(Mobj, m_Moving) == 0x1030, "Mobj layout");
 }  // namespace btl
 }  // namespace wld
 
-// Instantiated in src/wld/btl/mobj/mobj.cpp (the manager's destructor reaches the base's vtable
-// through the GOT).
-// Kept (possibly original): instantiated in another file, as in main.
+// Instantiated in src/wld/btl/mobj/mobj.cpp.
 extern template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;

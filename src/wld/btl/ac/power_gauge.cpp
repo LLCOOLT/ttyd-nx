@@ -1,5 +1,4 @@
-// The held power gauge action command (unit ui/hud, entry 10 of the action command table at
-// 0x7100ecefe0).
+// The held power gauge action command (entry 10 of the action command table).
 
 #include <cstring>
 #include <random>
@@ -19,7 +18,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100475064
 template <>
 UIPowerGauge* Manager::getUI<UIPowerGauge>() {
     return DynamicCast<UIPowerGauge>(m_UIs[UI_INDEX_POWER_GAUGE].get());
@@ -37,35 +35,20 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-struct PowerGaugeInit {
-    f32 time;
-    f32 gauge;
-    f32 fillTime;
-    s32 maxFrames;
-};
-
-// FAKE: nested sub-struct wrapper keeps ACWork+0xe88 as a two-level GEP base for str w10, [x9, #0xc]
-struct ACPowerWrap {
-    u8 pad[0xe88];
-    PowerGaugeInit power;
-};
-
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100474b40
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 PowerGaugeMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
     case 0:
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>()->start();
         ac->m_Timer = 99;
-        std::memset(&reinterpret_cast<ACPowerWrap*>(ac)->power, 0, 12);
+        std::memset(&ac->m_PowerTime, 0, offsetof(ACWork, m_PowerMaxFrames) - offsetof(ACWork, m_PowerTime));
         ac->m_OutputParams[0] = 0;
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
-        reinterpret_cast<ACPowerWrap*>(ac)->power.maxFrames = ac->m_Params[1] + ac->m_Params[2];
+        ac->m_PowerMaxFrames = ac->m_Params[1] + ac->m_Params[2];
         switch (ac->m_Params[0]) {
         case 0:
             ac->m_PowerKeys = BTLPAD_TRIGGERLEFT | BTLPAD_TRIGGERRIGHT;
@@ -262,15 +245,12 @@ s32 PowerGaugeMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100475170
+/** The command's result (ACWork::m_Result). */
 s32 PowerGaugeResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one unless bit 0 of its display flags is
-// set.
-// 0x7100475190
+/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
 void PowerGaugeStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & 1)) {

@@ -1,5 +1,5 @@
-// The aimed shot action command (unit ui/hud_3, entry 14 of the action command table at
-// 0x7100ecefe0): steer the swaying cursor onto the target with the stick before time runs out.
+// The aimed shot action command (entry 14 of the action command table): steer the swaying cursor onto the
+// target with the stick before time runs out.
 
 #include <math.h>
 #include <random>
@@ -37,9 +37,11 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-// Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position (its own
-// for a PARTSATTR_Independence part, else its unit's plus its offset, mirrored by the unit's
-// facing) plus its hit offsets scaled by the unit's size, mirrored by its side's facing.
+/**
+ * Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position (its own
+ * for a PARTSATTR_Independence part, else its unit's plus its offset, mirrored by the unit's
+ * facing) plus its hit offsets scaled by the unit's size, mirrored by its side's facing.
+ */
 inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -69,8 +71,10 @@ inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     return math::Vec3(x, y, z);
 }
 
-// Draws a new swing of the cursor's sway on one axis: 120 to 239 frames, 25 either way (`amp` gets
-// the 25). Returns the signed swing, still to be scaled by m_Params[3] percent and 0.6.
+/**
+ * Draws a new swing of the cursor's sway on one axis: 120 to 239 frames, 25 either way (`amp` gets
+ * the 25). Returns the signed swing, still to be scaled by m_Params[3] percent and 0.6.
+ */
 inline f32 NewSway(f32& period, f32& frame, f32& amp) {
     f32 length = static_cast<f32>(std::uniform_int_distribution<s32>(0, 119)(math::g_RandomEngine) + 120);
     amp = 25.0f;
@@ -81,10 +85,11 @@ inline f32 NewSway(f32& period, f32& frame, f32& amp) {
 
 }  // namespace
 
-// Runs a frame of the command: the cursor starts up and to the left of the part's hit position
-// (unit m_Params[0], part m_Params[1]) and sways (m_Params[3] percent); the stick moves it
-// (m_Params[5] percent). After m_Params[2] frames it is on target within m_Params[4]. Always 1.
-// 0x71004bf690
+/**
+ * Runs a frame of the command: the cursor starts up and to the left of the part's hit position (unit
+ * m_Params[0], part m_Params[1]) and sways (m_Params[3] percent); the stick moves it (m_Params[5] percent).
+ * After m_Params[2] frames it is on target within m_Params[4]. Always 1.
+ */
 s32 ShotTargetMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 sway = ac->m_Params[3];
@@ -99,9 +104,10 @@ s32 ShotTargetMain() {
             unit::UNITPARTS* parts = unit->getParts(ac->m_Params[1]);
             math::Vec3 pos = GetHitPos(unit, parts);
             ac->m_ShotOnTarget = false;
-            ac->m_ShotAngle2 = 0.0f;
+            ac->reserved_d54 = 0.0f;
             f32 z = pos.get_z();
-            // FAKE: keeps the set vector live across set_z so the redundant z and w=0 inserts match main.
+            // FAKE: keeps the set vector live across set_z so the redundant z and w=0 inserts match the
+            // original.
             FAKE_VALUE_FP(pos._v);
             pos.set_z(z);
             ac->m_ShotTargetPos._v = pos._v;
@@ -171,7 +177,6 @@ s32 ShotTargetMain() {
                                         static_cast<s32>(done * 1000.0f), total, false);
                 f32 speed = static_cast<f32>(ac->m_Params[5]) / 100.0f;
                 f32 moveX = stickX / 10.0f * speed;
-                // y is stepped before x (main's order).
                 f32 cursorY = ac->m_ShotCursorPos.get_y();
                 f32 moveY = stickY / 10.0f * speed;
                 f32 y = cursorY + moveY;
@@ -248,12 +253,12 @@ s32 ShotTargetMain() {
     }
 }
 
-// The action command's result (ACWork::m_Result).
+/** The action command's result (ACWork::m_Result). */
 s32 ShotTargetResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the action command: moves its step (ACWork::m_Timer) to the stopping one.
+/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
 void ShotTargetStop() {
     g_BattleWork->m_AC->m_Timer = 1003;
 }

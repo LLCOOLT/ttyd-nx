@@ -15,7 +15,7 @@ namespace btl {
 struct StageObjectFixData;
 namespace data {
 
-// The fixed data of a unit kind.
+/** The fixed data of a unit kind. */
 struct UNITDATA {
     // The kind's name ("ENEMY_KURIBOO_BASIC_PARAM"); the table has the kind under it and under
     // m_ScriptName (SetupTables).
@@ -94,7 +94,7 @@ struct UNITDATA {
 };
 static_assert(sizeof(UNITDATA) == 0x200, "UNITDATA layout");
 
-// The fixed data of one part of a unit kind; a kind's parts are consecutive entries.
+/** The fixed data of one part of a unit kind; a kind's parts are consecutive entries. */
 struct UNITPARTSFIXDATA {
     s32 m_Id;
     // The part's name and its model's (the GameCube release's BattleUnitKindPart partName and
@@ -120,13 +120,13 @@ struct UNITPARTSFIXDATA {
 };
 static_assert(sizeof(UNITPARTSFIXDATA) == 0x90, "UNITPARTSFIXDATA layout");
 
-// One entry of a part's pose table (UNITPARTS::m_PoseTable).
+/** One entry of a part's pose table (UNITPARTS::m_PoseTable). */
 struct BATTLEPOSE {
     s32 m_Type;  // POSETYPE_*, or a STATUS_* for the status poses
     const char* m_Pose;
 };
 
-// A weapon (the attack data the btl::weapon natives name by string). Only its name is mapped.
+/** A weapon (the attack data the btl::weapon natives name by string). Only its name is mapped. */
 struct WEAPON {
     const char* m_Name;
     const char* m_MsgName;     // 0x8: the message of its name (the party menu's moves)
@@ -137,18 +137,18 @@ struct WEAPON {
     const char* m_MsgExplain;  // 0x20: the message the party menu explains it with
     // The chance in a hundred that the weapon hits (btl::BattlePreCheckDamage).
     s32 m_Accuracy;  // 0x28
-    // The number an item's message shows for the item's weapon (fld::data::GetMessageValue
-    // kind 6; meaning not traced).
+    // The number an item's message shows for the item's weapon (fld::data::GetMessageValue kind 6), and what
+    // the command list shows as its cost.
     s32 m_ItemValue;  // 0x2c
     // The star power the weapon takes, in whole units (the pouch's ap counts hundredths;
     // CommandWork::checkWeaponTargetNum).
     s32 m_SpCost;  // 0x30
     // What a successful action command of the weapon puts in the audience's AP report
-    // (BattleActionCommandDeclareACResult): its rate and a second value, each scaled by the
-    // result, and two values copied (meanings provisional).
+    // (BattleActionCommandDeclareACResult): its rate and a second value, each scaled by the result, and two
+    // values copied.
     f32 m_AcSuccessRate;  // 0x34
     // What a stylish move of the weapon puts in the audience's AP report (the natives
-    // DeclareAcrobatSuccess*): its rate, a second value and a count (meanings provisional).
+    // DeclareAcrobatSuccess*): its rate, a second value and a count. Names invented.
     f32 m_AcrobatRate;   // 0x38
     f32 m_AcSuccessBonus;  // 0x3c
     f32 m_AcrobatBonus;  // 0x40
@@ -297,12 +297,12 @@ const u32 WEAPON_TARGET_FLAG_SINGLE = 0x1000000;
 const u32 WEAPON_ATTACK_FLAG_JUMP = 0x1000;
 const u32 WEAPON_ATTACK_FLAG_HAMMER = 0x2000;
 
-// The function a damage function name stands for, or null (0x71004e3850).
+/** The function a damage function name stands for, or null. */
 weapon::DamageFunction GetDamageFunction(const char* name);
 
-// A unit's resistances.
-// The number of values of a REGISTSTATUS.
+/** The number of values of a REGISTSTATUS. */
 const s32 REGIST_NUM = 22;
+/** A unit's resistances. */
 struct REGISTSTATUS {
     union {
         // The resistance to each status, out of 100 (wld::btl::GetRegistStatus maps the status).
@@ -315,29 +315,26 @@ struct REGISTSTATUS {
 };
 static_assert(sizeof(REGISTSTATUS) == 0x58, "REGISTSTATUS layout");
 
-// The tables, by name: the weapons (0x7102573c00), the defences and the defence attributes of
-// the parts (five values each, by DEFENCE_*; 0x7102573cc0, 0x7102573ce0), the pose tables
-// (0x7102573d20) and the parts' fixed data (0x7102573d60). The file that defines them is not
-// decompiled; the natives reach them with adrp/add.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The tables, by name: the weapons, the defences and the defence attributes of the parts (five values each,
+// by DEFENCE_*), the pose tables and the parts' fixed data.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable;
-// The units' resistances (0x7102573ca0).
+// The units' resistances.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<REGISTSTATUS> g_RegistTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> g_DefenceTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> g_DefenceAttrTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEPOSE> g_PoseTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITPARTSFIXDATA> g_UnitPartsFixDataTable;
 
-// Tables whose entries no decompiled code reads yet (class names from RTTI).
 struct UNITFIXDATA;
+/** One of the items a unit kind can hold or drop, with its odds. */
 struct BtlUnitItemList {
     const char* itemName;
-    s32 weight;      // 0x8: for the item a unit holds (Npc::setBattleGroup)
-    s32 dropWeight;  // 0xc: for the item a battle drops (btl::DecideBattleRewards)
+    s32 weight;      // for the item a unit holds (Npc::setBattleGroup)
+    s32 dropWeight;  // for the item a battle drops (btl::DecideBattleRewards)
 };
 static_assert(sizeof(BtlUnitItemList) == 0x10, "BtlUnitItemList layout");
 static_assert(offsetof(BtlUnitItemList, dropWeight) == 0xc, "BtlUnitItemList layout");
-// An action command's parameters (by weapon; btl::weapon GetACParam and the like).
+/** An action command's parameters (by weapon; btl::weapon GetACParam and the like). */
 struct WeaponAC {
     const char* m_Name;
     // Eight parameters for each level.
@@ -348,9 +345,8 @@ struct WeaponAC {
 static_assert(sizeof(WeaponAC) == 0x108, "WeaponAC layout (LoadData walks the AC tables with a 0x108 stride)");
 struct ENTRYUNIT;
 
-// The other tables: the unit kinds (0x7102573c20), their fixed data (0x7102573c40), the items
-// (0x7102573c60), the units' item lists (0x7102573c80), the action commands' parameters
-// (0x7102573d00) and the entry units (0x7102573d80).
+// The other tables: the unit kinds, their fixed data, the items, the units' item lists, the action commands'
+// parameters and the entry units.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITDATA> g_UnitDataTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITFIXDATA> g_UnitFixDataTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<fld::data::ItemData> g_ItemDataTable;
@@ -358,9 +354,10 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BtlUnitItemLis
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<WeaponAC> g_WeaponACTable;
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<ENTRYUNIT> g_EntryUnitTable;
 
-// Add an entry to a table unless one has the name already (0x71004e2930 onward). The weapons
-// and the action commands also store `name` as the entry's name. The unit kinds are added under
-// two names each.
+/**
+ * Add an entry to a table unless one has the name already. The weapons and the action commands also store
+ * `name` as the entry's name. The unit kinds are added under two names each.
+ */
 void AddWeapon(const char* name, WEAPON* weapon);
 void AddWeaponAC(const char* name, WeaponAC* data);
 void AddUnitPartsFixData(const char* name, UNITPARTSFIXDATA* data);
@@ -369,11 +366,13 @@ void AddDefenceAttr(const char* name, s32* data);
 void AddRegistStatus(const char* name, REGISTSTATUS* data);
 void AddUnitData(const char* name, UNITDATA* data);
 void AddEntryUnit(const char* name, ENTRYUNIT* data);
-// Adds the unit tables main defines itself (0x71004702e0).
+/** Adds the unit tables that are part of the program, not of a data module. */
 void AddMainUnitData();
 
-// One of the battle's named parameters (wld::btl::data::s_Data, s_DataNum of the battle data
-// module): a named entry, then the entries without a name that belong to it.
+/**
+ * One of the battle's named parameters (wld::btl::data::s_Data, s_DataNum of the battle data
+ * module): a named entry, then the entries without a name that belong to it.
+ */
 struct ParamData {
     const char* m_Name;
     f32 m_Value;
@@ -381,15 +380,16 @@ struct ParamData {
     const char* m_String;
 };
 
-// The handle of the module that holds the parameters (0x7102573ac8).
+// The handle of the module that holds the parameters.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_ParamDataRes;
 
-// The entry `index` places after the parameter called `name` (the named entry itself for 0), or
-// null (0x71004e3ad0).
+/** The entry `index` places after the parameter called `name` (the named entry itself for 0), or null. */
 ParamData* GetParamData(const char* name, s32 index);
 
-// One enemy of the tattle data (wld::btl::data::s_Data, s_DataNum of the module at
-// g_EnemyDataRes; 0x50 bytes). Only what fld::data::GetMessageValue reads is mapped.
+/**
+ * One enemy of the tattle data (wld::btl::data::s_Data, s_DataNum of the module at
+ * g_EnemyDataRes; 0x50 bytes). Only what fld::data::GetMessageValue reads is mapped.
+ */
 struct EnemyData {
     u8 pad_0[0x4];
     s32 m_Attack;        // 0x4
@@ -402,32 +402,32 @@ struct EnemyData {
 };
 static_assert(sizeof(EnemyData) == 0x50, "EnemyData layout");
 
-// The handle of data_Nozzle, the stage's attack data by stage set (0x7102573ae8; StageWork::init).
+// The handle of data_Nozzle, the stage's attack data by stage set (StageWork::init).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_NozzleDataRes;
 
-// The handle of the module that holds the enemies' data (0x7102573a88).
+// The handle of the module that holds the enemies' data.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_EnemyDataRes;
 
-// The enemy `id`, or with a non-empty `name` the enemy of unit `name` (0x71003e1db0).
+/** The enemy `id`, or with a non-empty `name` the enemy of unit `name`. */
 const EnemyData* FindParamData(const char* id, const char* name);
 
-// The handle of the module that holds the audience kinds' data (0x7102573aa8).
+// The handle of the module that holds the audience kinds' data.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceDataRes;
 
-// One named table of the battle's drop data (wld::btl::data::s_Data of the module at
-// g_DropDataRes; a null name ends it).
+/**
+ * One named table of the battle's drop data (wld::btl::data::s_Data of the module at
+ * g_DropDataRes; a null name ends it).
+ */
 struct NamedTable {
     const char* m_Name;
     const void* m_Data;
 };
 
-// The handle of the module that holds the coin drop tables (0x71025739e8; FIXME: the name is
-// ours).
+// The handle of the module that holds the coin drop tables. Name invented.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_DropDataRes;
 
-// The battle unit data modules that SetupTables reads, loaded with the battle (0x71004db670):
-// data_BattleUnit_enemy, _mapobj, _mario, _npc and _party (0x7102573848-0x71025738c8, 0x20
-// apart), data_BattleUnitParts (0x71025738e8) and data_BattlePoseTable (0x7102573908).
+// The battle unit data modules that SetupTables reads, loaded with the battle: data_BattleUnit_enemy, _mapobj,
+// _mario, _npc and _party (0x20 apart), data_BattleUnitParts and data_BattlePoseTable.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitEnemyDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitMapObjDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitMarioDataRes;
@@ -435,9 +435,8 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitNpcDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitPartyDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitPartsDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_PoseTableDataRes;
-// The weapon modules (data_battle_weapon_enemy, _mario, _party, _item and _other;
-// 0x7102573928-0x71025739a8, 0x20 apart) and data_ItemList, data_HeartParam and data_FallObj
-// (0x71025739c8-0x7102573a08), loaded by LoadData.
+// The weapon modules (data_battle_weapon_enemy, _mario, _party, _item and _other, 0x20 apart) and
+// data_ItemList, data_HeartParam and data_FallObj, loaded by LoadData.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WeaponEnemyDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WeaponMarioDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WeaponPartyDataRes;
@@ -447,34 +446,41 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_ItemListDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_HeartParamDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_FallObjDataRes;
 
-// Loads the battle data modules into category 3, fills the tables from them (SetupTables) and
-// loads the battle's common scripts (0x71004db670).
+/**
+ * Loads the battle data modules into category 3, fills the tables from them (SetupTables) and loads the
+ * battle's common scripts.
+ */
 void LoadData();
 
-// Empties the unit, parts, pose, resistance, defence, data table and entry unit tables and fills
-// them again: the unit kinds' fixed data, then the loaded modules' entries, then the unit's own
-// defences and resistances (0x71004dce10).
+/**
+ * Empties the unit, parts, pose, resistance, defence, data table and entry unit tables and fills them again:
+ * the unit kinds' fixed data, then the loaded modules' entries, then the unit's own defences and resistances.
+ */
 void SetupTables();
 
-// The battle placements of the current area ("contents:/data/battle/dispos/<area>") and the
-// common ones ("dispos/bti"), 0x7102573808 and 0x7102573828, and the area LoadDispos last loaded
-// (0x7102573be8).
+// The battle placements of the current area ("contents:/data/battle/dispos/<area>"), the common ones
+// ("dispos/bti") and the area LoadDispos last loaded.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
 extern __attribute__((visibility("hidden"))) std::string g_DisposArea;
 
-// Loads the battle placements (dispos) of `area` and the common ones into resource category 5
-// when the pouch's battle entry flag is set, keeping the area (0x71004e3480), and those a
-// battle setup table's area uses (0x71004e3180).
+/**
+ * Loads the battle placements (dispos) of `area` and the common ones into resource category 5 when the pouch's
+ * battle entry flag is set, keeping the area, and those a battle setup table's area uses.
+ */
 void LoadDispos(const char* area);
 void LoadDisposForSetupTable(const char* table);
-// The same without the flag, for the field's battle setup (0x71004e2310, category 5) and the
-// map preload (0x71004e2480, category 10); nothing is loaded for a null area.
+/**
+ * The same without the flag, for the field's battle setup (category 5) and the map preload (category 10);
+ * nothing is loaded for a null area.
+ */
 void LoadMapDispos(const char* area);
 void PreloadDispos(const char* area);
 
-// One battle stage (wld::btl::data::btlstage_tbl of the dispos modules, ended by a null name;
-// 0xc0 bytes; FIXME: the same layout as BgSetAttackData). Only the name and the objects are mapped.
+/**
+ * One battle stage (wld::btl::data::btlstage_tbl of the dispos modules, ended by a null name; 0xc0 bytes).
+ * Laid out as BgSetAttackData; only the name and the objects are named here.
+ */
 struct BattleStageData {
     const char* m_Name;
     u8 pad_8[0x28 - 0x8];
@@ -485,11 +491,10 @@ struct BattleStageData {
 };
 static_assert(sizeof(BattleStageData) == 0xc0, "BattleStageData layout");
 
-// The stage called `name`, from the area's placements and then the common ones, or null
-// (0x71004e3620).
+/** The stage called `name`, from the area's placements and then the common ones, or null. */
 BattleStageData* GetBattleStageData(const char* name);
 
-// The audience settings, by the names of the battle data (0x71004e3770). 1 and 4 have no name.
+// The audience settings, by the names of the battle data. 1 and 4 have no name.
 const s32 AUDIENCE_SETTING_NORMAL = 0;
 const s32 AUDIENCE_SETTING_STAGE2_BOSS = 2;
 const s32 AUDIENCE_SETTING_FULL = 3;
@@ -499,7 +504,7 @@ const s32 AUDIENCE_SETTING_VARIETY_FULL_NO_HEAVY_BOMB = 7;
 const s32 AUDIENCE_SETTING_VARIETY_FULL_NO_HEAVY_BOMB_TERESA_PANSY = 8;
 s32 GetAudienceSetting(const char* name);
 
-// The weapon called `name`, or null (0x71004e2e70).
+/** The weapon called `name`, or null. */
 WEAPON* GetWeapon(const char* name);
 
 }  // namespace data

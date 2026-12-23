@@ -7,9 +7,10 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA barriern_satellite_z_data_table[] = {
-    {51, "predead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_barriern_satellite_z("ENEMY_BARRIERN_SATELLITE_Z_BASIC_PARAM", 0x4,

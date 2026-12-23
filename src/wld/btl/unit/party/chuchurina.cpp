@@ -17,7 +17,7 @@ namespace btl {
 namespace unit {
 namespace party {
 
-/** The partner's moves. */
+/** The partner's moves; the first (null) is named where the list is made. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyChuchurina_weapons[] = {
     "PARTY_WEAPON_PCR_NORMAL_L",
@@ -26,21 +26,22 @@ __attribute__((used)) const char* partyChuchurina_weapons[] = {
     "PARTY_WEAPON_PCR_KISS",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num`.
-// 0x71007140b0
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyChuchurinaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, "PARTY_WEAPON_PCR_NORMAL_L_LAST", partyChuchurina_weapons, 2, 1, 3);
 }
 
-// The strength of the monochrome, faded out by ChuchurinaMonoOff (0x71025c0e78).
+// The strength of the monochrome, faded out by ChuchurinaMonoOff.
 f32 chuchurina_mono_alpha;
 
-// The screen is captured into the event filter, which is reset (its dark frames, its layers and
-// its colours cleared) and shown in its capture pass; the objects a filter hides are hidden, and
-// the model of the unit's part 1 is drawn in monochrome (the native mono_capture_event).
-// 0x7100713d10
+/**
+ * The screen is captured into the event filter, which is reset (its dark frames, its layers and its colours
+ * cleared) and shown in its capture pass; the objects a filter hides are hidden, and the model of the unit's
+ * part 1 is drawn in monochrome (the native mono_capture_event).
+ */
 void ChuchurinaMonoCaptureEvent(u32 id) {
     GfxObj* gfx = g_Wld->m_GfxObj;
     gfx->m_EventFilter->setHiddenByScript(false);
@@ -59,10 +60,10 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
     }
 }
 
-// The monochrome fades out on the field clock (10 a frame); once it is gone, the part's model is
-// drawn in colour again, the flag at GfxObj+0x3b0 cleared and the event filter ended: 2, else 0
-// (the native mono_off).
-// 0x7100713f40
+/**
+ * The monochrome fades out on the field clock (10 a frame); once it is gone, the part's model is drawn in
+ * colour again, the flag at GfxObj+0x3b0 cleared and the event filter ended: 2, else 0 (the native mono_off).
+ */
 s32 ChuchurinaMonoOff(u32 id) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     chuchurina_mono_alpha += pouch::g_PouchData->fieldTimeStep * -10.0f;
@@ -84,16 +85,17 @@ s32 ChuchurinaMonoOff(u32 id) {
     return 2;
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA chuchurina_data_table[] = {
-    {5, "chuchurina_appeal_event"},
-    {6, "attack_audience_event"},
-    {1, reinterpret_cast<void*>(partyChuchurinaMakeWeaponTable)},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyChuchurina_reborn_event"},
-    {69, "party_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "chuchurina_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "attack_audience_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyChuchurinaMakeWeaponTable},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyChuchurina_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "party_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_chuchurina("PARTY_CHUCHURINA_BASIC_PARAM", 0x2000000, "PARTY_CHUCHURINA_REGIST_STATUS", 4,

@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace npc {
 
+/** The unit's events by index. */
 data::BATTLEDATA lecture_audience_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_lecture_audience("NPC_LECTURE_AUDIENCE_BASIC_PARAM", 0x52000000,

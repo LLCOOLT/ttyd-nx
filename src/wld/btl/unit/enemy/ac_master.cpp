@@ -7,12 +7,13 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+/** The unit's events by index. */
 data::BATTLEDATA ac_master_data_table[] = {
-    {6, "ac_master_attack_event_for_vivian"},
-    {0, 0},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "ac_master_attack_event_for_vivian"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
-// 0x710083a7b0: the file's static initialiser fills the two.
+/** the file's static initialiser fills the two. */
 data::UNITFIXDATA unit_tatsujin_kinopio("ENEMY_AC_MASTER_BASIC_PARAM", 0x52000000, "ENEMY_AC_MASTER_REGIST_STATUS", 2,
                                         "ac_master_parts", "ac_master_init_event", ac_master_data_table);
 

@@ -24,8 +24,7 @@ namespace state {
 
 Bound::Bound(const char* name, s32 id) : ItemState(name, id) {}
 
-// Throws the item off with its entry speed and height. It bounces for at most 60 frames.
-// 0x7100799f58
+/** Throws the item off with its entry speed and height. It bounces for at most 60 frames. */
 void Bound::enter(Item* item) {
     item->getBound().start(item->m_EntrySpeed, 0.0f, item->m_EntryHeight);
     item->getBound().time = 60.0f;
@@ -33,7 +32,6 @@ void Bound::enter(Item* item) {
     item->m_MoveMode = 0;
 }
 
-// 0x7100799fd0
 void Bound::update(Item* item) {
     // m_MoveMode counts the frames since the item was got; it hides after the fourth.
     if (item->m_MoveMode == 0) {
@@ -96,8 +94,8 @@ void Bound::update(Item* item) {
             } while (frames > 0.0f);
             frames = item->m_Owner->m_Clock->m_Frames;
         }
-        // FAKE: the bound again through the address of the whole buffer (not getBound's first word),
-        // so GVN does not merge it with the loop's: main forms it in this block.
+        // FAKE: the bound again through the address of the whole buffer (not getBound's first word), so
+        // GVN does not merge it with the loop's: the original forms it in this block.
         chr::Bound& end = *reinterpret_cast<chr::Bound*>(&item->m_BoundBuffer);
         end.time -= frames;
         if (((end.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f) &&
@@ -136,10 +134,8 @@ void Bound::update(Item* item) {
     item->m_ExistState = 2;
 }
 
-// 0x710079a3c0
 void Bound::postCollision(Item* item) {}
 
-// 0x710079a3c4
 void Bound::exit(Item* item) {}
 
 }  // namespace state

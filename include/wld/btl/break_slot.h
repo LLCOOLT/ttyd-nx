@@ -13,7 +13,7 @@
 namespace wld {
 namespace btl {
 
-// One reel of the slot (0x90 bytes).
+/** One reel of the slot (0x90 bytes). */
 struct BreakSlotReel {
     s32 m_Kind;    // 0x0: the reel's number
     u32 m_Flags;   // 0x4: BREAKSLOT_REEL_FLAG_*
@@ -49,8 +49,7 @@ const u32 BREAKSLOT_REEL_FLAG_HIDE = 0x2;
 
 const s32 BREAKSLOT_REEL_NUM = 3;
 
-// The slot (0x220 bytes at 0x7100ee0970: 0x211 used, rounded up to the 16-byte alignment of
-// the reels' vectors).
+/** The slot (0x220 bytes: 0x211 used, rounded up to the 16-byte alignment of the reels' vectors). */
 struct BreakSlotWork {
     // BATTLE_BREAKSLOT_FLAG_* (btl::ui::OnBreakSlotFlag).
     u32 m_Flags;       // 0x0
@@ -77,27 +76,24 @@ struct BreakSlotWork {
 };
 static_assert(sizeof(BreakSlotWork) == 0x220, "BreakSlotWork layout");
 
-// The slot (0x7100ee0970). FIXME: wld/btl/ui/ui.h declares three of its members as globals of
-// their own (ui::g_BreakSlotFlags, g_BreakSlotBreakTurn, g_BreakSlotBingoIn), which the script
-// natives use.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The slot.
 extern __attribute__((visibility("hidden"))) BreakSlotWork g_BreakSlotWork;
 
-// The script module the slot's events run from (0x7102573b88: "breakslot", "breakslot_msg";
-// FIXME: the name is ours, and the module may be the battle's common one).
+// The script module the slot's events run from ("breakslot", "breakslot_msg"). Name invented; Guess: it may
+// be the battle's common module.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_BreakSlotScript;
 
-// Resets the slot (0x71007923e8; the battle's start and the UI's entry pass g_BreakSlotWork).
+/** Resets the slot (the battle's start and the UI's entry pass g_BreakSlotWork). */
 void BattleBreakSlot_Init(BreakSlotWork* work);
-// One frame of the slot's sequence (0x7100792b70; BattleWork::main).
+/** One frame of the slot's sequence. */
 void BattleBreakSlot_Main();
-// Frees the reels' items (0x7100794390; BattleWork::end).
+/** Frees the reels' items (BattleWork::end). */
 void BattleBreakSlot_End();
-// Fills the next reel with an item (0x71007944a0; AudienceWork::inviteApInfoReport).
+/** Fills the next reel with an item (AudienceWork::inviteApInfoReport). */
 void BattleBreakSlot_PointInc();
-// Starts a filled slot; whether its sequence or announcement still runs (0x71007952d0).
+/** Starts a filled slot; whether its sequence or announcement still runs. */
 bool BattleBreakSlot_CheckReaction();
-// Counts a turn off the BINGO's boost (0x7100795530; AudienceWork::checkReactionPerPhase).
+/** Counts a turn off the BINGO's boost (AudienceWork::checkReactionPerPhase). */
 void BattleBreakSlot_DecBreakTurn();
 
 }  // namespace btl

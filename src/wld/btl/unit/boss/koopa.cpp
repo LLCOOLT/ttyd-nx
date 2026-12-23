@@ -9,12 +9,13 @@ namespace boss {
 
 data::ENTRYUNIT entry_kamec_obaba = {"カメックオババ", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA koopa_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {9, "attack_declare_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_koopa("ENEMY_KOOPA_BASIC_PARAM", 0, "ENEMY_KOOPA_REGIST_STATUS", 1, "bossKoopa_parts",

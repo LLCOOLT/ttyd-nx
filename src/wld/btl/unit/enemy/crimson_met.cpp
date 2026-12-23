@@ -7,29 +7,31 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The events of unit_crimson_met by index. */
 data::BATTLEDATA crimson_met_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {15, "dmg_turn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit hangs from the ceiling. */
 data::BATTLEDATA crimson_met_data_table_ceil[] = {
-    {62, "btldefaultevt_Reaction_Met_Ceil"},
-    {28, "counter_damage_event_ceil"},
-    {27, "counter_damage_event_ceil"},
-    {29, "counter_damage_event_ceil"},
-    {30, "counter_damage_event_ceil"},
-    {31, "counter_damage_event_ceil"},
-    {32, "counter_damage_event_ceil"},
-    {33, "counter_damage_event_ceil"},
-    {34, "counter_damage_event_ceil"},
-    {35, "counter_damage_event_ceil"},
-    {36, "counter_damage_event_ceil"},
-    {37, "counter_damage_event_ceil"},
-    {38, "counter_damage_event_ceil"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Met_Ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "counter_damage_event_ceil"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_crimson_met("ENEMY_CRIMSON_MET_BASIC_PARAM", 0, "ENEMY_CRIMSON_MET_REGIST_STATUS", 1,

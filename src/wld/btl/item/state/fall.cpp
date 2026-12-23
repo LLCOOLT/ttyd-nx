@@ -23,7 +23,6 @@ namespace state {
 
 Fall::Fall(const char* name, s32 id) : ItemState(name, id) {}
 
-// 0x710079a3f4
 void Fall::enter(Item* item) {
     chr::Bound& bound = item->getBound();
     bound.fallGravity = 0.07f;
@@ -33,10 +32,8 @@ void Fall::enter(Item* item) {
     item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
 }
 
-// 0x710079a450
 void Fall::update(Item* item) {
     chr::Bound& bound = item->getBound();
-    // The start position is read through the Chr base (main keeps the later reads of it separate).
     chr::Chr* chr = item;
     math::Vec3 start = chr->m_Position;
     math::Vec3 pos = start;
@@ -95,10 +92,8 @@ void Fall::update(Item* item) {
     item->m_Position = pos;
 }
 
-// 0x710079a79c
 void Fall::postCollision(Item* item) {}
 
-// 0x710079a7a0
 void Fall::exit(Item* item) {}
 
 }  // namespace state

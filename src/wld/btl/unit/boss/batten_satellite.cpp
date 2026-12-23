@@ -7,22 +7,23 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The unit's events by index. */
 data::BATTLEDATA batten_satellite_data_table[] = {
-    {26, "dmg_counter_event"},
-    {27, "dmg_counter_event"},
-    {28, "dmg_counter_event"},
-    {29, "dmg_counter_event"},
-    {30, "dmg_counter_event"},
-    {31, "dmg_counter_event"},
-    {32, "dmg_counter_event"},
-    {33, "dmg_counter_event"},
-    {34, "dmg_counter_event"},
-    {35, "dmg_counter_event"},
-    {36, "dmg_counter_event"},
-    {37, "dmg_counter_event"},
-    {38, "dmg_counter_event"},
-    {53, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_HEAD_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "dmg_counter_event"},
+    {BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_batten_satellite("ENEMY_BATTEN_SATELLITE_BASIC_PARAM", 0x4,

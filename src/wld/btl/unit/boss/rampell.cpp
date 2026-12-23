@@ -7,17 +7,19 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** Mario's double's events by index. */
 data::BATTLEDATA bossRampell_data_table_fmario[] = {
-    {51, "predead_event_fmario"},
-    {52, "dead_event_fmario"},
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_fmario"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_fmario"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events of unit_rampell by index. */
 data::BATTLEDATA rampell_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_rampell("ENEMY_RAMPELL_BASIC_PARAM", 0, "ENEMY_RAMPELL_REGIST_STATUS", 1, "bossRampell_parts",

@@ -17,8 +17,10 @@ namespace state {
 
 namespace {
 
-// The renderer event the map sends once its model is set up (event 6; only the string the
-// event's destructor frees is known).
+/**
+ * The renderer event the map sends once its model is set up (event 6; only the string the
+ * event's destructor frees is known).
+ */
 struct MapSetupEvent {
     u8 pad_0[0x28];
     s32 pad_28;    // cleared with a 32-bit store
@@ -28,7 +30,7 @@ struct MapSetupEvent {
 
 }  // namespace
 
-// The steps of the state.
+/** The steps of the state. */
 enum InitStep {
     INIT_STEP_LOAD = 0,      // waits for the frame's model budget, then starts the loads
     INIT_STEP_MODEL = 1,     // waits for the model
@@ -44,8 +46,10 @@ void Init::enter(Map* map) {
     m_Step = 0;
 }
 
-// Takes one of the battle's model setups of the frame, unless 100 were made or 10 ms passed
-// (as the units' and items' Init states).
+/**
+ * Takes one of the battle's model setups of the frame, unless 100 were made or 10 ms passed
+ * (as the units' and items' Init states).
+ */
 static bool StartModelSetup() {
     BattleWork* battle = g_BattleWork;
     if (battle->m_ModelSetupCount >= 100) {
@@ -59,7 +63,6 @@ static bool StartModelSetup() {
     return true;
 }
 
-// 0x71007a77cc
 void Init::update(Map* map) {
     switch (m_Step) {
     case INIT_STEP_LOAD:

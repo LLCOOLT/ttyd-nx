@@ -20,21 +20,22 @@ class ResScript;
 }
 namespace btl {
 
-// The stage's script module (0x7102573b28, defined in data.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The stage's script module (defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
-// The audience's script module (0x7102573b48, defined in data.cpp).
+// The audience's script module (defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
 namespace data {
-// The auto script module (0x7102573b68, defined in data.cpp).
+// The auto script module (defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
-// Stops the events of the auto script (name invented; main has it inlined in BattleWork::end).
+/** Stops the events of the auto script. Name invented. */
 void StopAutoScript();
 }  // namespace data
 
 namespace unit {
-// Starts the function `func` of the script module `script` as the event "none" of the object
-// called `name` with index `id`; the context running it (0x7100724470).
+/**
+ * Starts the function `func` of the script module `script` as the event "none" of the object called `name`
+ * with index `id`; the context running it.
+ */
 as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, const char* func, s32 arg);
 }  // namespace unit
 
@@ -45,7 +46,7 @@ const s32 STAGE_NOZZLE_MAX = 3;
 
 // StageObject::m_Flags.
 const u32 STAGE_OBJECT_FLAG_HIDE = 1;
-// Moves the map object at the next StageWork::main even if nothing changed (cleared there).
+// Moves the map object on the stage's next frame even if nothing changed.
 const u32 STAGE_OBJECT_FLAG_UPDATE = 2;
 
 // StageWork::m_Flags.
@@ -65,12 +66,12 @@ const u32 STAGE_FLAG_DESTROYED_BE = 0x800;
 const u32 STAGE_FLAG_DESTROYED_B = 0x1000;
 const u32 STAGE_FLAG_WALL_CLOSED = 0x2000;
 const u32 STAGE_FLAG_IRON_FRAME_OFF = 0x4000;
-// StageWork::aftereffect does not run the falling frame while it is set (set by the scripts; name
-// provisional).
+// StageWork::aftereffect does not run the falling frame while it is set (set by the scripts). Name invented.
 const u32 STAGE_FLAG_FRAME_FALLEN = 0x8000;
 
+/** The measures of the stage. */
 struct StageData {
-    // Cleared by init (meaning not traced).
+    // Unknown: only cleared (init).
     u32 m_Flags;
     u8 pad_4[0x10 - 0x4];
     union {
@@ -93,21 +94,25 @@ struct StageData {
     char m_SubRenderParams[0x40];
     char m_PrevSubRenderParams[0x40];
 
-    // Gives the stage its default size (290 by 200 by 90, the audience's area 290 by -50 by 200)
-    // and sets the stage work up (0x71006e7f68; BattleWork::start).
+    /**
+     * Gives the stage its default size (290 by 200 by 90, the audience's area 290 by -50 by 200) and sets the
+     * stage work up (BattleWork::start).
+     */
     void init();
-    // Changes the render parameters to `id` over `msec` (0x71006e807c).
+    /** Changes the render parameters to `id` over `msec`. */
     void changeSubRenderParams(const char* id, f32 msec);
 };
 
-// The height of the floor under `pos`: the stage's, or the audience's area beyond the stage's depth.
+/** The height of the floor under `pos`: the stage's, or the audience's area beyond the stage's depth. */
 f32 GetFloorHeightAt(const math::Vec3& pos);
-// The height `offset` above `pos`, held up by the floor under `pos` unless that is above `limit`.
+/** The height `offset` above `pos`, held up by the floor under `pos` unless that is above `limit`. */
 f32 GetHeightOnFloor(const math::Vec3& pos, f32 offset, f32 limit);
 
-// A bake fade a stage object's animation drives (StageObjectFixData::m_BakeFades, 0x30 bytes):
-// while the object's map object plays m_Anime, the baked lighting of up to four materials fades
-// in linearly from m_StartFrame (0) to m_EndFrame (1), and is 0 before m_StartFrame.
+/**
+ * A bake fade a stage object's animation drives (StageObjectFixData::m_BakeFades, 0x30 bytes):
+ * while the object's map object plays m_Anime, the baked lighting of up to four materials fades
+ * in linearly from m_StartFrame (0) to m_EndFrame (1), and is 0 before m_StartFrame.
+ */
 struct StageObjectBakeFade {
     const char* m_Anime;          // null or empty: unused
     f32 m_StartFrame;
@@ -117,11 +122,13 @@ struct StageObjectBakeFade {
 static_assert(sizeof(StageObjectBakeFade) == 0x30, "StageObjectBakeFade layout");
 const s32 STAGE_OBJECT_BAKE_FADE_MAX = 7;
 
-// The fixed data of a stage object (0x1f0 bytes): an entry of a stage data's object list
-// (data::BattleStageData::m_Objects, bti_01 to bti_04 and the battle sets' own) or of the stage's
-// built-in tables. A battle set's list also carries two parameter entries StageWork::init reads
-// instead of placing them: the curtain's (BTLBGSETBELONG_CURTAIN: m_OpenDelay and, for m_Kind 6,
-// m_PatternNames) and the lighting's (BTLBGSETBELONG_LIGHTING: m_OpenDelay).
+/**
+ * The fixed data of a stage object (0x1f0 bytes): an entry of a stage data's object list
+ * (data::BattleStageData::m_Objects, bti_01 to bti_04 and the battle sets' own) or of the stage's
+ * built-in tables. A battle set's list also carries two parameter entries StageWork::init reads
+ * instead of placing them: the curtain's (BTLBGSETBELONG_CURTAIN: m_OpenDelay and, for m_Kind 6,
+ * m_PatternNames) and the lighting's (BTLBGSETBELONG_LIGHTING: m_OpenDelay).
+ */
 struct StageObjectFixData {
     const char* m_Name;
     // What the object is (1 nozzle, 4 spotlight, 6 the curtain with pattern names, 9 speaker,
@@ -133,8 +140,7 @@ struct StageObjectFixData {
     // The model (a battle set's map objects; map::Manager::entryStageMobjs makes them).
     const char* m_ModelId;  // 0x10
     u8 pad_18[0x20 - 0x18];
-    // Where the object stands and how it is turned (StageWork::init copies them with
-    // Vec3::operator=, lane by lane; the built-in tables stay constant data).
+    // Where the object stands and how it is turned.
     math::Vec3 m_Position;  // 0x20
     math::Vec3 m_Rotation;  // 0x30
     u32 m_OpenDelay;
@@ -162,10 +168,13 @@ static_assert(offsetof(StageObjectFixData, m_OpenDelay) == 0x40, "StageObjectFix
 static_assert(offsetof(StageObjectFixData, m_SetAnimeChannel) == 0x1c0, "StageObjectFixData::m_SetAnimeChannel");
 static_assert(offsetof(StageObjectFixData, m_FlipSide) == 0x4e, "StageObjectFixData::m_FlipSide");
 
+/** An object of the stage (a wall, a nozzle, the curtain, ...) and the script that moves it. */
 struct StageObject {
-    // Clears the object: zero vectors, unit scales, no fix data or map object (0x710044e57c). The
-    // object itself has only its members' constructors (zero vectors, an empty handle): `new
-    // StageWork()` runs them for every object before the objects are cleared.
+    /**
+     * Clears the object: zero vectors, unit scales, no fix data or map object. The object itself has only its
+     * members' constructors (zero vectors, an empty handle): `new StageWork()` runs them for every object
+     * before the objects are cleared.
+     */
     void clear();
 
     // Positive while the object exists.
@@ -175,10 +184,9 @@ struct StageObject {
     math::Vec3 m_OffsetPosition;
     math::Vec3 m_Rotation;  // 0x30
     math::Vec3 m_Scale;
-    // The shake added to the position (StageWork::main; provisional name).
+    // The shake added to the position. Name invented.
     math::Vec3 m_Shake;  // 0x50
-    // What the map object was last moved by: StageWork::main moves it again when one differs
-    // (provisional names).
+    // What the map object was last moved by: it is moved again when one differs. Names invented.
     math::Vec3 m_LastPosition;        // 0x60
     math::Vec3 m_LastOffsetPosition;  // 0x70
     math::Vec3 m_LastRotation;        // 0x80
@@ -190,20 +198,21 @@ struct StageObject {
     u32 m_Flags;
     f32 m_TurnDelay;
     f32 m_TurnCount;
-    u32 unk_c8[4];
+    u32 reserved_c8[4];
     // The map object of the stage object.
     mobj::MobjHandle m_Mobj;
-    // Whether the map object is shown: StageWork::main shows and hides it after
-    // STAGE_OBJECT_FLAG_HIDE.
+    // Whether the map object is shown, after STAGE_OBJECT_FLAG_HIDE.
     bool m_Shown;  // 0xf8
     u8 pad_f9[0x100 - 0xf9];
 };
 
-// Starts turning nozzle `nozzle` (0x71006f0800).
+/** Starts turning nozzle `nozzle`. */
 void StageNozzleTurn(s32 nozzle);
 
-// The attack data of the stage's set (StageWork::m_AttackData): the names of the weapons of
-// its nozzle and fog attacks, indexed by nozzle type (two per type) or fog type.
+/**
+ * The attack data of the stage's set (StageWork::m_AttackData): the names of the weapons of
+ * its nozzle and fog attacks, indexed by nozzle type (two per type) or fog type.
+ */
 struct StageAttackData {
     // The weights StageWork::nozzleWorkCheck picks the nozzle type 3, 5 or 7 by (9 for the rest).
     s32 m_NozzleTypeRates[3];
@@ -211,8 +220,10 @@ struct StageAttackData {
     const char* m_WeaponNames[9];
 };
 
-// The falling objects of the stage's set (StageWork::m_FallData): the weapon names of the
-// falling frame and of each falling object kind (BTLFALLOBJECT_KIND_*).
+/**
+ * The falling objects of the stage's set (StageWork::m_FallData): the weapon names of the
+ * falling frame and of each falling object kind (BTLFALLOBJECT_KIND_*).
+ */
 struct StageFallData {
     const char* m_FrameWeapon;
     // The weights _object_fall_lots_type picks the falling object kind by (BTLFALLOBJECT_KIND_*).
@@ -226,7 +237,7 @@ struct StageFallData {
 static_assert(sizeof(StageFallData) == 0x128, "StageFallData layout");
 static_assert(offsetof(StageFallData, m_ObjectWeapons) == 0x98, "StageFallData layout");
 
-// The context of one of the stage's scripts.
+/** The context of one of the stage's scripts. */
 // FAKE: cleared again member by member, with the pointer's address taken first: it sets where
 // BattleWork::init makes the address of the last event's pointer.
 struct StageEvent : public as::ContextHandle {
@@ -239,50 +250,56 @@ struct StageEvent : public as::ContextHandle {
     using as::ContextHandle::operator=;
 };
 
+/** The stage of the battle (BattleWork::m_StageWork): its objects, its fogs and nozzles and what falls on it. */
 class StageWork {
 public:
-    // Sets the stage up from its set's data: the stage objects and the stage's scripts
-    // (0x71006e8238).
+    /** Sets the stage up from its set's data: the stage objects and the stage's scripts. */
     void init();
-    // The index of the object called `name`, or -1 (0x71006e81d0).
+    /** The index of the object called `name`, or -1. */
     s32 findObject(const char* name);
-    // Starts the falling object event if one is due; the context running it (0x71006f126c).
+    /** Starts the falling object event if one is due; the context running it. */
     as::ContextHandle objectFallCheck();
-    // Clears the fog around an exploding bomb at `pos` (0x71006f110c).
+    /** Clears the fog around an exploding bomb at `pos`. */
     void dispellFogFromBomb(const math::Vec3& pos);
-    // Removes the map objects of the stage objects and stops the stage's scripts (0x71006ef878).
+    /** Removes the map objects of the stage objects and stops the stage's scripts. */
     void end();
-    // Runs the script that closes the stage's wall, once (0x71006f0af0).
+    /** Runs the script that closes the stage's wall, once. */
     void closeWall();
-    // Counts a turn of the fog on each side and runs the script that ends it when a count
-    // reaches 0; false when a side's fog ended and none is left counting (0x71006f0f74).
+    /**
+     * Counts a turn of the fog on each side and runs the script that ends it when a count reaches 0; false
+     * when a side's fog ended and none is left counting.
+     */
     bool turnFog();
-    // Ends the fog of both sides at once; 0 (0x71006f106c).
+    /** Ends the fog of both sides at once; 0. */
     s32 endFog();
-    // The stage's frame (0x71006ed8f8; BattleWork::main runs it): moves the objects' map objects
-    // after their positions and runs the stage's model animations.
+    /**
+     * The stage's frame: moves the objects' map objects after their positions and runs the stage's model
+     * animations.
+     */
     void main();
-    // Knocks over what an attack with `weapon` knocks over on the stage, by the weapon's stage
-    // effect rates (0x71006f13c4; GameCube TTYD's btlevtcmd_WeaponAftereffect).
+    /**
+     * Knocks over what an attack with `weapon` knocks over on the stage, by the weapon's stage effect rates
+     * (GameCube TTYD's btlevtcmd_WeaponAftereffect).
+     */
     void aftereffect(data::WEAPON* weapon);
-    // From stage set 1 up and below the stage's NOZZLE_MAX_COUNT, picks the nozzle type if it is
-    // not chosen yet and starts the nozzles' work event (_nozzle_work_event_1 for `aftereffect`,
-    // else _nozzle_work_event_0) once; with low HP Mario may cancel an aftereffect of kind 0 or 2
-    // for types 3, 5 and 7. True once the event runs (0x71006f0b94).
+    /**
+     * From stage set 1 up and below the stage's NOZZLE_MAX_COUNT, picks the nozzle type if it is not chosen
+     * yet and starts the nozzles' work event (_nozzle_work_event_1 for `aftereffect`, else
+     * _nozzle_work_event_0) once; with low HP Mario may cancel an aftereffect of kind 0 or 2 for types 3, 5
+     * and 7. True once the event runs.
+     */
     bool nozzleWorkCheck(bool aftereffect, u32 kind);
 
     StageObject m_Objects[STAGE_OBJECT_MAX];
-    // The state after the objects is a struct of its own at 0x2000: main addresses it off one
-    // stage + 0x2000 base where a function reaches two of its members at once (StageNozzleTurn).
+    // The state after the objects.
     struct {
-        // Cleared with the fog count when the stage work is reset (meaning not traced).
-        u32 m_ResetWords[3];
+        u32 reserved_2000[3];
         // The fogs the stage's attacks made so far (against FOG_MAX_COUNT).
         s32 m_FogCount;  // 0x200c
         s32 m_NozzleDoneCount;
         u8 pad_2014[0x2020 - 0x2014];
-        // The rotation every object of the B belongings (BTLBGSETBELONG_B to _BPE) takes, and what it
-        // was when StageWork::main last moved them.
+        // The rotation every object of the B belongings (BTLBGSETBELONG_B to _BPE) takes, and what it was
+        // when they were last moved.
         math::Vec3 m_BRotation;      // 0x2020
         math::Vec3 m_LastBRotation;  // 0x2030
         // STAGE_FLAG_*

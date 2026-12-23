@@ -7,19 +7,20 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The events of unit_bomhei by index. */
 data::BATTLEDATA bomhei_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 }  // namespace enemy
 
 /** The table of the bob-ombs whose fuse is lit, registered by data::AddMainUnitData. */
 __attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[] = {
-    {62, "btldefaultevt_Reaction_Bomhei"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Bomhei"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 namespace enemy {

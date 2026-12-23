@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace mapobj {
 
+/** The unit's events by index. */
 data::BATTLEDATA switch_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_switch("MAPOBJ_SWITCH_BASIC_PARAM", 0x12000001, "MAPOBJ_SWITCH_REGIST_STATUS", 1, "switch_parts",

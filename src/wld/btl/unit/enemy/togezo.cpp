@@ -7,32 +7,35 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-// Also the table of the hyper togezo, whose fixed data is constant.
+/** Also the table of the hyper togezo, whose fixed data is constant. */
 extern data::BATTLEDATA togezo_data_table[];
 
 data::UNITFIXDATA unit_togezo("ENEMY_TOGEZO_BASIC_PARAM", 0, "ENEMY_TOGEZO_REGIST_STATUS", 1, "togezo_parts",
                               "togezo_init_event", togezo_data_table);
 
+/** The events of unit_togezo by index. */
 data::BATTLEDATA togezo_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {15, "dmg_turn_event"},
-    {39, "dmg_avoid_counter_thorn_event"},
-    {41, "dmg_avoid_counter_thorn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE, "dmg_avoid_counter_thorn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit lies on its back. */
 data::BATTLEDATA togezo_data_table_turn[] = {
-    {15, "dmg_turn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit guards. */
 data::BATTLEDATA togezo_data_table_guard[] = {
-    {39, "dmg_avoid_counter_thorn_event"},
-    {41, "dmg_avoid_counter_thorn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE, "dmg_avoid_counter_thorn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 }  // namespace enemy

@@ -9,30 +9,32 @@ namespace enemy {
 
 data::ENTRYUNIT entry_mahorn_super = {"スーパーマホーンの分身", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The events of unit_super_mahorn by index. */
 data::BATTLEDATA super_mahorn_data_table[] = {
-    {52, "mahorn_subset_dead_event"},
-    {61, "mahorn_subset_blow_dead_event"},
-    {29, "counter_damage_event"},
-    {30, "counter_damage_event"},
-    {31, "counter_damage_event"},
-    {32, "counter_damage_event"},
-    {33, "counter_damage_event"},
-    {34, "counter_damage_event"},
-    {35, "counter_damage_event"},
-    {36, "counter_damage_event"},
-    {37, "counter_damage_event"},
-    {38, "counter_damage_event"},
-    {62, "btldefaultevt_Reaction"},
-    {48, "avoid_miss_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "mahorn_subset_dead_event"},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "mahorn_subset_blow_dead_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "counter_damage_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events of unit_super_mahorn_bunsin by index. */
 data::BATTLEDATA super_mahorn_bunsin_data_table[] = {
-    {48, "avoid_miss_event"},
-    {62, "btldefaultevt_Reaction"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_MISS, "avoid_miss_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_super_mahorn("ENEMY_SUPER_MAHORN_BASIC_PARAM", 0x4, "ENEMY_SUPER_MAHORN_REGIST_STATUS", 6,

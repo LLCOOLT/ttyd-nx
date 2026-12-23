@@ -9,9 +9,10 @@ namespace enemy {
 
 data::ENTRYUNIT entry_killer = {"キラー", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA killer_cannon_data_table[] = {
-    {73, "killerCannon_pre_entry_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_PRE_ENTRY, "killerCannon_pre_entry_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_killer_cannon("ENEMY_KILLER_CANNON_BASIC_PARAM", 0, "ENEMY_KILLER_CANNON_REGIST_STATUS", 3,

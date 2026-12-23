@@ -7,24 +7,25 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The unit's events by index. */
 data::BATTLEDATA macho_gance_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {38, "macho_gance_counter_damage_event"},
-    {26, "macho_gance_counter_damage_event"},
-    {27, "macho_gance_counter_damage_event"},
-    {28, "macho_gance_counter_damage_event"},
-    {29, "macho_gance_counter_damage_event"},
-    {30, "macho_gance_counter_damage_event"},
-    {31, "macho_gance_counter_damage_event"},
-    {32, "macho_gance_counter_damage_event"},
-    {33, "macho_gance_counter_damage_event"},
-    {34, "macho_gance_counter_damage_event"},
-    {35, "macho_gance_counter_damage_event"},
-    {36, "macho_gance_counter_damage_event"},
-    {37, "macho_gance_counter_damage_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_HEAD_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "macho_gance_counter_damage_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_macho_gance("ENEMY_MACHO_GANCE_BASIC_PARAM", 0, "ENEMY_MACHO_GANCE_REGIST_STATUS", 1,

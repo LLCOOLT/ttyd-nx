@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA lecture_frankli_sac_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_lecture_frankli_sac("ENEMY_LECTURE_FRANKLI_SAC_BASIC_PARAM", 0x2000000,

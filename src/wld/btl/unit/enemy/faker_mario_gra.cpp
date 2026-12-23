@@ -7,10 +7,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA faker_mario_gra_data_table[] = {
-    {52, "dead_event_fmario"},
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_fmario"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_faker_mario_gra("ENEMY_FAKER_MARIO_GRA_BASIC_PARAM", 0, "ENEMY_FAKER_MARIO_GRA_REGIST_STATUS", 1,

@@ -9,12 +9,13 @@ namespace boss {
 
 data::ENTRYUNIT entry_npc_christine = {"NPCクリスチーヌ", 2, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA kanbu1_data_table[] = {
-    {50, "btldefaultevt_Dummy"},
-    {62, "btldefaultevt_Reaction"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_kanbu1("ENEMY_KANBU1_BASIC_PARAM", 0, "ENEMY_KANBU1_REGIST_STATUS", 1, "bossKanbu1_parts",

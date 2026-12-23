@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA badge_borodo_data_table[] = {
-    {61, "borodo_blow_dead_event"},
-    {62, "btldefaultevt_Reaction"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "borodo_blow_dead_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_badge_borodo("ENEMY_BADGE_BORODO_BASIC_PARAM", 0, "ENEMY_BADGE_BORODO_REGIST_STATUS", 1,

@@ -1,8 +1,6 @@
 // The levels of the battle's sequence below the turn, and the tables of the command menu
 // (GameCube TTYD's battle_seq.c and battle_seq_command.c). The functions are wld::btl::CommandWork
 // members: they read the menu through their first argument (BattleWork::m_Command).
-//
-// DRAFT (written without a build).
 
 #include <cstring>
 #include <random>
@@ -22,6 +20,7 @@
 #include "wld/btl/break_slot.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/command.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/seq/constants.h"
 #include "wld/btl/seq_command.h"
@@ -60,8 +59,10 @@ namespace btl {
 
 using unit::BTLUNIT;
 
-// The partners the command menu can show: the kind, the command's message, the icon and the help
-// message of the partner change (0x71025b3130; the static initialiser 0x71006c9580 builds it).
+/**
+ * The partners the command menu can show: the kind, the command's message, the icon and the help message of
+ * the partner change.
+ */
 static PartyCommandData s_PartyCommands[PARTY_COMMAND_NUM] = {
     {"UNITKIND_NULL", nullptr, "ICON_ID_NONE", nullptr},
     {"UNITKIND_PARTY_CHRISTINE", "btl_cmd_pt_christine", "ICON_ID_BATTLE_KURIBO", "btl_hlp_cmd_operation_party1"},
@@ -73,23 +74,21 @@ static PartyCommandData s_PartyCommands[PARTY_COMMAND_NUM] = {
     {"UNITKIND_PARTY_CHUCHURINA", "btl_cmd_pt_chuchurina", "ICON_ID_BATTLE_CHUCHU", "btl_hlp_cmd_operation_party7"},
 };
 
-// The unit moving now (BattleWork::m_AttackUnitId), or null.
+/** The unit moving now (BattleWork::m_AttackUnitId), or null. */
 static inline BTLUNIT* GetActUnit() {
     return g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
 }
 
-// 0x71006c8e90
+/** The icon of a partner of kind `kind`; the Yoshi's by its colour. */
 static const char* GetPartyIcon(const std::string& kind) {
-    // `<=`, as in main: the last turn reads one entry past the table's end (0x71025b32b0).
+    // BUG: `<=`: the last turn reads one entry past the table's end.
     for (s32 i = 1; i <= PARTY_COMMAND_NUM; i++) {
         const PartyCommandData& party = s_PartyCommands[i];
-        // `==`, not `!=`: main calls libc++'s operator== out of line for the last two entries.
         if (!(party.m_Kind == kind)) {
             continue;
         }
         if (party.m_Kind == "UNITKIND_PARTY_YOSHI") {
-            // The Yoshi's icon by its colour. A switch: main's table at 0x7100edd340 is the
-            // compiler's lookup table for it (indexed by the i8 colour minus one).
+            // The Yoshi's icon by its colour.
             switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
             case 1: return "ICON_ID_BATTLE_YOSHI_RED";
             case 2: return "ICON_ID_BATTLE_YOSHI_BLUE";
@@ -105,9 +104,8 @@ static const char* GetPartyIcon(const std::string& kind) {
     return "ICON_ID_NONE";
 }
 
-// Mario's plain weapons by the level of his hammer and his boots (0x7100ecc218-0x7100ecc250;
-// names invented): "MARIO_WEAPON_NORMAL_HAMMER", "_KAITEN_HAMMER", "_ULTRA_HAMMER",
-// "MARIO_WEAPON_NORMAL_JUMP" and on.
+// Mario's plain weapons by the level of his hammer and his boots (names invented):
+// "MARIO_WEAPON_NORMAL_HAMMER", "_KAITEN_HAMMER", "_ULTRA_HAMMER", "MARIO_WEAPON_NORMAL_JUMP" and on.
 extern const char* g_MarioWeaponHammer0;
 extern const char* g_MarioWeaponHammer1;
 extern const char* g_MarioWeaponHammer2;
@@ -116,8 +114,10 @@ extern const char* g_MarioWeaponJump1;
 extern const char* g_MarioWeaponJump2;
 extern const char* g_ItemWeaponCookingItem;
 extern const char* g_SuperActionWeapons[16];
-// The badges that add a hammer move (9, from "ITEM_BADGE_GATSUN_NAGURI") and a jump move (8, from
-// "ITEM_BADGE_GATSUN_JUMP") to the menus (0x7100edd2f8, 0x7100edd2b8; names invented).
+/**
+ * The badges that add a hammer move (9, from "ITEM_BADGE_GATSUN_NAGURI") and a jump move (8, from
+ * "ITEM_BADGE_GATSUN_JUMP") to the menus (names invented).
+ */
 static const char* const g_HammerBadges[9] = {
     "ITEM_BADGE_GATSUN_NAGURI",
     "ITEM_BADGE_TSURANUKI_NAGURI",
@@ -129,6 +129,7 @@ static const char* const g_HammerBadges[9] = {
     "ITEM_BADGE_DOKAN_NAGURI",
     "ITEM_BADGE_ULTRA_JISHIN_HAMMER",
 };
+/** The badges that add a jump to the jump list. */
 static const char* const g_JumpBadges[8] = {
     "ITEM_BADGE_GATSUN_JUMP",
     "ITEM_BADGE_TUGITUGI_JUMP",
@@ -139,23 +140,21 @@ static const char* const g_JumpBadges[8] = {
     "ITEM_BADGE_RENZOKU_JUMP",
     "ITEM_BADGE_DOKAN_JUMP",
 };
-// The unit data entries of the weapons a lecture's teacher hands Mario's jump and hammer.
-const s32 UNIT_DATA_LECTURE_JUMP_WEAPON = 0x4b;
-const s32 UNIT_DATA_LECTURE_HAMMER_WEAPON = 0x4c;
 
-// The icons of Mario's equipment by its level.
+
+/** The icons of Mario's equipment by its level. */
 static inline const char* GetEquipHammerIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_HAMMER" : lv == 2 ? "ICON_ID_EQUIP_SUPER_HAMMER" : "ICON_ID_EQUIP_HAMMER";
 }
+/** The icon of the boots of level `lv`. */
 static inline const char* GetEquipBootsIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS" : "ICON_ID_EQUIP_BOOTS";
 }
 
-// 0x71006c6df8
 s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     BTLUNIT* unit = GetActUnit();
     pouch::PouchData* pouch = pouch::g_PouchData;
-    // No null test: a kind without a cursor finds no weapons and returns below, as in main.
+    // A kind without a cursor finds no weapons and returns below.
     CommandCursor* cursor = GetMenuCursor(this, kind, unit);
     s32 num = 0;
     if (kind == seq::ACTCLASS_HAMMER) {
@@ -178,7 +177,7 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
                 // The lecture's teacher hands its own hammer.
                 BTLUNIT* teacher = wp->m_Units[static_cast<u32>(wp->m_LectureUnitId)];
                 m_Weapons[0].m_Weapon =
-                    data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(UNIT_DATA_LECTURE_HAMMER_WEAPON)));
+                    data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(BATTLEDATAINDEX_LECTURE_WEAPON_HAMMER)));
             }
             num = 1;
             if (pouch->hammerLv >= 2) {
@@ -267,7 +266,7 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
                 wp->m_LectureUnitId != -1) {
                 BTLUNIT* teacher = wp->m_Units[static_cast<u32>(wp->m_LectureUnitId)];
                 m_Weapons[0].m_Weapon =
-                    data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(UNIT_DATA_LECTURE_JUMP_WEAPON)));
+                    data::GetWeapon(reinterpret_cast<const char*>(teacher->getData(BATTLEDATAINDEX_LECTURE_WEAPON_JUMP)));
             }
             num = 1;
             if (pouch->bootsLv >= 2) {
@@ -433,7 +432,7 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     return num;
 }
 
-// The player's Mario, or null.
+/** The player's Mario, or null. */
 static inline BTLUNIT* FindPlayerMario(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = work->m_Units[i];
@@ -444,7 +443,7 @@ static inline BTLUNIT* FindPlayerMario(BattleWork* work = g_BattleWork) {
     return nullptr;
 }
 
-// The player's partner out now (not a stand-in), or null.
+/** The player's partner out now (not a stand-in), or null. */
 static inline BTLUNIT* FindPlayerParty(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = work->m_Units[i];
@@ -456,7 +455,7 @@ static inline BTLUNIT* FindPlayerParty(BattleWork* work = g_BattleWork) {
     return nullptr;
 }
 
-// Whether `unit` can pay for `weapon` now: the FP (Mario's for the partner) and the star power.
+/** Whether `unit` can pay for `weapon` now: the FP (Mario's for the partner) and the star power. */
 static inline bool CanPayWeapon(BTLUNIT* unit, data::WEAPON* weapon) {
     BTLUNIT* payer = unit->m_KindId == unit::KIND_ID_PARTY ? FindPlayerMario() : unit;
     if (payer->m_Fp < (s32)unit->getWeaponCost(weapon)) {
@@ -466,7 +465,6 @@ static inline bool CanPayWeapon(BTLUNIT* unit, data::WEAPON* weapon) {
     return weapon->m_SpCost * 100 <= ap;
 }
 
-// 0x71006c8298
 void CommandWork::makeOperationTable() {
     BTLUNIT* act = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
@@ -584,12 +582,12 @@ void CommandWork::makeOperationTable() {
     }
 }
 
-// The other of Mario and the partner of `act` (looked up anew at each call).
+/** The other of Mario and the partner of `act` (looked up anew at each call). */
 static inline BTLUNIT* OtherPlayer(BTLUNIT* act) {
     return act->m_KindId == unit::KIND_ID_MARIO ? FindPlayerParty() : FindPlayerMario();
 }
 
-// As OtherPlayer, for a unit known to be there: the walk has no end test.
+/** As OtherPlayer, for a unit known to be there: the walk has no end test. */
 static inline BTLUNIT* OtherPlayerUnchecked(BTLUNIT* act) {
     BTLUNIT** units = g_BattleWork->m_Units;
     if (act->m_KindId == unit::KIND_ID_MARIO) {
@@ -609,7 +607,7 @@ static inline BTLUNIT* OtherPlayerUnchecked(BTLUNIT* act) {
     }
 }
 
-// 0x71006c8918
+/** Fills the list of partners to change to, puts the cursor on the one kept, and returns how many there are. */
 s32 CommandWork::makePartyTable() {
     BTLUNIT* act = GetActUnit();
     // The other of Mario and the partner.
@@ -659,8 +657,12 @@ s32 CommandWork::makePartyTable() {
     return num;
 }
 
-// FAKE: always_inline: main inlines the target count into updateSelectWeaponTable and keeps the
+// FAKE: always_inline: the original inlines the target count into updateSelectWeaponTable and keeps the
 // function for its other callers.
+/**
+ * How many targets `weapon` can reach from `unit`: 0 without an attack event, -1 when the FP or the star
+ * power is short.
+ */
 __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* unit, data::WEAPON* weapon) {
     if (weapon == nullptr || weapon->m_AttackEvent == nullptr || strcmp(weapon->m_AttackEvent, "NULL") == 0) {
         return 0;
@@ -709,21 +711,23 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
     return work.m_TargetCount;
 }
 
-// 0x71006c79fc
 s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) { return CountWeaponTargets(unit, weapon); }
 
-// Starts ring entry `item` for class `kind` (ACTCLASS_*), enabled; the caller copies its button layout
-// and sets its icon after (main reads the jump and hammer levels after the layout copy).
+/**
+ * Starts ring entry `item` for class `kind` (ACTCLASS_*), enabled; the caller copies its button layout and
+ * sets its icon after.
+ */
 static inline void SetRingItem(CommandRingItem* item, s32 kind) {
     item->m_Kind = kind;
     item->m_Enable = true;
     item->m_Disable = 0;
 }
 
-// The icons of the jump and the hammer by their level (PouchData::bootsLv, hammerLv).
+/** The icons of the jump and the hammer by their level (PouchData::bootsLv, hammerLv). */
 static inline const char* GetJumpIcon(s32 lv) {
     return lv == 1 ? "ICON_ID_BATTLE_JUMP" : lv == 2 ? "ICON_ID_BATTLE_JUMP_LV2" : "ICON_ID_BATTLE_JUMP_LV3";
 }
+/** The icon of the hammer of level `lv`. */
 static inline const char* GetHammerIcon(s32 lv) {
     return lv == 1 ? "ICON_ID_BATTLE_HAMMER" : lv == 2 ? "ICON_ID_BATTLE_HAMMER_LV2" : "ICON_ID_BATTLE_HAMMER_LV3";
 }
@@ -735,8 +739,8 @@ const u32 ACMASTER_SELECT_SUPER_ACTION = 4;
 const u32 ACMASTER_SELECT_PARTY_TECH = 8;
 const u32 ACMASTER_SELECT_GUARD = 0x10;
 const u32 ACMASTER_SELECT_SUPER_GUARD = 0x20;
-// BTLUNIT::m_Attribute bit and BattleWork::m_BattleFlags bits that keep the special moves off
-// (meaning not traced).
+// Unknown: what sets them. BTLUNIT::m_Attribute bit and BattleWork::m_BattleFlags bits that keep the special
+// moves off.
 const u32 UNIT_ATTRIBUTE_NO_SUPER_ACTION = 0x10;
 const u32 BATTLEFLAG_NO_SUPER_ACTION_MASK = 0x1b8000;
 
@@ -756,17 +760,16 @@ const u32 BATTLEFLAG_LECTURE_ALL = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFL
                                    BATTLEFLAG_LECTURE_ETERNAL;
 const u32 BATTLEFLAG_LECTURE_NO_END = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFLAG_LECTURE_ETERNAL;
 
-// Turns ring entry `item` off for reason `disable`.
+/** Turns ring entry `item` off for reason `disable`. */
 static inline void DisableRingItem(CommandRingItem* item, s32 disable) {
     item->m_Enable = false;
     item->m_Disable = disable;
 }
 
-// 0x71006c5b1c
-// Each item's flags are written enable, kind, disable: main stores them disable first (the
-// pre-indexed m_Disable store), the order the back end gives this source.
-// Stays U (2284 bytes): CountWeaponTargets' target side is spilled once after its if-chain in main
-// (once per arm here), and two registers are exchanged in the operations' item.
+/**
+ * Fills the entries of the command ring for the acting unit: the classes it can use, with their icons, and
+ * those that are off.
+ */
 void CommandWork::makeActClassTable() {
     BTLUNIT* unit = GetActUnit();
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -922,7 +925,7 @@ void CommandWork::makeActClassTable() {
     }
 }
 
-// 0x71006c7b94
+/** Fills the command ring in the action command master's lessons: only the classes the lesson offers. */
 void CommandWork::makeACMasterActClassTable() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
@@ -943,7 +946,6 @@ void CommandWork::makeACMasterActClassTable() {
         item->m_Icon = "ICON_ID_BATTLE_WAZA";
         num++;
     }
-    // From here the tests read g_BattleWork again (main reloads it after the ring stores).
     if (unit->m_KindId == unit::KIND_ID_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_HAMMER);
@@ -997,8 +999,10 @@ void CommandWork::makeACMasterActClassTable() {
     }
 }
 
-// The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
-// ACTKIND_SELECT_ACT_CLASS) for `unit`, or null.
+/**
+ * The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
+ * ACTKIND_SELECT_ACT_CLASS) for `unit`, or null.
+ */
 // FAKE: __builtin_annotation on each plain case's offset keeps SimplifyCFG from folding an empty
 // case into the switch block (which would place `mov w8, #0x1ce0` before `br` and push `cursor`
 // to `x9`), while avoiding INLINEASM so AArch64 keeps `ldrb` jump-table compression.
@@ -1077,8 +1081,10 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     return reinterpret_cast<CommandCursor*>(reinterpret_cast<u8*>(command) + offset);
 }
 
-// 0x71006c8988
-// Main has no null test on the cursor (a kind past the table reads through null).
+/**
+ * Checks the weapon list of class `kind` again: which entries can be paid for and have a target.
+ * BUG: a kind without a cursor is read through a null pointer.
+ */
 void CommandWork::updateSelectWeaponTable(s32 kind) {
     BTLUNIT* unit = GetActUnit();
     CommandCursor* cursor = GetCommandCursorForTable(this, unit, kind);
@@ -1097,7 +1103,7 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
         if (entry->m_Weapon == nullptr) {
             continue;
         }
-        // checkWeaponTargetNum inlined: 0 without an event, -1 when the FP or the star power is short.
+        // checkWeaponTargetNum's result: 0 without an event, -1 when the FP or the star power is short.
         s32 num = CountWeaponTargets(unit, entry->m_Weapon);
         if (num <= 0) {
             // Kept (possibly original): branch hint.
@@ -1113,9 +1119,7 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
     }
 }
 
-// The target loop looks its units up with BattleGetUnitPtr: out of line, so it is not unswitched on
-// the weapon's flag before the link (main keeps the flag test in the loop).
-// 0x71006c98fc
+/** Chooses weapon `index` of the list `kind`: collects its targets and starts the target cursor. */
 s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     BTLUNIT* unit = GetActUnit();
     makeSelectWeaponTable(kind);
@@ -1128,8 +1132,8 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
         target = unit::BTL_BELONG_MONSTER;
     }
-    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion
-    // after the merge of the three cases, where main has it (as in enemy_item.cpp).
+    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion after the merge
+    // of the three cases, where the original has it (as in enemy_item.cpp).
     if (target > unit::BTL_BELONG_NEUTRAL) {
         __builtin_unreachable();
     }
@@ -1153,9 +1157,8 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
         }
     }
     SamplingEnemy(&work);
-    // A weapon that can aim at both sides starts the cursor on the first target of the other
-    // side, or on the last of the unit's own. The belong is read before the loop (not with the
-    // target count test), so the count keeps its own address load as in main.
+    // A weapon that can aim at both sides starts the cursor on the first target of the other side, or on the
+    // last of the unit's own.
     work.m_Current = 0;
     if (weapon->m_AttackFlags & WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK) {
         s32 found = -1;
@@ -1179,7 +1182,7 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
     return 0;
 }
 
-// 0x71006ca4b0
+/** Whether `weapon` harms its target: it has a damage function or can give a bad status. */
 static bool CheckWeaponTypeAttack(const data::WEAPON* weapon) {
     if (weapon == nullptr) {
         return false;
@@ -1235,29 +1238,29 @@ const u32 ATTACK_EVENT_MODE_KEEP_STATUS = 1;
 const u32 ATTACK_EVENT_MODE_DATA = 3;
 const u32 ATTACK_EVENT_MODE_MONOSIRI = 2;
 const u32 ATTACK_EVENT_MODE_CHANGE_POSITION = 7;
-// The unit data entries of the wake-up event and of the audience's attack.
-const s32 UNIT_DATA_WAKEUP_EVENT = 2;
-const s32 UNIT_DATA_AUDIENCE_ATTACK_EVENT = 6;
+
 // BTLUNIT::m_MultiItemState while it changes places, changes partners at once, and reads the
 // tattle list.
 const s32 UNIT_MOVE_STATE_QUICK_CHANGE = 3;
 const s32 UNIT_MOVE_STATE_MONOSIRI = 5;
 
-// Counts one more of an act in the action record (at most 100; GameCube TTYD's
-// BtlActRec_AddCount).
+/**
+ * Counts one more of an act in the action record (at most 100; GameCube TTYD's
+ * BtlActRec_AddCount).
+ */
 static inline void AddActRecord(u32& count) {
     if (count < 100) {
         count++;
     }
 }
 
-// The attack event of `unit` becomes the script function `func`.
+/** The attack event of `unit` becomes the script function `func`. */
 static inline void SetAttackFunc(BTLUNIT* unit, const char* func) {
     unit->m_AttackEvent.m_Func.m_Type = unit::UNITWORK_STRING;
     unit->m_AttackEvent.m_Func.m_Value.str = func;
 }
 
-// Whether a unit work holds nothing (an empty string or pointer, a zero number).
+/** Whether a unit work holds nothing (an empty string or pointer, a zero number). */
 static inline bool IsUnitWorkEmpty(const unit::UnitWork& work) {
     switch (work.m_Type) {
     case unit::UNITWORK_STRING:
@@ -1272,7 +1275,7 @@ static inline bool IsUnitWorkEmpty(const unit::UnitWork& work) {
     return false;
 }
 
-// The move state after an audience act (states 7 to 10 give 6, 7, 4, 9; main's table is 0x7100c37630).
+/** The move state after an audience act (states 7 to 10 give 6, 7, 4, 9). */
 static inline void NextAudienceActMoveState(BTLUNIT* unit) {
     s32 state = 4;
     switch (unit->m_MultiItemState) {
@@ -1289,16 +1292,17 @@ static inline void NextAudienceActMoveState(BTLUNIT* unit) {
     unit->m_MultiItemState = state;
 }
 
-// The action-command master mode's action as each class was chosen (with the badge switch).
+/** The action-command master mode's action as each class was chosen (with the badge switch). */
 static inline void SetACMasterAction(s32 action) {
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-        // FIXME: main writes 0x2558, which battle.h maps as m_ACMasterMode.
         g_BattleWork->m_ACMasterMode = action;
     }
 }
 
-// The attack event of `unit` becomes the one of `weapon`, chosen in the menu of `kind`; true when
-// it is left empty.
+/**
+ * The attack event of `unit` becomes the one of `weapon`, chosen in the menu of `kind`; true when
+ * it is left empty.
+ */
 static inline bool SetWeaponAttackFunc(BTLUNIT* unit, const data::WEAPON* weapon, s32 kind) {
     const char* func;
     if (weapon->m_SubScriptFunc != nullptr) {
@@ -1315,7 +1319,6 @@ static inline bool SetWeaponAttackFunc(BTLUNIT* unit, const data::WEAPON* weapon
     return unit->m_AttackEvent.m_Func.m_Value.str == nullptr;
 }
 
-// 0x71006c9a8c
 void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     s32 kind = command->m_ActKind;
     if (command->m_EventEnded) {
@@ -1336,7 +1339,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         if (SetWeaponAttackFunc(unit, weapon, kind)) {
             SetAttackFunc(unit, "btldefaultevt_Wait");
         }
-        // FAKE: main reads g_BattleWork again in each case below, not the value the cursor's unit came from.
+        // FAKE: the original reads g_BattleWork again in each case below, not the value the cursor's unit
+        // came from.
         FAKE_CLOBBER();
         switch (kind) {
         case seq::ACTCLASS_JUMP:
@@ -1457,8 +1461,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             }
             return;
         case seq::ACT_OPERATION_WAKEUP:
-            unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, UNIT_DATA_WAKEUP_EVENT);
-            // FAKE: main writes the event, then forms the mode in a scheduling region of its own.
+            unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, BATTLEDATAINDEX_WAKEUP_EVENT);
+            // FAKE: the original writes the event, then forms the mode in a scheduling region of its own.
             FAKE_NEW_BLOCK();
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
             return;
@@ -1488,7 +1492,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         NextAudienceActMoveState(unit);
         // The attacker's own audience attack event, else a dummy.
         u32 id = unit->m_Id;
-        unit::UnitWork event = unit::FindUnitData(g_BattleWork->m_Units[id], UNIT_DATA_AUDIENCE_ATTACK_EVENT);
+        unit::UnitWork event = unit::FindUnitData(g_BattleWork->m_Units[id], BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT);
         if (IsUnitWorkEmpty(event)) {
             event.m_Type = unit::UNITWORK_STRING;
             event.m_Value.str = "btlataudevtDummy";
@@ -1498,8 +1502,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         AddActRecord(unit->m_KindId == unit::KIND_ID_MARIO ? g_BattleWork->m_MarioAudienceAttacks
                                                            : g_BattleWork->m_PartyAudienceAttacks);
         if (g_BattleWork->m_LectureFlags & 1) {
-            // FIXME: the window is the word at 0x2550, which battle.h leaves as padding.
-            ::ui::hud::ContinueMessage(*reinterpret_cast<s32*>(g_BattleWork->pad_2550));
+            ::ui::hud::ContinueMessage(g_BattleWork->m_LectureMessage);
         }
         return;
     }
@@ -1543,7 +1546,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
 }
 
-// The units the tattle list leaves out: the parts of a boss that are units of their own.
+/** The units the tattle list leaves out: the parts of a boss that are units of their own. */
 static const char* const s_MonosiriSkipKinds[] = {
     "UNITKIND_ENEMY_ROCKET_PUNCH",
     "UNITKIND_ENEMY_ROCKET_PUNCH_MKII",
@@ -1566,7 +1569,10 @@ static const char* const s_MonosiriSkipKinds[] = {
 // The unit data kind of the units the tattle list takes.
 const s32 MONOSIRI_DATA_KIND_ENEMY = 1;
 
-// 0x71006ca62c
+/**
+ * Fills the tattle list with the enemies in the battle, leaving out the kinds that have no entry of their
+ * own.
+ */
 void CommandWork::makeMonosiriTable() {
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -1574,7 +1580,7 @@ void CommandWork::makeMonosiriTable() {
         if (unit == nullptr || unit->m_DataKindId != MONOSIRI_DATA_KIND_ENEMY) {
             continue;
         }
-        // Main compares the kind with each name in turn (the table above, unrolled).
+        // The kinds that have no entry of their own.
         bool skip = false;
         const std::string& kind = unit->m_KindBase;
         if (kind == "UNITKIND_ENEMY_ROCKET_PUNCH" || kind == "UNITKIND_ENEMY_ROCKET_PUNCH_MKII" ||

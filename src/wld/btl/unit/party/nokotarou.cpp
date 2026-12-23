@@ -9,7 +9,7 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The partner's moves (0x7100edf958).
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_NORMAL_ATTACK",
@@ -18,10 +18,10 @@ __attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_LV3_TSURANUKI",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num`.
-// 0x7100714bf0
-// A weapon whose menu icon is `icon` rather than the weapon's own.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`. A weapon whose menu icon is `icon` rather than the weapon's own.
+ */
 static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, const char* icon) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -32,7 +32,10 @@ static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, cons
     (*num)++;
 }
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -51,20 +54,21 @@ __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(Command
 
 data::ENTRYUNIT entry_koura = {"コウラのマモリ", 0, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA nokotarou_data_table[] = {
-    {5, "nokotarou_appeal_event"},
-    {6, "attack_audience_event"},
-    {4, "change_party_spawn_init_event"},
-    {15, "dmg_turn_event"},
-    {1, reinterpret_cast<void*>(partyNokotarouMakeWeaponTable)},
-    {2, "wakeup_event"},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyNokotarou_reborn_event"},
-    {69, "partyNokotarou_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {72, "nokotarou_evergency_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "nokotarou_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "attack_audience_event"},
+    {BATTLEDATAINDEX_CHANGE_PARTY_SPAWN_INIT_EVENT, "change_party_spawn_init_event"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyNokotarouMakeWeaponTable},
+    {BATTLEDATAINDEX_WAKEUP_EVENT, "wakeup_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyNokotarou_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "partyNokotarou_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_EVT_EMERGENCY_RECOVERY_BEFORE, "nokotarou_evergency_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_nokotarou("PARTY_NOKOTAROU_BASIC_PARAM", 0x2000000, "PARTY_NOKOTAROU_REGIST_STATUS", 1,

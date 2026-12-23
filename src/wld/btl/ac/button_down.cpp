@@ -1,5 +1,4 @@
-// The buttons-in-order action command (unit ui/hud, entry 9 of the action command table at
-// 0x7100ecefe0).
+// The buttons-in-order action command (entry 9 of the action command table).
 
 #include "pouch/pouch.h"
 #include "snd/snd.h"
@@ -15,7 +14,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100474384
 template <>
 UIButtonDown* Manager::getUI<UIButtonDown>() {
     return DynamicCast<UIButtonDown>(m_UIs[UI_INDEX_BUTTON_DOWN].get());
@@ -30,6 +28,7 @@ namespace {
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
+/** The keys the game can ask for. Unknown: which direction 0xc000 is. */
 const u32 s_ButtonDownKeys[7] = {
     BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y, BTLPAD_TRIGGERLEFT, BTLPAD_TRIGGERRIGHT, 0xc000,
 };
@@ -38,9 +37,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100473b30
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 ButtonDownMain() {
     ACWork* ac = g_BattleWork->m_AC;
     for (;;) {
@@ -293,14 +290,12 @@ s32 ButtonDownMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100474490
+/** The command's result (ACWork::m_Result). */
 s32 ButtonDownResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command; a unit playing it itself closes its display first.
-// 0x71004744b0
+/** Stops the command; a unit playing it itself closes its display first. */
 void ButtonDownStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {

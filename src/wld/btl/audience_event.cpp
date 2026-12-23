@@ -1,6 +1,6 @@
 // The audience's event queue, the Punies it lets in and its target number.
-// A unit of their own: main inlines these into AudienceWork::perAct only at link time (it weighs the call sites
-// after perAct's branches are threaded, and leaves entryPuni's loop rolled), so the compiler did not see the bodies.
+// FAKE: in a file of their own, so that they are inlined into AudienceWork::perAct only when the program
+// is linked.
 
 #include <cmath>
 

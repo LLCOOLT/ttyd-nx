@@ -9,25 +9,28 @@ namespace enemy {
 
 data::ENTRYUNIT entry_togenoko = {"トゲノコ", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The events of unit_togenoko by index. */
 data::BATTLEDATA togenokoNormal_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {15, "dmg_turn_event"},
-    {39, "dmg_avoid_counter_thorn_head_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_head_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit lies on its back. */
 data::BATTLEDATA togenokoNormal_data_table_turn[] = {
-    {15, "dmg_turn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The events by index while the unit guards. */
 data::BATTLEDATA togenokoNormal_data_table_guard[] = {
-    {39, "dmg_avoid_counter_thorn_head_event"},
-    {15, "dmg_turn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_head_event"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_togenoko("ENEMY_TOGENOKO_BASIC_PARAM", 0, "ENEMY_TOGENOKO_REGIST_STATUS", 1,

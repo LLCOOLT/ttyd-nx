@@ -9,24 +9,25 @@ namespace enemy {
 
 data::ENTRYUNIT entry_chorobon = {"グリーンチョロボン", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA green_chorobon_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {28, "chorobon_counter_damage_event"},
-    {27, "chorobon_counter_damage_event"},
-    {29, "chorobon_counter_damage_event"},
-    {30, "chorobon_counter_damage_event"},
-    {31, "chorobon_counter_damage_event"},
-    {32, "chorobon_counter_damage_event"},
-    {33, "chorobon_counter_damage_event"},
-    {34, "chorobon_counter_damage_event"},
-    {35, "chorobon_counter_damage_event"},
-    {36, "chorobon_counter_damage_event"},
-    {37, "chorobon_counter_damage_event"},
-    {38, "chorobon_counter_damage_event"},
-    {50, "btldefaultevt_Dummy"},
-    {9, "chorobon_attack_declare_event"},
-    {10, "chorobon_attack_end_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_SIDE_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THORN_FRONT_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "chorobon_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "chorobon_attack_declare_event"},
+    {BATTLEDATAINDEX_ATTACK_END_EVENT, "chorobon_attack_end_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_green_chorobon("ENEMY_GREEN_CHOROBON_BASIC_PARAM", 0x40000, "ENEMY_GREEN_CHOROBON_REGIST_STATUS",

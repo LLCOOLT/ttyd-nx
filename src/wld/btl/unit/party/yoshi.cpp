@@ -18,7 +18,7 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The partner's moves (0x7100edf998).
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_NORMAL",
@@ -27,10 +27,10 @@ __attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_LV3",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num`.
-// 0x71007162f0
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyYoshi_weapons);
 }
@@ -40,11 +40,11 @@ const s32 YOSHI_WORK_STEP_PITCH_SCALE = 5;
 // The frames of the wobbling jump.
 const s32 YOSHI_YOROYORO_JUMP_FRAMES = 180;
 
-// The unit's wobbling move to (x, y, z): from where it is, over 180 frames, at the speed that
-// covers the distance along X; a speed above 0 in `*speed` is kept as the unit's move speed
-// first. The speed and the frames back in `*speed` and `*moveCount`; 2 (the GameCube release's
-// btl_yoshi_yoroyoro_jump_calc_param).
-// 0x7100715ab0
+/**
+ * The unit's wobbling move to (x, y, z): from where it is, over 180 frames, at the speed that covers the
+ * distance along X; a speed above 0 in `*speed` is kept as the unit's move speed first. The speed and the
+ * frames back in `*speed` and `*moveCount`; 2 (the GameCube release's btl_yoshi_yoroyoro_jump_calc_param).
+ */
 s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount) {
     f32 spd = *speed;
     BTLUNIT* unit = g_BattleWork->getUnit(id);
@@ -80,10 +80,11 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
     return 2;
 }
 
-// FAKE: math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of SinEst's `y` and of
-// the result's local fall between `x * y` and its use, so the A57 FP load balancing sees no kill
-// and keeps x * y in s21; main recolours it to s22 (irtarget: dropping those two llvm.dbg.value
-// calls alone matches).
+// FAKE: math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of SinEst's `y` and of the
+// result's local fall between `x * y` and its use, so the A57 FP load balancing sees no kill and keeps x
+// * y in s21; the original recolours it to s22 (irtarget: dropping those two llvm.dbg.value calls alone
+// matches).
+/** math::SinDeg. */
 static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
     namespace d = nn::util::detail;
     float sign;
@@ -98,14 +99,13 @@ static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
     return x * y;
 }
 
-// One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z
-// step towards the target at the move speed, the height eases from the start to the target with a
-// sine wobble of 10 on top, and the step pitch follows the wobble. The native keeps a frame count
-// (20 at the start) in the context's second work variable and the sweat effect in the next one.
-// 0 while it moves, 2 once the frames are over (the unit put at the target).
-// TODO: the sweat drop the GameCube release starts every 21 frames is not in this draft; the frame
-// count here is the field clock's 20-frame wrap the draft reads, not traced further.
-// 0x7100715df0
+/**
+ * One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z step towards
+ * the target at the move speed, the height eases from the start to the target with a sine wobble of 10 on top,
+ * and the step pitch follows the wobble. The native keeps a frame count (20 at the start) in the context's
+ * second work variable; the next one, the sweat effect of the GameCube release, stays null. 0 while it moves, 2 once the frames are over (the
+ * unit put at the target).
+ */
 s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount) {
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
     void*& sweat = as::Context::current()->m_NativeWorks[0].refPointer();
@@ -163,17 +163,18 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     return 0;
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA yoshi_data_table[] = {
-    {5, "yoshi_appeal_event"},
-    {6, "attack_audience_event"},
-    {1, reinterpret_cast<void*>(partyYoshiMakeWeaponTable)},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyYoshi_reborn_event"},
-    {69, "party_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {70, "partyYoshi_ride_btl_entry_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "yoshi_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "attack_audience_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyYoshiMakeWeaponTable},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyYoshi_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "party_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER, "partyYoshi_ride_btl_entry_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_yoshi("PARTY_YOSHI_BASIC_PARAM", 0x2000000, "PARTY_YOSHI_REGIST_STATUS", 7,

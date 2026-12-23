@@ -23,11 +23,13 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA chorobonGundan_data_table[] = {
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The horde's parts. */
 data::UNITPARTSFIXDATA chorobonGundan_parts[] = {
     {1, "btl_un_chorobon_gundan", "c_chorobon", math::Vec3(0.0f, 0.0f, 0.0f),
      math::Vec3(0.0f, 25.0f, 0.0f), math::Vec3(0.0f, 30.0f, 0.0f), 0, 0, 20, 30, 255,
@@ -42,7 +44,7 @@ data::UNITFIXDATA unit_chorobon_gundan("ENEMY_CHOROBON_GUNDAN_BASIC_PARAM", 0x24
 Chorogun* chorogun;
 s32 chorogun_targetId;
 
-// A random number from 0 to `max` - 1 (0 for no range; the GameCube release's irand).
+/** A random number from 0 to `max` - 1 (0 for no range; the GameCube release's irand). */
 static inline s32 IRand(s32 max) {
     if (max == 0) {
         return 0;
@@ -51,13 +53,13 @@ static inline s32 IRand(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
-// A random number from 0 to `range`.
+/** A random number from 0 to `range`. */
 static inline f32 RandF(f32 range) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return dist(math::g_RandomEngine) * range / 32767.0f;
 }
 
-// The Fuzzy Horde's unit (the GameCube release's chorogun_get_ptr), or null.
+/** The Fuzzy Horde's unit (the GameCube release's chorogun_get_ptr), or null. */
 static inline BTLUNIT* GetChorogunUnit(bool clobber = false) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         // FAKE: FAKE_CLOBBER: block GVN load PRE of g_BattleWork in ChorogunEscape.
@@ -72,10 +74,11 @@ static inline BTLUNIT* GetChorogunUnit(bool clobber = false) {
     return nullptr;
 }
 
-// The horde's set-up: the thousand Fuzzies allocated, each pose shown below the stage facing
-// right, each Fuzzy at rest with its place in the formation (50 a row, jittered), then 500 places
-// swapped at random (the GameCube release's chorogun_ext_init).
-// 0x710070af60
+/**
+ * The horde's set-up: the thousand Fuzzies allocated, each pose shown below the stage facing right, each Fuzzy
+ * at rest with its place in the formation (50 a row, jittered), then 500 places swapped at random (the
+ * GameCube release's chorogun_ext_init).
+ */
 void ChorogunExtInit() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     chorogun = static_cast<Chorogun*>(g_BattleAllocator.Allocate(sizeof(Chorogun) * CHOROGUN_NUM, 0x20));
@@ -108,13 +111,13 @@ void ChorogunExtInit() {
     }
 }
 
-// The horde's frame, in steps of at most one frame of the field clock (the GameCube release's
-// chorogun_ext_main): each Fuzzy moves its pose by its velocity (with the horde's display
-// offset; the poses are in display units, g_DispScale to a battle unit), then follows its state:
-// falling out of the sky into formation (1, 2, 10, 20, 21), marching on the target and back
-// (30, 31, 40, 50), the dive (45) and its bounces (46-49), running off the stage (60, 61) and
-// hidden (99).
-// 0x710070b330
+/**
+ * The horde's frame, in steps of at most one frame of the field clock (the GameCube release's
+ * chorogun_ext_main): each Fuzzy moves its pose by its velocity (with the horde's display offset; the poses
+ * are in display units, g_DispScale to a battle unit), then follows its state: falling out of the sky into
+ * formation (1, 2, 10, 20, 21), marching on the target and back (30, 31, 40, 50), the dive (45) and its
+ * bounces (46-49), running off the stage (60, 61) and hidden (99).
+ */
 void ChorogunExtMain() {
     BTLUNIT* unit = GetChorogunUnit(true);
     s32 alive = 0;
@@ -352,7 +355,7 @@ void ChorogunExtMain() {
     }
 }
 
-// The Fuzzy horde's unit, or null if it is not in the battle.
+/** The Fuzzy horde's unit, or null if it is not in the battle. */
 static inline BTLUNIT* GetChorogunUnitDive() {
     u32 i = 0;
     for (;;) {
@@ -362,6 +365,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
         }
         // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
         FAKE_CLOBBER();
+        // FAKE: hides the value from the optimizer.
         u32 idx = __builtin_annotation(i, "fake");
         BTLUNIT* unit = g_BattleWork->m_Units[idx];
         if (unit != nullptr && unit->m_KindBase.size() == 0x1e) {
@@ -379,10 +383,11 @@ static inline BTLUNIT* GetChorogunUnitDive() {
     }
 }
 
-// A random living Fuzzy dives at the target over `frame` frames: its velocity to land there under
-// the dive's gravity (the GameCube release's chorogun_dive_target; the Switch keeps its use of
-// the pose's z for the height). The Fuzzy's index.
-// 0x710070c8e0
+/**
+ * A random living Fuzzy dives at the target over `frame` frames: its velocity to land there under the dive's
+ * gravity (the GameCube release's chorogun_dive_target; the Switch keeps its use of the pose's z for the
+ * height). The Fuzzy's index.
+ */
 s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     s32 list[CHOROGUN_NUM];
     fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
@@ -418,10 +423,11 @@ s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     return sel;
 }
 
-// Up to 50 of the living Fuzzies leave the horde and run off the stage: the first 50 found, and
-// past them the ones within 50 of the horde's home, sorted by the distance with the GameCube
-// release's sort (whose inner loop starts at 1).
-// 0x710070c110
+/**
+ * Up to 50 of the living Fuzzies leave the horde and run off the stage: the first 50 found, and past them the
+ * ones within 50 of the horde's home, sorted by the distance with the GameCube release's sort (whose inner
+ * loop starts at 1).
+ */
 void ChorogunEscape() {
     f32 dist[CHOROGUN_NUM];
     s32 idx[CHOROGUN_NUM];

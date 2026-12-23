@@ -1334,7 +1334,7 @@ void EndBattle() {
         return;
     }
 
-    s32 partyKind = btl::g_BattleWork->m_FieldBattleInfo->m_Unk4D0;
+    s32 partyKind = btl::g_BattleWork->m_FieldBattleInfo->m_EndPartyKind;
     s32 curKind = party->m_PartyMemberType;
     bool wasDrawn = party->isVisible();
     if (partyKind == 0 || curKind == partyKind) {
@@ -1723,13 +1723,13 @@ void StateBattle::update() {
         snd::slot::SetVolume("SE_Voice_Audience_Chara", 1.0f, 0.0f);
 
         btl::FieldBattleInfo* info = &pouchData->encount.battleInfo;
-        info->m_Unk00 = 0;
+        info->reserved_0 = 0;
         {
             std::string nullParty = "UNITKIND_NULL";
             info->m_PartyKind = nullParty;
         }
         info->m_FirstAttack = 0;
-        info->m_Unk00 = 0;
+        info->reserved_0 = 0;
         info->m_SetData = nullptr;
         info->m_Result = 0;
         info->m_StoredCoin = 0;
@@ -1749,13 +1749,13 @@ void StateBattle::update() {
         info->m_ArenaMatch = encountNpc->m_BattleSetData.m_RuleType;
         info->m_RuleParam = encountNpc->m_BattleSetData.m_RuleParam0;
         info->m_RuleParam2 = encountNpc->m_BattleSetData.m_RuleParam1;
-        const char* stageModel = *reinterpret_cast<const char* const*>(bgSet->pad_8 + 8);
+        const char* stageModel = bgSet->m_StageModelName;
         if (stageModel != nullptr && stageModel[0] != '\0') {
             info->m_StageModelName = stageModel;
         } else {
             info->m_StageModelName = s_BattleStageNames[pouchData->batStageSet];
         }
-        info->m_Unk4B8 = *reinterpret_cast<const char* const*>(bgSet->pad_8);
+        info->m_SubStageModelName = bgSet->m_SubStageModelName;
         btl::g_BattleWork->init(info);
         m_Step = 5;
     }

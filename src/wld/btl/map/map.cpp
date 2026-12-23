@@ -23,14 +23,17 @@ namespace map {
 
 namespace {
 
+/** Finds the locator of a bone. */
 struct MatchBoneIndex {
     s32 m_Index;
     bool operator()(const gfx::lct::Locator& locator) const { return locator.m_BoneIndex == m_Index; }
 };
 
-// The locator of the model's group `name`: the one on the bone if there is one, else one made
-// for it; null when the model has no such bone or no render object.
-// FAKE: always_inline: main inlines it into both showGrp and hideGrp.
+/**
+ * The locator of the model's group `name`: the one on the bone if there is one, else one made
+ * for it; null when the model has no such bone or no render object.
+ */
+// FAKE: always_inline: the original inlines it into both showGrp and hideGrp.
 __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map, const char* name) {
     gfx::lct::Locator* locator = nullptr;
     if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -54,13 +57,11 @@ __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map
 
 }  // namespace
 
-// The members after the state manager start empty.
-// 0x71007a8210
-// FAKE: noinline: main calls it from BattleWork::init.
-__attribute__((noinline)) Map::Map(Manager* manager, void* group)
-    : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_Group(group), m_StateManager(this), m_ModelName(""), m_InitDone(false), m_IsSub(false) {}
+/** The members after the state manager start empty. */
+// FAKE: noinline: the original calls it from BattleWork::init.
+__attribute__((noinline)) Map::Map(Manager* manager, BattleWork* work)
+    : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_BattleWork(work), m_StateManager(this), m_ModelName(""), m_InitDone(false), m_IsSub(false) {}
 
-// 0x71007a8358 (the deleting destructor 0x71007a8718 follows it)
 Map::~Map() {
     if (m_ScriptRes.get() != nullptr) {
         g_Wld->m_ResManager->release(res::ResHandle(m_ScriptRes.get()));
@@ -69,7 +70,6 @@ Map::~Map() {
     // MapBase.
 }
 
-// 0x71007a875c
 void Map::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
@@ -79,27 +79,24 @@ void Map::updateVisibility() {
     m_StateManager.update();
 }
 
-// 0x71007a87b4
 void Map::updateBefore() {
     if (m_UpdateEnabled) {
         Chr::updateBefore();
     }
 }
 
-// 0x71007a87c4
+/** Updates the objects tied to the map while it is on. */
 void Map::updateChildren() {
     if (m_UpdateEnabled) {
         Chr::updateChildren();
     }
 }
 
-// 0x71007a87d4
 void Map::init(const char* name, const char* modelName, bool isSub) {
     m_IsSub = isSub;
     std::strcpy(m_Name, name);
     m_ModelName.assign(modelName);
     m_Direction.setPeraType(0);
-    // FIXME: the shape is handed to the collision's shape manager as an object root.
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
     }
@@ -109,7 +106,6 @@ void Map::init(const char* name, const char* modelName, bool isSub) {
     m_UpdateEnabled = true;
 }
 
-// 0x71007a88b8
 void Map::load() {
     if (m_ModelName == "") {
         return;
@@ -122,17 +118,17 @@ void Map::load() {
     res::g_ResManager->popCategory();
 }
 
-// 0x71007a8a44
+/** Shows the map. */
 void Map::show() {
     m_Visible = true;
 }
 
-// 0x71007a8a50
+/** Hides the map. */
 void Map::hide() {
     m_Visible = false;
 }
 
-// 0x71007a8a58
+/** Loads the map's script. */
 void Map::loadScript() {
     if (m_ModelName == "") {
         return;
@@ -144,7 +140,6 @@ void Map::loadScript() {
     res::g_ResManager->popCategory();
 }
 
-// 0x71007a8bbc
 void Map::setupScript() {
     if (m_ScriptRes.get() == nullptr) {
         return;
@@ -152,7 +147,7 @@ void Map::setupScript() {
     setupActions(m_ScriptRes.getAs<res::ResScript>()->getScript());
 }
 
-// 0x71007a8cb8
+/** Finds the "init" and "main" functions in the map's script. */
 void Map::setupActions(const as::ScriptHandle& script) {
     // FAKE: keeps &m_ActionFuncs[0] in x20 from the entry block so m_Funcs and
     // m_ActionFuncs[1].m_Started use it without CodeGenPrepare splitting m_Started offsets.
@@ -175,7 +170,7 @@ void Map::setupActions(const as::ScriptHandle& script) {
     m_ActionFuncs[MAP_ACTION_INIT].m_Started = false;
     m_ActionFuncs[MAP_ACTION_MAIN].m_Context.reset();
     funcs[MAP_ACTION_MAIN].m_Started = false;
-    // FAKE: main reads m_Num (and m_Funcs) again here and keeps this loop; without the clobber the
+    // FAKE: the original reads m_Num (and m_Funcs) again here and keeps this loop; without the clobber the
     // m_Num = MAP_ACTION_NUM store is forwarded and the loop is dropped.
     FAKE_CLOBBER();
     for (u32 i = MAP_ACTION_NUM; i < m_ActionScripts.m_Num; i++) {
@@ -187,7 +182,6 @@ void Map::setupActions(const as::ScriptHandle& script) {
     }
 }
 
-// 0x71007a8f3c
 void Map::showGrp(const char* name) {
     gfx::lct::Locator* locator = FindGrpLocator(this, name);
     if (locator == nullptr) {
@@ -201,7 +195,7 @@ void Map::showGrp(const char* name) {
     }
 }
 
-// 0x71007a90a4
+/** Hides the group `name` of the map's model. */
 void Map::hideGrp(const char* name) {
     gfx::lct::Locator* locator = FindGrpLocator(this, name);
     if (locator == nullptr) {
@@ -213,7 +207,6 @@ void Map::hideGrp(const char* name) {
     locator->m_IsVisible = false;
 }
 
-// 0x71007a9200
 void* Map::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }

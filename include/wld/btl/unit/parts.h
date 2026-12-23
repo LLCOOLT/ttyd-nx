@@ -16,9 +16,11 @@
 
 namespace wld {
 namespace btl {
+
+class CommandWork;
 namespace unit {
 
-// The elements a part's defence is kept for (UNITPARTS::m_Defence, m_DefenceAttr).
+/** The elements a part's defence is kept for (UNITPARTS::m_Defence, m_DefenceAttr). */
 enum {
     DEFENCE_NORMAL,
     DEFENCE_FIRE,
@@ -37,24 +39,31 @@ const s32 UNITWORK_POINTER = -270000000;
 // The number of values of each kind a script can keep in a unit.
 const s32 UNIT_WORK_MAX = 16;
 
-// A value a script keeps in a unit (BTLUNIT::m_UnitWork), with its type tag.
+/**
+ * Adds a partner's weapons to the command menu's list, counting them in `*num`
+ * (BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC).
+ */
+using MakeWeaponTableFunc = void(CommandWork* work, s32* num);
+
+/** A value a script keeps in a unit (BTLUNIT::m_UnitWork), with its type tag. */
 struct UnitWork {
     s32 m_Type;  // UNITWORK_*
-    // The pointers come first: the union's storage type is then a pointer, which main's getInt after
-    // FindUnitData shows (DisableEnemyUnitDisp).
+    // FAKE: the pointers come first, so that the union is stored as a pointer (getInt after FindUnitData).
     union {
         const char* str;  // the script's string, not copied
         void* pointer;
+        MakeWeaponTableFunc* makeWeaponTable;
         s64 i;
         f32 f;
     } m_Value;
 
     UnitWork() : m_Type(UNITWORK_INT) { m_Value.i = 0; }
-    // User-provided: main returns a UnitWork through x8 (CommandWork::chooseConfuseAct), so it is
-    // not trivially copyable.
+    // FAKE: written out, so that a UnitWork is not trivially copyable and is returned through memory.
     UnitWork(const UnitWork& other) : m_Type(other.m_Type) { m_Value.i = other.m_Value.i; }
-    // The values of the units' data tables (wld/btl/unit/<kind>/<name>.cpp): an event function's
-    // name, a number.
+    /**
+     * The values of the units' data tables (wld/btl/unit/<kind>/<name>.cpp): an event function's
+     * name, a number.
+     */
     UnitWork(const char* str) {
         m_Type = UNITWORK_STRING;
         m_Value.str = str;
@@ -67,8 +76,12 @@ struct UnitWork {
         m_Type = UNITWORK_POINTER;
         m_Value.pointer = pointer;
     }
+    UnitWork(MakeWeaponTableFunc* makeWeaponTable) {
+        m_Type = UNITWORK_POINTER;
+        m_Value.makeWeaponTable = makeWeaponTable;
+    }
 
-    // The value as a pointer or a 64-bit integer (0 for a float or none).
+    /** The value as a pointer or a 64-bit integer (0 for a float or none). */
     s64 getPointer() const {
         switch (m_Type) {
         case UNITWORK_POINTER:
@@ -82,7 +95,7 @@ struct UnitWork {
         }
     }
 
-    // The value as the name of an event function (null for a float or none).
+    /** The value as the name of an event function (null for a float or none). */
     s64 getEventFunc() const {
         if (m_Type == UNITWORK_POINTER || m_Type == UNITWORK_INT || m_Type == UNITWORK_STRING) {
             return m_Value.i;
@@ -90,7 +103,9 @@ struct UnitWork {
         return 0;
     }
 
-    // The value as an integer (0 for none).
+    const char* getEventFuncName() const { return reinterpret_cast<const char*>(getEventFunc()); }
+
+    /** The value as an integer (0 for none). */
     s32 getInt() const {
         switch (m_Type) {
         case UNITWORK_STRING:
@@ -110,8 +125,10 @@ struct UnitWork {
 class BTLUNIT;
 
 
-// The motion blur state of a UNITPARTS (at +0x4e0): the part's destructor calls its destructor
-// (0x710071f09c), which frees the blur entries' strings.
+/**
+ * The motion blur state of a UNITPARTS (at +0x4e0): the part's destructor calls its destructor, which frees
+ * the blur entries' strings.
+ */
 struct UnitPartsDisp {
     // Bit 0: a frame whose previous blur entry is drawn is not drawn (PartsBlurControl; GameCube
     // TTYD's PART_BLUR_SKIP_FRAME).
@@ -120,7 +137,7 @@ struct UnitPartsDisp {
     // (btl::unit::SetPartsBlur).
     u8 m_BlurColor[2][4];  // 0x4
     u8 pad_c[0x10 - 0xc];
-    // One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes).
+    /** One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes). */
     struct BlurEntry {
         u32 flags;  // bit 0: drawn
         math::Mtx43 mtx;    // 0x10: the part's matrix that frame
@@ -140,8 +157,10 @@ struct UnitPartsDisp {
 static_assert(sizeof(UnitPartsDisp::BlurEntry) == 0xd0, "BlurEntry layout");
 static_assert(sizeof(UnitPartsDisp) == 0x420, "UnitPartsDisp layout");
 
-// A move in progress of a unit or a part, 0x90 bytes: BTLUNIT and UNITPARTS embed the same block (their
-// constructors build it as one object); the members below name its fields in each class.
+/**
+ * A move in progress of a unit or a part, 0x90 bytes: BTLUNIT and UNITPARTS embed the same block (their
+ * constructors build it as one object); the members below name its fields in each class.
+ */
 struct UnitMove {
     UnitMove() {}
 
@@ -157,78 +176,88 @@ struct UnitMove {
 };
 static_assert(sizeof(UnitMove) == 0x90, "UnitMove layout");
 
+/** A part of a battle unit. */
 class UNITPARTS : public HandlePtr {
 public:
     typedef UnitPartsDisp::BlurEntry BlurEntry;
 
-    // Out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an
-    // inline constructor in the header would cost the vtable its direct access there.
+    // FAKE: out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an inline
+    // constructor in the header would cost the vtable its direct access there.
     UNITPARTS();
     virtual ~UNITPARTS();
 
-    // The part's id, from its fixed data.
+    /** The part's id, from its fixed data. */
     s32 getId() const { return m_Data->m_Id; }
 
-    // The sound to play when the part lands, for the ground below it ("" for none; 0x7100721c04).
+    /** The sound to play when the part lands, for the ground below it ("" for none). */
     const char* getLandSound();
-    // The sound signal of the part's character (0x710072222c onward).
-    void stopSoundSignal(f32 fade);                // 0x710072222c
-    // Plays the sound `name` from the part with the unit's sound signal name (the size suffix)
-    // (0x7100721cc4; not decompiled). btl::PlaySE uses playSePos below.
+    /** The sound signal of the part's character: stop it, start it, name what is added to its sounds. */
+    void stopSoundSignal(f32 fade);
+    /**
+     * Plays the sound `name` from the part with the unit's sound signal name (the size suffix).
+     * btl::PlaySE uses playSePos below.
+     */
     snd::VoiceHandle playSe(const char* name, f32 fade, f32 volume, f32 pitch);
-    void setSoundSignalAddName(const char* name);  // 0x7100722300
-    void clearSoundSignalAddName();                // 0x71007223c8
-    // True once the part's model is set up (btl::unit::WaitSetupReady, CheckSetupModel).
-    bool isSetupReady();  // 0x7100720c08
-    // The speed of the pose: `rate` times the frame rate and the motion speed, on the model's
-    // animation (0x7100720b5c).
+    void setSoundSignalAddName(const char* name);
+    void clearSoundSignalAddName();
+    /** True once the part's model is set up (btl::unit::WaitSetupReady, CheckSetupModel). */
+    bool isSetupReady();
+    /** The speed of the pose: `rate` times the frame rate and the motion speed, on the model's animation. */
     void setPoseSpeedRate(f32 rate);
-    // Makes the locators of the part's model (0x71007214d4).
+    /** Makes the locators of the part's model. */
     void createLocator();
-    // The bake fade `fade` of the material `name` of the part's model (0x71007217a0).
+    /** The bake fade `fade` of the material `name` of the part's model. */
     void setBakeFade(const char* name, f32 fade);
-    // One frame of the sound signal of the part's model (0x71007218b0).
+    /** One frame of the sound signal of the part's model. */
     void soundSignalMain();
-    // Plays the sound `name` at the part's position (0x7100721e6c; btl::PlaySE passes 0, 1 and
-    // 0), and at its model's sound position (0x7100722040). A non-zero `pitch` changes the
-    // sound's pitch.
+    /**
+     * Plays the sound `name` at the part's position (btl::PlaySE passes 0, 1 and 0), and at its model's sound
+     * position. A non-zero `pitch` changes the sound's pitch.
+     */
     snd::VoiceHandle playSePos(const char* name, f32 delay, f32 volume, f32 pitch);
     snd::VoiceHandle playSeVecPos(const char* name, f32 delay, f32 volume, f32 pitch);
-    // The animation of the part's character (btl::unit::Anime*).
-    void changeGroup(const char* group);                    // 0x71007a6908
-    void changePoseCh(s32 ch, const char* pose, bool force);  // 0x71007a69e8
-    void deletePoseCh(s32 ch);                              // 0x71007a6b80
-    // Starts the pose `pose` with the unit's automatic blend (0x71007a6c48).
+    /** The animation of the part's character (btl::unit::Anime*). */
+    void changeGroup(const char* group);
+    void changePoseCh(s32 ch, const char* pose, bool force);
+    void deletePoseCh(s32 ch);
+    /** Starts the pose `pose` with the unit's automatic blend. */
     void changePoseAutoBlend(const char* pose, bool keepMotion);
-    // Starts the talk pose `pose` (0x71007a6d78; msg::Message::startTalk passes false and true).
-    // Unless `immediate`, the first change only queues the pose in the unit's automatic blend
-    // (BTLUNIT::m_AnimeAutoBlendPoseName); `loop` sets bit 3 of the anime flags.
-    // (The parameters were declared (pose, s32 ch, bool loop) before: no channel is read.)
+    /**
+     * Starts the talk pose `pose` (msg::Message::startTalk passes false and true). Unless `immediate`, the
+     * first change only queues the pose in the unit's automatic blend (BTLUNIT::m_AnimeAutoBlendPoseName);
+     * `loop` sets bit 3 of the anime flags. (The parameters were declared (pose, s32 ch, bool loop) before: no
+     * channel is read.)
+     */
     void changeTalkPose(const char* pose, bool loop, bool immediate);
-    // Starts the pose of type `type` (see FindPose); damage poses set bit 3 of the anime flags and
-    // the fire damage poses bit 4.
-    void changePoseType(s32 type);       // 0x71007208c8
-    // The same for a type the part is known to have a pose for, keeping the motion's frame and
-    // speed (anime flag bit 9); the second also sets bit 11.
-    void changePoseTypeForce(s32 type);      // 0x71007209d4
-    void changePoseTypeForceHold(s32 type);  // 0x7100720a98
-    // The part's world position: its own for a PARTSATTR_Independence part, else the unit's
-    // plus the part's offset, mirrored by the unit's facing (0x7100720864).
+    /**
+     * Starts the pose of type `type` (see FindPose); damage poses set bit 3 of the anime flags and
+     * the fire damage poses bit 4.
+     */
+    void changePoseType(s32 type);
+    /**
+     * The same for a type the part is known to have a pose for, keeping the motion's frame and
+     * speed (anime flag bit 9); the second also sets bit 11.
+     */
+    void changePoseTypeForce(s32 type);
+    void changePoseTypeForceHold(s32 type);
+    /**
+     * The part's world position: its own for a PARTSATTR_Independence part, else the unit's plus the part's
+     * offset, mirrored by the unit's facing.
+     */
     void getPosition(f32* x, f32* y, f32* z);
-    // The position of the part's model in battle units while the model is placed; false without one.
-    // (Inlined everywhere in main; it stands in another file than its callers.)
+    /** The position of the part's model in battle units while the model is placed; false without one. */
     bool getModelPosition(f32* x, f32* y, f32* z);
-    // Sets the components of the move's target that are not wld::btl::Same.
-    // (As getModelPosition: inlined everywhere in main, from another file than its callers.)
+    /** Sets the components of the move's target that are not wld::btl::Same. */
     void setMoveTargetPosition(f32 x, f32 y, f32 z);
-    // Textures of the material `material` of the part's model, if it has one (0x7100721820,
-    // 0x7100721868).
+    /** Textures of the material `material` of the part's model, if it has one. */
     void setBakeFadeSrcTexture(const char* material, const char* texture);
     void setBakeFadeDstTexture(const char* material, const char* texture);
-    // The translation, scale and rotation of the locator called `name` on the current render
-    // object of the part's model (zero without one; 0x71007a3a4c, 0x71007a3b14, 0x71007a3bdc).
+    /**
+     * The translation, scale and rotation of the locator called `name` on the current render object of the
+     * part's model (zero without one).
+     */
     math::Vec3 getLocatorPos(const char* name);
-    // The name of the animation the part's model plays ("" without a model).
+    /** The name of the animation the part's model plays ("" without a model). */
     const char* getAnimeName();
     math::Vec3 getLocatorScale(const char* name);
     math::Vec3 getLocatorRotate(const char* name);
@@ -275,8 +304,8 @@ public:
     // The direction the part's model is turned, in degrees.
     f32 m_RotDir;
     u8 pad_128[0x130 - 0x128];
-    math::Vec3 m_Vec130;  // 0x130
-    u8 pad_140[0x150 - 0x140];
+    math::Vec3 reserved_130;
+    u8 reserved_140[0x150 - 0x140];
     // 1 once a move native has started (MOVEMODE_*).
     s32 m_MoveMode;  // 0x150
     u8 pad_154[0x160 - 0x154];
@@ -319,7 +348,7 @@ public:
     f32 m_MotionSpeed;
     f32 m_MotionFrame;
     f32 m_PoseBlend;
-    s32 m_Unknown4d0;
+    s32 reserved_4d0;
     // How the part's model is drawn: 1 normally, 7 see-through (STATUS_TRANS, drawn at half
     // alpha), 4 and 0 in other states (the part's update; btl::unit::AnimeChangePoseDirect).
     s32 m_DispMode;  // 0x4d4
@@ -331,13 +360,8 @@ public:
     ModelHandle m_BlurModels[5];  // 0x900
     // The part's model; empty while the part has none.
     ModelHandle m_Model;
-    union {
-        struct {
-            f32 m_DamageFlashTimer;  // 0x9c0
-            u8 pad_9c4[0x9d0 - 0x9c4];
-        };
-        u8 pad_9c0[0x9d0 - 0x9c0];
-    };
+    f32 m_DamageFlashTimer;  // 0x9c0
+    u8 pad_9c4[0x9d0 - 0x9c4];
     // Set to -1 when the part is deleted (what it indexes is not known).
     s32 m_EntryIndex;  // 0x9d0
     u8 pad_9d4[0x9d8 - 0x9d4];
@@ -350,21 +374,13 @@ public:
     u8 m_Red;        // 0x9e4
     u8 m_Green;      // 0x9e5
     u8 m_Blue;       // 0x9e6
-    union {
-        struct {
-            u8 m_DrawAlpha;  // 0x9e7
-            u8 pad_9e8[0x9ec - 0x9e8];
-        };
-        u8 pad_9e7[0x9ec - 0x9e7];
-    };
+    u8 m_DrawAlpha;  // 0x9e7
+    u8 pad_9e8[0x9ec - 0x9e8];
     bool m_FirstDisp;  // 0x9ec
     bool m_SoundSignalDisabled;
     u8 pad_9ee[0x9f0 - 0x9ee];
-    union {
-        s32 m_Unknown9f0;
-        // Last animation frame at which Mario's danger voice played (CommandWork::commandInput).
-        f32 m_DangerSeFrame;
-    };
+    // Last animation frame at which Mario's danger voice played (CommandWork::commandInput).
+    f32 m_DangerSeFrame;
     f32 m_BarrelBombHitLeft;
     f32 m_BarrelBombHitRight;
     // Set once isSetupReady has found the models set up.
@@ -382,24 +398,29 @@ static_assert(offsetof(UNITPARTS, m_DrawColor) == 0x4dc, "UNITPARTS::m_DrawColor
 static_assert(offsetof(UNITPARTS, m_DamageFlashTimer) == 0x9c0, "UNITPARTS::m_DamageFlashTimer layout");
 static_assert(offsetof(UNITPARTS, m_DrawAlpha) == 0x9e7, "UNITPARTS::m_DrawAlpha layout");
 
-// Stops the part's character following another (btl::unit::ClearFollow; 0x71007a7178).
+/** Stops the part's character following another (btl::unit::ClearFollow). */
 void ClearFollowTarget(UNITPARTS* parts);
-// Makes the part's character follow the character of `target`, on its locator `locator`
-// (btl::unit::SetFollow; 0x71007a6ff8).
+/**
+ * Makes the part's character follow the character of `target`, on its locator `locator`
+ * (btl::unit::SetFollow).
+ */
 void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool keepRelative);
-// Makes the models of the unit's parts from their fixed data and their pose tables, with five
-// shadowless copies of each for the motion blur (after GameCube TTYD's btlDispEntAnime;
-// BattleUnitEntry, ReplaceParts; 0x71007a370c).
+/**
+ * Makes the models of the unit's parts from their fixed data and their pose tables, with five shadowless
+ * copies of each for the motion blur (after GameCube TTYD's btlDispEntAnime; BattleUnitEntry, ReplaceParts).
+ */
 void DispEntAnime(BTLUNIT* unit);
-// The status whose pose the unit plays: 0x1b for an inactive unit, else the first of statuses
-// 0x1b, 2, 9, 1, 4, 5 and 3 it has, else 0x21 (GameCube TTYD's _GetStatusPoseType;
-// 0x71007a3930).
+/**
+ * The status whose pose the unit plays: 0x1b for an inactive unit, else the first of statuses 0x1b, 2, 9, 1,
+ * 4, 5 and 3 it has, else 0x21 (GameCube TTYD's _GetStatusPoseType).
+ */
 s32 GetStatusPoseType(BTLUNIT* unit);
-// Shows the item the unit can use over it, as an item of the item manager (GameCube TTYD's
-// btlUnitItemDisp; 0x71007a6650).
+/** Shows the item the unit can use over it, as an item of the item manager (GameCube TTYD's btlUnitItemDisp). */
 void UnitItemDisp(BTLUNIT* unit);
-// Shifts the part's blur history down one and stores this frame's matrix, flags and blur
-// colours in its first entry (GameCube TTYD's _partsBlurControl; 0x71007a7250).
+/**
+ * Shifts the part's blur history down one and stores this frame's matrix, flags and blur colours in its first
+ * entry (GameCube TTYD's _partsBlurControl).
+ */
 void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::util::Color4u8 color);
 
 }  // namespace unit

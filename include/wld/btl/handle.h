@@ -1,8 +1,7 @@
 #pragma once
 
-// Handles to the battle's objects, registered as the script types btl::ItemHandle,
-// btl::MobjHandle, btl::EffectHandle, btl::ModelHandle and btl::UIHandle (0x20 bytes each; RTTI
-// names below). The objects themselves are not mapped yet.
+// Handles to the battle's objects, registered as the script types btl::ItemHandle, btl::MobjHandle,
+// btl::EffectHandle, btl::ModelHandle and btl::UIHandle (0x20 bytes each).
 
 #include "wld/btl/unit/model.h"
 #include "wld/handle.h"
@@ -14,14 +13,15 @@ namespace item {
 
 class Item;
 
+/** A handle to a battle item. */
 class ItemHandle : public Handle<Item> {
 public:
     ItemHandle() {}
-    // Names `object` (defined inline where Item is complete).
+    /** Names `object` (defined inline where Item is complete). */
     explicit ItemHandle(Item* object);
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~ItemHandle();
-    // The script's ItemHandle::opAssign (0x7100659d9c, member-wise).
+    /** The script's ItemHandle::opAssign (member-wise). */
     ItemHandle& operator=(const ItemHandle& other) = default;
 };
 
@@ -31,14 +31,15 @@ namespace mobj {
 
 class Mobj;
 
+/** A handle to a battle map object. */
 class MobjHandle : public Handle<Mobj> {
 public:
     MobjHandle() {}
-    // Names `object` (defined inline where Mobj is complete).
+    /** Names `object` (defined inline where Mobj is complete). */
     explicit MobjHandle(Mobj* object);
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~MobjHandle();
-    // The script's MobjHandle::opAssign (0x7100659f5c, member-wise).
+    /** The script's MobjHandle::opAssign (member-wise). */
     MobjHandle& operator=(const MobjHandle& other) = default;
 };
 
@@ -48,14 +49,15 @@ namespace effect {
 
 class Effect;
 
+/** A handle to a battle effect. */
 class EffectHandle : public Handle<Effect> {
 public:
     EffectHandle() {}
-    // Names `object` (defined inline where Effect is complete).
+    /** Names `object` (defined inline where Effect is complete). */
     explicit EffectHandle(Effect* object);
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~EffectHandle();
-    // The script's EffectHandle::opAssign (0x710065a17c, member-wise).
+    /** The script's EffectHandle::opAssign (member-wise). */
     EffectHandle& operator=(const EffectHandle& other) = default;
 };
 
@@ -65,12 +67,13 @@ namespace ui {
 
 class UIBase;
 
+/** A handle to a part of the battle's UI. */
 class UIHandle : public Handle<UIBase> {
 public:
     UIHandle() {}
-    // Names `object` (defined inline where UIBase is complete).
+    /** Names `object` (defined inline where UIBase is complete). */
     explicit UIHandle(UIBase* object);
-    // The script's UIHandle::opAssign (0x710065a37c, member-wise).
+    /** The script's UIHandle::opAssign (member-wise). */
     UIHandle& operator=(const UIHandle& other) = default;
 };
 

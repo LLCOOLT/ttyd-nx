@@ -15,27 +15,29 @@ data::ENTRYUNIT entry_group2 = {"集団軍団ザコ２", 1, 0x4000004, math::Vec
 
 data::ENTRYUNIT entry_group3 = {"集団軍団ザコ３", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The events of unit_kanbu3 by index. */
 data::BATTLEDATA kanbu3_data_table[] = {
-    {52, "dead_event"},
-    {50, "btldefaultevt_Dummy"},
-    {62, "btldefaultevt_Reaction"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
+/** The unit's second table of events by index; the scripts choose it by its name. */
 data::BATTLEDATA bossKanbu3_data_table2[] = {
-    {50, "btldefaultevt_Dummy"},
-    {62, "btldefaultevt_Reaction"},
-    {29, "bossKanbu3_counter_damage_event"},
-    {30, "bossKanbu3_counter_damage_event"},
-    {31, "bossKanbu3_counter_damage_event"},
-    {32, "bossKanbu3_counter_damage_event"},
-    {33, "bossKanbu3_counter_damage_event"},
-    {34, "bossKanbu3_counter_damage_event"},
-    {35, "bossKanbu3_counter_damage_event"},
-    {36, "bossKanbu3_counter_damage_event"},
-    {37, "bossKanbu3_counter_damage_event"},
-    {38, "bossKanbu3_counter_damage_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_COUNTER_FIRE_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_ICE_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_THUNDER_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_MINE_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_POISON_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BIRIBIRI_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_BOMB_COUNTER_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "bossKanbu3_counter_damage_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_kanbu3("ENEMY_KANBU3_BASIC_PARAM", 0, "ENEMY_KANBU3_REGIST_STATUS", 1, "bossKanbu3_parts",

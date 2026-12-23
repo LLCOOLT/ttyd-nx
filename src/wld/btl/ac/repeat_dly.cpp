@@ -1,5 +1,4 @@
-// The mashed-button action command (unit ui/hud, entry 3 of the action command table at
-// 0x7100ecefe0).
+// The mashed-button action command (entry 3 of the action command table).
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +21,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x710046e030
 template <>
 UIRepeatDly* Manager::getUI<UIRepeatDly>() {
     return DynamicCast<UIRepeatDly>(m_UIs[UI_INDEX_REPEAT_DLY].get());
@@ -34,11 +32,15 @@ namespace ac {
 
 namespace {
 
+/**
+ * How fast the gauge falls back at each of its steps; the weapon's action command data (WeaponAC) replaces
+ * them.
+ */
 s32 s_RepeatDlyRates[7] = {55, 50, 45, 40, 35, 30, 25};
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-// A random whole number from 0 to `count` - 1.
+/** A random whole number from 0 to `count` - 1. */
 inline s32 RandomInt(s32 count) {
     std::uniform_int_distribution<s32> dist(0, count - 1);
     return dist(math::g_RandomEngine);
@@ -48,9 +50,7 @@ inline s32 RandomInt(s32 count) {
 
 void RepeatDlyStop();
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x710046d910
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 RepeatDlyMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
@@ -270,14 +270,12 @@ s32 RepeatDlyMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x710046e150
+/** The command's result (ACWork::m_Result). */
 s32 RepeatDlyResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one.
-// 0x710046e130
+/** Stops the command: moves its step to the stopping one. */
 void RepeatDlyStop() {
     g_BattleWork->m_AC->m_Timer = 1002;
 }

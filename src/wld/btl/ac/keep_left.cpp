@@ -1,5 +1,5 @@
-// The held-stick action command (unit ui/hud, entry 2 of the action command table at
-// 0x7100ecefe0): hold the stick left while the lights fill, and let go on the star.
+// The held-stick action command (entry 2 of the action command table): hold the stick left while the lights
+// fill, and let go on the star.
 
 #include <random>
 
@@ -14,7 +14,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x710047108c
 template <>
 UIKeepLeft* Manager::getUI<UIKeepLeft>() {
     return DynamicCast<UIKeepLeft>(m_UIs[UI_INDEX_KEEP_LEFT].get());
@@ -34,9 +33,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100470b80
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 KeepLeftMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 step = ac->m_Timer;
@@ -255,14 +252,12 @@ s32 KeepLeftMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100471190
+/** The command's result (ACWork::m_Result). */
 s32 KeepLeftResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command; a unit playing it itself closes its display first.
-// 0x71004711b0
+/** Stops the command; a unit playing it itself closes its display first. */
 void KeepLeftStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {

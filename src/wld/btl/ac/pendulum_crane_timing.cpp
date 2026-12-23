@@ -1,5 +1,4 @@
-// The pendulum (the shell shield's swing) action command (unit ui/hud, entry 7 of the action command table at
-// 0x7100ecefe0).
+// The pendulum (the shell shield's swing) action command (entry 7 of the action command table).
 
 #include <cmath>
 #include <random>
@@ -21,7 +20,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100473364
 template <>
 UIPendulumCraneTiming* Manager::getUI<UIPendulumCraneTiming>() {
     return DynamicCast<UIPendulumCraneTiming>(m_UIs[UI_INDEX_PENDULUM_CRANE_TIMING].get());
@@ -33,15 +31,18 @@ namespace ac {
 
 namespace {
 
+/** A stretch of the swing, up to `threshold` (in ten thousandths), and the strength it gives. */
 struct PendulumThreshold {
     u16 threshold;
     u16 level;
 };
 
+/** The strength over a whole swing: greatest in the middle. */
 const PendulumThreshold s_PendulumThresholds[7] = {
     {2018, 2}, {3509, 4}, {4509, 6}, {5491, 8}, {6491, 6}, {7982, 4}, {10000, 2},
 };
 
+/** `angle` in 0 to 360. */
 inline f32 WrapDeg(f32 angle) {
     f32 r = std::fmod(angle, 360.0f);
     if (std::isnan(r)) {
@@ -56,16 +57,18 @@ inline f32 WrapDeg(f32 angle) {
     return r;
 }
 
-// The half of the swing in which the pendulum goes back.
+/** The half of the swing in which the pendulum goes back. */
 inline bool IsSwingingBack(f32 phase) { return phase >= 90.0f && phase < 270.0f; }
 
-// The components of the unit's rotation centre offset other than POSITION_KEEP.
+/** The components of the unit's rotation centre offset other than POSITION_KEEP. */
 inline void SetRotateOffset(unit::BTLUNIT* unit, f32 x, f32 y, f32 z) {
     unit::SetPositionKeep(unit->m_RotateOffset, x, y, z);
 }
 
-// Turns the pendulum's angle (degrees, any turn) into its place on the gauge: 0 at 45 degrees to
-// one side, 50 hanging straight down, 100 at 45 degrees to the other.
+/**
+ * Turns the pendulum's angle (degrees, any turn) into its place on the gauge: 0 at 45 degrees to
+ * one side, 50 hanging straight down, 100 at 45 degrees to the other.
+ */
 inline f32 GetPendulumPct(f32 angle) {
     if (std::fabs(angle) >= 180.0f) {
         if (angle < 0.0f) {
@@ -86,9 +89,7 @@ inline f32 GetPendulumPct(f32 angle) {
 
 }  // namespace
 
-// Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
-// 1 otherwise.
-// 0x7100472860
+/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 PendulumCraneTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[1]);
@@ -112,7 +113,7 @@ s32 PendulumCraneTimingMain() {
         ac->m_Timer = 99;
         ac->m_Result = 1;
         ac->m_ResultAC = 0;
-        // FAKE: Invalidate (index before serial) gives main's store order here; see snd::Handle.
+        // FAKE: Invalidate (index before serial) gives the original's store order here; see snd::Handle.
         ac->m_PendulumSound.Invalidate();
         return 1;
     case 100: {
@@ -125,7 +126,7 @@ s32 PendulumCraneTimingMain() {
         ac->m_PendulumTime = 0.0f;
         ac->m_PendulumScale = 0.5f;
         ac->m_PendulumSwing = 1;
-        // FAKE: main clears W of the origin again on its way to the target.
+        // FAKE: the original clears W of the origin again on its way to the target.
         ac->m_PendulumTarget._v = nn::util::neon::VectorZeroW(ac->m_PendulumOrigin._v);
         unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
         ac->m_Timer = 1000;
@@ -149,7 +150,6 @@ s32 PendulumCraneTimingMain() {
         if (ac->m_Flag & 1) {
             u32 trigR = g_BtlPads[0].m_Data[0].triggerRight;
             if (trigR >= 11) {
-                // Tested apart from `dir`, as in main.
                 bool back = IsSwingingBack(ac->m_PendulumPhase);
                 if (static_cast<u32>(g_BtlPads[0].m_Data[0].triggerLeft) <= 9 && back) {
                     hold = true;
@@ -191,7 +191,6 @@ s32 PendulumCraneTimingMain() {
         unit->m_Rotate.set_z(rotZ);
 
         f32 dir2 = IsSwingingBack(ac->m_PendulumPhase) ? -1.0f : 1.0f;
-        // Read back: main reloads the angle for the two swing tests.
         angle = ac->m_PendulumAngle;
         if (prevAngle <= 0.0f && angle > 0.0f) {
             unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
@@ -275,15 +274,12 @@ s32 PendulumCraneTimingMain() {
     }
 }
 
-// The command's result (ACWork::m_Result).
-// 0x7100473470
+/** The command's result (ACWork::m_Result). */
 s32 PendulumCraneTimingResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the command: moves its step to the stopping one unless bit 0 of its display flags is
-// set.
-// 0x7100473490
+/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
 void PendulumCraneTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & 1)) {

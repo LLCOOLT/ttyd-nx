@@ -33,10 +33,9 @@ namespace boss {
 ZakoGunWork* zakogun_work;
 ZakoGun* zakogun;
 
-// The names of the models of the six soldiers in front.
+/** The names of the models of the six soldiers in front. */
 static const char* const s_ZakoModelNames[6] = {"zako1", "zako2", "zako3", "zako4", "zako5", "zako6"};
 
-// 0x71006f8b50
 void ZakogunExtInit() {
     StageWork* stage = g_BattleWork->m_StageWork;
     ZakoGunWork* work = static_cast<ZakoGunWork*>(g_BattleAllocator.Allocate(sizeof(ZakoGunWork), 0x20));
@@ -68,22 +67,24 @@ void ZakogunExtInit() {
     }
 }
 
-// FAKE: the landing copy `zako.pos = zako.target` after a jump. Main rebuilds (x, y, z, 0) with `mov;
-// mov v.s[3], wzr` and four `ext`s, the shuffle below (x and w from the w-cleared target, y and z from
-// the target itself); every Vec3 operator or setter form folds to one `mov v.s[3], wzr` (UnitItemDisp).
+// FAKE: the landing copy `zako.pos = zako.target` after a jump. The original rebuilds (x, y, z, 0) with
+// `mov; mov v.s[3], wzr` and four `ext`s, the shuffle below (x and w from the w-cleared target, y and z
+// from the target itself); every Vec3 operator or setter form folds to one `mov v.s[3], wzr`
+// (UnitItemDisp).
+/** Puts the soldier on its target. */
 static inline void LandOnTarget(ZakoGun& zako) {
     float32x4_t lanes = zako.target._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
     zako.pos._v = __builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3);
 }
 
-// A random number from 0 to `max`.
+/** A random number from 0 to `max`. */
 static inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
 }
 
-// Moves a soldier up or down by its speed, and pulls it down by `gravity`.
+/** Moves a soldier up or down by its speed, and pulls it down by `gravity`. */
 static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
     for (f32 left = GetFieldTimeStep(); left > 0.0f;) {
         f32 dt = std::fmin(left, 1.0f);
@@ -93,7 +94,7 @@ static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
     }
 }
 
-// A frame of a soldier's jump from where it started to its target.
+/** A frame of a soldier's jump from where it started to its target. */
 static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
                               (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
@@ -102,7 +103,7 @@ static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
     StepGravityY(zako, gravity);
 }
 
-// Tips a soldier over by 15 degrees a frame, up to 45.
+/** Tips a soldier over by 15 degrees a frame, up to 45. */
 static inline void StepTiltZ(ZakoGun& zako) {
     f32 timer = zako.timer;
     f32 dt = GetFieldTimeStep();
@@ -114,9 +115,10 @@ static inline void StepTiltZ(ZakoGun& zako) {
     zako.rot.z = rz;
 }
 
-// A frame of the six X-Naut soldiers of the first formation: each appears, walks to its place,
-// attacks, is hurt, falls or runs away, as its state says.
-// 0x71006f9030
+/**
+ * A frame of the six X-Naut soldiers of the first formation: each appears, walks to its place, attacks, is
+ * hurt, falls or runs away, as its state says.
+ */
 void ZakogunExtMain() {
     switch (zakogun_work->flag) {
     case 0: {
@@ -747,7 +749,6 @@ void ZakogunExtMain() {
     }
 }
 
-// 0x71006fb110
 void ZakogunDamagePoseCancel(bool isFirstCall) {
     if (!isFirstCall || zakogun == nullptr) {
         return;
@@ -771,8 +772,7 @@ void ZakogunDamagePoseCancel(bool isFirstCall) {
     }
 }
 
-// The first unit of one of the three groups of X-Naut soldiers, or null (0x71006fb1f0).
-// 0x71006fb1f0
+/** The first unit of one of the three groups of X-Naut soldiers, or null. */
 BTLUNIT* FindZakoGroup() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -786,8 +786,7 @@ BTLUNIT* FindZakoGroup() {
     return nullptr;
 }
 
-// Sets up the six soldiers of the first formation.
-// 0x71006fb330
+/** Sets up the six soldiers of the first formation. */
 void ZakogunExtInit1() {
     fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 0;
@@ -796,7 +795,6 @@ void ZakogunExtInit1() {
     }
 }
 
-// 0x71006fb8d0
 void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     pose->flags = 9;
     pose->mtx = math::Mtx43::Identity();
@@ -813,8 +811,7 @@ void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     zakogun[i].poseBase = 0;
 }
 
-// Makes the six soldiers flee. Returns 2 once all have gone, 0 before.
-// 0x71006fba10
+/** Makes the six soldiers flee. Returns 2 once all have gone, 0 before. */
 s32 ZakogunEscape1(bool isFirstCall) {
     if (isFirstCall) {
         for (s32 i = 0; i < 6; i++) {
@@ -832,8 +829,7 @@ s32 ZakogunEscape1(bool isFirstCall) {
     return gone == 6 ? 2 : 0;
 }
 
-// Stops the soldiers who are still standing where they are; with `arg` 1 they shake as well.
-// 0x71006fbbf0
+/** Stops the soldiers who are still standing where they are; with `arg` 1 they shake as well. */
 void ZakogunStartSukima(s32 arg) {
     // The soldiers not dead (80-89) hold still where they stand, shaking when `arg` is 1.
     for (s32 i = 0; i < 6; i++) {
@@ -850,11 +846,12 @@ void ZakogunStartSukima(s32 arg) {
     }
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA gundan_zako_group1_data_table[] = {
-    {20, "damage_event_kaiten_hammer"},
-    {52, "dead_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_KAITEN_HAMMER, "damage_event_kaiten_hammer"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gundan_zako_group1("ENEMY_GUNDAN_ZAKO_GROUP1_BASIC_PARAM", 0x200000,

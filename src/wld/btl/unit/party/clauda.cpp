@@ -9,7 +9,7 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The partner's moves (0x7100edf930).
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_NORMAL",
@@ -18,24 +18,25 @@ __attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_LV3_KUMO",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num`.
-// 0x7100714650
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyClauda_weapons);
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA clauda_data_table[] = {
-    {5, "clauda_appeal_event"},
-    {6, "attack_audience_event"},
-    {1, reinterpret_cast<void*>(partyClaudaMakeWeaponTable)},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyClauda_reborn_event"},
-    {69, "party_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "clauda_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "attack_audience_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyClaudaMakeWeaponTable},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyClauda_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "party_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_clauda("PARTY_CLAUDA_BASIC_PARAM", 0x2000004, "PARTY_CLAUDA_REGIST_STATUS", 1,

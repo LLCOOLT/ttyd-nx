@@ -1,8 +1,5 @@
 // The bones of the Smorg's model its moamoa are spread between, shared by the battle's swarm
-// (boss/moamoa.cpp) and the field's (script/rsh_06.cpp). A unit of its own: main holds the two
-// (0x7100ecbdd8, 0x7100ecc1a8) next to each other between the data of the angle functions
-// (0x71003fe...) and of the item data search (0x71003ffffc), and both users reach them through the
-// GOT. The original file is unknown.
+// (boss/moamoa.cpp) and the field's (script/rsh_06.cpp). Unknown: the original file.
 
 #include "wld/btl/unit/boss/moamoa.h"
 
@@ -11,6 +8,7 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The two bones each chain of moamoa hangs between. */
 const char* g_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2] = {
     {"Hip_Jnt", "Arm_C1_Jnt"}, {"Arm_C1_Jnt", "Arm_C2_Jnt"}, {"Arm_C2_Jnt", "Arm_C3_Jnt"},
     {"Arm_C3_Jnt", "Arm_C4_Jnt"}, {"Arm_C4_Jnt", "Arm_C5_Jnt"}, {"Arm_C5_Jnt", "Arm_C6_Jnt"},

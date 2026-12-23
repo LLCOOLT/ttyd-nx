@@ -10,10 +10,13 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+/** The turns and the strength of a unit's statuses. */
 struct UnitStatus {
-    // The turns and the power left of the status `type` (a STATUS_*); the power of a status
-    // without one is its turns. The size, attack and defence changes count for the status of
-    // their sign only.
+    /**
+     * The turns and the power left of the status `type` (a STATUS_*); the power of a status
+     * without one is its turns. The size, attack and defence changes count for the status of
+     * their sign only.
+     */
     // FAKE: always_inline (the two BTLUNIT getters each hold a copy).
     __attribute__((always_inline)) void get(s32 type, s32* turn, s32* power) const {
         s32 t = 0;

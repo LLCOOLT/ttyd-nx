@@ -19,21 +19,26 @@ struct WEAPON;
 }  // namespace data
 namespace unit {
 
-// The value of entry `index` of the unit's data table, with its type (the integer 0 when the
-// table has no such entry).
+/**
+ * The value of entry `index` of the unit's data table, with its type (the integer 0 when the
+ * table has no such entry).
+ */
 UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 
 }  // namespace unit
 
 class BattleWork;
 
-// Whether the action command master mode offers a class of `mask` (BattleWork::m_ACMasterSelectAction).
-// FAKE: main has no function of its own for it; it is defined in another unit (src/wld/btl/work.cpp) so
-// that CommandWork::makeACMasterActClassTable's first two tests are inlined only after the link.
+/** Whether the action command master mode offers a class of `mask` (BattleWork::m_ACMasterSelectAction). */
+// FAKE: the original has no function of its own for it; it is defined in another unit
+// (src/wld/btl/work.cpp) so that CommandWork::makeACMasterActClassTable's first two tests are inlined
+// only after the link.
 bool IsACMasterSelectAction(BattleWork* wp, u32 mask);
 
-// A partner the command menu shows: its kind, the message of its command, its icon and the help
-// message of the partner change.
+/**
+ * A partner the command menu shows: its kind, the message of its command, its icon and the help
+ * message of the partner change.
+ */
 struct PartyCommandData {
     std::string m_Kind;
     const char* m_Command;
@@ -42,8 +47,8 @@ struct PartyCommandData {
 };
 const s32 PARTY_COMMAND_NUM = 8;
 
-// The weapons of the operation menu's Charge and Super Charge (Mario's, the partner's: "_P") and
-// of the Double and Triple Dip (0x7100ecc258-0x7100ecc280; names invented).
+// The weapons of the operation menu's Charge and Super Charge (Mario's, the partner's: "_P") and of the Double
+// and Triple Dip (names invented).
 extern const char* g_WeaponNormalCharge;
 extern const char* g_WeaponNormalChargeP;
 extern const char* g_WeaponSuperCharge;
@@ -68,7 +73,8 @@ const u32 BATTLEFLAG2_ACT_END = 8;
 
 // BattleWork::m_BattleFlags bit that keeps the countdown from ending the battle (CommandWork::seqAct).
 const u32 BATTLEFLAG_NO_TIME_UP = 0x1000000;
-// BATTLEFLAG_* bit the end of the act clears (meaning not traced).
+// BATTLEFLAG_* bit: the act ends as one of Mario's does, waiting for every event, whoever acts. The end of
+// the act clears it.
 const u32 BATTLEFLAG_LECTURE_SAC_END = 0x2000;
 
 // PouchData::majinaiUsed of Merlee's defence charm.
@@ -83,11 +89,13 @@ const u32 WEAPON_TARGET_FLAG_SIDE_OTHER = 0x200;
 const u32 WEAPON_ATTACK_FLAG_SELECT_SIDE_MASK = 0x30000000;
 const u32 WEAPON_ATTACK_FLAG_SELECT_OWN_LAST = 0x10000000;
 
-// The fade in msec of the noise loop when a phase starts (0x7100eca828).
+// The fade in msec of the noise loop when a phase starts.
 extern s32 g_AudienceNoizeFadeTime;
 
-// The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL, ACTKIND_SELECT_ACT_CLASS) for
-// `unit`, or null. The case order is the order main hoists the cursors' addresses in (CommandWork::commandInput).
+/**
+ * The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL, ACTKIND_SELECT_ACT_CLASS) for
+ * `unit`, or null.
+ */
 inline CommandCursor* GetMenuCursor(CommandWork* command, s32 kind, unit::BTLUNIT* unit) {
     switch (kind) {
     case ACTKIND_SELECT_ACT_CLASS:
@@ -125,7 +133,7 @@ inline CommandCursor* GetMenuCursor(CommandWork* command, s32 kind, unit::BTLUNI
 
 namespace ui {
 namespace hud {
-// Shows both HPs of the status window the same size again (0x7100968d40).
+/** Shows both HPs of the status window the same size again. */
 void StatusHpDefault();
 }  // namespace hud
 }  // namespace ui

@@ -1,12 +1,14 @@
-# Symbols whose treatment in the LTO link the
+# Symbols whose treatment in the LTO link (docs/COMPILER.md, "Inlining and importing") the
 # build cannot work out by itself. One per line: a kind, then the mangled name.
 #
 #   extern <name>  A function main keeps whole (every argument passed, even ignored ones), though
 #                  its unit would let the optimiser change it. tools/lto.py references it from a
 #                  regular object, which keeps it from being internalised.
-#   direct <name>  Not defined by any decompiled unit yet, but reached directly (adrp/add) by the
-#                  code being written, because the original defines it in the same file.
-#                  tools/lto.py gives it a hidden definition. Remove the line once a unit defines it.
+#   direct <name>  tools/lto.py gives the name a hidden 8-byte definition, so that a file can reach
+#                  it directly (adrp/add), as the original does, without another file defining it.
+#                  A line is not needed when a file defines the symbol itself or nothing refers to
+#                  it. Most of these lines name functions that are file-local in data/functions.csv,
+#                  so many can probably go; tools/gate.sh has to confirm each removal.
 #   local <name>   A function main internalised: listed in data/functions.csv (it has an address),
 #                  but its signature shows link-time changes, such as an unused argument dropped by
 #                  dead-argument elimination. tools/lto.py leaves it out of the version script, so
@@ -14,11 +16,11 @@
 #                  objects (a file-local symbol), so the checker still finds it.
 #
 # Anything not listed: a global is reached directly from the unit that defines it and through the
-# GOT from every other unit, as ThinLTO does.
+# GOT from every other unit, as ThinLTO does (docs/COMPILER.md, "What lives in which file").
 
 extern _ZNSt3__121__murmur2_or_cityhashImLm64EEclEPKvm
 extern _ZNSt3__124uniform_int_distributionIiEclINS_23mersenne_twister_engineIjLm32ELm624ELm397ELm31ELj2567483615ELm11ELj4294967295ELm7ELj2636928640ELm15ELj4022730752ELm18ELj1812433253EEEEEiRT_RKNS1_10param_typeE
-# wld::Manager's managers: defined by its initialisation (0x71002f19ac), not written yet.
+# wld::Manager's managers: defined by its initialisation (0x71002f19ac).
 direct _ZN9collision3hit17g_ShapeObjManagerE
 direct _ZN3wld8g_GfxObjE
 direct _ZN3wld3fld10g_InstanceE
@@ -103,8 +105,8 @@ extern _ZN2fs17ArchiveProperties8Property3addEi
 extern _ZN2fs17ArchiveProperties8Property3addEPKcm
 extern _ZNSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_10unique_ptrIN2fs17ArchiveProperties5ValueENS_14default_deleteISB_EEEEEENS_22__unordered_map_hasherIS7_SF_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_SF_SK_SI_Lb1EEENS5_ISF_EEE4findIS7_EENS_15__hash_iteratorIPNS_11__hash_nodeISF_PvEEEERKT_
 extern _ZNSt3__15arrayIN3gfx4TaskELm8EED2Ev
-# script/dbg: the natives and the dbg::DebugWindow / dbg::Graph members that the registration
-# records reach directly but src/script/dbg.cpp does not decompile yet.
+# script/dbg: the script functions and the dbg::DebugWindow / dbg::Graph members that the
+# registration records reach directly.
 direct _Z4LineN4math4Vec3ES0_NS_4Vec4E
 direct _Z6Line2DN4math4Vec3ES0_NS_4Vec4E
 direct _Z9ArrowHeadN4math4Vec3ES0_NS_4Vec4Eff
@@ -118,7 +120,7 @@ direct _Z9ResetFlagN2as6stringES0_S0_
 direct _Z11CheckSwitchN2as6stringES0_S0_
 direct _Z9SetSwitchN2as6stringES0_S0_i
 direct _Z11ResetSwitchN2as6stringES0_S0_
-# src/script/mov.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/mov.cpp: script functions that the registration records reach directly.
 direct _Z8PlaybackRKN2as6stringEb
 direct _Z9IsPlayingv
 direct _Z4Stopv
@@ -136,8 +138,7 @@ direct _Z7PreloadRKN2as6stringE
 direct _Z14isReadyPreloadRKN2as6stringE
 direct _Z17isReadyPreloadAllv
 direct _Z9SetVolumef
-# src/script/save.cpp: natives not decompiled yet, reached directly by the registration records.
-# src/script/gmap.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/gmap.cpp: script functions that the registration records reach directly.
 direct _Z19WaitInitializeEventv
 direct _Z13WaitFieldMainv
 direct _Z9GetLctPosRKN2as6stringE
@@ -160,7 +161,7 @@ direct _Z12IsEnterMapBGRKN2as6stringE
 direct _Z9GetScriptv
 direct _Z18SetIgnoreDokanNamev
 direct _Z15LinkSetNextNameRKN2as6stringES2_
-# src/script/msg.cpp: natives and helpers not decompiled yet, reached directly (records) or called (WaitMessage, hidden).
+# src/script/msg.cpp: script functions and helpers, reached directly (records) or called (WaitMessage, hidden).
 direct _Z14PrintPartyHelpN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z6CreateN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z6CreateRKN2as6stringE
@@ -177,7 +178,7 @@ direct _Z6GetEvtRKN2as6stringEN3wld3chr9ChrHandleE
 direct _Z10GetEvtFadeRKN2as6stringERKN4math4Vec3E
 direct _Z7GetEvt2N3wld3fld4item10ItemHandleE
 direct _Z6UseEvtN3wld3fld4item10ItemHandleE
-# src/script/window.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/window.cpp: script functions that the registration records reach directly.
 direct _Z17ItemSelect_CreateR12CScriptArray
 direct _Z22ItemSelectIndex_CreateRmi
 direct _Z29ItemSelectIndex_CreateDiscardRmiRKN2as6stringE
@@ -187,10 +188,10 @@ direct _Z16OtherSelectIndexib
 direct _Z11SelectIndexib
 direct _Z18SelectIndex_Selectv
 direct _Z23SelectIndex_SelectLabelv
-# src/sw/sw.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/sw/sw.cpp: script functions that the registration records reach directly.
 direct _Z9ConvertNoRKN2as6stringE
 direct _Z9ConvertNoRKN2as6stringEi
-# src/script/msg/pm2.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/msg/pm2.cpp: script functions that the registration records reach directly.
 direct _Z5PrintN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z12PrintExPartyRKN2as6stringE
 direct _Z20PrintExPartyCallbackRKN2as6stringES2_
@@ -221,7 +222,7 @@ direct _Z20PrintBattleAutoBlendiRKN2as6stringEb
 direct _Z16PrintBattlePartyRKN2as6stringE
 direct _Z23ContinueBattleAutoBlendi
 direct _Z21SelectBattleAutoBlendiRKN2as6stringE
-# src/script/ui/model.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/ui/model.cpp: script functions that the registration records reach directly.
 direct _Z7SkipOffv
 direct _Z17StatusItemOff_yuuv
 direct _Z10CreateSkipv
@@ -336,15 +337,14 @@ direct _Z23ChangeLayer_AfterPPLateRm
 direct _Z12VAT_EndFrameRm
 direct _Z8DispLifeb
 direct _Z19ChangeLayer_DefaultRm
-# src/script/ui/staffcredit.cpp: natives not decompiled yet, reached directly by the registration records.
-# src/script/global.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/global.cpp: script functions that the registration records reach directly.
 direct _Z10wait_timerv
 direct _Z16set_skip_counterjj
-# src/script/dbg/text.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/dbg/text.cpp: script functions that the registration records reach directly.
 direct _Z4ShowffiRKN2as6stringES0_S0_S0_S0_S0_S0_S0_S0_S0_S0_
 direct _Z4ShowRN4math4Vec3EiRKN2as6stringES3_S3_S3_S3_S3_S3_S3_S3_S3_S3_
 direct _Z7AddTextRKN2as6stringES0_S0_S0_S0_S0_S0_S0_S0_S0_S0_
-# Script natives of script/btl/camera not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/camera (their registration records take their addresses).
 direct _Z13SetHomingUnitiii
 direct _Z18SetHomingUnitPartsiiiii
 direct _Z21SetHomingUnitAudienceiiii
@@ -357,7 +357,7 @@ direct _Z11WaitMoveEndv
 direct _Z9GetcamDirv
 direct _Z9GetCamDirv
 direct _Z21WorldToScreenPositionRfS_S_
-# Script natives of script/btl/unit_2 not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/unit_2 (their registration records take their addresses).
 direct _Z7BlendMMiiRKN2as6stringE
 direct _Z18CreateFloatLocatoriiRKN2as6stringE
 direct _Z14OffDecalShadowii
@@ -400,7 +400,7 @@ direct _Z17JumpPartsContinueii
 direct _Z17FallPartsPositioniiffff
 direct _Z17MovePartsPositioniiffffii
 direct _Z17DivePartsPositioniiffffiiii
-# Script natives of script/btl/audience not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/audience (their registration records take their addresses).
 direct _Z6ItemOniRKN2as6stringEi
 direct _Z14AttackAudienceii
 direct _Z15DeclareACResultRKN2as6stringEi
@@ -457,7 +457,7 @@ direct _Z12PartyCarryInv
 direct _Z12JumpPositioniffff
 direct _Z12MovePositioniffff
 direct _Z12DivePositioniffffiii
-# Script natives of script/btl/stage not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/stage (their registration records take their addresses).
 direct _Z20_set_mobj_shake_waitv
 direct _Z28_bgset_audience_bgset_accessv
 direct _Z13_mobj_destroyi
@@ -502,7 +502,7 @@ direct _Z19CreateLocatorObjectiRKN2as6stringE
 direct _Z24SetObjectDrawTranslucenti
 direct _Z39SetObjectModelFadeModeToOriginalOpacityi
 direct _Z13SunlightSetupN3wld3btl4mobj10MobjHandleERKN2as6stringEffRKN4math4Vec3E
-# Script natives of script/btl not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl (their registration records take their addresses).
 direct _Z13SetBattleRuleN3npc6HandleEiii
 direct _Z5StartN3npc6HandleEbb
 direct _Z7StartExN3npc6HandleEbiiib
@@ -543,7 +543,7 @@ direct _Z23EnableBattleNoInterruptv
 direct _Z6PlaySEiRKN2as6stringEfff
 direct _Z6PlaySERKN2as6stringEfff
 direct _Z6PlaySERKN2as6stringE
-# Script natives of script/btl/weapon not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/weapon (their registration records take their addresses).
 direct _Z13SamplingEnemyiiRKN2as6stringE
 direct _Z19ChoiceSamplingEnemyRKN2as6stringERiS3_
 direct _Z11AftereffectRKN2as6stringE
@@ -562,7 +562,7 @@ direct _Z29UpdateWeaponAddStatusBlowRateRKN2as6stringEi
 direct _Z33UpdateWeaponAddStatusYokeyokeTurnRKN2as6stringEi
 direct _Z36UpdateWeaponAddStatusBombCounterTurnRKN2as6stringEi
 direct _Z29UpdateWeaponAddStatusFireTurnRKN2as6stringEi
-# Script natives of script/btl/disp not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/disp (their registration records take their addresses).
 direct _Z21ConvertToDispPositionRfS_S_
 direct _Z21ConvertToDispPositionRN4math4Vec3E
 direct _Z23ConvertFromDispPositionRfS_S_
@@ -573,23 +573,23 @@ direct _Z15OffStatusEffectv
 direct _Z13OnPinchDangerv
 direct _Z14OffPinchDangerv
 direct _Z23IsDispFlagNoGfxSubParamv
-# Script natives of script/btl/util not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/util (their registration records take their addresses).
 direct _Z20CheckThroughPositionifff
 direct _Z7MovePosRN4math4Vec3Eff
 direct _Z11_steal_pri0v
 direct _Z11_steal_pri1v
 direct _Z11_steal_pri2v
-# Script natives of script/btl/unit/mario not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/unit/mario (their registration records take their addresses).
 direct _Z9JumpParamifffRf
 direct _Z12JumpPositioniffffii
 direct _Z11_dictionaryii
-# Script natives of script/btl/acrobat not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/acrobat (their registration records take their addresses).
 direct _Z5Startiffff
 direct _Z9GetResultRi
 direct _Z22IsResultAcrobatSuccessv
 direct _Z16GetResultAcrobatv
 direct _Z18ResetResultAcrobatv
-# Script natives of script/btl/unit/enemy not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/unit/enemy (their registration records take their addresses).
 direct _Z12kanbu_get_idRiS_
 direct _Z20chorobon_copy_statusii
 direct _Z14chorogun_entryv
@@ -622,7 +622,7 @@ direct _Z10_drop_itemiRN2as6stringE
 direct _Z25barriernSatelliteToInsidei
 direct _Z26barriernSatelliteToOutsideii
 direct _Z17outSplineTableSetii
-# Script natives of script/btl/unit/boss not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/unit/boss (their registration records take their addresses).
 direct _Z17shadow_queen_1000v
 direct _Z40queen_hand_small_1000hand_set_offset_evtfff
 direct _Z20queen_hp_drain_2_evtv
@@ -650,7 +650,7 @@ direct _Z11_save_paramii
 direct _Z10majo3_sortiiiRiS_S_
 direct _Z23battenSatelliteToInsideii
 direct _Z24battenSatelliteToOutsideii
-# Script natives of script/btl/ac not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/ac (their registration records take their addresses).
 direct _Z14ExtentionGuardi
 direct _Z13SetDifficultyii
 direct _Z13SuccessEffectifff
@@ -680,7 +680,7 @@ direct _Z7SetupUIi
 direct _Z7UnsetUIi
 direct _Z11AutoUnsetUIi
 direct _Z11WaitReadyUIi
-# Script natives of script/btl/seq not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/seq (their registration records take their addresses).
 direct _Z16GoNextUnitActioni
 direct _Z14CheckConcludedv
 direct _Z17_fade_entry_closev
@@ -709,7 +709,7 @@ direct _Z24GetSelectOperationEnablev
 direct _Z25CheckChangePositionEnablev
 direct _Z20ChangeSeqAttackEnemyv
 direct _Z21ChangeSeqAttackPlayerv
-# Script natives of script/btl/command not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/command (their registration records take their addresses).
 direct _Z27DisableRestoreCommandCursorv
 direct _Z14GetSelectEnemyRiS_
 direct _Z18GetSelectNextEnemyRiS_
@@ -729,7 +729,7 @@ direct _Z11CheckDamageiiii
 direct _Z19DisableMarioCommandii
 direct _Z19DisablePartyCommandiii
 direct _Z17GetMonosiriListIdi
-# Script natives of script/btl/unit not decompiled yet (their registration records take their addresses).
+# Script functions of script/btl/unit (their registration records take their addresses).
 direct _Z17SetSaveUnitActioni
 direct _Z22GetRenzokuJumpCountMaxii
 direct _Z18AfterReactionEntryii
@@ -807,7 +807,7 @@ extern _ZN3snd3fnd10StringFindIivE6SearchEPPNS0_20StringFindSearchDataIivEEjRKjP
 extern _ZN3snd3fnd10StringFindIN3wld3btl4data10BATTLEPOSEEvE6SearchEPPNS0_20StringFindSearchDataIS5_vEEjRKjPKcj
 extern _ZN3snd3fnd10StringFindIN3wld3btl4data16UNITPARTSFIXDATAEvE6SearchEPPNS0_20StringFindSearchDataIS5_vEEjRKjPKcj
 extern _ZN3snd3fnd10StringFindIN3wld3btl4data6WEAPONEvE6SearchEPPNS0_20StringFindSearchDataIS5_vEEjRKjPKcj
-# The script constructors, destructors and opAssign of the battle handle types (btl), not decompiled yet.
+# The script constructors, destructors and opAssign of the battle handle types (btl).
 direct _Z19ConstructItemHandlePN3wld3btl4item10ItemHandleE
 direct _Z18DestructItemHandlePN3wld3btl4item10ItemHandleE
 direct _Z23CopyConstructItemHandleRKN3wld3btl4item10ItemHandleEPS2_
@@ -831,7 +831,7 @@ extern _ZTIN4util12DynamicTuple16DynamicTupleBaseE
 extern _ZTSN4util12DynamicTuple16DynamicTupleBaseE
 # eft::Manager::popCategory calls the vector's shrink_to_fit out of line.
 extern _ZNSt3__16vectorINS_10unique_ptrIN3eft8CategoryENS_14default_deleteIS3_EEEENS_9allocatorIS6_EEE13shrink_to_fitEv
-# Script natives of script/npc not decompiled yet (their registration records take their addresses).
+# Script functions of script/npc (their registration records take their addresses).
 direct _Z8SetAliveN3wld3fld3npc9NpcHandleE
 direct _Z7IsAliveN3wld3fld3npc9NpcHandleE
 direct _Z15IsAliveNoDefeatN3wld3fld3npc9NpcHandleE
@@ -923,7 +923,7 @@ direct _Z9GetDeadSEN3wld3fld3npc9NpcHandleE
 direct _Z9GetTogeSEN3wld3fld3npc9NpcHandleE
 direct _Z9LoadModelRKN2as6stringE
 direct _Z13IsLoadedModelv
-# Script natives of script/chr_3 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_3 (their registration records take their addresses).
 direct _Z7MovePosN3wld3chr9ChrHandleEffffif
 direct _Z7MovePosN3wld3chr9ChrHandleEffffRN4math23RoundedNonuniformSplineE
 direct _Z7MovePosN3wld3chr9ChrHandleEffffR12CScriptArray
@@ -1035,7 +1035,7 @@ direct _Z14CancelJumpFallN3wld3chr9ChrHandleE
 direct _Z10SetFlgJumpN3wld3chr9ChrHandleE
 direct _Z10SetFlgFallN3wld3chr9ChrHandleE
 direct _Z14SetFlgOnGroundN3wld3chr9ChrHandleE
-# Script natives of script/chr_4 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_4 (their registration records take their addresses).
 direct _Z10FixPeraDirN3wld3chr9ChrHandleEbb
 direct _Z7SetFlatN3wld3chr9ChrHandleEb
 direct _Z12LookToAroundN3wld3chr9ChrHandleERKN4math4Vec3Eb
@@ -1057,7 +1057,7 @@ direct _Z12ChaseForwardN3wld3chr9ChrHandleES1_ff
 direct _Z11ChaseHeightN3wld3chr9ChrHandleES1_f
 direct _Z7RunAwayN3wld3chr9ChrHandleES1_ii
 direct _Z13ForceFrontDirN3wld3chr9ChrHandleE
-# Script natives of script/chr_7 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_7 (their registration records take their addresses).
 direct _Z7BikkuriN3wld3chr9ChrHandleEb
 direct _Z12BikkuriShortN3wld3chr9ChrHandleEb
 direct _Z9BikkuriExN3wld3chr9ChrHandleEfb
@@ -1072,7 +1072,7 @@ direct _Z21HatenaShortUpsideDownN3wld3chr9ChrHandleEb
 direct _Z17DirectBikkuriWaitRKN4math4Vec3Eb
 direct _Z22DirectBikkuriShortWaitRKN4math4Vec3Eb
 direct _Z16DirectHatenaWaitRKN4math4Vec3Eb
-# Script natives of script/chr_9 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_9 (their registration records take their addresses).
 direct _Z17CheckHitPlaceFlgsN3wld3chr9ChrHandleEi
 direct _Z21CheckHitPlaceFlgsAtoBN3wld3chr9ChrHandleES1_i
 direct _Z10GetHitSizeN3wld3chr9ChrHandleE
@@ -1093,7 +1093,7 @@ direct _Z10IsInBranchN3wld3chr9ChrHandleERN2as6stringES4_
 direct _Z16IsInWaterSurfaceN3wld3chr9ChrHandleE
 direct _Z14IsHitChrPlayerN3wld3chr9ChrHandleE
 direct _Z9GetHitChrN3wld3chr9ChrHandleE
-# Script natives of script/chr_5 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_5 (their registration records take their addresses).
 direct _Z11ChangeAnimeN3wld3chr9ChrHandleERKN2as6stringEib
 direct _Z11ChangeAnimeN3wld3chr9ChrHandleERKN2as6stringEibb
 direct _Z16ChangeAnimeXFadeN3wld3chr9ChrHandleERKN2as6stringEibf
@@ -1130,7 +1130,7 @@ direct _Z10IsFixAnimeN3wld3chr9ChrHandleE
 direct _Z16ChangeLightAnimeN3wld3chr9ChrHandleERKN2as6stringEi
 direct _Z17WaitLightAnimeEndN3wld3chr9ChrHandleEi
 direct _Z18SetLightAnimeSpeedN3wld3chr9ChrHandleEfi
-# Script natives of script/chr_8 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_8 (their registration records take their addresses).
 direct _Z9SetFollowN3wld3chr9ChrHandleES1_RKN2as6stringEbb
 direct _Z9SetFollowN3wld3chr9ChrHandleES1_b
 direct _Z9SetFollowN3wld3chr9ChrHandleERKN2as6stringES1_S5_b
@@ -1142,7 +1142,7 @@ direct _Z21ForceEnableFollowFadeN3wld3chr9ChrHandleE
 direct _Z22ClearRelativeFollowMtxN3wld3chr9ChrHandleE
 direct _Z28ClearRelativeFollowTranslateN3wld3chr9ChrHandleE
 direct _Z11ClearFollowN3wld3chr9ChrHandleE
-# Script natives of script/chr_11 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_11 (their registration records take their addresses).
 direct _Z9GetLctRotN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z16SetLongSsrTargetN3wld3chr9ChrHandleERKN2as6stringEb
 direct _Z17EntryVirtualSceneN3wld3chr9ChrHandleEbfb
@@ -1181,9 +1181,9 @@ direct _Z19SetEventFilterLayerN3wld3chr9ChrHandleEi
 direct _Z18SetExEmissionParamN3wld3chr9ChrHandleEff
 direct _Z22SetAlphaToTargetShapesN3wld3chr9ChrHandleEf
 direct _Z29SetSilhouetteVisibilitySourceN3wld3chr9ChrHandleE
-# Script natives of script/chr_13 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_13 (their registration records take their addresses).
 direct _Z10IsInScreenN3wld3chr9ChrHandleE
-# Script natives of script/chr_14 not decompiled yet (their registration records take their addresses).
+# Script functions of script/chr_14 (their registration records take their addresses).
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringEf
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringES3_f
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringEff
@@ -1205,7 +1205,7 @@ direct _Z15DisableHidingSEN3wld3chr9ChrHandleE
 direct _Z9StopAllSEN3wld3chr9ChrHandleEf
 direct _Z21SoundTriggerSetStringN3wld3chr9ChrHandleEN2as6stringE
 direct _Z17IsFootstepsTimingN3wld3chr9ChrHandleE
-# Script natives of script/player_2 not decompiled yet (their registration records take their addresses).
+# Script functions of script/player_2 (their registration records take their addresses).
 direct _Z13IsSlitModeAllv
 direct _Z14isSlitModeOnlyv
 direct _Z13IsRollModeAllv
@@ -1225,7 +1225,7 @@ direct _Z19IsAccessYShipCancelv
 direct _Z26EraseEffectForShipModeGamev
 direct _Z26DisablePaperModeBgmControlv
 direct _Z25EnablePaperModeBgmControlv
-# Script natives of script/player_3 not decompiled yet (their registration records take their addresses).
+# Script functions of script/player_3 (their registration records take their addresses).
 direct _Z21BeginPartyAbilityStopv
 direct _Z19EndPartyAbilityStopv
 direct _Z18WaitStartPlaneModev
@@ -1256,7 +1256,7 @@ direct _Z16IsBusyPartyHellov
 direct _Z16CancelPartyHellov
 direct _Z23CheckLeftForEndRollModev
 direct _Z15WaitPartyChangev
-# Script natives of script/player not decompiled yet (their registration records take their addresses).
+# Script functions of script/player (their registration records take their addresses).
 direct _Z10CustomStopRKN2as6stringEbbbbibbbbbb
 direct _Z23CustomStopNoResetPlayerRKN2as6stringEbbbbibbbbb
 direct _Z17StopNoResetPlayerRKN2as6stringE
@@ -1314,7 +1314,7 @@ direct _Z16CheckNoRecverPosRKN4math4Vec3E
 direct _Z17GetMugenFallCountv
 direct _Z17AddMugenFallCountv
 direct _Z20MoveDispOffsetToZerof
-# Script natives of script/party not decompiled yet (their registration records take their addresses).
+# Script functions of script/party (their registration records take their addresses).
 direct _Z5EntryRKN2as6stringE
 direct _Z8AddPartyN3wld3fld5party11PartyHandleE
 direct _Z10AddExPartyN3wld3fld5party11PartyHandleE
@@ -1374,7 +1374,7 @@ direct _Z19ToSlitModeImmediateN3wld3fld5party11PartyHandleE
 direct _Z17IsBusyHelloAndByev
 direct _Z14SetDamageEventN3wld3fld5party11PartyHandleERKN2as13ContextHandleE
 direct _Z15ChangeSlitAnimeN3wld3fld5party11PartyHandleERKN2as6stringE
-# Script natives of script/item not decompiled yet (their registration records take their addresses).
+# Script functions of script/item (their registration records take their addresses).
 direct _Z5EntryRKN2as6stringES2_RKN4math4Vec3E
 direct _Z12EntryGalleryRKN2as6stringES2_RKN4math4Vec3E
 direct _Z13EntryForEventRKN2as6stringES2_RKN4math4Vec3E
@@ -1457,7 +1457,7 @@ direct _Z16CollectForDisposN3wld3fld4item10ItemHandleE
 direct _Z16IsFirstInvisibleN3wld3fld4item10ItemHandleE
 direct _Z22IsDisposFirstInvisibleN3wld3fld4item10ItemHandleE
 direct _Z16SetCheckWaitFallN3wld3fld4item10ItemHandleE
-# Script natives of script/mobj not decompiled yet (their registration records take their addresses).
+# Script functions of script/mobj (their registration records take their addresses).
 direct _Z5EntryRKN2as6stringES2_RKN4math4Vec3ES6_
 direct _Z8SetColorN3wld3fld4mobj10MobjHandleEi
 direct _Z14SetUniqueColorN3wld3fld4mobj10MobjHandleEN2as6stringE
@@ -1517,7 +1517,7 @@ direct _Z18IsKouraHitReactionN3wld3fld4mobj10MobjHandleE
 direct _Z20IsHoveChuchurinaItemN3wld3fld4mobj10MobjHandleE
 direct _Z24SetReactionNoCheckPlayerN3wld3fld4mobj10MobjHandleEb
 direct _Z13GetFuncActionN3wld3fld4mobj10MobjHandleE
-# Script natives of script/hit not decompiled yet (their registration records take their addresses).
+# Script functions of script/hit (their registration records take their addresses).
 direct _Z18ConvertReactionFlgi
 direct _Z15IsHammerHitNodeRN2as6stringE
 direct _Z14IsHammerHitAnyv
@@ -1547,7 +1547,7 @@ direct _Z16SearchSafetyZoneRKN4math4Vec3Ef
 direct _Z13GetSafetyZonev
 direct _Z16GetSafetyZoneNumv
 direct _Z13GetSafetyZonei
-# Script natives of script/nannpc not decompiled yet (their registration records take their addresses).
+# Script functions of script/nannpc (their registration records take their addresses).
 direct _Z9GetMaxNumv
 direct _Z6SetPosiRKN4math4Vec3E
 direct _Z6GetPosi
@@ -1607,7 +1607,7 @@ direct _Z9ArrayLookiii
 direct _Z13ArrayLookWaitiifi
 direct _Z11ext_disp_onv
 direct _Z12ext_disp_offv
-# Script natives of script/movefloor not decompiled yet (their registration records take their addresses).
+# Script functions of script/movefloor (their registration records take their addresses).
 direct _Z9SetupYokoRKN2as6stringES2_ffii
 direct _Z9SetupYokoRKN2as6stringES2_ffiii
 direct _Z9SetupYokoRKN2as6stringEffiiS2_S2_
@@ -1634,7 +1634,7 @@ direct _Z5IsEndRN2as8VariableE
 direct _Z12GetStopFrameRN2as8VariableE
 direct _Z13GetQuakeFrameRN2as8VariableE
 direct _Z6DeleteN2as13ContextHandleE
-# Script natives of script/housedoor not decompiled yet (their registration records take their addresses).
+# Script functions of script/housedoor (their registration records take their addresses).
 direct _Z17FindHouseDoorDataN2as6stringE
 direct _Z26MaskFromGfxFilterAllDisposRKN2as6stringE
 direct _Z12lightSettingRKN2as6stringES2_f
@@ -1653,9 +1653,7 @@ direct _Z26SetLightIntensitySubMulAllRKN2as6stringEf
 direct _Z15ChangeAnimeCoreN3wld3chr9ChrHandleERKN2as6stringEibb
 direct _Z20ChangeAnimeXFadeCoreN3wld3chr9ChrHandleERKN2as6stringEibbf
 direct _Z20ChangeAnimeForceCoreN3wld3chr9ChrHandleERKN2as6stringEibb
-# The crowd work of wld::fld::nannpc, defined with its code (not decompiled yet).
-# src/script/mri_puni.cpp: natives not decompiled yet, reached directly by the registration records.
-# src/script/sub.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/sub.cpp: script functions that the registration records reach directly.
 direct _ZN10sub_native3RndEv
 direct _ZN10sub_native16LoadProgressTimeEv
 direct _ZN10sub_native16SaveProgressTimeEv
@@ -1673,11 +1671,11 @@ direct _ZN10sub_native17SetCountDownEventEv
 direct _ZN10sub_native19IntplFrameInitFloatEv
 direct _ZN10sub_native18IntplFrameGetFloatEv
 direct _ZN10sub_native9GetSinCosEv
-# src/script/gor_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/gor_00.cpp: script functions that the registration records reach directly.
 direct _ZN13gor_00_native29gundan1000tai_circle_pos_funcEv
 direct _ZN13gor_00_native18gundan1000tai_initEv
 direct _ZN13gor_00_native23gundan1000tai_areacheckEv
-# src/script/badgeshop.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/badgeshop.cpp: script functions that the registration records reach directly.
 direct _ZN16badgeshop_native8ThrowIncEv
 direct _ZN16badgeshop_native8ThrowDecEv
 direct _ZN16badgeshop_native10SpecialIncEv
@@ -1696,10 +1694,10 @@ direct _ZN16badgeshop_native10SetBuyItemEv
 direct _ZN16badgeshop_native5SetupEv
 direct _ZN16badgeshop_native7UIStartEv
 direct _ZN16badgeshop_native5UIEndEv
-# src/script/muj_10.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/muj_10.cpp: script functions that the registration records reach directly.
 direct _ZN13muj_10_native23nannpc_senin_event_initEv
 direct _ZN13muj_10_native19suifu_stepping_backEv
-# src/script/koopa.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/koopa.cpp: script functions that the registration records reach directly.
 direct _ZN12koopa_native7GetCoinEv
 direct _ZN12koopa_native7AddCoinEv
 direct _ZN12koopa_native7SetCoinEv
@@ -1707,7 +1705,7 @@ direct _ZN12koopa_native8GetScoreEv
 direct _ZN12koopa_native8AddScoreEv
 direct _ZN12koopa_native8SetScoreEv
 direct _ZN12koopa_native17MobjBreakReactionEv
-# src/script/yuu_03.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/yuu_03.cpp: script functions that the registration records reach directly.
 direct _ZN6yuu_0313updateRunnersEv
 direct _ZN13yuu_03_native12getPlayCountEv
 direct _ZN13yuu_03_native12setPlayCountEv
@@ -1720,13 +1718,13 @@ direct _ZN6yuu_039g_FanNameE
 direct _ZN13yuu_03_native9setFanPowEv
 direct _ZN6yuu_039g_RunnersE
 direct _ZN13yuu_03_native12setAIpatternEv
-# src/script/yuu_02.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/yuu_02.cpp: script functions that the registration records reach directly.
 direct _ZN13yuu_02_native12getPlayCountEv
 direct _ZN13yuu_02_native12setPlayCountEv
 direct _ZN13yuu_02_native10getRankingEv
 direct _ZN13yuu_02_native10setRankingEv
 direct _ZN13yuu_02_native8putFloorEv
-# src/script/tou_main.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/tou_main.cpp: script functions that the registration records reach directly.
 direct _ZN15tou_main_native11rankingInitEv
 direct _ZN15tou_main_native11rankingExitEv
 direct _ZN15tou_main_native16evt_rankingResetEv
@@ -1734,19 +1732,19 @@ direct _ZN8tou_main9g_RankingE
 direct _ZN15tou_main_native23evt_tou_get_fighter_numEv
 direct _ZN15tou_main_native25evt_tou_get_fighter_tribeEv
 direct _ZN15tou_main_native21evt_tou_get_rule_infoEv
-# src/script/tou_02.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/tou_02.cpp: script functions that the registration records reach directly.
 direct _ZN13tou_02_native12evt_ext_initEv
 direct _ZN13tou_02_native13evt_ext_entryEv
 direct _ZN13tou_02_native13evt_end_countEv
-# src/script/muj_20.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/muj_20.cpp: script functions that the registration records reach directly.
 direct _ZN13muj_20_native30elmos1000tai_nannpc_mode_setupEv
 direct _ZN13muj_20_native24elmos1000tai_body_attackEv
 direct _ZN6muj_2016g_BodyAttackHitsE
 direct _ZN6muj_2017g_BodyAttackCountE
 direct _ZN6muj_2015g_LeaveDistanceE
-# A vector muj_20's initialiser zeroes (0x710260a4b0): kept as main keeps it (its reader is not known yet).
+# A vector muj_20's initialiser zeroes (0x710260a4b0): kept as main keeps it (its reader is not known).
 extern _ZN6muj_2011g_UnreadVecE
-# src/script/muj_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/muj_00.cpp: script functions that the registration records reach directly.
 direct _ZN13muj_00_native17nannpc_mode_setupEv
 direct _ZN13muj_00_native23muj_00_suifu_random_subEv
 direct _ZN13muj_00_native12suifu_updateEPN3wld3fld6nannpc6NanNpcE
@@ -1764,7 +1762,7 @@ direct _ZN13muj_00_native16nannpc_main_funcEv
 direct _ZN13muj_00_native15tobikakaru_initEv
 direct _ZN13muj_00_native14tobikakaru_endEv
 direct _ZN13muj_00_native27tobikakaru_avoid_camera_offEv
-# src/script/dou_10.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/dou_10.cpp: script functions that the registration records reach directly.
 direct _ZN13dou_10_native16get_MAX_WAVE_NUMEv
 direct _ZN13dou_10_native21evt_sub_entrymgr_initEv
 direct _ZN13dou_10_native22evt_sub_entrymgr_entryEv
@@ -1773,7 +1771,7 @@ direct _ZN13dou_10_native22evt_sub_entrymgr_checkEv
 direct _ZN13dou_10_native23evt_sub_entrymgr_setregEv
 direct _ZN13dou_10_native23evt_sub_entrymgr_getregEv
 direct _ZN13dou_10_native22nami_running_yure_funcEv
-# src/script/bom_01.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/bom_01.cpp: script functions that the registration records reach directly.
 direct _ZN13bom_01_native19bom_01_bom_disp_offEv
 direct _ZN13bom_01_native18bom_01_bom_disp_onEv
 direct _ZN13bom_01_native8bom_fallEv
@@ -1783,7 +1781,7 @@ direct _ZN13bom_01_native12bom1000_jumpEv
 direct _ZN13bom_01_native16bom1000_all_jumpEv
 direct _ZN13bom_01_native19bom1000_minnnanokoeEv
 direct _ZN13bom_01_native13evt_ext_resetEv
-# src/script/gor_Irai.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/gor_Irai.cpp: script functions that the registration records reach directly.
 direct _ZN15gor_Irai_native15irai_start_funcEv
 direct _ZN15gor_Irai_native16irai_cancel_funcEv
 direct _ZN15gor_Irai_native14irai_init_funcEv
@@ -1793,11 +1791,11 @@ direct _ZN15gor_Irai_native18prepare_hint_levelEv
 direct _ZN15gor_Irai_native14get_irai_wrk00Ev
 direct _ZN15gor_Irai_native14get_irai_wrk12Ev
 direct _ZN15gor_Irai_native14get_irai_wrk11Ev
-# src/script/usu_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/usu_00.cpp: script functions that the registration records reach directly.
 direct _ZN13usu_00_native8ExtEntryEv
 direct _ZN13usu_00_native15KpaSenZakoSyugoEv
 direct _ZN13usu_00_native15KpaSenTogeSyugoEv
-# src/script/jin_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/jin_00.cpp: script functions that the registration records reach directly.
 direct _ZN13jin_00_native12SetEventFlagEv
 direct _ZN13jin_00_native6GetSeqEv
 direct _ZN13jin_00_native5SyugoEv
@@ -1807,9 +1805,9 @@ direct _ZN13jin_00_native14GetHaritukiNumEv
 direct _ZN13jin_00_native13GetHuttobiNumEv
 direct _ZN13jin_00_native10WaitEndSeqEv
 direct _ZN13jin_00_native12GetRotCenterEv
-# src/script/rsh_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/rsh_00.cpp: script functions that the registration records reach directly.
 direct _ZN13rsh_00_native22evt_moamoa_set_seq_allEv
-# src/script/rsh_05.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/rsh_05.cpp: script functions that the registration records reach directly.
 direct _ZN13rsh_05_native8ExtEntryEv
 direct _ZN13rsh_05_native13SetMoamoaFlagEv
 direct _ZN13rsh_05_native15MoamoaTargetOffEv
@@ -1817,7 +1815,7 @@ direct _ZN13rsh_05_native10MoamoaExitEv
 direct _ZN13rsh_05_native13MoamoaEndWaitEv
 direct _ZN13rsh_05_native19MoamoaKouraHitCheckEv
 direct _ZN13rsh_05_native17MoamoaGetStampPosEv
-# src/script/rsh_06.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/rsh_06.cpp: script functions that the registration records reach directly.
 direct _ZN13rsh_06_native8ExtEntryEv
 direct _ZN13rsh_06_native13SetMoamoaFlagEv
 direct _ZN13rsh_06_native12MoamoaFusionEv
@@ -1825,10 +1823,10 @@ direct _ZN13rsh_06_native16MoamoaFusionSkipEv
 direct _ZN13rsh_06_native13SetMoamoaKindEv
 direct _ZN13rsh_06_native10MoamoaBlowEv
 direct _ZN13rsh_06_native17MoamoaGetStampPosEv
-# src/script/eki_00.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/eki_00.cpp: script functions that the registration records reach directly.
 direct _ZN13eki_00_native19MoamoaKouraHitCheckEv
 direct _ZN13eki_00_native17MoamoaGetStampPosEv
-# src/script/uranaisi.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/uranaisi.cpp: script functions that the registration records reach directly.
 direct _ZN15uranaisi_native9DataAllocEv
 direct _ZN15uranaisi_native10TableClearEv
 direct _ZN15uranaisi_native18GetNextCountRemainEv
@@ -1841,11 +1839,11 @@ direct _ZN15uranaisi_native23GetSupercoinCountRemainEv
 direct _ZN15uranaisi_native17GetSupercoinLabelEv
 direct _ZN15uranaisi_native20SetSupercoinReadFlagEv
 direct _ZN15uranaisi_native8GetPriceEv
-# src/script/sunlight.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/sunlight.cpp: script functions that the registration records reach directly.
 direct _ZN15sunlight_native5SetupEv
-# src/script/kpa.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/kpa.cpp: script functions that the registration records reach directly.
 direct _ZN10kpa_native13SetupScrollBgEv
-# src/script/util.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/util.cpp: script functions that the registration records reach directly.
 direct _ZN11util_native5RandiEv
 direct _ZN11util_native4SinfEv
 direct _ZN11util_native4CosfEv
@@ -1855,7 +1853,7 @@ direct _ZN11util_native13GetFrameCountEv
 direct _ZN11util_native8AngleABfEv
 direct _ZN11util_native13IntplGetValueEv
 direct _ZN11util_native23IntplGetValueCompatibleEv
-# src/script/bero.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/bero.cpp: script functions that the registration records reach directly.
 direct _ZN3mri20g_PuniDispInfoFreezeE
 direct _ZN6yuu_036g_RaceE
 direct _ZN6muj_0012g_ActionModeE
@@ -1877,7 +1875,7 @@ direct _ZN6bom_015g_BomE
 direct _ZN10inn_native5SetupEv
 direct _ZN10inn_native13CheckMaxPowerEv
 direct _ZN3inn5g_InnE
-# Script natives of script/btl/ui not decompiled yet (their registration records take their addresses), and the break slot state they read.
+# Script functions of script/btl/ui (their registration records take their addresses), and the break slot state they read.
 direct _Z11SetFollowUIN3wld3btl2ui8UIHandleERKN2as6stringES2_b
 direct _Z12EntryUILayerRKN2as6stringES2_S2_
 direct _Z12SetMessageUIN3wld3btl2ui8UIHandleERKN2as6stringES6_j
@@ -1907,10 +1905,10 @@ direct _ZN3wld3btl2ui20g_BreakSlotBreakTurnE
 # main reaches through the GOT (another unit defines it).
 extern _ZTIN3gfx5ShapeE
 extern _ZTSN3gfx5ShapeE
-# src/as/context.cpp: set by the manager's constructor and destructor; its readers are not decompiled yet.
+# src/as/context.cpp: set by the manager's constructor and destructor. The reference keeps it.
 extern _ZN2as15g_ManagerExistsE
 # The player's states: their vtables are referenced only by the state manager's constructor
-# (0x710053b554), which is not decompiled, so nothing keeps the deleting destructors.
+# (0x710053b554). These lines keep the deleting destructors.
 extern _ZN3wld3fld6player5state6DamageD0Ev
 extern _ZN3wld3fld6player5state4FallD0Ev
 extern _ZN3wld3fld6player5state4IdleD0Ev
@@ -1920,8 +1918,7 @@ extern _ZN3wld3fld6player5state9KnockBackD0Ev
 extern _ZN3wld3fld6player5state3RunD0Ev
 extern _ZN3wld3fld6player5state4WalkD0Ev
 extern _ZN3wld3fld6player5state5OtotoD0Ev
-# script/gfx: the natives that the registration records reach directly but src/script/gfx.cpp does
-# not decompile yet.
+# script/gfx: the script functions that the registration records reach directly.
 direct _Z18SetLightCastShadowRKN2as6stringEb
 direct _Z27SetLightCastShadowToDefaultRKN2as6stringE
 direct _Z23SetLightIntensitySubMulRKN2as6stringEf
@@ -1954,7 +1951,7 @@ direct _Z27SaveLoad_DarkFrameTestParambRKN4math4Vec4ES2_S2_S2_S2_
 direct _Z19SetSpecialDarkFrameRKN4math4Vec3Ef
 direct _Z16AddDarkFrameDataRKN4math4Vec3Ef
 direct _ZN3wld3btl2ui18g_BreakSlotBingoInE
-# Script natives of script/shop not decompiled yet (their registration records take their addresses).
+# Script functions of script/shop (their registration records take their addresses).
 direct _Z12AddShopPointilll
 direct _Z12GetNamePriceRKN2as6stringERS0_RiS4_S4_
 direct _Z13FindShopPointRN2as6stringE
@@ -1970,7 +1967,7 @@ direct _ZN3wld3fld5party12g_PartyNamesE
 direct _ZN3wld3fld5party14g_ExPartyNamesE
 direct _Z11GetStopNamev
 # src/as/context.cpp: the as::Manager::executeContext forms that read a return value. main inlines them into
-# their callers (dbg::CallGetter, not decompiled yet) and keeps only their lambdas' std::function members (FAKE).
+# their callers (dbg::CallGetter) and keeps only their lambdas' std::function members (FAKE).
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPi
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPi
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPj
@@ -1986,8 +1983,8 @@ extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPNS_6stringE
 extern _ZN3wld3fld6player5state6HammerD0Ev
 extern _ZN3wld3fld6player5state4StopD0Ev
 extern _ZN3wld3fld6player5state4StopD2Ev
-# LibMessageStudio's allocation hooks (src/msg/message_file.cpp): only msg::Manager's constructor, not
-# decompiled yet, stores them; the reference keeps LTO from folding them to null.
+# LibMessageStudio's allocation hooks (src/msg/message_file.cpp): only msg::Manager's constructor
+# stores them; the reference keeps LTO from folding them to null.
 extern LMSi_MallocFunc
 extern LMSi_FreeFunc
 # msg::pm2::ExpandText takes an unused 5th pointer parameter (`mov x4, xzr` in callers) and is kept out of line.
@@ -2006,7 +2003,7 @@ extern _ZTVN2as8VariableE
 direct _ZN2ui3hud16g_MonosiriPlacesE
 # The party menu's locator table (0x7100ecf958): read by the menu's opening and by 0x710049c9e0.
 extern _ZN2ui3hud18g_WinPartyLocatorsE
-# fs::Manager's open forms: main calls them from units not decompiled yet, so they stay out of line
+# fs::Manager's open forms: main calls them from other units too, so they stay out of line
 # where the resource classes call them.
 extern _ZN2fs7Manager4openINS_4FileEEEPT_PKcPN2nn14MemoryResourceE
 extern _ZN2fs7Manager7openNowINS_4FileEEEPT_PKcPN2nn14MemoryResourceE
@@ -2018,13 +2015,13 @@ extern _ZN2fs7Manager7openNowINS_7ElfFileEEEPT_PKcPN2nn14MemoryResourceE
 # wld::fld::maplink::LinkNode: every user in main (its constructors and destructor) loads the vtable
 # through the GOT.
 extern _ZTVN3wld3fld7maplink8LinkNodeE
-# wld::res::Manager::load<ResScript>(path, bool, bool): main also calls it from units not decompiled
-# yet, so it stays out of line.
+# wld::res::Manager::load<ResScript>(path, bool, bool): main also calls it from other units,
+# so it stays out of line.
 extern _ZN3wld3res7Manager4loadINS0_9ResScriptEJbbEEENS0_9ResHandleEPKcDpOT0_
 # vector<shared_ptr<gfx::Shader>>::__append (0x71009d45dc): called by TracingPaperComponent::initialize
 # and by 0x7100a8c9c0 in another unit, so main keeps it out of line.
 extern _ZNSt3__16vectorINS_10shared_ptrIN3gfx6ShaderEEENS_9allocatorIS4_EEE8__appendEm
-# maplink::Manager: constructed by the field manager, not written yet.
+# maplink::Manager: constructed by the field manager.
 extern _ZN3wld3fld7maplink7ManagerC2Ev
 # src/script/end_00.cpp: std::map<as::string, s32> is instantiated in another unit of main too, so its
 # destroy keeps the tree argument that dead-argument elimination drops from the u64 map's.
@@ -2040,7 +2037,7 @@ extern _ZNSt3__16vectorIiNS_9allocatorIiEEE8__appendEmRKi
 extern _ZNSt3__16vectorINS0_IiNS_9allocatorIiEEEENS1_IS3_EEE8__appendEm
 direct _ZN2ui3hud13g_StatusShownE
 extern _ZN3wld3fld7maplink7Manager10enterEventEv
-# src/script/eft.cpp: natives not decompiled yet, reached directly by the registration records.
+# src/script/eft.cpp: script functions that the registration records reach directly.
 direct _Z12LoadCategoryRKN2as6stringE
 direct _Z14UnloadCategoryi
 direct _Z15IsReadyCategoryi
@@ -2049,40 +2046,36 @@ direct _Z17WaitReadyCategoryi
 extern _ZNSt3__1plIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_12basic_stringIT_T0_T1_EEPKS7_RKSA_
 # pouch's scoped-allocator string copy assignment: main keeps its `return *this` (mov x0, x19).
 extern _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_24scoped_allocator_adaptorIJN5pouch6detail9allocatorIcEEEEEEaSERKS9_
-# script/cases: natives not decompiled yet (src/script/cases.cpp).
+# The battle's pads.
 direct _ZN3wld3btl9g_BtlPadsE
-# CBShapeData: nothing decompiled constructs the shape data yet.
+# CBShapeData: the shape data's vtable and accessors, kept from being dropped.
 extern _ZTV15CBShapeDataWiiU
 extern _ZNK11CBShapeData10CountAabbsEv
 extern _ZNK11CBShapeData7GetAabbEm
 extern _ZNK11CBShapeData6GetObbEm
 extern _ZNK11CBShapeData7GetHullEm
 extern _ZNK11CBShapeData9CountObbsEv
-# The crowd hooks of rsh_05, defined in its file (not decompiled yet).
-# The crowd hooks of rsh_06, defined in its file (not decompiled yet).
+# The work of the moamoa crowd of rsh_00.
 direct _ZN6rsh_0012g_MoamoaWorkE
 extern _ZNK15CCollisionScene12GetShapeNameERKNS_8ShapeRefE
 # DepthShadowObj::_drawCommon: main drops its unused last bool argument (callers pass no w4).
 local _ZN3gfx14DepthShadowObj11_drawCommonERNS_13CommandBufferEibb
 direct _ZN4font15g_LanguageFontsE
-# src/script/jin_07.cpp: the crowd's set-up and update, not decompiled yet.
-# The work of the large crowd of wld::fld::nannpc::SetupWithCount, defined with its code (not decompiled yet).
-# src/script/eki_00.cpp: the crowd's set-up and update, not decompiled yet.
-direct _ZN2ui3hud16g_CounterEntriesE
 # src/ui/hud/selector.cpp: the counter windows' globals, defined with its code in main.
+direct _ZN2ui3hud16g_CounterEntriesE
 direct _ZN2ui3hud14g_CounterReadyE
 direct _ZN2ui3hud13g_CounterWorkE
 direct _ZN2ui3hud15g_CounterSEWaitE
 direct _ZN2ui3hud13s_CounterDescE
 # std::map<int, int>::destroy (0x710050b050): main calls it from gfx::Env2dComponent's destructors and
-# from units not decompiled yet, so it keeps the tree argument.
+# from other units, so it keeps the tree argument.
 extern _ZNSt3__16__treeINS_12__value_typeIiiEENS_19__map_value_compareIiS2_NS_4lessIiEELb1EEENS_9allocatorIS2_EEE7destroyEPNS_11__tree_nodeIS2_PvEE
-# The map link manager pointer the field's initialisation (0x71003e2d5c) sets; not written yet.
+# The map link manager pointer the field's initialisation (0x71003e2d5c) sets.
 direct _ZN3wld3fld7maplink10g_InstanceE
 direct _ZN3wld3fld3npc9g_ManagerE
 local _ZNSt3__110unique_ptrIN3gfx11FrameBufferENS_14default_deleteIS2_EEE5resetEPS2_
 # The battle units' extra data tables, which only the battle data module's registration by name
-# (0x7100470510, not decompiled yet) reaches: kept from being dropped.
+# (0x7100470510) reaches: kept from being dropped.
 extern _ZN3wld3btl4unit4boss22bossKanbu3_data_table2E
 extern _ZN3wld3btl4unit4boss29bossRampell_data_table_fmarioE
 extern _ZN3wld3btl4unit23bomhei_data_table_sparkE
@@ -2112,8 +2105,7 @@ extern _ZN3wld3btl4unit5enemy31crimson_togemet_data_table_ceilE
 extern _ZN3wld3btl4unit5enemy31togenokoNormal_data_table_guardE
 extern _ZN3wld3btl4unit5enemy32kamecGreen_data_table_sky_bunsinE
 extern _ZN3wld3btl4unit5enemy32kamecWhite_data_table_sky_bunsinE
-# The partners' weapon table builders, which their data tables point at (wld/btl/unit/party), not written yet.
-# Data of the battle unit files that only natives not written yet read: kept from being dropped.
+# Data of the battle unit files, kept from being dropped.
 extern _ZN3wld3btl4unit4boss20moamoa_random_engineE
 extern _ZN3wld3btl4unit5enemy14barriern_path1E
 extern _ZN3wld3btl4unit5enemy14barriern_path2E
@@ -2143,10 +2135,8 @@ extern _ZN3wld3btl4unit4boss20data_table_christineE
 extern _ZN3wld3btl4unit4boss20data_table_nokotarouE
 extern _ZN3wld3btl4unit4boss21data_table_chuchurinaE
 extern _ZN3wld3btl4unit4boss27data_table_fmarioRampellLasE
-# The moamoa crowd of rsh_00, defined with its hooks (not decompiled yet).
-# The elmos' update of muj_10, defined with the natives (not decompiled yet).
 
-# Globals the drafts reach directly that no unit defines yet.
+# More symbols that are reached directly.
 direct _Z18GetCurrentHintTextv
 direct _ZN2ui3hud14g_MenuOpenItemE
 direct _ZN2ui3hud17g_MenuOpenRequestE
@@ -2190,12 +2180,12 @@ direct g_BlendMMDataRes
 local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 # DirectEmotionBalloonCtrl: main drops its view argument (the three Direct*Wait natives pass the same one).
 local _Z24DirectEmotionBalloonCtrlRKN4math4Vec3EN3wld3chr18EmotionBalloonTypeEfbNS4_22EmotionBalloonViewTypeE
-# data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
+# Reached directly.
 direct _ZN3wld3chr16s_FootprintsDataE
 direct _ZN3wld3fld6player9g_KeyLockE
 direct _ZN3wld3fld6player16g_KeyLockReleaseE
 # std::function<void(int&, int&)>::swap (0x710036a934, in gfx::filters::Silhouette's unit): wld::GfxObj::initialize
-# calls it; as the only user so far it would be inlined there.
+# calls it; as its only user here, it would be inlined there.
 extern _ZNSt3__18functionIFvRiS1_EE4swapERS3_
 extern _ZN3snd6target12SoundVoiceNX13SetChannelPanEif
 extern _ZN3snd6target10SoundVoice13SetChannelPanEif
@@ -2363,11 +2353,11 @@ local _ZN2nn4font14TextWriterBaseIcE18CalcStringRectImplEPNS0_9RectangleEPPKci
 extern _ZNSt3__16vectorINS0_IjNS_9allocatorIjEEEENS1_IS3_EEE8__appendEm
 # Template members main keeps out of line though one function calls them (several times, or
 # from another unit): referenced from a regular object so ThinLTO neither internalises them nor
-# inlines them into their one caller (run10-2).
+# inlines them into their one caller.
 extern _ZNKSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_10unique_ptrIN3wld3res6ResElfENS_14default_deleteISB_EEEEEENS_22__unordered_map_hasherIS7_SF_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_SF_SK_SI_Lb1EEENS5_ISF_EEE4findIS7_EENS_21__hash_const_iteratorIPNS_11__hash_nodeISF_PvEEEERKT_
 extern _ZNSt3__16vectorIN3wld3col16HammerSweepFrameENS_9allocatorIS3_EEE9push_backERKS3_
 extern _ZNSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_10unique_ptrIN3wld3res6ResElfENS_14default_deleteISB_EEEEEENS_22__unordered_map_hasherIS7_SF_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_SF_SK_SI_Lb1EEENS5_ISF_EEE4findIS7_EENS_15__hash_iteratorIPNS_11__hash_nodeISF_PvEEEERKT_
-# geometry.cpp's colour table: nothing reads it, but main keeps it and its start-up stores (run10-2).
+# geometry.cpp's colour table: nothing reads it, but main keeps it and its start-up stores.
 extern _ZN9collision5shape14g_ShapeColor00E
 extern _ZN9collision5shape14g_ShapeColor01E
 extern _ZN9collision5shape14g_ShapeColor02E

@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA act_kinopiko_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_act_kinopiko("ENEMY_ACT_KINOPIKO_BASIC_PARAM", 0, "ENEMY_ACT_KINOPIKO_REGIST_STATUS", 1,

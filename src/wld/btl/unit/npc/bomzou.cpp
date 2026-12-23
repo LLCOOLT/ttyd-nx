@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace npc {
 
+/** The unit's events by index. */
 data::BATTLEDATA bomzou_data_table[] = {
-    {52, "dead_event"},
-    {56, "explosion_event"},
-    {67, "end_battle_evt"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_BOMZOU_EXPLOSION_EVENT, "explosion_event"},
+    {BATTLEDATAINDEX_EVT_BATTLE_END, "end_battle_evt"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_bomzou("NPC_BOMZOU_BASIC_PARAM", 0x12400000, "NPC_BOMZOU_REGIST_STATUS", 1, "npcBomzou_parts",

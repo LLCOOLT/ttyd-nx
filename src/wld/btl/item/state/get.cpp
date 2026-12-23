@@ -20,8 +20,7 @@ namespace state {
 
 Get::Get(const char* name, s32 id) : ItemState(name, id) {}
 
-// Makes the coin that was got hop up; it waits 30 frames once it comes down again.
-// 0x710079a7cc
+/** Makes the coin that was got hop up; it waits 30 frames once it comes down again. */
 void Get::enter(Item* item) {
     chr::Bound& bound = item->getBound();
     bound.fallGravity = 0.07f;
@@ -31,13 +30,13 @@ void Get::enter(Item* item) {
     item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
 }
 
-// A frame of the hop. At its end the coins are added to Mario's (up to the most he can hold) with a
-// sparkle and a sound, and the item goes away.
-// 0x710079a82c
+/**
+ * A frame of the hop. At its end the coins are added to Mario's (up to the most he can hold) with a sparkle
+ * and a sound, and the item goes away.
+ */
 void Get::update(Item* item) {
     chr::Bound& bound = item->getBound();
     f32 frames = item->m_Owner->m_Clock->m_Frames;
-    // The start position is read through the Chr base (main keeps the later reads of it separate).
     chr::Chr* chr = item;
     math::Vec3 pos = chr->m_Position;
     f32 speedY = bound.speedY;
@@ -70,10 +69,8 @@ void Get::update(Item* item) {
     }
 }
 
-// 0x710079a9e8
 void Get::postCollision(Item* item) {}
 
-// 0x710079a9ec
 void Get::exit(Item* item) {}
 
 }  // namespace state

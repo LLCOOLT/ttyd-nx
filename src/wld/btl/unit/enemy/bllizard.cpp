@@ -7,12 +7,13 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA bllizard_data_table[] = {
-    {43, "counter_event"},
-    {61, "blow_dead_event"},
-    {62, "btldefaultevt_Reaction"},
-    {50, "dmg_first_attack_pos"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_ICE, "counter_event"},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "blow_dead_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_bllizard("ENEMY_BLLIZARD_BASIC_PARAM", 0x4, "ENEMY_BLLIZARD_REGIST_STATUS", 1, "bllizard_parts",

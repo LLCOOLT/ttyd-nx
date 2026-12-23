@@ -24,58 +24,61 @@ const u32 CAMERA_FLAG_POS_OFFSET = 0x20;
 // Without it, a shake clears the pouch's first camera-shake byte (ShakeW, ShakeH).
 const u32 CAMERA_FLAG_KEEP_POUCH_SHAKE = 0x40;
 
+/** The battle's camera (BattleWork::m_Camera): the mode it moves by and its zoom, limits and shakes. */
 class BattleCamera {
 public:
-    // Clears the camera's work; BattleInit constructs it again in place (0x710044dd14).
+    /** Clears the camera's work; BattleInit constructs it again in place. */
     BattleCamera();
 
-    // The camera's frame: moves the 3D camera towards the position of m_Mode, with the zoom,
-    // the axis locks, the offsets and the shakes (0x7100452ae8, after GameCube TTYD's
-    // battleCameraMain).
+    /**
+     * The camera's frame: moves the 3D camera towards the position of m_Mode, with the zoom, the axis locks,
+     * the offsets and the shakes (after GameCube TTYD's battleCameraMain).
+     */
     void main();
-    // Steps the 3D camera towards the eye (x, y, z) looking at (atX, atY, atZ) at the move and
-    // zoom speed levels; `applyOffsets` adds the position offset, `clampX` keeps x near the
-    // stage; the steps are returned in dX..dAtZ (0x7100453e84, after battleCameraMoveTo).
+    /**
+     * Steps the 3D camera towards the eye (x, y, z) looking at (atX, atY, atZ) at the move and zoom speed
+     * levels; `applyOffsets` adds the position offset, `clampX` keeps x near the stage; the steps are returned
+     * in dX..dAtZ (after battleCameraMoveTo).
+     */
     void moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ, f32* dX, f32* dY,
                 f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // Sets the mode `mode` for a request of priority `pri` (0x71004549c4; the SetMode native
-    // inlines it).
+    /** Sets the mode `mode` for a request of priority `pri`. */
     void setMode(s32 pri, s32 mode);
 
-    // The homing modes main calls out of line, each with the camera as `work` too; the units and
-    // parts followed are returned in units and parts (null when gone; the mode then falls back
-    // to mode 0 at the lowest priority). Each writes its debug name into m_ModeName. Names
-    // invented after the debug names.
-    // "かめら　ゆにっとついび" (0x71008337a8): follows unit m_HomingUnit[0].
+    /**
+     * The homing modes, each with the camera as `work` too; the units and parts followed are returned in
+     * units and parts (null when gone; the mode then falls back to mode 0 at the lowest priority). Each
+     * writes its debug name into m_ModeName. Names invented after the debug names. "かめら ゆにっとついび": follows
+     * unit m_HomingUnit[0].
+     */
     void modeHomingUnit(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                         f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　２ゆにっとかんついび" (0x71008339a8): follows the space between two units.
+    /** "かめら ２ゆにっとかんついび": follows the space between two units. */
     void modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                          f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　２ゆにっとかんずーむ" (0x7100833ce8): zooms on the middle of two units.
+    /** "かめら ２ゆにっとかんずーむ": zooms on the middle of two units. */
     void modeZoomUnit2(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                        f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　ぱーつついび" (0x7100833fd0): follows a part of a unit.
+    /** "かめら ぱーつついび": follows a part of a unit. */
     void modeHomingParts(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                          f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　２ぱーつかんついび" (0x710083422c): follows the space between parts of two units.
+    /** "かめら ２ぱーつかんついび": follows the space between parts of two units. */
     void modeHomingParts2(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                           f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　ゆにっとかんきゃくかんついび" (0x71008346f4): follows the space between a unit and
-    // the audience.
+    /** "かめら ゆにっとかんきゃくかんついび": follows the space between a unit and the audience. */
     void modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX,
                                 f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　ふつうにはいった" (0x71008348f4): the opening of a battle entered normally.
+    /** "かめら ふつうにはいった": the opening of a battle entered normally. */
     void modeEntry(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY, f32* dZ,
                    f32* dAtX, f32* dAtY, f32* dAtZ);
-    // "かめら　ふりー" (0x7100834b70): the free move of SetMoveTo.
+    /** "かめら ふりー": the free move of SetMoveTo. */
     void modeMoveTo(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY, f32* dZ,
                     f32* dAtX, f32* dAtY, f32* dAtZ);
 
     // CAMERA_FLAG_*
     u32 m_Flags;
-    // Cleared when the mode is set. FIXME: the battle-entry mode counts its frames in it as a
-    // float (modeEntry).
+    // The step of the mode, or the frames the battle-entry mode has run (modeEntry); cleared when the mode is
+    // set.
     union {
         s32 m_ModeStep;
         f32 m_ModeTimer;
@@ -139,16 +142,16 @@ public:
     // down until the mode is set again.
     f32 m_LimitEyeY;  // 0x198
     f32 m_LimitAtY;   // 0x19c
-    // Cleared by the constructor with the limit heights; no reader found.
+    // Unknown: only cleared (the constructor, with the limit heights).
     f32 m_LimitSpare[2];  // 0x1a0
     f32 m_ViewR;
-    bool m_ViewRSpare;  // 0x1ac: cleared by the constructor; no reader found
+    bool m_ViewRSpare;  // Unknown: only cleared (the constructor)
     u8 pad_1ad[0x1b0 - 0x1ad];
     s32 m_ModeCount;
     u8 pad_1b4[0x1c0 - 0x1b4];
     // The mode's debug name (in Japanese, as the GameCube game's), written by the mode each frame.
     char m_ModeName[0x40];  // 0x1c0
-    // Where modes 0 and 1 look from and at (main; mode 1 moves both in by half the zoom).
+    // Where modes 0 and 1 look from and at (mode 1 moves both in by half the zoom).
     f32 m_DefaultAt[3];   // 0x200
     f32 m_DefaultPos[3];  // 0x20c
 };

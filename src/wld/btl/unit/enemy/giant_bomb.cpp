@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA giant_bomb_data_table[] = {
-    {52, "dead_event"},
-    {55, "explosion_event"},
-    {62, "btldefaultevt_Reaction_HeavyBom"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_HEAVY_BOMB_EXPLOSION_EVENT, "explosion_event"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_HeavyBom"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_giant_bomb("ENEMY_GIANT_BOMB_BASIC_PARAM", 0, "ENEMY_GIANT_BOMB_REGIST_STATUS", 2,

@@ -27,10 +27,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA atmic_teresa_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {51, "predead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_atmic_teresa("ENEMY_ATMIC_TERESA_BASIC_PARAM", 0x4, "ENEMY_ATMIC_TERESA_REGIST_STATUS", 1,
@@ -43,9 +44,10 @@ s32 target_unit_id = -1;
 s32 target_parts_id = -1;
 f32 atmic_teresa_scale = 1.0f;
 
-// The swarm's set-up: the 30 Boos allocated, each pose shown below the stage facing right and
-// each Boo floating at state 0 with no velocity (the GameCube release's teresa_ext_init).
-// 0x7100706460
+/**
+ * The swarm's set-up: the 30 Boos allocated, each pose shown below the stage facing right and each Boo
+ * floating at state 0 with no velocity (the GameCube release's teresa_ext_init).
+ */
 void TeresaExtInit() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     teresa = static_cast<AtmTeresa*>(g_BattleAllocator.Allocate(sizeof(AtmTeresa) * ATM_TERESA_NUM, 0x20));
@@ -63,8 +65,10 @@ void TeresaExtInit() {
     }
 }
 
+/** When each of the startled Boos starts, in frames. */
 static const s32 s_WaitTable[ATM_TERESA_BIKKURI_NUM] = {0, 2, 5, 7, 10, 12, 15, 17};
 
+/** Where each Boo starts in the breath. */
 static const f32 s_BreathOffset[ATM_TERESA_NUM][2] = {
     {-30.0f, 8.0f},  {-28.0f, 10.0f}, {-26.0f, 6.0f},  {-24.0f, 30.0f}, {-22.0f, 16.0f}, {-20.0f, 50.0f},
     {-18.0f, 14.0f}, {-16.0f, 18.0f}, {-14.0f, 60.0f}, {-12.0f, 34.0f}, {-10.0f, 66.0f}, {-8.0f, 8.0f},
@@ -73,23 +77,25 @@ static const f32 s_BreathOffset[ATM_TERESA_NUM][2] = {
     {18.0f, 42.0f},  {20.0f, 76.0f},  {22.0f, 56.0f},  {24.0f, 32.0f},  {26.0f, 4.0f},   {28.0f, 2.0f},
 };
 
+/** The interpolations the Boos move by. */
 static const u8 s_IntplModes[7] = {0, 1, 2, 3, 4, 5, 6};
 
-// Plays sound `name` of the unit at a place on the stage.
+/** Plays sound `name` of the unit at a place on the stage. */
 static inline snd::Handle PlayUnitSePos(BTLUNIT* unit, const char* name, const math::Vec3& pos) {
     return snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
                             snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// A random whole number from 0 to `max` (a fresh distribution each time).
+/** A random whole number from 0 to `max` (a fresh distribution each time). */
 static inline s32 RandTo(s32 max) {
     return std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
 }
 
-// The swarm's frame (the GameCube release's teresa_ext_main): the Atomic Boo eased to its scale,
-// then each Boo's texture animation, its wait and its state, and its pose placed. The counts run
-// on the field clock's step (PouchData::fieldTimeStep).
-// 0x7100706670
+/**
+ * The swarm's frame (the GameCube release's teresa_ext_main): the Atomic Boo eased to its scale, then each
+ * Boo's texture animation, its wait and its state, and its pose placed. The counts run on the field clock's
+ * step (PouchData::fieldTimeStep).
+ */
 void TeresaExtMain() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     BTLUNIT* unit = g_BattleWork->getUnit(atmic_teresa_id);
@@ -474,9 +480,10 @@ void TeresaExtMain() {
     }
 }
 
-// The body of teresa_wait_breath: once all 30 Boos reached the end of the breath's stream
-// (60), each continues (63) after a wait of 30 frames; 2 then, else 0.
-// 0x7100708030
+/**
+ * The body of teresa_wait_breath: once all 30 Boos reached the end of the breath's stream (60), each continues
+ * (63) after a wait of 30 frames; 2 then, else 0.
+ */
 s32 TeresaWaitBreath() {
     AtmTeresa* t = teresa;
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {
@@ -491,9 +498,10 @@ s32 TeresaWaitBreath() {
     return 2;
 }
 
-// The body of teresa_wait_breath2: once all 30 Boos reached the end of their return (70), each
-// shrinks away (71) and the Atomic Boo eases back to full size; 2 then, else 0.
-// 0x71007082b0
+/**
+ * The body of teresa_wait_breath2: once all 30 Boos reached the end of their return (70), each shrinks away
+ * (71) and the Atomic Boo eases back to full size; 2 then, else 0.
+ */
 s32 TeresaWaitBreath2() {
     AtmTeresa* t = teresa;
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {

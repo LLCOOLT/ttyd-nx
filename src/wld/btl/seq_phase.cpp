@@ -75,6 +75,7 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEven
 namespace ui {
 namespace hud {
 
+/** Mario's rank from each level on: its name and stage. */
 extern __attribute__((visibility("hidden"))) const WinMarioRank g_WinMarioRanks[5] = {
     {1, 0, "msg_menu_mario_name_0", "butai_01"},
     {10, 1, "msg_menu_mario_name_1", "butai_01"},
@@ -83,7 +84,7 @@ extern __attribute__((visibility("hidden"))) const WinMarioRank g_WinMarioRanks[
     {-1, 0, nullptr, nullptr},
 };
 
-// The status bar shows Mario's HP, or the partner's (0x7100968b70, 0x7100968c50).
+/** The status bar shows Mario's HP, or the partner's. */
 void StatusHpMario();
 void StatusHpParty();
 
@@ -96,16 +97,16 @@ namespace btl {
 namespace {
 
 // FAKE: __attribute__((used)) retains 24-byte ItemHandle globals so coin stores keep per-handle writes.
-__attribute__((used)) static item::ItemHandle s_FirstBonusCoin;        // 0x7100edcb30
-__attribute__((used)) static item::ItemHandle s_LastBonusCoin;         // 0x7100edcb50
-static bool s_BonusCoinSoundLowered = false;     // 0x71025b30e0
-static bool s_LvupMarioHpRecovered = false;      // 0x71025b30e4
-static bool s_LvupMarioFpRecovered = false;      // 0x71025b30e8
-static bool s_LvupPartyHpRecovered = false;      // 0x71025b30ec
-static bool s_LvupSpRecovered = false;           // 0x71025b30f0
-static as::ContextHandle s_HaikeiEntryEvent;     // 0x71025b30f8 / 0x7100edcbe8 / 0x71025b3100
+__attribute__((used)) static item::ItemHandle s_FirstBonusCoin;
+__attribute__((used)) static item::ItemHandle s_LastBonusCoin;
+static bool s_BonusCoinSoundLowered = false;
+static bool s_LvupMarioHpRecovered = false;
+static bool s_LvupMarioFpRecovered = false;
+static bool s_LvupPartyHpRecovered = false;
+static bool s_LvupSpRecovered = false;
+static as::ContextHandle s_HaikeiEntryEvent;
 
-// Forgets the guard input and its result, ready for the next attack.
+/** Forgets the guard input and its result, ready for the next attack. */
 inline void ResetGuardInput(ACWork* ac) {
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
@@ -120,12 +121,11 @@ static data::WEAPON* GetFirstAttackWeapon(s32 kind);
 using unit::BTLUNIT;
 
 namespace unit {
-// The battle's script next to g_CommonScript that runs the win events (0x7102573bc8; name
-// invented).
+// The battle's script next to g_CommonScript that runs the win events (name invented).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
-// The names of the weapons of the first strikes (kinds 1-8 pick one each: GetFirstAttackWeapon).
+/** The names of the weapons of the first strikes (kinds 1-8 pick one each: GetFirstAttackWeapon). */
 extern const char* g_MarioWeaponJump[3];
 extern const char* g_MarioWeaponHammer[3];
 extern const char* PARTY_WEAPON_PNK_FIRST_ATTACK;
@@ -145,17 +145,16 @@ const s32 BATTLE_STAGE_FIRST_ACT = 1;
 // The frames between two pinch sounds.
 const f32 PINCH_SOUND_INTERVAL = 60.0f;
 
-// The data table entry of a unit's battle end event (a UNITWORK_STRING function name).
-const s32 UNIT_DATA_BATTLE_END_EVENT = 0x43;
 
-// The audience's base flag of the X button's lecture (FIXME: meaning read from its one use).
+
+// AudienceWork::m_BaseFlags bit of the lecture on the X button. Guess: named after its one use.
 const u32 AUDIENCE_BASE_FLAG_LECTURE_X = 0x400000;
 
 static void MakePhaseEventTable();
 
 namespace {
 
-// Whether the event `handle` names still runs; a handle whose context has gone is emptied.
+/** Whether the event `handle` names still runs; a handle whose context has gone is emptied. */
 inline bool IsEventRunning(as::ContextHandle& handle) {
     if (!unit::IsEventBusy(handle)) {
         return false;
@@ -167,15 +166,15 @@ inline bool IsEventRunning(as::ContextHandle& handle) {
     return true;
 }
 
-// Whether `unit` is one of the player's that can act: alive and not knocked out.
+/** Whether `unit` is one of the player's that can act: alive and not knocked out. */
 inline bool IsPlayerUnitAlive(BTLUNIT* unit) {
     return !unit->checkStatus(STATUS_DEAD) && unit->m_Belong == unit::BTL_BELONG_PLAYER;
 }
 
-// The first unit of the player whose status flags have `flag` and that can act, or null.
+/** The first unit of the player whose status flags have `flag` and that can act, or null. */
 inline BTLUNIT* FindPinchUnit(u32 flag) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: main reads g_BattleWork at the top of every pass.
+        // FAKE: the original reads g_BattleWork at the top of every pass.
         BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i];
         if (unit != nullptr && (unit->m_StatusFlags & flag) && IsPlayerUnitAlive(unit)) {
             return unit;
@@ -184,8 +183,10 @@ inline BTLUNIT* FindPinchUnit(u32 flag) {
     return nullptr;
 }
 
-// AudienceWork::addTargetNum(num, 0) as main inlines it: the extra members take up what they can,
-// one step is taken, and the counts are kept in their bounds.
+/**
+ * AudienceWork::addTargetNum(num, 0): the extra members take up what they can, one step is taken, and the
+ * counts are kept in their bounds.
+ */
 inline void AddAudienceTarget(AudienceWork* audience, f32 num) {
     f32 extra = audience->m_TargetExtraNum + 0.0f;
     audience->m_TargetExtraNum = extra;
@@ -225,7 +226,7 @@ const u32 BTLPAD_HOLD_INTERRUPT_WAIT =
     BTLPAD_STICK_RIGHT | BTLPAD_STICK_LEFT | BTLPAD_A | BTLPAD_PAD_RIGHT | BTLPAD_PAD_LEFT;
 const u32 BATTLEFLAG_COMMAND_SHORTCUT_DIRECT = 0x1000;
 
-// Opens or closes the action command's help window, unless it is already in `state`.
+/** Opens or closes the action command's help window, unless it is already in `state`. */
 inline void SetACHelpDisp(s32 state, bool closing) {
     if (g_ACHelpDisp.m_State != state) {
         g_ACHelpDisp.m_State = state;
@@ -234,7 +235,7 @@ inline void SetACHelpDisp(s32 state, bool closing) {
     }
 }
 
-// Shows the button guide of the command menu, with page `page`.
+/** Shows the button guide of the command menu, with page `page`. */
 inline void StartKeyAssign(ui::UIKeyAssign* keyAssign, s32 page) {
     keyAssign->m_Page = page;
     if (keyAssign->m_State != ui::KEY_ASSIGN_STATE_SHOWN) {
@@ -248,7 +249,7 @@ inline void StartKeyAssign(ui::UIKeyAssign* keyAssign, s32 page) {
     }
 }
 
-// Slides the button guide out if it is shown.
+/** Slides the button guide out if it is shown. */
 inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     if (keyAssign->m_State == ui::KEY_ASSIGN_STATE_SHOWN) {
         keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_Off", 1, 0, 0.0f);
@@ -257,7 +258,7 @@ inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     }
 }
 
-// Hides the button over the audience member that Mario can strike; the display goes to `state`.
+/** Hides the button over the audience member that Mario can strike; the display goes to `state`. */
 inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
     if (attack->m_State != 0 && attack->m_State != 3) {
         attack->m_Button->hide();
@@ -266,8 +267,10 @@ inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
     }
 }
 
-// Remembers the menu to come back to, or forgets it once the player is back there (not while
-// several items are being used).
+/**
+ * Remembers the menu to come back to, or forgets it once the player is back there (not while
+ * several items are being used).
+ */
 inline void UpdateRestoreCursor() {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -282,7 +285,7 @@ inline void UpdateRestoreCursor() {
     }
 }
 
-// Whether a jump or hammer attack is chosen through its shortcut, so that its menu is skipped.
+/** Whether a jump or hammer attack is chosen through its shortcut, so that its menu is skipped. */
 inline bool IsShortcutActive(s32 actKind) {
     switch (actKind) {
     case seq::ACTCLASS_JUMP:
@@ -299,15 +302,21 @@ inline bool IsShortcutActive(s32 actKind) {
     return false;
 }
 
+/** Sets the cost shown for the weapon chosen. */
 inline void SetSelectCost(ui::UICommandList* list, s32 cost) {
     list->m_SelectCost = cost;
 }
 
+/** Sets what that cost is paid in. */
 inline void SetSelectCostType(ui::UICommandList* list, s32 type) {
     list->m_SelectCostType = type;
 }
 
 // FAKE: always_inline helper for shared weapon target selection
+/**
+ * Starts the choice of a target for the weapon under the cursor: its name, icon and cost on the list, then
+ * the target cursor.
+ */
 __attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* command, bool keepPinch) {
     CommandCursor* cursor =
         GetMenuCursor(command, command->m_ActKind, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
@@ -334,15 +343,18 @@ __attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* 
     }
 }
 
-// FAKE: a handle whose constructor is not constexpr, so that the static below is initialised at
-// run time under a guard as in main (snd::Handle's constructor is constexpr in snd/handle_ptr.h).
+// FAKE: a handle whose constructor is not constexpr, so that the static below is initialised at run time
+// under a guard as in the original (snd::Handle's constructor is constexpr in snd/handle_ptr.h).
+/** The handle of the danger sound. */
 struct DangerVoiceHandle : snd::VoiceHandle {
     DangerVoiceHandle() {}
     using snd::VoiceHandle::operator=;
 };
 
-// Plays Mario's tired voice in time with his pose while he is in danger and the player is choosing;
-// quieter during the partner's turn.
+/**
+ * Plays Mario's tired voice in time with his pose while he is in danger and the player is choosing;
+ * quieter during the partner's turn.
+ */
 inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
     static DangerVoiceHandle s_DangerSe;
     if (actUnit == nullptr || actUnit->m_Belong != unit::BTL_BELONG_PLAYER ||
@@ -383,8 +395,10 @@ inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
     }
 }
 
-// Collects the weapon's targets again and keeps the cursor on the same one if it is still there,
-// else on the first.
+/**
+ * Collects the weapon's targets again and keeps the cursor on the same one if it is still there,
+ * else on the first.
+ */
 inline void ResampleTargetsKeepCurrent() {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 oldOrder = work->m_Order[work->m_Current];
@@ -404,7 +418,7 @@ inline void ResampleTargetsKeepCurrent() {
     work->m_Current = current;
 }
 
-// Readies the enemies' HP gauges, all of them hidden.
+/** Readies the enemies' HP gauges, all of them hidden. */
 inline void StartEnemyHPGauges() {
     ui::UIEnemyHP* enemyHp = g_BattleWork->m_UIManager->getUI<ui::UIEnemyHP>();
     enemyHp->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -421,9 +435,10 @@ inline void StartEnemyHPGauges() {
 
 }  // namespace
 
-// Starts the choice of the acting unit's command: shows the HP of the one who chooses and starts
-// the audience's murmur. In the lesson on the X button it only waits for the audience instead.
-// 0x71006b2fac
+/**
+ * Starts the choice of the acting unit's command: shows the HP of the one who chooses and starts the
+ * audience's murmur. In the lesson on the X button it only waits for the audience instead.
+ */
 void CommandWork::startCommandInput() {
     BTLUNIT* attacker = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     m_State = 0;
@@ -471,9 +486,10 @@ void CommandWork::startCommandInput() {
     audience->soundNoize();
 }
 
-// A frame of choosing the command, through the ring menu, the lists and the choice of the target.
-// True once the command is settled.
-// 0x71006b3194
+/**
+ * A frame of choosing the command, through the ring menu, the lists and the choice of the target. True once
+ * the command is settled.
+ */
 bool CommandWork::commandInput() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* actUnit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
@@ -570,7 +586,7 @@ bool CommandWork::commandInput() {
         case 3:
             if (m_ActWaitTime > 0.0f) {
                 m_ActWaitTime -= pouch::g_PouchData->fieldTimeStep;
-            } else if (isCommandEventEnd()) {
+            } else if (startAudienceAttack()) {
                 HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 0);
             }
             break;
@@ -696,7 +712,7 @@ bool CommandWork::commandInput() {
                 }
                 break;
             }
-            if (isCommandEventEnd()) {
+            if (startAudienceAttack()) {
                 m_EventStarted = 1;
                 g_BattleWork->m_Camera->setMode(0, 0);
                 m_Flags &= ~(COMMAND_FLAG_SELECT_TARGET | COMMAND_FLAG_OPENED);
@@ -929,7 +945,6 @@ bool CommandWork::commandInput() {
     }
 }
 
-// 0x71006b5404
 void CommandWork::endCommandInput() {
     m_Flags &= ~(COMMAND_FLAG_RING | COMMAND_FLAG_OPERATION_LIST | COMMAND_FLAG_SUB_LIST | COMMAND_FLAG_KEY_ASSIGN_LIST |
                  COMMAND_FLAG_SELECT_TARGET | 0x100000);
@@ -950,10 +965,11 @@ void CommandWork::endCommandInput() {
     }
 }
 
-// Starts an attack on the audience when X is pressed while a member is about to throw something:
-// that member becomes the target, and the others put their things away. True if it did.
-// 0x71006b5584
-bool CommandWork::isCommandEventEnd() {
+/**
+ * Starts an attack on the audience when X is pressed while a member is about to throw something: that member
+ * becomes the target, and the others put their things away. True if it did.
+ */
+bool CommandWork::startAudienceAttack() {
     if (!(g_BtlPads[0].m_Trigger[0] & BTLPAD_X)) {
         return false;
     }
@@ -989,7 +1005,7 @@ bool CommandWork::isCommandEventEnd() {
                     if ((other.m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
                         other.m_Status == audience::AUDIENCE_STATUS_ITEMON) {
                         AudienceItem& otherItem = aud2->m_Items[other.m_ItemOnIndex];
-                        // Main clears the other items' flags, except a trash brick's, which is marked (8).
+                        // The other items are dropped; a brick in the air falls on (flag 8).
                         if (std::strcmp(otherItem.m_ItemNo, "ITEM_TRASH_BRICK") == 0) {
                             otherItem.m_Flags |= 8;
                         } else {
@@ -1012,8 +1028,7 @@ bool CommandWork::isCommandEventEnd() {
     return false;
 }
 
-// The weapons a confused unit's operations 1 and 2 use, Mario's and the partner's (through the GOT
-// slots 0x7100f0d048-0x7100f0d060; names invented, not traced further).
+// The weapons a confused unit's operations 1 and 2 use, Mario's and the partner's. Names invented.
 extern const char* g_ConfuseOperationWeaponMario1;
 extern const char* g_ConfuseOperationWeaponParty1;
 extern const char* g_ConfuseOperationWeaponMario2;
@@ -1032,7 +1047,7 @@ const s32 MULTI_ITEM_STATE_CONFUSE_DROP = 3;
 // The event a confused unit runs when it does nothing it chose.
 const char* const CONFUSE_FLUSTERED_EVENT = "subsetevt_confuse_flustered";
 
-// A unit work value that holds a string.
+/** A unit work value that holds a string. */
 inline unit::UnitWork MakeStringWork(const char* str) {
     unit::UnitWork work;
     work.m_Type = unit::UNITWORK_STRING;
@@ -1040,7 +1055,7 @@ inline unit::UnitWork MakeStringWork(const char* str) {
     return work;
 }
 
-// A unit work value that holds a pointer.
+/** A unit work value that holds a pointer. */
 inline unit::UnitWork MakePointerWork(void* pointer) {
     unit::UnitWork work;
     work.m_Type = unit::UNITWORK_POINTER;
@@ -1048,7 +1063,7 @@ inline unit::UnitWork MakePointerWork(void* pointer) {
     return work;
 }
 
-// A unit work value that holds a number.
+/** A unit work value that holds a number. */
 inline unit::UnitWork MakeIntWork(s64 value) {
     unit::UnitWork work;
     work.m_Type = unit::UNITWORK_INT;
@@ -1056,21 +1071,23 @@ inline unit::UnitWork MakeIntWork(s64 value) {
     return work;
 }
 
-// A random number from 0 to `num` - 1 (Irand's body, inlined).
+/** A random number from 0 to `num` - 1. */
 inline s32 RandomIndex(s32 num) {
     std::uniform_int_distribution<s32> dist(0, num - 1);
     return dist(math::g_RandomEngine);
 }
 
+/** The unit whose turn it is. */
 inline BTLUNIT* GetActingUnit() {
     return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
 }
 
 }  // namespace
 
-// The confused unit (Mario or the partner) picks a menu class at random, then a weapon, an
-// operation or a partner of it at random (GameCube TTYD's BattleCommandInput confused path).
-// 0x71006b5798
+/**
+ * The confused unit (Mario or the partner) picks a menu class at random, then a weapon, an operation or a
+ * partner of it at random (GameCube TTYD's BattleCommandInput confused path).
+ */
 unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     s32 picks[21];
     if (unit->m_MultiItemState == MULTI_ITEM_STATE_CONFUSE_DROP) {
@@ -1220,7 +1237,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         case 7: {
             // The unit's own event (its data table's entry 2): a string stays one, the rest is
             // taken as a pointer.
-            unit::UnitWork data = unit::FindUnitData(unit, 2);
+            unit::UnitWork data = unit::FindUnitData(unit, BATTLEDATAINDEX_WAKEUP_EVENT);
             s32 type;
             s64 value;
             if (data.m_Type == unit::UNITWORK_STRING) {
@@ -1267,8 +1284,10 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
 
 namespace {
 
-// Whether `unit` may give up its place this turn: no multi-item use running, all its moves left,
-// and not asleep, stopped, frozen or knocked out.
+/**
+ * Whether `unit` may give up its place this turn: no multi-item use running, all its moves left,
+ * and not asleep, stopped, frozen or knocked out.
+ */
 inline bool CanChangePosition(BTLUNIT* unit) {
     if (unit->m_MultiItemState != 0 || unit->m_ThisTurnMaxMoveCount < 1 ||
         unit->m_ThisTurnMaxMoveCount != unit->m_MoveCount) {
@@ -1287,9 +1306,8 @@ inline bool CanChangePosition(BTLUNIT* unit) {
 
 }  // namespace
 
-// 0x71006b5ef4
 bool CommandWork::checkChangePositionEnable() {
-    // FIXME: BATTLEFLAG_LECTURE_ATTACK_AUDIENCE is the bit tested; the meaning here is not traced.
+    // No change of place in the lecture on the audience.
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ATTACK_AUDIENCE) {
         return false;
     }
@@ -1310,17 +1328,18 @@ bool CommandWork::checkChangePositionEnable() {
     return false;
 }
 
-// Adds `percent` % of the audience's base number to its target (name invented).
+/** Adds `percent` % of the audience's base number to its target (name invented). */
 inline void AddAudienceRate(AudienceWork* audience, f32 percent) {
     f32 base = audience->m_BaseNum;
     AddAudienceTarget(audience, percent * 0.01f * base);
 }
 
-// The audience at the end of a battle: it grows by 15% of its base when the group's first unit is
-// above Mario's level, and by 5% for each turn the battle took less than a third of the group's
-// levels (twice their sum over Mario's level plus one) (name invented).
-// 0x71006b9dc0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * The audience at the end of a battle: it grows by 15% of its base when the group's first unit is above
+ * Mario's level, and by 5% for each turn the battle took less than a third of the group's levels (twice their
+ * sum over Mario's level plus one) (name invented).
+ */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     const BattleSetGroup* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group;
     data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Find(group->m_Units[0].m_Kind);
@@ -1348,8 +1367,8 @@ __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     AddAudienceRate(g_BattleWork->m_Audience, static_cast<f32>(bonus) * 5.0f);
 }
 
-// 0x71006ba150
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** Runs the event that takes Koops' shell away after a won battle. */
 __attribute__((noinline)) static void RunKouraDeleteEvent() {
     BTLUNIT* mario = g_BattleWork->getMario();
     as::ContextHandle handle = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_koura_delete_event", 0,
@@ -1359,11 +1378,11 @@ __attribute__((noinline)) static void RunKouraDeleteEvent() {
     }
 }
 
-// 0x71006ba220
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** Runs every unit's event for the end of the battle (BATTLEDATAINDEX_EVT_BATTLE_END). */
 __attribute__((noinline)) static void RunBattleEndEvents() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: main reads g_BattleWork at the top of every iteration; without the clobber GVN PRE
+        // FAKE: the original reads g_BattleWork at the top of every iteration; without the clobber GVN PRE
         // keeps it in a register on the paths that do not call RunUnitEvent.
         FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1375,7 +1394,7 @@ __attribute__((noinline)) static void RunBattleEndEvents() {
             continue;
         }
         do {
-            if (entry->m_Index == UNIT_DATA_BATTLE_END_EVENT) {
+            if (entry->m_Index == BATTLEDATAINDEX_EVT_BATTLE_END) {
                 if (entry->m_Data.m_Type == unit::UNITWORK_STRING) {
                     const char* event = entry->m_Data.m_Value.str;
                     as::ContextHandle handle = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName,
@@ -1391,8 +1410,8 @@ __attribute__((noinline)) static void RunBattleEndEvents() {
     }
 }
 
-// 0x71006ba334
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** Clears the work of the battle's end and of the level-up in the CommandWork. */
 __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     struct SeqEndWork {
         s32 endStep;
@@ -1405,8 +1424,8 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
         s32 lvupStatusCursor;
         s32 lvupStatusSelect;
         s32 lvupStatusNum;
-        s32 lvupWork1DF4;
-        s32 lvupWork1DF8;
+        s32 reserved_1df4;
+        s32 reserved_1df8;
         s32 lvupConfirmCursor;
         s32 lvupConfirmSelect;
         s32 lvupConfirmNum;
@@ -1429,8 +1448,8 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     w->lvupStatusCursor = 0;
     w->lvupStatusSelect = 0;
     w->lvupStatusNum = 0;
-    w->lvupWork1DF4 = 0;
-    w->lvupWork1DF8 = 0;
+    w->reserved_1df4 = 0;
+    w->reserved_1df8 = 0;
     w->lvupConfirmCursor = 0;
     w->lvupConfirmSelect = 0;
     w->lvupConfirmNum = 0;
@@ -1439,28 +1458,28 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     w->lvupEventContext.m_Serial = 0;
     w->lvupEventContext.m_Ptr = nullptr;
     w->lvupObjects[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    w->lvupObjects[0].m_Work20 = 0;
-    w->lvupObjects[0].m_Work28 = 0;
-    w->lvupObjects[0].m_Work30 = 0;
+    w->lvupObjects[0].reserved_20 = 0;
+    w->lvupObjects[0].reserved_28 = 0;
+    w->lvupObjects[0].reserved_30 = 0;
     w->lvupObjects[0].m_ParamDisp = 0;
-    w->lvupObjects[0].m_Work3C = 0;
-    w->lvupObjects[0].m_Work40 = 0;
-    w->lvupObjects[0].m_Work44 = false;
+    w->lvupObjects[0].reserved_3c = 0;
+    w->lvupObjects[0].reserved_40 = 0;
+    w->lvupObjects[0].reserved_44 = false;
 
     w->lvupObjects[1].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     w->lvupObjects[1].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
     w->lvupObjects[2].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     w->lvupObjects[2].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-    w->lvupObjects[2].m_Work20 = 0;
-    w->lvupObjects[2].m_Work30 = 0;
+    w->lvupObjects[2].reserved_20 = 0;
+    w->lvupObjects[2].reserved_30 = 0;
 
-    w->lvupObjects[1].m_Work20 = 0;
-    w->lvupObjects[1].m_Work28 = 0;
-    w->lvupObjects[1].m_Work30 = 0;
+    w->lvupObjects[1].reserved_20 = 0;
+    w->lvupObjects[1].reserved_28 = 0;
+    w->lvupObjects[1].reserved_30 = 0;
     w->lvupObjects[1].m_ParamDisp = 0;
-    w->lvupObjects[1].m_Work3C = 0;
-    w->lvupObjects[1].m_Work40 = 0;
-    w->lvupObjects[1].m_Work44 = false;
+    w->lvupObjects[1].reserved_3c = 0;
+    w->lvupObjects[1].reserved_40 = 0;
+    w->lvupObjects[1].reserved_44 = false;
     w->winRankWork = 0;
     w->winRankEventContext.m_Serial = 0;
     w->winRankEventContext.m_Index = 0x2000;
@@ -1471,20 +1490,19 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
                                         __builtin_annotation(reinterpret_cast<uintptr_t>(w->lvupObjects), "fake")) +
                                     2;
     (obj2 - 2)->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-    obj2->m_Work28 = 0;
+    obj2->reserved_28 = 0;
     obj2->m_ParamDisp = 0;
-    obj2->m_Work3C = 0;
+    obj2->reserved_3c = 0;
     // FAKE: the annotation hides `0ULL` from the optimiser.
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(obj2) + 0x3d) = __builtin_annotation(0ULL, "fake");
 }
 
-// 0x71006ba3c0
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** Whether the unit kind is Koops'. */
 __attribute__((noinline)) static bool IsNokotarou(const std::string& kind) {
     return kind == "UNITKIND_PARTY_NOKOTAROU";
 }
 
-// 0x71006ba4b8
 void CommandWork::seqInit() {
     BattleWork* wp = g_BattleWork;
     switch (wp->m_SeqInit) {
@@ -1528,16 +1546,14 @@ void CommandWork::seqInit() {
     }
 }
 
-// 0x71006ba654
 void CommandWork::checkPinchStatus(bool first) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: main reads g_BattleWork at the top of every pass.
+        // FAKE: the original reads g_BattleWork at the top of every pass.
         if (BTLUNIT* unit = (*static_cast<BattleWork* volatile*>(&g_BattleWork))->m_Units[i]) {
             unit->checkPinchStatus(first);
         }
     }
     // Mario or the partner in danger, then in a pinch, plays the pinch sound every second.
-    // A flag per search keeps main's registers; the reset first puts it next in main's block order.
     BTLUNIT* unit = FindPinchUnit(unit::STATUSFLAG_DANGER);
     bool ok = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) &&
               unit->m_Hp > 0;
@@ -1564,7 +1580,7 @@ void CommandWork::checkPinchStatus(bool first) {
 const s32 SLOW_WAIT_TURNS = 2;
 const s32 SLOW_WAIT_TURNS_NO_MOVE = 4;
 
-// A random offset in [0, |variance|), or 0 without variance.
+/** A random offset in [0, |variance|), or 0 without variance. */
 inline s32 TurnOrderRandom(s32 variance) {
     if (variance == 0) {
         return 0;
@@ -1573,7 +1589,6 @@ inline s32 TurnOrderRandom(s32 variance) {
     return dist(math::g_RandomEngine);
 }
 
-// 0x71006ba810
 void CommandWork::startTurn() {
     StageWork* stage = g_BattleWork->m_StageWork;
     BtlActRec_JudgeTurnRuleKeep();
@@ -1588,7 +1603,8 @@ void CommandWork::startTurn() {
         wp->m_TurnCount++;
     }
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: main reloads g_BattleWork at the top of every pass (no GVN load PRE), as togenoko_getnum.
+        // FAKE: the original reloads g_BattleWork at the top of every pass (no GVN load PRE), as
+        // togenoko_getnum.
         FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
@@ -1630,7 +1646,7 @@ void CommandWork::startTurn() {
             parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
             parts->m_MotionSpeed = 1.0f;
         }
-        unit->m_TurnClearValue = 0;
+        unit->m_TurnAttackedCount = 0;
         unit->m_TurnStartHp = unit->m_Hp;
         unit->m_TurnStartFp = unit->m_Fp;
     }
@@ -1639,7 +1655,6 @@ void CommandWork::startTurn() {
     stage->m_NozzleWorkStarted = false;
 }
 
-// 0x71006baa8c
 void CommandWork::phaseFirstProcess() {
     BattleWork* wp = g_BattleWork;
     wp->m_Command->m_RestoreCursor = 0;
@@ -1666,17 +1681,13 @@ void CommandWork::phaseFirstProcess() {
     MakePhaseEventTable();
 }
 
-// 0x71006bad90
-// FAKE: noinline: main keeps it out of line from phaseFirstProcess.
+// FAKE: noinline: the original keeps it out of line from phaseFirstProcess.
+/**
+ * Makes the table of the units that act in a phase, in the order of their place from left to right and of
+ * their priority.
+ */
 __attribute__((noinline)) static void MakePhaseEventTable() {
-    // FAKE: accesses BattleWork::m_PhaseMoveTable without the anonymous union in
-    // include/wld/btl/battle.h so field accesses emit a single GEP without a union bitcast
-    // (matches main's LICM/LSR base placement).
-    struct PhaseMoveTableView {
-        u8 pad_0[offsetof(BattleWork, m_PhaseMoveTable)];
-        PhaseMoveEntry m_PhaseMoveTable[UNIT_MAX];
-    };
-    PhaseMoveTableView* wp = reinterpret_cast<PhaseMoveTableView*>(g_BattleWork);
+    BattleWork* wp = g_BattleWork;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         wp->m_PhaseMoveTable[i].m_UnitId = -1;
         wp->m_PhaseMoveTable[i].m_Priority = 0;
@@ -1684,7 +1695,7 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
     // The units in the order of their place from left to right.
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: main reads g_BattleWork at the top of every iteration (as RunBattleEndEvents).
+        // FAKE: the original reads g_BattleWork at the top of every iteration (as RunBattleEndEvents).
         FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr || (unit->m_Attribute & unit::UNITATTR_RealTime)) {
@@ -1710,9 +1721,10 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
     }
 }
 
-// Whether every unit's event has ended and no reaction is left to play. `all` leaves out the damage
-// events, `party` also waits for the attacks' second events.
-// 0x71006bbb78
+/**
+ * Whether every unit's event has ended and no reaction is left to play. `all` leaves out the damage events,
+ * `party` also waits for the attacks' second events.
+ */
 bool CommandWork::waitAllActiveEvtEndEx(bool all, bool party) {
     BattleWork* wp = g_BattleWork;
     bool done = true;
@@ -1746,9 +1758,10 @@ bool CommandWork::waitAllActiveEvtEndEx(bool all, bool party) {
     return !wp->afterReactionMain();
 }
 
-// The units' events, then the stage's: the nozzles, the fog, the falling frame, the map
-// objects' shake and the falling objects (those an enemy holds are not waited for).
-// 0x71006baf10
+/**
+ * The units' events, then the stage's: the nozzles, the fog, the falling frame, the map objects' shake and the
+ * falling objects (those an enemy holds are not waited for).
+ */
 // FAKE: weak keeps per-unit DAE from stripping the unused `this` pointer at callers.
 __attribute__((weak)) bool CommandWork::waitAllActiveEvtEnd(bool all) {
     StageWork* stage = g_BattleWork->m_StageWork;
@@ -1785,8 +1798,10 @@ __attribute__((weak)) bool CommandWork::waitAllActiveEvtEnd(bool all) {
 
 namespace {
 
-// Whether `unit` is on side `belong` and still in the fight; with `skipPreDead` a unit about to
-// die is out already.
+/**
+ * Whether `unit` is on side `belong` and still in the fight; with `skipPreDead` a unit about to
+ * die is out already.
+ */
 inline bool IsFighting(BTLUNIT* unit, s32 belong, bool skipPreDead) {
     if (unit == nullptr || unit->m_Belong != belong) {
         return false;
@@ -1801,10 +1816,12 @@ inline bool IsFighting(BTLUNIT* unit, s32 belong, bool skipPreDead) {
 
 }  // namespace
 
-// Marks each side that has lost by its loss condition; the battle is over when two sides have,
-// or when it is escaped from or interrupted (GameCube TTYD's BattleCheckConcluded).
-// 0x71006bb524
-// FAKE: inline, though main has it out of line: its callers set x0, which it does not read, and a
+/**
+ * Marks each side that has lost by its loss condition; the battle is over when two sides have, or when it is
+ * escaped from or interrupted (GameCube TTYD's BattleCheckConcluded).
+ */
+// FAKE: inline, though the original has it out of line: its callers set x0, which it does not read, and
+// a
 // plain definition loses that argument before the link.
 inline bool CommandWork::checkConcluded(bool all) {
     s32 defeated = 0;
@@ -1883,7 +1900,6 @@ inline bool CommandWork::checkConcluded(bool all) {
     return (g_BattleWork->m_BattleFlags & (BATTLEFLAG_ESCAPE | BATTLEFLAG_INTERRUPT)) != 0;
 }
 
-// 0x71006ba418
 void CommandWork::seqMain() {
     switch (g_BattleWork->m_SeqStage) {
     case 0:
@@ -1906,7 +1922,6 @@ void CommandWork::seqMain() {
     }
 }
 
-// 0x71006bac0c
 void CommandWork::sortPhaseMoveTable(s32 num) {
     if (num < 1) {
         BattleWork* wp = g_BattleWork;
@@ -1944,7 +1959,7 @@ void CommandWork::sortPhaseMoveTable(s32 num) {
     }
 }
 
-// Whether a value is zero as its type reads it; false for a value of no known type.
+/** Whether a value is zero as its type reads it; false for a value of no known type. */
 static inline bool IsZeroWork(const unit::UnitWork& work) {
     switch (work.m_Type) {
     case unit::UNITWORK_STRING:
@@ -1960,12 +1975,12 @@ static inline bool IsZeroWork(const unit::UnitWork& work) {
     }
 }
 
-// Starts the screen fade `name`, lasting `msec` milliseconds.
+/** Starts the screen fade `name`, lasting `msec` milliseconds. */
 static inline void RunFade(const char* name, s32 msec) {
     fade::g_Manager->runOrNext(0, name, msec, math::Vec3(0.0f, 0.0f, 0.0f));
 }
 
-// Whether a member of the audience still waits for its model.
+/** Whether a member of the audience still waits for its model. */
 static inline bool IsAudienceLoading(AudienceWork* audience) {
     AudienceMember* member = audience->m_Members;
     for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++, member++) {
@@ -1976,7 +1991,10 @@ static inline bool IsAudienceLoading(AudienceWork* audience) {
     return false;
 }
 
-// 0x71006bb750
+/**
+ * The first strike: places the units, runs the attack that opened the battle in the field and waits for its
+ * end (GameCube TTYD's btlseqFirstAct).
+ */
 void CommandWork::seqFirstAct() {
     BattleWork* wp = g_BattleWork;
     s32 firstAttack = wp->m_FieldBattleInfo->m_FirstAttack;
@@ -2002,10 +2020,10 @@ void CommandWork::seqFirstAct() {
                     continue;
                 }
                 unit->m_Position = math::Vec3(1000.0f, -1000.0f, 0.0f);
-                if (unit::FindUnitData(unit, 0x49).m_Type == unit::UNITWORK_STRING) {
+                if (unit::FindUnitData(unit, BATTLEDATAINDEX_EVT_PRE_ENTRY).m_Type == unit::UNITWORK_STRING) {
                     as::ContextHandle handle = unit::RunUnitEvent(
                         unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "pre_entry",
-                        reinterpret_cast<const char*>(unit::FindUnitData(unit, 0x49).getEventFunc()),
+                        unit::FindUnitData(unit, BATTLEDATAINDEX_EVT_PRE_ENTRY).getEventFuncName(),
                         0);
                     handle->m_BattleUnitId = unit->m_Id;
                     unit->m_EntryEventContext = handle;
@@ -2065,7 +2083,7 @@ void CommandWork::seqFirstAct() {
 
         as::ContextHandle ceilHandle = unit::RunUnitEvent(
             target->m_ScriptRes, target->m_UnitData->m_ScriptName, target->m_Id,
-            "ceilFall", reinterpret_cast<const char*>(target->m_DamageEvent.m_Func.getEventFunc()), 0);
+            "ceilFall", target->m_DamageEvent.m_Func.getEventFuncName(), 0);
         ceilHandle->m_BattleUnitId = target->m_Id;
         target->m_DamageCode = BTL_CODE_FIRST_ATTACK_POSITION;
         target->m_EntryEventContext = ceilHandle;
@@ -2102,7 +2120,7 @@ void CommandWork::seqFirstAct() {
         {
             as::ContextHandle atkHandle = unit::RunUnitEvent(
                 attacker->m_ScriptRes, attacker->m_UnitData->m_ScriptName, attacker->m_Id,
-                "attack", reinterpret_cast<const char*>(attacker->m_AttackEvent.m_Func.getEventFunc()), 0);
+                "attack", attacker->m_AttackEvent.m_Func.getEventFuncName(), 0);
             if (atkHandle.get() != nullptr) {
                 atkHandle->m_BattleUnitId = attacker->m_Id;
                 attacker->m_AttackEventContext = atkHandle;
@@ -2119,7 +2137,7 @@ void CommandWork::seqFirstAct() {
                 if (party != nullptr) {
                     as::ContextHandle handle = unit::RunUnitEvent(
                         party->m_ScriptRes, party->m_UnitData->m_ScriptName, party->m_Id, "entry",
-                        reinterpret_cast<const char*>(party->m_EntryEvent.m_Func.getEventFunc()), 0);
+                        party->m_EntryEvent.m_Func.getEventFuncName(), 0);
                     handle->m_BattleUnitId = party->m_Id;
                     party->m_EntryEventContext = handle;
                 }
@@ -2131,7 +2149,7 @@ void CommandWork::seqFirstAct() {
                 if (mario != nullptr) {
                     as::ContextHandle handle = unit::RunUnitEvent(
                         mario->m_ScriptRes, mario->m_UnitData->m_ScriptName, mario->m_Id, "entry",
-                        reinterpret_cast<const char*>(mario->m_EntryEvent.m_Func.getEventFunc()), 0);
+                        mario->m_EntryEvent.m_Func.getEventFuncName(), 0);
                     handle->m_BattleUnitId = mario->m_Id;
                     mario->m_EntryEventContext = handle;
                 }
@@ -2140,7 +2158,7 @@ void CommandWork::seqFirstAct() {
             case 0x13: {
                 as::ContextHandle handle = unit::RunUnitEvent(
                     attacker->m_ScriptRes, attacker->m_UnitData->m_ScriptName, attacker->m_Id, "entry",
-                    reinterpret_cast<const char*>(attacker->m_EntryEvent.m_Func.getEventFunc()), 0);
+                    attacker->m_EntryEvent.m_Func.getEventFuncName(), 0);
                 handle->m_BattleUnitId = attacker->m_Id;
                 attacker->m_EntryEventContext = handle;
                 BTLUNIT* mario = g_BattleWork->getMario();
@@ -2159,10 +2177,10 @@ void CommandWork::seqFirstAct() {
             if (u == nullptr) {
                 continue;
             }
-            if (unit::FindUnitData(u, 0x4a).m_Type == unit::UNITWORK_STRING) {
+            if (unit::FindUnitData(u, BATTLEDATAINDEX_EVT_FIRST_ATTACK_ENTRY).m_Type == unit::UNITWORK_STRING) {
                 as::ContextHandle handle = unit::RunUnitEvent(
                     u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, "pre_entry",
-                    reinterpret_cast<const char*>(unit::FindUnitData(u, 0x4a).getEventFunc()), 0);
+                    unit::FindUnitData(u, BATTLEDATAINDEX_EVT_FIRST_ATTACK_ENTRY).getEventFuncName(), 0);
                 handle->m_BattleUnitId = u->m_Id;
                 u->m_EntryEventContext = handle;
             }
@@ -2234,7 +2252,7 @@ void CommandWork::seqFirstAct() {
         }
 
         s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
-        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        // FAKE: get_no works on the global pouch and never reads the object; the original passes none.
         const pouch::GswEvent* event;
         if (event->get_no() != stg9) {
             snd::slot::SetVolume("SE_Group", 1.0f, snd::data::GetDefineData("SND_FADE_ULTRA_FAST")->value.f);
@@ -2291,13 +2309,13 @@ void CommandWork::seqFirstAct() {
                 if (fld::g_Manager->m_PlayerManager->find("mario") != nullptr &&
                     fld::g_Manager->m_PlayerManager->find("mario")->isYoshiRide() &&
                     (u->m_KindId == unit::KIND_ID_MARIO ||
-                     // operator==(string, const char*), which main inlines here.
+                     // FAKE: operator==(string, const char*) written out.
                      (u->m_KindBase.size() == 20 &&
                       u->m_KindBase.compare(0, std::string::npos, "UNITKIND_PARTY_YOSHI", 20) == 0))) {
                     func = reinterpret_cast<const char*>(
                         unit::FindUnitData(u, BATTLEDATAINDEX_EVT_YOSHIRIDE_BTL_ENTER).getEventFunc());
                 } else {
-                    func = reinterpret_cast<const char*>(u->m_EntryEvent.m_Func.getEventFunc());
+                    func = u->m_EntryEvent.m_Func.getEventFuncName();
                 }
                 as::ContextHandle handle = unit::RunUnitEvent(
                     u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, "entry", func, 0);
@@ -2490,7 +2508,8 @@ void CommandWork::seqFirstAct() {
     }
 }
 
-// FAKE: always_inline: keeps seqEnd's local helpers inlined as in main under -O3 / ThinLTO.
+// FAKE: always_inline: keeps seqEnd's local helpers inlined as in the original under -O3 / ThinLTO.
+/** Runs an event of `u`'s script and marks its context as the unit's; false when it does not start. */
 __attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
                                                                  const char* funcName, as::ContextHandle& out) {
     as::ContextHandle handle =
@@ -2503,7 +2522,7 @@ __attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLU
     return false;
 }
 
-// UnitWork::getEventFunc with a case per tag, as main tests them in the party's reborn event.
+/** UnitWork::getEventFunc with a case per tag (the party's reborn event). */
 static inline s64 EventFuncByTag(const unit::UnitWork& func) {
     switch (func.m_Type) {
     case unit::UNITWORK_STRING:
@@ -2517,7 +2536,7 @@ static inline s64 EventFuncByTag(const unit::UnitWork& func) {
     }
 }
 
-// The same with the event function taken from a data value (read after the unit's script).
+/** The same with the event function taken from a data value (read after the unit's script). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::BTLUNIT* u, const char* eventName,
                                                                      const unit::UnitWork& func,
@@ -2531,6 +2550,7 @@ __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::
     }
 }
 
+/** Runs the event `u`'s data table holds at `index`; false without one. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool RunDataEventForIndex(unit::BTLUNIT* u, s32 index,
                                                                   const char* eventName, as::ContextHandle& out) {
@@ -2548,6 +2568,7 @@ __attribute__((always_inline)) static inline bool RunDataEventForIndex(unit::BTL
     return false;
 }
 
+/** Points the camera at the winners. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetWinCamera(BattleSetData* setData) {
     u32 flags = g_BattleWork->m_BattleFlags;
@@ -2566,6 +2587,7 @@ __attribute__((always_inline)) static inline void SetWinCamera(BattleSetData* se
     }
 }
 
+/** Compares the story's progress with the event `name`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 CompareEventInline(const as::string& name) {
     // FAKE: CompareNo works on the global pouch and never reads its object.
@@ -2573,27 +2595,33 @@ __attribute__((always_inline)) static inline s32 CompareEventInline(const as::st
     return event->CompareNo(name.c_str());
 }
 
+/** The story's progress. */
 __attribute__((always_inline)) static inline s32 GetEventNoInline() {
     // FAKE: get_no works on the global pouch and never reads its object.
     const pouch::GswEvent* event;
     return event->get_no();
 }
 
+/** A copy of the handle `src`. */
 __attribute__((always_inline)) static inline as::ContextHandle CopyContextHandle(const as::ContextHandle& src) {
     as::ContextHandle h;
     h = src;
     return h;
 }
 
+/** Stops the event `h` names. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void KillEventVal(as::ContextHandle h) {
     unit::KillEvent(h);
 }
 
+/** Whether the event `h` names runs. */
+// FAKE: always_inline.
 __attribute__((always_inline)) static inline bool IsRunningEventVal(as::ContextHandle h) {
     return unit::IsRunningEvent(h);
 }
 
+/** Moves the level-up cursor to HP, FP or BP. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SelectLvupStat(s32 cursor) {
     switch (cursor) {
@@ -2609,9 +2637,10 @@ __attribute__((always_inline)) static inline void SelectLvupStat(s32 cursor) {
     }
 }
 
-// FAKE: always_inline: main's ThinLTO inlines soundFeverStop, IsRunningEvent,
-// BattleCamera::setMode(0, 0x16), and fade::Manager::runOrNext at these switch sites; under LLVM
-// 13's ColdThreshold (45) our ThinLTO keeps them out of line.
+// FAKE: always_inline: the original's ThinLTO inlines soundFeverStop, IsRunningEvent,
+// BattleCamera::setMode(0, 0x16), and fade::Manager::runOrNext at these switch sites; under LLVM 13's
+// ColdThreshold (45) our ThinLTO keeps them out of line.
+/** Fades the audience's fever loop out. */
 __attribute__((always_inline)) static inline void StopFeverVoiceInline() {
     AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
     snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
@@ -2619,6 +2648,7 @@ __attribute__((always_inline)) static inline void StopFeverVoiceInline() {
     snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
 }
 
+/** Sets the camera's mode for a request of priority 0, with everything else at rest. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void CameraSetMode0Inline(BattleCamera* cam, s32 mode) {
     if (cam->m_PriLimit > 0) {
@@ -2640,6 +2670,7 @@ __attribute__((always_inline)) static inline void CameraSetMode0Inline(BattleCam
     cam->m_Flags = flags & ~CAMERA_FLAG_POS_OFFSET;
 }
 
+/** Whether the context `handle` names is registered and runs. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsRunningEventInline(const as::ContextHandle& handle) {
     as::Context* ctx = handle.get();
@@ -2652,7 +2683,8 @@ __attribute__((always_inline)) static inline bool IsRunningEventInline(const as:
 }
 
 // FAKE: IsRunningEventInline with the handle's serial read before the table entry is tested and no
-// select on it, as main's code in state 0x7000020.
+// select on it, as the original's code in state 0x7000020.
+/** The same, looking the handle up by its serial first. */
 __attribute__((always_inline)) static inline bool IsRunningEventSerialFirstInline(const as::ContextHandle& handle) {
     u32 index = handle.m_Index;
     if (index == as::HandlePtr::INVALID_INDEX) {
@@ -2672,8 +2704,7 @@ __attribute__((always_inline)) static inline bool IsRunningEventSerialFirstInlin
            ctx->m_State == as::Context::STATE_RUNNING;
 }
 
-// Stops the battle fanfare if it plays; the Fade temporary of an inlined function gets lifetime
-// markers and shares the state's slot, as in main.
+/** Stops the battle fanfare if it plays. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void StopBattleFanfareInline() {
     snd::Voice* fanfare = snd::g_Battle->m_Fanfare.Get<snd::Voice>();
@@ -2682,11 +2713,14 @@ __attribute__((always_inline)) static inline void StopBattleFanfareInline() {
     }
 }
 
+/** Starts the fade `name` on channel `ch`, or the one waiting for it. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void FadeMgrRunOrNextInline(s32 ch, const char* name, s32 msec) {
     fade::g_Manager->runOrNext(ch, name, msec, math::Vec3());
 }
 
+/** The same, on the fade manager's own fields. */
+// FAKE: always_inline.
 __attribute__((always_inline)) static inline void FadeRunOrNextInline(s32 ch, const char* name, s32 msec) {
     fade::Manager* mgr = fade::g_Manager;
     if (mgr->m_HasNextRun && mgr->m_NextRunChannel == ch) {
@@ -2697,7 +2731,10 @@ __attribute__((always_inline)) static inline void FadeRunOrNextInline(s32 ch, co
     }
 }
 
-// 0x71006b60a8
+/**
+ * The end of the battle by how it ended (BTLSEQ_END_*): the win with its star points and the level-up, the
+ * loss, the escape and the end of the time (GameCube TTYD's btlseqEnd).
+ */
 void CommandWork::seqEnd() {
     FieldBattleInfo* info = g_BattleWork->m_FieldBattleInfo;
     BattleSetData* setData = info->m_SetData;
@@ -2750,7 +2787,7 @@ void CommandWork::seqEnd() {
 
         s32 myBelong = mario->m_Belong;
         s32 otherBelong = myBelong;
-        // FAKE: expect_with_probability 0.3334: main tests MONSTER first, so its case carries
+        // FAKE: expect_with_probability 0.3334: the original tests MONSTER first, so its case carries
         // slightly more weight than PLAYER; the u32 cast keeps the switch 32-bit.
         switch (__builtin_expect_with_probability(static_cast<u32>(myBelong), unit::BTL_BELONG_MONSTER, 0.3334)) {
         case unit::BTL_BELONG_MONSTER:
@@ -3028,7 +3065,7 @@ void CommandWork::seqEnd() {
                 isDead = deadTurn != 0;
             }
             if (isDead) {
-                unit::UnitWork func = unit::FindUnitData(party, 0x44);
+                unit::UnitWork func = unit::FindUnitData(party, BATTLEDATAINDEX_EVT_PARTY_REBORN);
                 StartOwnedUnitDataEvent(party, "party_reborn_event", func, party->m_AttackEventContext);
             }
         }
@@ -3369,7 +3406,7 @@ void CommandWork::seqEnd() {
             snd::Battle::PlayFanfare("BGM_BTL_Level_Up");
             g_BattleWork->m_Audience->addNum(g_BattleWork->m_Audience->m_Max);
         }
-        // FAKE: GetFieldTimeStep is opaque until the link, main adds the timer to the step.
+        // FAKE: GetFieldTimeStep is opaque until the link, the original adds the timer to the step.
         m_EndTimer += GetFieldTimeStep();
         if (IsRunningEventInline(m_LvupEventContext)) {
             return;
@@ -3754,32 +3791,32 @@ void CommandWork::seqEnd() {
             party->setParamToPouch();
         }
         g_BattleWork->m_SeqStage = 4;
-        g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 0;
+        g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 0;
         if (partyKind != "UNITKIND_NULL") {
             switch (TransPartyId(partyKind)) {
             case 0:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 1;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 1;
                 break;
             case 1:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 2;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 2;
                 break;
             case 2:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 4;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 4;
                 break;
             case 3:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 5;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 5;
                 break;
             case 4:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 6;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 6;
                 break;
             case 5:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 3;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 3;
                 break;
             case 6:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 7;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 7;
                 break;
             default:
-                g_BattleWork->m_FieldBattleInfo->m_Unk4D0 = 0x11;
+                g_BattleWork->m_FieldBattleInfo->m_EndPartyKind = 0x11;
                 break;
             }
         }
@@ -3789,9 +3826,10 @@ void CommandWork::seqEnd() {
     }
 }
 
-// The weapon of the first strike made on the field: `kind` 1 to 3 are Mario's jumps, 4 to 6 his
-// hammers, 7 and 8 the strikes of his partners. Null for no strike.
-// 0x71006bd260
+/**
+ * The weapon of the first strike made on the field: `kind` 1 to 3 are Mario's jumps, 4 to 6 his hammers, 7 and
+ * 8 the strikes of his partners. Null for no strike.
+ */
 static data::WEAPON* GetFirstAttackWeapon(s32 kind) {
     const char* const* weapon;
     switch (kind) {
@@ -3836,11 +3874,13 @@ static data::WEAPON* GetFirstAttackWeapon(s32 kind) {
 
 namespace wld {
 namespace btl {
-// FAKE: two parts of the action command work's reset (BattleWork::init), here so that they are inlined only at the
-// link.
+// FAKE: two parts of the action command work's reset (BattleWork::init), here so that they are inlined
+// only at the link.
+/** Clears the results of the last action command. */
 __attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac) {
-    std::memset(reinterpret_cast<u8*>(ac) + 0x50, 0, 0x848);
+    std::memset(&ac->m_Result, 0, offsetof(ACWork, pad_898) - offsetof(ACWork, m_Result));
 }
+/** Clears the positions of the action command's targets. */
 __attribute__((visibility("hidden"))) void ClearACTargets(ACWork* ac) {
     std::memset(ac->m_TargetPositions, 0, sizeof(ac->m_TargetPositions));
 }

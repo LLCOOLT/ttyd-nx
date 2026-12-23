@@ -1,7 +1,8 @@
 #pragma once
 
-// Accessors of the battle's work that src/wld/btl/work.cpp defines out of line: their callers inline them only
-// at the link, so the tests in them outlive the callers' own optimisation.
+// Accessors of the battle's work.
+// FAKE: src/wld/btl/work.cpp defines them out of line, so that they are inlined only when the program is
+// linked.
 
 #include "types.h"
 
@@ -18,14 +19,14 @@ namespace unit {
 class BTLUNIT;
 }  // namespace unit
 
-// The unit with index `id`, or null (GameCube TTYD's BattleGetUnitPtr). No copy in main.
+/** The unit with index `id`, or null (GameCube TTYD's BattleGetUnitPtr). */
 unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
-// Mario (GameCube TTYD's BattleGetMarioPtr). No copy in main.
+/** Mario (GameCube TTYD's BattleGetMarioPtr). */
 unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work);
-// Whether the unit is dead (its STATUS_DEAD turns are not 0). Name invented. No copy in main.
+/** Whether the unit is dead (its STATUS_DEAD turns are not 0). Name invented. */
 bool IsUnitDead(unit::BTLUNIT* unit);
 
-// The battle's sequences (the `type` of BattleGetSeq and BattleSetSeq).
+/** The battle's sequences (the `type` of BattleGetSeq and BattleSetSeq). */
 enum {
     SEQ_STAGE = 0,
     SEQ_INIT = 1,
@@ -37,14 +38,13 @@ enum {
     SEQ_END = 7,
 };
 
-// The state of sequence `type` of the battle, and its setter (GameCube TTYD's BattleGetSeq and BattleSetSeq). No
-// copies in main.
+/** The state of sequence `type` of the battle, and its setter (GameCube TTYD's BattleGetSeq and BattleSetSeq). */
 s32 BattleGetSeq(BattleWork* work, s32 type);
 void BattleSetSeq(BattleWork* work, s32 type, s32 seq);
 
-// Starts the event of the Punies leaving the audience when it is due (CommandWork::seqMove). No copy in main.
+/** Starts the event of the Punies leaving the audience when it is due (CommandWork::seqMove). */
 void RunPuniEscapeEvent(AudienceWork* audience);
-// How many stars still fly to the star power gauge (CommandWork::seqMove). No copy in main.
+/** How many stars still fly to the star power gauge (CommandWork::seqMove). */
 s32 CountElementAPStars(ui::UIElementAP& ui);
 
 }  // namespace btl

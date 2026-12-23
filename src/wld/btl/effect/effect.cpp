@@ -37,7 +37,7 @@
 #include "wld/chr/chr.h"
 
 namespace eft {
-// Sets the draw view flags of every emitter of `effect` (0x710022b070; not decompiled yet).
+/** Sets the draw view flags of every emitter of `effect`. */
 void SetDrawViewFlag(Effect* effect, s32 flag);
 }  // namespace eft
 
@@ -49,7 +49,7 @@ static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect);
 
 namespace {
 
-// The animation on channel `ch` of the model the effect shows, or null.
+/** The animation on channel `ch` of the model the effect shows, or null. */
 gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
     if (!effect->m_Handle.isValid()) {
         return nullptr;
@@ -61,16 +61,14 @@ gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
     return emitter->m_Model->m_AnimSet->m_Anims[ch].get();
 }
 
-// The handle of `object`, or an empty one when it is null or has no slot (inlined into the
-// follow setters).
+/** The handle of `object`, or an empty one when it is null or has no slot. */
 util::HandleBase HandleOf(HandlePtr* object) {
     util::HandleBase handle;
     handle.assign(object);
     return handle;
 }
 
-// The same for an object already tested for null (the item and mobj setters): main builds it from
-// locals, the object's first (the order of the merged values follows the declarations).
+/** The same for an object already tested for null (the item and mobj setters). */
 util::HandleBase HandleOfObject(HandlePtr* object) {
     HandlePtr* cached = nullptr;
     u64 serial = 0;
@@ -94,8 +92,10 @@ util::HandleBase HandleOfObject(HandlePtr* object) {
     return handle;
 }
 
-// HandleOfObject with the type declared before the index: setFollowParts merges the empty
-// handle's type before its index.
+/**
+ * HandleOfObject with the type declared before the index: setFollowParts merges the empty
+ * handle's type before its index.
+ */
 util::HandleBase HandleOfParts(HandlePtr* object) {
     HandlePtr* cached = nullptr;
     u64 serial = 0;
@@ -121,9 +121,8 @@ util::HandleBase HandleOfParts(HandlePtr* object) {
 
 }  // namespace
 
-// 0x71007aa124
 Effect::Effect(Manager* manager)
-    : HandlePtr(HANDLE_TYPE_WORLD), m_Owner(manager->m_Owner), m_Manager(manager) {
+    : HandlePtr(HANDLE_TYPE_WORLD), m_BattleWork(manager->m_BattleWork), m_Manager(manager) {
     std::memset(m_Name, 0, sizeof(m_Name) + sizeof(m_Label) + sizeof(m_IsEnd));
     std::strcpy(m_Name, "noname");
     for (s32 i = 0; i < 16; i++) {
@@ -131,7 +130,6 @@ Effect::Effect(Manager* manager)
     }
 }
 
-// 0x71007aa510
 Effect::~Effect() {
     eft::Effect* effect = m_Handle.m_Effect;
     if (effect != nullptr && effect->m_Id == m_Handle.m_Id) {
@@ -142,12 +140,11 @@ Effect::~Effect() {
     // slot is freed (HandlePtr) and the Param at 0x20 destroyed.
 }
 
-// 0x71007acb2c
 const EffectType* Effect::getType() {
     return GetStaticType();
 }
 
-// 0x71007a9c84
+/** Ends the effect once it has played or what it follows is gone. */
 void Effect::checkEnd() {
     if (m_IsEnd) {
         return;
@@ -156,16 +153,16 @@ void Effect::checkEnd() {
     if (m_FollowEffectOn && m_FollowEffect.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_Follow && m_FollowUnit.util::HandleBase::get() == nullptr) {
+    if (m_FollowUnitOn && m_FollowUnit.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
     if (m_FollowPartsOn && m_FollowParts.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowOther0On && m_FollowOther0.util::HandleBase::get() == nullptr) {
+    if (m_FollowUIOn && m_FollowUI.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
-    if (m_FollowOther1On && m_FollowOther1.util::HandleBase::get() == nullptr) {
+    if (m_FollowMapOn && m_FollowMap.util::HandleBase::get() == nullptr) {
         m_IsEnd = true;
     }
     if (m_FollowItemOn && m_FollowItem.util::HandleBase::get() == nullptr) {
@@ -187,7 +184,6 @@ void Effect::checkEnd() {
     }
 }
 
-// 0x71007a9f34
 void Effect::kill() {
     if (m_Handle.isValid()) {
         eft::g_Manager->fadeEffect(m_Handle.m_Effect);
@@ -201,12 +197,11 @@ static_assert(offsetof(Effect, m_FollowMtx) == 0xc20, "m_FollowMtx offset");
 static_assert(offsetof(Effect, m_UseFollowMtx) == 0xc60, "m_UseFollowMtx offset");
 static_assert(offsetof(Effect, m_FollowEffectLocator) == 0xc90, "m_FollowEffectLocator offset");
 static_assert(offsetof(Effect, m_FollowUnitDisable) == 0xcc4, "m_FollowUnitDisable offset");
-static_assert(offsetof(Effect, m_FollowOther0Locator) == 0xd18, "m_FollowOther0Locator offset");
-static_assert(offsetof(Effect, m_FollowOther1Locator) == 0xd48, "m_FollowOther1Locator offset");
+static_assert(offsetof(Effect, m_FollowUILocator) == 0xd18, "m_FollowOther0Locator offset");
+static_assert(offsetof(Effect, m_FollowMapLocator) == 0xd48, "m_FollowOther1Locator offset");
 static_assert(offsetof(Effect, m_FollowRotate) == 0xdf0, "m_FollowRotate offset");
 
-// The world matrix of the bone `locator` follows. Not in the unnamed namespace: main reads the
-// bone's index before the matrix array, and the compiler reorders a local function's arguments.
+/** The world matrix of the bone `locator` follows. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct::Locator* locator) {
     return math::Mtx43(locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex]._m);
@@ -214,6 +209,7 @@ inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct
 
 namespace {
 
+/** Whether the locator and its bone are shown. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Locator* locator) {
     if (!locator->m_IsVisible) {
@@ -226,13 +222,16 @@ inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Loca
     return boneVisible && shownByScale;
 }
 
-// FAKE: __attribute__((always_inline, flatten)) makes Clang mark only the
-// locator call sites' math::Mtx43::Identity() calls alwaysinline across LTO,
-// matching main's 3-inlined (locator) vs 2-outlined (model) split.
+// FAKE: __attribute__((always_inline, flatten)) makes Clang mark only the locator call sites'
+// math::Mtx43::Identity() calls alwaysinline across LTO, matching the original's 3-inlined (locator) vs
+// 2-outlined (model) split.
+/** The identity matrix. */
 __attribute__((always_inline, flatten)) inline const math::Mtx43& IdentityFlat() {
     return math::Mtx43::Identity();
 }
 
+/** The matrix of an effect that follows `world`: its offset, its scale and its turn on top. */
+// FAKE: always_inline.
 template <bool InlineIdentity>
 inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect* self,
                                                                    math::Mtx43 world) {
@@ -248,11 +247,14 @@ inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect*
     return scale * rot * trans * world;
 }
 
+/** dst = src. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline void __attribute__((always_inline)) SetMtx43(math::Mtx43& dst, math::Mtx43 src) {
     dst = src;
 }
 
+/** Runs the model's animation unless it already ran this frame. */
+// FAKE: always_inline.
 inline void __attribute__((always_inline)) CalcAnimOnce(gfx::models::DefaultObj* obj) {
     if (!obj->m_SkipsAnim) {
         obj->calcAnim();
@@ -260,28 +262,31 @@ inline void __attribute__((always_inline)) CalcAnimOnce(gfx::models::DefaultObj*
     }
 }
 
-// Where a locator is in the world.
+/** Where a locator is in the world. */
 inline math::Vec3 LocatorWorldPos(const gfx::lct::Locator* locator) {
     return math::Vec3(reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
 }
 
+/** dst = src. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline void __attribute__((always_inline)) SetVec3(math::Vec3& dst, math::Vec3 src) {
     dst = src;
 }
 
+/** `deg` in 0 to 360. */
+// FAKE: always_inline.
 inline f32 __attribute__((always_inline)) WrapDeg360(f32 deg) {
     return 0.0f + std::fmod(std::fmod(deg, 360.0f) + 360.0f, 360.0f);
 }
 
-// Whether the followed effect is neither behind the stage nor hidden.
+/** Whether the followed effect is neither behind the stage nor hidden. */
 inline bool IsTargetNotHidden(const Effect* target) {
     bool isBehind = target->m_IsBehind;
     bool hidden = target->m_Hidden;
     return !isBehind && !hidden;
 }
 
-// Whether the followed effect is shown and was not hidden by what it follows itself.
+/** Whether the followed effect is shown and was not hidden by what it follows itself. */
 inline bool IsTargetFollowVisible(const Effect* target) {
     bool visible = target->m_Visible;
     bool followHidden = target->m_FollowHidden;
@@ -290,7 +295,6 @@ inline bool IsTargetFollowVisible(const Effect* target) {
 
 }  // namespace
 
-// 0x71007a9f7c
 void Effect::update() {
     if (m_IsEnd) {
         return;
@@ -360,11 +364,11 @@ void Effect::update() {
     }
 after_follow_effect:
 
-    if (m_Follow) {
+    if (m_FollowUnitOn) {
         unit::BTLUNIT* unit = static_cast<unit::BTLUNIT*>(m_FollowUnit.util::HandleBase::get());
         if (unit != nullptr && !m_FollowUnitDisable) {
             bool hidden = hiddenByFollow;
-            if (!m_FollowUnitArg2 && (unit->m_Attribute & unit::UNITATTR_DispOff)) {
+            if (!m_FollowUnitIgnoreVisible && (unit->m_Attribute & unit::UNITATTR_DispOff)) {
                 hidden = true;
             }
             if (hidden) {
@@ -373,7 +377,7 @@ after_follow_effect:
                 math::Vec3 unitPos;
                 unitPos = unit->m_Position;
                 math::Vec3 pos = m_FollowPos + unitPos * ui::g_DispScale;
-                if (m_FollowScale) {
+                if (m_FollowUnitPosOnly) {
                     SetVec3(m_Position, pos);
                 } else {
                     math::Vec3 scale(vmulq_f32(unit->m_Scale._v, m_FollowScaleRate._v));
@@ -387,7 +391,7 @@ after_follow_effect:
                     SetVec3(m_Position, pos);
                     SetVec3(m_Rot, math::Vec3(rx, ry, rz));
                     // FAKE: (x, y, z, 0) as a lane shuffle over a base with only x and a zero w, which gives
-                    // main's four `ext`s (as in UILevelUp::draw).
+                    // the original's four `ext`s (as in UILevelUp::draw).
                     float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(scale._v, scale._v, 0, -1, -1, -1), 3);
                     m_Scale._v = __builtin_shufflevector(xw, scale._v, 0, 5, 6, 3);
                 }
@@ -401,16 +405,16 @@ after_follow_effect:
         unit::UNITPARTS* parts = static_cast<unit::UNITPARTS*>(m_FollowParts.util::HandleBase::get());
         if (parts != nullptr) {
             unit::BTLUNIT* unit = parts->m_Unit;
-            if (m_FollowPartsArg3
+            if (m_FollowPartsIgnoreVisible
                     ? hiddenByFollow
                     : ((parts->m_Attribute & unit::PARTSATTR_DispOff) ||
                        ((unit->m_Attribute & unit::UNITATTR_DispOff) || hiddenByFollow))) {
                 hiddenByFollow = true;
             } else if (m_FollowPartsLocator != nullptr) {
-                if (!m_FollowPartsArg3 && !IsLocatorVisible(m_FollowPartsLocator)) {
+                if (!m_FollowPartsIgnoreVisible && !IsLocatorVisible(m_FollowPartsLocator)) {
                     hiddenByFollow = true;
                 } else {
-                    if (m_FollowPartsArg4) {
+                    if (m_FollowPartsCalcAnim) {
                         CalcAnimOnce(parts->m_Model->m_ModelLoads.m_Model->getObj());
                     }
                     if (m_FollowPartsPosOnly) {
@@ -461,39 +465,39 @@ after_follow_effect:
         }
     }
 
-    if (m_FollowOther0On) {
+    if (m_FollowUIOn) {
         ui::UIModel* uiModel =
-            ui::DynamicCast<ui::UIModel>(static_cast<ui::UIBase*>(m_FollowOther0.util::HandleBase::get()));
+            ui::DynamicCast<ui::UIModel>(static_cast<ui::UIBase*>(m_FollowUI.util::HandleBase::get()));
         if (uiModel != nullptr) {
             bool hidden = hiddenByFollow;
-            if (!m_FollowOther0IgnoreVisible && !uiModel->isShow()) {
+            if (!m_FollowUIIgnoreVisible && !uiModel->isShow()) {
                 hidden = true;
             }
             if (hidden) {
                 hiddenByFollow = true;
-            } else if (m_FollowOther0Locator != nullptr) {
-                if (!m_FollowOther0IgnoreVisible && !IsLocatorVisible(m_FollowOther0Locator)) {
+            } else if (m_FollowUILocator != nullptr) {
+                if (!m_FollowUIIgnoreVisible && !IsLocatorVisible(m_FollowUILocator)) {
                     hiddenByFollow = true;
                 } else {
-                    if (m_FollowOther0CalcAnim) {
+                    if (m_FollowUICalcAnim) {
                         if (!uiModel->getModel()->getObj()->m_SkipsAnim) {
                             gfx::models::DefaultObj* obj = uiModel->getModel()->getObj();
                             obj->calcAnim();
                             obj->m_SkipsAnim = true;
                         }
                     }
-                    if (m_FollowOther0PosOnly) {
-                        SetVec3(m_Position, LocatorWorldPos(m_FollowOther0Locator));
+                    if (m_FollowUIPosOnly) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowUILocator));
                         hiddenByFollow = false;
                         m_UseFollowMtx = false;
                     } else {
                         m_FollowMtx =
-                            CalcFollowMatrix<true>(this, LocatorWorldMtx(m_FollowOther0Locator));
+                            CalcFollowMatrix<true>(this, LocatorWorldMtx(m_FollowUILocator));
                         hiddenByFollow = false;
                         m_UseFollowMtx = true;
                     }
                 }
-            } else if (m_FollowOther0PosOnly) {
+            } else if (m_FollowUIPosOnly) {
                 SetVec3(m_Position, uiModel->m_Position);
                 hiddenByFollow = false;
                 m_UseFollowMtx = false;
@@ -512,27 +516,27 @@ after_follow_effect:
         }
     }
 
-    if (m_FollowOther1On) {
-        chr::Chr* chr = static_cast<chr::Chr*>(m_FollowOther1.util::HandleBase::get());
+    if (m_FollowMapOn) {
+        chr::Chr* chr = static_cast<chr::Chr*>(m_FollowMap.util::HandleBase::get());
         if (chr != nullptr) {
             bool hidden = hiddenByFollow;
-            if (!m_FollowOther1IgnoreVisible && !chr->isVisible()) {
+            if (!m_FollowMapIgnoreVisible && !chr->isVisible()) {
                 hidden = true;
             }
             if (hidden) {
                 hiddenByFollow = true;
             } else {
-                if (m_FollowOther1Locator != nullptr) {
-                    if (m_FollowOther1PosOnly) {
-                        SetVec3(m_Position, LocatorWorldPos(m_FollowOther1Locator));
+                if (m_FollowMapLocator != nullptr) {
+                    if (m_FollowMapPosOnly) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowMapLocator));
                         hiddenByFollow = false;
                         m_UseFollowMtx = false;
                     } else {
-                        SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowOther1Locator));
+                        SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowMapLocator));
                         hiddenByFollow = false;
                         m_UseFollowMtx = true;
                     }
-                } else if (m_FollowOther1PosOnly) {
+                } else if (m_FollowMapPosOnly) {
                     SetVec3(m_Position, chr->m_Position);
                     hiddenByFollow = false;
                     m_UseFollowMtx = false;
@@ -567,14 +571,14 @@ after_follow_effect:
                 }
             } else {
                 if (m_FollowItemLocator != nullptr) {
-                    if (m_FollowItemScale) {
+                    if (m_FollowItemPosOnly) {
                         SetVec3(m_Position, LocatorWorldPos(m_FollowItemLocator));
                         m_UseFollowMtx = false;
                     } else {
                         SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowItemLocator));
                         m_UseFollowMtx = true;
                     }
-                } else if (m_FollowItemScale) {
+                } else if (m_FollowItemPosOnly) {
                     SetVec3(m_Position, item->m_Position);
                     m_UseFollowMtx = false;
                 } else {
@@ -584,7 +588,7 @@ after_follow_effect:
                         m_UseFollowMtx = true;
                     }
                 }
-                if (!m_FollowItemPosOnly) {
+                if (!m_FollowItemIgnoreVisible) {
                     hiddenByFollow |= !item->isVisible();
                 }
             }
@@ -608,14 +612,14 @@ after_follow_effect:
                 }
             } else {
                 if (m_FollowMobjLocator != nullptr) {
-                    if (m_FollowMobjScale) {
+                    if (m_FollowMobjPosOnly) {
                         SetVec3(m_Position, LocatorWorldPos(m_FollowMobjLocator) + m_FollowPos);
                         m_UseFollowMtx = false;
                     } else {
                         SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowMobjLocator));
                         m_UseFollowMtx = true;
                     }
-                } else if (m_FollowMobjScale) {
+                } else if (m_FollowMobjPosOnly) {
                     SetVec3(m_Position, mobj->m_Position);
                     m_UseFollowMtx = false;
                 } else {
@@ -625,7 +629,7 @@ after_follow_effect:
                         m_UseFollowMtx = true;
                     }
                 }
-                if (!m_FollowMobjPosOnly) {
+                if (!m_FollowMobjIgnoreVisible) {
                     hiddenByFollow = !mobj->isVisible() || hiddenByFollow;
                 }
             }
@@ -652,8 +656,8 @@ after_follow_effect:
         }
     } else {
         math::Vec3 rot = m_Rot;
-        if (m_Hold) {
-            rot.set_y(360.0f - static_cast<BattleWork*>(m_Owner)->m_Camera->m_ViewAngle);
+        if (m_FaceCamera) {
+            rot.set_y(360.0f - m_BattleWork->m_Camera->m_ViewAngle);
         }
         math::Vec3 pos = m_Position + m_DispOffsetPos;
         effect->setTranslate(pos);
@@ -676,7 +680,7 @@ after_follow_effect:
     effect->m_IsVisible = visible;
 }
 
-// 0x71007abab4
+/** Takes the effect out of the manager's list and gives its memory back. */
 void Effect::destroy() {
     Manager* manager = m_Manager;
     manager->m_List.erase(manager->m_List.iterator_to(*this));
@@ -684,12 +688,11 @@ void Effect::destroy() {
     manager->m_Alloc.Free(this);
 }
 
-// 0x71007acb80
 bool Effect::isReady() {
     return true;
 }
 
-// Returns the first ModelEmitter in `effect`, or null when none exists.
+/** Returns the first ModelEmitter in `effect`, or null when none exists. */
 static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect) {
     s32 count = effect->m_EmitterCount;
     for (s32 i = 0; i < count; i++) {
@@ -712,13 +715,11 @@ eft::ModelEmitter* Effect::getModelEmitter() const {
     return FindModelEmitter(m_Handle.m_Effect);
 }
 
-// 0x71007abb44
-void Effect::setHold(bool hold) {
-    m_Hold = hold;
+void Effect::setFaceCamera(bool hold) {
+    m_FaceCamera = hold;
 }
 
-// Gives all of the effect's emitters the default order of rotation axes.
-// 0x71007abb50
+/** Gives all of the effect's emitters the default order of rotation axes. */
 void Effect::setDefaultRotateOrder() {
     if (!m_Handle.isValid()) {
         return;
@@ -744,8 +745,7 @@ void Effect::setDefaultRotateOrder() {
     }
 }
 
-// Draws the effect's model in the layer pass, with the default order of rotation axes.
-// 0x71007abc6c
+/** Draws the effect's model in the layer pass, with the default order of rotation axes. */
 void Effect::setDisplayTypeLayer() {
     if (!m_Handle.isValid()) {
         return;
@@ -768,16 +768,16 @@ void Effect::setDisplayTypeLayer() {
     }
 }
 
-// 0x71007abd70
 void Effect::setDrawViewLayer() {
     if (m_Handle.isValid()) {
         eft::SetDrawViewFlag(m_Handle.m_Effect, 0x100);
     }
 }
 
-// Plays animation `name` on channel `ch` of the effect's model. Nothing happens if it is already
-// playing, unless `force` is set.
-// 0x71007abd98
+/**
+ * Plays animation `name` on channel `ch` of the effect's model. Nothing happens if it is already playing,
+ * unless `force` is set.
+ */
 void Effect::changeAnime(const char* name, s32 ch, bool force) {
     if (!force && std::strcmp(m_AnimeNames[ch], name) == 0) {
         return;
@@ -789,8 +789,7 @@ void Effect::changeAnime(const char* name, s32 ch, bool force) {
     }
 }
 
-// Stops the animation on channel `ch` and removes it from the model.
-// 0x71007abe9c
+/** Stops the animation on channel `ch` and removes it from the model. */
 void Effect::deleteAnime(s32 ch) {
     m_AnimeNames[ch][0] = '\0';
     eft::ModelEmitter* emitter = getModelEmitter();
@@ -806,8 +805,7 @@ void Effect::deleteAnime(s32 ch) {
     set->m_Anims[ch].reset();
 }
 
-// Whether the animation on channel `ch` has ended; also true when there is none.
-// 0x71007abf88
+/** Whether the animation on channel `ch` has ended; also true when there is none. */
 bool Effect::isAnimeLooped(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim == nullptr) {
@@ -816,8 +814,7 @@ bool Effect::isAnimeLooped(s32 ch) {
     return anim->isEnd();
 }
 
-// Whether the animation on channel `ch` has just looped; also true when there is none.
-// 0x71007ac05c
+/** Whether the animation on channel `ch` has just looped; also true when there is none. */
 bool Effect::isAnimeLoopTiming(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim == nullptr) {
@@ -826,8 +823,7 @@ bool Effect::isAnimeLoopTiming(s32 ch) {
     return anim->m_IsLooped;
 }
 
-// Sets the speed of the animation on channel `ch`.
-// 0x71007ac120
+/** Sets the speed of the animation on channel `ch`. */
 void Effect::setAnimeSpeed(f32 speed, s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim != nullptr) {
@@ -835,8 +831,7 @@ void Effect::setAnimeSpeed(f32 speed, s32 ch) {
     }
 }
 
-// Moves the animation on channel `ch` to a frame.
-// 0x71007ac1e0
+/** Moves the animation on channel `ch` to a frame. */
 void Effect::setAnimeFrame(f32 frame, s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -844,8 +839,7 @@ void Effect::setAnimeFrame(f32 frame, s32 ch) {
     }
 }
 
-// The frame the animation on channel `ch` is at, 0 when there is none.
-// 0x71007ac2c0
+/** The frame the animation on channel `ch` is at, 0 when there is none. */
 f32 Effect::getAnimeFrame(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -854,8 +848,7 @@ f32 Effect::getAnimeFrame(s32 ch) {
     return anim->m_FrameCtrl->m_Frame;
 }
 
-// The last frame of the animation on channel `ch`, 0 when there is none.
-// 0x71007ac38c
+/** The last frame of the animation on channel `ch`, 0 when there is none. */
 f32 Effect::getAnimeEndFrame(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
@@ -864,8 +857,7 @@ f32 Effect::getAnimeEndFrame(s32 ch) {
     return anim->m_FrameCtrl->m_EndFrame;
 }
 
-// Sets how strongly channel `ch` is blended in, on every model of the effect.
-// 0x71007ac458
+/** Sets how strongly channel `ch` is blended in, on every model of the effect. */
 void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
     if (!m_Handle.isValid()) {
         return;
@@ -885,27 +877,23 @@ void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
     }
 }
 
-// 0x71007ac534
-void Effect::setFollowUnit(HandlePtr* unit, bool follow, bool arg2, bool arg3) {
+void Effect::setFollowUnit(HandlePtr* unit, bool posOnly, bool ignoreVisible, bool unused) {
     static_cast<util::HandleBase&>(m_FollowUnit) = HandleOf(unit);
-    m_Follow = true;
-    m_FollowScale = follow;
-    m_FollowUnitArg2 = arg2;
-    m_FollowUnitArg3 = arg3;
+    m_FollowUnitOn = true;
+    m_FollowUnitPosOnly = posOnly;
+    m_FollowUnitIgnoreVisible = ignoreVisible;
+    reserved_cc3 = unused;
 }
 
-// 0x71007ac5b4
-void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool posOnly, bool arg3, bool arg4) {
+void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool posOnly, bool ignoreVisible, bool calcAnim) {
     if (parts == nullptr) {
         return;
     }
-    // The model is tested before the parts' handle is built in each branch (main looks it up
-    // again for the locator after the handle's stores).
     if (parts->m_Model.get() == nullptr) {
         util::HandleBase handle = HandleOf(parts);
         static_cast<util::HandleBase&>(m_FollowParts) = handle;
-        // FAKE: memset: main keeps this null store in the branch; a plain `= nullptr` is sunk into
-        // the join with the else branch's store (a phi).
+        // FAKE: memset: the original keeps this null store in the branch; a plain `= nullptr` is sunk
+        // into the join with the else branch's store (a phi).
         std::memset(&m_FollowPartsLocator, 0, sizeof(m_FollowPartsLocator));
     } else {
         static_cast<util::HandleBase&>(m_FollowParts) = HandleOfParts(parts);
@@ -913,12 +901,11 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     }
     m_FollowPartsOn = true;
     m_FollowPartsPosOnly = posOnly;
-    m_FollowPartsArg3 = arg3;
-    m_FollowPartsArg4 = arg4;
+    m_FollowPartsIgnoreVisible = ignoreVisible;
+    m_FollowPartsCalcAnim = calcAnim;
 }
 
-// 0x71007ac74c
-void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bool posOnly) {
+void Effect::setFollowItem(item::Item* item, const char* locator, bool posOnly, bool ignoreVisible) {
     if (item == nullptr) {
         return;
     }
@@ -930,13 +917,12 @@ void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bo
     } else {
         m_FollowItemLocator = obj->m_Locators->find(locator);
     }
-    m_FollowItemScale = scale;
     m_FollowItemPosOnly = posOnly;
+    m_FollowItemIgnoreVisible = ignoreVisible;
     m_FollowItemOn = true;
 }
 
-// 0x71007ac844
-void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bool posOnly) {
+void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool posOnly, bool ignoreVisible) {
     if (mobj == nullptr) {
         return;
     }
@@ -947,12 +933,11 @@ void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bo
     } else {
         m_FollowMobjLocator = obj->m_Locators->find(locator);
     }
-    m_FollowMobjScale = scale;
     m_FollowMobjPosOnly = posOnly;
+    m_FollowMobjIgnoreVisible = ignoreVisible;
     m_FollowMobjOn = true;
 }
 
-// 0x71007ac93c
 void Effect::enableSoundSignal() {
     if (!m_Handle.isValid()) {
         return;
@@ -961,15 +946,12 @@ void Effect::enableSoundSignal() {
     if (effect->m_SoundSignalTarget != nullptr) {
         return;
     }
-    // TODO: the target is built inline (0x40 bytes: its vtable, the effect, an empty sound
-    // handle, the signal's vtable with -10000 dB and the sound manager's actor handle from
-    // 0x710003a0d4); eft::SoundSignalTarget's constructor is assumed here.
     eft::SoundSignalTarget* target = new eft::SoundSignalTarget(effect);
     effect->m_SoundSignalTarget = target;
     target->m_IsActive = true;
 }
 
-// 0x71007aca1c
+/** Stops the effect from asking for sounds. */
 void Effect::disableSoundSignal() {
     if (!m_Handle.isValid()) {
         return;
@@ -981,7 +963,6 @@ void Effect::disableSoundSignal() {
     }
 }
 
-// 0x71007aca64
 void Effect::updateBehind() {
     if (!m_CheckBehind || !IsTargetFollowVisible(this) || m_NoCheckBehind) {
         return;
@@ -1004,147 +985,115 @@ void Effect::updateBehind() {
 
 // The empty slots and the stubs of ui::UIModel's interface.
 
-// 0x71007acb88
 const char* Effect::getAnimeName(s32 ch) {
     return nullptr;
 }
 
-// 0x71007acb90
 void* Effect::createLocator(const char* name) {
     return nullptr;
 }
 
-// 0x71007acb98
 void* Effect::findLocator(const char* name) {
     return nullptr;
 }
 
-// Does nothing for an effect.
-// 0x71007acba0
+/** Does nothing for an effect. */
 void Effect::showLocator(const char* name) {}
 
-// Does nothing for an effect.
-// 0x71007acba4
+/** Does nothing for an effect. */
 void Effect::hideLocator(const char* name) {}
 
-// 0x71007acba8
 bool Effect::isLocatorVisible(const char* name) {
     return false;
 }
 
-// Does nothing for an effect.
-// 0x71007acbb0
+/** Does nothing for an effect. */
 void Effect::showBone(const char* name) {}
 
-// Does nothing for an effect.
-// 0x71007acbb4
+/** Does nothing for an effect. */
 void Effect::hideBone(const char* name) {}
 
-// 0x71007acbb8
 bool Effect::isBoneVisible(const char* name) {
     return false;
 }
 
-// 0x71007acbc0
 math::Vec3 Effect::getLocatorWorldPos(const char* name) {
     return math::Vec3::Zero();
 }
 
-// 0x71007acc44
 math::Vec3 Effect::getLocatorLocalPos(const char* name) {
     return math::Vec3::Zero();
 }
 
-// Does nothing for an effect.
-// 0x71007accc8
+/** Does nothing for an effect. */
 void Effect::setLocatorScale(const char* name, const math::Vec3& scale) {}
 
-// Does nothing for an effect.
-// 0x71007acccc
+/** Does nothing for an effect. */
 void Effect::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {}
 
-// 0x71007accd0
 math::Vec3 Effect::getLocatorScale(const char* name) {
     return math::Vec3::Zero();
 }
 
-// Does nothing for an effect.
-// 0x71007acd54
+/** Does nothing for an effect. */
 void Effect::setLocatorTranslate(const char* name, const math::Vec3& pos) {}
 
-// Does nothing for an effect.
-// 0x71007acd58
+/** Does nothing for an effect. */
 void Effect::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {}
 
-// 0x71007acd5c
 math::Vec3 Effect::getLocatorTranslate(const char* name) {
     return math::Vec3::Zero();
 }
 
-// Does nothing for an effect.
-// 0x71007acde0
+/** Does nothing for an effect. */
 void Effect::setLocatorRotate(const char* name, const math::Vec3& rot) {}
 
-// Does nothing for an effect.
-// 0x71007acde4
+/** Does nothing for an effect. */
 void Effect::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {}
 
-// 0x71007acde8
+/** BUG: returns nothing. */
 math::Vec3 Effect::getLocatorRotate(const char* name) {
-    // FAKE: main returns at once, without a value; an uninitialised vector stands in.
+    // FAKE: the original returns at once, without a value; an uninitialised vector stands in.
     float32x4_t rotate;
     return math::Vec3(rotate);
 }
 
-// Does nothing for an effect.
-// 0x71007acdec
+/** Does nothing for an effect. */
 void Effect::enableLocator(const char* name) {}
 
-// Does nothing for an effect.
-// 0x71007acdf0
+/** Does nothing for an effect. */
 void Effect::setShaderParam(f32 value, const char* name) {}
 
-// Does nothing for an effect.
-// 0x71007acdf4
+/** Does nothing for an effect. */
 void Effect::setShaderParam(const char* name, const math::Vec3& value) {}
 
-// Does nothing for an effect.
-// 0x71007acdf8
+/** Does nothing for an effect. */
 void Effect::setBoundingTypeDynamic() {}
 
-// Does nothing for an effect.
-// 0x71007acdfc
+/** Does nothing for an effect. */
 void Effect::setBoundingTypeDefault() {}
 
-// Does nothing for an effect.
-// 0x71007ace00
+/** Does nothing for an effect. */
 void Effect::setOpaque() {}
 
-// Does nothing for an effect.
-// 0x71007ace04
+/** Does nothing for an effect. */
 void Effect::disableShadow() {}
 
-// Does nothing for an effect.
-// 0x71007ace08
+/** Does nothing for an effect. */
 void Effect::enableShadow() {}
 
-// Does nothing for an effect.
-// 0x71007ace0c
+/** Does nothing for an effect. */
 void Effect::calcAnimNow() {}
 
-// Does nothing for an effect.
-// 0x71007ace10
+/** Does nothing for an effect. */
 void Effect::enableUpdateOptimize() {}
 
-// Does nothing for an effect.
-// 0x71007ace14
+/** Does nothing for an effect. */
 void Effect::disableUpdateOptimize() {}
 
-// 0x71007ace18
 void Effect::resetUpdateOptimize() {}
 
-// Does nothing for an effect.
-// 0x71007ace1c
+/** Does nothing for an effect. */
 void Effect::setSoundSignalAddName(const char* name) {}
 
 }  // namespace effect

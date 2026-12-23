@@ -11,16 +11,17 @@ data::ENTRYUNIT sambo_mummy_entry_sambo = {"サンボ", 1, 0x4000004, math::Vec3
 
 data::ENTRYUNIT entry_sambo_mummy = {"サンボマミー", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA sambo_mummy_data_table[] = {
-    {62, "btldefaultevt_Reaction_Sambo"},
-    {39, "dmg_avoid_counter_thorn_side_event"},
-    {41, "dmg_avoid_counter_thorn_side_event"},
-    {21, "damage_event_bodylost"},
-    {20, "damage_event_bodylost_blow"},
-    {18, "damage_event_bodylost"},
-    {50, "btldefaultevt_Dummy"},
-    {57, "damage_swallow_body"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Sambo"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_HEAD, "dmg_avoid_counter_thorn_side_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_THORN_SIDE, "dmg_avoid_counter_thorn_side_event"},
+    {BATTLEDATAINDEX_DMG_KAITEN_HAMMER_INVOLVED, "damage_event_bodylost"},
+    {BATTLEDATAINDEX_DMG_KAITEN_HAMMER, "damage_event_bodylost_blow"},
+    {BATTLEDATAINDEX_DMG_SHELL_ATTACK, "damage_event_bodylost"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_DMG_SWALLOW_SAMBO_BODY, "damage_swallow_body"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_sambo_mummy("ENEMY_SAMBO_MUMMY_BASIC_PARAM", 0, "ENEMY_SAMBO_MUMMY_REGIST_STATUS", 5,

@@ -7,12 +7,13 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The unit's events by index. */
 data::BATTLEDATA kamec_obaba_data_table[] = {
-    {62, "btldefaultevt_Reaction_kamec_obaba"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {9, "attack_declare_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_kamec_obaba"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_kamec_obaba("ENEMY_KAMEC_OBABA_BASIC_PARAM", 0x4, "ENEMY_KAMEC_OBABA_REGIST_STATUS", 3,

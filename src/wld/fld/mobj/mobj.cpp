@@ -1964,7 +1964,7 @@ void Initialize() {
     new (camera) BattleCamera();
     for (s32 i = 0; i < 4; i++) {
         FieldBattleInfo& info = g_BattleWork->m_FieldBattleInfos[i];
-        info.m_Unk00 = 0;
+        info.reserved_0 = 0;
         info.m_PartyKind = "UNITKIND_NULL";
         info.m_FirstAttack = 0;
         info.m_SetData = nullptr;
@@ -1976,8 +1976,8 @@ void Initialize() {
         info.m_RuleParam = 0;
         info.m_RuleParam2 = 0;
         info.m_StageModelName = "";
-        info.m_Unk4B8 = "";
-        info.m_Unk4D0 = 0;
+        info.m_SubStageModelName = "";
+        info.m_EndPartyKind = 0;
     }
     g_BattleWork->m_FieldBattleInfoIndex = 0;
     g_BattleWork->m_ContinueFieldBGM = false;
@@ -2099,7 +2099,7 @@ void BattleWork::onEnterField() {
     s_UIManager->getUI<ui::UICaption>()->entry();
     for (s32 i = 0; i < 4; i++) {
         FieldBattleInfo& info = m_FieldBattleInfos[i];
-        info.m_Unk00 = 0;
+        info.reserved_0 = 0;
         info.m_PartyKind = "UNITKIND_NULL";
         info.m_FirstAttack = 0;
         info.m_SetData = nullptr;
@@ -2111,8 +2111,8 @@ void BattleWork::onEnterField() {
         info.m_RuleParam = 0;
         info.m_RuleParam2 = 0;
         info.m_StageModelName = "";
-        info.m_Unk4B8 = "";
-        info.m_Unk4D0 = 0;
+        info.m_SubStageModelName = "";
+        info.m_EndPartyKind = 0;
     }
     m_FieldBattleInfoIndex = 0;
     pouch::g_PouchData->encount.flags.battleFlag = false;
@@ -2207,13 +2207,13 @@ static inline void ClearMonosiri(CommandMonosiri& p) {
 static inline void ClearLvupObject(CommandWork::LvupObject& p) {
     p.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
     p.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    p.m_Work20 = 0;
-    p.m_Work28 = 0;
-    p.m_Work30 = 0;
+    p.reserved_20 = 0;
+    p.reserved_28 = 0;
+    p.reserved_30 = 0;
     p.m_ParamDisp = 0;
-    p.m_Work3C = 0;
-    p.m_Work40 = 0;
-    p.m_Work44 = false;
+    p.reserved_3c = 0;
+    p.reserved_40 = 0;
+    p.reserved_44 = false;
 }
 
 inline void CommandWork::reset() {
@@ -2273,8 +2273,8 @@ inline void CommandWork::reset() {
     m_LvupStatusCursor = 0;
     m_LvupStatusSelect = 0;
     m_LvupStatusNum = 0;
-    m_LvupWork1DF4 = 0;
-    m_LvupWork1DF8 = 0;
+    reserved_1df4 = 0;
+    reserved_1df8 = 0;
     m_LvupConfirmCursor = 0;
     m_LvupConfirmSelect = 0;
     m_LvupConfirmNum = 0;
@@ -2297,13 +2297,13 @@ effect::EffectHandle::~EffectHandle() {}
 
 // The battle's stage, and the map in front of it.
 static inline void EntryMainMap(map::Manager* manager, const char* model) {
-    map::Map* map = new map::Map(manager, manager->m_Group);
+    map::Map* map = new map::Map(manager, manager->m_BattleWork);
     map->init("main", model, false);
     manager->m_ChrList.push_back(*map);
     manager->m_Main = map;
 }
 static inline void EntrySubMap(map::Manager* manager, const char* model) {
-    map::Map* map = new map::Map(manager, manager->m_Group);
+    map::Map* map = new map::Map(manager, manager->m_BattleWork);
     map->init("sub", model, true);
     manager->m_ChrList.push_back(*map);
     manager->m_Sub = map;
@@ -2331,9 +2331,9 @@ static inline void ResetStageWork(StageWork* work) {
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         work->m_Objects[i].clear();
     }
-    work->m_ResetWords[0] = 0;
-    work->m_ResetWords[1] = 0;
-    work->m_ResetWords[2] = 0;
+    work->reserved_2000[0] = 0;
+    work->reserved_2000[1] = 0;
+    work->reserved_2000[2] = 0;
     work->m_FogCount = 0;
     work->m_BRotation = fld::item::SetupZeroPos();
     work->m_LastBRotation = fld::item::SetupZeroPos();
@@ -2416,7 +2416,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_Active = false;
     m_Running = false;
     m_Turn = 0;
-    *reinterpret_cast<u32*>(pad_8) = 0;
+    m_FireCheckStep = 0;
     m_SeqStage = 0;
     // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
@@ -2425,7 +2425,7 @@ void BattleWork::init(FieldBattleInfo* info) {
         *reinterpret_cast<u64*>(&m_Alliances[i]) = 0;
         m_Alliances[i].m_Defeated = false;
     }
-    std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseEventTable) +
+    std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseMoveTable) +
                               sizeof(m_AttackUnitId) + sizeof(m_LectureUnitId) +
                               sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(m_SeqWaitTimer) +
                               sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) +
@@ -2466,7 +2466,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_FirstActSe.Invalidate();
     m_SacFrankliACResult = 0;
     m_LectureFlags = 0;
-    std::memset(pad_2550, 0, sizeof(pad_2550));
+    m_LectureMessage = 0;
     m_ACMasterSelectAction = 0;
     m_ACMasterMode = 0;
     m_GameSpeed = 1.0f;
@@ -2537,8 +2537,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
     ClearAcrobat(ac);
     std::memset(reinterpret_cast<u8*>(ac) + 0x4a7c, 0, 0x10);
-    ac->m_Effects[0].reset();
-    ac->m_Effects[1].reset();
+    ac->reserved_4a98[0].reset();
+    ac->reserved_4a98[1].reset();
     ac->m_MarioGuardTime = 0.0f;
     ac->m_MarioCounterTime = 0.0f;
     ac->m_MarioGuardMashTime = 0.0f;
@@ -2609,7 +2609,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     g_BattleWork->m_BattleFlags2 |= 4;
 
     EntryMainMap(m_MapManager, info->m_StageModelName.c_str());
-    const char* subModel = info->m_Unk4B8.c_str();
+    const char* subModel = info->m_SubStageModelName.c_str();
     if (subModel[0] != '/') {
         EntrySubMap(m_MapManager, subModel);
     }
@@ -2664,9 +2664,9 @@ __attribute__((noinline)) void AudienceWork::clear() {
         item.m_Target = fld::item::SetupZeroPos();
         item.m_TargetUnit = -1;
         item.m_TargetPart = 0;
-        item.m_Model.reset();
-        item.m_Shadow.reset();
-        item.m_Effect.reset();
+        item.m_Item.reset();
+        item.m_Mobj.reset();
+        item.m_UnitModel.reset();
         item.m_Force = false;
         item.m_Sound.Invalidate();
     }
@@ -2704,7 +2704,7 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_PleasedStreak = 0;
     m_DispleasedStreak = 0;
     m_ActReactionNum = 0;
-    m_ActReactionWork = 0;
+    reserved_2f394 = 0;
     m_MonsterPhaseCount = 0;
     m_PhaseReactionStep = 0;
     m_PresentItem = "ITEM_NULL";
@@ -2731,9 +2731,9 @@ __attribute__((noinline)) void AudienceWork::clear() {
     }
     m_JoyEndingCount = 0;
     m_LevelUpFever = false;
-    m_AttackedNum = 0;
-    m_AttackedPosition = fld::item::SetupZeroPos();
-    m_LoopSound.clear();
+    m_FuseBombNum = 0;
+    m_FuseBombPosition = fld::item::SetupZeroPos();
+    m_FuseSound.clear();
     m_FrameCount = 0;
 }
 
@@ -3650,8 +3650,8 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_MoveGravity = 0.0f;
     m_MoveType = 0;
     m_ShellTurn = 0;
-    m_Unk1B4 = 0.0f;
-    m_Unk1B8 = 0.0f;
+    m_FloatPhase = 0.0f;
+    m_FloatOffsetY = 0.0f;
     m_SubEvent.reset();
     m_StatusTimer = 0;
     m_PakkunDstNo = 0;
@@ -3742,10 +3742,10 @@ __attribute__((noinline)) void StageObject::clear() {
     m_Flags = 0;
     m_TurnDelay = 0.0f;
     m_TurnCount = 0.0f;
-    unk_c8[0] = 0;
-    unk_c8[1] = 0;
-    unk_c8[2] = 0;
-    unk_c8[3] = 0;
+    reserved_c8[0] = 0;
+    reserved_c8[1] = 0;
+    reserved_c8[2] = 0;
+    reserved_c8[3] = 0;
     m_Mobj.reset();
     m_Shown = false;
 }

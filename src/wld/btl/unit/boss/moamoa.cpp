@@ -46,7 +46,7 @@ std::mt19937 moamoa_random_engine(moamoa_random_device());
 
 ExtMoamoaWork* moamoa_work;
 
-// The models and motions of the moamoa types (the GameCube release's group_tbl, 0x7100edf460).
+/** The models and motions of the moamoa types (after the GameCube release's group_tbl). */
 static const char* const s_MoamoaGroups[][2] = {
     {"MOA", "N_WaitA1"}, {"MOAB", "N_WaitA1"}, {"c_kinodebu", "N_PanicA1"},
     {"c_puku_c", "N_SurpriseA1"}, {"c_powan", "N_RunB1"}, {"c_smoko", "N_WaitC1"},
@@ -54,7 +54,7 @@ static const char* const s_MoamoaGroups[][2] = {
     {"c_konari", "N_RunC1"}, {"MOA", "N_WaitB1"},
 };
 
-// The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data, 0x7100edec08).
+/** The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data). */
 static fld::nannpc::Entry s_MoamoaEntries[] = {
     {"MOA", "N_WaitA1", 0.0f},
     {"MOA", "N_WaitA1", 2.0f},
@@ -147,12 +147,12 @@ static fld::nannpc::Entry s_MoamoaEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// Whether the unit work `work` names no unit any more (-1).
+/** Whether the unit work `work` names no unit any more (-1). */
 static inline bool IsGone(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
-        // The pointer member: the same 64-bit test as the string's, but another IR block, so the
-        // switch keeps two compares (they merge only after instruction selection), as in main.
+        // FAKE: the pointer member: the same 64-bit test as the string's, but the compiler keeps two
+        // compares.
         return work.m_Value.pointer == reinterpret_cast<void*>(-1);
     case UNITWORK_STRING:
         return work.m_Value.i == -1;
@@ -165,11 +165,11 @@ static inline bool IsGone(const UnitWork& work) {
     }
 }
 
-// Whether the unit work `work` still names a limb: not -1, every value read as 32 bits.
+/** Whether the unit work `work` still names a limb: not -1, every value read as 32 bits. */
 static inline bool IsLimbThere(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
-        return static_cast<s32>(reinterpret_cast<s64>(work.m_Value.pointer)) != -1;
+        return (s32)work.m_Value.i != -1;
     case UNITWORK_STRING:
         return (s32)work.m_Value.i != -1;
     case UNITWORK_INT:
@@ -181,13 +181,15 @@ static inline bool IsLimbThere(const UnitWork& work) {
     }
 }
 
-// Whether the unit `elem` belongs to is still there (the same test the other way round: a value
-// of an unknown type counts as gone, Same as there).
+/**
+ * Whether the unit `elem` belongs to is still there (the same test the other way round: a value
+ * of an unknown type counts as gone, Same as there).
+ */
 static inline bool IsOwnerThere(const ExtMoamoa& elem) {
     const UnitWork& owner = *elem.owner;
     switch (owner.m_Type) {
     case UNITWORK_POINTER:
-        return owner.m_Value.pointer != reinterpret_cast<void*>(-1);
+        return owner.m_Value.i != -1;
     case UNITWORK_STRING:
         return owner.m_Value.i != -1;
     case Same:
@@ -201,7 +203,7 @@ static inline bool IsOwnerThere(const ExtMoamoa& elem) {
     }
 }
 
-// Whether the unit work `work` names a unit (the test of IsOwnerThere).
+/** Whether the unit work `work` names a unit (the test of IsOwnerThere). */
 static inline bool IsThere(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_STRING:
@@ -211,7 +213,7 @@ static inline bool IsThere(const UnitWork& work) {
     case UNITWORK_FLOAT:
         return (s32)work.m_Value.f != -1;
     case UNITWORK_POINTER:
-        return work.m_Value.pointer != reinterpret_cast<void*>(-1);
+        return work.m_Value.i != -1;
     case Same:
         return true;
     default:
@@ -219,21 +221,25 @@ static inline bool IsThere(const UnitWork& work) {
     }
 }
 
-// The unit the unit work `work` names, or null.
+/** The unit the unit work `work` names, or null. */
 static inline BTLUNIT* WorkUnit(const UnitWork& work) {
     return g_BattleWork->getUnit(work.getInt());
 }
 
-// Copies the handle fields of `model` into `slot` when `model` names a model (the vtable
-// pointer is not copied: the swarm's work is allocated raw).
+/**
+ * Copies the handle fields of `model` into `slot` when `model` names a model (the vtable
+ * pointer is not copied: the swarm's work is allocated raw).
+ */
 static inline void SetChainModel(ModelHandle& slot, const ModelHandle& model) {
     if (model.get() != nullptr) {
         static_cast<util::HandleBase&>(slot) = model;
     }
 }
 
-// Hides the model of `parts` by moving all its bones' world positions to y -1000, after its
-// locators are made.
+/**
+ * Hides the model of `parts` by moving all its bones' world positions to y -1000, after its
+ * locators are made.
+ */
 static inline void HidePartModel(UNITPARTS* parts) {
     parts->createLocator();
     Model* model = parts->m_Model.get();
@@ -247,23 +253,23 @@ static inline void HidePartModel(UNITPARTS* parts) {
     }
 }
 
-// The index of the limbs' root bone in the skeleton of `model`.
+/** The index of the limbs' root bone in the skeleton of `model`. */
 static inline s32 FindRootBone(Model* model) {
     const nn::g3d::SkeletonObj* skeleton =
         static_cast<nn::g3d::ModelObj*>(model->m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
     return gfx::lct::FindBoneIndex(skeleton, g_MoamoaRootBone);
 }
 
-// A random number from `min` to `min` + `range` of the boss's engine.
+/** A random number from `min` to `min` + `range` of the boss's engine. */
 static inline f32 MoamoaRandf(f32 min, f32 range) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return (dist(moamoa_random_engine) / 32767.0f) * range + min;
 }
 
-// Makes the driven moamoa circle their centre (the GameCube release's moamoa_guruguru): the
-// centre of the ones on screen, each one's start and its axis, turned 22.4375 degrees from the
-// one before about z.
-// 0x7100702460
+/**
+ * Makes the driven moamoa circle their centre (the GameCube release's moamoa_guruguru): the centre of the ones
+ * on screen, each one's start and its axis, turned 22.4375 degrees from the one before about z.
+ */
 void MoamoaGuruguru() {
     ExtMoamoaWork* work = moamoa_work;
     work->center = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -316,7 +322,7 @@ void MoamoaGuruguru() {
     }
 }
 
-// The number of the first `count` moamoa still at or above y -200.
+/** The number of the first `count` moamoa still at or above y -200. */
 static u32 CountAbove(s32 count) {
     u32 above = 0;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
@@ -328,10 +334,11 @@ static u32 CountAbove(s32 count) {
     return above;
 }
 
-// Scatters the swarm at the Smorg's death (the GameCube release's moamoa_bomb): every other frame
-// up to ten more moamoa on screen fly off outward and up, under gravity; 2 once at most 199 are
-// left above -200 or after 240 frames, else 0.
-// 0x7100702750
+/**
+ * Scatters the swarm at the Smorg's death (the GameCube release's moamoa_bomb): every other frame up to ten
+ * more moamoa on screen fly off outward and up, under gravity; 2 once at most 199 are left above -200 or after
+ * 240 frames, else 0.
+ */
 s32 MoamoaBomb(bool isFirstCall) {
     ExtMoamoaWork* work = moamoa_work;
     work->center = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -402,12 +409,12 @@ s32 MoamoaBomb(bool isFirstCall) {
     return 0;
 }
 
-// Attaches the swarm to the Smorg's three tentacles (the GameCube release's moamoa1_on): each
-// tentacle unit's model kept as the chains' model and hidden, the mouth's slot emptied, and each
-// moamoa given its chain's model and unit work (tentacles A, B and C for chains 0-5, 6-11 and
-// 12-17; the mouth's unit work for 18-35 on the body's model; the body's for the rest). The
-// swarm's stage becomes 1.
-// 0x7100702c10
+/**
+ * Attaches the swarm to the Smorg's three tentacles (the GameCube release's moamoa1_on): each tentacle unit's
+ * model kept as the chains' model and hidden, the mouth's slot emptied, and each moamoa given its chain's
+ * model and unit work (tentacles A, B and C for chains 0-5, 6-11 and 12-17; the mouth's unit work for 18-35 on
+ * the body's model; the body's for the rest). The swarm's stage becomes 1.
+ */
 void Moamoa1On() {
     ExtMoamoaWork* work = moamoa_work;
     work->stage = 1;
@@ -462,11 +469,11 @@ void Moamoa1On() {
     }
 }
 
-// Attaches the swarm's chains 18 to 35 to the Smorg's mouth (the GameCube release's
-// moamoa2_on): the mouth unit's (unit work 6) model kept as the mouth's slot and hidden, those
-// chains given it and the mouth's unit work, the others the body's model with the unit works
-// of Moamoa1On. The swarm's stage becomes 2.
-// 0x7100703090
+/**
+ * Attaches the swarm's chains 18 to 35 to the Smorg's mouth (the GameCube release's moamoa2_on): the mouth
+ * unit's (unit work 6) model kept as the mouth's slot and hidden, those chains given it and the mouth's unit
+ * work, the others the body's model with the unit works of Moamoa1On. The swarm's stage becomes 2.
+ */
 void Moamoa2On() {
     ExtMoamoaWork* work = moamoa_work;
     work->stage = 2;
@@ -497,11 +504,11 @@ void Moamoa2On() {
     }
 }
 
-// Creates the swarm of 750 for the unit `unitId` (the GameCube release's moamoa_on): the work
-// and the moamoa with small random offsets, the body's chains and the animation groups, then
-// the large crowd (fld::nannpc::SetupWithCount with MoamoaExtInit and MoamoaExtMain) and the
-// tentacles (Moamoa1On).
-// 0x71007033f0
+/**
+ * Creates the swarm of 750 for the unit `unitId` (the GameCube release's moamoa_on): the work and the moamoa
+ * with small random offsets, the body's chains and the animation groups, then the large crowd
+ * (fld::nannpc::SetupWithCount with MoamoaExtInit and MoamoaExtMain) and the tentacles (Moamoa1On).
+ */
 void MoamoaOn(s32 unitId) {
     moamoa_random_engine.seed(31);
     ExtMoamoaWork* work = static_cast<ExtMoamoaWork*>(g_BattleAllocator.Allocate(sizeof(ExtMoamoaWork), 0x20));
@@ -555,9 +562,8 @@ void MoamoaOn(s32 unitId) {
         elem.blinkTime = 0.0f;
     }
 
-    // Each moamoa's offset from its place on its chain: none for a passenger, small at the
-    // tentacles' tips.
-    // FIXME: the types and chains are only set below, so every moamoa takes the large offset.
+    // Each moamoa's offset from its place on its chain: none for a passenger, small at the tentacles' tips.
+    // BUG: the types and chains are only set below, so every moamoa takes the large offset.
     ExtMoamoa* elem = work->elems;
     for (s32 i = 0; i < work->count; i++, elem++, work = moamoa_work) {
         elem->flags = 0;
@@ -677,8 +683,8 @@ void MoamoaOn(s32 unitId) {
         }
     }
 
-    // The animation groups: one per run of entries with the same character and motion.
-    // FIXME: the frames test reads the moamoa one past the last (the loop's pointer above).
+    // The animation groups: one per run of entries with the same character and motion. BUG: the type tested
+    // is that of the moamoa one past the last (the loop's pointer above).
     char anim[0x20];
     char pose[0x20];
     const fld::nannpc::Entry* entry = s_MoamoaEntries;
@@ -732,10 +738,10 @@ void MoamoaOn(s32 unitId) {
     }
 }
 
-// The swarm's set-up hook (the GameCube release's ext_moamoa_init): the scale 1, and each pose
-// shown with the identity matrix and its moamoa's animation group (the GameCube release's
-// moamoa_pose).
-// 0x7100703f00
+/**
+ * The swarm's set-up hook (the GameCube release's ext_moamoa_init): the scale 1, and each pose shown with the
+ * identity matrix and its moamoa's animation group (the GameCube release's moamoa_pose).
+ */
 void MoamoaExtInit() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     ExtMoamoaWork* work = moamoa_work;
@@ -760,17 +766,17 @@ void MoamoaExtInit() {
     }
 }
 
-// The point half way from `from` to `to`, component by component.
+/** The point half way from `from` to `to`, component by component. */
 static inline math::Vec3 HalfWay(const math::Vec3& from, const math::Vec3& to) {
     math::Vec3 d = to - from;
     return math::Vec3(from.get_x() + 0.5f * d.get_x(), from.get_y() + 0.5f * d.get_y(), from.get_z() + 0.5f * d.get_z());
 }
 
-// The swarm's frame hook (the GameCube release's ext_moamoa_main): the body's scale eased, each
-// pose's texture stepped through its group, then each moamoa placed between two points of its
-// chain (hidden once its unit is gone), or the driven ones circling the centre once the body is
-// gone.
-// 0x71007040c0
+/**
+ * The swarm's frame hook (the GameCube release's ext_moamoa_main): the body's scale eased, each pose's texture
+ * stepped through its group, then each moamoa placed between two points of its chain (hidden once its unit is
+ * gone), or the driven ones circling the centre once the body is gone.
+ */
 void MoamoaExtMain() {
     BattleWork* battle = g_BattleWork;
     ExtMoamoaWork* work = moamoa_work;
@@ -781,7 +787,7 @@ void MoamoaExtMain() {
     BTLUNIT* body = battle->getUnit(work->bodyWork.getInt());
     if (body != nullptr && (u32)(work->stage - 1) < 2) {
         u32 alive = (u32)IsLimbThere(body->m_UnitWork[5]) + (u32)IsLimbThere(body->m_UnitWork[3]);
-        // FAKE: the same choice in both arms; main tests the count before the last limb is added.
+        // FAKE: the same choice in both arms; the original tests the count before the last limb is added.
         if (IsLimbThere(body->m_UnitWork[4])) {
             alive++;
             blink = alive == 1 ? 2 : alive;
@@ -840,7 +846,7 @@ void MoamoaExtMain() {
                 u32 ms = (u32)nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
                 f32 elapsedMs = (f32)ms;
                 pouch = pouch::g_PouchData;
-                // FIXME: statusBlinkTime (60) stands in for the frame rate here.
+                // The frames shown so far; statusBlinkTime (60) serves as the frame rate.
                 if (elapsedMs * (f32)pouch->statusBlinkTime / 1000.0f / work->groups[g].speed >= 1.0f) {
                     elem->time = pouch->fieldTime;
                 }
@@ -1032,10 +1038,11 @@ void MoamoaExtMain() {
     }
 }
 
-// The body's scale after the parts the unit `unitId` lost (the GameCube release's
-// moamoa_set_bodyScale): the mouth counts 3 and each tentacle 1, the scale 0.333 a part from 1
-// at 3. Without the unit, the swarm is released.
-// 0x7100705040
+/**
+ * The body's scale after the parts the unit `unitId` lost (the GameCube release's moamoa_set_bodyScale): the
+ * mouth counts 3 and each tentacle 1, the scale 0.333 a part from 1 at 3. Without the unit, the swarm is
+ * released.
+ */
 s32 MoamoaSetBodyScale(s32 unitId) {
     BTLUNIT* unit = g_BattleWork->getUnit(unitId);
     if (unit == nullptr) {
@@ -1056,10 +1063,11 @@ s32 MoamoaSetBodyScale(s32 unitId) {
     return 0;
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA moamoa_data_table[] = {
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_moamoa("ENEMY_MOAMOA_BASIC_PARAM", 0x200000, "ENEMY_MOAMOA_REGIST_STATUS", 1, "bossMoamoa_parts",

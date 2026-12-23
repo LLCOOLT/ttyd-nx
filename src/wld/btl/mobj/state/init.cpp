@@ -13,7 +13,6 @@ void Init::enter(Mobj* mobj) {
     m_Step = 0;
 }
 
-// 0x710079d984
 void Init::update(Mobj* mobj) {
     if (m_Step != 0) {
         return;

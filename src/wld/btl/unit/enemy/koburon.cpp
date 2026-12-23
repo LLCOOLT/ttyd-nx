@@ -6,14 +6,15 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+/** The unit's events by index. */
 data::BATTLEDATA koburon_data_table[] = {
-    {8, "recovery_event"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_RECOVERY_EVENT, "recovery_event"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
-// 0x710083eb30: the file's static initialiser fills the two.
+/** the file's static initialiser fills the two. */
 data::UNITFIXDATA unit_koburon("ENEMY_KOBURON_BASIC_PARAM", 0, "ENEMY_KOBURON_REGIST_STATUS", 11, "btl_koburon_parts",
                                "btl_koburon_init_event", koburon_data_table);
 

@@ -9,11 +9,12 @@ namespace enemy {
 
 data::ENTRYUNIT entry_barriern_satellite_z = {"プチバリアンZ", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA barriern_z_data_table[] = {
-    {62, "btldefaultevt_Reaction_Barriern"},
-    {53, "barriern_dead_event"},
-    {50, "barriern_dmg_first_attack_pos"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Barriern"},
+    {BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE, "barriern_dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "barriern_dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_barriern_z("ENEMY_BARRIERN_Z_BASIC_PARAM", 0x4, "ENEMY_BARRIERN_Z_REGIST_STATUS", 9,

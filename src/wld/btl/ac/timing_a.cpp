@@ -1,5 +1,5 @@
-// The press-A-in-time action command (unit unknown/7100460680, entry 0 of the action command
-// table at 0x7100ecefe0; the GameCube release's ac_timing_a.c): Mario's jumps and the stomps.
+// The press-A-in-time action command (unit unknown/7100460680, entry 0 of the action command table; the
+// GameCube release's ac_timing_a.c): Mario's jumps and the stomps.
 
 #include <cstdio>
 #include <random>
@@ -18,8 +18,10 @@
 
 namespace wld {
 namespace btl {
-// TimingA's windows by difficulty (0x7100ecf340, 11 steps each): up to `count` bounces the
-// window is `frames` long; the last step covers every count after.
+/**
+ * TimingA's windows by difficulty (11 steps each): up to `count` bounces the window is `frames` long; the last
+ * step covers every count after.
+ */
 TimingAEntry g_TimingATableData[7][11] = {
     {{0, 10}, {1, 10}, {2, 10}, {3, 10}, {4, 10}, {5, 9}, {6, 8}, {7, 7}, {8, 6}, {9, 5}, {99999, 1}},
     {{0, 10}, {1, 9}, {2, 8}, {3, 7}, {4, 6}, {5, 5}, {6, 4}, {7, 4}, {8, 3}, {9, 2}, {99999, 1}},
@@ -30,7 +32,7 @@ TimingAEntry g_TimingATableData[7][11] = {
     {{0, 5}, {1, 4}, {2, 3}, {3, 2}, {4, 2}, {5, 2}, {6, 2}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
 };
 
-// 0x7100ecf308
+/** The windows above, a table for each difficulty. */
 TimingAEntry* const g_TimingATables[] = {
     g_TimingATableData[0], g_TimingATableData[1], g_TimingATableData[2], g_TimingATableData[3],
     g_TimingATableData[4], g_TimingATableData[5], g_TimingATableData[6],
@@ -38,7 +40,6 @@ TimingAEntry* const g_TimingATables[] = {
 
 namespace ui {
 
-// 0x7100460ddc
 template <>
 UITimingA* Manager::getUI<UITimingA>() {
     return DynamicCast<UITimingA>(m_UIs[UI_INDEX_TIMING_A].get());
@@ -62,13 +63,12 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-// Whether A was pressed `frame` frames ago.
+/** Whether A was pressed `frame` frames ago. */
 inline u32 PressedA(s32 frame) { return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1; }
 
 }  // namespace
 
-// Reads the weapon's window lengths into the tables of the command's difficulty.
-// 0x7100460680
+/** Reads the weapon's window lengths into the tables of the command's difficulty. */
 void TimingASetup() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
@@ -93,9 +93,7 @@ void TimingASetup() {
     }
 }
 
-// Runs a frame of the command: 0 once it has closed, 1 otherwise. The result is judged by
-// TimingAResult.
-// 0x7100460cd0
+/** Runs a frame of the command: 0 once it has closed, 1 otherwise. The result is judged by TimingAResult. */
 s32 TimingAMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -130,11 +128,11 @@ s32 TimingAMain() {
     }
 }
 
-// The command's result: AC_RESULT_SUCCESS when A was pressed in the window (the last frames
-// of the key record, as many as the window step of the bounces so far), else
-// AC_RESULT_MISS. m_ResultAC and m_OutputParams[0] tell why: 3 in time, 2 not pressed, 1
-// pressed too early, 0 pressed before the window's end.
-// 0x7100460ee0
+/**
+ * The command's result: AC_RESULT_SUCCESS when A was pressed in the window (the last frames of the key record,
+ * as many as the window step of the bounces so far), else AC_RESULT_MISS. m_ResultAC and m_OutputParams[0]
+ * tell why: 3 in time, 2 not pressed, 1 pressed too early, 0 pressed before the window's end.
+ */
 s32 TimingAResult() {
     ACWork* ac = g_BattleWork->m_AC;
     TimingAEntry* entry = g_TimingATables[ac->m_Difficulty];
@@ -153,8 +151,6 @@ s32 TimingAResult() {
         frames = entry->frames;
     }
 
-    // The auto (confused) branch is written last: main places its join block (the m_Result store)
-    // just before the return block, so post-RA tail duplication leaves it alone.
     if (!((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
         s32 windowStart = ac->m_Params[0];
         s32 windowEnd = ac->m_Params[1];
@@ -165,8 +161,7 @@ s32 TimingAResult() {
             early += PressedA(i);
         }
         if (!(early >= 2)) {
-            // A press between the window's start and end loses the command. Counted down from the
-            // window's length (main's guard is a signed `subs; b.le`, the frame index stays 32 bit).
+            // A press between the window's start and end loses the command.
             u32 late = 0;
             u32 frame = windowStart;
             for (s32 n = windowEnd - windowStart; n > 0; n--) {
@@ -177,8 +172,7 @@ s32 TimingAResult() {
                 ac->m_ResultAC = 0;
                 return AC_RESULT_MISS;
             }
-            // A press in the timing frames succeeds. A pointer walk: main's loop steps the pointer
-            // before the counter (LSR follows the IV's use order L7).
+            // A press in the timing frames succeeds.
             u32* trig = g_BtlPads[0].m_Trigger;
             if (frames > 0) {
                 for (u64 i = 0; i < (u32)frames; i++, trig++) {
@@ -212,8 +206,7 @@ s32 TimingAResult() {
     return result;
 }
 
-// Stops the action command: moves its step (ACWork::m_Timer) to the closing one.
-// 0x7100461130
+/** Stops the action command: moves its step (ACWork::m_Timer) to the closing one. */
 void TimingAStop() {
     g_BattleWork->m_AC->m_Timer = 1000;
 }

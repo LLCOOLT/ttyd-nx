@@ -56,7 +56,7 @@ namespace btl {
 using unit::BTLUNIT;
 
 namespace ui {
-// Copies `text` into announcement `work` (src/wld/btl/ui/ui_layer.cpp).
+/** Copies `text` into announcement `work` (src/wld/btl/ui/ui_layer.cpp). */
 void SetAnnounceText(Manager::Work& work, const char* text);
 }  // namespace ui
 
@@ -72,8 +72,10 @@ f32 s_WaitTime;
 as::ContextHandle s_NozzlePlayerEvent;
 as::ContextHandle s_NozzleEnemyEvent;
 
-// The Glitz Pit's rule messages, by rule type: before the champion's match (by Mario's rank,
-// "GSW_TOU_MARIO_RANK" above 10 or not) and from it on ("STG3_34").
+/**
+ * The Glitz Pit's rule messages, by rule type: before the champion's match (by Mario's rank,
+ * "GSW_TOU_MARIO_RANK" above 10 or not) and from it on ("STG3_34").
+ */
 const char* const s_ArenaRuleMessagesLow[69] = {
     "test", "stg3_tou_cp_011", "a", "stg3_tou_cp_012", "a", "stg3_tou_cp_014", "stg3_tou_cp_019", "a", "a", "a",
     "a", "stg3_tou_cp_020", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_010", "a",
@@ -83,6 +85,7 @@ const char* const s_ArenaRuleMessagesLow[69] = {
     "a", "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_017",
     "a", "a", "a", "stg3_tou_cp_024", "stg3_tou_cp_023", "stg3_tou_cp_022", "a", "a", "stg3_tou_cp_101",
 };
+/** The same once Mario's rank is above 10. */
 const char* const s_ArenaRuleMessagesHigh[69] = {
     "a", "stg3_tou_cp_001", "a", "stg3_tou_cp_002", "a", "stg3_tou_cp_004", "stg3_tou_cp_008", "a", "a", "a",
     "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_000", "a",
@@ -92,6 +95,7 @@ const char* const s_ArenaRuleMessagesHigh[69] = {
     "a", "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_007",
     "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_100",
 };
+/** The same from the champion's match on ("STG3_34"). */
 const char* const s_ArenaRuleMessagesChampion[69] = {
     "a", "stg3_tou_cp_041", "a", "stg3_tou_cp_042", "a", "stg3_tou_cp_044", "stg3_tou_cp_049", "a", "a", "a",
     "a", "stg3_tou_cp_050", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_040", "a",
@@ -102,11 +106,12 @@ const char* const s_ArenaRuleMessagesChampion[69] = {
     "a", "a", "a", "stg3_tou_cp_054", "stg3_tou_cp_053", "stg3_tou_cp_052", "a", "a", "stg3_tou_cp_102",
 };
 
-// FAKE: the step of the turn's burn check (BattleWork 0x8, a pad in the header).
-inline s32& FireCheckStep(BattleWork* work) { return *reinterpret_cast<s32*>(work->pad_8); }
 
-// Runs `unit`'s event `event` with function `func` as its attack event, with `value` in the
-// event's first local work.
+/**
+ * Runs `unit`'s event `event` with function `func` as its attack event, with `value` in the
+ * event's first local work.
+ */
+// FAKE: always_inline.
 __attribute__((always_inline)) inline void RunRecoveryEvent(BTLUNIT* unit, const char* event, const char* func,
                                                             s32 value) {
     as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
@@ -117,7 +122,7 @@ __attribute__((always_inline)) inline void RunRecoveryEvent(BTLUNIT* unit, const
     }
 }
 
-// As RunRecoveryEvent, the local word set through its integer reference (the command recoveries).
+/** As RunRecoveryEvent, the local word set through its integer reference (the command recoveries). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunRecoveryEventInt(BTLUNIT* unit, const char* event, const char* func,
                                                                s32 value) {
@@ -129,7 +134,7 @@ __attribute__((always_inline)) inline void RunRecoveryEventInt(BTLUNIT* unit, co
     }
 }
 
-// The sound and, for Mario and the partner, the vibration of a recovery.
+/** The sound and, for Mario and the partner, the vibration of a recovery. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayRecoverySe(BTLUNIT* unit) {
     unit->playSePos("SE_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
@@ -138,20 +143,19 @@ __attribute__((always_inline)) inline void PlayRecoverySe(BTLUNIT* unit) {
     }
 }
 
-// Whether the unit can be counted down: alive and with HP left.
+/** Whether the unit can be counted down: alive and with HP left. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsAlive(BTLUNIT* unit) {
     return unit->m_Status.m_KoTurn == 0 && unit->m_Hp >= 1;
 }
 
-// Whether the unit is alive (not KO'd by its status) and has HP left. BTLUNIT::checkStatus is inlined
-// only at link time, so its turn and power come first in the frame (power at x29-4, as in main).
+/** Whether the unit is alive (not KO'd by its status) and has HP left. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsLiving(BTLUNIT* unit) {
     return !unit->checkStatus(STATUS_DEAD) && unit->m_Hp >= 1;
 }
 
-// Counts the sleep down by a turn; true when it ended.
+/** Counts the sleep down by a turn; true when it ended. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownSleep(BTLUNIT* unit) {
     s32 turn;
@@ -169,7 +173,7 @@ __attribute__((always_inline)) inline bool CountDownSleep(BTLUNIT* unit) {
     return turn == 0;
 }
 
-// Counts a status kept in a turn and power pair down by a turn; true when it ended.
+/** Counts a status kept in a turn and power pair down by a turn; true when it ended. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatusDirect(BTLUNIT* unit, s32 type,
                                                                  s32 unit::UnitStatus::*turnField,
@@ -186,7 +190,7 @@ __attribute__((always_inline)) inline bool CountDownStatusDirect(BTLUNIT* unit, 
     return turn == 0;
 }
 
-// Counts status `type` of `unit` down by a turn, its power toward 0 as well; true when it ended.
+/** Counts status `type` of `unit` down by a turn, its power toward 0 as well; true when it ended. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatus(BTLUNIT* unit, s32 type, bool& counted) {
     s32 turn;
@@ -205,7 +209,7 @@ __attribute__((always_inline)) inline bool CountDownStatus(BTLUNIT* unit, s32 ty
     return turn == 0;
 }
 
-// Counts status `type` of `unit` down by a turn, its power kept until the end; true when it ended.
+/** Counts status `type` of `unit` down by a turn, its power kept until the end; true when it ended. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatusTurn(BTLUNIT* unit, s32 type, bool& counted) {
     s32 turn;
@@ -223,8 +227,10 @@ __attribute__((always_inline)) inline bool CountDownStatusTurn(BTLUNIT* unit, s3
     return turn == 0;
 }
 
-// Whether the unit has a status: the turns of every status (the size, attack and defence changes by
-// the sign of their power, the lowering ones taken off), as BTLUNIT::isDispStatus for the ones shown.
+/**
+ * Whether the unit has a status: the turns of every status (the size, attack and defence changes by
+ * the sign of their power, the lowering ones taken off), as BTLUNIT::isDispStatus for the ones shown.
+ */
 inline bool HasStatus(const BTLUNIT& unit) {
     s32 count = 0;
     count += unit.m_Status.m_SleepTurn;
@@ -256,20 +262,23 @@ inline bool HasStatus(const BTLUNIT& unit) {
     return count != 0;
 }
 
-// FAKE: an empty function called after the block of the freeze state's count-down. Until it is
-// inlined the block's end leads somewhere else than its two `continue`s, so the successful end keeps
-// a block of its own and the loop's latch is copied for it, as in main.
+// FAKE: an empty function called after the block of the freeze state's count-down. Until it is inlined the
+// block's end leads somewhere else than its two `continue`s, so the successful end keeps a block of its own
+// and the loop's latch is copied for it, as in the original.
+/** FAKE: an empty call that keeps a block of its own. */
 inline void KeepBlock() {}
 
-// Mario's recovery of his disabled commands: the event, then the sound and the vibration, each
-// looking Mario up again.
+/**
+ * Mario's recovery of his disabled commands: the event, then the sound and the vibration, each
+ * looking Mario up again.
+ */
 __attribute__((always_inline)) inline void RunMarioCommandRecovery() {
     RunRecoveryEventInt(g_BattleWork->getMario(), "status_recovery", "subsetevt_status_recovery", -1);
     g_BattleWork->getMario()->getBodyParts()->playSe("SE_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
     g_BattleWork->getMario()->getBodyParts()->playSe("VIB_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
 }
 
-// The partner's recovery of its disabled commands.
+/** The partner's recovery of its disabled commands. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunPartyCommandRecovery() {
     RunRecoveryEventInt(g_BattleWork->getParty(), "status_recovery", "subsetevt_status_recovery", -1);
@@ -278,7 +287,7 @@ __attribute__((always_inline)) inline void RunPartyCommandRecovery() {
 }
 
 #if TTYD_VERSION >= 101
-// The id of the battle's group (1.0.1 compares it with the tutorial lectures).
+/** The id of the battle's group (1.0.1 compares it with the tutorial lectures). */
 inline const char* BattleGroupId() {
     return g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
 }
@@ -286,12 +295,13 @@ inline const char* BattleGroupId() {
 
 }  // namespace
 
-// 1.0.1 skips the Happy Heart and Happy Flower badges in the tutorial lecture battles too (24740 bytes, was 24484 in
-// 1.0.0; data/version_diff.csv). Main keeps &m_SeqTurn in x22 (CodeGenPrepare leaves the address unsunk once it has more
-// than ~21 memory uses, so the lecture skips are separate blocks here: 23 uses; unit_fix_data.h and scene_obj.h are
-// included so that BattleWork is one LLVM type with work.cpp's, else GVN splits the g_BattleWork phis and the uses
-// stay below the limit).
-// 0x71006bd2ec
+/**
+ * The states of the turn: the badges' recoveries, the statuses that end or hurt, the stage's fog and nozzles,
+ * then the phases (GameCube TTYD's btlseqTurn). 1.0.1 skips the Happy Heart and Happy Flower badges in the
+ * tutorial lecture battles too.
+ */
+// FAKE: each skip of the lectures is a block of its own, and unit_fix_data.h and scene_obj.h are included,
+// only to keep the original's registers.
 void CommandWork::seqTurn() {
     // Whether a unit of the state at hand had something to show, and whether one recovered.
     bool any;
@@ -368,8 +378,8 @@ void CommandWork::seqTurn() {
                 FieldBattleInfo* info = g_BattleWork->m_FieldBattleInfo;
                 ui::Manager* manager = g_BattleWork->m_UIManager;
                 const char* message;
-                // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
-                // object at all (x0 is left as it is), which an object that is never set gives.
+                // FAKE: CompareNo works on the global pouch and never reads its object; the original passes
+                // no object at all (x0 is left as it is), which an object that is never set gives.
                 const pouch::GswEvent* event;
                 if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
                     if (pouch::g_Switch->getGsw("GSW_TOU_MARIO_RANK") <= 10) {
@@ -480,7 +490,7 @@ void CommandWork::seqTurn() {
                 s32 power;
                 unit->getStatus(STATUS_FIRE, &turn, &power);
                 if (power > 0) {
-                    FireCheckStep(g_BattleWork) = 0;
+                    g_BattleWork->m_FireCheckStep = 0;
                     BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);
                     goto next;
                 }
@@ -489,8 +499,8 @@ void CommandWork::seqTurn() {
             continue;
         case SEQ_TURN_STATE_BASE + 0xb:
             // The burns of the units on fire.
-            if (FireCheckStep(g_BattleWork) == 0) {
-                FireCheckStep(g_BattleWork) = 1;
+            if (g_BattleWork->m_FireCheckStep == 0) {
+                g_BattleWork->m_FireCheckStep = 1;
                 for (u32 i = 0; i < UNIT_MAX; i++) {
                     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
                     if (unit == nullptr) {
@@ -507,7 +517,7 @@ void CommandWork::seqTurn() {
                         unit->m_BurnDamageFlameActive = 1;
                     }
                 }
-            } else if (FireCheckStep(g_BattleWork) != 1) {
+            } else if (g_BattleWork->m_FireCheckStep != 1) {
                 if (!waitAllActiveEvtEnd(false)) {
                     return;
                 }
@@ -541,7 +551,7 @@ void CommandWork::seqTurn() {
                     }
                 }
                 if (done) {
-                    FireCheckStep(g_BattleWork)++;
+                    g_BattleWork->m_FireCheckStep++;
                 }
             }
             return;
@@ -945,9 +955,9 @@ void CommandWork::seqTurn() {
                     any = true;
                     recovered = true;
                 } else {
-                    // FAKE: keeps the false paths merged before `if (recovered)` so SimplifyCFG does not duplicate
-                    // the check onto KoTurn != 0 and turn == 0, shrinking `any`'s LiveInterval below the hoisted -1
-                    // so greedy allocates -1 to w27 and `any` to w28 as in main.
+                    // FAKE: keeps the false paths merged before `if (recovered)` so SimplifyCFG does not
+                    // duplicate the check onto KoTurn != 0 and turn == 0, shrinking `any`'s LiveInterval
+                    // below the hoisted -1 so greedy allocates -1 to w27 and `any` to w28 as in main.
                     FAKE_BARRIER();
                 }
                 if (recovered) {
@@ -1132,7 +1142,7 @@ void CommandWork::seqTurn() {
     }
 }
 
-// Makes `context` the attack event of `unit`, when it could be started.
+/** Makes `context` the attack event of `unit`, when it could be started. */
 // FAKE: always_inline: the calls in CommandWork::seqAct are all inlined in main.
 static inline __attribute__((always_inline)) bool KeepAttackEvent(BTLUNIT* unit, const as::ContextHandle& context) {
     if (context.get() == nullptr) {
@@ -1143,22 +1153,22 @@ static inline __attribute__((always_inline)) bool KeepAttackEvent(BTLUNIT* unit,
     return true;
 }
 
-// Stops the event of `handle`, passed on as a copy.
-// FAKE: the handle passed by value gets a stack slot of its own at each call, and the assignment
-// builds the copy from the live context, as main's copy does.
+/** Stops the event of `handle`, passed on as a copy. */
+// FAKE: the handle passed by value gets a stack slot of its own at each call, and the assignment builds
+// the copy from the live context, as the original's copy does.
 static inline void KillEventCopy(as::ContextHandle event, const as::ContextHandle& handle) {
     event = handle;
     unit::KillEvent(event);
 }
 
-// The turns left of the status `status` of `unit`.
+/** The turns left of the status `status` of `unit`. */
 static inline s32 StatusTurn(BTLUNIT* unit, s32 status) {
     s32 turn, power;
     unit->getStatus(status, &turn, &power);
     return turn;
 }
 
-// Clears the action command's guard record (as the GuardOn and GuardOff natives do).
+/** Clears the action command's guard record (as the GuardOn and GuardOff natives do). */
 static inline void ResetGuardInput(ACWork* ac) {
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
@@ -1166,7 +1176,7 @@ static inline void ResetGuardInput(ACWork* ac) {
     memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
 }
 
-// How many monsters are still in the battle: alive and taking part.
+/** How many monsters are still in the battle: alive and taking part. */
 static inline s32 CountLiveMonsters() {
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -1184,7 +1194,7 @@ static inline s32 CountLiveMonsters() {
     return num;
 }
 
-// Whether a status keeps the unit from taking commands: asleep, stunned, frozen or down.
+/** Whether a status keeps the unit from taking commands: asleep, stunned, frozen or down. */
 // FAKE: always_inline: both calls in CommandWork::seqAct are inlined in main.
 static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit) {
     s32 turn, power;
@@ -1204,15 +1214,15 @@ static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit)
     return turn != 0;
 }
 
-// FAKE: noinline: main keeps the comparison out of line.
-// 0x71006c59c0
+// FAKE: noinline: the original keeps the comparison out of line.
+/** Whether the unit kind is Vivian's. */
 __attribute__((noinline)) static bool IsVivian(const std::string& kind) {
     return kind == "UNITKIND_PARTY_VIVIAN";
 }
 
-// FAKE: inline, though main has it out of line: seqAct sets x0, which it does not read, and a plain
+// FAKE: inline, though the original has it out of line: seqAct sets x0, which it does not read, and a
+// plain
 // definition loses that argument before the link.
-// 0x71006c3f5c
 inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
     s32 i = 0;
     if (kindOneOnly) {
@@ -1245,7 +1255,6 @@ inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
     return i >= UNIT_MAX;
 }
 
-// 0x71006c3290
 void CommandWork::seqPhase() {
     BattleWork* wp = g_BattleWork;
     switch (wp->m_Phase) {
@@ -1276,7 +1285,10 @@ void CommandWork::seqPhase() {
     }
 }
 
-// 0x71006c32fc
+/**
+ * The move state of a phase: picks the next unit that acts from the phase's table and sets up its turn, shows
+ * and hides the status window, and ends the phase when no unit is left (GameCube TTYD's btlseqMove).
+ */
 void CommandWork::seqMove() {
     for (;;) {
         switch (BattleGetSeq(g_BattleWork, SEQ_MOVE)) {
@@ -1559,7 +1571,10 @@ void CommandWork::seqMove() {
     }
 }
 
-// 0x71006c418c
+/**
+ * The act state: runs the acting unit's attack event and waits for it, then for the audience, the counters
+ * and the units' deaths, and goes back to the move state (GameCube TTYD's btlseqAct).
+ */
 void CommandWork::seqAct() {
     // The countdown of the battle ran out.
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_TIME_UP) &&
@@ -1580,7 +1595,7 @@ void CommandWork::seqAct() {
         BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
         g_BattleWork->m_Audience->refreshVoiceLoops();
         unit->m_SuitoruPoint = 0;
-        unit->m_ActWork = 0;
+        unit->m_CounteredEvent = 0;
         AudienceWork* audience = g_BattleWork->m_Audience;
         audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_ACT_MASK;
         audience->m_ActReactionNum = 0;
@@ -1661,14 +1676,14 @@ void CommandWork::seqAct() {
             mario->m_MoveColorLvTarget = 96.0f;
         }
         BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
-        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 3);
+        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, BATTLEDATAINDEX_HIDE_EVENT);
         unit->m_AttackEventMode = 0x13;
         BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
         return;
     }
     case 0x6000005: {
         BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
-        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 2);
+        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, BATTLEDATAINDEX_WAKEUP_EVENT);
         unit->m_AttackEventMode = 3;
         BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
         return;
@@ -1787,11 +1802,11 @@ void CommandWork::seqAct() {
                 g_BattleWork->m_BattleFlags2 &= ~(BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT);
             }
         }
-        if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && isCommandEventEnd()) {
+        if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && startAudienceAttack()) {
             // The next item of a Double or Triple Dip.
             g_BattleWork->m_Audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_MULTI_ITEM;
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
-            unit->m_DamageWork = 0;
+            unit->reserved_1068 = 0;
             switch (unit->m_MultiItemState) {
             case 6:
                 unit->m_MultiItemState = 7;
@@ -1909,7 +1924,7 @@ void CommandWork::seqAct() {
                     }
                 }
             }
-            unit->m_DamageWork = 0;
+            unit->reserved_1068 = 0;
             switch (unit->m_MultiItemState) {
             case 0:
                 break;
@@ -1974,7 +1989,7 @@ void CommandWork::seqAct() {
     case 0x600000c:
         {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
-            // FAKE: the same wait in both arms: main keeps the tests.
+            // FAKE: the same wait in both arms: the original keeps the tests.
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                 (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
                 if (!waitAllActiveEvtEnd(false)) {
@@ -2087,7 +2102,7 @@ void CommandWork::seqAct() {
             if (unit->m_ActEndEvent.m_Func.getInt() != 0) {
                 as::ContextHandle context =
                     unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "actEndEvent",
-                                       reinterpret_cast<const char*>(unit->m_ActEndEvent.m_Func.getEventFunc()), 0);
+                                       unit->m_ActEndEvent.m_Func.getEventFuncName(), 0);
                 if (context.get() != nullptr) {
                     unit->m_ActEndEventContext = context;
                     context->m_BattleUnitId = unit->m_Id;
@@ -2103,7 +2118,7 @@ void CommandWork::seqAct() {
             if (unit->m_ActEndEvent.m_Func.getInt() != 0) {
                 as::ContextHandle context =
                     unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "actEndEvent",
-                                       reinterpret_cast<const char*>(unit->m_ActEndEvent.m_Func.getEventFunc()), 0);
+                                       unit->m_ActEndEvent.m_Func.getEventFuncName(), 0);
                 if (context.get() != nullptr) {
                     unit->m_ActEndEventContext = context;
                     context->m_BattleUnitId = unit->m_Id;
@@ -2140,7 +2155,7 @@ void CommandWork::seqAct() {
     case 0x6000014: {
         s32 num = CountLiveMonsters();
         BTLUNIT* unit;
-        // FAKE: the same wait in both arms: main keeps the tests.
+        // FAKE: the same wait in both arms: the original keeps the tests.
         if (num > 1 && ((unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)),
                         ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                          (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))))) {

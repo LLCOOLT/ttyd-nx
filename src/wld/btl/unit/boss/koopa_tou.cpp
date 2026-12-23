@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The unit's events by index. */
 data::BATTLEDATA koopa_tou_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_koopa_tou("ENEMY_KOOPA_TOU_BASIC_PARAM", 0, "ENEMY_KOOPA_TOU_REGIST_STATUS", 1,

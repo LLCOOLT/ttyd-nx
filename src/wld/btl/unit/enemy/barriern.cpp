@@ -16,8 +16,10 @@ namespace enemy {
 
 data::ENTRYUNIT entry_barriern_satellite_normal = {"プチバリアン", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
-// Five points each, relative to the barriern: x, y, and 1 for the point the satellite rests at
-// (-1 for the others).
+/**
+ * Five points each, relative to the barriern: x, y, and 1 for the point the satellite rests at
+ * (-1 for the others).
+ */
 math::Vec3 barriern_path1[] = {
     math::Vec3(25.0f, 0.0f, 1.0f),  math::Vec3(20.0f, -30.0f, -1.0f), math::Vec3(12.5f, -40.0f, -1.0f),
     math::Vec3(5.0f, -30.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
@@ -118,23 +120,24 @@ math::Vec3 barriern_path20[] = {
     math::Vec3(-30.0f, -25.0f, -1.0f), math::Vec3(-25.0f, -25.0f, 1.0f),
 };
 
+/** The unit's events by index. */
 data::BATTLEDATA barriern_data_table[] = {
-    {62, "btldefaultevt_Reaction_Barriern"},
-    {53, "barriern_dead_event"},
-    {50, "barriern_dmg_first_attack_pos"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Barriern"},
+    {BATTLEDATAINDEX_DMG_SUBEVENT_DEAD_EVENT_BEFORE, "barriern_dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "barriern_dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_barriern("ENEMY_BARRIERN_BASIC_PARAM", 0x4, "ENEMY_BARRIERN_REGIST_STATUS", 9, "btl_barriern_parts",
                                 "btl_barriern_init_event", barriern_data_table);
 
-// Returns true if unit work holds -1 (none).
+/** Returns true if unit work holds -1 (none). */
 static inline bool IsNoUnitWork(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
-        return work.m_Value.pointer == reinterpret_cast<void*>(-1);
+        return work.m_Value.i == -1;
     case UNITWORK_STRING:
-        return work.m_Value.str == reinterpret_cast<const char*>(-1);
+        return work.m_Value.i == -1;
     case UNITWORK_INT:
         return static_cast<s32>(work.m_Value.i) == -1;
     case UNITWORK_FLOAT:
@@ -144,19 +147,20 @@ static inline bool IsNoUnitWork(const UnitWork& work) {
     }
 }
 
-// The unit id of satellite `n` (-1 for none).
+/** The unit id of satellite `n` (-1 for none). */
 static inline s32 GetSatelliteId(BTLUNIT* unit, s32 n) {
     return unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n].getInt();
 }
 
-// Part 1 of the satellite with unit id `id`, which keeps the path it flew out along.
+/** Part 1 of the satellite with unit id `id`, which keeps the path it flew out along. */
 static inline UNITPARTS* GetSatelliteParts(u32 id) {
     return g_BattleWork->m_Units[id]->getParts(1);
 }
 
-// Satellite `n` starts its move along `path`: the spline built from the path's five points, and
-// the path kept in the satellite's part work (the GameCube release's barriernSatelliteTo_Init).
-// 0x7100708990
+/**
+ * Satellite `n` starts its move along `path`: the spline built from the path's five points, and the path kept
+ * in the satellite's part work (the GameCube release's barriernSatelliteTo_Init).
+ */
 bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
     if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n])) {
         return false;
@@ -173,10 +177,11 @@ bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
     return true;
 }
 
-// Satellite `n` moves one step along its spline (eased over 60 frames, counted on the field
-// clock's step) around the Yux, mirrored by the Yux's facing; its home moves with it. False once
-// it has arrived (the spline is freed) or when there is none (barriernSatelliteTo_Main).
-// 0x7100708b80
+/**
+ * Satellite `n` moves one step along its spline (eased over 60 frames, counted on the field clock's step)
+ * around the Yux, mirrored by the Yux's facing; its home moves with it. False once it has arrived (the spline
+ * is freed) or when there is none (barriernSatelliteTo_Main).
+ */
 bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + n])) {
@@ -214,7 +219,7 @@ bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     return true;
 }
 
-// The way back of each path out (barriern_path11-20 to barriern_path1-10).
+/** The way back of each path out (barriern_path11-20 to barriern_path1-10). */
 static math::Vec3* GetInsidePath(const void* outside) {
     if (outside == barriern_path11) return barriern_path1;
     if (outside == barriern_path12) return barriern_path2;
@@ -229,7 +234,7 @@ static math::Vec3* GetInsidePath(const void* outside) {
     return nullptr;
 }
 
-// The moves of the four satellites one frame on: 0 while one moves, 2 once all have arrived.
+/** The moves of the four satellites one frame on: 0 while one moves, 2 once all have arrived. */
 static inline s32 MoveSatellites(BTLUNIT* unit) {
     bool moving0 = BarriernSatelliteToMain(unit, 0);
     bool moving1 = BarriernSatelliteToMain(unit, 1);
@@ -238,9 +243,10 @@ static inline s32 MoveSatellites(BTLUNIT* unit) {
     return (moving3 || moving2 || moving1 || moving0) ? 0 : 2;
 }
 
-// The satellites fly back to the Yux, each along the way back of the path it flew out along
-// (the native barriernSatelliteToInside).
-// 0x7100708630
+/**
+ * The satellites fly back to the Yux, each along the way back of the path it flew out along (the native
+ * barriernSatelliteToInside).
+ */
 s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId) {
     BTLUNIT* unit = GetUnit(unitId);
     if (isFirstCall) {
@@ -264,7 +270,7 @@ s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId) {
     return MoveSatellites(unit);
 }
 
-// The next satellite from slot `i` on starts along `path`; the slot after it.
+/** The next satellite from slot `i` on starts along `path`; the slot after it. */
 static inline s32 SendSatellite(BTLUNIT* unit, s32 i, math::Vec3* path) {
     while (!BarriernSatelliteToInit(unit, i, path)) {
         i++;
@@ -272,9 +278,10 @@ static inline s32 SendSatellite(BTLUNIT* unit, s32 i, math::Vec3* path) {
     return i + 1;
 }
 
-// The first `num` satellites (1 to 4) fly out from the Yux along their paths out (the native
-// barriernSatelliteToOutside).
-// 0x7100708e20
+/**
+ * The first `num` satellites (1 to 4) fly out from the Yux along their paths out (the native
+ * barriernSatelliteToOutside).
+ */
 s32 BarriernSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
     BTLUNIT* unit = GetUnit(unitId);
     if (isFirstCall) {
@@ -305,18 +312,21 @@ s32 BarriernSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
     return MoveSatellites(unit);
 }
 
-// Satellite `n` is tagged as having flown out along `path` (the battle work read once by the
-// caller).
+/**
+ * Satellite `n` is tagged as having flown out along `path` (the battle work read once by the
+ * caller).
+ */
 static inline void SetOutPath(BattleWork* wp, BTLUNIT* unit, s32 n, math::Vec3* path) {
     wp->m_Units[static_cast<u32>(GetSatelliteId(unit, n))]
         ->getParts(1)
         ->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] = UnitWork(static_cast<void*>(path));
 }
 
-// The first `num` satellites (1 to 4) are tagged with the paths out they would fly, so that
-// they fly back along the matching ways back (the native outSplineTableSet). The last
-// satellite of each count is tagged once after the switch (main shares that lookup).
-// 0x71007090b0
+/**
+ * The first `num` satellites (1 to 4) are tagged with the paths out they would fly, so that they fly back
+ * along the matching ways back (the native outSplineTableSet). The last satellite of each count is tagged once
+ * after the switch.
+ */
 void BarriernOutSplineTableSet(s32 unitId, s32 num) {
     BTLUNIT* unit = GetUnit(unitId);
     BattleWork* wp = g_BattleWork;

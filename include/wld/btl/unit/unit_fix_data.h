@@ -7,6 +7,7 @@
 
 #include "math/vector.h"
 #include "types.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/btlunit.h"
 
@@ -14,8 +15,10 @@ namespace wld {
 namespace btl {
 namespace data {
 
-// The fixed data of a unit kind (RTTI wld::btl::data::UNITFIXDATA, the entries of
-// g_UnitFixDataTable, registered under the kind's Japanese name).
+/**
+ * The fixed data of a unit kind (RTTI wld::btl::data::UNITFIXDATA, the entries of
+ * g_UnitFixDataTable, registered under the kind's Japanese name).
+ */
 struct UNITFIXDATA {
     UNITFIXDATA(const char* basicParam, u32 flags, const char* registStatus, u8 group, const char* parts,
                 const char* initEvent, BATTLEDATA* dataTable)
@@ -37,8 +40,10 @@ struct UNITFIXDATA {
     s32 pad_38;
 };
 
-// A unit a battle places (RTTI wld::btl::data::ENTRYUNIT, the entries of g_EntryUnitTable), laid
-// out like the GameCube game's BattleUnitSetup.
+/**
+ * A unit a battle places (RTTI wld::btl::data::ENTRYUNIT, the entries of g_EntryUnitTable), laid
+ * out like the GameCube game's BattleUnitSetup.
+ */
 struct ENTRYUNIT {
     // The unit kind, by its name in g_UnitFixDataTable.
     const char* m_Name;
@@ -57,15 +62,15 @@ static_assert(sizeof(ENTRYUNIT) == 0x40, "ENTRYUNIT layout");
 
 // The unit kinds' fixed data, which data::SetupTables registers by the kinds' Japanese names.
 namespace unit {
-// The kinds whose data files are not decompiled yet (names invented from the kinds' Japanese names).
-extern data::UNITFIXDATA unit_barrel;  // 0x7102616fb8
-extern data::UNITFIXDATA unit_shudan_chorobon;  // 0x71025ba510
-extern data::UNITFIXDATA unit_batten_leader;  // 0x71025b4198
-extern data::UNITFIXDATA unit_hyper_togezo;  // 0x7100edf8b0
-extern data::UNITFIXDATA unit_tatsujin_kinopio;  // 0x71025e13e0
-extern data::UNITFIXDATA unit_koburon;  // 0x71025e14e0
-extern data::UNITFIXDATA unit_prince_mush;  // 0x7102617340
-extern data::UNITFIXDATA unit_prince_mush_bunshin;  // 0x7102617380
+// Names invented from the kinds' Japanese names.
+extern data::UNITFIXDATA unit_barrel;
+extern data::UNITFIXDATA unit_shudan_chorobon;
+extern data::UNITFIXDATA unit_batten_leader;
+extern data::UNITFIXDATA unit_hyper_togezo;
+extern data::UNITFIXDATA unit_tatsujin_kinopio;
+extern data::UNITFIXDATA unit_koburon;
+extern data::UNITFIXDATA unit_prince_mush;
+extern data::UNITFIXDATA unit_prince_mush_bunshin;
 }  // namespace unit
 namespace unit {
 namespace boss {

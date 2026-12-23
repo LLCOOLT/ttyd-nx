@@ -21,8 +21,9 @@ void Init::enter(Item* item) {
     m_Step = 0;
 }
 
-// FAKE: the handle copied with its object read first and the fields stored in assign()'s order
-// (index, serial, type, object); a plain assignment orders the merged values the other way round.
+// FAKE: the handle copied with its object read first and the fields stored in assign()'s order (index,
+// serial, type, object); a plain assignment orders the merged values the other way round.
+/** dst = h. */
 static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::HandleBase& h) {
     util::HandlePtr* object = h.m_Object;
     u32 index = h.m_Index;
@@ -34,7 +35,6 @@ static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::Hand
     dst.m_Object = object;
 }
 
-// 0x710079aa58
 void Init::update(Item* item) {
     if (m_Step == 0) {
         // The item waits its entry frames, then its model, and is set up within the battle's
@@ -70,8 +70,8 @@ void Init::update(Item* item) {
         effect::Effect* effect = handle.get();
         CopyHandleObjectFirst(effect->m_FollowItem, util::Handle<Item>(item));
         effect->m_FollowItemOn = true;
-        effect->m_FollowItemScale = true;
-        effect->m_FollowItemPosOnly = false;
+        effect->m_FollowItemPosOnly = true;
+        effect->m_FollowItemIgnoreVisible = false;
     }
     item->m_StateManager.change(static_cast<ItemStateId>(item->m_NextState));
 }

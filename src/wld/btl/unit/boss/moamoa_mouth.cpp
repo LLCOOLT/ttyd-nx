@@ -7,9 +7,10 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+/** The unit's events by index. */
 data::BATTLEDATA moamoa_mouth_data_table[] = {
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_moamoa_mouth("ENEMY_MOAMOA_MOUTH_BASIC_PARAM", 0x240000, "ENEMY_MOAMOA_MOUTH_REGIST_STATUS", 1,

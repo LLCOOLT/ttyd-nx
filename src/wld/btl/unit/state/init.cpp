@@ -15,7 +15,6 @@ void Init::enter(Model* model) {
     m_Step = 0;
 }
 
-// 0x71007a31b8
 void Init::update(Model* model) {
     if (m_Step != 0) {
         return;

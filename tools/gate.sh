@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate: rebuild everything, then check every O/m/M function against the original.
+# The gate: build what has changed, then check every O/m/M function against the original.
 # Prints exactly one result line. Compare that line, never the exit status of a pipe.
 #   GATE OK (O <n>, m <n>, M <n>)
 # It checks main 1.0.1. `tools/gate.sh --version 1.0.0` builds and checks 1.0.0 instead (docs/VERSIONS.md;

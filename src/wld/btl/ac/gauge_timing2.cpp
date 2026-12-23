@@ -1,5 +1,5 @@
-// The second timing gauge action command (unit ui/hud_3, entry 6 of the action command table at
-// 0x7100ecefe0): a gauge runs and A is pressed as it passes each mark.
+// The second timing gauge action command (entry 6 of the action command table): a gauge runs and A is pressed
+// as it passes each mark.
 
 #include <math.h>
 #include <random>
@@ -35,19 +35,22 @@ const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
-// Where the marks are on the gauge (0 to 100): three of them, or four.
+/** Where the marks are on the gauge (0 to 100): three of them, or four. */
 const f32 s_KeyPos3[] = {23.68f, 53.95f, 84.21f};
+/** Where the four marks are, in hundredths of the gauge. */
 const f32 s_KeyPos4[] = {17.11f, 39.47f, 61.84f, 84.21f};
 
 }  // namespace
 
-// Inlined from ui_gauge_timing2.cpp at ThinLTO so IndVarSimplify does not apply LFTR.
+/** Whether the gauge is in the window of a mark still open, and the mark a press scores. */
+// FAKE: defined in ui_gauge_timing2.cpp, so that it is inlined only when the program is linked.
 void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed);
 
-// Runs a frame of the command: m_Params[2] marks on a gauge that runs for m_Params[1] frames;
-// a press within m_Params[4] tenths of a mark after it scores it (m_OutputParams[0] counts
-// them). 0 once the command has closed or a confused unit's result is drawn, 1 otherwise.
-// 0x71004c0030
+/**
+ * Runs a frame of the command: m_Params[2] marks on a gauge that runs for m_Params[1] frames; a press within
+ * m_Params[4] tenths of a mark after it scores it (m_OutputParams[0] counts them). 0 once the command has
+ * closed or a confused unit's result is drawn, 1 otherwise.
+ */
 s32 GaugeTiming2Main() {
     ACWork* ac = g_BattleWork->m_AC;
     f32 wait;
@@ -93,16 +96,9 @@ s32 GaugeTiming2Main() {
         g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming2>()->start();
         s32 count = ac->m_Params[2];
         s32 dur = ac->m_Params[1];
-        struct TimingInit {
-            f32 frame;
-            f32 gauge;
-            f32 time;
-            s32 duration;
-        };
-        TimingInit& timing = *reinterpret_cast<TimingInit*>(&ac->m_TimingFrame);
-        *reinterpret_cast<u64*>(&timing) = 0;
-        timing.time = 0.0f;
-        timing.duration = dur;
+        std::memset(&ac->m_TimingFrame, 0, offsetof(ACWork, m_TimingTime) - offsetof(ACWork, m_TimingFrame));
+        ac->m_TimingTime = 0.0f;
+        ac->m_TimingDuration = dur;
         ac->m_ResultAC = 0;
         ac->m_TimingInWindow = false;
         ac->m_OutputParams[0] = 0;
@@ -198,13 +194,15 @@ close_ac:
     return 0;
 }
 
-// The action command's result (ACWork::m_Result).
+/** The action command's result (ACWork::m_Result). */
 s32 GaugeTiming2Result() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the action command: moves its step (ACWork::m_Timer) to the stopping one unless bit 0 of
-// its display flags is set.
+/**
+ * Stops the action command: moves its step (ACWork::m_Timer) to the stopping one unless bit 0 of
+ * its display flags is set.
+ */
 void GaugeTiming2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & 1)) {

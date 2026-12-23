@@ -21,7 +21,7 @@ namespace boss {
 // of MoamoaBomb) instead of along its chain.
 const u16 EXT_MOAMOA_FLAG_DRIVEN = 1;
 
-// One moamoa of the swarm (0xa0 bytes).
+/** One moamoa of the swarm (0xa0 bytes). */
 struct ExtMoamoa {
     u16 flags;  // 0x00 (EXT_MOAMOA_FLAG_*)
     u16 flags2;  // 0x02 (only cleared, by MoamoaOn)
@@ -63,7 +63,7 @@ static_assert(sizeof(ExtMoamoa) == 0xa0, "ExtMoamoa layout");
 static_assert(offsetof(ExtMoamoa, type) == 0x58, "ExtMoamoa layout");
 static_assert(offsetof(ExtMoamoa, blinkTime) == 0x94, "ExtMoamoa layout");
 
-// ExtMoamoaWork::chainModels: the body, tentacles C, B and A, and the mouth.
+/** ExtMoamoaWork::chainModels: the body, tentacles C, B and A, and the mouth. */
 enum ExtMoamoaModelSlot {
     EXT_MOAMOA_MODEL_BODY = 0,
     EXT_MOAMOA_MODEL_TENTACLE_C = 1,
@@ -76,8 +76,10 @@ enum ExtMoamoaModelSlot {
 // The number of chains (g_MoamoaChainBones).
 const s32 EXT_MOAMOA_CHAIN_NUM = 61;
 
-// One animation group of the swarm (0x2c bytes): a character's motion, and the run of the
-// large crowd's entries showing it.
+/**
+ * One animation group of the swarm (0x2c bytes): a character's motion, and the run of the
+ * large crowd's entries showing it.
+ */
 struct ExtMoamoaGroup {
     char anim[0x10];  // 0x00
     char pose[0x10];  // 0x10
@@ -88,7 +90,7 @@ struct ExtMoamoaGroup {
 static_assert(sizeof(ExtMoamoaGroup) == 0x2c, "ExtMoamoaGroup layout");
 static_assert(offsetof(ExtMoamoaGroup, num) == 0x28, "ExtMoamoaGroup layout");
 
-// The swarm's work.
+/** The swarm's work. */
 struct ExtMoamoaWork {
     // Only cleared (MoamoaOn).
     u16 flags;          // 0x00
@@ -125,30 +127,32 @@ static_assert(sizeof(ExtMoamoaWork) == 0x980, "ExtMoamoaWork layout");
 static_assert(offsetof(ExtMoamoaWork, bodyWork) == 0x938, "ExtMoamoaWork layout");
 static_assert(offsetof(ExtMoamoaWork, stage) == 0x974, "ExtMoamoaWork layout");
 
-// The swarm's work (0x71025b7a90).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The swarm's work.
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
-// The random numbers of the natives (0x71025b70c8), seeded from a random device.
+// The random numbers of the natives, seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;
 
-// The joints each chain of moamoa runs between (0x7100ecbdd8): tentacles C, B and A (0-17), the
-// mouth (18-35), the legs (36-59) and the centre (60). Shared with the field's swarm (rsh_06).
-// Defined in moamoa_bones.cpp: main reaches both through the GOT.
+/**
+ * The joints each chain of moamoa runs between: tentacles C, B and A (0-17), the mouth (18-35), the legs
+ * (36-59) and the centre (60). Shared with the field's swarm (rsh_06).
+ */
 extern const char* g_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2];
-// The bone the limbs' offsets are measured at (0x7100ecc1a8).
+// The bone the limbs' offsets are measured at.
 extern const char* g_MoamoaRootBone;
 
-// Moves the swarm onto the tentacles (moamoa1_on) or the mouth (moamoa2_on).
-void Moamoa1On();  // 0x7100702c10
-void Moamoa2On();  // 0x7100703090
-// Creates the swarm for the unit `unitId` (moamoa_on; the native evt_moamoa).
-void MoamoaOn(s32 unitId);  // 0x71007033f0
-// The large crowd's init and main hooks of the swarm (ext_moamoa_init, ext_moamoa_main).
-void MoamoaExtInit();  // 0x7100703f00
-void MoamoaExtMain();  // 0x71007040c0
-// The body's scale after the parts the unit `unitId` lost; releases the swarm (2) once the unit
-// is gone, else 0 (moamoa_set_bodyScale).
-s32 MoamoaSetBodyScale(s32 unitId);  // 0x7100705040
+/** Moves the swarm onto the tentacles (moamoa1_on) or the mouth (moamoa2_on). */
+void Moamoa1On();
+void Moamoa2On();
+/** Creates the swarm for the unit `unitId` (moamoa_on; the native evt_moamoa). */
+void MoamoaOn(s32 unitId);
+/** The large crowd's init and main hooks of the swarm (ext_moamoa_init, ext_moamoa_main). */
+void MoamoaExtInit();
+void MoamoaExtMain();
+/**
+ * The body's scale after the parts the unit `unitId` lost; releases the swarm (2) once the unit
+ * is gone, else 0 (moamoa_set_bodyScale).
+ */
+s32 MoamoaSetBodyScale(s32 unitId);
 
 }  // namespace boss
 }  // namespace unit

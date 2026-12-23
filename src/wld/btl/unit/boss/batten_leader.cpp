@@ -17,40 +17,37 @@ namespace wld {
 namespace btl {
 namespace unit {
 
-// The unit kind's entry (0x71025b32c0). Hidden: the battle data module reaches it with adrp/add
-// (src/wld/btl/data/main_units.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The unit kind's entry (data/main_units.cpp registers it).
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_batten_satellite = {"バツバリアン", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 namespace boss {
 
-// The parts' pose tables (0x71025b3300-0x71025b3a90): a pose label and its frames, ended by 0.
-// Nothing in main reads them by address; data/lto_symbols.txt keeps them.
-UnitWork pose_table_batten_leader_00[] = {"L_1B", -2, "L_1A", 80, "L_1B", 80, 0};  // 0x71025b3300
-UnitWork pose_table_batten_leader_01[] = {"L_4E", 0, 0};  // 0x71025b3370
-UnitWork pose_table_batten_leader_02[] = {"L_1B", -3, "L_1A", 200, 0};  // 0x71025b33a0
-UnitWork pose_table_batten_leader_03[] = {"L_4A", 400, "L_4A", 400, "L_4B", 400, "L_4A", 400, 0};  // 0x71025b33f0
-UnitWork pose_table_batten_leader_04[] = {"L_3A", 400, "L_3B", 400, "L_3A", 400, "L_3A", 400, 0};  // 0x71025b3480
-UnitWork pose_table_batten_leader_05[] = {"L_2B", 400, "L_2A", 400, "L_2A", 400, "L_2A", 400, 0};  // 0x71025b3510
-UnitWork pose_table_batten_leader_06[] = {"L_4A", 200, "L_4A", 200, "L_4B", 200, "L_4A", 200, 0};  // 0x71025b35a0
-UnitWork pose_table_batten_leader_07[] = {"L_3A", 200, "L_3B", 200, "L_3A", 200, "L_3A", 200, 0};  // 0x71025b3630
-UnitWork pose_table_batten_leader_08[] = {"L_2B", 200, "L_2A", 200, "L_2A", 200, "L_2A", 200, 0};  // 0x71025b36c0
-UnitWork pose_table_batten_leader_09[] = {"L_4A", -4, "L_4B", -4, 0};  // 0x71025b3750
-UnitWork pose_table_batten_leader_10[] = {"L_3A", -4, "L_3B", -4, 0};  // 0x71025b37a0
-UnitWork pose_table_batten_leader_11[] = {"L_2B", -4, "L_2A", -4, 0};  // 0x71025b37f0
-UnitWork pose_table_batten_leader_12[] = {"L_4E", 0, 0};  // 0x71025b3840
-UnitWork pose_table_batten_leader_13[] = {"L_3E", 0, 0};  // 0x71025b3870
-UnitWork pose_table_batten_leader_14[] = {"L_2E", 0, 0};  // 0x71025b38a0
-UnitWork pose_table_batten_leader_15[] = {"L_4A", -1, 0};  // 0x71025b38d0
-UnitWork pose_table_batten_leader_16[] = {"L_3A", -1, 0};  // 0x71025b3900
-UnitWork pose_table_batten_leader_17[] = {"L_2A", -1, 0};  // 0x71025b3930
-UnitWork pose_table_batten_leader_18[] = {"L_4B", -1, 0};  // 0x71025b3960
-UnitWork pose_table_batten_leader_19[] = {"L_3B", -1, 0};  // 0x71025b3990
-UnitWork pose_table_batten_leader_20[] = {"L_2B", -1, 0};  // 0x71025b39c0
-UnitWork pose_table_batten_leader_21[] = {"L_3C", 0, "L_3B", 1000, "L_3D", 0, "L_3A", 1000, 0};  // 0x71025b39f0
-UnitWork pose_table_batten_leader_22[] = {"L_3A", -1, 0};  // 0x71025b3a80
+/** The parts' pose tables: a pose label and its frames, ended by 0. Unknown: nothing reads them. */
+UnitWork pose_table_batten_leader_00[] = {"L_1B", -2, "L_1A", 80, "L_1B", 80, 0};
+UnitWork pose_table_batten_leader_01[] = {"L_4E", 0, 0};
+UnitWork pose_table_batten_leader_02[] = {"L_1B", -3, "L_1A", 200, 0};
+UnitWork pose_table_batten_leader_03[] = {"L_4A", 400, "L_4A", 400, "L_4B", 400, "L_4A", 400, 0};
+UnitWork pose_table_batten_leader_04[] = {"L_3A", 400, "L_3B", 400, "L_3A", 400, "L_3A", 400, 0};
+UnitWork pose_table_batten_leader_05[] = {"L_2B", 400, "L_2A", 400, "L_2A", 400, "L_2A", 400, 0};
+UnitWork pose_table_batten_leader_06[] = {"L_4A", 200, "L_4A", 200, "L_4B", 200, "L_4A", 200, 0};
+UnitWork pose_table_batten_leader_07[] = {"L_3A", 200, "L_3B", 200, "L_3A", 200, "L_3A", 200, 0};
+UnitWork pose_table_batten_leader_08[] = {"L_2B", 200, "L_2A", 200, "L_2A", 200, "L_2A", 200, 0};
+UnitWork pose_table_batten_leader_09[] = {"L_4A", -4, "L_4B", -4, 0};
+UnitWork pose_table_batten_leader_10[] = {"L_3A", -4, "L_3B", -4, 0};
+UnitWork pose_table_batten_leader_11[] = {"L_2B", -4, "L_2A", -4, 0};
+UnitWork pose_table_batten_leader_12[] = {"L_4E", 0, 0};
+UnitWork pose_table_batten_leader_13[] = {"L_3E", 0, 0};
+UnitWork pose_table_batten_leader_14[] = {"L_2E", 0, 0};
+UnitWork pose_table_batten_leader_15[] = {"L_4A", -1, 0};
+UnitWork pose_table_batten_leader_16[] = {"L_3A", -1, 0};
+UnitWork pose_table_batten_leader_17[] = {"L_2A", -1, 0};
+UnitWork pose_table_batten_leader_18[] = {"L_4B", -1, 0};
+UnitWork pose_table_batten_leader_19[] = {"L_3B", -1, 0};
+UnitWork pose_table_batten_leader_20[] = {"L_2B", -1, 0};
+UnitWork pose_table_batten_leader_21[] = {"L_3C", 0, "L_3B", 1000, "L_3D", 0, "L_3A", 1000, 0};
+UnitWork pose_table_batten_leader_22[] = {"L_3A", -1, 0};
 
-// A satellite's flight (0x90 bytes), kept in the leader's unit work 14 + n while it flies.
+/** A satellite's flight (0x90 bytes), kept in the leader's unit work 14 + n while it flies. */
 struct SatelliteMove {
     s32 num;              // 0x00: the points of the path (5)
     math::Vec3* points;   // 0x08
@@ -60,8 +57,7 @@ struct SatelliteMove {
     u8 pad_84[0x90 - 0x84];
 };
 
-// The paths back to the leader (0x71025b3ab0), each the way back of the path out with the same
-// index.
+/** The paths back to the leader, each the way back of the path out with the same index. */
 static math::Vec3 s_SatelliteInPath0[5] = {math::Vec3(38.0f, 45.0f, 25.0f),
     math::Vec3(30.4f, -0.6000023f, -5.0f),
     math::Vec3(19.0f, -15.799999f, -5.0f),
@@ -113,8 +109,7 @@ static math::Vec3 s_SatelliteInPath9[5] = {math::Vec3(-38.0f, 7.0f, 25.0f),
     math::Vec3(-30.4f, 7.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
 
-// The paths away from the leader (0x71025b3dd0): one for one satellite, two for two, three for
-// three and four for four.
+/** The paths away from the leader: one for one satellite, two for two, three for three and four for four. */
 static math::Vec3 s_SatelliteOutPath0[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-53.2f, -8.200001f, -5.0f),
     math::Vec3(-60.8f, 45.0f, -5.0f),
@@ -166,13 +161,13 @@ static math::Vec3 s_SatelliteOutPath9[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-45.600002f, 7.0f, -5.0f),
     math::Vec3(-38.0f, 7.0f, 25.0f)};
 
-// Whether a value of the unit's data is -1, which means "none", whatever its type.
+/** Whether a value of the unit's data is -1, which means "none", whatever its type. */
 static inline bool IsNoUnitWork(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
-        return work.m_Value.pointer == reinterpret_cast<void*>(-1);
+        return work.m_Value.i == -1;
     case UNITWORK_STRING:
-        return work.m_Value.str == reinterpret_cast<const char*>(-1);
+        return work.m_Value.i == -1;
     case UNITWORK_INT:
         return static_cast<s32>(work.m_Value.i) == -1;
     case UNITWORK_FLOAT:
@@ -182,14 +177,13 @@ static inline bool IsNoUnitWork(const UnitWork& work) {
     }
 }
 
-// Starts satellite `no` of `leader` on `path`; false when the leader has no satellite `no`.
-// 0x71006f3570
+/** Starts satellite `no` of `leader` on `path`; false when the leader has no satellite `no`. */
 bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
     SatelliteMove* move = static_cast<SatelliteMove*>(g_BattleAllocator.Allocate(sizeof(SatelliteMove), 0x20));
     if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
         return false;
     }
-    // FIXME: unit work 14 + n runs past UNIT_WORK_MAX for the third and fourth satellites.
+    // BUG: unit work 14 + n runs past UNIT_WORK_MAX for the third and fourth satellites.
     UnitWork& slot = leader->m_UnitWork[no + 14];
     slot.m_Type = UNITWORK_POINTER;
     slot.m_Value.pointer = move;
@@ -204,9 +198,10 @@ bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
     return true;
 }
 
-// Moves satellite `no` of `leader` a frame along its path; false when it is not flying (and
-// frees the flight once its 60 frames are over).
-// 0x71006f3750
+/**
+ * Moves satellite `no` of `leader` a frame along its path; false when it is not flying (and frees the flight
+ * once its 60 frames are over).
+ */
 bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
@@ -245,7 +240,7 @@ bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     return false;
 }
 
-// Way back matching an outward path pointer (`s_SatelliteOutPath*`), or null.
+/** Way back matching an outward path pointer (`s_SatelliteOutPath*`), or null. */
 static math::Vec3* GetBattenInsidePath(const void* outside) {
     if (outside == s_SatelliteOutPath0) return s_SatelliteInPath0;
     if (outside == s_SatelliteOutPath1) return s_SatelliteInPath1;
@@ -260,7 +255,7 @@ static math::Vec3* GetBattenInsidePath(const void* outside) {
     return nullptr;
 }
 
-// The next satellite from slot `i` on starts along `path`; the slot after it.
+/** The next satellite from slot `i` on starts along `path`; the slot after it. */
 static inline s32 SendBattenSatellite(BTLUNIT* leader, s32 i, math::Vec3* path) {
     while (!StartSatelliteMove(leader, i, path)) {
         i++;
@@ -268,9 +263,10 @@ static inline s32 SendBattenSatellite(BTLUNIT* leader, s32 i, math::Vec3* path) 
     return i + 1;
 }
 
-// Flies the satellites of the unit `unitId` means back to it, each on the way back of the path
-// it flew out on; 2 once none flies any more.
-// 0x71006f3230
+/**
+ * Flies the satellites of the unit `unitId` means back to it, each on the way back of the path it flew out on;
+ * 2 once none flies any more.
+ */
 s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
     (void)num;
     BTLUNIT* leader = GetUnit(unitId);
@@ -303,9 +299,10 @@ s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
     return moving != 0 ? 0 : 2;
 }
 
-// Flies `num` (1 to 4) satellites of the unit `unitId` means out from it, each on the next of its
-// paths for that number; 2 once none flies any more, or at once for another number.
-// 0x71006f39e0
+/**
+ * Flies `num` (1 to 4) satellites of the unit `unitId` means out from it, each on the next of its paths for
+ * that number; 2 once none flies any more, or at once for another number.
+ */
 s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
     BTLUNIT* leader = GetUnit(unitId);
     if (isFirstCall) {
@@ -345,14 +342,15 @@ s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
 }
 
 
+/** The unit's events by index. */
 data::BATTLEDATA batten_leader_data_table[] = {
-    {58, "damage_event_swallow"},
-    {59, "damage_event_swallow"},
-    {60, "damage_event_swallow"},
-    {11, "damage_sub_event"},
-    {51, "predead_event"},
-    {52, "dead_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_SWALLOW_FAILED, "damage_event_swallow"},
+    {BATTLEDATAINDEX_DMG_SWALLOW_SPEW, "damage_event_swallow"},
+    {BATTLEDATAINDEX_DMG_SWALLOW_SHOT, "damage_event_swallow"},
+    {BATTLEDATAINDEX_DMG_DEFAULT_EVENT, "damage_sub_event"},
+    {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 }  // namespace boss

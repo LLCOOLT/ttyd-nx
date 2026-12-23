@@ -1,8 +1,5 @@
-// The battle unit data file party/barrel (Admiral Bobbery): fixed data for the battle data
-// module, and the flight of his thrown bomb.
-// FIXME: data/units.csv puts these three functions (0x7100abb0e0-0x7100abbac0) at the end of
-// ui/hud/tou_ranking; the static initialiser 0x7100abb920 fills PARTY_BARREL_BASIC_PARAM, so they
-// are this data file's. The file name is invented after the data's names.
+// The battle unit data file party/barrel (Admiral Bobbery): fixed data for the battle data module, and the
+// flight of his thrown bomb. The file name is invented after the data's names.
 
 #include <cmath>
 
@@ -25,11 +22,12 @@ const s32 KIND_ID_SHOT_SPREAD = 3;
 
 namespace party {
 
-// One frame of the flight of the shot of unit `id`, thrown at `angle` degrees with `power`: it
-// rises and falls by the unit's fall acceleration and moves along its move angle until it lands,
-// on the stage or on the audience's area beyond its depth. The landing place and the move speed
-// back in `*x`, `*y`, `*z` and `*speed`; 0 while it flies, 1 once it has landed.
-// 0x7100abb0e0
+/**
+ * One frame of the flight of the shot of unit `id`, thrown at `angle` degrees with `power`: it rises and falls
+ * by the unit's fall acceleration and moves along its move angle until it lands, on the stage or on the
+ * audience's area beyond its depth. The landing place and the move speed back in `*x`, `*y`, `*z` and
+ * `*speed`; 0 while it flies, 1 once it has landed.
+ */
 s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed) {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = id < UNIT_MAX ? wp->m_Units[id] : nullptr;
@@ -51,8 +49,8 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
         unit->m_MoveSpeed = nn::util::SinEst(radians) * force * 0.75f * 0.8f;
     }
     f32 time = pouch::g_PouchData->fieldTimeStep;
-    // Steps of at most one frame. The landing test is the negated rise test, and the step is taken
-    // off with its own fmin, as the original's code shows.
+    // Steps of at most one frame.
+    // FAKE: the landing test is the negated rise test, and the step is taken off with its own fmin.
     f32 floor;
     f32 posY;
     if (time > 0.0f) {
@@ -96,6 +94,7 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
     return 1;
 }
 
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyBarrel_weapons[] = {
     "PARTY_WEAPON_PBM_NORMAL",
@@ -104,28 +103,29 @@ __attribute__((used)) const char* partyBarrel_weapons[] = {
     "PARTY_WEAPON_PBM_LV3",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on,
-// counting them in `*num`.
-// 0x7100abb4c0
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyBarrel_weapons);
 }
 
 data::ENTRYUNIT entry_npc_barrel = {"NPCボムゾウ", 2, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA barrel_data_table[] = {
-    {5, "barrel_appeal_event"},
-    {6, "attack_audience_event"},
-    {1, reinterpret_cast<void*>(partyBarrelMakeWeaponTable)},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyBarrel_reborn_event"},
-    {69, "party_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {71, "lvup_delete_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {8, "partyBarrel_recovery_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "barrel_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "attack_audience_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyBarrelMakeWeaponTable},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyBarrel_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "party_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_EVT_LVUP_DELETE, "lvup_delete_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_RECOVERY_EVENT, "partyBarrel_recovery_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", 0x2000000, "PARTY_BARREL_REGIST_STATUS", 1,
@@ -136,4 +136,3 @@ data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", 0x2000000, "PARTY_BARR
 }  // namespace btl
 }  // namespace wld
 
-// 0x7100abb920 (_GLOBAL__sub_I_barrel.cpp): the initialisers of barrel_data_table and unit_barrel.

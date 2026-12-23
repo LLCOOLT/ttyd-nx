@@ -38,7 +38,7 @@ const s32 UNIT_PARTS_MAX = 64;
 // A position component that the position setters leave as it is (the scripts' "no value").
 const f32 POSITION_KEEP = -2.5e8f;
 
-// Sets the components of `pos` other than POSITION_KEEP.
+/** Sets the components of `pos` other than POSITION_KEEP. */
 inline void SetPositionKeep(math::Vec3& pos, f32 x, f32 y, f32 z) {
     if (x != POSITION_KEEP) {
         pos.set_x(x);
@@ -51,27 +51,37 @@ inline void SetPositionKeep(math::Vec3& pos, f32 x, f32 y, f32 z) {
     }
 }
 
-// The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP (so they have
-// to hold a value before); all 0 without a unit.
+/**
+ * The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP (so they have
+ * to hold a value before); all 0 without a unit.
+ */
 void LoadDispOffset(const BTLUNIT* unit, f32* x, f32* y, f32* z);
 
 BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry);
 
 }  // namespace unit
 
+// Indices of the units' data tables the constants registered with the scripts (BATTLEDATAINDEX_*,
+// wld/btl/constants.h) leave out. Names invented after the events the tables hold there.
+const s32 BATTLEDATAINDEX_EVT_REACTION = 62;
+const s32 BATTLEDATAINDEX_EVT_PARTY_REBORN = 68;
+const s32 BATTLEDATAINDEX_EVT_PRE_ENTRY = 73;
+const s32 BATTLEDATAINDEX_EVT_FIRST_ATTACK_ENTRY = 74;
+
 namespace data {
 
-// One entry of a unit's data table: what the scripts get for index `m_Index` (the event to run,
-// or a value).
+/**
+ * One entry of a unit's data table: what the scripts get for index `m_Index` (the event to run,
+ * or a value).
+ */
 struct BATTLEDATA {
     s32 m_Index;
     unit::UnitWork m_Data;
 };
 
-// The data tables by name (0x7102573d40); see unit_data.h.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The data tables by name; see unit_data.h.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_BattleDataTable;
-// Adds a data table unless one has the name already (0x71004e2fc0).
+/** Adds a data table unless one has the name already. */
 void AddBattleData(const char* name, BATTLEDATA* data);
 
 }  // namespace data
@@ -82,13 +92,16 @@ struct StatusIconWork;
 
 namespace unit {
 
-// A script function the unit runs for an event (BTLUNIT::m_WaitEvent and the like): its name,
-// copied, and the value naming it (a UNITWORK_STRING pointing at the name, or UNITWORK_INT 0
-// for none).
+/**
+ * A script function the unit runs for an event (BTLUNIT::m_WaitEvent and the like): its name,
+ * copied, and the value naming it (a UNITWORK_STRING pointing at the name, or UNITWORK_INT 0
+ * for none).
+ */
 struct UnitEvent {
     char m_Name[0x40];
     UnitWork m_Func;
 
+    /** Sets the event to the script function `func`. */
     void set(const as::string& func) {
         strcpy(m_Name, func.c_str());
         m_Func.m_Value.str = m_Name;
@@ -96,7 +109,7 @@ struct UnitEvent {
     }
 };
 
-// Stops the context `handle` names if it runs, and empties the handle.
+/** Stops the context `handle` names if it runs, and empties the handle. */
 inline void StopEvent(as::ContextHandle& handle) {
     as::Context* context = handle.get();
     if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
@@ -108,51 +121,54 @@ inline void StopEvent(as::ContextHandle& handle) {
     }
 }
 
-// Starts the function `func` of the script module `script` as the event `event` of the unit
-// with index `id` and kind script name `kind`; the context running it (0x7100724990).
+/**
+ * Starts the function `func` of the script module `script` as the event `event` of the unit with index `id`
+ * and kind script name `kind`; the context running it.
+ */
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
                                const char* func, s32 arg);
-// The same for a sub-event `sub` of the unit (context "<kind>_<id>_<sub>_<event>"), from the
-// sub script (LoadSubScript) first when it has the function (0x71007256c0).
+/**
+ * The same for a sub-event `sub` of the unit (context "<kind>_<id>_<sub>_<event>"), from the sub script
+ * (LoadSubScript) first when it has the function.
+ */
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
                                const char* event, const char* func, s32 arg);
-// The same with no script module: the function is looked up in every script (0x7100726480).
+/** The same with no script module: the function is looked up in every script. */
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg);
-// Starts `func` as the event "none" of `name` with index `id` (0x71007261e0), or index 0
-// (0x7100725f40), with no script module.
+/** Starts `func` as the event "none" of `name` with index `id`, or index 0, with no script module. */
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg);
 as::ContextHandle RunEvent(const char* name, const char* func, s32 arg);
-// Stops the context `handle` names, running or not (0x7100726720).
+/** Stops the context `handle` names, running or not. */
 void KillEvent(const as::ContextHandle& handle);
-// Loads the script module "contents:/script/wld/btl/unit/<dir>/<name>.bin" of another unit
-// kind in place of the last one: the sub script, whose events GetAndRunConfuseActEvent and
-// the battle's act sequence borrow (0x7100726850), and the item script EnemyItemUse runs
-// (0x7100726b20). Release*/Stop* release the module or stop its contexts (0x7100726a40,
-// 0x7100726d10, 0x7100726e30).
+/**
+ * Loads the script module "contents:/script/wld/btl/unit/<dir>/<name>.bin" of another unit kind in place of
+ * the last one: the sub script, whose events GetAndRunConfuseActEvent and the battle's act sequence borrow,
+ * and the item script EnemyItemUse runs. Release* /Stop* release the module or stop its contexts.
+ */
 void LoadSubScript(const char* dir, const char* name);
 void ReleaseSubScript();
 void StopSubScript();
 void LoadItemScript(const char* dir, const char* name);
 void StopItemScript();
-// Whether the script module of `script` has the function `func` (0x7100724280).
+/** Whether the script module of `script` has the function `func`. */
 bool HasEventFunction(res::ResHandle& script, const char* func);
-// `item` when an enemy holding it can use it (a badge, or one of the items enemies use), else
-// "ITEM_NULL" (0x710071cbb8).
+/** `item` when an enemy holding it can use it (a badge, or one of the items enemies use), else "ITEM_NULL". */
 const char* GetUsableItem(const char* item);
 class BTLUNIT;
-// Removes the unit from the battle: stops its events (and with `stopScript` its script's
-// contexts), keeps a stolen item of a party member in the battle setup, frees its parts and its
-// models and gives it back to the unit pool; false when it is not a unit of the battle
-// (0x7100719f90).
+/**
+ * Removes the unit from the battle: stops its events (and with `stopScript` its script's contexts), keeps a
+ * stolen item of a party member in the battle setup, frees its parts and its models and gives it back to the
+ * unit pool; false when it is not a unit of the battle.
+ */
 bool BattleUnitDelete(BTLUNIT* unit, bool stopScript);
-// The two handles (0x7100edfaa8, 0x7100edfac8).
+// The two handles.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_SubScript;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_ItemScript;
 
 // The bit of a damage code that marks a damage event run directly (RunHitEventDirect).
 const u32 DAMAGE_EVENT_DIRECT = 0x100;
 
-// True while the context `handle` names runs (the event scripts of a unit).
+/** True while the context `handle` names runs (the event scripts of a unit). */
 inline bool IsEventRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
@@ -162,7 +178,7 @@ inline bool IsEventRunning(const as::ContextHandle& handle) {
     return false;
 }
 
-// BTLUNIT::m_MoveMode: the move in progress.
+/** BTLUNIT::m_MoveMode: the move in progress. */
 enum MoveMode {
     MOVEMODE_NONE = 0,
     MOVEMODE_MOVE = 1,  // MovePosition
@@ -171,35 +187,40 @@ enum MoveMode {
     MOVEMODE_BOUNCE = 3,
 };
 
-// An entry of BTLUNIT::m_ItemList: an item name and its weight (the list ends with "ITEM_NULL"
-// and a weight of 0 or less).
+/**
+ * An entry of BTLUNIT::m_ItemList: an item name and its weight (the list ends with "ITEM_NULL"
+ * and a weight of 0 or less).
+ */
 struct UnitItemEntry {
     const char* m_Item;
     s32 m_Rate;
 };
 
-// A status change the unit announces (BTLUNIT::m_StatusChangeInfo).
+/** A status change the unit announces (BTLUNIT::m_StatusChangeInfo). */
 struct StatusChangeInfo {
     s32 m_Status;  // -1: none
     s32 m_Strength;
     // The stagger and the stacking offset BattleStatusChangeInfoSetAnnouce gives each entry.
     s32 m_Stagger;
     s32 m_StackOffset;
-    s32 pad_10[2];
+    s32 reserved_10[2];
     s32 m_Changed;
     // BTLUNIT::m_StatusChangeSerial when the entry was set: the messages show oldest first.
     s32 m_Serial;
 };
 
+/** A unit of the battle: Mario, a partner, an enemy or an object that can be hit. */
 class BTLUNIT : public HandlePtr {
 public:
-    // Out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an
-    // inline constructor in the header would cost the vtable its direct access there.
+    // FAKE: out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an inline
+    // constructor in the header would cost the vtable its direct access there.
     BTLUNIT();
     virtual ~BTLUNIT();
 
-    // The part with id `id`: the first part when `id` is negative or the unit has one part,
-    // null when no part has that id.
+    /**
+     * The part with id `id`: the first part when `id` is negative or the unit has one part,
+     * null when no part has that id.
+     */
     UNITPARTS* getParts(s32 id) {
         UNITPARTS* parts = m_Parts;
         if (id < 0 || parts->m_Next == nullptr) {
@@ -213,8 +234,10 @@ public:
         return nullptr;
     }
 
-    // The body: the first part with PARTSATTR_Body (the first part when there is none). A unit
-    // always has a part, and the body's id is in the list.
+    /**
+     * The body: the first part with PARTSATTR_Body (the first part when there is none). A unit
+     * always has a part, and the body's id is in the list.
+     */
     // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) UNITPARTS* getBodyParts() {
         s32 id = -1;
@@ -236,8 +259,10 @@ public:
         return parts;
     }
 
-    // The body (as getBodyParts), or null when no part has the body's id or the unit has no
-    // part.
+    /**
+     * The body (as getBodyParts), or null when no part has the body's id or the unit has no
+     * part.
+     */
     // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) UNITPARTS* findBodyParts() {
         s32 id = -1;
@@ -250,8 +275,10 @@ public:
         return getParts(id);
     }
 
-    // True while the unit is hidden, or is Vivian keeping the party in the shadows (her unit
-    // work 4 counts the turns).
+    /**
+     * True while the unit is hidden, or is Vivian keeping the party in the shadows (her unit
+     * work 4 counts the turns).
+     */
     bool isShadowGuard() const {
         if (m_Attribute & UNITATTR_Hide) {
             return true;
@@ -262,14 +289,16 @@ public:
         return false;
     }
 
-    // True unless a status keeps the unit from acting this turn.
+    /** True unless a status keeps the unit from acting this turn. */
     bool canAct() const {
         return m_Status.m_SleepTurn == 0 && m_Status.m_StopTurn == 0 && m_Status.m_FreezeTurn == 0 && m_Status.m_KoTurn == 0 &&
                !(m_StatusFlags & STATUSFLAG_TURN);
     }
 
-    // Adds `hp` up to the maximum and shows the gain on the HP gauge (an HPInfinity unit's gauge
-    // does not move).
+    /**
+     * Adds `hp` up to the maximum and shows the gain on the HP gauge (an HPInfinity unit's gauge
+     * does not move).
+     */
     void recoverHp(s32 hp) {
         s32 old = m_Hp;
         if (m_Attribute & UNITATTR_HPInfinity) {
@@ -287,7 +316,7 @@ public:
         m_HpGaugeFlags |= 1;
     }
 
-    // Sets the HP, and starts the HP gauge there.
+    /** Sets the HP, and starts the HP gauge there. */
     void setHp(s16 hp) {
         m_Hp = hp;
         m_HpGaugeFrom = hp;
@@ -297,7 +326,7 @@ public:
         m_HpGaugeRateTo = rate;
     }
 
-    // Sets the rotation, each angle brought into [0, 360).
+    /** Sets the rotation, each angle brought into [0, 360). */
     void setRotate(f32 x, f32 y, f32 z) {
         x = ReviseAngle(x);
         if (x >= 360.0f) {
@@ -316,112 +345,121 @@ public:
         m_Rotate.set_z(z);
     }
 
-    // Gives the unit a status for `turn` turns at `power`; a zero turn count clears it
-    // (0x710071a98c).
+    /** Gives the unit a status for `turn` turns at `power`; a zero turn count clears it. */
     bool setStatus(s32 type, s32 turn, s32 power);
-    // The turns and power left of a status (0x710071a500).
+    /** The turns and power left of a status. */
     void getStatus(s32 type, s32* turn, s32* power);
-    // Sets or clears STATUSFLAG_PINCH and STATUSFLAG_DANGER by the unit's HP (0x710071bc4c).
+    /** Sets or clears STATUSFLAG_PINCH and STATUSFLAG_DANGER by the unit's HP. */
     void checkPinchStatus(bool first);
-    // The same for the status the unit had before the current one was given (0x710071a81c).
+    /** The same for the status the unit had before the current one was given. */
     void getPrevStatus(s32 type, s32* turn, s32* power);
-    // The sound to play when the unit lands, for the ground it stands on ("" for none;
-    // 0x710071c660). The name is built in a static buffer.
+    /**
+     * The sound to play when the unit lands, for the ground it stands on ("" for none). The name is built in a
+     * static buffer.
+     */
     const char* getLandSound();
-    // The talk sound and the death sound of the unit's kind, "" for none (not in main: every
-    // use is inlined).
+    /** The talk sound and the death sound of the unit's kind, "" for none. */
     const char* getTalkSound() const;
     const char* getDeadSound() const;
-    // Stops the wait event and starts it again from m_WaitEvent (0x710071fd70), or starts the
-    // function `func` as the wait sub-event (0x710071ff40); the context running it.
-    // Starts the pose `pose`, or the pose of type `type` from the pose table, on the body
-    // (0x710071b3a0, 0x710071b230).
+    /**
+     * Stops the wait event and starts it again from m_WaitEvent, or starts the function `func` as the wait
+     * sub-event; the context running it. Starts the pose `pose`, or the pose of type `type` from the pose
+     * table, on the body.
+     */
     void changePose(const char* pose);
     void changePoseType(s32 type);
-    // Lets the body's sound signals play again, or keeps them from playing (0x710071b540,
-    // 0x710071b5b8).
+    /** Lets the body's sound signals play again, or keeps them from playing. */
     void enableSoundSignal();
     void disableSoundSignal();
-    // Puts the body back in its default pose: the POSETYPE_STAY pose with the idle flag, or the
-    // current pose held while a status keeps the unit from moving (0x710071c738).
+    /**
+     * Puts the body back in its default pose: the POSETYPE_STAY pose with the idle flag, or the current pose
+     * held while a status keeps the unit from moving.
+     */
     void changeDefaultPose();
-    // The FP and the maximum FP: Mario's for the partner, who has none of its own
-    // (0x710071bef0, 0x710071bf50).
+    /** The FP and the maximum FP: Mario's for the partner, who has none of its own. */
     s32 getFp();
     s32 getMaxFp();
-    // Stops every event context of the unit that runs (0x71007200e0).
+    /** Stops every event context of the unit that runs. */
     void stopAllEvents();
-    // Counts the badge `item` among the unit's badges. `flags`: bit 1 set for Mario (his own
-    // badges and the item badges), clear for the partner (the _P badges); bit 2 set for a unit
-    // that takes no shared badge (0x710071d330).
+    /**
+     * Counts the badge `item` among the unit's badges. `flags`: bit 1 set for Mario (his own badges and the
+     * item badges), clear for the partner (the _P badges); bit 2 set for a unit that takes no shared badge.
+     */
     void equipItem(u32 flags, std::string item);
-    // Counts the unit's badges: bit 0 of `flags` clears the counts first; with bit 1 or 2 the
-    // pouch's equipped badges are counted (bit 0 cleared), else the one badge `item`. The system
-    // NPC takes none. Then the HP and FP limits are worked out again (0x710071d068).
+    /**
+     * Counts the unit's badges: bit 0 of `flags` clears the counts first; with bit 1 or 2 the pouch's equipped
+     * badges are counted (bit 0 cleared), else the one badge `item`. The system NPC takes none. Then the HP
+     * and FP limits are worked out again.
+     */
     void equipItems(u32 flags, const char* item, bool fromPouch);
-    // Takes the badge `item` off a unit other than the system NPC; then collects the party-wide
-    // badge flags from the pouch's equipped badges and works out the HP and FP limits again
-    // (0x710071dd10).
+    /**
+     * Takes the badge `item` off a unit other than the system NPC; then collects the party-wide badge flags
+     * from the pouch's equipped badges and works out the HP and FP limits again.
+     */
     void unequipItem(u32 flags, const char* item);
-    // Works out the maximum HP and FP from the pouch and the badges; bit 0 of `flags` also
-    // takes the current values from the pouch (0x710071b718).
+    /**
+     * Works out the maximum HP and FP from the pouch and the badges; bit 0 of `flags` also takes the current
+     * values from the pouch.
+     */
     void reviseHpFp(bool fromPouch);
     as::ContextHandle startWaitEvent();
     as::ContextHandle startWaitSubEvent(const char* func);
-    // The Koopa shell guarding this unit, or null (0x710071c410).
+    /** The Koopa shell guarding this unit, or null. */
     BTLUNIT* getGuardKoura();
-    void clearAllStatus();          // 0x7100719be0
-    // The turns the status display shows for a status, 0 for none (0x710071a670); shows a
-    // status, for good (99) or for one turn (0x710071adfc); stops showing one (0x710071af54);
-    // true while it shows any (0x710071b104).
+    void clearAllStatus();
+    /**
+     * The turns the status display shows for a status, 0 for none; shows a status, for good (99) or for one
+     * turn; stops showing one; true while it shows any.
+     */
     s32 getDispStatus(s32 type);
     void setDispStatus(s32 type, bool keep);
     void clearDispStatus(s32 type);
     bool isDispStatus();
-    // True while the unit has the status (a badge's electricity counts as STATUS_BIRIBIRI;
-    // 0x710071b0ac).
+    /** True while the unit has the status (a badge's electricity counts as STATUS_BIRIBIRI). */
     bool checkStatus(s32 type);
-    // Works out the moves of a unit that has not acted this turn again from its quick and slow
-    // statuses (0x710071ad40).
+    /** Works out the moves of a unit that has not acted this turn again from its quick and slow statuses. */
     void resetMoveCount();
     // FAKE: always_inline (setStatus holds two copies and calls resetMoveCount for the others).
     __attribute__((always_inline)) void calcMoveCount();
-    // The value of the entry `index` of the unit's data table, 0 for none (0x710071b6ac).
+    /** The value of the entry `index` of the unit's data table, 0 for none. */
     s64 getData(s32 index);
-    void phaseEventStartDeclare();  // 0x710071fb60
-    // Stops the unit's other events and runs `func` as its "damage" event for the damage code
-    // `code` (0x710071f4d0).
+    void phaseEventStartDeclare();
+    /** Stops the unit's other events and runs `func` as its "damage" event for the damage code `code`. */
     as::ContextHandle runDamageEvent(s32 code, const UnitWork& func);
-    // Sets up the parts' models again after a part's data changed (their poses from the pose
-    // tables; 0x71007a370c, not decompiled, the name is a guess).
+    /**
+     * Sets up the parts' models again after a part's data changed (their poses from the pose tables).
+     * Name invented.
+     */
     void resetPartsModels();
-    // The FP `weapon` takes from the unit, after its badges (0x710071bfb0), and paying them and
-    // the weapon's star power (0x710071c278; the GameCube release's BtlUnit_PayWeaponCost).
+    /**
+     * The FP `weapon` takes from the unit, after its badges, and paying them and the weapon's star power (the
+     * GameCube release's BtlUnit_PayWeaponCost).
+     */
     s32 getWeaponCost(data::WEAPON* weapon);
     void payWeaponCost(data::WEAPON* weapon);
-    // Plays the sound `name` at the unit (0x710071c910).
+    /** Plays the sound `name` at the unit. */
     snd::VoiceHandle playSePos(const char* name, f32 delay, f32 volume, f32 pitch);
-    // Plays the sound `name` from the body (0x710071c8a4).
+    /** Plays the sound `name` from the body. */
     snd::VoiceHandle playSe(const char* name, f32 delay, f32 volume, f32 pitch);
-    // Where `parts` is hit: its position plus its hit offsets, scaled by the unit's size and
-    // mirrored by its side's facing (0x710071a430).
+    /**
+     * Where `parts` is hit: its position plus its hit offsets, scaled by the unit's size and mirrored by its
+     * side's facing.
+     */
     math::Vec3 getHitPos(UNITPARTS* parts);
-    // Out-parameter form matching the ABI of 0x710071a430 (until functions.csv updates its
-    // signature); kept noinline so callers do not inline the draft body.
+    /** The same, returned in `out`. */
     void getHitPos(UNITPARTS* parts, math::Vec3* out);
-    // Mario's or the partner's HP, FP and limits from the pouch (0x7100719dcc), and back to it
-    // (0x710071bb1c).
+    /** Mario's or the partner's HP, FP and limits from the pouch, and back to it. */
     void setParamFromPouch();
     void setParamToPouch();
-    // One frame of the unit's HP gauge (0x710071ca28).
+    /** One frame of the unit's HP gauge. */
     void hpGaugeMain();
-    // Starts the damage event m_DamageEvent for the damage code `code` (none when it has no
-    // function; 0x710071f890), and the phase event, m_UnisonPhaseEvent when `unison`, else
-    // m_PhaseEvent (0x710071f9a0); the context running it.
+    /**
+     * Starts the damage event m_DamageEvent for the damage code `code` (none when it has no function), and the
+     * phase event, m_UnisonPhaseEvent when `unison`, else m_PhaseEvent; the context running it.
+     */
     as::ContextHandle startDamageEvent(s32 code);
     as::ContextHandle startPhaseEvent(bool unison);
-    // The unit's display frame: its parts' poses, colours and offsets (0x71007a3ca4, after GameCube
-    // TTYD's btlDispMain loop; not decompiled yet).
+    /** The unit's display frame: its parts' poses, colours and offsets (after GameCube TTYD's btlDispMain). */
     void disp();
 
     // Its index in BattleWork::m_Units.
@@ -545,8 +583,8 @@ public:
     // The move's direction on the XZ plane (degrees) and its length there.
     f32 m_MoveAngle;
     f32 m_MoveDistance;
-    // The height of an arched jump (btl::unit::mario::JumpPosition).
-    // FIXME: btl::unit::EllipseMovePosition counts its frames here instead.
+    // The height of an arched jump (btl::unit::mario::JumpPosition), or the frames an elliptical move has run
+    // (btl::unit::EllipseMovePosition).
     union {
         f32 m_JumpHeight;  // 0x698
         f32 m_MoveElapsed;
@@ -575,8 +613,8 @@ public:
     const char* m_LandSound;
     char m_JumpSoundName[0x40];
     char m_LandSoundName[0x40];
-    // 1 while the HP gauge counts down from m_HpGaugeRateFrom (ui::UIEnemyHP::draw shows that
-    // rate while m_HpGaugeTimer runs; meaning otherwise not traced).
+    // 1 while the HP gauge counts down from m_HpGaugeRateFrom (ui::UIEnemyHP::draw shows that rate while
+    // m_HpGaugeTimer runs).
     s32 m_HpGaugeMode;  // 0x770
     // HPGAUGEFLAG_*
     u32 m_HpGaugeFlags;
@@ -603,8 +641,7 @@ public:
     eft::Handle m_UnitWorkEftHandle[UNIT_WORK_MAX];
     // The part the last attack hit.
     UNITPARTS* m_DamageParts;
-    // Cleared with each act of the unit (CommandWork::seqAct); its readers are not traced.
-    s32 m_DamageWork;  // 0x1068
+    s32 reserved_1068;  // 0x1068
     s32 m_HpDamageCount;
     s32 m_TotalHpDamage;
     s32 m_TotalFpDamage;
@@ -620,8 +657,8 @@ public:
     u32 m_Token;
     s32 m_AttackHitCount;  // 0x1098: incremented per hit in BattleCheckDamage
     s32 m_SuitoruPoint;
-    // Cleared at the start of each turn (CommandWork::startTurn; meaning not traced).
-    s32 m_TurnClearValue;  // 0x10a0
+    // How many times a unit of the other side attacked this one this turn.
+    s32 m_TurnAttackedCount;  // 0x10a0
     u8 pad_10a4[0x10a8 - 0x10a4];
     std::string m_AttackWeaponId;
     std::string m_DamageWeaponId;
@@ -655,8 +692,9 @@ public:
     as::ContextHandle m_CeilFallEventContext;
     UnitEvent m_ActEndEvent;
     as::ContextHandle m_ActEndEventContext;
-    // Cleared when the unit's act starts (CommandWork::seqAct; meaning not traced).
-    s64 m_ActWork;  // 0x14e0
+    // The event function, by address, the unit runs instead of taking the damage when its attack is
+    // superguarded; 0 for none. Cleared when its act starts. Unknown: nothing sets it.
+    s64 m_CounteredEvent;  // 0x14e0
     // The serial number of the last data event (RunDataEvent and RunDataEventChild start them
     // from 100), which keeps their context names apart.
     s32 m_DataEventSerial;  // 0x14e8
@@ -742,7 +780,7 @@ public:
     void* m_KindWork;  // 0x1730
     // Frees m_KindWork when the unit is deleted (null: it is given back to g_BattleAllocator).
     void (*m_KindWorkFree)(BTLUNIT* unit);  // 0x1738
-    effect::EffectHandle m_Effect1740;      // 0x1740
+    effect::EffectHandle reserved_1740;      // 0x1740
     // The effects of the unit's statuses (BattleStatusEffectMain): the sleep Zs, the burn
     // flames, the ice block (shown once m_FreezeDelay has run out; m_FreezeBreak once it is
     // up, so that it breaks when the freeze ends), the sparks and the shadow.
@@ -772,7 +810,7 @@ public:
     effect::EffectHandle m_SmallSmokeEffect;  // 0x1888
     bool m_Small;  // 0x18a8
     u8 pad_18a9[0x18b0 - 0x18a9];
-    effect::EffectHandle m_Effect18b0;  // 0x18b0
+    effect::EffectHandle reserved_18b0;  // 0x18b0
     // The effects of STATUS_TUYOTUYO and STATUS_YOWAYOWA (started elsewhere) and the time they
     // have been placed for.
     effect::EffectHandle m_TuyotuyoEffect;  // 0x18d0
@@ -781,16 +819,14 @@ public:
     effect::EffectHandle m_YowayowaEffect;  // 0x18f8
     f32 m_YowayowaEffectTime;  // 0x1918
     u8 pad_191c[0x1920 - 0x191c];
-    // FIXME: two readings of the same word were merged. A buffer from g_BattleAllocator, freed
-    // when the unit is deleted: the status icons' work (ui::UIStatusIcon::updateIcons).
-    union {
-        void* m_DeleteWork;  // 0x1920
-        ui::StatusIconWork* m_StatusIconWork;
-    };
+    // The status icons' work (ui::UIStatusIcon::updateIcons), from g_BattleAllocator and freed when
+    // the unit is deleted.
+    ui::StatusIconWork* m_StatusIconWork;  // 0x1920
     StatusChangeInfo m_StatusChangeInfo[6];
     // Counts the status changes the unit has queued (StatusChangeInfo::m_Serial).
     s32 m_StatusChangeSerial;  // 0x19e8
-    u8 pad_19ec[0x19f4 - 0x19ec];
+    u8 pad_19ec[0x19f0 - 0x19ec];
+    s32 reserved_19f0;
     s32 m_AttackCount;
     std::string m_SoundSignalAddName;
 
@@ -798,8 +834,10 @@ public:
 };
 static_assert(sizeof(BTLUNIT) == 0x1a10, "BTLUNIT layout");
 
-// Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
-// blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
+/**
+ * Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
+ * blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
+ */
 inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion) {
     strcpy(p->m_PoseName, pose);
     p->m_Unit->m_AnimeAutoBlend = false;
@@ -814,8 +852,10 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
     p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
 }
 
-// ChangePose for a pose that may be a damage pose (`damage`), which also sets bit 3 of the anime
-// flags.
+/**
+ * ChangePose for a pose that may be a damage pose (`damage`), which also sets bit 3 of the anime
+ * flags.
+ */
 inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, bool keepMotion, bool damage) {
     strcpy(p->m_PoseName, pose);
     p->m_Unit->m_AnimeAutoBlend = false;
@@ -830,15 +870,16 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
     p->m_PoseFrameRate = 1.0f;
 }
 
-// True for the types of the damage poses.
+/** True for the types of the damage poses. */
 inline bool IsDamagePose(s32 type) { return type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT; }
 
-// Puts the talking part of the unit with index `id` in the unit's stay pose, if it has one
-// (0x710071b46c).
+/** Puts the talking part of the unit with index `id` in the unit's stay pose, if it has one. */
 void ChangeStayPose(u32 id);
 
-// The pose of type `type` in the part's table, or else its fallback: the normal status pose for
-// a status, POSETYPE_DMG_DEFAULT for a damage pose, POSETYPE_DEFAULT for the others.
+/**
+ * The pose of type `type` in the part's table, or else its fallback: the normal status pose for
+ * a status, POSETYPE_DMG_DEFAULT for a damage pose, POSETYPE_DEFAULT for the others.
+ */
 inline const char* FindPose(UNITPARTS* p, s32 type) {
     s32 fallback;
     if (type < POSETYPE_DMG_START) {
@@ -862,8 +903,10 @@ inline const char* FindPose(UNITPARTS* p, s32 type) {
     return nullptr;
 }
 
-// FindPose with the walk of the table written as BTLUNIT's and UNITPARTS's members and the
-// pose type natives have it (the table is read first).
+/**
+ * FindPose with the walk of the table written as BTLUNIT's and UNITPARTS's members and the
+ * pose type natives have it (the table is read first).
+ */
 inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
     const data::BATTLEPOSE* entry = p->m_PoseTable;
     s32 fallback;
@@ -893,8 +936,10 @@ inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
     }
 }
 
-// FindPose without the checks: the type is known to be in range and the table to hold it or
-// its fallback.
+/**
+ * FindPose without the checks: the type is known to be in range and the table to hold it or
+ * its fallback.
+ */
 inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
     const data::BATTLEPOSE* entry = p->m_PoseTable;
     s32 fallback = type <= STATUS_NORMAL ? STATUS_NORMAL : (type <= POSETYPE_DMG_DEFAULT ? POSETYPE_DMG_DEFAULT : POSETYPE_DEFAULT);

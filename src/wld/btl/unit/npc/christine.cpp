@@ -7,10 +7,11 @@ namespace btl {
 namespace unit {
 namespace npc {
 
+/** The unit's events by index. */
 data::BATTLEDATA christine_data_table[] = {
-    {78, "lecture_star_point_event"},
-    {69, "npcChristine_win_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_LECTURE_STAR_POINT, "lecture_star_point_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "npcChristine_win_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_christine("NPC_CHRISTINE_BASIC_PARAM", 0x12000000, "NPC_CHRISTINE_REGIST_STATUS", 1,

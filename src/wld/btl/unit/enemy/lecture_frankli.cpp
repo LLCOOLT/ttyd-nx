@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA lecture_frankli_data_table[] = {
-    {75, "MARIO_WEAPON_LECTURE_JUMP"},
-    {76, "MARIO_WEAPON_LECTURE_HAMMER"},
-    {77, "lecture_end_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_LECTURE_WEAPON_JUMP, "MARIO_WEAPON_LECTURE_JUMP"},
+    {BATTLEDATAINDEX_LECTURE_WEAPON_HAMMER, "MARIO_WEAPON_LECTURE_HAMMER"},
+    {BATTLEDATAINDEX_EVT_LECTURE_END, "lecture_end_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_lecture_frankli("ENEMY_LECTURE_FRANKLI_BASIC_PARAM", 0x12000000,

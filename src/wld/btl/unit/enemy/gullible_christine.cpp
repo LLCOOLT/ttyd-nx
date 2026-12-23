@@ -7,10 +7,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA gullible_christine_data_table[] = {
-    {52, "dead_event_christine"},
-    {62, "btldefaultevt_Reaction_christine"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_christine"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_christine"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gullible_christine("ENEMY_GULLIBLE_CHRISTINE_BASIC_PARAM", 0x10000000,

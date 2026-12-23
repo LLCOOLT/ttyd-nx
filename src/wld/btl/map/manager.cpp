@@ -15,8 +15,7 @@ __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 namespace {
 
-// The stage's props by the pouch's stage set (PouchData::batStageSet, 0 to 3; tables at
-// 0x7100d34bbc on, in the order they are placed).
+/** The stage's props by the pouch's stage set (PouchData::batStageSet, 0 to 3), in the order they are placed. */
 const char* const COVER_MODELS[4] = {
     "Mobj_StgBGCoverA_btl", "Mobj_StgBGCoverA_btl", "Mobj_StgBGCoverA_btl", "Mobj_StgBGCoverA_btl"};
 const char* const BODY_MODELS[4] = {
@@ -41,28 +40,26 @@ const char* const ROPE_MODELS[4] = {
     "Mobj_StgRopeTrap_btl", "Mobj_StgRopeTrap_btl", "Mobj_StgRopeTrap_btl", "Mobj_StgRopeTrap_btl"};
 const char* const FLOOR_MODELS[4] = {
     "Mobj_StgFloorA_btl", "Mobj_StgFloorA_btl", "Mobj_StgFloorA_btl", "Mobj_StgFloorA_btl"};
-// The lighting; none for the first stage set (0x7100ee1ed8).
+/** The lighting; none for the first stage set. */
 const char* const LIGHTING_MODELS[4] = {
     "", "Mobj_StgIlluminationA_btl", "Mobj_StgIlluminationB_btl", "Mobj_StgIlluminationC_btl"};
 
-// The battle's map object manager.
+/** The battle's map object manager. */
 inline mobj::Manager* Mobjs() {
     return static_cast<mobj::Manager*>(g_BattleWork->m_MobjManager);
 }
 
-// Makes the map object `name` of `model` and puts it out of sight below the stage.
+/** Makes the map object `name` of `model` and puts it out of sight below the stage. */
 inline void EntryHidden(const char* name, const char* model) {
     Mobjs()->entry(name, model).get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
 }  // namespace
 
-Manager::Manager(void* group) : m_Group(group), m_Main(nullptr), m_Sub(nullptr) {}
+Manager::Manager(BattleWork* work) : m_BattleWork(work), m_Main(nullptr), m_Sub(nullptr) {}
 
-// 0x71007a7c24
 Manager::~Manager() {}
 
-// 0x71007a7c50
 void Manager::update() {
     if (m_Stopped) {
         return;
@@ -74,7 +71,6 @@ void Manager::update() {
     drawDebugState();
 }
 
-// 0x71007a7cd4
 void Manager::updateBefore() {
     if (m_Stopped) {
         return;
@@ -93,7 +89,6 @@ void Manager::updateBefore() {
     }
 }
 
-// 0x71007a7d74
 void Manager::entryStageMobjs(const BgSetAttackData* data) {
     s32 num = data->m_MobjNum;
     for (s32 i = 0; i < num; i++) {
@@ -114,8 +109,8 @@ void Manager::entryStageMobjs(const BgSetAttackData* data) {
     Mobjs()->entry("curtain_b", CURTAIN_B_MODELS[set]);
     Mobjs()->entry("rope", ROPE_MODELS[set]);
     {
-        // FAKE: the floor's handle is a named local in its own scope, so its stack slot has a
-        // lifetime and the level-up objects' handles reuse it.
+        // FAKE: the floor's handle is a named local in its own scope, so its stack slot has a lifetime
+        // and the level-up objects' handles reuse it.
         mobj::MobjHandle floor = Mobjs()->entry("floor", FLOOR_MODELS[set]);
     }
     if (LIGHTING_MODELS[set][0] != '\0') {

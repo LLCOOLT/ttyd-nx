@@ -1198,7 +1198,7 @@ PouchData& PouchData::operator=(const PouchData& other) {
     boundingShapes.operator=(other.boundingShapes);
     std::memcpy(&playTime, &other.playTime, 0xdc);
     encount.entry = other.encount.entry;
-    encount.battleInfo.m_Unk00 = other.encount.battleInfo.m_Unk00;
+    encount.battleInfo.reserved_0 = other.encount.battleInfo.reserved_0;
     encount.battleInfo.m_PartyKind.operator=(other.encount.battleInfo.m_PartyKind);
     std::memcpy(&encount.battleInfo.m_FirstAttack, &other.encount.battleInfo.m_FirstAttack, 0x10);
     encount.battleInfo.m_BattleSetData.operator=(other.encount.battleInfo.m_BattleSetData);
@@ -1210,8 +1210,8 @@ PouchData& PouchData::operator=(const PouchData& other) {
     std::memcpy(&encount.battleInfo.m_ArenaMatch, &rule, 8);
     std::memcpy(&encount.battleInfo.m_RuleParam, &params, 8);
     encount.battleInfo.m_StageModelName.operator=(other.encount.battleInfo.m_StageModelName);
-    encount.battleInfo.m_Unk4B8.operator=(other.encount.battleInfo.m_Unk4B8);
-    encount.battleInfo.m_Unk4D0 = other.encount.battleInfo.m_Unk4D0;
+    encount.battleInfo.m_SubStageModelName.operator=(other.encount.battleInfo.m_SubStageModelName);
+    encount.battleInfo.m_EndPartyKind = other.encount.battleInfo.m_EndPartyKind;
     encount.flags = other.encount.flags;
     badgeShopWork.operator=(other.badgeShopWork);
     yuugijouWork.operator=(other.yuugijouWork);
@@ -1282,7 +1282,7 @@ void PouchData::initWork() {
     nextFadeInfo.msec = 0;
     boundingShapes.m_Entries.clear();
     encount.entry.handle.reset();
-    encount.battleInfo.m_Unk00 = 0;
+    encount.battleInfo.reserved_0 = 0;
     encount.entry.flag = 0;
     encount.entry.type = 0;
     encount.entry.attackMode = 0;
@@ -1297,8 +1297,8 @@ void PouchData::initWork() {
     encount.battleInfo.m_Result = 0;
     encount.battleInfo.m_StoredCoin = 0;
     encount.battleInfo.m_StageModelName = "";
-    encount.battleInfo.m_Unk4B8 = "";
-    encount.battleInfo.m_Unk4D0 = 0;
+    encount.battleInfo.m_SubStageModelName = "";
+    encount.battleInfo.m_EndPartyKind = 0;
     encount.flags.battleFlag = false;
     encount.flags.majinaiCoinUpDisabled = false;
     yuugijouWork.init();

@@ -22,16 +22,16 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-// A random number from 0 to `max`.
+/** A random number from 0 to `max`. */
 static inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
 }
 
-// Starts the third formation: selects it, sets up its 500 members in rows of 12 around the
-// commander (none closer than 30) and shuffles their places (the GameCube release's
-// zakogun_ext_init3).
-// 0x71006ff740
+/**
+ * Starts the third formation: selects it, sets up its 500 members in rows of 12 around the commander (none
+ * closer than 30) and shuffles their places (the GameCube release's zakogun_ext_init3).
+ */
 void ZakogunExtInit3() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 2;
@@ -49,9 +49,8 @@ void ZakogunExtInit3() {
             z = row * 3.0f - 80.0f + (RandInt(0x7fff) * 25.0f / 32767.0f - 1.5f);
         }
         zakogun[i].home.set_z(z);
-        // The commander's unit (UNITKIND_ENEMY_KANBU3; the last one), searched as the GameCube
-        // release's zakogun_get_kanbu_id, written out: main indexes with the battle work read
-        // before the loop and tests the count before the increment.
+        // The commander's unit (UNITKIND_ENEMY_KANBU3; the last one), as the GameCube release's
+        // zakogun_get_kanbu_id finds it.
         BattleWork* work = g_BattleWork;
         u32 found = -1;
         for (s32 j = 0; j < UNIT_MAX; j++) {
@@ -64,8 +63,7 @@ void ZakogunExtInit3() {
         math::Vec3 d = zakogun[i].home - kanbu->m_HomePosition;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z());
         if (dist <= 30.0f) {
-            // Pushed out to 30 from the commander. The x quotient before the copy and the y
-            // offset before its set give main's instruction order, and so its registers.
+            // Pushed out to 30 from the commander.
             f32 nx = d.get_x() / dist;
             math::Vec3 home = zakogun[i].home;
             home.set_x(home.get_x() + nx * 30.0f);
@@ -84,7 +82,7 @@ void ZakogunExtInit3() {
     }
 }
 
-// Gives `zako` the texture `base`, animated over `num` frames of `div` frames each.
+/** Gives `zako` the texture `base`, animated over `num` frames of `div` frames each. */
 static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
     zako.poseBase = base;
     zako.poseNum = num;
@@ -92,8 +90,10 @@ static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
     zako.poseCount = 0;
 }
 
-// Moves `zako` along the ground from start to target on its timer (read again for each call), its
-// height by its velocity under gravity over this frame's step.
+/**
+ * Moves `zako` along the ground from start to target on its timer (read again for each call), its
+ * height by its velocity under gravity over this frame's step.
+ */
 static inline void MoveLeap(ZakoGun& zako) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0, (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
@@ -107,7 +107,7 @@ static inline void MoveLeap(ZakoGun& zako) {
     }
 }
 
-// Moves `zako` from start to `end` on its timer, the height too when `y` is set.
+/** Moves `zako` from start to `end` on its timer, the height too when `y` is set. */
 static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), end.get_x(), 0, (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
@@ -119,25 +119,26 @@ static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
                               (s32)zako.timerMax, false));
 }
 
-// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp: main rebuilds (x, y,
-// z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
+// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp: the original rebuilds
+// (x, y, z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
+/** Puts the soldier at `from`. */
 static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
     float32x4_t lanes = from._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
     zako.pos._v = __builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3);
 }
 
-// The large crowd's frame of the third formation (the GameCube release's zakogun_ext_main3):
-// each of the 500 members through its state (running in, standing in line, gathering into the
-// ball of ZakogunAttack32 and breaking out of it, falling and running off), its pose turned and
-// placed in display units. The timers count in frames of the field clock's step.
-// The ball's turn is applied to the matrix only, not the place, as in main.
-// 0x7100700520
+/**
+ * The large crowd's frame of the third formation (the GameCube release's zakogun_ext_main3): each of the 500
+ * members through its state (running in, standing in line, gathering into the ball of ZakogunAttack32 and
+ * breaking out of it, falling and running off), its pose turned and placed in display units. The timers count
+ * in frames of the field clock's step. The ball's turn is applied to the matrix only, not the place.
+ */
 void ZakogunExtMain3() {
     BTLUNIT* unit = FindZakoGroup();
     u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
-    // The display offsets (of a member on the ball, of one off it) are read only into components that are
-    // not POSITION_KEEP: as in main, they start unset and keep the previous member's values.
+    // The display offsets (of a member on the ball, of one off it) are read only into components that are not
+    // POSITION_KEEP: they start unset and keep the previous member's values.
     // FAKE: declared z, y, x, as in the second formation: the order decides the loop's registers.
     f32 offsetZ, offsetY, offsetX;
     f32 ballOffsetZ, ballOffsetY, ballOffsetX;
@@ -399,10 +400,11 @@ void ZakogunExtMain3() {
     }
 }
 
-// The third formation's ball attack (the GameCube release's zakogun_attack3_2): the ball rolls
-// right to 50, stops for 45 frames, rolls left past the target (unit work 0 set once it reaches
-// it) to -400, comes back in from 300 and stops; 2 twenty frames after that.
-// 0x7100700f70
+/**
+ * The third formation's ball attack (the GameCube release's zakogun_attack3_2): the ball rolls right to 50,
+ * stops for 45 frames, rolls left past the target (unit work 0 set once it reaches it) to -400, comes back in
+ * from 300 and stops; 2 twenty frames after that.
+ */
 s32 ZakogunAttack32(bool isFirstCall) {
     BTLUNIT* unit = FindZakoGroup();
     ZakoGunWork* work = zakogun_work;
@@ -536,10 +538,11 @@ s32 ZakogunAttack32(bool isFirstCall) {
     return 0;
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA gundan_zako_group3_data_table[] = {
-    {52, "dead_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gundan_zako_group3("ENEMY_GUNDAN_ZAKO_GROUP3_BASIC_PARAM", 0x200000,

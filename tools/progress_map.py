@@ -301,8 +301,6 @@ def render_svg(p, width=960, height=540):
         f'<rect width="{width}" height="{height + head}" fill="#14181a"/>',
         f'<text x="8" y="19" font-size="14" fill="#e8ece8">Code {100 * o["o"] / o["bytes"]:.2f}% matching · '
         f'functions {o["fo"]}/{o["fn"]} · named {o["named"]}/{o["fn"]}</text>',
-        f'<text x="{width - 8}" y="19" font-size="11" fill="#9aa49c" text-anchor="end">'
-        f'{html.escape(p.get("commit") or "")} · {p["generated"]}</text>',
     ]
     labels = []
     groups = p.get("areas") or p["groups"]

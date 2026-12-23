@@ -1,5 +1,5 @@
-// Enemy item use: whether an enemy uses the item it holds this turn (unit ui/hud by the unit
-// table; GameCube TTYD's battle_enemy_item.c).
+// Enemy item use: whether an enemy uses the item it holds this turn (after GameCube TTYD's
+// battle_enemy_item.c).
 
 #include <cstring>
 #include <random>
@@ -21,6 +21,7 @@ namespace {
 
 // FAKE: FpOwner: BTLUNIT::getFp/getMaxFp as they read when inlined here, without the null path that
 // btlunit.cpp's copy keeps.
+/** The one whose FP `u` uses: Mario for a partner. */
 inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
     if (u->m_KindId != unit::KIND_ID_PARTY) {
         return u;
@@ -28,7 +29,7 @@ inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
     return g_BattleWork->getMario();
 }
 
-// Whether item `id` is one of the `count` names in `list`.
+/** Whether item `id` is one of the `count` names in `list`. */
 inline bool IsAny(const char* id, const char* const* list, s32 count) {
     for (s32 i = 0; i < count; i++) {
         if (strcmp(id, list[i]) == 0) {
@@ -38,15 +39,18 @@ inline bool IsAny(const char* id, const char* const* list, s32 count) {
     return false;
 }
 
+/** The items an enemy attacks with. */
 const char* const s_AttackItems[] = {
     "ITEM_USE_KAMINARI_GOROGORO", "ITEM_USE_FIRE_FLOWER",     "ITEM_USE_POW_BLOCK",
     "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
     "ITEM_USE_YURAYURA_JISHIN",   "ITEM_USE_SUITOORU",
 };
+/** The items that give the player's side a bad status. */
 const char* const s_StatusAttackItems[] = {
     "ITEM_USE_NEMURE_YOIKOYO", "ITEM_USE_STOP_WATCH",     "ITEM_USE_GURUGURU_MEMAWASHI",
     "ITEM_USE_MINIMINI_KUN",   "ITEM_USE_FUNYAFUNYA_KUN", "ITEM_USE_MADOWASENO_KONA",
 };
+/** The items that give the enemy a good status. */
 const char* const s_StatusSupportItems[] = {
     "ITEM_USE_DEKADEKA_DRINK",  "ITEM_USE_KATIKATI_KOURA", "ITEM_USE_TERESANO_FUKU",
     "ITEM_USE_BIRIBIRI_KINOKO", "ITEM_USE_TEKI_YOKEERU",
@@ -54,8 +58,10 @@ const char* const s_StatusSupportItems[] = {
 
 #define COUNT(a) static_cast<s32>(sizeof(a) / sizeof((a)[0]))
 
-// Collects the targets `unit` could use item `itemName` on: the other side's units, or its own
-// side's, as the item asks (the two are swapped while the unit is confused).
+/**
+ * Collects the targets `unit` could use item `itemName` on: the other side's units, or its own
+ * side's, as the item asks (the two are swapped while the unit is confused).
+ */
 inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
     const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     data::WEAPON* weapon = item->weapon != nullptr ? data::GetWeapon(item->weapon) : nullptr;
@@ -73,8 +79,8 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
         targetBelong = belong;
         break;
     }
-    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion after the merge of
-    // the three cases, where main has it.
+    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion after the merge
+    // of the three cases, where the original has it.
     if (targetBelong > unit::BTL_BELONG_NEUTRAL) {
         __builtin_unreachable();
     }
@@ -104,15 +110,17 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
 // Each check samples the targets of the item's weapon for `unit` and gives the item's weapon
 // if one is worth using the item on, null if none is.
 
-// Whether the unit can act at all: it is not asleep, stopped, frozen or out, and not marked by
-// STATUSFLAG_TURN.
+/**
+ * Whether the unit can act at all: it is not asleep, stopped, frozen or out, and not marked by
+ * STATUSFLAG_TURN.
+ */
 inline bool CanAct(unit::BTLUNIT* target) {
     return target->m_Status.m_SleepTurn == 0 && target->m_Status.m_StopTurn == 0 &&
            target->m_Status.m_FreezeTurn == 0 && target->m_Status.m_KoTurn == 0 &&
            !(target->m_StatusFlags & unit::STATUSFLAG_TURN);
 }
 
-// Whether `target` is under status `type`.
+/** Whether `target` is under status `type`. */
 inline bool HasStatus(unit::BTLUNIT* target, s32 type) {
     s32 turn;
     s32 power;
@@ -120,13 +128,15 @@ inline bool HasStatus(unit::BTLUNIT* target, s32 type) {
     return turn != 0;
 }
 
-// The unit at place `i` in the sorted list of targets last collected.
+/** The unit at place `i` in the sorted list of targets last collected. */
 inline unit::BTLUNIT* SampledTarget(s32 i) {
     return BattleGetUnitPtr(g_BattleWork, g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId);
 }
 
-// Power Punch's guarding Koops or any other unit down: the quake items are used on a target
-// that cannot act.
+/**
+ * Power Punch's guarding Koops or any other unit down: the quake items are used on a target
+ * that cannot act.
+ */
 inline bool HasDownedKoops(unit::BTLUNIT* unit) {
     for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
         unit::BTLUNIT* target = SampledTarget(i);
@@ -138,8 +148,7 @@ inline bool HasDownedKoops(unit::BTLUNIT* unit) {
     return false;
 }
 
-// Sleepy Sheep, Stopwatch, Dizzy Dial, Mini Mr. Mini, Mr. Softener, Ruin Powder.
-// 0x710046ef60
+/** Sleepy Sheep, Stopwatch, Dizzy Dial, Mini Mr. Mini, Mr. Softener, Ruin Powder. */
 const char* _check_status_attack_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -173,9 +182,7 @@ const char* _check_status_attack_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// Power Punch, Courage Shell, Boo's Sheet, Volt Shroom, Repel Cape: a target that has not the
-// status yet.
-// 0x710046f380
+/** Power Punch, Courage Shell, Boo's Sheet, Volt Shroom, Repel Cape: a target that has not the status yet. */
 const char* _check_status_support_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -209,8 +216,7 @@ const char* _check_status_support_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// Tasty Tonic: a target with a bad status.
-// 0x710046f710
+/** Tasty Tonic: a target with a bad status. */
 const char* _check_status_recover_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -232,8 +238,7 @@ const char* _check_status_recover_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// Slow Shroom and the items that restore HP: a target missing HP.
-// 0x710046fae0
+/** Slow Shroom and the items that restore HP: a target missing HP. */
 const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -248,8 +253,7 @@ const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// Gradual Syrup and the items that restore FP: a target missing FP.
-// 0x710046fd20
+/** Gradual Syrup and the items that restore FP: a target missing FP. */
 const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -264,9 +268,10 @@ const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// Mystery and Point Swap: any of the sampled targets. The quake items (Pow Block, Earth Quake)
-// are used on a Koops who cannot act as well.
-// 0x710046ffc0
+/**
+ * Mystery and Point Swap: any of the sampled targets. The quake items (Pow Block, Earth Quake) are used on a
+ * Koops who cannot act as well.
+ */
 const char* _check_other_attack_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -280,7 +285,7 @@ const char* _check_other_attack_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// The attack items: any sampled target, by a chance of 20 in a hundred a turn since the battle began.
+/** The attack items: any sampled target, by a chance of 20 in a hundred a turn since the battle began. */
 inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -298,12 +303,12 @@ inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// FAKE: LowWord: main tests only w0 of the pointer the HP and FP checks return.
+// FAKE: LowWord: the original tests only w0 of the pointer the HP and FP checks return.
 inline s32 LowWord(const char* weapon) {
     return static_cast<s32>(reinterpret_cast<intptr_t>(weapon));
 }
 
-// The none event. The name is set first: with the kind first, clang merges the stores with the use event's.
+/** The none event. The name is set first: with the kind first, clang merges the stores with the use event's. */
 inline EnemyItemEvent NoItemEvent() {
     EnemyItemEvent none;
     none.m_Name = nullptr;
@@ -311,8 +316,7 @@ inline EnemyItemEvent NoItemEvent() {
     return none;
 }
 
-// The event of the item `unit` holds if it uses it this turn, the none event otherwise.
-// 0x710046e890
+/** The event of the item `unit` holds if it uses it this turn, the none event otherwise. */
 EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     if (itemName == nullptr || strcmp(itemName, "ITEM_NULL") == 0) {

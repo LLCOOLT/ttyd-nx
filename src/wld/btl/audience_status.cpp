@@ -1,6 +1,4 @@
-// The audience members' screen check and status events (0x7100454c1c-0x7100455ad0, 1.0.1).
-// A unit of their own: main reads ui::g_DispScale through the GOT here, while the camera
-// functions next to them (which define it) read it directly.
+// The audience members' screen check and status events.
 
 #include <cmath>
 #include <cstdio>
@@ -52,7 +50,6 @@
 namespace wld {
 namespace btl {
 
-// 0x7100454a0c
 void AudienceWork::checkMemberOutOfScreen(s32 no) {
     AudienceMember* member = &m_Members[no];
     if (member->m_Event.get() == nullptr) {
@@ -72,7 +69,7 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
     }
     // A margin keeps a member at the edge from blinking in and out.
     s32 outsideX = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f);
-    // FAKE: keeps the x half of the test apart so it stays the left operand of the or, as in main.
+    // FAKE: keeps the x half of the test apart so it stays the left operand of the or, as in the original.
     FAKE_VALUE(outsideX);
     bool outside = outsideX | (pos.get_y() < -690.0f);
     bool inside = pos.get_x() >= -980.0f && pos.get_x() <= 980.0f && pos.get_y() >= -640.0f;
@@ -127,8 +124,8 @@ step_true:
 }
 
 // FAKE: a copy of AudienceWork::detectPakkunEatTarget, always_inline and defined outside work.cpp:
-// checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the member loop took its final form,
-// and calls the function itself when it runs the event.
+// checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the member loop took
+// its final form, and calls the function itself when it runs the event.
 __attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no) {
     s32 side = wld::Irand(2);
     s32 column = no % AUDIENCE_COLUMNS;
@@ -153,23 +150,21 @@ __attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* sel
     }
 }
 
-// Defined outside work.cpp: inlined into mainEvent only at the link, its count loop over the left half
-// of the rows steps the row's offset before the counter, as in main.
+// FAKE: not in work.cpp, so that mainEvent inlines it only when the program is linked.
 AudienceMember* AudienceWork::getMember(s32 no) {
     return &m_Members[no];
 }
 
-// Defined in this unit, not with playVoice in work.cpp: mainEvent has it inlined at the link.
+// FAKE: not with playVoice in work.cpp, so that mainEvent inlines it only when the program is linked.
 snd::VoiceHandle AudienceWork::playSound(AudienceMember* member, const char* name, f32 wait) {
     return snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
 }
 
-// Plays a member's landing sound (inlined; its fade sits above the caller's locals).
+/** Plays a member's landing sound. */
 static inline snd::VoiceHandle playMemberLandSe(const char* name, snd::Handle& handle) {
     return snd::se::Play("", name, handle, snd::Fade(0.0f), 0, 1.0f);
 }
 
-// 0x7100454c80
 void AudienceWork::mainMemberStatus(s32 no) {
     AudienceMember* member = &m_Members[no];
     // The side of the camera the member faces decides the pose's direction.
@@ -398,11 +393,11 @@ void AudienceWork::mainMemberStatus(s32 no) {
     }
 
     if (member->m_Status == 22) {
-        bool first = m_AttackedNum++ == 0;
-        math::Vec3 old = m_AttackedPosition;
+        bool first = m_FuseBombNum++ == 0;
+        math::Vec3 old = m_FuseBombPosition;
         math::Vec3 pos = member->m_Position * ui::g_DispScale;
         math::Vec3 avg = (old + pos) / 2.0f;
-        m_AttackedPosition = first ? pos : avg;
+        m_FuseBombPosition = first ? pos : avg;
     }
 
     for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
@@ -450,13 +445,13 @@ void AudienceWork::mainMemberStatus(s32 no) {
     f32 dispX, dispY;
     if (member->m_Kind == 4) {
         f32 step = pouch::g_PouchData->fieldTimeStep * 0.05f;
-        f32 phase = member->m_Unk1B4 + step;
+        f32 phase = member->m_FloatPhase + step;
         if (phase >= 6.283184f) {
             phase -= 6.283184f;
         }
-        member->m_Unk1B4 = phase;
+        member->m_FloatPhase = phase;
         f32 extraY = math::SinRad(phase) * 5.0f;
-        member->m_Unk1B8 = extraY;
+        member->m_FloatOffsetY = extraY;
         dispX = (member->m_Position + member->m_OffsetPosition).get_x();
         dispY = (member->m_Position + member->m_OffsetPosition).get_y() + extraY;
     } else {

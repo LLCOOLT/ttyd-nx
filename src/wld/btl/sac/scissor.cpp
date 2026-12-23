@@ -1,6 +1,6 @@
-// The scissor special move (Art Attack; unit ui/hud_3): the GameCube release's sac_scissor.c.
-// Mario draws loops round the enemies with the stick; each closed loop is cut into triangles,
-// and every enemy inside takes damage by how much of it the loop covers.
+// The scissor special move (Art Attack): the GameCube release's sac_scissor.c. Mario draws loops round the
+// enemies with the stick; each closed loop is cut into triangles, and every enemy inside takes damage by how
+// much of it the loop covers.
 
 #include <math.h>
 #include <string.h>
@@ -40,37 +40,36 @@ namespace sac {
 
 namespace {
 
-// The middle of the drawing area and half its size (SAC_SCISSOR_CENTER_X and the like, read by
-// ScissorInit; 0x71025737d0, 0x71025737d4, 0x7100ed1f4c, 0x7100ed1f50).
+// The middle of the drawing area and half its size (SAC_SCISSOR_CENTER_X and the like, read by ScissorInit).
 f32 s_CenterX;
 f32 s_CenterY;
 f32 s_HalfX = 300.0f;
 f32 s_HalfY = 200.0f;
 
-// The drawing's looping sound for each number of loops already scored.
+/** The drawing's looping sound for each number of loops already scored. */
 const char* const s_DrawSe[] = {
     "SE_BTL_CMN_Sp_Kakonde_Line_Lv1_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv2_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv3_lp",
     "SE_BTL_CMN_Sp_Kakonde_Line_Lv4_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv5_lp",
 };
 
-// A coordinate of the drawing (screen units, the middle at 0) in the line models' clip space.
+/** A coordinate of the drawing (screen units, the middle at 0) in the line models' clip space. */
 inline f32 ToClipX(f32 x) { return (x * 2.25f + 960.0f) / 960.0f - 1.0f; }
 inline f32 ToClipY(f32 y) { return (y * 2.25f + 540.0f) / 540.0f - 1.0f; }
 
-// A line model's vertex at a clip space place.
+/** A line model's vertex at a clip space place. */
 inline nn::util::Vector3fType ClipVertex(f32 x, f32 y) {
     nn::util::Vector3fType v;
     nn::util::VectorSet(&v, x, y, 0.0f);
     return v;
 }
 
-// A point of the drawing in clip space.
+/** A point of the drawing in clip space. */
 inline nn::util::Vector3fType ToClip(f32 x, f32 y) { return ClipVertex(ToClipX(x), ToClipY(y)); }
 
-// The battle's 3D camera.
+/** The battle's 3D camera. */
 inline gfx::Camera* GetCamera3d() { return g_Wld->m_GfxObj->getCamera3d(); }
 
-// True for the units the scissors do not hurt (the Shadow Queen's invincible forms).
+/** True for the units the scissors do not hurt (the Shadow Queen's invincible forms). */
 inline bool IsScissorImmune(const unit::BTLUNIT* unit) {
     return unit->m_KindBase == "UNITKIND_ENEMY_BLACK_PEACH" || unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
            unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
@@ -78,7 +77,7 @@ inline bool IsScissorImmune(const unit::BTLUNIT* unit) {
            unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI";
 }
 
-// ScissorIntersection when the segments share no end (sharing one is not a crossing).
+/** ScissorIntersection when the segments share no end (sharing one is not a crossing). */
 inline bool Intersection2(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     if ((x1 == x3 && y1 == y3) || (x1 == x4 && y1 == y4) || (x2 == x3 && y2 == y3) || (x2 == x4 && y2 == y4)) {
         return false;
@@ -86,7 +85,7 @@ inline bool Intersection2(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4
     return ScissorIntersection(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
 }
 
-// ScissorIntersection with the first segment stretched 1000 units both ways.
+/** ScissorIntersection with the first segment stretched 1000 units both ways. */
 inline bool Intersection3(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     f32 dx = x2 - x1;
     if (dx != 0.0f) {
@@ -114,7 +113,7 @@ inline bool Intersection3(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4
     return ScissorIntersection(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
 }
 
-// Intersection3, where a shared end counts as a crossing at that end.
+/** Intersection3, where a shared end counts as a crossing at that end. */
 inline bool Intersection4(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     if (x1 == x3 && y1 == y3) {
         *ox = x1;
@@ -139,7 +138,7 @@ inline bool Intersection4(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4
     return Intersection3(x1, y1, x2, y2, x3, y3, x4, y4, ox, oy);
 }
 
-// Adds a triangle of the loop to the list and frees its points.
+/** Adds a triangle of the loop to the list and frees its points. */
 inline void AddTri(ACWork* ac, math::Vec2* points) {
     SacScissorTri* tri = &ac->m_ScissorTris[ac->m_ScissorTriCount];
     for (s32 k = 0; k < 3; k++) {
@@ -152,9 +151,10 @@ inline void AddTri(ACWork* ac, math::Vec2* points) {
 
 }  // namespace
 
-// Splits the closed loop `points` into triangles, for drawing it and finding the enemies inside.
-// Frees `points`.
-// 0x71004d3700
+/**
+ * Splits the closed loop `points` into triangles, for drawing it and finding the enemies inside. Frees
+ * `points`.
+ */
 void Tess(math::Vec2* points, s32 count) {
     ACWork* ac = g_BattleWork->m_AC;
     if (count == 3) {
@@ -191,7 +191,7 @@ void Tess(math::Vec2* points, s32 count) {
     AddTri(ac, points);
 }
 
-// The star's glow: the alpha of the trail's five stars once the drawing runs.
+/** The star's glow: the alpha of the trail's five stars once the drawing runs. */
 inline void UpdateTrailAlpha() {
     static const f32 s_TrailAlpha[] = {255.0f, 192.0f, 128.0f, 64.0f, 32.0f};
     for (s32 i = 0; i < 5; i++) {
@@ -208,9 +208,10 @@ inline void UpdateTrailAlpha() {
     }
 }
 
-// A frame of the star: it rises spinning out of Mario, leaves through the top of the screen, and
-// comes back down as the cursor that draws.
-// 0x71004d3b90
+/**
+ * A frame of the star: it rises spinning out of Mario, leaves through the top of the screen, and comes back
+ * down as the cursor that draws.
+ */
 s32 StarControlScissor() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -255,7 +256,7 @@ s32 StarControlScissor() {
             ac->m_ScissorStarStone.m_Pos.set_z(IntplValue(ac->m_ScissorStarStone.m_Start.get_z(), ac->m_ScissorStarStone.m_End.get_z(), 0,
                                                           static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle: main broadcasts the scale out of the z lane of (0, 0, scale)
+            // FAKE: lane shuffle: the original broadcasts the scale out of the z lane of (0, 0, scale)
             // (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_ScissorStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
@@ -362,9 +363,10 @@ s32 StarControlScissor() {
     return 0;
 }
 
-// A frame of the time left for drawing; the display closes when 60 frames are left. Returns 2 when
-// the time is up, 0 before.
-// 0x71004d44e0
+/**
+ * A frame of the time left for drawing; the display closes when 60 frames are left. Returns 2 when the time is
+ * up, 0 before.
+ */
 s32 ScissorTimerMain() {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ScissorFrame += 2;
@@ -418,19 +420,16 @@ s32 ScissorTimerMain() {
     return 0;
 }
 
-// 0x71004d4710
 s32 ScissorControl(bool first) {
     ACWork* ac = g_BattleWork->m_AC;
     math::Vec2* points = ac->m_ScissorPoints;
-    // The count's address is formed once (main clears from it and reads the later counts through it).
     s32* pointCount = &ac->m_ScissorPointCount;
     if (first) {
         // A new stroke.
         ac->m_ScissorVelX = 0.0f;
         ac->m_ScissorVelY = 0.0f;
         ac->m_ScissorPointCount = 0;
-        // Main clears the unmapped word after the count too (one 24-byte block with the sticks).
-        *reinterpret_cast<s32*>(ac->pad_3934) = 0;
+        ac->reserved_3934 = 0;
         ac->m_ScissorPrevStickX = 0.0f;
         ac->m_ScissorPrevStickY = 0.0f;
         ac->m_ScissorStickX = 0.0f;
@@ -498,7 +497,6 @@ s32 ScissorControl(bool first) {
 
         if (ac->m_ScissorFrame % 6 == 0 && ac->m_ScissorPointCount < SAC_SCISSOR_POINT_MAX) {
             if (ac->m_ScissorLastX != x || ac->m_ScissorLastY != y) {
-                // The height is read back from the work here (main keeps it apart from the clamped local).
                 if (fabsf(x - ac->m_ScissorLastX) >= 5.0f || fabsf(ac->m_ScissorCursorY - ac->m_ScissorLastY) >= 5.0f) {
                     if (!ac->m_ScissorDrawSe.isValid()) {
                         if (ac->m_ScissorSeIndex > 3) {
@@ -547,15 +545,11 @@ s32 ScissorControl(bool first) {
                 points[(*pointCount) - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
-                // main copies each point as one 8-byte word, the loop unrolled four times.
-// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll_count(4)
                 for (s64 k = 0; k < i; k++) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));
                 }
                 ac->m_ScissorLine->m_Vertices.clear();
-                // The guard compares the 64-bit index, the loop's own test the 32-bit count (main: ldrsw/cmp x
-                // before the loop, cmp w inside it).
                 if (i < (*pointCount)) {
                     s64 k = i;
                     do {
@@ -599,9 +593,10 @@ closed:
     return 2;
 }
 
-// Whether the line from (x1, y1) to (x2, y2) crosses the one from (x3, y3) to (x4, y4); the
-// crossing goes to `ox` and `oy`.
-// 0x71004d4f20
+/**
+ * Whether the line from (x1, y1) to (x2, y2) crosses the one from (x3, y3) to (x4, y4); the crossing goes to
+ * `ox` and `oy`.
+ */
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     f32 maxx, minx;
     if (x1 <= x2) {
@@ -644,8 +639,6 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     s32 kind2 = dy2 == 0.0f ? 2 : (dx2 == 0.0f ? 1 : 0);
 
     if ((kind1 | kind2) == 0) {
-        // Main finishes both coordinates in each of the four arms (codegen merges the tails), with
-        // its temporaries declared up front: no scope ends between the arms and the checks.
         f32 a1, a2, d;
         if (fabsf(dx1) > fabsf(dy1)) {
             a1 = dy1 / dx1;
@@ -678,7 +671,6 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
                 *ox = a1 * (*oy - y1) + x1;
             }
         }
-        // An if, not a returned value: main branches on every test here.
         if (*ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
             *oy >= miny2 && *oy <= maxy2) {
             return true;
@@ -731,7 +723,7 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     return false;
 }
 
-// The point (x, y, z) times `m`. Not Mtx43::Transform: main multiplies the rows by the scalars.
+/** The point (x, y, z) times `m`. */
 static inline math::Vec3 TransformPoint(f32 x, f32 y, f32 z, float32x4x4_t m) {
     float32x4_t r = vmulq_n_f32(m.val[0], x);
     r = vfmaq_n_f32(r, m.val[1], y);
@@ -739,7 +731,7 @@ static inline math::Vec3 TransformPoint(f32 x, f32 y, f32 z, float32x4x4_t m) {
     return math::Vec3(vaddq_f32(m.val[3], r));
 }
 
-// True when the point is inside one of the loop's triangles.
+/** True when the point is inside one of the loop's triangles. */
 static inline bool IsInScissorTris(f32 x, f32 y) {
     ACWork* ac = g_BattleWork->m_AC;
     s32 i = 0;
@@ -755,10 +747,11 @@ static inline bool IsInScissorTris(f32 x, f32 y) {
     return i < ac->m_ScissorTriCount;
 }
 
-// Hits the enemies inside the closed loop: with 30, 60 or 90 percent of its body covered, an enemy
-// takes 1, 2 or 3. With `pre` set they only take a hit without damage, and the result is 0;
-// otherwise it is the rating to show (2 to 6, better for each loop) if every enemy was hit, or -1.
-// 0x71004d5390
+/**
+ * Hits the enemies inside the closed loop: with 30, 60 or 90 percent of its body covered, an enemy takes 1, 2
+ * or 3. With `pre` set they only take a hit without damage, and the result is 0; otherwise it is the rating to
+ * show (2 to 6, better for each loop) if every enemy was hit, or -1.
+ */
 s32 ScissorDamage(bool pre) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -766,7 +759,7 @@ s32 ScissorDamage(bool pre) {
     s32 unitCount = 0;
     bool allHit = true;
     for (s32 id = 0; id < UNIT_MAX; id++) {
-        // FAKE: main reads g_BattleWork again at the top of every pass (GVN hoists it otherwise).
+        // FAKE: the original reads g_BattleWork again at the top of every pass (GVN hoists it otherwise).
         FAKE_CLOBBER();
         unit::BTLUNIT* unit = g_BattleWork->m_Units[id];
         if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
@@ -859,7 +852,7 @@ s32 ScissorDamage(bool pre) {
             } else {
                 s32 marioId = mario->m_Id;
                 BattleDamageDirect(marioId, unit, body, 0, 0, 0, 0, 2, 0, 0, false, -5, 0);
-                // FAKE: keeps SimplifyCFG from sinking the calls into one (main has them apart).
+                // FAKE: keeps SimplifyCFG from sinking the calls into one (the original has them apart).
                 FAKE_ASSUME_NONNEG(marioId);
             }
         }
@@ -895,13 +888,13 @@ s32 ScissorDamage(bool pre) {
     return result;
 }
 
-// Finds the square part of the stage around the closed loop, from `min` to `max`, whose picture is
-// cut out. Also plays the success sound for the loop's size and clears the drawn line.
-// 0x71004d5d70
+/**
+ * Finds the square part of the stage around the closed loop, from `min` to `max`, whose picture is cut out.
+ * Also plays the success sound for the loop's size and clears the drawn line.
+ */
 void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     ACWork* ac = g_BattleWork->m_AC;
-    // The bounds of the loop's triangles in clip space (z 0). Not math::Vec3s of their own: main
-    // leaves them unset when there are no triangles.
+    // The bounds of the loop's triangles in clip space (z 0); left unset when there are no triangles.
     nn::util::Vector3fType loStore;
     nn::util::Vector3fType hiStore;
     math::Vec3& lo = static_cast<math::Vec3&>(loStore);
@@ -910,7 +903,6 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     const SacScissorTri* tris = ac->m_ScissorTris;
     for (s32 i = 0; i < count; i++) {
         const SacScissorTri& tri = tris[i];
-        // The order of these reads and of the corners below is main's.
         f32 screenY1 = tri.m_Y[1];
         f32 screenY2 = tri.m_Y[2];
         f32 x1 = ToClipX(tri.m_X[1]);
@@ -924,7 +916,6 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
             hiStore._v = p0._v;
             loStore = hiStore;
         }
-        // Read before the maximums: main loads the low bound first.
         math::Vec3 low(lo._v);
         hiStore = math::Vec3Static::Maximize(hi, p0);
         math::Vec3 p1(math::Vec2(x1, y1));
@@ -949,7 +940,6 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     }
 
     // The corners on the near and far planes, cut at depth 0: the box to capture, made square.
-    // Not math::Vec3s of their own: main leaves them unset before calcWorldPos fills them.
     nn::util::Vector3fType nearLoStore;
     nn::util::Vector3fType farLoStore;
     nn::util::Vector3fType nearHiStore;
@@ -977,7 +967,6 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     ac->m_ScissorLine->m_Vertices.clear();
 }
 
-// 0x71004d6230
 void ScissorInit() {
     ACWork* ac = g_BattleWork->m_AC;
     s_CenterX = GetParam("SAC_SCISSOR_CENTER_X");
@@ -1041,8 +1030,7 @@ void ScissorInit() {
     ac->m_ScissorQuad = quad;
 }
 
-// Frees the star, the drawn line and the loop's triangles at the end of the move.
-// 0x71004d6700
+/** Frees the star, the drawn line and the loop's triangles at the end of the move. */
 void ScissorEnd() {
     ACWork* ac = g_BattleWork->m_AC;
     DeleteModel(ac->m_ScissorStarStone.m_Star);
@@ -1056,16 +1044,17 @@ void ScissorEnd() {
     ac->m_ScissorQuad->destroy();
 }
 
-// Whether the line from `a` to `b` cuts the loop of `count` points in two: it must cross no side of
-// the loop, and its middle must be inside.
-// 0x71004d67d0
+/**
+ * Whether the line from `a` to `b` cuts the loop of `count` points in two: it must cross no side of the loop,
+ * and its middle must be inside.
+ */
 bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     f32 xs[SAC_SCISSOR_POINT_MAX];
     f32 ys[SAC_SCISSOR_POINT_MAX];
     // A chord that crosses an edge is no diagonal.
     s32 k = 0;
     do {
-        // FAKE: a block of its own: main keeps `k` and `k + 1` in two registers here.
+        // FAKE: a block of its own: the original keeps `k` and `k + 1` in two registers here.
         FAKE_NEW_BLOCK();
         const math::Vec2& p = points[k];
         const math::Vec2& q = points[k + 1 != count ? k + 1 : 0];
@@ -1158,8 +1147,7 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
 
 namespace weapon {
 
-// The damage the scissor game gave the enemy `target`, 0 for any other unit.
-// (In this unit in main, between the game's functions.)
+/** The damage the scissor game gave the enemy `target`, 0 for any other unit. */
 s32 weaponGetPower_Scissor(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target,
                            unit::UNITPARTS* parts) {
     if (target == nullptr || target->m_Belong != unit::BTL_BELONG_MONSTER) {

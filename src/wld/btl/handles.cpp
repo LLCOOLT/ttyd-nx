@@ -16,13 +16,12 @@
 namespace wld {
 namespace btl {
 
-// Whether the chr is in the scene and ready (not removed).
+/** Whether the chr is in the scene and ready (not removed). */
 static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
-// FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link
-// only.
+// FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link only.
 mobj::Mobj* FindStageMobj(const char* name) {
     for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
         mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
@@ -36,7 +35,7 @@ mobj::Mobj* FindStageMobj(const char* name) {
 extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM];
 extern const char* const s_AudienceStageSetSuffix[];
 
-// The audience data called `name`, or null.
+/** The audience data called `name`, or null. */
 static const AudienceData* FindAudienceData(const char* name) {
     const AudienceData* data = static_cast<const AudienceData*>(
         data::g_AudienceDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_data"));
@@ -52,6 +51,10 @@ static const AudienceData* FindAudienceData(const char* name) {
 // SimpleLoopUnswitch does not unswitch SetupAudienceKindParams on `baseOnly`.
 // FAKE_VALUE(data) sits on the null fallback so LTO preserves the fallback loop's "NULL"
 // check without injecting inline asm into the post-search join block (which shifts scheduling).
+/**
+ * The data of the audience kind `kind`: that of the stage set, else the plain one; `baseOnly` takes the plain
+ * one at once.
+ */
 __attribute__((always_inline)) const AudienceData* FindAudienceKindDataFake(s64 kind, bool baseOnly) {
     const AudienceData* data = nullptr;
     if (!baseOnly) {

@@ -1,5 +1,4 @@
-// The wide timing action command (unit ui/hud_3, entry 1 of the action command table at
-// 0x7100ecefe0).
+// The wide timing action command (entry 1 of the action command table).
 
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
@@ -14,7 +13,6 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x71004c0ad0
 template <>
 UITimingWide* Manager::getUI<UITimingWide>() {
     return DynamicCast<UITimingWide>(m_UIs[UI_INDEX_TIMING_WIDE].get());
@@ -24,9 +22,10 @@ UITimingWide* Manager::getUI<UITimingWide>() {
 
 namespace ac {
 
-// The command's main: m_Params[1] is its last frame, m_Params[2] and m_Params[3] the window the
-// key is to be pressed in. 0 once it is finished.
-// 0x71004c06b0
+/**
+ * The command's main: m_Params[1] is its last frame, m_Params[2] and m_Params[3] the window the key is to be
+ * pressed in. 0 once it is finished.
+ */
 s32 TimingWideMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -36,8 +35,7 @@ s32 TimingWideMain() {
         ac->m_ResultAC = 0;
         s32 kind = ac->m_Params[0];
         if (static_cast<u32>(kind) < 6) {
-            // The key of each kind and how it is to be pressed (-1 let go, 1 pressed, 0 released);
-            // clang makes the switch the tables at 0x7100d29670 and 0x7100d29688.
+            // The key of each kind and how it is to be pressed (-1 let go, 1 pressed, 0 released).
             switch (kind) {
             case 0: ac->m_TimingWideKey = BTLPAD_STICK_LEFT; ac->m_TimingWideKeyMode = 0; break;
             case 1: ac->m_TimingWideKey = BTLPAD_STICK_RIGHT; ac->m_TimingWideKeyMode = 0; break;
@@ -114,7 +112,7 @@ s32 TimingWideMain() {
             }
             if (frame < ac->m_Params[2] || frame >= ac->m_Params[3]) {
                 ac->m_OutputParams[2] = 0;
-                FAKE_VALUE(pressed);  // FAKE: main tests the bool here with tbz #0, not cbz
+                FAKE_VALUE(pressed);  // FAKE: the original tests the bool here with tbz #0, not cbz
                 if (!pressed) {
                     return 1;
                 }
@@ -206,17 +204,17 @@ s32 TimingWideMain() {
 }
 
 
-// The action command's result (ACWork::m_Result).
+/** The action command's result (ACWork::m_Result). */
 s32 TimingWideResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the action command: moves its step (ACWork::m_Timer) to the stopping one.
+/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
 void TimingWideStop() {
     g_BattleWork->m_AC->m_Timer = 1004;
 }
 
-// No copy in main: inlined at the link into MonosiriTargetMain (another file).
+/** The field clock's step this frame. */
 f32 GetFrameStep() {
     return pouch::g_PouchData->fieldTimeStep;
 }

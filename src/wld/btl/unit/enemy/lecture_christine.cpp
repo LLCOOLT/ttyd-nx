@@ -9,9 +9,10 @@ namespace enemy {
 
 data::ENTRYUNIT entry_lecture_frankli = {"レクチャー腐乱栗", 2, 0x4000001, math::Vec3(0.0f, 0.0f, -45.0f)};
 
+/** The unit's events by index. */
 data::BATTLEDATA lecture_christine_data_table[] = {
-    {38, "lecture_christine_ac_counter_damage_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_COUNTER_COUNTER_AC_EVENT, "lecture_christine_ac_counter_damage_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_lecture_christine("ENEMY_LECTURE_CHRISTINE_BASIC_PARAM", 0x2000000,

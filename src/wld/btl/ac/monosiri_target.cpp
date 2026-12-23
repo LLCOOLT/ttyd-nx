@@ -1,5 +1,5 @@
-// Tattle's aiming action command (unit ui/hud_3, entry 15 of the action command table at
-// 0x7100ecefe0): a cursor sweeps across the target; press A while it is over it.
+// Tattle's aiming action command (entry 15 of the action command table): a cursor sweeps across the target;
+// press A while it is over it.
 
 #include <math.h>
 
@@ -31,9 +31,11 @@ namespace {
 // The width the cursor sweeps across the target, centred on it.
 const f32 MONOSIRI_SWEEP_WIDTH = 160.0f;
 
-// Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position (its own
-// for a PARTSATTR_Independence part, else its unit's plus its offset, mirrored by the unit's
-// facing) plus its hit offsets scaled by the unit's size, mirrored by its side's facing.
+/**
+ * Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position (its own
+ * for a PARTSATTR_Independence part, else its unit's plus its offset, mirrored by the unit's
+ * facing) plus its hit offsets scaled by the unit's size, mirrored by its side's facing.
+ */
 inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -67,15 +69,15 @@ inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
 
 }  // namespace
 
-// Runs a frame of the command: the cursor sweeps from 80 left of the part's hit position (unit
-// m_Params[0], part m_Params[1]) to 80 right of it in m_Params[2] frames; A within m_Params[3]
-// of the target succeeds. 0 once the command has closed, 1 otherwise.
-// 0x71004c0c10
+/**
+ * Runs a frame of the command: the cursor sweeps from 80 left of the part's hit position (unit m_Params[0],
+ * part m_Params[1]) to 80 right of it in m_Params[2] frames; A within m_Params[3] of the target succeeds. 0
+ * once the command has closed, 1 otherwise.
+ */
 s32 MonosiriTargetMain() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[0]);
     unit::UNITPARTS* parts = unit->getParts(ac->m_Params[1]);
-    // Tested before the switch: main lays this block out ahead of case 1000's entry.
     if (ac->m_Timer == 100) {
         ac->m_MonosiriFrame = 0.0f;
         ac->m_Timer = 1000;
@@ -87,7 +89,7 @@ s32 MonosiriTargetMain() {
         ac->m_MonosiriMaxFrames = g_BattleWork->m_AC->m_Params[2];
         math::Vec3 pos = GetHitPos(unit, parts);
         f32 z = pos.get_z();
-        // FAKE: keeps the set vector live across set_z so the redundant z and w=0 inserts match main.
+        // FAKE: keeps the set vector live across set_z so the redundant z and w=0 inserts match the original.
         FAKE_VALUE_FP(pos._v);
         ac->m_MonosiriHitPos._v = pos._v;
         pos.set_z(z);
@@ -102,7 +104,6 @@ s32 MonosiriTargetMain() {
         return 1;
     }
     case 1000: {
-        // The step comes from another file: main reads it before the frame.
         ac->m_MonosiriFrame = GetFrameStep() + ac->m_MonosiriFrame;
         f32 maxFrames = static_cast<f32>(ac->m_MonosiriMaxFrames);
         if (ac->m_MonosiriFrame > maxFrames) {
@@ -114,7 +115,7 @@ s32 MonosiriTargetMain() {
         f32 dist = fabsf(x - ac->m_MonosiriTargetPos.get_x());
         f32 range = static_cast<f32>(ac->m_Params[3]);
         ac->m_MonosiriCursorPos.set_x(x);
-        // In range when strictly closer than the window (main's b.pl: NaN is out of range).
+        // In range when strictly closer than the window.
         if (dist < range) {
             ac->m_MonosiriTargetEffect = true;
             ac->m_MonosiriInRangeFrame += GetFrameStep();
@@ -178,12 +179,12 @@ s32 MonosiriTargetMain() {
     }
 }
 
-// The action command's result (ACWork::m_Result).
+/** The action command's result (ACWork::m_Result). */
 s32 MonosiriTargetResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Stops the action command: moves its step (ACWork::m_Timer) to the stopping one.
+/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
 void MonosiriTargetStop() {
     g_BattleWork->m_AC->m_Timer = 1002;
 }

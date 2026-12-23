@@ -41,19 +41,19 @@ namespace unit {
 
 namespace {
 
-// The current render object of the model's model (the callers know there is one).
+/** The current render object of the model's model (the callers know there is one). */
 inline gfx::models::DefaultObj* GetObj(Model* model) {
     return model->m_ModelLoads.m_Model.get()->getCurrentObj();
 }
 
-// The suffixes of a footstep's sound by the stage's ground, for a model under and over y -2.5
-// (0x7100ee1a88, 0x7100ee1aa8).
+/** The suffixes of a footstep's sound by the stage's ground, for a model under and over y -2.5. */
 const char* const s_FootstepSuffixLow[] = {
     "_AudienceGymnasium",
     "_AudienceSmallTheater",
     "_AudienceLargeTheater",
     "_AudienceOperaHouse",
 };
+/** The endings of the footstep sounds by stage set. */
 const char* const s_FootstepSuffixHigh[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -63,13 +63,14 @@ const char* const s_FootstepSuffixHigh[] = {
 
 }  // namespace
 
-// Both are inlined at the link in BTLUNIT::disp (0x71007a4694), for the blur models.
+/** Sets the model's opacity (BTLUNIT::disp, for the blur models). */
 void SetOpacity(Model* model, f32 opacity) {
     if (model->m_ModelLoads.m_Model.get() != nullptr) {
         model->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(opacity);
     }
 }
 
+/** Sets the colour blended over the model (BTLUNIT::disp, for the blur models). */
 void SetBlendColor(Model* model, const math::Vec3& color) {
     if (model->m_ModelLoads.m_Model.get() != nullptr) {
         if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(
@@ -79,7 +80,6 @@ void SetBlendColor(Model* model, const math::Vec3& color) {
     }
 }
 
-// 0x71007a08d8
 void Model::updateVisibility() {
     m_ForceDir = false;
     if (m_Ridden) {
@@ -104,9 +104,10 @@ void Model::updateVisibility() {
     }
 }
 
-// Plays the footstep the battle model's sound signal asked for: "<label><ground suffix>", else
-// "<label>_Plain" (Model::updateBefore; inlined there at link time, after the
-// caller's call to Chr::updateBefore was marked as a tail call).
+/**
+ * Plays the footstep the battle model's sound signal asked for: "<label><ground suffix>", else
+ * "<label>_Plain".
+ */
 void PlayFootstep(Model* chr) {
     wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
     if (model != nullptr) {
@@ -130,7 +131,6 @@ void PlayFootstep(Model* chr) {
     }
 }
 
-// 0x71007a0a6c
 void Model::updateBefore() {
     if (m_FootstepEnabled) {
         PlayFootstep(this);
@@ -138,7 +138,6 @@ void Model::updateBefore() {
     Chr::updateBefore();
 }
 
-// 0x71007a0c1c
 void Model::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
     m_ModelData = FindModelBattle(modelId);
@@ -173,7 +172,6 @@ void Model::init(const char* name, const char* modelId) {
     }
     // The load runs in the resource category 1.
     res::PushCategory(1);
-    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
                        nullptr);
     res::g_ResManager->popCategory();
@@ -187,7 +185,6 @@ void Model::init(const char* name, const char* modelId) {
     m_RenderWidth = m_ModelData->m_RenderWidth;
     m_RenderHeight = m_ModelData->m_RenderHeight;
     m_RenderDepth = m_ModelData->m_RenderDepth;
-    // FIXME: the shape is handed to the collision's shape manager as an object root.
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
     }
@@ -199,7 +196,6 @@ void Model::init(const char* name, const char* modelId) {
     m_StateManager.change(MODEL_STATE_INIT);
 }
 
-// 0x71007a0f78
 void Model::setup() {
     m_ModelLoads.m_ModelKind = m_ModelData->m_Files->m_Kind == 0;
     // The name and the kind are read before the model.
@@ -236,15 +232,15 @@ void Model::setup() {
         gfx::util::AddChargeComponent(m_ModelLoads.m_Model->getCurrentObj());
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        // FAKE: the getter as in setModelFadeModeToOriginalOpacity: it keeps the empty-list test
-        // that main has.
+        // FAKE: the getter as in setModelFadeModeToOriginalOpacity: it keeps the empty-list test that
+        // the original has.
         chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
             chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     if (m_ModelLoads.m_ModelKind == 1) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
-            // FAKE: the out-of-line handle getter, inlined at the link: main looks the first
+            // FAKE: the out-of-line handle getter, inlined at the link: the original looks the first
             // object's model up apart from the count's.
             base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_ModelLoads.m_Model));
             model->m_Objs[i]->obj->enablePeraShadow(true);
@@ -277,7 +273,6 @@ void Model::setup() {
     m_ModelLoads.changeAnime("静止", 0, false, 0);
 }
 
-// 0x71007a165c
 void Model::disableShadow() {
     if (!m_ShadowOn) {
         return;
@@ -294,7 +289,6 @@ void Model::disableShadow() {
     }
 }
 
-// 0x71007a179c
 void Model::enableShadow() {
     if (m_ShadowDisabled || m_ShadowOn) {
         return;
@@ -311,7 +305,6 @@ void Model::enableShadow() {
     }
 }
 
-// 0x71007a18f0
 void Model::setModelFadeModeToOriginalOpacity() {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
@@ -321,13 +314,12 @@ void Model::setModelFadeModeToOriginalOpacity() {
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
         // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
-        // link, it keeps the empty-list test that main has.
+        // link, it keeps the empty-list test that the original has.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeType = 4;
 }
 
-// 0x71007a1bbc
 void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {
     base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
@@ -337,7 +329,7 @@ void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {
     gfx::util::SetBakeFadeSrcTexture(obj, std::string(material), std::string(texture));
 }
 
-// 0x71007a1dac
+/** Sets the texture the baked light of `material` fades to. */
 void Model::setBakeFadeDstTexture(const char* material, const char* texture) {
     base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
@@ -347,7 +339,7 @@ void Model::setBakeFadeDstTexture(const char* material, const char* texture) {
     gfx::util::SetBakeFadeDstTexture(obj, std::string(material), std::string(texture));
 }
 
-// 0x71007a1f9c
+/** Sets the detail texture of `material`. */
 void Model::setDetailTexture(const char* material, const char* texture) {
     base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
@@ -357,7 +349,6 @@ void Model::setDetailTexture(const char* material, const char* texture) {
     gfx::util::SetDetailTexture(obj, std::string(material), std::string(texture));
 }
 
-// 0x71007a218c
 void* Model::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }

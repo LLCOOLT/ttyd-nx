@@ -7,16 +7,17 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA churantalar_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {52, "dead_event"},
-    {61, "blow_dead_event"},
-    {67, "battle_end_event"},
-    {50, "dmg_first_attack_pos"},
-    {9, "attack_declare_event"},
-    {12, "piders_damage_pose_event"},
-    {10, "attack_end_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_BLOW_DEAD_EVENT, "blow_dead_event"},
+    {BATTLEDATAINDEX_EVT_BATTLE_END, "battle_end_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "dmg_first_attack_pos"},
+    {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event"},
+    {BATTLEDATAINDEX_DMG_EVENT_WHEN_POSE_CHANGE, "piders_damage_pose_event"},
+    {BATTLEDATAINDEX_ATTACK_END_EVENT, "attack_end_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_churantalar("ENEMY_CHURANTALAR_BASIC_PARAM", 0x4, "ENEMY_CHURANTALAR_REGIST_STATUS", 8,

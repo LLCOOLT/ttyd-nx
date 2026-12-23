@@ -1,7 +1,7 @@
 #pragma once
 
-// The model of a battle unit's part (RTTI wld::btl::unit::Model, a wld::chr::Chr), and the handle
-// a part keeps to it (RTTI wld::btl::unit::ModelHandle). Their members are not mapped yet.
+// The model of a battle unit's part (RTTI wld::btl::unit::Model, a wld::chr::Chr), and the handle a part
+// keeps to it (RTTI wld::btl::unit::ModelHandle).
 
 #include "collision/fast_alloc.h"
 #include "types.h"
@@ -13,18 +13,21 @@
 
 namespace wld {
 namespace btl {
+
+class BattleWork;
+
 namespace unit {
 
 class Model;
 
-// The placement of a unit's model (only what the status effects read is mapped).
+/** The placement of a unit's model (only what the status effects read is mapped). */
 struct ModelPlacement {
     u8 pad_0[0xd0];
     math::Vec3 m_Position;  // 0xd0
 };
 static_assert(offsetof(ModelPlacement, m_Position) == 0xd0, "ModelPlacement layout");
 
-// The ids the ModelStateManager constructor stores each state at.
+/** The ids the ModelStateManager constructor stores each state at. */
 enum ModelStateId {
     MODEL_STATE_IDLE = 0,
     MODEL_STATE_INIT = 1,
@@ -32,11 +35,11 @@ enum ModelStateId {
     MODEL_STATE_NUM = 3,
 };
 
-// The state machine of a unit's model (RTTI wld::btl::unit::ModelStateManager, 0x48 bytes).
+/** The state machine of a unit's model (RTTI wld::btl::unit::ModelStateManager, 0x48 bytes). */
 class ModelStateManager : public base::StateManager<Model, ModelStateId> {
 public:
-    explicit ModelStateManager(Model* model);  // 0x71007a3324
-    ~ModelStateManager() override;  // 0x71007a3544 (deleting)
+    explicit ModelStateManager(Model* model);
+    ~ModelStateManager() override;
 
     Model* m_Model;  // 0x40: the owner again
 };
@@ -45,39 +48,40 @@ static_assert(offsetof(ModelStateManager, m_Model) == 0x40, "ModelStateManager l
 
 class ModelManager;
 
+/** The model of a unit's part. */
 class Model : public chr::Chr {
 public:
-    // Made in a slot of the manager's pool (inlined into ModelManager::entry).
+    /** Made in a slot of the manager's pool. */
     explicit Model(ModelManager* manager);
-    ~Model() override = default;  // 0x71007a06a0
+    ~Model() override = default;
 
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Model, chr::Chr>(); }
 
-    // The base updates and the state machine, then the bones' world positions (slot 3;
-    // 0x71007a08d8).
+    /** The base updates and the state machine, then the bones' world positions (slot 3). */
     void updateVisibility() override;
-    // Plays the footstep the model's sound signal asked for, then the base updateBefore (slot 4;
-    // 0x71007a0a6c).
+    /** Plays the footstep the model's sound signal asked for, then the base updateBefore (slot 4). */
     void updateBefore() override;
-    void* getDefaultParam() override;  // 0x71007a218c: the type node (GetStaticType)
+    void* getDefaultParam() override;  // the type node (GetStaticType)
 
-    // Names the model `name` and loads the battle model `modelId` (0x71007a0c1c).
+    /** Names the model `name` and loads the battle model `modelId`. */
     void init(const char* name, const char* modelId);
-    // Textures of the material `material` (btl::unit::Set*TextureForBattle; 0x71007a1bbc onward).
-    void setBakeFadeSrcTexture(const char* material, const char* texture);  // 0x71007a1bbc
-    void setBakeFadeDstTexture(const char* material, const char* texture);  // 0x71007a1dac
-    void setDetailTexture(const char* material, const char* texture);       // 0x71007a1f9c
+    /** Textures of the material `material` (btl::unit::Set*TextureForBattle). */
+    void setBakeFadeSrcTexture(const char* material, const char* texture);
+    void setBakeFadeDstTexture(const char* material, const char* texture);
+    void setDetailTexture(const char* material, const char* texture);
 
-    // Sets the model up once its models are loaded (the Init state's update).
-    void setup();  // 0x71007a0f78
-    // The model's shadow off and on (btl::unit::DisableShadow; 0x71007a165c, 0x71007a179c);
-    // enableShadow does nothing while m_ShadowDisabled.
+    /** Sets the model up once its models are loaded (the Init state's update). */
+    void setup();
+    /**
+     * The model's shadow off and on (btl::unit::DisableShadow); enableShadow does nothing while
+     * m_ShadowDisabled.
+     */
     void disableShadow();
     void enableShadow();
-    // As the map objects' (0x71007a18f0).
+    /** As the map objects'. */
     void setModelFadeModeToOriginalOpacity();
 
-    void* m_Group;            // 0xf20: the manager's (ModelManager::m_Group)
+    BattleWork* m_BattleWork;  // 0xf20: the manager's
     ModelManager* m_Manager;  // 0xf28
     ModelStateManager m_StateManager;  // 0xf30
     s32 m_NextState;  // 0xf78: the state the Init state changes to once the setup is done
@@ -122,53 +126,54 @@ public:
     s32 m_MoveMode;  // 0x1030
 };
 static_assert(sizeof(Model) == 0x1040, "Model layout");
-static_assert(offsetof(Model, m_Group) == 0xf20, "Model layout");
+static_assert(offsetof(Model, m_BattleWork) == 0xf20, "Model layout");
 static_assert(offsetof(Model, m_ShadowOn) == 0xf92, "Model layout");
 static_assert(offsetof(Model, m_MoveFrame) == 0xfe0, "Model layout");
 static_assert(offsetof(Model, m_MoveMode) == 0x1030, "Model layout");
 
-// The battle's unit models (BattleWork::m_UnitModelManager).
+/** The battle's unit models (BattleWork::m_UnitModelManager). */
 class ModelManager : public chr::Manager {
 public:
-    // `group` is the battle work (BattleWork::init).
-    explicit ModelManager(void* group);
-    ~ModelManager() override;  // 0x71007a244c
+    /** `group` is the battle work (BattleWork::init). */
+    explicit ModelManager(BattleWork* work);
+    ~ModelManager() override;
 
-    // As the item manager's (slots 2 to 4; 0x71007a266c, 0x71007a26f0, 0x71007a2790).
+    /** As the item manager's (slots 2 to 4). */
     void update() override;
     void updateBefore() override;
     void remove(chr::Chr* chr) override;
 
-    // The set-up model called `name` that is not being removed, or null (0x71007a2c00).
+    /** The set-up model called `name` that is not being removed, or null. */
     Model* find(const char* name);
-    // Creates the model `name` ("unitmodel<n>" for null) of the battle model `file`
-    // (0x71007a2908).
+    // Creates the model `name` ("unitmodel<n>" for null) of the battle model `file`.
     class ModelHandle entry(const char* name, const char* file);
 
-    // What the models are made with (copied to Model::m_Group; the class is not mapped).
-    void* m_Group;  // 0x28
+    // The battle the models belong to.
+    BattleWork* m_BattleWork;  // 0x28
     // The models' slots (sizeof(Model) bytes each; BattleWork::init sizes it).
     util::FastAllocLite<Model, 0> m_ModelAlloc;  // 0x30 (0x28 bytes)
     // Counts the unnamed models, for their "unitmodel%d" names.
     s32 m_EntryCount;  // 0x58
 };
 static_assert(sizeof(ModelManager) == 0x60, "ModelManager layout");
-static_assert(offsetof(ModelManager, m_Group) == 0x28, "ModelManager layout");
+static_assert(offsetof(ModelManager, m_BattleWork) == 0x28, "ModelManager layout");
 static_assert(offsetof(ModelManager, m_EntryCount) == 0x58, "ModelManager layout");
 
 extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
 
-// The record of the battle model `id` in "wld::fld::data::s_modelBattle" (0x71007a3660).
+/** The record of the battle model `id` in "wld::fld::data::s_modelBattle". */
 const fld::data::ModelData* FindModelBattle(const char* id);
 
+/** A handle to a unit's model. */
 class ModelHandle : public Handle<Model> {
 public:
     ModelHandle() {}
     explicit ModelHandle(Model* model) : Handle<Model>(model) {}
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~ModelHandle();
-    // The script's ModelHandle::opAssign (0x710065a2dc, member-wise).
-    // Kept (possibly original): hidden visibility: the registration takes its address directly.
+    /** The script's ModelHandle::opAssign (member-wise). */
+    // FAKE: only declared, with hidden visibility, until it is written (the registration takes its address
+    // with adrp/add).
     __attribute__((visibility("hidden"))) ModelHandle& operator=(const ModelHandle& other);
 };
 
@@ -176,7 +181,5 @@ public:
 }  // namespace btl
 }  // namespace wld
 
-// Instantiated in src/wld/btl/unit/model.cpp (the manager's destructor reaches the base's vtable
-// through the GOT).
-// Kept (possibly original): instantiated in another file, as in main.
+// Instantiated in src/wld/btl/unit/model.cpp.
 extern template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;

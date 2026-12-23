@@ -22,14 +22,15 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The message of the tattle of the unit with index `id`: its tattle log kind's, or its kind's
-// when it has none.
-// 0x7100713430
+/**
+ * The message of the tattle of the unit with index `id`: its tattle log kind's, or its kind's when it has
+ * none.
+ */
 as::string ChristineGetTattle(u32 id, s32 partsId) {
     std::string kind;
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
-    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time; without it the null
-    // path is dropped when the import's BTLUNIT type differs.
+    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time;
+    // without it the null path is dropped when the import's BTLUNIT type differs.
     FAKE_BARRIER();
     kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
@@ -41,18 +42,18 @@ void ChristineSetTattleFlag(u32 id) {
     ::ui::hud::SetMonosiriFlag(kind);
 }
 
-// Plays the Tattle window's closing animation and sound and marks it closing (inlined; its
-// Fade temporary then gets the inliner's lifetime markers and shares the hash slot, as in main).
+/** Plays the Tattle window's closing animation and sound and marks it closing. */
 static inline void CloseMonosiriView(ui::UIMonosiriView* view) {
     view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
     snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
     view->m_State = ui::MONOSIRI_VIEW_STATE_END;
 }
 
-// One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit
-// work CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
-// waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
-// 0x7100713530
+/**
+ * One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit work
+ * CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2 waits a frame (3), 4
+ * closes the window (5), 5 waits until it is closed (6).
+ */
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BattleWork* work = g_BattleWork;
     BTLUNIT* unit = BattleGetUnitPtr(work, id);
@@ -90,7 +91,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     uw = UnitWork(step);
 }
 
-// The partner's moves (0x7100edf8f0).
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_NORMAL_JUMP",
@@ -99,24 +100,25 @@ __attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_KISS",
 };
 
-// Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
-// them in `*num`.
-// 0x7100713770
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
+ * `*num`.
+ */
 __attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyChristine_weapons);
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA christine_data_table[] = {
-    {5, "christine_appeal_event"},
-    {6, "partyChristine_attack_audience_event"},
-    {1, reinterpret_cast<void*>(partyChristineMakeWeaponTable)},
-    {50, "btldefaultevt_Dummy"},
-    {68, "partyChristine_reborn_event"},
-    {69, "partyChristine_win_reaction"},
-    {7, "subset_attack_ready_jump_event"},
-    {49, "btldefaultevt_avoid_counter_event"},
-    {0, 0},
+    {BATTLEDATAINDEX_APPEAL_EVENT, "christine_appeal_event"},
+    {BATTLEDATAINDEX_ATTACK_AUDIENCE_EVENT, "partyChristine_attack_audience_event"},
+    {BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC, partyChristineMakeWeaponTable},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_EVT_PARTY_REBORN, "partyChristine_reborn_event"},
+    {BATTLEDATAINDEX_EVT_WIN_REACTION, "partyChristine_win_reaction"},
+    {BATTLEDATAINDEX_ATTACK_READY_EVENT, "subset_attack_ready_jump_event"},
+    {BATTLEDATAINDEX_DMG_AVOID_COUNTER_AC, "btldefaultevt_avoid_counter_event"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_christine("PARTY_CHRISTINE_BASIC_PARAM", 0x2000000, "PARTY_CHRISTINE_REGIST_STATUS", 1,

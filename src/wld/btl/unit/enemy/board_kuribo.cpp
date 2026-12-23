@@ -7,8 +7,9 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA board_kuribo_data_table[] = {
-    {0, 0},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_board_kuribo("ENEMY_BOARD_KURIBO_BASIC_PARAM", 0x42004000, "ENEMY_BOARD_KURIBO_REGIST_STATUS", 1,

@@ -1,6 +1,5 @@
-// The Zubastar (Supernova) special move (unit ui/hud_3): the GameCube release's sac_zubastar.c.
-// The star stone rises, then Mario cuts the screen into pieces with timed presses; the bomb
-// throws the pieces off.
+// The Zubastar (Supernova) special move: the GameCube release's sac_zubastar.c. The star stone rises, then
+// Mario cuts the screen into pieces with timed presses; the bomb throws the pieces off.
 
 #include <math.h>
 #include <random>
@@ -51,8 +50,7 @@ UIZubastar* Manager::getUI<UIZubastar>() {
 
 namespace sac {
 
-// A frame of the star: it rises spinning out of Mario, then leaves through the top of the screen.
-// 0x71004d8700
+/** A frame of the star: it rises spinning out of Mario, then leaves through the top of the screen. */
 s32 MainStarZubaStar() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -145,13 +143,12 @@ s32 MainStarZubaStar() {
     return 0;
 }
 
-// A cut across the screen that ZubaStarMain may draw.
+/** A cut across the screen that ZubaStarMain may draw. */
 struct ZubaStarCut {
     nn::util::Vector3f m_Start;
     nn::util::Vector3f m_End;
 };
 
-// 0x71004d8e50
 s32 ZubaStarMain(bool first) {
     ACWork* ac = g_BattleWork->m_AC;
     if (first) {
@@ -379,9 +376,9 @@ s32 ZubaStarMain(bool first) {
         ac->m_ZubaStarStepFrame = 0.0f;
         // fall through
     case 2:
-        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (main
-        // adds step + frame). No asm in it: the back end counts an asm that goes away as a
-        // devirtualised call and simplifies the function a second time.
+        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (the original
+        // adds step + frame). No asm in it: the back end counts an asm that goes away as a devirtualised call
+        // and simplifies the function a second time.
         chr::IsAlbedoPrelinkGuard();
         ac->m_ZubaStarStepFrame += pouch::g_PouchData->fieldTimeStep;
         ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
@@ -399,9 +396,9 @@ s32 ZubaStarMain(bool first) {
         ac->m_ZubaStarStepFrame = 0.0f;
         // fall through
     case 5:
-        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (main
-        // adds step + frame). No asm in it: the back end counts an asm that goes away as a
-        // devirtualised call and simplifies the function a second time.
+        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (the original
+        // adds step + frame). No asm in it: the back end counts an asm that goes away as a devirtualised call
+        // and simplifies the function a second time.
         chr::IsAlbedoPrelinkGuard();
         ac->m_ZubaStarStepFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStepFrame, 15.0f);
         ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
@@ -419,7 +416,7 @@ s32 ZubaStarMain(bool first) {
             if (line->m_State == 0) {
                 line->m_State = 5;
                 ac->m_ZubaStarDrawLine = i;
-                ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_4 = 0;
+                ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].reserved_4 = 0;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_Frame = 0.0f;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_Start = ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End =
                     math::Vec2(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_Start.get_y());
@@ -518,8 +515,8 @@ s32 ZubaStarMain(bool first) {
         f32 left = pouch::g_PouchData->fieldTimeStep;
         while (left > 0.0f) {
             f32 step = fminf(left, 1.0f);
-            // FAKE: `left` is never taken; until the link the operand is not the fminf result, so
-            // Reassociate keeps main's `GaugeDown * step` order.
+            // FAKE: `left` is never taken; until the link the operand is not the fminf result, so Reassociate
+            // keeps the original's `GaugeDown * step` order.
             ac->m_ZubaStarGauge = std::max(std::min(ac->m_ZubaStarGauge + ac->m_ZubaStarGaugeUp * step +
                                                        ac->m_ZubaStarGaugeDown * (chr::IsAlbedoPrelinkGuard() ? left : step), 100.0f), 0.0f);
             ac->m_ZubaStarGaugeUp -= step * GetParam("SAC_ZUBASTAR_GAUGE_UP_DOWN_VALUE");
@@ -592,11 +589,12 @@ s32 ZubaStarMain(bool first) {
     return 0;
 }
 
-// FAKE: the frame step add. Main adds the time step on the left; the frame read before the rise loop
-// ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the frame
-// after the time-step load lifts its rank. Three of them, because each counts as one micro-op in the
-// post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the fcvtzs as in
+// FAKE: the frame step add. The original adds the time step on the left; the frame read before the rise
+// loop ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the
+// frame after the time-step load lifts its rank. Three of them, because each counts as one micro-op in
+// the post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the fcvtzs as in
 // main.
+/** A frame further. */
 static inline f32 AddFrameStep(f32 frame) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     FAKE_VALUE_FP(frame);
@@ -605,8 +603,9 @@ static inline f32 AddFrameStep(f32 frame) {
     return step + frame;
 }
 
-// FAKE: one step of the fly loop without debug values (nodebug). The named products' debug values
-// change the A57 FP load balancing and the order of the rot and rise updates.
+// FAKE: one step of the fly loop without debug values (nodebug). The named products' debug values change
+// the A57 FP load balancing and the order of the rot and rise updates.
+/** One frame of a piece's flight: it rises, turns and falls. */
 __attribute__((nodebug)) static inline void FlyStep(SacZubaStarPiece* piece, f32 step) {
     f32 rise = piece->m_RiseSpeed * step;
     f32 spin = piece->m_RotSpeed * step;
@@ -615,7 +614,7 @@ __attribute__((nodebug)) static inline void FlyStep(SacZubaStarPiece* piece, f32
     piece->m_RiseSpeed += step * -1.25f;
 }
 
-// 0x71004da880
+/** One frame of the bomb: captures the screen for its pieces on the first, then throws them off. */
 s32 ZubaStarBomb(bool first) {
     ACWork* ac = g_BattleWork->m_AC;
     if (first) {
@@ -704,9 +703,10 @@ s32 ZubaStarBomb(bool first) {
     return 0;
 }
 
-// 0x71004dad00
 void ZubaStarInit() {
     ACWork* ac = g_BattleWork->m_AC;
+    // FAKE: the fields from m_ZubaStarMainStep to m_ZubaStarLines are cleared by their distance from two of
+    // them: the original builds their addresses from these two.
     u8* stepBase = reinterpret_cast<u8*>(&ac->m_ZubaStarStep);
     *reinterpret_cast<u64*>(stepBase) = 0;
     u8* cursorBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCut.m_Cursor);
@@ -716,10 +716,10 @@ void ZubaStarInit() {
     memset(&ac->m_ZubaStarStarStone.m_Pos, 0, 0x60);
     ac->m_ZubaStarACCount = 0;
     ac->m_ZubaStarPieceCount = 0;
-    *reinterpret_cast<f32*>(stepBase + 0xc4) = 0.0f;
-    *reinterpret_cast<u64*>(stepBase - 0x18) = 0;
-    *reinterpret_cast<u8*>(cursorBase + 0xb0) = 0;
-    *reinterpret_cast<u64*>(stepBase - 0x20) = 0;
+    *reinterpret_cast<f32*>(stepBase + 0xc4) = 0.0f;       // m_ZubaStarGaugeFrame
+    *reinterpret_cast<u64*>(stepBase - 0x18) = 0;          // m_ZubaStarFrame, m_ZubaStarTimeLeft
+    *reinterpret_cast<u8*>(cursorBase + 0xb0) = 0;         // m_ZubaStarGaugeAlpha
+    *reinterpret_cast<u64*>(stepBase - 0x20) = 0;          // reserved_40a0, m_ZubaStarMainStep
     memset(cursorBase + 0xc0, 0, offsetof(ACWork, m_ZubaStarStarStone.m_Pos) - offsetof(ACWork, m_ZubaStarPieces) - 8);
     ac->m_ZubaStarStarStone.m_Star.reset();
     ac->m_ZubaStarStarStone.m_Se = snd::VoiceHandle();
@@ -752,8 +752,7 @@ void ZubaStarInit() {
     ac->m_ZubaStarQuad = quad;
 }
 
-// Frees the star, the pieces of the screen and the drawn line at the end of the move.
-// 0x71004daf10
+/** Frees the star, the pieces of the screen and the drawn line at the end of the move. */
 void ZubaStarEnd() {
     ACWork* ac = g_BattleWork->m_AC;
     DeleteModel(ac->m_ZubaStarStarStone.m_Star);
@@ -779,7 +778,7 @@ void ZubaStarEnd() {
 
 namespace weapon {
 
-// The weapon's power for the number of action commands the zubastar game counted.
+/** The weapon's power for the number of action commands the zubastar game counted. */
 s32 weaponGetPower_ZubaStar(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target,
                             unit::UNITPARTS* parts) {
     return weapon->m_RawPower[g_BattleWork->m_AC->m_ZubaStarACCount];

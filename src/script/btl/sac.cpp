@@ -543,7 +543,7 @@ static as::string set_weapon(s32 type, s32 power) {
 }
 /** Removes the model that Power Lift used. */
 static void end_muki() {
-    DeleteHandleObject(g_BattleWork->m_AC->m_MukiObject);
+    DeleteHandleObject(g_BattleWork->m_AC->m_MukiStar);
     as::Context::current()->done();
 }
 /** Runs the game of Power Lift for unit `id` until it is over. */

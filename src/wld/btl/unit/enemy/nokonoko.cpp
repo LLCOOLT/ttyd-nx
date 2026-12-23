@@ -7,11 +7,12 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA nokonoko_data_table[] = {
-    {62, "btldefaultevt_Reaction"},
-    {15, "dmg_turn_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction"},
+    {BATTLEDATAINDEX_DMG_TURN_EVENT, "dmg_turn_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_nokonoko("ENEMY_NOKONOKO_BASIC_PARAM", 0x40000, "ENEMY_NOKONOKO_REGIST_STATUS", 1,

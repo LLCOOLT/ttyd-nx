@@ -36,7 +36,7 @@ const s32 BARRIERN_SATELLITE_PARTS_WORK_PATH = 2;
 // The frames of a satellite's move.
 const s32 BARRIERN_SATELLITE_MOVE_FRAMES = 60;
 
-// One satellite's move along a five-point spline (0x90 bytes, from g_BattleAllocator).
+/** One satellite's move along a five-point spline (0x90 bytes, from g_BattleAllocator). */
 struct SatelliteSpline {
     s32 m_PointNum;           // 0x00: always 5
     math::Vec3* m_Points;     // 0x08: the path (barriern_path*)
@@ -47,22 +47,25 @@ struct SatelliteSpline {
 static_assert(sizeof(SatelliteSpline) == 0x90, "SatelliteSpline layout");
 static_assert(offsetof(SatelliteSpline, m_Frame) == 0x80, "SatelliteSpline layout");
 
-// Starts satellite `n`'s move along `path` (false when the slot is empty; 0x7100708990), and
-// moves it one frame (false once it has arrived, or for none; 0x7100708b80).
+/**
+ * Starts satellite `n`'s move along `path` (false when the slot is empty), and moves it one frame (false once
+ * it has arrived, or for none).
+ */
 bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path);
 bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n);
-// The bodies of barriernSatelliteToInside (0x7100708630) and barriernSatelliteToOutside
-// (0x7100708e20): 0 while a satellite moves, 2 once all have arrived.
+/**
+ * The bodies of barriernSatelliteToInside and barriernSatelliteToOutside: 0 while a satellite moves, 2 once
+ * all have arrived.
+ */
 s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId);
 s32 BarriernSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num);
-// The body of outSplineTableSet: tags the first `num` satellites with their paths out
-// (0x71007090b0).
+/** The body of outSplineTableSet: tags the first `num` satellites with their paths out. */
 void BarriernOutSplineTableSet(s32 unitId, s32 num);
 
-// The body of the Bristle's _drop_item: the item the unit holds into `reg` (0x710070a800).
+/** The body of the Bristle's _drop_item: the item the unit holds into `reg`. */
 void BorodoDropItem(s32 unitId, as::string& reg);
 
-// One Fuzzy of the horde (0x70 bytes; the GameCube release's Chorogun).
+/** One Fuzzy of the horde (0x70 bytes; the GameCube release's Chorogun). */
 struct Chorogun {
     u32 m_Flags;  // 0x00: CHOROGUN_FLAG_*
     s32 m_State;  // 0x04: CHOROGUN_STATE_*
@@ -95,27 +98,25 @@ const s32 CHOROGUN_STATE_RETURN = 50;       // back to the formation (chorogun_a
 const s32 CHOROGUN_STATE_RETURN_FLY = 51;   // back to the formation after a counter
 const s32 CHOROGUN_STATE_ESCAPE = 60;       // run off the stage (chorogun_escape_all)
 
-// The horde's crowd entries (0x7100edf6b8), drawn by chorogun_entry's SetupWithCount.
+/** The horde's crowd entries, drawn by chorogun_entry's SetupWithCount. */
 extern const fld::nannpc::Entry chorogun_ext_entries[];
 
-// The Fuzzies (0x71025ba500) and the target of their attack (chorogun_set_target_id).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The Fuzzies and the target of their attack (chorogun_set_target_id).
 extern __attribute__((visibility("hidden"))) Chorogun* chorogun;
 extern __attribute__((visibility("hidden"))) s32 chorogun_targetId;
 
-// The large crowd's init and main hooks of the horde (chorogun_entry's SetupWithCount;
-// 0x710070af60, 0x710070b330).
+/** The large crowd's init and main hooks of the horde (chorogun_entry's SetupWithCount). */
 void ChorogunExtInit();
 void ChorogunExtMain();
-// The body of chorogun_dive_target: sends a random Fuzzy at the target over `frame` frames; the
-// Fuzzy's index (0x710070bef0).
+/** The body of chorogun_dive_target: sends a random Fuzzy at the target over `frame` frames; the Fuzzy's index. */
 s32 ChorogunDiveTarget(bool isFirstCall, s32 frame);
-// The body of chorogun_escape: up to 50 Fuzzies nearest the horde's home leave it
-// (0x710070c110).
+/** The body of chorogun_escape: up to 50 Fuzzies nearest the horde's home leave it. */
 void ChorogunEscape();
 
-// The partner's values the fake Mario keeps for each gullible partner (0x9c bytes; the GameCube
-// release's FakerParam).
+/**
+ * The partner's values the fake Mario keeps for each gullible partner (0x9c bytes; the GameCube
+ * release's FakerParam).
+ */
 struct FakerParam {
     f32 m_Size;
     UnitStatus m_Status;
@@ -128,8 +129,10 @@ struct FakerParam {
     s16 m_MaxFp;
 };
 static_assert(sizeof(FakerParam) == 0x9c, "FakerParam layout");
-// The bodies of _load_param and _save_param: the partner `partyId` takes its values from the
-// fake Mario `id`'s table, or gives them to it (0x710070cb70, 0x710070cd30).
+/**
+ * The bodies of _load_param and _save_param: the partner `partyId` takes its values from the fake Mario `id`'s
+ * table, or gives them to it.
+ */
 void FakerMarioLoadParam(u32 id, u32 partyId);
 void FakerMarioSaveParam(u32 id, u32 partyId);
 

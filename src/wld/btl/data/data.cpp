@@ -1,6 +1,5 @@
-// The battle's fixed data tables by name (wld::btl::data, unit ui/hud_3 from 0x71004db03c):
-// the snd::fnd::StringFind instances over them, which the RTTI names, and the functions that
-// fill them.
+// The battle's fixed data tables by name (wld::btl::data): the snd::fnd::StringFind instances over them, and
+// the functions that fill them.
 
 #define SND_STRING_FIND_DEFINE_INT
 #include <stdio.h>
@@ -58,20 +57,17 @@ template class StringFindSearchData<wld::btl::data::ENTRYUNIT>;
 }  // namespace fnd
 }  // namespace snd
 
-// main defines this instance in wld/manager.cpp
+/** Instantiated in src/wld/manager.cpp. */
 extern template wld::res::ResHandle wld::res::Manager::loadNow<wld::res::ResElf>(const char*);
 
 namespace wld {
 namespace btl {
 
-// The unit's globals, in main's order (0x7102573808-0x7102573d9c). Their constructors are the
-// unit's static initialiser (0x71004eeb40); the handles' destructors leave no __cxa_atexit.
 namespace data {
-// The battle placements (dispos) of the area and the common ones (0x7102573808, 0x7102573828).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The battle placements (dispos) of the area and the common ones.
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
-// The unit, parts and pose modules (0x7102573848-0x7102573908).
+// The unit, parts and pose modules.
 __attribute__((visibility("hidden"))) res::ResHandle g_UnitEnemyDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_UnitMapObjDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_UnitMarioDataRes;
@@ -79,36 +75,36 @@ __attribute__((visibility("hidden"))) res::ResHandle g_UnitNpcDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_UnitPartyDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_UnitPartsDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_PoseTableDataRes;
-// The weapon modules (0x7102573928-0x71025739a8).
+// The weapon modules.
 __attribute__((visibility("hidden"))) res::ResHandle g_WeaponEnemyDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_WeaponMarioDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_WeaponPartyDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_WeaponItemDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_WeaponOtherDataRes;
-// data_ItemList, data_HeartParam and data_FallObj (0x71025739c8-0x7102573a08).
+// data_ItemList, data_HeartParam and data_FallObj.
 __attribute__((visibility("hidden"))) res::ResHandle g_ItemListDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_HeartParamDataRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_FallObjDataRes;
-// The action command modules of Mario and the partners (0x7102573a28, 0x7102573a48).
+// The action command modules of Mario and the partners.
 static res::ResHandle s_WeaponACMarioDataRes;
 static res::ResHandle s_WeaponACPartyDataRes;
-// The module that holds "wld::btl::data::s_resourceData" (0x7102573a68).
+// The module that holds "wld::btl::data::s_resourceData".
 __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
-__attribute__((visibility("hidden"))) res::ResHandle g_EnemyDataRes;     // 0x7102573a88
-__attribute__((visibility("hidden"))) res::ResHandle g_AudienceDataRes;  // 0x7102573aa8
-__attribute__((visibility("hidden"))) res::ResHandle g_ParamDataRes;     // 0x7102573ac8
-__attribute__((visibility("hidden"))) res::ResHandle g_NozzleDataRes;    // 0x7102573ae8
-static res::ResHandle s_BlendMMDataRes;  // 0x7102573b08
+__attribute__((visibility("hidden"))) res::ResHandle g_EnemyDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_AudienceDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_ParamDataRes;
+__attribute__((visibility("hidden"))) res::ResHandle g_NozzleDataRes;
+static res::ResHandle s_BlendMMDataRes;
 }  // namespace data
 
-// The stage's script module (0x7102573b28).
+// The stage's script module.
 __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 
-// The audience's script module (0x7102573b48).
+// The audience's script module.
 __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
 
 namespace data {
-__attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;  // 0x7102573b68
+__attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
 
 void StopAutoScript() {
     res::ResScript* script = g_AutoScript.getAs<res::ResScript>();
@@ -116,20 +112,20 @@ void StopAutoScript() {
 }
 }  // namespace data
 
-__attribute__((visibility("hidden"))) res::ResHandle g_BreakSlotScript;  // 0x7102573b88
+__attribute__((visibility("hidden"))) res::ResHandle g_BreakSlotScript;
 
 namespace unit {
-// The battle's scripts LoadData loads: the common one the recovery events run in (btl_system.bin,
-// 0x7102573ba8) and the win events' (0x7102573bc8).
+// The battle's scripts LoadData loads: the common one the recovery events run in (btl_system.bin) and the win
+// events'.
 __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
 __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
 namespace data {
-// The area LoadDispos last loaded (0x7102573be8).
+// The area LoadDispos last loaded.
 __attribute__((visibility("hidden"))) std::string g_DisposArea;
 
-// The tables by name (0x7102573c00-0x7102573d80, 0x20 apart).
+/** The tables by name (0x20 apart). */
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable(0x400);
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITDATA> g_UnitDataTable(0x200);
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITFIXDATA> g_UnitFixDataTable(0x100);
@@ -149,29 +145,31 @@ namespace data {
 
 namespace {
 
-// An entry of the parts and pose table modules (s_Data, s_DataNum): a name and its data.
+/** An entry of the parts and pose table modules (s_Data, s_DataNum): a name and its data. */
 template <class T>
 struct NamedData {
     const char* m_Name;
     T* m_Data;
 };
 
-// An entry of the unit modules' resistances (s_registData, ended by a null name).
+/** An entry of the unit modules' resistances (s_registData, ended by a null name). */
 struct RegistData {
     const char* m_Name;
     REGISTSTATUS m_Status;
 };
 static_assert(sizeof(RegistData) == 0x60, "RegistData layout");
 
-// An entry of the unit modules' defences and defence attributes (s_defencePowerData,
-// s_defenceAttrData, ended by a null name).
+/**
+ * An entry of the unit modules' defences and defence attributes (s_defencePowerData,
+ * s_defenceAttrData, ended by a null name).
+ */
 struct DefenceData {
     const char* m_Name;
     s32 m_Values[unit::DEFENCE_MAX];
 };
 static_assert(sizeof(DefenceData) == 0x20, "DefenceData layout");
 
-// Empties a table without freeing it.
+/** Empties a table without freeing it. */
 template <class T>
 inline void ClearTable(snd::fnd::StringFind<T>& table) {
     for (s32 i = 0; i < table.m_Capacity; i++) {
@@ -185,13 +183,13 @@ inline void ClearTable(snd::fnd::StringFind<T>& table) {
     table.m_Count = 0;
 }
 
-// The symbol `name` of a loaded module.
+/** The symbol `name` of a loaded module. */
 inline void* GetModuleSymbol(const res::ResHandle& handle, const char* name) {
     fs::ElfFile* file = handle.isValid() ? handle.getAs<res::ResElf>()->m_File : nullptr;
     return file->getSymbol(name);
 }
 
-// Adds a unit module's kinds under both of their names.
+/** Adds a unit module's kinds under both of their names. */
 inline void AddModuleUnitData(const res::ResHandle& handle) {
     for (UNITDATA* data = static_cast<UNITDATA*>(GetModuleSymbol(handle, "wld::btl::data::s_unitData"));
          data->m_ScriptName != nullptr; data++) {
@@ -200,7 +198,7 @@ inline void AddModuleUnitData(const res::ResHandle& handle) {
     }
 }
 
-// Adds a unit module's resistances.
+/** Adds a unit module's resistances. */
 inline void AddModuleRegistData(const res::ResHandle& handle) {
     for (RegistData* data = static_cast<RegistData*>(GetModuleSymbol(handle, "wld::btl::data::s_registData"));
          data->m_Name != nullptr; data++) {
@@ -208,7 +206,7 @@ inline void AddModuleRegistData(const res::ResHandle& handle) {
     }
 }
 
-// Adds a unit module's defences.
+/** Adds a unit module's defences. */
 inline void AddModuleDefenceData(const res::ResHandle& handle) {
     for (DefenceData* data =
              static_cast<DefenceData*>(GetModuleSymbol(handle, "wld::btl::data::s_defencePowerData"));
@@ -217,7 +215,7 @@ inline void AddModuleDefenceData(const res::ResHandle& handle) {
     }
 }
 
-// Adds a unit module's defence attributes.
+/** Adds a unit module's defence attributes. */
 inline void AddModuleDefenceAttrData(const res::ResHandle& handle) {
     for (DefenceData* data =
              static_cast<DefenceData*>(GetModuleSymbol(handle, "wld::btl::data::s_defenceAttrData"));
@@ -228,128 +226,122 @@ inline void AddModuleDefenceAttrData(const res::ResHandle& handle) {
 
 }  // namespace
 
-// The defences, defence attributes and resistances the unit itself holds: the variants the
-// units switch to (turned over, guarding, on the ceiling). The zeroed ones are in .bss
-// (0x7102573da0-0x7102574160), the others in .data (0x7100ed1f54-0x7100ed2438).
-static s32 s_PartyNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573da0
-static s32 s_EnemyCrimsonMetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573db4
-static s32 s_EnemyCrimsonMetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573dc8
-static s32 s_EnemyGessoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ddc
-static s32 s_EnemyGessoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573df0
-static s32 s_EnemyGessoDefenceCeil[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1f54
-static s32 s_EnemyGessoDefenceAttrCeil[unit::DEFENCE_MAX];  // 0x7102573e04
-static s32 s_EnemyTogenokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e18
-static s32 s_EnemyTogenokoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573e2c
-static s32 s_EnemyTogenokoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1f68
-static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1f7c
-static s32 s_EnemyNokonokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e40
-static s32 s_EnemySinnosukeDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e54
-static s32 s_EnemyTogedarumaDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e68
-static s32 s_EnemyMonochromeSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e7c
-static s32 s_EnemyNokonokoFighterDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573e90
-static s32 s_EnemyTogezoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ea4
-static s32 s_EnemyTogezoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573eb8
-static s32 s_EnemyTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1f90
-static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1fa4
-static s32 s_EnemyHyperSinnosukeDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ecc
-static s32 s_EnemyCrimsonTogemetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573ee0
-static s32 s_EnemyCrimsonTogemetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573ef4
-static s32 s_EnemyUraNokoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f08
-static s32 s_EnemyTogenokoAceDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f1c
-static s32 s_EnemyTogenokoAceDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573f30
-static s32 s_EnemyTogenokoAceDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed1fb8
-static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed1fcc
-static s32 s_EnemyIronSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f44
-static s32 s_EnemyIronSinemon2DefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f58
-static s32 s_EnemyHyperSinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f6c
-static s32 s_EnemyMetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573f80
-static s32 s_EnemyMetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573f94
-static s32 s_EnemyTogemetDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573fa8
-static s32 s_EnemyTogemetDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102573fbc
-static s32 s_EnemyGullibleNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x7102573fd0
-static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1fe0
-static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];  // 0x7102573fe4
-static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];  // 0x7102573ff8
-static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1ff4
+/**
+ * The defences, defence attributes and resistances the unit itself holds: the variants the units switch to
+ * (turned over, guarding, on the ceiling).
+ */
+static s32 s_PartyNokotarouDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyCrimsonMetDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyCrimsonMetDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyGessoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyGessoDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyGessoDefenceCeil[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyGessoDefenceAttrCeil[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
+static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyNokonokoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemySinnosukeDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogedarumaDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyMonochromeSinemonDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyNokonokoFighterDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogezoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
+static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyHyperSinnosukeDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyCrimsonTogemetDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyCrimsonTogemetDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyUraNokoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoAceDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoAceDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogenokoAceDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
+static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyIronSinemonDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyIronSinemon2DefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyHyperSinemonDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyMetDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyMetDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogemetDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyTogemetDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyGullibleNokotarouDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
-static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];  // 0x710257400c
-static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed201c
-static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];  // 0x7102574020
-static s32 s_EnemyCortezDefenceMode2MiddleRibOpen[unit::DEFENCE_MAX];  // 0x7102574034
-static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2030
-static s32 s_EnemyCortezDefenceMode2MiddleRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};  // 0x7100ed2044
-static s32 s_EnemyCortezDefenceAttrMode2MiddleRibClose[unit::DEFENCE_MAX];  // 0x7102574048
-static s32 s_EnemyCortezDefenceMode2LowerHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2058
-static s32 s_EnemyCortezDefenceAttrMode2LowerHead[unit::DEFENCE_MAX];  // 0x710257405c
-static s32 s_EnemyCortezDefenceMode2LowerRibOpen[unit::DEFENCE_MAX];  // 0x7102574070
-static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed206c
-static s32 s_EnemyCortezDefenceMode2LowerRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};  // 0x7100ed2080
-static s32 s_EnemyCortezDefenceAttrMode2LowerRibClose[unit::DEFENCE_MAX];  // 0x7102574084
-static s32 s_EnemyCortezDefenceMode3[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed2094
-static s32 s_EnemyCortezDefenceAttrMode3[unit::DEFENCE_MAX];  // 0x7102574098
-static s32 s_EnemyCortezHonedukaDefence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed20a8
-static s32 s_EnemyCortezHonedukaDefenceAttr[unit::DEFENCE_MAX];  // 0x71025740ac
-static s32 s_EnemyKanbu3DefenceGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed20bc
-static s32 s_EnemyMoamoaDefenceNoParts[unit::DEFENCE_MAX];  // 0x71025740c0
-static s32 s_EnemyMoamoaMoamoa2Defence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed20d0
-static s32 s_EnemySinemonDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740d4
-static s32 s_EnemyFakerNokotarouDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740e8
-static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed20e4
-static s32 s_EnemyYamiNokoDefenceTurn[unit::DEFENCE_MAX];  // 0x71025740fc
-static s32 s_EnemyHyperTogezoDefenceTurn[unit::DEFENCE_MAX];  // 0x7102574110
-static s32 s_EnemyHyperTogezoDefenceAttrTurn[unit::DEFENCE_MAX];  // 0x7102574124
-static s32 s_EnemyHyperTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};  // 0x7100ed20f8
-static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};  // 0x7100ed210c
-static s32 s_EnemyYamitogedarumaDefenceTurn[unit::DEFENCE_MAX];  // 0x7102574138
-static REGISTSTATUS s_EnemyGessoRegistStatusCeil;  // 0x710257414c
-// 0x7100ed2120
+static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2MiddleRibOpen[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceMode2MiddleRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
+static s32 s_EnemyCortezDefenceAttrMode2MiddleRibClose[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2LowerHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2LowerHead[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode2LowerRibOpen[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceMode2LowerRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
+static s32 s_EnemyCortezDefenceAttrMode2LowerRibClose[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezDefenceMode3[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode3[unit::DEFENCE_MAX];
+static s32 s_EnemyCortezHonedukaDefence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezHonedukaDefenceAttr[unit::DEFENCE_MAX];
+static s32 s_EnemyKanbu3DefenceGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyMoamoaDefenceNoParts[unit::DEFENCE_MAX];
+static s32 s_EnemyMoamoaMoamoa2Defence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemySinemonDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyFakerNokotarouDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyYamiNokoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyHyperTogezoDefenceTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyHyperTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
+static s32 s_EnemyHyperTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
+static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyYamitogedarumaDefenceTurn[unit::DEFENCE_MAX];
+static REGISTSTATUS s_EnemyGessoRegistStatusCeil;
 static REGISTSTATUS s_EnemyGessoRegistStatusTurn = {{{
     100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 100,
     100, 100, 100, 100, 0, 0, 100, 100, 0, 0, 0,
 }}};
-// 0x7100ed2178
 static REGISTSTATUS s_EnemyTogenokoRegistStatusTurn = {{{
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
 }}};
-// 0x7100ed21d0
 static REGISTSTATUS s_EnemyTogenokoRegistStatusGuard = {{{
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
 }}};
-// 0x7100ed2228
 static REGISTSTATUS s_EnemyTogezoRegistStatusTurn = {{{
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
 }}};
-// 0x7100ed2280
 static REGISTSTATUS s_EnemyTogezoRegistStatusGuard = {{{
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
 }}};
-// 0x7100ed22d8
 static REGISTSTATUS s_EnemyTogenokoAceRegistStatusTurn = {{{
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
 }}};
-// 0x7100ed2330
 static REGISTSTATUS s_EnemyTogenokoAceRegistStatusGuard = {{{
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
 }}};
-// 0x7100ed2388
 static REGISTSTATUS s_EnemyHyperTogezoRegistStatusTurn = {{{
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
 }}};
-// 0x7100ed23e0
 static REGISTSTATUS s_EnemyHyperTogezoRegistStatusGuard = {{{
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
 }}};
 
-// One resource of a group of "wld::btl::data::s_resourceData" (0x20 bytes): what it is and where
-// it lies under contents:/.
+/**
+ * One resource of a group of "wld::btl::data::s_resourceData" (0x20 bytes): what it is and where
+ * it lies under contents:/.
+ */
 struct ResourceEntry {
     s32 m_Kind;           // 0x00: RESOURCE_*
     const char* m_Dir;    // 0x08
@@ -361,7 +353,7 @@ const s32 RESOURCE_TEXTURE = 1;  // "<dir>/<name>.bntx"
 const s32 RESOURCE_SCRIPT = 2;   // "<dir>/<name>.bin"
 const s32 RESOURCE_FILE = 3;     // "<dir>/<name>"
 const s32 RESOURCE_ELF = 4;      // "<dir>/<name>"
-// A group of the table (0x20 bytes, a null name ends the table).
+/** A group of the table (0x20 bytes, a null name ends the table). */
 struct ResourceGroup {
     const char* m_Name;  // 0x00: "BattleCommon", ...
     u8 pad_8[0x10 - 0x8];
@@ -369,7 +361,7 @@ struct ResourceGroup {
     s32 m_EntryNum;                  // 0x18
 };
 
-// Loads the resources of one group of "wld::btl::data::s_resourceData" (LoadData's "BattleCommon").
+/** Loads the resources of one group of "wld::btl::data::s_resourceData" (LoadData's "BattleCommon"). */
 static void LoadGroupResources(const ResourceGroup* group) {
     char path[0x100];
     for (s32 i = 0; i < group->m_EntryNum; i++) {
@@ -403,7 +395,6 @@ static void LoadGroupResources(const ResourceGroup* group) {
     }
 }
 
-// 0x71004db670
 void LoadData() {
     // The data modules and the common battle resources, loaded through one path buffer.
     {
@@ -582,7 +573,6 @@ void LoadData() {
 }
 
 
-// 0x71004dce10
 void SetupTables() {
     ClearTable(g_UnitDataTable);
     ClearTable(g_UnitFixDataTable);
@@ -918,7 +908,7 @@ void SetupTables() {
 
 }  // namespace data
 
-// The audience kinds' Japanese names, by AUDIENCE_KIND_* (0x7100ed2438).
+/** The audience kinds' Japanese names, by AUDIENCE_KIND_*. */
 extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
     "キノピオ",
     "キノピオ_中",
@@ -941,8 +931,7 @@ extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM] = {
     "黒子ヘイホー（敵、二人目）",
 };
 
-// The suffix of an audience kind's name for each stage set (PouchData::batStageSet;
-// 0x7100ed24d0).
+/** The suffix of an audience kind's name for each stage set (PouchData::batStageSet). */
 extern const char* const s_AudienceStageSetSuffix[] = {
     "",
     "_小",
@@ -956,7 +945,6 @@ extern const char* const s_AudienceStageSetSuffix[] = {
 const AudienceData* FindAudienceKindDataFake(s64 kind, bool baseOnly);
 
 #include "fake.h"
-// 0x71004e1de0
 __attribute__((noinline)) void SetupAudienceKindParams(bool baseOnly) {
     for (s32 i = 0; i < AUDIENCE_KIND_NUM; i++) {
         const AudienceData* data = FindAudienceKindDataFake(i, baseOnly);
@@ -977,7 +965,7 @@ __attribute__((noinline)) void SetupAudienceKindParams(bool baseOnly) {
 
 namespace data {
 
-// The placements of `area` and the common ones, into the current category.
+/** The placements of `area` and the common ones, into the current category. */
 static void LoadDisposModules(const char* area) {
     char path[0x100];
     sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
@@ -986,7 +974,6 @@ static void LoadDisposModules(const char* area) {
     g_DisposCommonRes = res::g_ResManager->loadNow<res::ResElf>(path);
 }
 
-// 0x71004e2310
 void LoadMapDispos(const char* area) {
     res::PushCategory(5);
     if (area != nullptr) {
@@ -995,7 +982,7 @@ void LoadMapDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-// 0x71004e2480
+/** Loads the battle placements of `area` and the common ones ahead of time. */
 void PreloadDispos(const char* area) {
     res::PushCategory(10);
     if (area != nullptr) {
@@ -1008,13 +995,13 @@ void PreloadDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-// The three model names of each Yoshi colour (0x7100ed6518): his model, its back and its dot
-// model (provisional names).
+/** The three model names of each Yoshi colour: his model, its back and its dot model. Names invented. */
 struct YoshiColorModels {
     const char* m_Model;
     const char* m_Back;
     const char* m_Dot;
 };
+/** The Yoshi's models by its colour. */
 static const YoshiColorModels s_YoshiColorModels[] = {
     {"YOSB", "YOSB_Back", "YOSB_Dot"},
     {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
@@ -1025,9 +1012,10 @@ static const YoshiColorModels s_YoshiColorModels[] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
-// Loads the resources of the group `group` (the first group when none is called that) into
-// category 8, then the models of the pouch's Yoshi colour.
-// 0x71004e25f0
+/**
+ * Loads the resources of the group `group` (the first group when none is called that) into category 8, then
+ * the models of the pouch's Yoshi colour.
+ */
 void LoadResources(const char* group) {
     res::PushCategory(8);
     const ResourceGroup* groups = static_cast<const ResourceGroup*>(
@@ -1107,8 +1095,10 @@ ParamData* GetParamData(const char* name, s32 index) {
     return nullptr;
 }
 
-// The area whose battle placements a battle setup table ("btlsetup_<area>_tbl") uses; nothing
-// for another name.
+/**
+ * The area whose battle placements a battle setup table ("btlsetup_<area>_tbl") uses; nothing
+ * for another name.
+ */
 void LoadDisposForSetupTable(const char* table) {
     const char* area;
     if (strcmp(table, "btlsetup_bom_tbl") == 0) {
@@ -1163,7 +1153,6 @@ void LoadDisposForSetupTable(const char* table) {
     LoadDispos(area);
 }
 
-// 0x71004e3480
 void LoadDispos(const char* area) {
     if (!pouch::g_PouchData->battleEntryFlag) {
         return;
@@ -1174,8 +1163,7 @@ void LoadDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-// 0x71004e3620: the stage called `name` of the area's placements module, else of the common one,
-// else null.
+/** the stage called `name` of the area's placements module, else of the common one, else null. */
 BattleStageData* GetBattleStageData(const char* name) {
     BattleStageData* stage =
         static_cast<BattleStageData*>(GetModuleSymbol(g_DisposRes, "wld::btl::data::btlstage_tbl"));
@@ -1193,8 +1181,10 @@ BattleStageData* GetBattleStageData(const char* name) {
     return nullptr;
 }
 
-// The audience setting called `name` (AUDIENCE_SETTING_*), AUDIENCE_SETTING_NORMAL for an
-// unknown name.
+/**
+ * The audience setting called `name` (AUDIENCE_SETTING_*), AUDIENCE_SETTING_NORMAL for an
+ * unknown name.
+ */
 s32 GetAudienceSetting(const char* name) {
     if (strcmp(name, "通常") == 0) {
         return AUDIENCE_SETTING_NORMAL;
@@ -1292,6 +1282,7 @@ void AddWeapon(const char* name, WEAPON* weapon) {
     g_WeaponTable.Append(name, weapon);
 }
 
+/** Adds the action command data `name` unless there is one. */
 void AddWeaponAC(const char* name, WeaponAC* data) {
     if (g_WeaponACTable.Get(name) != nullptr) {
         return;
@@ -1302,6 +1293,7 @@ void AddWeaponAC(const char* name, WeaponAC* data) {
 
 void AddUnitPartsFixData(const char* name, UNITPARTSFIXDATA* data) { g_UnitPartsFixDataTable.Add(name, data); }
 
+/** Adds the defence values `name` unless there are some. */
 void AddDefence(const char* name, s32* data) {
     if (g_DefenceTable.Get(name) != nullptr) {
         return;
@@ -1309,6 +1301,7 @@ void AddDefence(const char* name, s32* data) {
     g_DefenceTable.Append(name, data);
 }
 
+/** Adds the defence attributes `name` unless there are some. */
 void AddDefenceAttr(const char* name, s32* data) {
     if (g_DefenceAttrTable.Get(name) != nullptr) {
         return;
@@ -1327,8 +1320,8 @@ void AddBattleData(const char* name, BATTLEDATA* data) { g_BattleDataTable.Add(n
 void AddEntryUnit(const char* name, ENTRYUNIT* data) { g_EntryUnitTable.Add(name, data); }
 
 
-// FAKE: AudienceWork::clear's reset of its present weapon, in this unit so that it is inlined only
-// after the link. Main clears the fields one by one; the padding between them has no member in
+// FAKE: AudienceWork::clear's reset of its present weapon, in this unit so that it is inlined only after
+// the link. The original clears the fields one by one; the padding between them has no member in
 // unit_data.h yet, so the words are written through casts.
 void ClearWeaponFields(WEAPON* weapon) {
     u64* words = reinterpret_cast<u64*>(weapon);

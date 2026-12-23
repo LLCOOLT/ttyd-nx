@@ -7,10 +7,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
+/** The unit's events by index. */
 data::BATTLEDATA gullible_yoshi_data_table[] = {
-    {52, "dead_event_yoshi"},
-    {62, "btldefaultevt_Reaction_yoshi"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event_yoshi"},
+    {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_yoshi"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gullible_yoshi("ENEMY_GULLIBLE_YOSHI_BASIC_PARAM", 0x10000000,

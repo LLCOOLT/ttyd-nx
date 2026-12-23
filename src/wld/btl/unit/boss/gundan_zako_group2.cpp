@@ -29,7 +29,7 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-// The stage object called `name`, or null.
+/** The stage object called `name`, or null. */
 static inline StageObject* FindStageObject(const char* name) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
@@ -40,8 +40,10 @@ static inline StageObject* FindStageObject(const char* name) {
     return nullptr;
 }
 
-// The ceiling's height on its move from the work's start to its end; true once the move is over,
-// with the ceiling at the end.
+/**
+ * The ceiling's height on its move from the work's start to its end; true once the move is over,
+ * with the ceiling at the end.
+ */
 static inline bool MoveCeil(StageObject* body) {
     body->m_Position.set_y(IntplValue(zakogun_work->start.get_y(), zakogun_work->end.get_y(), 4,
                                       (s32)(zakogun_work->steps - zakogun_work->timer2), (s32)zakogun_work->steps,
@@ -54,9 +56,10 @@ static inline bool MoveCeil(StageObject* body) {
     return false;
 }
 
-// Lowers the ceiling (the stage object if_body) from 250 to 130 over 120 frames; 2 once it is down
-// (the GameCube release's down_ceil).
-// 0x71006fbe10
+/**
+ * Lowers the ceiling (the stage object if_body) from 250 to 130 over 120 frames; 2 once it is down (the
+ * GameCube release's down_ceil).
+ */
 s32 DownCeil(bool isFirstCall) {
     StageWork* stage = g_BattleWork->m_StageWork;
     StageObject* body = FindStageObject("if_body");
@@ -85,9 +88,10 @@ s32 DownCeil(bool isFirstCall) {
     return 0;
 }
 
-// Raises the ceiling from 130 back to 250 over 120 frames; 2 once it is up, with the iron frame
-// taken away (the GameCube release's up_ceil).
-// 0x71006fc030
+/**
+ * Raises the ceiling from 130 back to 250 over 120 frames; 2 once it is up, with the iron frame taken away
+ * (the GameCube release's up_ceil).
+ */
 s32 UpCeil(bool isFirstCall) {
     StageWork* stage = g_BattleWork->m_StageWork;
     StageObject* body = FindStageObject("if_body");
@@ -106,8 +110,7 @@ s32 UpCeil(bool isFirstCall) {
     return 0;
 }
 
-// Starts the second formation: selects it and sets up its 25 members.
-// 0x71006fc1b0
+/** Starts the second formation: selects it and sets up its 25 members. */
 void ZakogunExtInit2() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     zakogun_work->flag = 1;
@@ -116,13 +119,13 @@ void ZakogunExtInit2() {
     }
 }
 
-// A random number from 0 to `max`.
+/** A random number from 0 to `max`. */
 static inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
 }
 
-// Gives `zako` the texture `base`, animated over `num` frames of `div` frames each.
+/** Gives `zako` the texture `base`, animated over `num` frames of `div` frames each. */
 static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
     zako.poseBase = base;
     zako.poseNum = num;
@@ -130,7 +133,7 @@ static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
     zako.poseCount = 0;
 }
 
-// Moves `zako` by its velocity under gravity, in steps of at most a frame over this frame's step.
+/** Moves `zako` by its velocity under gravity, in steps of at most a frame over this frame's step. */
 static inline void Fall(ZakoGun& zako) {
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
         f32 dt = std::fmin(step, 1.0f);
@@ -142,7 +145,7 @@ static inline void Fall(ZakoGun& zako) {
     }
 }
 
-// The same without the depth (z keeps its place and the velocity its z).
+/** The same without the depth (z keeps its place and the velocity its z). */
 static inline void FallXY(ZakoGun& zako) {
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
         f32 dt = std::fmin(step, 1.0f);
@@ -153,8 +156,10 @@ static inline void FallXY(ZakoGun& zako) {
     }
 }
 
-// The position on `zako`'s timed hop from start to target, the height twice as fast (the timer is
-// read again for each call).
+/**
+ * The position on `zako`'s timed hop from start to target, the height twice as fast (the timer is
+ * read again for each call).
+ */
 static inline void MoveHop(ZakoGun& zako) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 4, (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
@@ -162,8 +167,10 @@ static inline void MoveHop(ZakoGun& zako) {
                               (s32)zako.timerMax, false));
 }
 
-// The position on `zako`'s timed jump from start to target: along the ground on a line, the
-// height under gravity.
+/**
+ * The position on `zako`'s timed jump from start to target: along the ground on a line, the
+ * height under gravity.
+ */
 static inline void MoveJump(ZakoGun& zako) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0, (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
@@ -177,10 +184,11 @@ static inline void MoveJump(ZakoGun& zako) {
     }
 }
 
-// The large crowd's frame of the second formation (the GameCube release's zakogun_ext_main2): each
-// of the 25 members through its state, and its pose placed under the ceiling. The timers count
-// in frames of the field clock's step (PouchData::fieldTimeStep).
-// 0x71006fe370
+/**
+ * The large crowd's frame of the second formation (the GameCube release's zakogun_ext_main2): each of the 25
+ * members through its state, and its pose placed under the ceiling. The timers count in frames of the field
+ * clock's step (PouchData::fieldTimeStep).
+ */
 void ZakogunExtMain2() {
     BTLUNIT* unit = FindZakoGroup();
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
@@ -523,7 +531,7 @@ void ZakogunExtMain2() {
     }
 }
 
-// The number of the formation's 25 members in `state`.
+/** The number of the formation's 25 members in `state`. */
 static inline s32 CountGroup2State(s8 state) {
     s32 count = 0;
     for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++) {
@@ -534,9 +542,10 @@ static inline s32 CountGroup2State(s8 state) {
     return count;
 }
 
-// The formation's fall attack: every member to state 20 at the first call; 2 once all 25 are back
-// at state 10 (the GameCube release's zakogun_attack2).
-// 0x71006fee90
+/**
+ * The formation's fall attack: every member to state 20 at the first call; 2 once all 25 are back at state 10
+ * (the GameCube release's zakogun_attack2).
+ */
 s32 ZakogunAttack2(bool isFirstCall) {
     if (isFirstCall) {
         zakogun_work->count = 0;
@@ -547,8 +556,7 @@ s32 ZakogunAttack2(bool isFirstCall) {
     return CountGroup2State(10) == ZAKOGUN_GROUP2_NUM ? 2 : 0;
 }
 
-// The formation's shaking attack: every member to state 60; 2 once all 25 are back at state 10.
-// 0x71006ff150
+/** The formation's shaking attack: every member to state 60; 2 once all 25 are back at state 10. */
 s32 ZakogunAttack2Yusuri(bool isFirstCall) {
     if (isFirstCall) {
         for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++) {
@@ -558,8 +566,7 @@ s32 ZakogunAttack2Yusuri(bool isFirstCall) {
     return CountGroup2State(10) == ZAKOGUN_GROUP2_NUM ? 2 : 0;
 }
 
-// Sends the formation running (state 90); 2 once all 25 have left (state -1).
-// 0x71006ff3f0
+/** Sends the formation running (state 90); 2 once all 25 have left (state -1). */
 s32 ZakogunEscape2(bool isFirstCall) {
     if (isFirstCall) {
         for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++) {
@@ -569,10 +576,11 @@ s32 ZakogunEscape2(bool isFirstCall) {
     return CountGroup2State(-1) == ZAKOGUN_GROUP2_NUM ? 2 : 0;
 }
 
+/** The unit's events by index. */
 data::BATTLEDATA gundan_zako_group2_data_table[] = {
-    {52, "dead_event"},
-    {50, "btldefaultevt_Dummy"},
-    {0, 0},
+    {BATTLEDATAINDEX_DMG_DEAD_EVENT, "dead_event"},
+    {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},
+    {BATTLEDATAINDEX_NULL, 0},
 };
 
 data::UNITFIXDATA unit_gundan_zako_group2("ENEMY_GUNDAN_ZAKO_GROUP2_BASIC_PARAM", 0x200002,

@@ -1,5 +1,5 @@
-// The Genki (Sweet Treat and Sweet Feast) special move (unit ui/hud_3): the GameCube release's
-// sac_genki.c. Mario throws stars at the falling hearts and flowers to fill the recovery totals.
+// The Genki (Sweet Treat and Sweet Feast) special move: the GameCube release's sac_genki.c. Mario throws
+// stars at the falling hearts and flowers to fill the recovery totals.
 
 #include <math.h>
 #include <random>
@@ -35,7 +35,6 @@ bool IsAlbedoPrelinkGuard();
 namespace btl {
 namespace ui {
 
-// 0x71004d0160
 template <>
 UIGenki* Manager::getUI<UIGenki>() {
     return DynamicCast<UIGenki>(m_UIs[UI_INDEX_GENKI].get());
@@ -50,7 +49,7 @@ namespace {
 s32 s_GenkiTableNum = 25;
 s32 s_SuperGenkiTableNum = 50;
 
-// A random number from 0 to `max` - 1.
+/** A random number from 0 to `max` - 1. */
 inline s32 GenkiRandi(s32 max) {
     if (max == 0) {
         return 0;
@@ -58,8 +57,9 @@ inline s32 GenkiRandi(s32 max) {
     return std::uniform_int_distribution<s32>(0, abs(max) - 1)(math::g_RandomEngine);
 }
 
-// FAKE: nn::util::SinEst and CosEst with the polynomial as one expression: with -g a named step ends an A57 FP load
-// balancing chain, and main's registers show none between the coefficients.
+// FAKE: nn::util::SinEst and CosEst with the polynomial as one expression: with -g a named step ends an
+// A57 FP load balancing chain, and the original's registers show none between the coefficients.
+/** The sine of `radian` by a polynomial. */
 __attribute__((always_inline)) inline f32 GenkiSinEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -69,6 +69,7 @@ __attribute__((always_inline)) inline f32 GenkiSinEst(f32 radian) {
     return x * y;
 }
 
+/** The cosine of `radian` by a polynomial. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline f32 GenkiCosEst(f32 radian) {
     f32 sign;
@@ -79,7 +80,7 @@ __attribute__((always_inline)) inline f32 GenkiCosEst(f32 radian) {
     return sign * y;
 }
 
-// Steps a shown total one toward its score, lighting its blink while it moves.
+/** Steps a shown total one toward its score, lighting its blink while it moves. */
 inline void StepDisp(f32& disp, s32 score, f32& blink) {
     if (disp > static_cast<f32>(score)) {
         blink = 60.0f;
@@ -91,7 +92,7 @@ inline void StepDisp(f32& disp, s32 score, f32& blink) {
     }
 }
 
-// Counts down the frames a total still blinks after it changed.
+/** Counts down the frames a total still blinks after it changed. */
 inline void DecayBlink(f32& blink) {
     if (blink > 0.0f) {
         blink -= pouch::g_PouchData->fieldTimeStep;
@@ -103,8 +104,8 @@ inline void DecayBlink(f32& blink) {
 
 }  // namespace
 
-// unit::ChangePose (motion restarted) with the name addressed one past the pose table pointer.
-// FAKE: main builds the address of the name copy's second store from the part (`add x8, part,
+/** unit::ChangePose (motion restarted) with the name addressed one past the pose table pointer. */
+// FAKE: the original builds the address of the name copy's second store from the part (`add x8, part,
 // #0x47b`), which needs the name reached from the field before it.
 static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f32 blend, u32 flags) {
     strcpy(reinterpret_cast<char*>(&p->m_PoseTable + 1), pose);
@@ -118,9 +119,7 @@ static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f3
     p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
 }
 
-// The steps are split into helpers so each one's snd::Fade and Vec3 lifetimes give main's stack slots when they are
-// inlined into MainGenki.
-// Where a world position is on the screen, in the UI's pixels.
+/** Where a world position is on the screen, in the UI's pixels. */
 inline math::Vec3 GenkiScreenPos(const math::Vec3& pos) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, pos)) {
@@ -129,8 +128,10 @@ inline math::Vec3 GenkiScreenPos(const math::Vec3& pos) {
     return math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// FAKE: not static: inlined at the link instead of before it, the angle products keep main's operand
+// FAKE: not static: inlined at the link instead of before it, the angle products keep the original's
+// operand
 // order. No copy of the helpers is left in the program.
+/** One frame of the star `i` Mario throws along the arrow. */
 void weapon_step(s32 i) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -203,8 +204,8 @@ void weapon_step(s32 i) {
                     }
                     state = j;
                 }
-                // FAKE: `state` is read once more for objects 7 and 8, the index if the object was tested. Machine LICM
-                // then leaves the constants 7 and 8 in the loop over the weapons.
+                // FAKE: `state` is read once more for objects 7 and 8, the index if the object was
+                // tested. Machine LICM then leaves the constants 7 and 8 in the loop over the weapons.
                 if (j == 7 || j == 8) {
                     FAKE_USE_VOLATILE(state);
                 }
@@ -359,9 +360,11 @@ void weapon_step(s32 i) {
     }
 }
 
-// A frame of falling item `i`. A new one takes the next kind from the shuffled table, or a random
-// one when that is used up, and drops from one of the stars; at Mario's feet it vanishes without
-// scoring.
+/**
+ * A frame of falling item `i`. A new one takes the next kind from the shuffled table, or a random
+ * one when that is used up, and drops from one of the stars; at Mario's feet it vanishes without
+ * scoring.
+ */
 void object_step(s32 i) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -434,7 +437,9 @@ void object_step(s32 i) {
     }
 }
 
-// FAKE: turn is never read: the store keeps m_Vel.y a load until this is inlined, so main's dv + y stays.
+// FAKE: turn is never read: the store keeps m_Vel.y a load until this is inlined, so the original's dv +
+// y stays.
+/** One frame of the big star that rises and turns. */
 void super_star_step(f32* turn) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -466,8 +471,8 @@ void super_star_step(f32* turn) {
             star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0,
                                         static_cast<s32>(star.m_Frame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle (as MainStar): main broadcasts the scale out of the z lane of (0,
-            // 0, s) (zip2/uzp1/ext), not with a dup.
+            // FAKE: lane shuffle (as MainStar): the original broadcasts the scale out of the z lane of
+            // (0, 0, s) (zip2/uzp1/ext), not with a dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
@@ -569,15 +574,16 @@ void super_star_step(f32* turn) {
 }
 
 // FAKE: turn is never read, as in super_star_step.
+/** One frame of star `i` by its state: it falls, sways and goes. */
 void star_step(s32 i, f32* turn) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[i];
     switch (star.m_Active) {
-    // The last state is written first: main hoists the sine table of case 4 after the cosine table of case 2.
     case 4:
         {
-            // FAKE: x, y and z come from the sum and w from the old position by a shuffle, not lane by lane.
+            // FAKE: x, y and z come from the sum and w from the old position by a shuffle, not lane by
+            // lane.
             float32x4_t pos = star.m_Pos._v;
             star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
         }
@@ -641,8 +647,8 @@ void star_step(s32 i, f32* turn) {
             star.m_Pos.set_x(x);
             star.m_Pos.set_z(z);
             f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle (as MainStar): main broadcasts the scale out of the z lane of (0,
-            // 0, sc) (zip2/uzp1/ext), not with a dup.
+            // FAKE: lane shuffle (as MainStar): the original broadcasts the scale out of the z lane of
+            // (0, 0, sc) (zip2/uzp1/ext), not with a dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, sc);
             scale = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
@@ -729,7 +735,7 @@ void star_step(s32 i, f32* turn) {
     }
 }
 
-// A frame of each of the stars Mario throws.
+/** A frame of each of the stars Mario throws. */
 static inline void main_weapon(ACWork* ac) {
     if (ac->m_GenkiWeaponNum > 0) {
         for (s32 i = 0; i < ac->m_GenkiWeaponNum; i++) {
@@ -738,22 +744,24 @@ static inline void main_weapon(ACWork* ac) {
     }
 }
 
-// A frame of each of the falling hearts, flowers and mushrooms.
+/** A frame of each of the falling hearts, flowers and mushrooms. */
 static inline void main_object() {
     ACWork* ac = g_BattleWork->m_AC;
-    // Kept (possibly original): rolled, so the step helper is inlined once, as in main.
+    // FAKE: rolled, so the step helper is inlined once, as in the original.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
         object_step(i);
     }
 }
 
-// A frame of the stars that drop the items: seven small ones in Sweet Treat, one big one in Sweet
-// Feast.
+/**
+ * A frame of the stars that drop the items: seven small ones in Sweet Treat, one big one in Sweet
+ * Feast.
+ */
 static inline void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_GenkiMode == 0) {
-        // Kept (possibly original): the loop stays rolled, as in main_object.
+        // FAKE: rolled, as in main_object.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
             f32 turn;
@@ -765,7 +773,6 @@ static inline void main_star() {
     }
 }
 
-// 0x71004cb9f0
 s32 MainGenki(bool first, s32 partyId, s32 mode) {
     ACWork* const top = g_BattleWork->m_AC;
     ACWork* ac = top;
@@ -824,7 +831,8 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
             obj.m_State = 0;
             obj.m_Frame = 0.0f;
             obj.m_Type = 0;
-            // FAKE: the unused lane is cleared before the position, so main's store of the upper half
+            // FAKE: the unused lane is cleared before the position, so the original's store of the upper
+            // half
             // comes first. __builtin_constant_p is false, but only once the dead stores have been removed.
             obj.m_Pos._v = vsetq_lane_f32(0.0f, obj.m_Pos._v, 3);
             if (__builtin_constant_p(i)) {
@@ -1105,8 +1113,8 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         ac->m_GenkiPhase = 2;
         // fall through
     case 2:
-        // FAKE: an opaque call that disappears at link time keeps the rotation a load until then (main adds
-        // step + rotation, as in ZubaStarMain).
+        // FAKE: an opaque call that disappears at link time keeps the rotation a load until then (the
+        // original adds step + rotation, as in ZubaStarMain).
         chr::IsAlbedoPrelinkGuard();
         ac->m_GenkiCursorRot += pouch::g_PouchData->fieldTimeStep;
         if (ac->m_GenkiCursorRot >= 360.0f) {
@@ -1139,8 +1147,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
     return 0;
 }
 
-// Ends the game: closes its display and frees the stars, Mario's shots and the table of items.
-// 0x71004d0260
+/** Ends the game: closes its display and frees the stars, Mario's shots and the table of items. */
 void GenkiEnd() {
     ACWork* ac = g_BattleWork->m_AC;
     ui::UIGenki* ui = g_BattleWork->m_UIManager->getUI<ui::UIGenki>();
@@ -1171,9 +1178,10 @@ void GenkiEnd() {
     }
 }
 
-// Mario throws a star: a free shot leaves his hand 7 frames later. Nothing happens when every shot
-// is in the air.
-// 0x71004d0700
+/**
+ * Mario throws a star: a free shot leaves his hand 7 frames later. Nothing happens when every shot is in the
+ * air.
+ */
 void GenkiWeaponEntry() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
