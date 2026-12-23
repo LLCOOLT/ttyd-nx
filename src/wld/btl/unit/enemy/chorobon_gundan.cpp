@@ -161,7 +161,7 @@ void ChorogunExtMain() {
             f32 vz = ui::g_DispScale * (oz + c.m_Vel.get_z());
             pose->pos.set_z(pose->pos.get_z() + vz);
             switch (c.m_State) {
-            case 1:
+            case CHOROGUN_STATE_APPEAR:
                 c.m_Timer -= step;
                 if (c.m_Timer <= 0.0f) {
                     pose->pos.set_x((RandF(500.0f) - 250.0f) * ui::g_DispScale);
@@ -198,9 +198,9 @@ void ChorogunExtMain() {
             case 20:
                 pose->pos.set_y(0.0f);
                 c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
-                c.m_State = 21;
+                c.m_State = CHOROGUN_STATE_SETTLED;
                 break;
-            case 21:
+            case CHOROGUN_STATE_SETTLED:
                 // The Fuzzy hops about its place, which follows the horde's home as the horde
                 // shrinks (the place eased to the home by the Fuzzies gone, of 1000).
                 if (unit != nullptr) {
@@ -224,7 +224,7 @@ void ChorogunExtMain() {
                     }
                 }
                 break;
-            case 30: {
+            case CHOROGUN_STATE_APPROACH: {
                 c.m_State = 31;
                 c.m_Timer = 0.0f;
                 math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
@@ -241,7 +241,7 @@ void ChorogunExtMain() {
                     f32 d = std::sqrt(dx * dx + dz * dz);
                     if (c.m_Timer >= 8.0f || c.m_Reached) {
                         c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
-                        c.m_State = 40;
+                        c.m_State = CHOROGUN_STATE_APPROACHED;
                         break;
                     }
                     dx = dx / d;
@@ -261,7 +261,7 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 40:
+            case CHOROGUN_STATE_APPROACHED:
                 if (pose->pos.get_y() <= 0.0f) {
                     pose->pos.set_y(0.0f);
                     c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
@@ -278,7 +278,7 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 46:
+            case CHOROGUN_STATE_BOUND:
                 c.m_State = 47;
                 c.m_Timer = 0.0f;
                 c.m_Vel.set_y(6.0f);
@@ -288,15 +288,15 @@ void ChorogunExtMain() {
                 // fall through
             case 47:
                 if (pose->pos.get_y() <= 0.0f) {
-                    c.m_State = 40;
+                    c.m_State = CHOROGUN_STATE_APPROACHED;
                     pose->pos.set_y(0.0f);
                     c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
                 } else {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 48:
-                c.m_State = 49;
+            case CHOROGUN_STATE_COUNTERED:
+                c.m_State = CHOROGUN_STATE_COUNTER_FLY;
                 c.m_Timer = 0.0f;
                 c.m_Vel.set_x(-4.0f);
                 c.m_Vel.set_y(10.0f);
@@ -304,9 +304,9 @@ void ChorogunExtMain() {
                     pose->pos.set_y(0.1f);
                 }
                 // fall through
-            case 49:
+            case CHOROGUN_STATE_COUNTER_FLY:
                 if (pose->pos.get_y() <= 0.0f) {
-                    c.m_State = 40;
+                    c.m_State = CHOROGUN_STATE_APPROACHED;
                     pose->pos.set_y(0.0f);
                     c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
                     math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
@@ -316,12 +316,12 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 50:
+            case CHOROGUN_STATE_RETURN:
                 c.m_State = 20;
                 break;
-            case 51:
+            case CHOROGUN_STATE_RETURN_FLY:
                 if (pose->pos.get_y() <= 0.0f) {
-                    c.m_State = 50;
+                    c.m_State = CHOROGUN_STATE_RETURN;
                     pose->pos.set_y(0.0f);
                     c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
                     math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
@@ -331,7 +331,7 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 60:
+            case CHOROGUN_STATE_ESCAPE:
                 c.m_State = 61;
                 break;
             case 61:
@@ -470,7 +470,7 @@ void ChorogunEscape() {
     for (s32 i = 0; i < m; i++) {
         Chorogun& c = cs[idx[i]];
         c.m_Flags &= ~CHOROGUN_FLAG_ALIVE;
-        c.m_State = 60;
+        c.m_State = CHOROGUN_STATE_ESCAPE;
     }
 }
 

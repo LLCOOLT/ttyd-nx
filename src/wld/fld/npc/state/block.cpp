@@ -31,7 +31,7 @@ static inline bool IsTalkAccess(const chr::Access* access) {
 /** Reacts to a hit, starts a talk, or goes back to normal once Mario is out of the way. */
 void Block::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
-    u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
+    u32 reaction = npc->m_HitPlaceFlags & npc->m_ReactionFlags;
     if (reaction != 0) {
         m_Locked = false;
         npc->access(reaction, nullptr);

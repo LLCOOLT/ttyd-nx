@@ -6,6 +6,7 @@
 #include "snd/fnd/crc32.h"
 #include "snd/snd.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
@@ -62,9 +63,9 @@ static inline void DrawButton(UIAudienceAttack* self) {
     const AudienceMember* member = audience->m_Members;
     s32 i = 0;
     while (i != AUDIENCE_MAX) {
-        if ((member->m_Flags & 0x103) == 1 && member->m_ItemOnIndex != -1) {
+        if ((member->m_Flags & 0x103) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex != -1) {
             const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
-            if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & 2)) {
+            if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
                 // FAKE: the coordinates are read as plain floats: main loads each apart.
                 const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
                 audience->m_AttackAudienceNo = i;
@@ -80,7 +81,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
                 // BUG: this reads the id of item 0, not of the item this member throws.
                 const fld::item::ItemData* itemData =
                     fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo);
-                if (itemData != nullptr && itemData->kind == 12) {
+                if (itemData != nullptr && itemData->kind == fld::item::ITEM_KIND_TRASH) {
                     bad = true;
                 }
                 break;

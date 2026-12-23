@@ -30,6 +30,7 @@ __attribute__((used)) const char* partyChuchurina_weapons[] = {
  * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
  * `*num`.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyChuchurinaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, "PARTY_WEAPON_PCR_NORMAL_L_LAST", partyChuchurina_weapons, 2, 1, 3);
 }
@@ -46,7 +47,7 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
     GfxObj* gfx = g_Wld->m_GfxObj;
     gfx->m_EventFilter->setHiddenByScript(false);
     gfx->m_EventFilter->reset();
-    gfx->m_FilterHiddenObj->m_HideFlags |= 4;
+    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     g_Wld->m_GfxObj->m_EventFilter->m_PassMode = 3;
     if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
         g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = true;

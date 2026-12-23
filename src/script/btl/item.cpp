@@ -253,7 +253,7 @@ static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context* context = as::Context::current();
     if (item != nullptr) {
         if (context->isFirstCall()) {
-            item->m_MoveMode = 1;
+            item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
             if (count != 0.0f) {
                 item->m_MoveFrame = count;
             }
@@ -336,7 +336,7 @@ static void JumpContinue(const ItemHandle& handle) {
         return;
     }
     if (context->isFirstCall()) {
-        item->m_MoveMode = 1;
+        item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         item->m_MovePosition = item->m_Position;
     }
     // The inner loop is rotated (its test at the bottom); the outer test is the guard.
@@ -382,7 +382,7 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     }
     if (context->isFirstCall()) {
         math::Vec3 pos = item->m_Position;
-        item->m_MoveMode = 1;
+        item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         item->m_MoveFrame = count;
         item->m_MovePosition = pos;
         item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
@@ -455,7 +455,7 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     }
     if (context->isFirstCall()) {
         item->m_MoveFrame = count;
-        item->m_MoveMode = 1;
+        item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         math::Vec3 pos = item->m_Position;
         item->m_MovePosition = pos;
         item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
@@ -526,7 +526,7 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         if (as::Context::running()->isFirstCall()) {
             math::Vec3 pos = item->m_Position;
             item->m_MoveFrame = count;
-            item->m_MoveMode = 1;
+            item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
             f32 px = pos.get_x();
             f32 py = pos.get_y();
             f32 pz = pos.get_z();

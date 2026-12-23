@@ -404,6 +404,7 @@ static_assert(sizeof(REGISTSTATUS) == 0x58, "REGISTSTATUS layout");
 
 // The tables, by name: the weapons, the defences and the defence attributes of the parts (five values each,
 // by DEFENCE_*), the pose tables and the parts' fixed data.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable;
 // The units' resistances.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<REGISTSTATUS> g_RegistTable;

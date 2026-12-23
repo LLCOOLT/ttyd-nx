@@ -53,7 +53,7 @@ void ZakogunExtInit() {
         body++;
     }
     body->m_Position = math::Vec3(0.0f, 250.0f, 0.0f);
-    stage->m_Flags |= STAGE_FLAG_IRON_FRAME_OFF | 0x8000;
+    stage->m_Flags |= STAGE_FLAG_IRON_FRAME_OFF | STAGE_FLAG_FRAME_FALLEN;
 
     // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)

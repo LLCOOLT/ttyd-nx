@@ -310,7 +310,7 @@ s32 winLogMain(WinWork* wp) {
         g_WinWork.flags &= 0x7fff;
         if (g_WinWork.sheets[0].timer == 100) {
             u32 trigger = wp->trigger;
-            if ((trigger & 0x200) != 0) {
+            if ((trigger & WIN_KEY_B) != 0) {
                 return -2;
             }
             if ((trigger & 0x5000) != 0) {
@@ -319,19 +319,19 @@ s32 winLogMain(WinWork* wp) {
             if ((trigger & 0xa000) != 0) {
                 return 1;
             }
-            if ((trigger & 1) != 0) {
+            if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
                 return -2;
             }
             u32 stick = wp->stickRepeat;
-            if ((stick & (1u << 19)) != 0) {
+            if ((stick & WIN_KEY_STICK_RIGHT) != 0) {
                 winLogCursorMove(wp, 1, 0, (wp->repeat >> 19) & 1);
-            } else if ((stick & (1u << 18)) != 0) {
+            } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
                 winLogCursorMove(wp, -1, 0, (wp->repeat >> 18) & 1);
-            } else if ((stick & (1u << 17)) != 0) {
+            } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
                 winLogCursorMove(wp, 0, 1, (wp->repeat >> 17) & 1);
-            } else if ((stick & (1u << 16)) != 0) {
+            } else if ((stick & WIN_KEY_STICK_UP) != 0) {
                 winLogCursorMove(wp, 0, -1, (wp->repeat >> 16) & 1);
-            } else if ((trigger & 0x100) != 0) {
+            } else if ((trigger & WIN_KEY_A) != 0) {
                 snd::se::Play("", "SE_SYS_Menu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Push", 0, true, false, false);
                 wp->logState = 11;
@@ -395,7 +395,7 @@ s32 winLogMain(WinWork* wp) {
                 }
             }
         }
-        if ((wp->trigger & 1) != 0) {
+        if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
             winSortClose(wp);
             LogSortWindowOut();
             return -2;

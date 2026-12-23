@@ -370,6 +370,7 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
 struct WinMgrEntry;
 
 /** Hidden: main reaches it directly (adrp/ldrb), as from its own unit. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 
 namespace {
@@ -408,7 +409,7 @@ inline s32 OpenItemUseWindow(const CounterDesc* desc) {
     s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
     CounterEntry* entry = g_CounterEntries;
     s32 index = 0;
-    // FAKE: loop pragma: main keeps this search a loop unrolled twice.
+    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
         if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
@@ -1060,7 +1061,7 @@ s32 winItemMain(WinWork* wp) {
                              150.0f);
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
-            } else if ((trigger & 0x201) != 0) {
+            } else if ((trigger & (WIN_KEY_PAD_LEFT | WIN_KEY_B)) != 0) {
                 return -2;
             } else if ((trigger & 0x5000) != 0) {
                 return -1;
@@ -1192,7 +1193,7 @@ s32 winItemMain(WinWork* wp) {
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
                 winMailUnitSelect(wp, -1);
-            } else if ((trigger & 0x201) != 0) {
+            } else if ((trigger & (WIN_KEY_PAD_LEFT | WIN_KEY_B)) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 return -2;
             } else if ((trigger & 0x5000) != 0) {

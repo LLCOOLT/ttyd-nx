@@ -106,7 +106,7 @@ namespace {
 
 /** Draws `model` in the off-screen pass the name entry renders to. */
 inline void SetOffScreen(Layer& layer) {
-    layer.m_Model->m_Obj->m_DisplayType = 2;
+    layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
     layer.m_Model->m_Obj->m_RenderPass = 0x80;
 }
 
@@ -175,7 +175,8 @@ void Keyboard::setupToOffScreen() {
         SetOffScreen(m_KeyboardLayer);
     }
     if (m_KeyboardLayer.isLoaded()) {
-        m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_DisplayType = 2;
+        m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_DisplayType =
+            gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
         m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_RenderPass = 0x80;
     }
     if (m_Cursor.isLoaded()) {

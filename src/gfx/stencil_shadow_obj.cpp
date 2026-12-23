@@ -293,7 +293,7 @@ static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj*
     arg->m_Bounds.max = {{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f}};
     scene->waitUpdateTask();
     for (ModelObj* model : scene->m_Models) {
-        if ((model->m_HideFlags & 7) == 0) {
+        if ((model->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
             model->calcView(arg);
         }
     }

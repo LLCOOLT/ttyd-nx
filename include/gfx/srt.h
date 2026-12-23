@@ -17,6 +17,7 @@ class ModelObj;
 class Srt;
 
 /** Keeps every transform dirty after a set world matrix (a debug switch). */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_SrtAlwaysDirty;
 
 /**

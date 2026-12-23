@@ -53,6 +53,7 @@ std::string g_Voice = "";
 // The sound a selection window plays when it closes (SettingSelectCloseSE).
 std::string g_SelectCloseSE = "";
 // Message indices the field's update walks.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) std::vector<s32> g_MessageIndices;
 
 /** Closes every message window of the battle. */
@@ -784,7 +785,7 @@ static inline bool ContinueWindow(s32& window) {
         if (manager != nullptr) {
             ui::hud::MessageWindow& slot = manager->m_Windows[window];
             if (slot.m_Owner != nullptr) {
-                slot.m_Request = 1;
+                slot.m_Request = ui::hud::MessageWindow::REQUEST_CONTINUE;
                 slot.m_Flags |= ui::hud::MessageWindow::FLAG_BUSY;
                 (*slot.m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
                 msg::Message* message = slot.m_Message.get();
@@ -935,7 +936,7 @@ static char s_BattlePartyMessage[0x40];
 
 /** The suffix of the battle partner's messages, by TransPartyId, whose order is not that of the party ids. */
 static const char* const s_BattlePartyMessageSuffix[] = {
-    "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
+    "_kur", "_nok", "_yos", "_win", "_viv", "_bom", "_chu",
 };
 
 /** A party member's version of a message (`suffix` from s_PartyMessageSuffix). */

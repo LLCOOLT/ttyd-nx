@@ -49,22 +49,22 @@ void Normal::exit(Npc* npc) {
  * sees him.
  */
 void Normal::postCollision(Npc* npc) {
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
     if (fld::g_Manager->m_StateManager->m_Current->m_Id != STATE_FIELD_MAIN) {
         return;
     }
     player::Player* mario = player::GetMario();
-    u32 drawFlags = npc->m_DrawFlags;
+    u32 hitPlaces = npc->m_HitPlaceFlags;
     u32 marioFlags = mario->m_StatusFlags;
     // A talk offer, a block or a range action changes the state and then still goes through the idle checks
     // below. Each path keeps the previous action with Npc::pushActionPrev.
-    if ((npc->m_ReactionFlags & drawFlags) != 0) {
+    if ((npc->m_ReactionFlags & hitPlaces) != 0) {
         bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
         if (react) {
             npc->pushActionPrev();
-            if (npc->access(drawFlags, nullptr)) {
+            if (npc->access(hitPlaces, nullptr)) {
                 return;
             }
         }

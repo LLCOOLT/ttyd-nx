@@ -24,6 +24,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 /** Moves the icon that shows a character can be spoken to. */

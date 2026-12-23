@@ -189,7 +189,7 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
 }
 
 ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
-    m_CollectType = 1;
+    m_CollectType = COLLECT_DEFAULT;
     m_SubType = 0;
     m_Pass = 2;
     m_Depth = 0.0f;
@@ -261,7 +261,7 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
     bool depthWrite;
     if (element->m_BlendType == 6) {
         depthWrite = false;
-    } else if (element->m_CollectType == 1 || element->m_CollectType == 0x100) {
+    } else if (element->m_CollectType == COLLECT_DEFAULT || element->m_CollectType == COLLECT_AFTER_REFLECTION) {
         depthWrite = true;
     } else {
         depthWrite = static_cast<u32>(element->m_BlendType - 2) > 2;
@@ -284,7 +284,7 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
                                          NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_REPLACE);
         state->ToData()->nvnStencilBackRef = element->m_RenderFlags;
         state->ToData()->nvnStencilFrontRef = element->m_RenderFlags;
-    } else if (element->m_CollectType == 0x100 || element->m_CollectType == 1) {
+    } else if (element->m_CollectType == COLLECT_AFTER_REFLECTION || element->m_CollectType == COLLECT_DEFAULT) {
         nvnDepthStencilStateSetStencilTestEnable(state->GetNvnDepthStencilState(), true);
         nvnDepthStencilStateSetStencilOp(state->GetNvnDepthStencilState(), NVN_FACE_BACK, NVN_STENCIL_OP_KEEP,
                                          NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_ZERO);
@@ -500,7 +500,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     [this] {
     CommandBuffer::InitArg bufferArg;
     bufferArg.m_Name = nullptr;
-    bufferArg.m_Type = 1;  // nested: drawPickedParallel calls them
+    bufferArg.m_Type = nn::gfx::CommandBufferType_Nested;  // nested: drawPickedParallel calls them
     bufferArg.m_CommandSize = 0x40000;
     bufferArg.m_ControlSize = 0x2000;
     for (s32 i = 0; i < TASK_COUNT; i++) {

@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
@@ -98,7 +99,7 @@ void UIGaugeTiming2::drawAC() {
                 gauge += step;
             }
             m_Gauge->setAnimeFrame(gauge, 1);
-            if (gauge <= 0.0f || ac->m_Result != 1) {
+            if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                 if (m_Sound.isValid()) {
                     snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }

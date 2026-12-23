@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
@@ -126,7 +127,7 @@ void UIPowerGauge::drawAC() {
                 }
             }
             // The gauge's sound rises with it.
-            if (gauge <= 0.0f || ac->m_Result != 1 || m_State != POWER_GAUGE_STATE_SHOWN) {
+            if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT || m_State != POWER_GAUGE_STATE_SHOWN) {
                 if (m_Sound.isValid()) {
                     snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }
@@ -189,7 +190,7 @@ void UIPowerGauge::drawAC() {
                     m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                 }
             }
-            if (ac->m_Result != 1) {
+            if (ac->m_Result != ac::ACSTATUS_WAIT) {
                 if (ac->m_PowerHoldMode != 0 && ac->m_PowerStep == 2) {
                     m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                 }

@@ -55,7 +55,7 @@
 #include "wld/res/res.h"
 #include "wld/system.h"
 
-// FAKE: msg/message.h (which this file needs) declares msg::Handle<Message> extern, so nothing would
+// Kept (possibly original): msg/message.h (which this file needs) declares msg::Handle<Message> extern, so nothing would
 // emit its deleting destructor; main has it among this unit's code.
 template class msg::Handle<msg::Message>;
 
@@ -1887,7 +1887,7 @@ bool winCanOpen() {
  */
 void winMain() {
     WinWork* wp = &g_WinWork;
-    if ((wp->flags & WIN_OPEN_DISABLED) != 0 || wld::GetSeq() != 2) {
+    if ((wp->flags & WIN_OPEN_DISABLED) != 0 || wld::GetSeq() != wld::SEQ_GAME) {
         return;
     }
     if (wld::fld::g_Manager->m_NoMenu || wld::fld::g_Manager->m_BattleStarting ||
@@ -1953,7 +1953,7 @@ void winMain() {
                 break;
             case 3:
                 wp->hold = 0;
-                wp->trigger &= 0x100;
+                wp->trigger &= WIN_KEY_A;
                 wp->triggerRepeat = 0;
                 wp->stickHold = 0;
                 wp->repeat = 0;
@@ -2388,14 +2388,18 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
             if (p > 1.0f) {
                 p -= 1.0f;
             }
-            f32 bob = math::bezier::CurveLoop(p, 1.0f, math::bezier::EasingParam(5, 3));
+            f32 bob = math::bezier::CurveLoop(p, 1.0f,
+                                              math::bezier::EasingParam(math::bezier::CurveType_Sine,
+                                                                        math::bezier::EaseType_EaseInOut));
             pos.set_y(pos.get_y() + bob * 15.0f);
             f32 scaleT = wp->stoneScales[i] + pouch::g_PouchData->fieldTimeStep * 0.004f;
             if (scaleT > 1.0f) {
                 scaleT = 1.0f;
             }
             wp->stoneScales[i] = scaleT;
-            f32 s2 = math::bezier::Evaluate<f32>(scaleT, 1.0f, math::bezier::EasingParam(1, 2));
+            f32 s2 = math::bezier::Evaluate<f32>(scaleT, 1.0f,
+                                                 math::bezier::EasingParam(math::bezier::CurveType_Quadratic,
+                                                                           math::bezier::EaseType_EaseOut));
             stone.m_Model->m_Rotate = float32x4_t{0.0f, maxScale * s2, 0.0f, 0.0f};
         }
         if (wp->stoneVoices[i].isValid()) {

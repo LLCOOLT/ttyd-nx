@@ -40,6 +40,38 @@ enum HitPlace {
     HIT_PLACE_KOOPA2D_HEADHIT = 31,
 };
 
+// The bit of a HitPlace in wld::chr::Chr::m_HitPlaceFlags (where the character was touched this frame) and
+// m_ReactionFlags (the touches it reacts to).
+const unsigned int HIT_PLACE_FLAG_FOOT = 1u << HIT_PLACE_FOOT;
+const unsigned int HIT_PLACE_FLAG_HEAD = 1u << HIT_PLACE_HEAD;
+const unsigned int HIT_PLACE_FLAG_FRONT = 1u << HIT_PLACE_FRONT;
+const unsigned int HIT_PLACE_FLAG_BACK = 1u << HIT_PLACE_BACK;
+const unsigned int HIT_PLACE_FLAG_ONGROUND = 1u << HIT_PLACE_ONGROUND;
+const unsigned int HIT_PLACE_FLAG_ONWALL = 1u << HIT_PLACE_ONWALL;
+const unsigned int HIT_PLACE_FLAG_ONCEIL = 1u << HIT_PLACE_ONCEIL;
+const unsigned int HIT_PLACE_FLAG_STAMP = 1u << HIT_PLACE_STAMP;
+const unsigned int HIT_PLACE_FLAG_KNOCKUP = 1u << HIT_PLACE_KNOCKUP;
+const unsigned int HIT_PLACE_FLAG_ACCESS_RANGE = 1u << HIT_PLACE_ACCESS_RANGE;
+const unsigned int HIT_PLACE_FLAG_BUTTON = 1u << HIT_PLACE_BUTTON;
+const unsigned int HIT_PLACE_FLAG_BUTTON_FRONT = 1u << HIT_PLACE_BUTTON_FRONT;
+const unsigned int HIT_PLACE_FLAG_HAMMER = 1u << HIT_PLACE_HAMMER;
+const unsigned int HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE = 1u << HIT_PLACE_HAMMER_IMPACT_RANGE;
+const unsigned int HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE = 1u << HIT_PLACE_HAMMER_SHAKE_RANGE;
+const unsigned int HIT_PLACE_FLAG_HAMMER_KAITEN = 1u << HIT_PLACE_HAMMER_KAITEN;
+const unsigned int HIT_PLACE_FLAG_PRESSED = 1u << HIT_PLACE_PRESSED;
+const unsigned int HIT_PLACE_FLAG_ALL_FOOT = 1u << HIT_PLACE_ALL_FOOT;
+const unsigned int HIT_PLACE_FLAG_HIPATTACK = 1u << HIT_PLACE_HIPATTACK;
+const unsigned int HIT_PLACE_FLAG_HIPATTACK_IMPACT_RANGE = 1u << HIT_PLACE_HIPATTACK_IMPACT_RANGE;
+const unsigned int HIT_PLACE_FLAG_HIPATTACK_SHAKE_RANGE = 1u << HIT_PLACE_HIPATTACK_SHAKE_RANGE;
+const unsigned int HIT_PLACE_FLAG_JABARAJUMP_HEAD = 1u << HIT_PLACE_JABARAJUMP_HEAD;
+const unsigned int HIT_PLACE_FLAG_KOOPABREATH = 1u << HIT_PLACE_KOOPABREATH;
+const unsigned int HIT_PLACE_FLAG_KOURAHIT = 1u << HIT_PLACE_KOURAHIT;
+const unsigned int HIT_PLACE_FLAG_NOKOTAROHIT = 1u << HIT_PLACE_NOKOTAROHIT;
+const unsigned int HIT_PLACE_FLAG_WINDHIT = 1u << HIT_PLACE_WINDHIT;
+const unsigned int HIT_PLACE_FLAG_BLASTHIT = 1u << HIT_PLACE_BLASTHIT;
+const unsigned int HIT_PLACE_FLAG_KOOPA2D_BODYHIT = 1u << HIT_PLACE_KOOPA2D_BODYHIT;
+const unsigned int HIT_PLACE_FLAG_KOOPA2D_HEADHIT = 1u << HIT_PLACE_KOOPA2D_HEADHIT;
+
 /** What kind of object the other side of a contact is (RelayPoint::getObjType). */
 enum HitObjType {
     HITOBJTYPE_NOOBJ = -1,

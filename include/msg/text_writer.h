@@ -120,10 +120,10 @@ nn::util::Color4u8 GetBlackOrWhite(bool black);
 nn::util::Color4u8 GetColorByLabel(const char* label);
 
 /**
- * Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text` (`length` units)
- * from line `first`; the same of the text with this label expanded with the two texts; page `page`; the whole
- * text with this label in its style; character `index` of the text with this label expanded with the number
- * `value`.
+ * These print at the cursor of `writer`, move it past the text and return the width printed: `count` lines of
+ * `text` (`length` units) from line `first`; the same of the text with this label expanded with the two texts;
+ * page `page`; the whole text with this label in its style; character `index` of the text with this label
+ * expanded with the number `value`.
  */
 f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s32 count);
 f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* text0,

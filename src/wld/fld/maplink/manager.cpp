@@ -1108,7 +1108,7 @@ void Manager::disposPlayer() {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
                         party->m_ModelLoads.reload();
                     }
-                    party->m_StyleFlags |= 0x200;
+                    party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
                     if (party->m_Pera != nullptr) {
                         party->m_Pera->update();
                     }
@@ -1124,7 +1124,7 @@ void Manager::disposPlayer() {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
                         party->m_ModelLoads.reload();
                     }
-                    party->m_StyleFlags |= 0x200;
+                    party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
                     if (party->m_Pera != nullptr) {
                         party->m_Pera->update();
                     }

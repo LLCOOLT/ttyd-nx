@@ -29,6 +29,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 /** The object a handle points at, or null once it is gone. */
@@ -1245,10 +1246,6 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
     as::Context::running()->wait();
 }
 
-// The bit of Chr::m_DrawFlags that is set in the frame a wall stops the character (MoveOnCollision).
-// It ends ChaseForward.
-static const u32 DRAW_FLAG_WALL = 0x100;
-
 /**
  * Runs on the ground toward the point `dist` ahead of `t_handle` (along its direction), the point drawing in
  * linearly from the target itself as the distance to it shrinks below `range`.
@@ -1269,7 +1266,7 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
                 first->m_Speed = animeSpeed;
             }
         }
-    } else if ((chr->m_DrawFlags & DRAW_FLAG_WALL) == 0) {
+    } else if ((chr->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONWALL) == 0) {
         // FAKE: main looks the running context up here and drops it.
         as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -1334,7 +1331,7 @@ static void ChaseLoopInit(ChrHandle handle) {
  * chasing; false once it stands on the target or the chase is stopped.
  */
 HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
-    if ((chr->m_DrawFlags & DRAW_FLAG_WALL) != 0) {
+    if ((chr->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONWALL) != 0) {
         return false;
     }
     // FAKE: main looks the running context up here and drops it.

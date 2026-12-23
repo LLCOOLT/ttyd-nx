@@ -23,6 +23,7 @@
 #include "wld/base/model.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/blend_mm.h"
+#include "wld/btl/disp/constants.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
@@ -68,7 +69,7 @@ static inline void ChangePoseType(UNITPARTS* p, s32 type, f32 blend, u32 flags, 
     if (keepMotion || pose != nullptr) {
         ChangePose(p, pose, blend, flags, keepMotion, IsDamagePose(type));
         if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
-            p->m_AnimeFlags |= 0x10;
+            p->m_AnimeFlags |= wld::btl::disp::BTL_ANMFLG_BURNED;
         }
     }
 }
@@ -427,7 +428,7 @@ static void SetPartsWorkString(s32 id, s32 parts, s32 no, const as::string& valu
 static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePose(p, pose.c_str(), 0.0f, 3, false);
+        ChangePose(p, pose.c_str(), 0.0f, ANIME_FLAGS_SET_POSE, false);
     }
     as::Context::current()->done();
 }
@@ -437,7 +438,7 @@ static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
 static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePose(p, pose.c_str(), blend, 0x403, false);
+        ChangePose(p, pose.c_str(), blend, ANIME_FLAGS_SET_POSE | ANIME_FLAG_BLEND, false);
     }
     as::Context::current()->done();
 }
@@ -447,7 +448,7 @@ static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePose(p, pose.c_str(), 0.0f, 0x203, true);
+        ChangePose(p, pose.c_str(), 0.0f, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE, true);
     }
     as::Context::current()->done();
 }
@@ -457,7 +458,8 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePose(p, pose.c_str(), blend, 0x603, true);
+        ChangePose(p, pose.c_str(), blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE |
+                   ANIME_FLAG_BLEND, true);
     }
     as::Context::current()->done();
 }
@@ -554,7 +556,7 @@ static void AnimeSetStayPose(s32 id, const as::string& anime) {
 static void AnimeChangePoseFromTable(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x497) | 1;
+        p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_TABLE_MASK) | wld::btl::disp::BTL_ANMFLG_CHANGE_TRG;
         p->m_MotionSpeed = 1.0f;
     }
     as::Context::current()->done();
@@ -564,7 +566,9 @@ static void AnimeChangePoseFromTable(s32 id, s32 parts) {
 static void AnimeChangePoseFromTableForce(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x697) | 0x201;
+        p->m_AnimeFlags =
+            (p->m_AnimeFlags & ~(ANIME_FLAGS_TABLE_MASK | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE)) |
+            (wld::btl::disp::BTL_ANMFLG_CHANGE_TRG | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
         p->m_MotionSpeed = 1.0f;
     }
     as::Context::current()->done();
@@ -574,7 +578,8 @@ static void AnimeChangePoseFromTableForce(s32 id, s32 parts) {
 static void AnimeChangePoseFromTableBlend(s32 id, s32 parts, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x497) | 0x401;
+        p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_TABLE_MASK) |
+            (wld::btl::disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_BLEND);
         p->m_PoseBlend = blend;
         p->m_MotionSpeed = 1.0f;
     }

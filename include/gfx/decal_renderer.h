@@ -237,7 +237,7 @@ public:
     void drawOverriddenIfShown(CommandBuffer& buffer, DrawPass pass, ColorBuffer* target,
                                const nn::gfx::BlendState* blend,
                                std::function<bool(const LocalData&)> filter) {
-        if ((m_HideFlags & 7) == 0) {
+        if ((m_HideFlags & RenderObj::HIDE_MASK) == 0) {
             m_OverrideTarget = target;
             m_OverrideBlend = blend;
             drawEx(buffer, pass, false, false, filter);

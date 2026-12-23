@@ -45,6 +45,7 @@ struct MonosiriPlace {
 };
 
 /** The places, from index 1 on. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const MonosiriPlace g_MonosiriPlaces[];
 
 /** The tattle data of the unit kind called `kind` ("UNITKIND_ENEMY_..."), or null. */

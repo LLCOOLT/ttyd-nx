@@ -107,7 +107,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
 
 namespace scene {
 
-// FAKE: hidden: the boot scene reaches the variable directly, this file through a pointer.
+// Kept (possibly original): hidden: the boot scene reaches the variable directly, this file through a pointer.
 __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 StartupData::~StartupData() {

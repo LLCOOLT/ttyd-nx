@@ -363,6 +363,7 @@ inline bool Manager::dispatch(Context* context) {
 }
 
 // The number of manager updates, which set_skip_counter's counter counts.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
 // The number of scripts built since the frame started: the build stops at two a frame.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own

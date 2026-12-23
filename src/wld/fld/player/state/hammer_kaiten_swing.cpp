@@ -160,7 +160,8 @@ void HammerKaitenSwing::enter(Player* player) {
     } else {
         player->changeAnime("かいてんハンマータメ1回転", 0, 0.0f, false, false);
     }
-    player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
+        chr::STATUS_GROUND;
     if (g_MoveWork.kaitenResizesHit) {
         math::Vec3 size = player->m_Style->m_HitSize;
         size.set_x(KAITEN_HIT_RADIUS);
@@ -410,7 +411,8 @@ void HammerKaitenSwing::postCollision(Player* player) {
     m_Locked = false;
     player->getStateManager()->checkGroundChange();
     m_Locked = true;
-    if ((player->m_DrawFlags & (TOUCH_GROUND | TOUCH_FRONT)) == 0 && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
+    if ((player->m_HitPlaceFlags & (TOUCH_GROUND | TOUCH_FRONT)) == 0 &&
+        (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);
     }

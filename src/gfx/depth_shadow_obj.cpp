@@ -404,7 +404,7 @@ void DepthShadowObj::calc() {
         SceneObj* scene = m_CasterScene;
         scene->waitUpdateTask();
         for (ModelObj* model : scene->m_Models) {
-            if ((model->m_HideFlags & 7) == 0) {
+            if ((model->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
                 // Grows the volume's box by the model's.
                 model->calcView(&volume);
             }
@@ -786,7 +786,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
       m_Elements{nullptr, nullptr}, m_MapFlags(mapFlags) {
     {
         CommandBuffer::InitArg arg;
-        arg.m_Type = 1;
+        arg.m_Type = nn::gfx::CommandBufferType_Nested;
         arg.m_CommandSize = 0x100000;
         arg.m_ControlSize = 0x2000;
         arg.m_Name = m_Name;
@@ -817,7 +817,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     {
         CommandBuffer::InitArg arg;
         arg.m_Name = nullptr;
-        arg.m_Type = 1;
+        arg.m_Type = nn::gfx::CommandBufferType_Nested;
         arg.m_CommandSize = 0x80000;
         arg.m_ControlSize = 0x400;
         for (s32 i = 0; i < CASCADE_COUNT; i++) {

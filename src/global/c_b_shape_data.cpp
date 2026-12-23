@@ -1478,7 +1478,7 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
     s32 depth = 0;
     memset(&pending[1], 0, sizeof(pending) - sizeof(s32));
     pending[0] = 1;
-    // FAKE: `node` is bound to x11, the register it has in main.
+    // FAKE: `node` is bound to x11: it takes its register after the two addresses into `pending`, as in main.
     register u64 node asm("x11") = (u32)first;
     for (;;) {
         while (pending[depth] <= 0 && depth >= 0) {

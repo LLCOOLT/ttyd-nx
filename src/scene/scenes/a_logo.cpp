@@ -226,7 +226,7 @@ bool A_Logo::exec() {
         if (nn::os::ConvertToTimeSpan(nn::os::Tick(TotalTicks() - m_LoadStartTick)).GetNanoSeconds() < 1000000000) {
             return true;
         }
-        m_Logos[0]->m_HideFlags |= 1;
+        m_Logos[0]->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         {
             char path[128];
             std::snprintf(path, sizeof(path), "contents:/ui/demo/IS_Logo.bfres");

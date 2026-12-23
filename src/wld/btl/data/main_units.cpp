@@ -36,6 +36,7 @@ extern data::ENTRYUNIT entry_majolyne;
 extern data::ENTRYUNIT entry_sambo;
 extern data::ENTRYUNIT entry_sambo_mummy;
 extern data::ENTRYUNIT entry_togezo_hyper;
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[];  // enemy/bomhei.cpp
 extern data::BATTLEDATA kamecRed_data_table_sky_bunsin[];
 extern data::ENTRYUNIT kamecRed_entry_kamec;

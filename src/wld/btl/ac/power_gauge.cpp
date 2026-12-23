@@ -7,6 +7,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -46,7 +47,7 @@ s32 PowerGaugeMain() {
         ac->m_Timer = 99;
         std::memset(&ac->m_PowerTime, 0, offsetof(ACWork, m_PowerMaxFrames) - offsetof(ACWork, m_PowerTime));
         ac->m_OutputParams[0] = 0;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = 0;
         ac->m_PowerMaxFrames = ac->m_Params[1] + ac->m_Params[2];
         switch (ac->m_Params[0]) {
@@ -209,7 +210,7 @@ s32 PowerGaugeMain() {
         } else {
             ac->m_Result = AC_RESULT_MISS;
         }
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         ac->m_PowerEndWait = 60.0f;
         ac->m_Timer = 1005;
         return 0;
@@ -217,7 +218,7 @@ s32 PowerGaugeMain() {
         ac->m_Timer = 1004;
         // fallthrough
     case 1004:
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>()->m_State = ui::POWER_GAUGE_STATE_STOPPED;
         ac->m_PowerEndWait = 30.0f;
         ac->m_Timer = 1005;
@@ -250,10 +251,10 @@ s32 PowerGaugeResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
+/** Stops the command: moves its step to the stopping one unless its display is ending already. */
 void PowerGaugeStop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & 1)) {
+    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
         ac->m_Timer = 1004;
     }
 }

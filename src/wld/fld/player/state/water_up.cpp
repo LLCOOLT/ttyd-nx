@@ -146,7 +146,7 @@ void WaterUp::update(Player* player) {
 
 /** A wall stops the way forward. */
 void WaterUp::postCollision(Player* player) {
-    if (player->m_DrawFlags & TOUCH_WALL) {
+    if (player->m_HitPlaceFlags & TOUCH_WALL) {
         player->m_SystemCtrl->moveVec = ZeroOffset();
     }
 }

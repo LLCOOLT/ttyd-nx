@@ -87,7 +87,7 @@ void Fall::update(Item* item) {
             pouch->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
         }
         item->m_StateManager.change(ITEM_STATE_IDLE);
-        item->m_ExistState = 2;
+        item->m_ExistState = chr::EXIST_STATE_REMOVED;
     }
     item->m_Position = pos;
 }

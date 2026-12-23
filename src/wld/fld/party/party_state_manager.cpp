@@ -257,7 +257,7 @@ void Party::checkStep() {
 }
 
 void Party::postCollisionCommon() {
-    if (!(m_DrawFlags & chr::DRAW_FLAG_DRAWN) && !(m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
+    if (!(m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) && !(m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
         !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
         (m_Data == nullptr || !m_Data->floating)) {
         changeState(STATE_FALL);

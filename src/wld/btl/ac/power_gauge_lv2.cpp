@@ -6,6 +6,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -45,7 +46,7 @@ s32 PowerGaugeLv2Main() {
         ac->m_Timer = 99;
         ac->m_OutputParams[0] = 0;
         ac->m_ResultAC = 0;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         // FAKE: the block from m_PowerLv2Time to m_PowerLv2Active is written as one aggregate (rates
         // zero, set below), as if it were a sub-struct of ACWork.
         struct Init {
@@ -164,7 +165,7 @@ s32 PowerGaugeLv2Main() {
     case 1002:
     case 1003:
         ac->m_PowerLv2EndWait = 30.0f;
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         ac->m_Timer = 1004;
         // fallthrough
     case 1004:
@@ -195,10 +196,10 @@ s32 PowerGaugeLv2Result() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
+/** Stops the command: moves its step to the stopping one unless its display is ending already. */
 void PowerGaugeLv2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & 1)) {
+    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
         ac->m_Timer = 1003;
     }
 }

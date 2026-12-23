@@ -232,7 +232,8 @@ s32 BattleAcrobatMain() {
     // The timing tutor marks the window, four frames early.
     f32 frame = static_cast<f32>(static_cast<s32>(ac->m_AcrobatFrame));
     if (static_cast<f32>(ac->m_AcrobatStart) + -4.0f <= frame && frame <= static_cast<f32>(ac->m_AcrobatEnd) + -4.0f &&
-        ((work->m_PoseStayFlags & 4) || (work->m_BattleFlags & ui::BATTLEFLAG_AC_MASTER))) {
+        ((work->m_BadgeEquippedFlags & BATTLE_BADGE_TIMING_OSHIEERU) ||
+         (work->m_BattleFlags & ui::BATTLEFLAG_AC_MASTER))) {
         math::Vec3 pos = unit->m_Position;
         f32 y = pos.get_y() + static_cast<f32>(unit->m_Height + 5);
         f32 x = pos.get_x() + 15.0f;

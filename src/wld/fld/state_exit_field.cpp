@@ -234,7 +234,8 @@ void StateGameOverForField::update() {
             return;
         }
         if (mario->m_DisableGameOver || mario->m_SystemCtrl->type == player::SYSTEM_CTRL_DAMAGE ||
-            ((pouch::g_PouchData->hp > 0 || (mario->m_DrawFlags & 0x80) == 0) &&
+            ((pouch::g_PouchData->hp > 0 ||
+              (mario->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) == 0) &&
              !mario->m_GameOver)) {
             m_Field->m_StateManager->change(STATE_FIELD_MAIN);
             return;
@@ -938,7 +939,8 @@ static bool IsHintButton(player::Player& player) {
 void StateFieldMain::update() {
     player::Player* player = player::g_Manager->find("mario");
     if (!player->m_DisableGameOver && player->m_SystemCtrl->type != player::SYSTEM_CTRL_DAMAGE) {
-        if ((pouch::g_PouchData->hp <= 0 && (player->m_DrawFlags & 0x80) != 0) ||
+        if ((pouch::g_PouchData->hp <= 0 &&
+             (player->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) ||
             player->m_GameOver) {
             player->m_StyleFlags &= ~chr::STYLE_BLINK;
             player->m_HouseOut = true;
@@ -1797,7 +1799,7 @@ void StateBattle::update() {
             m_Step = 13;
             return;
         }
-        if ((btl::g_BattleWork->m_BattleFlags & 0x04000000) == 0) {
+        if ((btl::g_BattleWork->m_BattleFlags & btl::BATTLEFLAG_END) == 0) {
             return;
         }
         m_Wait = 0.0f;
@@ -1897,7 +1899,7 @@ void StateBattle::update() {
             pouch::g_PouchData->majinaiLeft = -1;
             pouch::g_PouchData->majinaiUsed = 0;
             if (count == 0) {
-                btl::g_BattleWork->m_BattleFlags |= 0x4000;
+                btl::g_BattleWork->m_BattleFlags |= btl::BATTLEFLAG_MAJINAI_EFFECT_END;
             }
             pouchData->encount.flags.battleFlag = true;
             s_MajinaiContext = btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp",

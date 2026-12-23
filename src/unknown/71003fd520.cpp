@@ -184,7 +184,7 @@ void CountDownMain() {
     if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
         ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible && (cd.flags & 4) == 0);
     }
-    if ((cd.flags & 5) != 1) {
+    if ((cd.flags & 5) != pouch::COUNTDOWN_RUNNING) {
         return;
     }
     static_cast<void>(math::Mtx43::Identity());
@@ -502,8 +502,8 @@ void MakeKey() {
     pouch->stickY[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 1) * 127.0f));
     pouch->substickX[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 2) * 127.0f));
     pouch->substickY[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 3) * 127.0f));
-    pouch->triggerLeft[0] = (hid->m_PadHold & (1 << 10)) ? 0xff : 0;
-    pouch->triggerRight[0] = (hid->m_PadHold & (1 << 11)) ? 0xff : 0;
+    pouch->triggerLeft[0] = (hid->m_PadHold & hid::PAD_ZL) ? 0xff : 0;
+    pouch->triggerRight[0] = (hid->m_PadHold & hid::PAD_ZR) ? 0xff : 0;
 }
 
 namespace base {

@@ -30,7 +30,7 @@ void Wait::update(Item* item) {
     if (IsSystemStopped(item)) {
         return;
     }
-    u32 hit = item->m_DrawFlags;
+    u32 hit = item->m_HitPlaceFlags;
     u32 reaction = item->m_ReactionFlags;
     item->m_Vanish.update(item);
     // FAKE: branch weights: main lays the blocked return out as the fall-through and treats the
@@ -42,7 +42,9 @@ void Wait::update(Item* item) {
         if (CanGetNow(item)) {
             GetByTouch(item);
         }
-    } else if (item->m_CheckWaitFall && __builtin_expect((item->m_DrawFlags & ITEM_HIT_FLOOR) == 0, 0)) {  // Kept (possibly original): branch hint.
+    } else if (item->m_CheckWaitFall &&
+               __builtin_expect((item->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) == 0,
+                                0)) {  // Kept (possibly original): branch hint.
         item->changeState(ITEM_STATE_FALL);
     }
 }

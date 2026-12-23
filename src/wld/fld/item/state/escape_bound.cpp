@@ -49,11 +49,11 @@ void EscapeBound::postCollision(Item* item) {
         return;
     }
     item->m_Vanish.update(item);
-    if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
+    if ((item->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) {
         PlayBoundSE(item);
         item->setEscapeJump();
     }
-    if ((item->m_DrawFlags & ITEM_HIT_WALL) != 0) {
+    if ((item->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONWALL) != 0) {
         item->setDirAwayFromPlayer();
     }
     CheckCeiling(item);

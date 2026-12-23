@@ -35,6 +35,7 @@
 #include "wld/res/res_model.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -61,9 +62,6 @@ using unit::BTLUNIT;
 using unit::UNITPARTS;
 
 namespace {
-
-// The anime flags that stop a part's animation; cleared to let it run again.
-const u32 ANIME_FLAG_STOP_MASK = 0x497;
 
 // The member the black Shy Guy of the action-command master mode is: the fourth guest after the
 // seats.
@@ -138,7 +136,7 @@ inline bool IsThrowSeat(s32 no) {
 /** Lets the body's animation run again at normal speed. */
 inline void ResumeBodyAnime(BTLUNIT* unit) {
     UNITPARTS* body = unit->getBodyParts();
-    body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+    body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) | disp::BTL_ANMFLG_CHANGE_TRG;
     body->m_MotionSpeed = 1.0f;
 }
 
@@ -469,7 +467,7 @@ static void bakuGameEnemySurpriseReset() {
             continue;
         }
         UNITPARTS* body = unit->getBodyParts();
-        body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+        body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) | disp::BTL_ANMFLG_CHANGE_TRG;
         body->m_MotionSpeed = 1.0f;
         if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN" && g_BattleWork->m_Units[i] != nullptr) {
             UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
@@ -498,7 +496,7 @@ static void bakuGameEnemySurpriseReset() {
                 head->m_PoseFrameRate = 1.0f;
                 head->m_MotionSpeed = 1.0f;
                 head->m_MotionFrame = 0.0f;
-                head->m_AnimeFlags = (head->m_AnimeFlags & ~0x69b) | 3;
+                head->m_AnimeFlags = (head->m_AnimeFlags & ~unit::ANIME_FLAGS_POSE_MASK) | unit::ANIME_FLAGS_SET_POSE;
                 head->changePoseCh(1, "N_Face_WaitA1", false);
             }
         }
@@ -529,7 +527,7 @@ static void bakuGameAudienceSurpriseReset() {
 // size byte and the Chuchurina test the merged and/lsr values. A plain __builtin_expect keeps Barrel
 // warm before the link (3.1%); no hint leaves both cold in the link.
 __attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT* party) {
-    unit::ChangePose(mario->getBodyParts(), "M_N_7", 0.0f, 3, false);
+    unit::ChangePose(mario->getBodyParts(), "M_N_7", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
     if (party == nullptr) {
         return;
     }
@@ -555,7 +553,7 @@ __attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT*
     } else {
         return;
     }
-    unit::ChangePose(party->getBodyParts(), pose, 0.0f, 3, false);
+    unit::ChangePose(party->getBodyParts(), pose, 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
 }
 
 /**
@@ -601,7 +599,7 @@ static void bakuGameEnemySurprise() {
             if (g_BattleWork->m_Units[i] != nullptr) {
                 UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
                 if (head != nullptr) {
-                    unit::ChangePose(head, "N_Head_DamageA1", 0.0f, 3, false);
+                    unit::ChangePose(head, "N_Head_DamageA1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
                     head->changePoseCh(1, "N_Face_DamageA1", false);
                 }
             }
@@ -1486,7 +1484,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                     if (static_cast<s32>(ac->m_BakuPrevFrame) <= 25 && static_cast<s32>(ac->m_BakuFrame) >= 26) {
                         UNITPARTS* body = unit->findBodyParts();
                         bool isQueen = unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN";
-                        body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+                        body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
+                            disp::BTL_ANMFLG_CHANGE_TRG;
                         body->m_MotionSpeed = 1.0f;
                         if (isQueen && g_BattleWork->m_Units[i] != nullptr) {
                             UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
@@ -1716,7 +1715,8 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             }
             if (ac->m_BakuFrameTotal - static_cast<s32>(ac->m_BakuFrame) >= 35) {
                 UNITPARTS* body = mario->getBodyParts();
-                body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+                body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
+                    disp::BTL_ANMFLG_CHANGE_TRG;
                 body->m_MotionSpeed = 1.0f;
             }
             break;

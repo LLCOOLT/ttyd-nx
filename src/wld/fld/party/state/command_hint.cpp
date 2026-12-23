@@ -73,12 +73,12 @@ void CommandHint::enter(Party* party) {
     party->changeAnime("静止", 0, 0.0f, false, false);
     party->m_MoveSpeed = 0.0f;
     StopJump(party);
-    if ((party->m_StyleFlags & 0x200) != 0) {
+    if ((party->m_StyleFlags & chr::STYLE_SLIT_MODE) != 0) {
         party->changeAnime("静止", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("静止", true);
     }
     party->m_StayTime = 0;
-    party->m_StatusFlags |= 1;
+    party->m_StatusFlags |= chr::STATUS_GROUND;
     StartHintCommand();
 }
 

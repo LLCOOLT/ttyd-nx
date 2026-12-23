@@ -1007,10 +1007,10 @@ static_assert(offsetof(PuniScriptWork, m_LightWork) == 0x80, "PuniScriptWork lay
 extern __attribute__((visibility("hidden"))) PuniScriptWork g_PuniScriptWork;
 
 /**
- * The puni system's crowd models: creates `count` characters that show the pictures of `frames` (an
- * empty one ends them), releases them with the map, shows and hides them and updates them each frame.
+ * The puni system's crowd models: creates `count` characters that show the pictures of `table` (PuniMotionFrame
+ * elements; an empty one ends them), releases them with the map, shows and hides them and updates them each frame.
  */
-void CreatePunis(s32 count, const PuniMotionFrame* frames, void (*init)(), void (*update)(), void (*draw)());
+void CreatePunis(s32 count, const char* table, void (*init)(), void (*update)(), void (*draw)());
 void ReleasePuniSystem();
 void ExtDispOn();
 void ExtDispOff();

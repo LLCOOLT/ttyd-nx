@@ -116,7 +116,7 @@ static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f3
     p->m_PoseFrameRate = 1.0f;
     p->m_MotionSpeed = 1.0f;
     p->m_MotionFrame = 0.0f;
-    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~unit::ANIME_FLAGS_POSE_MASK) | flags;
 }
 
 /** Where a world position is on the screen, in the UI's pixels. */
@@ -747,7 +747,7 @@ static inline void main_weapon(ACWork* ac) {
 /** A frame of each of the falling hearts, flowers and mushrooms. */
 static inline void main_object() {
     ACWork* ac = g_BattleWork->m_AC;
-    // FAKE: rolled, so the step helper is inlined once, as in the original.
+    // Kept (possibly original): rolled, so the step helper is inlined once, as in the original.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
         object_step(i);
@@ -761,7 +761,7 @@ static inline void main_object() {
 static inline void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_GenkiMode == 0) {
-        // FAKE: rolled, as in main_object.
+        // Kept (possibly original): rolled, as in main_object.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
             f32 turn;
@@ -1051,7 +1051,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         if (count == 0) {
             ac->m_GenkiMarioState = 5;
             ac->m_GenkiPhase = 4;
-            unit::ChangePose(body, "M_S_1", 0.0f, 3, false);
+            unit::ChangePose(body, "M_S_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
         }
     }
 
@@ -1083,20 +1083,20 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
     case 3:
         ac->m_GenkiMarioState = 4;
         ac->m_GenkiMarioTimer = 0.0f;
-        unit::ChangePose(body, "M_D_1", 0.0f, 3, false);
+        unit::ChangePose(body, "M_D_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
         // fall through
     case 4:
         ac->m_GenkiMarioTimer += pouch::g_PouchData->fieldTimeStep;
         {
             f32 prev = ac->m_GenkiMarioTimer - pouch::g_PouchData->fieldTimeStep;
             if (ac->m_GenkiMarioTimer >= 30.0f && prev < 30.0f) {
-                unit::ChangePose(body, "M_X_1", 0.0f, 3, false);
+                unit::ChangePose(body, "M_X_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
             }
         }
         {
             f32 limit = data::GetParamData("SAC_GENKIGENKI_DOKU_KINOKO_TIME", 0)->m_Value;
             if (ac->m_GenkiMarioTimer >= limit) {
-                unit::ChangePose(body, "M_I_Y", 0.0f, 3, false);
+                unit::ChangePose(body, "M_I_Y", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
                 ac->m_GenkiMarioState = 1;
                 ac->m_GenkiMarioTimer = 0.0f;
             }

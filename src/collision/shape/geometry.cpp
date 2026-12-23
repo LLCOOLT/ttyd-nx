@@ -512,11 +512,10 @@ bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const ma
     f32 cy = boxCenter.get_y() + dist0 * axis0.get_y();
     f32 cz = boxCenter.get_z() + dist0 * axis0.get_z();
 
-    // FAKE: `a1x` is bound to s6, the register it has in main.
-    register f32 a1x asm("s6") = matrix._m.val[1][0];
+    f32 a1x = matrix._m.val[1][0];
+    f32 dist1 = a1x * diff.get_x();
     f32 a1y = matrix._m.val[1][1];
-    f32 dist1 = a1x * diff.get_x() + a1y * diff.get_y();
-    FAKE_VALUE_FP(a1x);
+    dist1 += a1y * diff.get_y();
     f32 a1z = matrix._m.val[1][2];
     dist1 += a1z * diff.get_z();
     if (dist1 > extent.get_y()) {

@@ -9,6 +9,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -111,7 +112,7 @@ s32 PendulumCraneTimingMain() {
         ac->m_OutputParams[2] = 2;
         ac->m_PendulumFrame = 50.0f;
         ac->m_Timer = 99;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = 0;
         // FAKE: Invalidate (index before serial) gives the original's store order here; see snd::Handle.
         ac->m_PendulumSound.Invalidate();
@@ -246,7 +247,7 @@ s32 PendulumCraneTimingMain() {
         return 1;
     }
     case 1002:
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         ac->m_PendulumEndWait = 30.0f;
         if (ac->m_PendulumSound.isValid()) {
             snd::se::Stop(ac->m_PendulumSound, snd::Fade(0.0f));
@@ -279,10 +280,10 @@ s32 PendulumCraneTimingResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
+/** Stops the command: moves its step to the stopping one unless its display is ending already. */
 void PendulumCraneTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & 1)) {
+    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
         ac->m_Timer = 1002;
     }
 }

@@ -124,7 +124,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     m_Vertices.reserve(m_VertexCount);
 
-    // FAKE: with the plain test's odds the cost of keeping the handle counter's address in a register ties
+    // Kept (possibly original): with the plain test's odds the cost of keeping the handle counter's address in a register ties
     // with loading it again, and the allocator then does not keep it as the original does.
     if (__builtin_expect(arg.m_HasMask, 1)) {
         s32 vertexCount = m_VertexCount;
@@ -159,7 +159,7 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     };
     element::ElementArg arg;
     arg.m_Name = m_Name;
-    arg.m_CollectType = 2;
+    arg.m_CollectType = element::COLLECT_LAYER;
     arg.m_SubType = 2;
     arg.m_Depth = m_ElementDepth;
     manager.add(std::move(draw), arg);
@@ -436,7 +436,7 @@ bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
-        arg.m_CollectType = 1;
+        arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_SubType = 0;
         arg.m_Pass = 0;
         arg.m_Group = 1;

@@ -449,7 +449,7 @@ static inline math::Vec3 AtHeight(const math::Vec3& pos, f32 y) {
  */
 void tou_02::ext_fan_main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    if ((mario->getStateManager()->m_Player->m_StopWait->flags & 0x400) == 0 &&
+    if ((mario->getStateManager()->m_Player->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) == 0 &&
         mario->getStateManager()->m_Player->m_Hammer->m_State == 0) {
         g_FanWork->hammerTimer = 0.0f;
     } else {
@@ -570,13 +570,13 @@ stand_in_done:
             if (!flung) {
                 wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
                 if (party != nullptr) {
-                    if (party->m_PartyMemberType == 2) {
+                    if (party->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
                         if ((p->m_Flags->action & KOURA_ATTACK_ACTIONS) != 0) {
                             flung = math::Vec3Static::Distance(
                                         party->m_Position,
                                         math::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z())) <= 2.4f;
                         }
-                    } else if (party->m_PartyMemberType == 5) {
+                    } else if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
                         collision::hit::ShapeObj* wind =
                             party->m_HitShape->FindShape("wind_hit");
                         if (IsShapeOn(wind)) {
@@ -607,7 +607,7 @@ stand_in_done:
             }
             if (!flung) {
                 wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
-                if (party != nullptr && party->m_PartyMemberType == 3) {
+                if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_BARREL) {
                     collision::hit::ShapeObj* blast =
                         party->m_HitShape->FindShape("blast_hit");
                     if (IsShapeOn(blast)) {
@@ -652,7 +652,7 @@ stand_in_done:
                                       fan.pos.get_x(), fan.pos.get_z());
             wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following;
             f32 side = 90.0f;
-            if (following != nullptr && following->m_PartyMemberType == 5) {
+            if (following != nullptr && following->m_PartyMemberType == pouch::PARTY_CLOUD) {
                 side = following->m_Direction.isLeft() ? 270.0f : 90.0f;
             }
             f32 away = math::CorrectDeg(side + math::WrapDeg(angle - side, 0.0f) * 0.5f);

@@ -99,7 +99,8 @@ void HammerKaiten::enter(Player* player) {
     player->applyDir(true, false);
     player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_HammarR", 1.0f, 0.0f);
-    player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
+        chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_HAMMER;
     m_Step = 0;
     m_Spin.turned = 0.0f;

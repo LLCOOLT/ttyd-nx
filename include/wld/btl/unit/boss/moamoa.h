@@ -128,6 +128,7 @@ static_assert(offsetof(ExtMoamoaWork, bodyWork) == 0x938, "ExtMoamoaWork layout"
 static_assert(offsetof(ExtMoamoaWork, stage) == 0x974, "ExtMoamoaWork layout");
 
 // The swarm's work.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
 // The random numbers of the natives, seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;

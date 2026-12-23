@@ -51,6 +51,7 @@ struct ChorobonWork {
 };
 
 // The chorobons' work.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ChorobonWork* g_ChorobonWork = nullptr;
 
 }  // namespace hei_10

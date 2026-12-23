@@ -9,6 +9,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/unit/btlunit.h"
@@ -134,10 +135,10 @@ void UITimingWide::draw() {
                 }
                 UITimingWideKey* key = m_Keys;
                 for (s64 i = 0; i < count; i++, key++) {
-                    if (ac->m_Result == 2) {
+                    if (ac->m_Result == AC_RESULT_SUCCESS) {
                         key->m_Plate->changeAnime("AC_VVA4_State_Success", 2, 0, 0.0f);
                         key->m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
-                    } else if (ac->m_Result == 1) {
+                    } else if (ac->m_Result == ac::ACSTATUS_WAIT) {
                         key->m_Plate->changeAnime("AC_VVA4_State_Default", 2, 0, 0.0f);
                         key->m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                     } else {
@@ -168,7 +169,7 @@ void UITimingWide::draw() {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
                 }
                 if (ac->m_Timer != 1001) {
-                    if (ac->m_Result == 2) {
+                    if (ac->m_Result == AC_RESULT_SUCCESS) {
                         m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
                     } else {
                         m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);

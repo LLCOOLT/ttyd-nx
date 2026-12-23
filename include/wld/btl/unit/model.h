@@ -159,6 +159,7 @@ static_assert(sizeof(ModelManager) == 0x60, "ModelManager layout");
 static_assert(offsetof(ModelManager, m_BattleWork) == 0x28, "ModelManager layout");
 static_assert(offsetof(ModelManager, m_EntryCount) == 0x58, "ModelManager layout");
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
 
 /** The record of the battle model `id` in "wld::fld::data::s_modelBattle". */
@@ -172,7 +173,7 @@ public:
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~ModelHandle();
     /** The script's ModelHandle::opAssign (member-wise). */
-    // FAKE: only declared, with hidden visibility, until it is written (the registration takes its address
+    // Kept (possibly original): only declared, with hidden visibility, until it is written (the registration takes its address
     // with adrp/add).
     __attribute__((visibility("hidden"))) ModelHandle& operator=(const ModelHandle& other);
 };
@@ -182,4 +183,5 @@ public:
 }  // namespace wld
 
 // Instantiated in src/wld/btl/unit/model.cpp.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;

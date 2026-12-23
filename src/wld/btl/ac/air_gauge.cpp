@@ -7,6 +7,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -64,7 +65,7 @@ s32 AirGaugeMain() {
         ac->m_OutputParams[0] = 0;
         ac->m_OutputParams[1] = 0;
         ac->m_OutputParams[2] = 0;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = 0;
         // FAKE: m_AirGauge to m_AirMashing, cleared by their distance from m_AirTime.
         __builtin_memset(reinterpret_cast<u8*>(&ac->m_AirTime) + 4, 0, 13);

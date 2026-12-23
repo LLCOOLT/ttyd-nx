@@ -127,184 +127,184 @@ void BtlActRec_JudgeRuleKeep() {
     case 0:
         rec->m_RuleKeepResult = RULE_KEEP_KEPT;
         break;
-    case 1:
+    case BATTLERULETYPE_DONT_USE_JUMP:
         CheckNoUse(rec, wp->m_MarioJumpMoves);
         break;
-    case 2:
+    case BATTLERULETYPE_USE_JUMP:
         CheckUse(rec, wp->m_MarioJumpMoves);
         break;
-    case 3:
+    case BATTLERULETYPE_DONT_USE_HAMMER:
         CheckNoUse(rec, wp->m_MarioHammerMoves);
         break;
-    case 4:
+    case BATTLERULETYPE_USE_HAMMER:
         CheckUse(rec, wp->m_MarioHammerMoves);
         break;
-    case 5:
+    case BATTLERULETYPE_DONT_USE_SAC:
         CheckNoUse(rec, wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports);
         break;
-    case 6:
+    case BATTLERULETYPE_USE_SAC:
         CheckUse(rec, wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports);
         break;
-    case 7:
+    case BATTLERULETYPE_MARIO_DONT_GET_DAMAGE:
         CheckNoUse(rec, wp->m_MarioDamageTaken);
         break;
-    case 8:
+    case BATTLERULETYPE_MARIO_GET_DAMAGE:
         CheckUse(rec, wp->m_MarioDamageTaken);
         break;
-    case 9:
+    case BATTLERULETYPE_PARTY_DONT_GET_DAMAGE:
         CheckNoUse(rec, wp->m_PartyDamageTaken);
         break;
-    case 10:
+    case BATTLERULETYPE_PARTY_GET_DAMAGE:
         CheckUse(rec, wp->m_PartyDamageTaken);
         break;
-    case 11:
+    case BATTLERULETYPE_ALL_DONT_GET_DAMAGE:
         CheckNoUse(rec, wp->m_MarioDamageTaken + wp->m_PartyDamageTaken);
         break;
-    case 12:
+    case BATTLERULETYPE_ALL_GET_DAMAGE:
         CheckUse(rec, wp->m_MarioDamageTaken + wp->m_PartyDamageTaken);
         break;
-    case 13:
+    case BATTLERULETYPE_MARIO_DONT_GET_DAMAGE_COUNT:
         CheckNoUse(rec, wp->m_MarioHitsTaken);
         break;
-    case 14:
+    case BATTLERULETYPE_MARIO_GET_DAMAGE_COUNT:
         CheckUse(rec, wp->m_MarioHitsTaken);
         break;
-    case 15:
+    case BATTLERULETYPE_PARTY_DONT_GET_DAMAGE_COUNT:
         CheckNoUse(rec, wp->m_PartyHitsTaken);
         break;
-    case 16:
+    case BATTLERULETYPE_PARTY_GET_DAMAGE_COUNT:
         CheckUse(rec, wp->m_PartyHitsTaken);
         break;
-    case 17:
+    case BATTLERULETYPE_ALL_DONT_GET_DAMAGE_COUNT:
         CheckNoUse(rec, wp->m_MarioHitsTaken + wp->m_PartyHitsTaken);
         break;
-    case 18:
+    case BATTLERULETYPE_ALL_GET_DAMAGE_COUNT:
         CheckUse(rec, wp->m_MarioHitsTaken + wp->m_PartyHitsTaken);
         break;
-    case 19:
+    case BATTLERULETYPE_MARIO_HP_MORE:
         if (mario == nullptr) {
             rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
         } else {
             CheckUse(rec, mario->m_Hp);
         }
         break;
-    case 20:
+    case BATTLERULETYPE_MARIO_HP_LESS:
         if (mario == nullptr) {
             rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
         } else {
             CheckNoUse(rec, mario->m_Hp);
         }
         break;
-    case 21:
+    case BATTLERULETYPE_RENZOKU_JUMP_SUCCESS_RECORD:
         CheckUse(rec, wp->m_RenzokuJumpCount);
         break;
-    case 22:
+    case BATTLERULETYPE_MARIO_DONT_USE_ITEM:
         CheckNoUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount);
         break;
-    case 23:
+    case BATTLERULETYPE_MARIO_USE_ITEM:
         CheckUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount);
         break;
-    case 24:
+    case BATTLERULETYPE_PARTY_DONT_USE_ITEM:
         CheckNoUse(rec, wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount);
         break;
-    case 25:
+    case BATTLERULETYPE_PARTY_USE_ITEM:
         CheckUse(rec, wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount);
         break;
-    case 26:
+    case BATTLERULETYPE_ALL_DONT_USE_ITEM:
         CheckNoUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_PartyAtItemUseCount +
                             wp->m_PartySpItemUseCount);
         break;
-    case 27:
+    case BATTLERULETYPE_ALL_USE_ITEM:
         CheckUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_PartyAtItemUseCount +
                           wp->m_PartySpItemUseCount);
         break;
-    case 28:
+    case BATTLERULETYPE_MARIO_DONT_CHANGE_PARTY:
         CheckNoUse(rec, wp->m_MarioPartyChanges);
         break;
-    case 29:
+    case BATTLERULETYPE_MARIO_CHANGE_PARTY:
         CheckUse(rec, wp->m_MarioPartyChanges);
         break;
-    case 30:
+    case BATTLERULETYPE_PARTY_DONT_CHANGE_PARTY:
         CheckNoUse(rec, wp->m_PartyPartyChanges);
         break;
-    case 31:
+    case BATTLERULETYPE_PARTY_CHANGE_PARTY:
         CheckUse(rec, wp->m_PartyPartyChanges);
         break;
-    case 32:
+    case BATTLERULETYPE_ALL_DONT_CHANGE_PARTY:
         CheckNoUse(rec, wp->m_MarioPartyChanges + wp->m_PartyPartyChanges);
         break;
-    case 33:
+    case BATTLERULETYPE_ALL_CHANGE_PARTY:
         CheckUse(rec, wp->m_MarioPartyChanges + wp->m_PartyPartyChanges);
         break;
-    case 34:
+    case BATTLERULETYPE_MARIO_DONT_ATTACK_AUDIENCE:
         CheckNoUse(rec, wp->m_MarioAudienceAttacks);
         break;
-    case 35:
+    case BATTLERULETYPE_MARIO_ATTACK_AUDIENCE:
         CheckUse(rec, wp->m_MarioAudienceAttacks);
         break;
-    case 36:
+    case BATTLERULETYPE_PARTY_DONT_ATTACK_AUDIENCE:
         CheckNoUse(rec, wp->m_PartyAudienceAttacks);
         break;
-    case 37:
+    case BATTLERULETYPE_PARTY_ATTACK_AUDIENCE:
         CheckUse(rec, wp->m_PartyAudienceAttacks);
         break;
-    case 38:
+    case BATTLERULETYPE_MARIO_DONT_APPEAL:
         CheckNoUse(rec, wp->m_MarioAppeals);
         break;
-    case 39:
+    case BATTLERULETYPE_MARIO_APPEAL:
         CheckUse(rec, wp->m_MarioAppeals);
         break;
-    case 40:
+    case BATTLERULETYPE_PARTY_DONT_APPEAL:
         CheckNoUse(rec, wp->m_PartyAppeals);
         break;
-    case 41:
+    case BATTLERULETYPE_PARTY_APPEAL:
         CheckUse(rec, wp->m_PartyAppeals);
         break;
-    case 42:
+    case BATTLERULETYPE_ALL_DONT_APPEAL:
         CheckNoUse(rec, wp->m_MarioAppeals + wp->m_PartyAppeals);
         break;
-    case 43:
+    case BATTLERULETYPE_ALL_APPEAL:
         CheckUse(rec, wp->m_MarioAppeals + wp->m_PartyAppeals);
         break;
-    case 44:
+    case BATTLERULETYPE_MARIO_DONT_USE_FP:
         CheckNoUse(rec, wp->m_MarioFpSpent);
         break;
-    case 45:
+    case BATTLERULETYPE_MARIO_USE_FP:
         CheckUse(rec, wp->m_MarioFpSpent);
         break;
-    case 46:
+    case BATTLERULETYPE_PARTY_DONT_USE_FP:
         CheckNoUse(rec, wp->m_PartyFpSpent);
         break;
-    case 47:
+    case BATTLERULETYPE_PARTY_USE_FP:
         CheckUse(rec, wp->m_PartyFpSpent);
         break;
-    case 48:
-    case 54:
+    case BATTLERULETYPE_ALL_DONT_USE_FP:
+    case BATTLERULETYPE_DONT_USE_FP:
         CheckNoUse(rec, wp->m_MarioFpSpent + wp->m_PartyFpSpent);
         break;
-    case 49:
-    case 55:
+    case BATTLERULETYPE_ALL_USE_FP:
+    case BATTLERULETYPE_USE_FP:
         CheckUse(rec, wp->m_MarioFpSpent + wp->m_PartyFpSpent);
         break;
-    case 50:
+    case BATTLERULETYPE_MARIO_DONT_USE_FP_COUNT:
         CheckNoUse(rec, wp->m_MarioFpMoves);
         break;
-    case 51:
+    case BATTLERULETYPE_MARIO_USE_FP_COUNT:
         CheckUse(rec, wp->m_MarioFpMoves);
         break;
-    case 52:
+    case BATTLERULETYPE_PARTY_DONT_USE_FP_COUNT:
         CheckNoUse(rec, wp->m_PartyFpMoves);
         break;
-    case 53:
+    case BATTLERULETYPE_PARTY_USE_FP_COUNT:
         CheckUse(rec, wp->m_PartyFpMoves);
         break;
-    case 56:
+    case BATTLERULETYPE_DONT_USE_FP_COUNT:
         CheckNoUse(rec, wp->m_MarioFpMoves + wp->m_PartyFpMoves);
         break;
-    case 57:
+    case BATTLERULETYPE_USE_FP_COUNT:
         CheckUse(rec, wp->m_MarioFpMoves + wp->m_PartyFpMoves);
         break;
-    case 58:
+    case BATTLERULETYPE_DONT_WIN_AT_TURN:
         if (wp->m_TurnCount > rec->m_RuleParam) {
             rec->m_RuleKeepResult = RULE_KEEP_KEPT;
         } else if (wp->m_TurnCount <= rec->m_RuleParam2) {
@@ -313,7 +313,7 @@ void BtlActRec_JudgeRuleKeep() {
             rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
         }
         break;
-    case 59:
+    case BATTLERULETYPE_WIN_AT_TURN:
         if (wp->m_TurnCount <= rec->m_RuleParam) {
             rec->m_RuleKeepResult = RULE_KEEP_KEPT;
         } else if (wp->m_TurnCount > rec->m_RuleParam2) {
@@ -352,7 +352,7 @@ void BtlActRec_JudgeRuleKeep() {
         CheckWaitRule(wp, rec, count);
         break;
     }
-    case 66: {
+    case BATTLERULETYPE_JUMP_ONLY: {
         u32 count = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
                     wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
@@ -363,7 +363,7 @@ void BtlActRec_JudgeRuleKeep() {
         }
         break;
     }
-    case 67: {
+    case BATTLERULETYPE_HAMMER_ONLY: {
         u32 count = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
                     wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
@@ -374,7 +374,7 @@ void BtlActRec_JudgeRuleKeep() {
         }
         break;
     }
-    case 68:
+    case BATTLERULETYPE_PARTY_ABILITY_COUNT:
         CheckUse(rec, wp->m_PartyAttackMoves + wp->m_PartySupportMoves);
         break;
     }

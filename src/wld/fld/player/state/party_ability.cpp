@@ -76,7 +76,8 @@ PartyAbility::~PartyAbility() {}
 
 /** A partner's ability has started: Mario stands still, except for the partner who lets him run on. */
 void PartyAbility::enter(Player* player) {
-    player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
+        chr::STATUS_GROUND;
     player->m_SystemCtrl->shipModeEnded = true;
     if (player->m_Party == nullptr || player->m_Party->m_PartyMemberType != PARTY_TYPE_KEEP_SPEED) {
         player->m_MoveSpeed = 0.0f;

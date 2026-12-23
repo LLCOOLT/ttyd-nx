@@ -11,6 +11,7 @@
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui_shot_target.h"
@@ -99,7 +100,7 @@ s32 ShotTargetMain() {
         case 0: {
             g_BattleWork->m_UIManager->getUI<ui::UIShotTarget>()->start();
             ac->m_ResultAC = 0;
-            ac->m_Result = 1;
+            ac->m_Result = ACSTATUS_WAIT;
             unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[0]);
             unit::UNITPARTS* parts = unit->getParts(ac->m_Params[1]);
             math::Vec3 pos = GetHitPos(unit, parts);

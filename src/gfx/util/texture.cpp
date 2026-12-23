@@ -15,6 +15,7 @@
 
 namespace sys {
 /** include/script/game.h. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 }  // namespace sys

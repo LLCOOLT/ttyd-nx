@@ -75,6 +75,7 @@ struct CaptionPlace {
 };
 const s32 CAPTION_PLACE_COUNT = 294;
 /** The captions of the maps. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const CaptionPlace g_CaptionPlaces[CAPTION_PLACE_COUNT];
 
 /** The banner of a chapter's title (RTTI ui::hud::Telop). */

@@ -103,10 +103,11 @@ public:
     void playCancelSE();
 
     static const s32 ROW_COUNT = 6;
+    static const s32 STATE_CLOSED = 4;
 
     Row m_Rows[ROW_COUNT];  // 0x60
     std::string m_Label;  // 0x6a8: the message the choices come from
-    s32 m_State;  // 0x6c0: 4 once the selector has closed
+    s32 m_State;  // 0x6c0: STATE_CLOSED once the selector has closed
     s32 m_Wait;   // 0x6c4: frames update waits before the next step
     // How update places the cells (the constructor sets 999, 500 and 90): the rows of a column and the steps
     // from column to column and from row to row.

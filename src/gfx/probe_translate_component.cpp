@@ -15,7 +15,7 @@ ProbeTranslateComponent::~ProbeTranslateComponent() {}
  * locator in mode 1.
  */
 void ProbeTranslateComponent::calc() {
-    if (m_Model == nullptr || (m_Model->m_HideFlags & 7) != 0) {
+    if (m_Model == nullptr || (m_Model->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
         return;
     }
     Renderer* renderer = g_Manager->m_Renderer;

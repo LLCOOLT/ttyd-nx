@@ -11,6 +11,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/effect.h"
+#include "wld/btl/seq/constants.h"
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -135,7 +136,7 @@ void UIResultStarPoint::startResult() {
         star.m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
         star.m_Scale = i < 10 ? math::Vec3(1.0f, 1.0f, 1.0f) : math::Vec3(0.5f, 0.5f, 1.0f);
     }
-    command->m_LvupDispFlags |= 2;
+    command->m_LvupDispFlags |= seq::BTLSEQEND_DISPFLAG_GETEXPCOUNT;
     m_State = RESULT_STAR_POINT_STATE_RESULT;
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         FlyStar& fly = m_FlyStars[i];

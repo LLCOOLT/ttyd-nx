@@ -1400,7 +1400,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             SetAttackFunc(unit, "btldefaultevt_ChangeParty");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
             command->m_PartyActClass.m_Index = 0;
-            if (g_BattleWork->m_PoseStayFlags & 1) {
+            if (g_BattleWork->m_BadgeEquippedFlags & BATTLE_BADGE_QUICK_CHANGE) {
                 unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
             }
             if (unit->m_KindId == UNITKIND_MARIO) {
@@ -1483,7 +1483,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         SetAttackFunc(unit, "btldefaultevt_ChangeParty");
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
         command->m_PartyActClass.m_Index = 0;
-        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (g_BattleWork->m_PoseStayFlags & 1)) {
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) ||
+            (g_BattleWork->m_BadgeEquippedFlags & BATTLE_BADGE_QUICK_CHANGE)) {
             unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
         }
         if (unit->m_KindId == UNITKIND_MARIO) {

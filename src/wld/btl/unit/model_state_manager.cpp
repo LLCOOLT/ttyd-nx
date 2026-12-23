@@ -128,10 +128,10 @@ const s32 STATUS_POSE_NONE = 0x21;
 inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
     BTLUNIT* unit = p->m_Unit;
     if (!unit->m_AnimeAutoBlendEnabled || unit->m_AnimeAutoBlendFirst) {
-        ChangePose(p, pose, 0.0f, 3, false, loop);
+        ChangePose(p, pose, 0.0f, ANIME_FLAGS_SET_POSE, false, loop);
         p->m_Unit->m_AnimeAutoBlendFirst = false;
     } else {
-        ChangePose(p, pose, unit->m_AnimeAutoBlendFrame, 0x403, false, loop);
+        ChangePose(p, pose, unit->m_AnimeAutoBlendFrame, ANIME_FLAGS_SET_POSE | ANIME_FLAG_BLEND, false, loop);
     }
 }
 
@@ -337,7 +337,7 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
         opacity = static_cast<f32>(parts->m_DrawAlpha) / 255.0f;
     }
 
-    if (model->m_Direction.m_PeraType != 5) {
+    if (model->m_Direction.m_PeraType != chr::PeraType_3D) {
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
                                               gfx::models::PeraChara::EFFECT_TYPE_GRAY, turnGray);
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
@@ -461,7 +461,7 @@ void DispParts(UNITPARTS* parts) {
         f32 statusMg = unit->m_StatusMg;
         f32 scaleZ = scale.get_z();
 
-        if (model->m_Direction.m_PeraType == 5) {
+        if (model->m_Direction.m_PeraType == chr::PeraType_3D) {
             dirAngle += -90.0f;
             f32 angle = 0.0f + std::fmodf(std::fmodf(unit->m_RotDir + parts->m_RotDir, 360.0f) + 360.0f,
                                           360.0f);
@@ -541,7 +541,7 @@ void DispParts(UNITPARTS* parts) {
             scaleY = scale.get_y();
         }
 
-        if (model->m_Direction.m_PeraType == 5) {
+        if (model->m_Direction.m_PeraType == chr::PeraType_3D) {
             dirAngle += -90.0f;
             f32 angle = 0.0f + std::fmodf(std::fmodf(parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
             if (angle != 0.0f) {
@@ -800,14 +800,14 @@ void BTLUNIT::disp() {
         }
 
         if (parts->m_AnimeFlags & disp::BTL_ANMFLG_CHANGE_TRG) {
-            if (parts->m_SoundSignalDisabled || (parts->m_AnimeFlags & 0x800)) {
+            if (parts->m_SoundSignalDisabled || (parts->m_AnimeFlags & ANIME_FLAG_NO_SOUND_SIGNAL)) {
                 model->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
             } else {
                 model->m_ModelLoads.m_Model.get()->enableSoundSignal(true, true);
             }
             u32 oldFlags = parts->m_AnimeFlags;
-            parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | 0x800u);
-            if (oldFlags & 0x400u) {
+            parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_NO_SOUND_SIGNAL);
+            if (oldFlags & ANIME_FLAG_BLEND) {
                 if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
                     model->changeAnime(poseName, 0, parts->m_PoseBlend, true, false);
                 } else {
@@ -843,7 +843,7 @@ void BTLUNIT::disp() {
                 }
             }
             parts->reserved_4d0 = 0;
-            parts->m_AnimeFlags &= ~(0x400u | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
+            parts->m_AnimeFlags &= ~(ANIME_FLAG_BLEND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
 
             SetPartsDispMode(this, parts);
         }
@@ -1041,7 +1041,7 @@ void UNITPARTS::changeGroup(const char* group) {
 /** Plays pose `pose` on channel `ch` of the part's model; with `force` also when it plays already. */
 void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     if (ch == 0) {
-        ChangePose(this, pose, 0.0f, 3, false, force);
+        ChangePose(this, pose, 0.0f, ANIME_FLAGS_SET_POSE, false, force);
         return;
     }
     Model* model = m_Model.get();

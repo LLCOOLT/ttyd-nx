@@ -28,6 +28,7 @@
 #include "ui/hud/monosiri.h"
 #include "wld/angle.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/command.h"
@@ -204,6 +205,7 @@ const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
 }
 
 // The colour the units' rainbow cycles through, a step of 6.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) u8 g_RainbowStep;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowR;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowG;
@@ -257,7 +259,10 @@ void DispMain() {
     AudienceMember* member = audience->m_Members;
     s32 i = 0;
     do {
-        if ((member->m_Flags & 5) == 5 && member->m_Timer > 0.0f) {
+        if ((member->m_Flags & (audience::BATTLE_AUDIENCE_FLAG_ENABLE |
+                                audience::BATTLE_AUDIENCE_FLAG_DRAW)) == (audience::BATTLE_AUDIENCE_FLAG_ENABLE |
+                                                                          audience::BATTLE_AUDIENCE_FLAG_DRAW) &&
+                                                                          member->m_Timer > 0.0f) {
             member->m_Timer -= pouch::g_PouchData->fieldTimeStep;
         }
         member++;
@@ -1429,13 +1434,13 @@ static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
 /** Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit. */
 static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponTarget* self, unit::BTLUNIT* unit,
                                 const unit::UNITPARTS* parts, u32 mask) {
-    if ((parts->m_Attribute & mask) != 0x2) {
+    if ((parts->m_Attribute & mask) != unit::PARTSATTR_SecondBody) {
         return false;
     }
     for (s32 j = 0; j < count; j++) {
         const WeaponTarget* other = &work->m_Targets[j];
         if (other != self && self->m_UnitId == other->m_UnitId) {
-            if (FindPartsById(unit, other->m_PartsId)->m_Attribute & 0x1) {
+            if (FindPartsById(unit, other->m_PartsId)->m_Attribute & unit::PARTSATTR_Body) {
                 return true;
             }
         }
@@ -1465,7 +1470,7 @@ static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, 
             u32 id = other->m_UnitId;
             s32 partsId = other->m_PartsId;
             unit::BTLUNIT* unit = g_BattleWork->m_Units[id];
-            if (FindPartsById(unit, partsId)->m_Attribute & 0x400000) {
+            if (FindPartsById(unit, partsId)->m_Attribute & unit::PARTSATTR_HighPosition) {
                 continue;
             }
             unit::BTLUNIT* attacker = g_BattleWork->m_Units[static_cast<u32>(work->m_AttackUnitId)];

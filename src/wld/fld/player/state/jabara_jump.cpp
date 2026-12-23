@@ -95,7 +95,8 @@ void JabaraJump::enter(Player* player) {
     player->m_SubModel->setMode(1);
     player->m_SubModel->setAnime("睨む(ループ)", true);
     player->m_Direction.m_CorrectAngle = 0.0f;
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
+                                                       chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_JABARA_CHARGE;
     m_Step = 0;
     m_Finished = false;

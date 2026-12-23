@@ -36,7 +36,8 @@ struct WEAPON;
 }  // namespace data
 
 // ACWork::m_DispFlags.
-const u32 AC_DISP_FLAG_OFF = 2;
+const u32 AC_DISP_FLAG_END = 1 << 0;  // set at the end; the Stop functions then do nothing. Name invented.
+const u32 AC_DISP_FLAG_OFF = 1 << 1;
 
 // ACWork::m_Flags: the command plays itself (a confused unit's: the mains draw the result at
 // random and the Stops close the display), and it waits m_Delay first.
@@ -72,6 +73,7 @@ const s32 ACHELP_STATE_STOPPED = 1;
 const s32 ACHELP_STATE_SHOWN = 3;
 
 // The help display.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
 // Whether the action command's help window is open (BattleAcHelpMain).
 extern __attribute__((visibility("hidden"))) bool g_ACHelpOpen;

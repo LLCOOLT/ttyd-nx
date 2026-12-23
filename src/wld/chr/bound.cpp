@@ -29,7 +29,7 @@ namespace chr {
 void Bound::update() {
     // One step per frame the owner's clock advanced; the last step is the fraction left.
     f32 frames = chr->m_Owner->m_Clock->m_Frames;
-    u32 grounded = chr->m_GroundFlags & 0x80;
+    u32 grounded = chr->m_PrevHitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND;
     for (; frames > 0.0f; frames -= 1.0f) {
         f32 step = frames < 1.0f ? frames : 1.0f;
         f32 y = chr->m_Position.get_y();

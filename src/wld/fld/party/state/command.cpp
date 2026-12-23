@@ -76,12 +76,12 @@ void Command::enter(Party* party) {
     party->changeAnime("静止", 0, 0.0f, false, false);
     party->m_MoveSpeed = 0.0f;
     StopJump(party);
-    if ((party->m_StyleFlags & 0x200) != 0) {
+    if ((party->m_StyleFlags & chr::STYLE_SLIT_MODE) != 0) {
         party->changeAnime("静止", 0, 0.0f, false, false);
         party->m_SlitModel->setAnime("静止", true);
     }
     party->m_StayTime = 0;
-    party->m_StatusFlags |= 1;
+    party->m_StatusFlags |= chr::STATUS_GROUND;
     party->m_HitCheckFlags |= 0x800000;
     party->callParty();
     Party* last = LastParty();
@@ -101,7 +101,7 @@ void Command::enter(Party* party) {
 }
 
 // The walls a partner is pushed out of (the paper-plane partner also hits the 0x8000000 layer).
-#define WALL_MASK(party) ((party)->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
+#define WALL_MASK(party) ((party)->m_PartyMemberType == pouch::PARTY_NOKOTARO ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
 
 /** The first effect of that name, in any category, or null. */
 static inline eft::Effect* FindWindbreathEffect() {
@@ -243,7 +243,7 @@ void Command::postCollision(Party* party) {
             }
         }
     }
-    if (party->m_PartyMemberType == 5) {
+    if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
         f32 rise = 0.0f;
         if (party->m_FollowOffsetPosition.Length() > 0.0f) {
             math::Vec3 pos = party->m_FollowOffsetPosition + mario->m_Position;
@@ -271,7 +271,7 @@ void Command::postCollision(Party* party) {
         }
         party->m_SubOffsetPos.set_y(0.0f);
     }
-    if (party->m_PartyMemberType == 6) {
+    if (party->m_PartyMemberType == pouch::PARTY_VIVIAN) {
         npc::Npc* shadow = fld::g_Manager->m_NpcManager->find("カゲ隠れの影");
         if (shadow != nullptr && shadow->isVisible()) {
             math::Vec3 p = mario->m_Position + party->m_FollowOffsetPosition;
@@ -300,7 +300,7 @@ void Command::postCollision(Party* party) {
             }
         }
     }
-    if (party->m_PartyMemberType == 3 && party->m_FollowOffsetPosition.Length() > 0.0f) {
+    if (party->m_PartyMemberType == pouch::PARTY_BARREL && party->m_FollowOffsetPosition.Length() > 0.0f) {
         party->m_Position = party->m_FollowOffsetPosition + mario->m_Position;
         f32 marioAngle = -mario->m_Direction.m_Angle;
         f32 partyAngle = -party->m_Direction.m_Angle;

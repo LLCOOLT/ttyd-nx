@@ -312,7 +312,8 @@ static bool IsDistErased(Mobj* mobj, Mobj** parent) {
             if (found != nullptr) {
                 *parent = found;
                 gfx::models::DefaultObj* parentObj = found->m_ModelLoads.m_Model->getObj();
-                return parentObj->m_DisplayType == 1 && parentObj->m_FadeType != 1;
+                return parentObj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE &&
+                    parentObj->m_FadeType != 1;
             }
             break;
         }
@@ -423,7 +424,7 @@ void Mobj::updateBefore() {
     }
     Chr::updateBefore();
     // Bit 0 of the draw flags: Mario stands on the map object.
-    if (!(m_DrawFlags & 1)) {
+    if (!(m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_FOOT)) {
         return;
     }
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
@@ -809,7 +810,7 @@ void Mobj::init(const EntryParam& param) {
     m_HitDepth = hitDepth;
     refreshHitShape();
     const bool noHit = hitWidth * hitHeight == 0.0f;
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
+    m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (noHit ? chr::STATUS_NO_HIT_SIZE : 0u);
     m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     m_HitShapeKind = model->m_HitObjType;
     m_HitObject = GetHitObject(
@@ -944,7 +945,7 @@ void Mobj::init(const EntryParam& param) {
     }
     if (m_Dispos != nullptr) {
         if (m_Dispos->dynamicBounding) {
-            modelObj->m_BoundingType = 3;
+            modelObj->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_ANIM;
         }
     }
     if (m_Dispos != nullptr) {
@@ -1337,10 +1338,10 @@ static inline bool Both(bool a, bool b) { return a && b; }
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool Mobj::canReact() {
-    u32 lastHitBits = m_GroundFlags;
-    u32 drawFlags = m_DrawFlags;
+    u32 lastHitBits = m_PrevHitPlaceFlags;
+    u32 hitPlaces = m_HitPlaceFlags;
     u32 reactionFlags = m_ReactionFlags;
-    bool changed = ((drawFlags ^ lastHitBits) & reactionFlags) != 0;
+    bool changed = ((hitPlaces ^ lastHitBits) & reactionFlags) != 0;
     bool reactionsPaused = fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled;
     bool hit = Both(!reactionsPaused, changed);
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
@@ -1678,7 +1679,7 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
         return;
     }
     if (direct) {
-        if (static_cast<s32>(m_DrawFlags) == -1) {
+        if (static_cast<s32>(m_HitPlaceFlags) == -1) {
             return;
         }
     } else {
@@ -1974,7 +1975,7 @@ void Update() {
             }
         }
     } else if (!g_BattleWork->main()) {
-        g_BattleWork->m_BattleFlags |= 0x4000000;
+        g_BattleWork->m_BattleFlags |= BATTLEFLAG_END;
     }
 }
 
@@ -2021,7 +2022,7 @@ bool BattleWork::main() {
     sys::time::g_TimeManager->m_Timers[1].m_Scale = m_GameSpeed;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && (unit->m_UnitFlags & 0x80000000)) {
+        if (unit != nullptr && (unit->m_UnitFlags & unit::UNITFLAG_Broken)) {
             unit::BattleUnitDelete(unit, false);
         }
     }
@@ -3044,7 +3045,7 @@ bool UnitSetup() {
         if (setData->m_StolenItem[unit->m_PartyNumber] != "ITEM_NULL") {
             unit->m_StolenItem = setData->m_StolenItem[unit->m_PartyNumber];
             unit->m_StolenCoin = setData->m_StolenWork[unit->m_PartyNumber];
-            unit->m_UnitFlags |= 0x40000000;
+            unit->m_UnitFlags |= unit::UNITFLAG_ItemStolen;
             setData->m_StolenItem[unit->m_PartyNumber] = "ITEM_NULL";
             setData->m_StolenWork[unit->m_PartyNumber] = 0;
         } else if ((setData->m_Flags & 0x200000) == 0 && setData->m_PossessionItem[i] != "ITEM_NULL") {
@@ -3058,32 +3059,32 @@ bool UnitSetup() {
     }
 
     g_BattleWork->m_AttackUnitId = -1;
-    g_BattleWork->m_PoseStayFlags = 0;
+    g_BattleWork->m_BadgeEquippedFlags = 0;
     std::string id;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
         id = pouch->equipBadges[i];
         if (id == "ITEM_BADGE_QUICK_CHANGE") {
-            g_BattleWork->m_PoseStayFlags |= 0x1;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_QUICK_CHANGE;
         } else if (id == "ITEM_BADGE_HP_MIERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x2;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_HP_MIERU;
         } else if (id == "ITEM_BADGE_TIMING_OSHIEERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x4;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_TIMING_OSHIEERU;
         } else if (id == "ITEM_BADGE_HEART_DERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x8;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_HEART_DERU;
         } else if (id == "ITEM_BADGE_FLOWER_DERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x10;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_FLOWER_DERU;
         } else if (id == "ITEM_BADGE_COIN_COIN") {
-            g_BattleWork->m_PoseStayFlags |= 0x80;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_COIN_COIN;
         } else if (id == "ITEM_BADGE_PIKKYORO_R") {
-            g_BattleWork->m_PoseStayFlags |= 0x100;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_R;
         } else if (id == "ITEM_BADGE_PIKKYORO_B") {
-            g_BattleWork->m_PoseStayFlags |= 0x400;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_B;
         } else if (id == "ITEM_BADGE_PIKKYORO_G") {
-            g_BattleWork->m_PoseStayFlags |= 0x800;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_G;
         } else if (id == "ITEM_BADGE_PIKKYORO_Y") {
-            g_BattleWork->m_PoseStayFlags |= 0x200;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_Y;
         } else if (id == "ITEM_BADGE_PIKKYORO_P") {
-            g_BattleWork->m_PoseStayFlags |= 0x1000;
+            g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_P;
         }
     }
     return true;
@@ -3117,11 +3118,11 @@ __attribute__((noinline)) BTLUNIT* BattleWork::changeParty() {
                 }
             }
         }
-        party->getStatus(10, &value, &turns);
+        party->getStatus(STATUS_BIG, &value, &turns);
         if (value != 0) {
             party->m_Big = true;
         }
-        party->getStatus(11, &value, &turns);
+        party->getStatus(STATUS_SMALL, &value, &turns);
         if (value != 0) {
             party->m_Small = true;
         }
@@ -3675,7 +3676,7 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
             show = true;
         }
     }
-    if (g_BattleWork->m_BattleFlags & 0x200000) {
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
         return show;
     }
     // Mario's status bar opens or closes with the window (not while another side is played).

@@ -286,7 +286,7 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
     // The direction is asked for and not used.
     party->m_Direction.isLeft();
     bool hit = false;
-    if (IsChrShape(player, "hammer_impact") && (player->m_Flags->action & 2)) {
+    if (IsChrShape(player, "hammer_impact") && (player->m_Flags->action & wld::fld::player::ACTION_HAMMER)) {
         hit = XZLength(player->m_SystemCtrl->hammerHeadPos - pos) < 8.0f;
     }
     if (!hit && IsChrShape(player, "hammer_kaiten")) {
@@ -299,15 +299,16 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
     }
     f32 px = pos.get_x();
     f32 pz = pos.get_z();
-    if (party->m_PartyMemberType == 2) {
-        if ((player->m_Flags->action & 0x2800) != 0 &&
+    if (party->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
+        if ((player->m_Flags->action & (wld::fld::player::ACTION_KOURA_ATTACK |
+                                        wld::fld::player::ACTION_KOURA_ATTACK_RET)) != 0 &&
             math::Vec3Static::Distance(party->m_Position, math::Vec3(px, npc.pos.get_y(), pz)) < 2.4f) {
             snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1", snd::fnd::Vec3(px, npc.pos.get_y(), pz),
                              snd::Fade(0.0f), 0.0f, 1.0f);
             push = px < party->m_Position.get_x() ? 0.1f : -0.1f;
             return true;
         }
-    } else if (party->m_PartyMemberType == 5) {
+    } else if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
         if (IsChrShape(party, "wind_hit")) {
             f32 windDist = GetWindDist(pos);
             math::Vec3 rel = pos - partyPos;
@@ -331,7 +332,7 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
             }
         }
     }
-    if (party->m_PartyMemberType == 3 && IsChrShape(party, "blast_hit") &&
+    if (party->m_PartyMemberType == pouch::PARTY_BARREL && IsChrShape(party, "blast_hit") &&
         math::Vec3Static::Distance(party->m_Position,
                                    math::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z())) < 8.0f) {
         push = party->m_Position.get_x() > pos.get_x() ? 0.1f : -0.1f;
@@ -358,7 +359,7 @@ void las_05::updateSenkaron() {
         g_HammerHitX = head.get_x();
         g_HammerHitY = head.get_y();
         g_HammerHitZ = head.get_z();
-        hammerHit = (mario->m_Flags->action & 2) != 0;
+        hammerHit = (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0;
     }
     if (!hammerHit) {
         g_HammerHitX = mario->m_Position.get_x();
@@ -554,7 +555,7 @@ void las_05::updateSenkaron() {
     }
 
     if (g_HammerHitCnt > 0) {
-        if (IsChrShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
+        if (IsChrShape(mario, "hammer_impact") && (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER)) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
             PlayFlyOffSe(math::Vec3(head.get_x(), head.get_y(), head.get_z()));
         }

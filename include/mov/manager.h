@@ -174,6 +174,7 @@ public:
 /**
  * The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the memory manager.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void* MovieAllocate(size_t size, size_t alignment, void* userData);
 __attribute__((visibility("hidden"))) void MovieFree(void* p, void* userData);
 __attribute__((visibility("hidden"))) void* MovieReallocate(void* p, size_t size, void* userData);

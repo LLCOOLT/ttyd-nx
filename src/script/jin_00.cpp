@@ -357,7 +357,7 @@ static inline bool IsPartnerCommand() {
         return false;
     }
     wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following;
-    if (following->m_PartyMemberType != 6) {
+    if (following->m_PartyMemberType != pouch::PARTY_VIVIAN) {
         return false;
     }
     u32 index = following->m_Index;
@@ -470,7 +470,7 @@ void jin_00::updateTeresa() {
         }
     }
 
-    u32 stickBits = mario->m_Flags->event & 6;
+    u32 stickBits = mario->m_Flags->event & (wld::fld::player::EVENT_ENTER | wld::fld::player::EVENT_EXIT);
     bool partnerCommand = IsPartnerCommand();
     s32 soundCount = 0;
     // FAKE: `i` is declared before the loop, which places its zero after stickBits.

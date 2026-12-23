@@ -400,10 +400,10 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
     element::List list;
     s32 count = m_Scene->m_ElementManager->pickupUnsorted(&list, [afterReflection](const element::Element* e) {
         if (afterReflection) {
-            if (e->m_CollectType != 0x100) {
+            if (e->m_CollectType != element::COLLECT_AFTER_REFLECTION) {
                 return false;
             }
-        } else if (e->m_CollectType != 1) {
+        } else if (e->m_CollectType != element::COLLECT_DEFAULT) {
             return false;
         }
         return (e->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;

@@ -23,7 +23,7 @@ void Event::update(Npc* npc) {
 
 /** On the floor it no longer falls. */
 void Event::postCollision(Npc* npc) {
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
 }

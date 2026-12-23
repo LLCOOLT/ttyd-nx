@@ -65,6 +65,7 @@ static_assert(offsetof(AtmTeresa, start) == 0x20, "AtmTeresa layout");
 static_assert(offsetof(AtmTeresa, se) == 0x48, "AtmTeresa layout");
 
 // The small Boos (allocated by TeresaExtInit) and the swarm's turn, 0 to 360.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) AtmTeresa* teresa;
 extern __attribute__((visibility("hidden"))) f32 teresa_count;
 // The Atomic Boo's unit (atmic_teresa_id_set), its attack's target and part (target_id_set), and the scale the

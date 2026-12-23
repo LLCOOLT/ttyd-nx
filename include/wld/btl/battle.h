@@ -263,6 +263,19 @@ struct AfterReaction {
     s32 m_DataIndex;  // the event's index in the unit's data table
 };
 
+// Bits of BattleWork::m_BadgeEquippedFlags, by the item id of the badge (BTLUNIT::unequipItem sets them).
+const u32 BATTLE_BADGE_QUICK_CHANGE = 1 << 0;
+const u32 BATTLE_BADGE_HP_MIERU = 1 << 1;
+const u32 BATTLE_BADGE_TIMING_OSHIEERU = 1 << 2;
+const u32 BATTLE_BADGE_HEART_DERU = 1 << 3;
+const u32 BATTLE_BADGE_FLOWER_DERU = 1 << 4;
+const u32 BATTLE_BADGE_COIN_COIN = 1 << 7;
+const u32 BATTLE_BADGE_PIKKYORO_R = 1 << 8;
+const u32 BATTLE_BADGE_PIKKYORO_Y = 1 << 9;
+const u32 BATTLE_BADGE_PIKKYORO_B = 1 << 10;
+const u32 BATTLE_BADGE_PIKKYORO_G = 1 << 11;
+const u32 BATTLE_BADGE_PIKKYORO_P = 1 << 12;
+
 /** The work of the battle that runs (g_BattleWork): its sequence, its units and its other works and managers. */
 class BattleWork {
 public:
@@ -380,9 +393,8 @@ public:
     // The tattles read in this battle, one bit per tattle data index (ui::hud::SetMonosiriFlag,
     // IsMonosiriDone).
     u32 m_MonosiriFlags[8];  // 0x1cfc
-    // Bit 0: the units keep their stay pose only after acting in confusion (the btl native
-    // _check_pose_stay).
-    u32 m_PoseStayFlags;  // 0x1d1c
+    // The badges Mario has on, BATTLE_BADGE_* (the GameCube release's badgeEquippedFlags).
+    u32 m_BadgeEquippedFlags;  // 0x1d1c
     // The action record (GameCube TTYD's BattleActRecord, a u32 each here) that the Glitz Pit's
     // battle conditions are judged by (BtlActRec_JudgeRuleKeep, BtlActRec_JudgeTurnRuleKeep).
     u32 m_MarioJumpMoves;        // 0x1d20

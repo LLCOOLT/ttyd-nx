@@ -1,5 +1,6 @@
 // The window that shows the battle's button assignment (unit wld/btl/ui/ui_key_assign).
 
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/ui/ui.h"
 
 #include <cstring>
@@ -58,7 +59,8 @@ void UIKeyAssign::draw() {
             if (std::strcmp(group, "jin_01_faker_mario") == 0 || std::strcmp(group, "gra_00_01_off_1") == 0 ||
                 ((!pouch::g_PouchData->party[1].joined || pouch::g_PouchData->party[1].away) &&
                  !pouch::g_PouchData->kagemarioMode) ||
-                (g_BattleWork->m_Audience->m_BaseFlags & 0xc0000) != 0) {
+                (g_BattleWork->m_Audience->m_BaseFlags & (audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE |
+                                                          audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) != 0) {
                 m_Layout->setText("Battle_KeyAssign_1_MonosiriOff", "Txt_KeyAssign", 0x20002, 1.0f);
                 m_Layout->changeAnime("Command_Layout_KeyAssign_S", 0, 0, 0.0f);
             } else {

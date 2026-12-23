@@ -6,6 +6,7 @@
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui_keep_left.h"
@@ -64,7 +65,7 @@ s32 KeepLeftMain() {
             switch (step) {
             case 0: {
                 ac->m_KeepLeftLights = 0;
-                ac->m_Result = 1;
+                ac->m_Result = ACSTATUS_WAIT;
                 ac->m_ResultAC = 0;
                 g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>()->start();
                 ac->m_OutputParams[0] = 0;
@@ -158,7 +159,7 @@ s32 KeepLeftMain() {
                         ac->m_ResultAC = 2;
                         ac->m_Result &= ~1;
                         if (ac->m_Flag & 2) {
-                            ac->m_Result = (ac->m_Result & ~3) | 2;
+                            ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
                         }
                         goto next;
                     } else {
@@ -191,7 +192,7 @@ s32 KeepLeftMain() {
                         }
                         ac->m_OutputParams[2] = 3;
                         ac->m_ResultAC = 3;
-                        ac->m_Result = (ac->m_Result & ~3) | 2;
+                        ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
                         ac->m_Timer = 1003;
                         goto next;
                     } else if (!(ac->m_Flag & 2)) {

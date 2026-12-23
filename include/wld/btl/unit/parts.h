@@ -12,6 +12,7 @@
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/disp/constants.h"
 #include "wld/btl/unit/model.h"
 
 namespace wld {
@@ -175,6 +176,18 @@ struct UnitMove {
     u8 pad_84[0x90 - 0x84];
 };
 static_assert(sizeof(UnitMove) == 0x90, "UnitMove layout");
+
+// UNITPARTS::m_AnimeFlags: the script's disp::BTL_ANMFLG_* and two more bits, and the sets the code uses. Names
+// invented.
+const u32 ANIME_FLAG_BLEND = 1 << 10;            // the new animation blends in over m_PoseBlend
+const u32 ANIME_FLAG_NO_SOUND_SIGNAL = 1 << 11;  // the new animation sends no sound signals
+// Play the pose given by name (ChangePose), and what that clears.
+const u32 ANIME_FLAGS_SET_POSE = disp::BTL_ANMFLG_CHANGE_TRG | disp::BTL_ANMFLG_DIRECT;
+const u32 ANIME_FLAGS_POSE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_DAMAGE | disp::BTL_ANMFLG_BURNED |
+    disp::BTL_ANMFLG_COMMAND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE | ANIME_FLAG_BLEND;
+// What is cleared to let the unit's condition choose the pose again.
+const u32 ANIME_FLAGS_TABLE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_PERA_DIRECT | disp::BTL_ANMFLG_BURNED |
+    disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND;
 
 // A bit of UNITPARTS::m_Attribute beside the script's PARTSATTR_*: the part a unit's positioned sounds play from when
 // its body has no model (BTLUNIT::playSe). Name invented.
@@ -345,7 +358,7 @@ public:
     const data::BATTLEPOSE* m_PoseTable;
     // The pose to play (btl::unit::AnimeChangePose and the like).
     char m_PoseName[0x40];
-    u32 m_AnimeFlags;
+    u32 m_AnimeFlags;  // disp::BTL_ANMFLG_*, ANIME_FLAG_*
     // Reset to 1 when a pose is changed.
     f32 m_PoseSpeedRate;
     f32 m_PoseFrameRate;

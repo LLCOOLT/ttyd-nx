@@ -546,7 +546,7 @@ __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& valu
 UI* Layer::findUI(const char* part, const char* name) {
     BindModel* model;
     if (part == nullptr) {
-        // FAKE: __builtin_expect: raises findUI(model, name)'s loops above the return block, so MachineSink
+        // Kept (possibly original): __builtin_expect: raises findUI(model, name)'s loops above the return block, so MachineSink
         // gives each loop's null exit its own block and ui stays in the returned register, as in main.
         if (__builtin_expect(m_Model == nullptr, 0) || m_Root == nullptr) {
             return nullptr;
@@ -1460,7 +1460,7 @@ void Layer::update() {
     }
 
     if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
-        if (m_Model != nullptr && (m_Model->m_Obj->m_HideFlags & 7) == 0 &&
+        if (m_Model != nullptr && (m_Model->m_Obj->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0 &&
             m_ScissorTopLocator->m_IsVisible && m_ScissorBottomLocator->m_IsVisible) {
             m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
         } else {

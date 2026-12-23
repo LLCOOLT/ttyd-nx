@@ -8,6 +8,7 @@
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -77,14 +78,14 @@ s32 GaugeTiming2Main() {
             hits = 0;
         }
         ac->m_OutputParams[0] = hits;
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         return 0;
     case 1002:
     case 1003:
         wait = 30.0f;
         ac->m_OutputParams[1] = 1;
         ac->m_TimingEndWait = 30.0f;
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         ac->m_Timer = 1004;
         break;
     case 1004:
@@ -103,7 +104,7 @@ s32 GaugeTiming2Main() {
         ac->m_TimingInWindow = false;
         ac->m_OutputParams[0] = 0;
         ac->m_Timer = 99;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_TimingTotalTime = static_cast<u16>(count * 60);
         const f32* pos = count == 3 ? s_KeyPos3 : s_KeyPos4;
         for (s32 i = 0; i < count; i++) {
@@ -205,7 +206,7 @@ s32 GaugeTiming2Result() {
  */
 void GaugeTiming2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & 1)) {
+    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
         ac->m_Timer = 1003;
     }
 }

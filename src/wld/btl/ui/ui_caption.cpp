@@ -507,7 +507,7 @@ void puniMapFindbuff(const math::Vec3& pos) {
     s32 bz;
     s32 start;
     s32* active;
-    // FAKE: __builtin_expect: keeps the inactive return block inline here.
+    // Kept (possibly original): __builtin_expect: keeps the inactive return block inline here.
     if (__builtin_expect(g_PuniMaze->m_MaxY < pos.get_y() || g_PuniMaze->m_MinY > pos.get_y(), 1)) {
         active = &g_PuniMaze->m_Active;
         goto inactive;

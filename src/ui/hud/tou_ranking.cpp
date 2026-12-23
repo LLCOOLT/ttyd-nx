@@ -484,7 +484,7 @@ void TouRanking::openAnswer() {
 
 /** Once the player has answered, closes the question. Yes sets the chosen fighter as the window's result. */
 void TouRanking::decideAnswer() {
-    if (m_Selector->m_State != 4) {
+    if (m_Selector->m_State != Selector::STATE_CLOSED) {
         return;
     }
     if (m_Selector->getChoice() == 0) {

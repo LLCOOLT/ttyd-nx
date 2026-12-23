@@ -668,61 +668,47 @@ void Manager::destroyScript(Script* script) {
             releaseScript(script->m_Imports[i]);
         }
     }
-    // The script before it in the list (none when it is the first).
-    Script* first = m_Scripts;
+    // The script before `cur` in the list.
     Script* prev = nullptr;
-    if (first == nullptr) {
-        m_ScriptMutex.Unlock();
-        return;
-    }
-    if (first != script) {
-        // FAKE: `cur` is bound to x8, the register it has in main.
-        register Script* cur asm("x8") = first;
-        for (;;) {
-            Script* next = cur->m_Next;
-            if (next == nullptr) {
-                m_ScriptMutex.Unlock();
-                return;
+    for (Script* cur = m_Scripts; cur != nullptr; cur = cur->m_Next) {
+        if (cur == script) {
+            s64 start = g_ProxyAS->GetTick();
+            if (prev != nullptr) {
+                prev->m_Next = cur->m_Next;
+                if (script->m_Built) {
+                    g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
+                    m_ScriptMutex.Unlock();
+                    s32 result = g_Engine->DiscardModule(script->m_Name);
+                    m_ScriptMutex.Lock();
+                    if (result < 0) {
+                        g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                               "Script failed to DiscardModule.");
+                    }
+                }
+            } else {
+                // FAKE: the barrier keeps the load of `cur->m_Next` in both arms.
+                FAKE_BARRIER();
+                m_Scripts = cur->m_Next;
+                if (script->m_Built) {
+                    m_ScriptMutex.Unlock();
+                    s32 result = g_Engine->DiscardModule(script->m_Name);
+                    m_ScriptMutex.Lock();
+                    if (result < 0) {
+                        g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
+                                               "Script failed to DiscardModule.");
+                    }
+                }
             }
-            // FAKE: an empty asm hides `cur` from the optimiser.
-            FAKE_VALUE(cur);
-            if (next == script) {
-                break;
+            m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+            if (m_ThreadBuild) {
             }
-            cur = next;
+            script->finalize();
+            script->~Script();
+            m_ScriptAlloc.m_List.free(script);
+            break;
         }
         prev = cur;
     }
-    s64 start = g_ProxyAS->GetTick();
-    if (prev != nullptr) {
-        prev->m_Next = script->m_Next;
-        if (script->m_Built) {
-            g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
-            m_ScriptMutex.Unlock();
-            s32 result = g_Engine->DiscardModule(script->m_Name);
-            m_ScriptMutex.Lock();
-            if (result < 0) {
-                g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR, "Script failed to DiscardModule.");
-            }
-        }
-    } else {
-        // FAKE: the annotation hides `script` from the optimiser.
-        m_Scripts = reinterpret_cast<Script*>(__builtin_annotation(reinterpret_cast<uintptr_t>(script), "fake"))->m_Next;
-        if (script->m_Built) {
-            m_ScriptMutex.Unlock();
-            s32 result = g_Engine->DiscardModule(script->m_Name);
-            m_ScriptMutex.Lock();
-            if (result < 0) {
-                g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR, "Script failed to DiscardModule.");
-            }
-        }
-    }
-    m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
-    if (m_ThreadBuild) {
-    }
-    script->finalize();
-    script->~Script();
-    m_ScriptAlloc.m_List.free(script);
     m_ScriptMutex.Unlock();
 }
 

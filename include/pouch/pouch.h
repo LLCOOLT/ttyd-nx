@@ -43,8 +43,14 @@ struct PouchParty {
 };
 
 const s32 PARTY_COUNT = 8;
-// The index of the Yoshi in PouchData::party.
+// The party members by number: the index in PouchData::party and party::Party::m_PartyMemberType (0 for none).
+const s32 PARTY_CHRISTINE = 1;
+const s32 PARTY_NOKOTARO = 2;
+const s32 PARTY_BARREL = 3;
 const s32 PARTY_YOSHI = 4;
+const s32 PARTY_CLOUD = 5;
+const s32 PARTY_VIVIAN = 6;
+const s32 PARTY_CHUCHULINA = 7;
 const size_t GSW_EVENT_LENGTH = 16;
 
 const s32 KEY_ITEM_COUNT = 128;
@@ -717,6 +723,7 @@ static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");
 // The pouch in use.
 extern PouchData* g_PouchData;
 // The copy that the script's pouch::Push takes and pouch::Pop puts back.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
 // Set when coins are gained while the purse is full.
 extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;

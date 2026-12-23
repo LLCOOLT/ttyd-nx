@@ -22,10 +22,10 @@ void ReactionWind::postCollision(Npc* npc) {
     if (!npc->m_IsEnemy || npc->m_StateLocked || !mario->canAct()) {
         return;
     }
-    u32 drawFlags = npc->m_DrawFlags;
-    u32 hit = npc->m_ReactionFlags & drawFlags;
-    if ((drawFlags & 0x10000000) == 0 && hit != 0) {
-        npc->access(drawFlags, nullptr);
+    u32 hitPlaces = npc->m_HitPlaceFlags;
+    u32 hit = npc->m_ReactionFlags & hitPlaces;
+    if ((hitPlaces & collision::hit::HIT_PLACE_FLAG_WINDHIT) == 0 && hit != 0) {
+        npc->access(hitPlaces, nullptr);
     }
 }
 

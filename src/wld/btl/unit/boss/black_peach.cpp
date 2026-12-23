@@ -72,7 +72,7 @@ struct QueenHandWork {
 
 // The swarm. Not static: the code reloads it after stores through other pointers (QueenHpDrain2Evt's count),
 // which it does not for a file-local whose address never escapes.
-// FAKE: hidden, so the script natives that inline its users still reach it with adrp.
+// Kept (possibly original): hidden, so the script natives that inline its users still reach it with adrp.
 __attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 
 /** The crowd entries the swarm is set up from, filled by shadow_queen_1000. */

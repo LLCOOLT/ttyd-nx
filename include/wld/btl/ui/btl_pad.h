@@ -61,6 +61,7 @@ const s32 BTL_PAD_MAX = 4;
  * The pads, indexed by the pad number of PadCHeckTrigger. Hidden: main reaches them directly from the battle
  * units and displays.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) BtlPad g_BtlPads[BTL_PAD_MAX];
 
 /** The keys of pad `pad` pressed this frame (after GameCube TTYD's BattlePadGetTrigger). */

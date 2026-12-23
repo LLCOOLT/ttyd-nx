@@ -54,12 +54,12 @@ static inline bool IsInTraceArea(const Npc* npc) {
 
 /** The enemy can be hit, starts a battle at a touch, and gives up when it loses Mario. */
 void FindPlayer::postCollision(Npc* npc) {
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
     player::Player* mario = player::GetMario();
-    u32 drawFlags = npc->m_DrawFlags;
-    if ((npc->m_ReactionFlags & drawFlags) != 0 && npc->access(drawFlags, nullptr)) {
+    u32 hitPlaces = npc->m_HitPlaceFlags;
+    if ((npc->m_ReactionFlags & hitPlaces) != 0 && npc->access(hitPlaces, nullptr)) {
         as::Context* find = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_FIND].m_Context.get();
         if (find != nullptr && find->m_State == as::Context::STATE_RUNNING) {
             find->m_PauseCount++;

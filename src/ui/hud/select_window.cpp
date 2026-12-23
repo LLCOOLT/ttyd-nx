@@ -663,8 +663,8 @@ static void SendBrightDimEvent(wld::GfxObj* gfx) {
     // before them and m_Buffer/m_Name after them, as in main (MemCpyOpt then merges the two zeroings
     // separately). Declared ahead, all zeroing lands before the hide flags.
     gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
-                              (gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1,
-                               gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1,
+                              (gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
+                               gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
                                renderer = gfx::g_Manager->m_Renderer, 0)};
     ev.m_Width = 1.0f;
     ev.m_Height = 8.0f;
@@ -1035,7 +1035,7 @@ s32 winSettingTitleBackMain(WinWork* wp) {
         }
         case 4: {
             Selector* sel = wp->settingSelector;
-            if (sel->m_State == 4) {
+            if (sel->m_State == Selector::STATE_CLOSED) {
                 wp->settingAnswer = (sel->getChoice() == 0) ? 5 : 6;
                 wp->settingSelector->close();
                 msg::Message* msg = wp->message.operator->();
@@ -1132,10 +1132,10 @@ void winSettingInit(WinWork* wp) {
     case 0:
         winExplainSet(wp, 0, "msg_menu_setting_vibe", "", "", -1);
         break;
-    case 1:
+    case WIN_SETTING_BRIGHT:
         winExplainSet(wp, 0, "msg_menu_setting_bright", "", "", -1);
         break;
-    case 2:
+    case WIN_SETTING_TITLEBACK:
         winExplainSet(wp, 0, "msg_menu_setting_titleback", "", "", -1);
         break;
     }
@@ -1826,7 +1826,9 @@ s32 winLogMapZoomMain(WinWork* wp) {
     math::Vec3 from = wp->logMapZoomFrom;
     math::Vec3 to = wp->logMapZoomTo;
     bool zoomed = wp->logMapZoomed;
-    f32 curve = math::bezier::Curve(wp->logMapZoomTime, 1.0f, math::bezier::EasingParam(4, 2));
+    f32 curve = math::bezier::Curve(wp->logMapZoomTime, 1.0f,
+                                    math::bezier::EasingParam(math::bezier::CurveType_Quintic,
+                                                              math::bezier::EaseType_EaseOut));
     f32 ease = zoomed ? curve : 1.0f - curve;
     // FAKE: __builtin_annotation: keeps preloaded logMapScroll distinct from the finished-branch pointer phi
     // so GVN does not eliminate if (zoomed) scroll = wp->logMapScroll.
@@ -1928,7 +1930,7 @@ s32 winLogMapMain(WinWork* wp) {
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
-    } else if ((trigger & 1) != 0) {
+    } else if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         PlaySe("SE_SYS_Menu_Record_Window_Out");
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
@@ -3683,6 +3685,7 @@ void SelectWindow::setArgTitle(const char* title) {
 }  // namespace ui
 
 /** The requests' contents labels (src/script/gor_Irai.cpp) and the request client's label. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern const wld::btl::unit::UnitWork s_IraiContents[] __attribute__((visibility("hidden")));
 namespace gor_Irai {
 const char* GetIraiClient(s32 no);

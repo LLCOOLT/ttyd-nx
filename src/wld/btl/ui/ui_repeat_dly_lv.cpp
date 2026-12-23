@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -351,7 +352,7 @@ void UIRepeatDlyLv::draw() {
             m_PrevCount = ac->m_RepeatLvCount;
 
             f32 gauge = ac->m_RepeatLvGauge / 100.0f;
-            if (gauge <= 0.0f || ac->m_Result != 1) {
+            if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                 if (m_Sounds[0].isValid()) {
                     snd::se::Stop(m_Sounds[0], snd::Fade(0.0f));
                 }
@@ -380,7 +381,7 @@ void UIRepeatDlyLv::draw() {
                 }
             }
 
-            if (ac->m_Result == 1) {
+            if (ac->m_Result == ac::ACSTATUS_WAIT) {
                 if (!m_Sounds[2].isValid()) {
                     if (ac->m_Params[0] == 14) {
                         m_Sounds[2] = ac->m_Unit->getBodyParts()->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
@@ -594,7 +595,7 @@ void UIRepeatDlyLv::draw() {
             m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
             m_Gauge->show();
             m_PrevGaugeValue = gauge;
-            if (ac->m_Result == 0 || ac->m_Result == 2) {
+            if (ac->m_Result == 0 || ac->m_Result == AC_RESULT_SUCCESS) {
                 m_Check->isShow();  // main makes this call and drops the result
             }
         }

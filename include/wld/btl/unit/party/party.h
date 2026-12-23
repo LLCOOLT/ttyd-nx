@@ -133,6 +133,7 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
 
 // The strength of Ms. Mowz's monochrome, 0 to 255 (mono_on raises it, mono_main applies it, ChuchurinaMonoOff
 // lowers it).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) f32 chuchurina_mono_alpha;
 
 /**

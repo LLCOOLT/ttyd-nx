@@ -41,10 +41,12 @@ static u16 g_PuniPattern[0x20] = {
 };
 
 /**
- * Creates `count` characters of the model names in `nameTable` (0x44 bytes each, an empty name
+ * Creates `count` characters of the model names in `table` (0x44 bytes each, an empty name
  * ends it): one crowd model (ExtObj) per name, an instance set per character of that name.
  */
-void CreatePunis(s32 count, const PuniMotionFrame* frames, void (*init)(), void (*update)(), void (*draw)()) {
+void CreatePunis(s32 count, const char* table, void (*init)(), void (*update)(), void (*draw)()) {
+    // The parameter is a char pointer: main's code differs with a pointer to the struct.
+    const PuniMotionFrame* frames = reinterpret_cast<const PuniMotionFrame*>(table);
     // The number of characters of each model.
     std::map<std::string, s32> counts;
     for (const PuniMotionFrame* frame = frames; frame->m_Model[0] != '\0'; frame++) {

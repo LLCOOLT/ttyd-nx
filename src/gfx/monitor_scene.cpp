@@ -258,7 +258,7 @@ void MonitorScene::update() {
     SceneObj* source = m_SourceScene;
     source->waitUpdateTask();
     for (ModelObj* model : source->m_Models) {
-        if ((model->m_HideFlags & 7) != 0) {
+        if ((model->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
             continue;
         }
         ReplaceAlbedoComponent* component = FindComponent<ReplaceAlbedoComponent>(model);

@@ -678,8 +678,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool hasAction = (hitCheckFlags & 0x800000u) != 0;
     bool isParty = party != nullptr;
     bool isPartyMode = isParty && isPartner;
-    bool isYoshi = isPartyMode && party->m_PartyMemberType == 3 && hasAction;
-    bool isKoops = isPartyMode && party->m_PartyMemberType == 2 && hasAction;
+    bool isYoshi = isPartyMode && party->m_PartyMemberType == pouch::PARTY_BARREL && hasAction;
+    bool isKoops = isPartyMode && party->m_PartyMemberType == pouch::PARTY_NOKOTARO && hasAction;
     bool isKoopsShellMoving = false;
     if (isKoops) {
         collision::hit::ShapeObj* koura =
@@ -775,7 +775,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         bool landed = localY <= 0.0f;
         if (landed) {
             localY = 0.0f;
-            chr->m_DrawFlags |= 0x80;
+            chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONGROUND;
         }
         chr->m_Position.set_y(footYOffset + localY);
         UpdateGroundFlags(chr, landed);
@@ -789,7 +789,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         (chr->m_HitResultFlags & 0x01000000u) != 0) {
         wld::fld::npc::Npc* npc = wld::chr::DynamicCast<wld::fld::npc::Npc>(chr);
         if (npc == nullptr || npc->m_FallSpeed == 0.0f) {
-            chr->m_DrawFlags |= 0x80;
+            chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONGROUND;
             chr->m_HitFootMaterials[1] = chr->m_HitFootMaterials[0];
             UpdateGroundFlags(chr, true);
             return;
@@ -1005,7 +1005,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         }
                         if (isKoops) {
                             wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-                            if ((mario->m_Flags->action & 0x2800u) != 0) {
+                            if ((mario->m_Flags->action & (wld::fld::player::ACTION_KOURA_ATTACK |
+                                                           wld::fld::player::ACTION_KOURA_ATTACK_RET)) != 0) {
                                 LastContact contact;
                                 contact.m_Info = g_CollisionScene->m_Scene->m_LastResult.m_Hit;
                                 std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
@@ -1081,7 +1082,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         // Section C: Vivian DownDokan check
         bool inDownDokan = false;
         // FAKE: written as !(party == nullptr): main tests the pointer again.
-        if (!(party == nullptr) && party->m_PartyMemberType == 6) {
+        if (!(party == nullptr) && party->m_PartyMemberType == pouch::PARTY_VIVIAN) {
             inDownDokan = SearchDownDokan(resultPos) != 2;
         }
 
@@ -1587,17 +1588,17 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             chr->m_Position.set_y(std::max(chr->m_Position.get_y(), koopsFloorY));
         }
         if (groundHit) {
-            chr->m_DrawFlags |= 0x80;
+            chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONGROUND;
         }
         if (hitWall) {
-            chr->m_DrawFlags |= 0x100;
+            chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONWALL;
         }
         if (hitCeiling) {
-            chr->m_DrawFlags |= 0x200;
+            chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONCEIL;
         }
     }
     if (!checkLower) {
-        chr->m_DrawFlags |= 0x80;
+        chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_ONGROUND;
     }
     chr->m_HitMapSideMaterial = hitWallMat;
     chr->m_HitMapFlag = hitWallFlag;

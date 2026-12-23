@@ -387,7 +387,7 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
             } else {
                 step = 10;
             }
-        } else if (party != nullptr && party->m_PartyMemberType == 3 &&
+        } else if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_BARREL &&
                    mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
             party->cancelAction();
             step = 1;
@@ -505,7 +505,7 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             } else {
                 step = 10;
             }
-        } else if (party != nullptr && party->m_PartyMemberType == 3 &&
+        } else if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_BARREL &&
                    mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
             party->cancelAction();
             step = 1;
@@ -1592,7 +1592,7 @@ static void EnableSilhouette() {
     GetMario()->m_StopWait->silhouette = true;
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     // Shown again: the silhouette fades in (as gfx::SetPlayerSilhouetteVisibility does).
-    if ((silhouette->m_HideFlags & 7) != 0) {
+    if ((silhouette->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0) {
         silhouette->m_FadeAlpha = 1.0f;
         silhouette->m_FadeTime = 0.0f;
         silhouette->m_FadeElapsed = 0.0f;
@@ -1652,7 +1652,8 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         frames += 1.0f;
         // Bit 7 of the draw flags: the character is drawn.
         if (frames > 3.0f &&
-            (mario->m_Position.get_y() < startY + ground_y || (mario->m_DrawFlags & 0x80) != 0)) {
+            (mario->m_Position.get_y() < startY + ground_y ||
+             (mario->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0)) {
             const char* anime = *land_anime.c_str() == '\0' ? "静止" : land_anime.c_str();
             mario->changeAnime(anime, 0, 0.0f, false, false);
             step = 1;

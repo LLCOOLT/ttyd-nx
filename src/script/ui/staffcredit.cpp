@@ -576,7 +576,7 @@ static f32 GetCurrentCreditScale() {
     if (manager == nullptr) {
         return 0.0f;
     }
-    return manager->m_Region == 1 ? manager->m_Current->scaleRegion1 : manager->m_Current->scale;
+    return manager->m_Region == ui::staffcredit::REGION_JAPAN ? manager->m_Current->scaleRegion1 : manager->m_Current->scale;
 }
 
 /** The appear rate of the current credit, kept in its start position's x. */

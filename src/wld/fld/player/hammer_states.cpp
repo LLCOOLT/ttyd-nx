@@ -289,7 +289,8 @@ void Fall::enter(Player* player) {
     std::memcpy(player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
     player->m_Jump.falling = true;
     player->m_Jump.step = 0.0f;
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x7u) | chr::STATUS_FALL;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
+        chr::STATUS_FALL;
     State* prev = player->m_StateManager->m_Prev;
     bool fromWalk = false;
     if (prev != nullptr && (prev->m_Id == STATE_WALK || prev->m_Id == STATE_RUN)) {

@@ -21,4 +21,5 @@ static_assert(offsetof(SoftwareKeyboardResult, decided) == 0x18, "SoftwareKeyboa
 SoftwareKeyboardResult ShowSoftwareKeyboard(s32 mode, s32 maxLength);
 
 /** The language Yoshi's name is typed in (who sets it is not traced). */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 s_KeyboardLanguage;

@@ -21,11 +21,11 @@ char s_Path[0x100];
  */
 bool UsesPairFonts(s32 language) {
     switch (language) {
-    case 6:
-    case 7:
-    case 11:
-    case 15:
-    case 16:
+    case nn::settings::Language_Chinese:
+    case nn::settings::Language_Korean:
+    case nn::settings::Language_Taiwanese:
+    case nn::settings::Language_SimplifiedChinese:
+    case nn::settings::Language_TraditionalChinese:
         return true;
     default:
         return false;

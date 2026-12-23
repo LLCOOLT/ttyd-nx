@@ -1400,7 +1400,7 @@ DecalRendererOnShadow::~DecalRendererOnShadow() {
  * Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the second drawEx.
  */
 void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsSecond) {
-    if ((m_Renderer->m_HideFlags & 7) != 0) {
+    if ((m_Renderer->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
         return;
     }
     m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, false, skipsSecond, nullptr);
@@ -2056,7 +2056,7 @@ bool IsOutside(const nn::g3d::Aabb& box, const nn::util::Vector3fType& point) {
  * and the distance attenuation.
  */
 void DecalRendererOnOcclusion::draw(CommandBuffer& buffer) {
-    if ((m_Renderer->m_HideFlags & 7) != 0) {
+    if ((m_Renderer->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
         return;
     }
     DecalRenderer::DrawCache& cache = m_Renderer->m_DrawCache;

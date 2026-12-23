@@ -13,7 +13,7 @@ SoundSignalTarget::~SoundSignalTarget() {}
 bool SoundSignalTarget::isAlive() { return true; }
 
 /** True while the model is shown. */
-bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & 7) == 0; }
+bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
 
 bool SoundSignalTarget::isEffect() { return false; }
 

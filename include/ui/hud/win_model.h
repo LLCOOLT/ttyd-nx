@@ -51,6 +51,7 @@ const s32 WIN_PARTY_CHR_COUNT = 7;
 const s32 WIN_STONE_COUNT = 7;
 
 /** The party menu's locators for the partners, by party id ("None" for id 0). */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
 
 /**

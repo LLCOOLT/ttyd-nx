@@ -1209,7 +1209,7 @@ static inline bool AllEnemiesActed() {
         bool dead = turn != 0;
         // The battle work is read again after the status call.
         wp = g_BattleWork;
-        if (!dead && unit->m_MultiItemState != 11 && unit->m_MoveCount > 0) {
+        if (!dead && unit->m_MultiItemState != UNIT_MOVE_STATE_DONE && unit->m_MoveCount > 0) {
             break;
         }
     }
@@ -1233,7 +1233,7 @@ static inline bool EnemiesDoneActing() {
         bool dead = IsUnitDead(unit);
         // The battle work is read again after the status call.
         wp = g_BattleWork;
-        if (!dead && unit->m_MultiItemState != 11 && unit->m_MoveCount > 0) {
+        if (!dead && unit->m_MultiItemState != UNIT_MOVE_STATE_DONE && unit->m_MoveCount > 0) {
             break;
         }
     }
@@ -1306,7 +1306,7 @@ static void _bgset_audience_bgset_access() {
 /** Marks the map objects of belonging `belong` (BTLBGSETBELONG_*) destroyed. */
 static void _mobj_destroy(s32 belong) {
     using namespace wld::btl::stage;
-    // FAKE: every case but A2P is [[likely]]; equal weights would put that case in another place.
+    // Kept (possibly original): every case but A2P is [[likely]]; equal weights would put that case in another place.
     switch (belong) {
     [[likely]] case BTLBGSETBELONG_A1:
     [[likely]] case BTLBGSETBELONG_A1PE:
@@ -1922,7 +1922,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
             // A reaction that is already running is left alone.
             {
                 s32 turn;
-                enemy->getStatus(0x1b, &turn, &power);
+                enemy->getStatus(wld::btl::STATUS_DEAD, &turn, &power);
                 if (turn != 0) {
                     continue;
                 }
@@ -1977,7 +1977,8 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     auto canGuard = [](unit::BTLUNIT* u) {
         return u->m_Belong == unit::BTL_BELONG_PLAYER && u->m_Kind != "UNITKIND_MARIO_KOURA" &&
                u->m_Status.m_SleepTurn == 0 && u->m_Status.m_StopTurn == 0 && u->m_Status.m_FreezeTurn == 0 &&
-               u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & 1) && u->m_Hp > 0 && !(u->m_Attribute & 0x40);
+               u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & 1) && u->m_Hp > 0 &&
+               !(u->m_Attribute & wld::btl::unit::UNITATTR_KouraGuardEnable);
     };
 
     if (!(weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
@@ -2054,7 +2055,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                             if (enemy != nullptr && enemy->m_KindId == UNITKIND_ENEMY) {
                                 s32 turn;
                                 s32 power;
-                                enemy->getStatus(0x1b, &turn, &power);
+                                enemy->getStatus(wld::btl::STATUS_DEAD, &turn, &power);
                             }
                         }
                     } else {
@@ -2248,7 +2249,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                                 // A reaction that is already running is left alone.
                                 {
                                     s32 turn;
-                                    enemy->getStatus(0x1b, &turn, &power);
+                                    enemy->getStatus(wld::btl::STATUS_DEAD, &turn, &power);
                                     if (turn != 0) {
                                         continue;
                                     }
@@ -2447,7 +2448,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                                 // A reaction that is already running is left alone.
                                 {
                                     s32 turn;
-                                    enemy->getStatus(0x1b, &turn, &power);
+                                    enemy->getStatus(wld::btl::STATUS_DEAD, &turn, &power);
                                     if (turn != 0) {
                                         continue;
                                     }

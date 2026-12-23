@@ -172,7 +172,8 @@ static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     // front or back of the paper model.
     chr::Direction& direction = ctx.player->m_Direction;
     math::Vec3 face;
-    if (direction.m_PeraType == 12 || direction.m_PeraType == 2) {
+    if (direction.m_PeraType == chr::PeraType_NoFlip_ForPeraDirCheck ||
+        direction.m_PeraType == chr::PeraType_HaveBackModel) {
         bool isFront;
         if (chr::PeraCalculator* pera = direction.m_Pera.get()) {
             switch (pera->m_TargetSide) {
@@ -413,7 +414,8 @@ void PlayerParam::update() {
     bool keepMonosiri = false;
     if (canAccess(0) && canAccess(0)) {
         party::Party* party = m_Player->m_Party;
-        if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
+        if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_CHRISTINE &&
+            m_Player->isEnablePartyAbility()) {
             as::Context* ctx = party->m_DamageEvent.get();
             keepMonosiri = ctx == nullptr || ctx->m_State != 1;
         }
@@ -583,11 +585,11 @@ bool PlayerParam::canAccess(s32 balloon) {
     if (party != nullptr) {
         if (party->m_StateManager->m_Current != nullptr) {
             if (party->m_StateManager->m_Current->m_Id == 0xb) {
-                if (party->m_PartyMemberType == 3) {
+                if (party->m_PartyMemberType == pouch::PARTY_BARREL) {
                     if (!m_Player->isBarrelLift()) {
                         goto check_pera;
                     }
-                } else if (party->m_PartyMemberType == 2) {
+                } else if (party->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
                     if ((m_Player->m_Flags->action & (ACTION_KOURA_ATTACK_RET | ACTION_KOURA_ATTACK_HOLD)) != 0 && (balloon == 11 || balloon == 13)) {
                         goto check_pera;
                     }
@@ -683,7 +685,8 @@ void PlayerParam::updateAccessWait() {
         chr::ChrHandle wait = m_AccessWait;
         if (canAccess(0)) {
             party::Party* party = m_Player->m_Party;
-            if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
+            if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_CHRISTINE &&
+                m_Player->isEnablePartyAbility()) {
                 as::Context* ctx = party->m_DamageEvent.get();
                 if (ctx == nullptr || ctx->m_State != 1) {
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&

@@ -269,7 +269,8 @@ void KoopaBreath::postCollision(Player* player) {
             return;
         }
         player->m_Flags->action |= ACTION_JUMP;
-        player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_FALL;
+        player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
+                                                           chr::STATUS_AIRBORNE)) | chr::STATUS_FALL;
         if (!player->m_Koopa2D) {
             return;
         }
@@ -289,7 +290,8 @@ void KoopaBreath::postCollision(Player* player) {
         return;
     }
     player->m_Flags->action &= ~ACTION_JUMP;
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x87u) | chr::STATUS_GROUND;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
+                                                       chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
     player->updateDispModel(false);
     switch (player->getKoopa2DLevel()) {
     case 0:

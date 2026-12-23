@@ -627,7 +627,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                 f32 width = player->m_HitWidth;
                 if (std::sqrt(sx * sx + sz * sz) < (width + 2.0f) * 0.5f) {
                     math::Vec3 at = npc->pos;
-                    if (py > at.get_y() + 1.0f && (player->m_StatusFlags & 1) == 0 &&
+                    if (py > at.get_y() + 1.0f && (player->m_StatusFlags & wld::chr::STATUS_GROUND) == 0 &&
                         player->m_SystemCtrl->riseSpeed <= 0.0f &&
                         !player->isState(wld::fld::player::STATE_HIP_ATTACK) && g_Moamoa->m_JumpCount < 2 &&
                         !IsRunning(g_Moamoa->m_JumpContext)) {
@@ -644,13 +644,14 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                     }
                 }
                 moamoa = g_Moamoa;
-                if (!IsRunning(moamoa->m_JumpContext) && (player->m_StatusFlags & 6) == 0) {
+                if (!IsRunning(moamoa->m_JumpContext) &&
+                    (player->m_StatusFlags & (wld::chr::STATUS_JUMP | wld::chr::STATUS_FALL)) == 0) {
                     moamoa->m_JumpCount = 0;
                 }
                 // The hammer's head.
                 if (IsShapeOn(player->m_HitShape
                                   ->FindShape("hammer_impact")) &&
-                    (player->m_Flags->action & 2) != 0) {
+                    (player->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
                     const math::Vec3& head = player->m_SystemCtrl->hammerHeadPos;
                     f32 hx = head.get_x() - npc->pos.get_x();
                     f32 hz = head.get_z() - npc->pos.get_z();
@@ -669,7 +670,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                     }
                 }
                 // The partner's shell.
-                if (partner->m_PartyMemberType == 2) {
+                if (partner->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
                     collision::object::ObjRoot* partnerRoot =
                         partner->m_HitShape;
                     if (IsShapeOn(partnerRoot->FindShape("koura_hit"))) {
@@ -701,7 +702,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                     }
                 }
                 // The partner's bomb.
-                if (partner->m_PartyMemberType == 3) {
+                if (partner->m_PartyMemberType == pouch::PARTY_BARREL) {
                     collision::object::ObjRoot* partnerRoot =
                         partner->m_HitShape;
                     if (IsShapeOn(partnerRoot->FindShape("blast_hit"))) {
@@ -755,14 +756,16 @@ void eki_00::updateMoamoa() {
         moamoa->m_HoldTime = 0;
     }
     if (party != nullptr) {
-        if (party->m_PartyMemberType == 6) {
+        if (party->m_PartyMemberType == pouch::PARTY_VIVIAN) {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
             as::Context* cancel = party->m_CancelAction.get();
             if (cancel != nullptr && cancel->m_State == 1) {
                 running = true;
             }
-            bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running;
+            bool busy =
+                (wld::fld::player::g_Manager->find("mario")->m_Flags->action &
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running;
             s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
             moamoa = g_Moamoa;
             // FAKE: keeps the masked flags as the or's first operand in Reassociate.
@@ -772,7 +775,7 @@ void eki_00::updateMoamoa() {
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
-        if (party->m_PartyMemberType == 5) {
+        if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
             if (IsShapeOn(party->m_HitShape->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind =
@@ -1297,7 +1300,8 @@ void eki_00::updateMoamoa() {
 
     if (moamoa->m_HitCount > 0) {
         collision::object::ObjRoot* marioRoot = mario->m_HitShape;
-        if (IsShapeOn(marioRoot->FindShape("hammer_impact")) && (mario->m_Flags->action & 2) != 0) {
+        if (IsShapeOn(marioRoot->FindShape("hammer_impact")) &&
+            (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
             PlayFlyOffSe(math::Vec3(head.get_x(), head.get_y(), head.get_z()));
         }
@@ -1344,7 +1348,7 @@ static void MoamoaEndWait() {
     eki_00::Moamoa* moamoa = eki_00::g_Moamoa;
     eki_00::MoamoaPart* part = moamoa->m_Parts;
     for (s32 i = 0; i < moamoa->m_PartNum; i++, part++) {
-        if (!(part->m_Flags & 0x20)) {
+        if (!(part->m_Flags & eki_00::PART_FLAG_END)) {
             as::Context::running()->wait();
             return;
         }

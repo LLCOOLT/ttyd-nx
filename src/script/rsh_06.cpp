@@ -947,7 +947,7 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
             f32 width = player->m_HitWidth;
             if (DistXZ(player->m_Position, npc->pos) < (width + 2.0f) * 0.5f) {
                 math::Vec3 pos = npc->pos;
-                if (playerY > pos.get_y() + 1.0f && (player->m_StatusFlags & 1) == 0 &&
+                if (playerY > pos.get_y() + 1.0f && (player->m_StatusFlags & wld::chr::STATUS_GROUND) == 0 &&
                     player->m_SystemCtrl->riseSpeed <= 0.0f &&
                     player->m_StateManager->m_Current->m_Id != wld::fld::player::STATE_PARTY_ABILITY && !IsRunning(partner->m_SubCommand) &&
                     player->m_StateManager->m_Current->m_Id != wld::fld::player::STATE_HIP_ATTACK && g_Moamoa->m_JumpCount < 2 &&
@@ -963,7 +963,7 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
             // The hammer's head.
             if (IsShapeOn(
                     player->m_HitShape->FindShape("hammer_impact")) &&
-                (player->m_Flags->action & 2) != 0) {
+                (player->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
                 math::Vec3 head = player->m_SystemCtrl->hammerHeadPos;
                 f32 distance = DistXZ(head, npc->pos);
                 if (head.get_y() < playerY + 1.0f && distance < 3.5f) {
@@ -979,7 +979,9 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
                 }
             }
             // The partner's shell.
-            if (partner->m_PartyMemberType == 2 && (player->m_Flags->action & 0x2800) != 0) {
+            if (partner->m_PartyMemberType == pouch::PARTY_NOKOTARO &&
+                (player->m_Flags->action & (wld::fld::player::ACTION_KOURA_ATTACK |
+                                            wld::fld::player::ACTION_KOURA_ATTACK_RET)) != 0) {
                 math::Vec3 pos(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z());
                 f32 distance = (partner->m_Position - pos).Length();
                 if (std::isnan(distance)) {
@@ -1007,7 +1009,7 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
                 }
             }
             // The partner's bomb.
-            if (partner->m_PartyMemberType == 3) {
+            if (partner->m_PartyMemberType == pouch::PARTY_BARREL) {
                 collision::object::ObjRoot* partnerRoot =
                     partner->m_HitShape;
                 if (IsShapeOn(partnerRoot->FindShape("blast_hit"))) {
@@ -1389,13 +1391,14 @@ void rsh_06::updateCrowd() {
     wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
     if (party != nullptr) {
-        if (party->m_PartyMemberType == 6) {
+        if (party->m_PartyMemberType == pouch::PARTY_VIVIAN) {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
             if (as::Context* context = party->m_CancelAction.get()) {
                 running = context->m_State == 1 || running;
             }
-            if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running) {
+            if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action &
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running) {
                 // FAKE: calls until the link: main keeps the two arms.
                 math::SetBitsAtLink(g_Moamoa->m_Flags, 0x10);
             } else {
@@ -1406,7 +1409,7 @@ void rsh_06::updateCrowd() {
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
-        if (party->m_PartyMemberType == 5) {
+        if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
             if (IsShapeOn(party->m_HitShape->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind = party->m_HitShape->FindShape("wind_hit");
@@ -1450,7 +1453,8 @@ void rsh_06::updateCrowd() {
         g_Moamoa->m_MarioDist = DistXZ(npc->pos, marioPos);
         moamoa = g_Moamoa;
         u16 flags = part->m_Flags;
-        if ((flags & MOAMOA_PART_FLAG_NO_PUSH) == 0 && (mario->m_Flags->action & 2) == 0) {
+        if ((flags & MOAMOA_PART_FLAG_NO_PUSH) == 0 &&
+            (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) == 0) {
             if (mario->m_Position.get_y() > 7.64f) {
                 if (mario->m_Pera->m_Type == wld::chr::PERA_ROLL && marioY > 6.0f && marioZ > -5.0f &&
                     moamoa->m_MarioDist < 3.0f) {

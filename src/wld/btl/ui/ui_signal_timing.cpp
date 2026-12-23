@@ -291,7 +291,7 @@ void UISignalTiming::draw() {
                         key.m_Check->show();
                     }
                 }
-            } else if (ac->m_Result == 2) {
+            } else if (ac->m_Result == AC_RESULT_SUCCESS) {
                 m_Check->isShow();
                 m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                 m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);

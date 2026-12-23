@@ -207,7 +207,7 @@ void UIEnemyName::draw() {
                         Name& entry = m_Names[num++];
                         entry.m_Name = name;
                         entry.m_Count = 1;
-                        if (unit->m_Belong == 1) {
+                        if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
                             entry.m_IsEnemy = true;
                         } else if (unit->m_Belong == 0) {
                             entry.m_IsEnemy = false;
@@ -241,7 +241,7 @@ void UIEnemyName::draw() {
                 m_Names[0].m_Name = GetTargetName(unit, parts);
                 m_Names[0].m_Count = 1;
                 num = 1;
-                if (unit->m_Belong == 1) {
+                if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
                     m_Names[0].m_IsEnemy = true;
                 } else if (unit->m_Belong == 0) {
                     m_Names[0].m_IsEnemy = false;

@@ -59,7 +59,7 @@ static void main_star() {
     unit::BTLUNIT* mario = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-        if (u != nullptr && u->m_KindId == 4 && u->m_Belong == 0) {
+        if (u != nullptr && u->m_KindId == UNITKIND_MARIO && u->m_Belong == 0) {
             mario = u;
             break;
         }

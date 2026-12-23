@@ -40,6 +40,7 @@ s32 PuniSystem::Next() {
 }
 
 /** The mazes SetMaze gives the maps: mri_06's, mri_09's with and without its wall, mri_16's and mri_17's. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze06[];
 extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze09Wall[];
 extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze09[];
@@ -87,7 +88,7 @@ static void Init() {
         CountMotion(motion, &system->m_Motions[1].m_Counts[i], &system->m_Motions[1].m_Ends[i]);
     }
     mri::InitPuniSystem();
-    mri::CreatePunis(mri::PUNI_MAX, frames, mri::InitPuniCallback, mri::UpdatePuniCallback,
+    mri::CreatePunis(mri::PUNI_MAX, reinterpret_cast<const char*>(frames), mri::InitPuniCallback, mri::UpdatePuniCallback,
                      mri::DrawPuniCallback);
     as::Context::current()->done();
 }
@@ -410,31 +411,32 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
             break;
         }
         // fallthrough
-    case 2:
-    case 3:
+    case wld::fld::maplink::Manager::SIDE_FRONT:
+    case wld::fld::maplink::Manager::SIDE_BACK:
         nextMap = links->m_ExitLink.nextMapOrNull();
         break;
     }
     bool sameMap = std::strcmp(mapId, nextMap) == 0;
-    mri::g_PuniSystem->m_MapFlags &= ~0xfu;
+    mri::g_PuniSystem->m_MapFlags &= ~mri::PUNIGP_FLAG_PIPE;
     wld::fld::maplink::LinkNode* link = links->find(links->m_LastExitNode.c_str());
     if (link != nullptr) {
         if (std::strcmp(link->m_Kind.c_str(), "土管：上") == 0) {
-            mri::g_PuniSystem->m_MapFlags |= 4;
+            mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_UP;
         }
         if (std::strcmp(link->m_Kind.c_str(), "土管：下") == 0) {
-            mri::g_PuniSystem->m_MapFlags |= 8;
+            mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_DOWN;
         }
         if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0) {
             if (std::strcmp(link->m_Dir.c_str(), "右") == 0) {
-                mri::g_PuniSystem->m_MapFlags |= 2;
+                mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_RIGHT;
             } else if (std::strcmp(link->m_Dir.c_str(), "左") == 0) {
-                mri::g_PuniSystem->m_MapFlags |= 1;
+                mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_LEFT;
             }
         }
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
-    system->m_MapFlags = (system->m_MapFlags & ~0x1fu) | (system->m_MapFlags & 0xf) | (sameMap ? 0x10 : 0);
+    system->m_MapFlags = (system->m_MapFlags & ~(mri::PUNIGP_FLAG_PIPE | mri::PUNIGP_FLAG_NOMAPCHANGE)) |
+        (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) | (sameMap ? mri::PUNIGP_FLAG_NOMAPCHANGE : 0);
     links->getPos(links->findIndex(links->m_LastExitNode.c_str()), x, y, z, true);
     f32 startX = x;
     f32 startZ = z;
@@ -443,7 +445,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     system = mri::g_PuniSystem;
     y = NearestFloor(system, y);
     f32 endY = y;
-    if ((system->m_MapFlags & 0xf) != 0) {
+    if ((system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) != 0) {
         // Through a pipe the punis start a little in front of it.
         // FAKE: four empty statements: they lengthen areaname's live range, which decides the
         // registers of two constants in the loop below.
@@ -459,7 +461,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         system = mri::g_PuniSystem;
     }
     system->m_WinState = 2;
-    system->m_WinStartSpeed = (system->m_MapFlags & 0xf) != 0 ? 0.1f : 100.0f;
+    system->m_WinStartSpeed = (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) != 0 ? 0.1f : 100.0f;
     system->m_WinEndSpeed = 0.1f;
     math::Vec3 start;
     start.set_x(startX);
@@ -486,7 +488,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
             bool toEntrance = std::strcmp(areaname.c_str(), "mri_00") == 0;
             puni.m_Mode = toEntrance ? mri::PUNI_MODE_STOP : mri::PUNI_MODE_EXIT;
             puni.m_SubMode = 0;
-            puni.m_Anim = toEntrance ? 0 : 4;
+            puni.m_Anim = toEntrance ? 0 : mri::POSE_RUN_NUM;
         } else if (sameMap) {
             puni.m_Flags |= mri::PUNI_FLAG_NoExit;
         } else {
@@ -611,26 +613,26 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_Attack = 0;
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-    system->m_MapFlags &= ~0xfu;
+    system->m_MapFlags &= ~mri::PUNIGP_FLAG_PIPE;
     wld::fld::maplink::LinkNode* link = links->find(links->m_EntryBeroName.c_str_or_null());
     if (link != nullptr) {
         if (std::strcmp(link->m_Kind.c_str(), "土管：上") == 0) {
-            mri::g_PuniSystem->m_MapFlags |= 4;
+            mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_UP;
         }
         if (std::strcmp(link->m_Kind.c_str(), "土管：下") == 0) {
-            mri::g_PuniSystem->m_MapFlags |= 8;
+            mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_DOWN;
         }
         if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0) {
             if (std::strcmp(link->m_Dir.c_str(), "右") == 0) {
-                mri::g_PuniSystem->m_MapFlags |= 2;
+                mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_RIGHT;
             } else if (std::strcmp(link->m_Dir.c_str(), "左") == 0) {
-                mri::g_PuniSystem->m_MapFlags |= 1;
+                mri::g_PuniSystem->m_MapFlags |= mri::PUNIGP_FLAG_PIPE_LEFT;
             }
         }
     }
     system = mri::g_PuniSystem;
     if (system->m_AreaCode == 12 || system->m_AreaCode == 9) {
-        system->m_MapFlags |= 0x20;
+        system->m_MapFlags |= mri::PUNIGP_FLAG_BATTLEAREA;
     }
     if (pouch::g_Switch->getGsw("GSW_MRI_AREA_CODE") != 1) {
         Puni* puni = mri::g_Punis;
@@ -741,7 +743,7 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
             // order of the constants before the loop and with it the registers.
             __builtin_assume(stray || mri::g_PuniSystem != nullptr);
             puni->m_Anim = 0;
-            puni->m_PrevAnim = 1000;
+            puni->m_PrevAnim = mri::POSE_XXX_NUM;
             puni->m_SubMode = 0;
             puni->m_Pos = math::Vec3(x, y, z);
             puni->m_PrevPos = math::Vec3(x, y, z);
@@ -804,7 +806,7 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
         puni.m_Mode = 0;
         puni.m_Number = num;
         puni.m_Anim = 0;
-        puni.m_PrevAnim = 1000;
+        puni.m_PrevAnim = mri::POSE_XXX_NUM;
         puni.m_SubMode = 0;
         puni.m_Pos = math::Vec3(x, sy, z);
         puni.m_PrevPos = math::Vec3(x, sy, z);
@@ -877,7 +879,7 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     Puni& puni = mri::g_Punis[num];
     math::Vec3 pos(x, y, z);
     puni.m_Anim = 0;
-    puni.m_PrevAnim = 1000;
+    puni.m_PrevAnim = mri::POSE_XXX_NUM;
     puni.m_SubMode = 0;
     puni.m_Damage = 0;
     puni.m_DamageCount = 0;
@@ -958,7 +960,7 @@ static void InitPuniSub(s32 num, u16 mode, s32 check, f32 x, f32 y, f32 z) {
     }
     // FAKE: the character is addressed again by a byte offset from the same base.
     Puni& p = *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(punis) + num * sizeof(Puni));
-    p.m_PrevAnim = 1000;
+    p.m_PrevAnim = mri::POSE_XXX_NUM;
     p.m_Mode = mode;
     p.m_Anim = 0;
     p.m_Radius = 0.6f;
@@ -1040,7 +1042,7 @@ static u16 GetAnim(s32 num) {
 static void SetAnim(s32 num, u16 pose) {
     Puni& puni = mri::g_Punis[num];
     puni.m_Anim = pose;
-    puni.m_PrevAnim = 1000;
+    puni.m_PrevAnim = mri::POSE_XXX_NUM;
     as::Context::current()->done();
 }
 
@@ -1143,7 +1145,7 @@ static void SetMode(s32 num, u16 mode) {
     puni.m_Mode = mode;
     puni.m_PrevMode = mode;
     puni.m_SubMode = 0;
-    puni.m_PrevAnim = 1000;
+    puni.m_PrevAnim = mri::POSE_XXX_NUM;
     mri::ResetPuni(&puni);
     mri::StartPuniMode(&puni);
     as::Context::current()->done();

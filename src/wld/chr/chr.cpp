@@ -331,7 +331,7 @@ bool Chr::isHouseOut() {
 }
 
 bool Chr::isDrawn() {
-    return (m_DrawFlags >> 7) & 1;
+    return (m_HitPlaceFlags >> 7) & 1;
 }
 
 void Chr::setCheckToHitMapUpper(bool enable) {
@@ -365,7 +365,7 @@ bool Chr::isActive() {
     if (!isVisible() || !isHouseOut()) {
         return false;
     }
-    return m_ModelLoads.m_Model->getObj()->m_DisplayType != 1;
+    return m_ModelLoads.m_Model->getObj()->m_DisplayType != gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
 }
 
 f32 Chr::getAnimeFrame(s32 index) {
@@ -1092,7 +1092,7 @@ void Chr::updatePosition(collision::object::ObjRoot*) {
 
 /**
  * The collision step's per-character pass: the characters the hit shape touches this frame become m_HitChr
- * (the last one) and m_HitChrs, and their hit places set bits of m_DrawFlags. Nothing happens in a battle or
+ * (the last one) and m_HitChrs, and their hit places set bits of m_HitPlaceFlags. Nothing happens in a battle or
  * while the character follows its shape or its owner.
  * Unknown: PouchData + 0x49a5 is named gameoverNoCheck, which does not fit here.
  */
@@ -1110,7 +1110,7 @@ void Chr::updateHitChr(collision::object::ObjRoot*) {
         if (contact->m_Other != nullptr && contact->m_Other->m_Owner != nullptr) {
             other = contact->m_Other->m_Owner->m_Chr;
         }
-        m_DrawFlags |= 1u << (contact->m_Place & 0x1f);
+        m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_FOOT << (contact->m_Place & 0x1f);
         if (m_HitChr.get() == nullptr) {
             m_HitChr.assign(other);
         }
@@ -1136,7 +1136,8 @@ void Chr::correctOverlapParty(bool a, f32 range, f32 push, bool b, bool c, bool 
             busy = true;
         }
         fld::player::Player* mario = fld::player::g_Manager->find("mario");
-        if ((mario->m_Flags->action & 0xa00) == 0 && !busy) {
+        if ((mario->m_Flags->action & (fld::player::ACTION_VIVIAN_HIDE | fld::player::ACTION_KOURA_ATTACK)) == 0 &&
+            !busy) {
             m_SubOffsetPos.set_x(m_SubOffsetPos.get_x() * 0.5f);
             m_SubOffsetPos.set_z(m_SubOffsetPos.get_z() * 0.5f);
             return;
@@ -1699,7 +1700,7 @@ __attribute__((noinline)) void Chr::updateBefore() {
     prBase.entry(this);
     if (m_WasPeraEnd && !m_Direction.isPeraEnd()) {
         fld::player::Player* mario = fld::player::g_Manager->find("mario");
-        if (mario == this && pouch::g_PouchData->side == 2) {
+        if (mario == this && pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
             if (m_BounceEnabled) {
                 m_Bouncing = false;
                 m_BounceLoop = fld::player::g_MoveWork.koopaTurnBounceLoop;
@@ -1816,7 +1817,8 @@ void Chr::updatePlayerActionCount() {
                   static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                   !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck &&
                   (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0;
-        if (running && (hid::g_Manager->m_PadTrigger & 0x780000) != 0) {
+        if (running && (hid::g_Manager->m_PadTrigger & (hid::PAD_LS_UP | hid::PAD_LS_DOWN | hid::PAD_LS_LEFT |
+                                                        hid::PAD_LS_RIGHT)) != 0) {
             if (!m_PlayerActionDirHeld) {
                 ActionTimers(this)[PLAYER_ACTION_DIR] = 0.0f;
                 m_PlayerActionCounts[PLAYER_ACTION_DIR]++;
@@ -1833,7 +1835,8 @@ void Chr::updatePlayerActionCount() {
         }
     }
 
-    if (usePad ? running && (hid::g_Manager->m_PadTrigger & 2) != 0 : (mario->m_Flags->action & 2) != 0) {
+    if (usePad ? running &&
+        (hid::g_Manager->m_PadTrigger & hid::PAD_B) != 0 : (mario->m_Flags->action & fld::player::ACTION_HAMMER) != 0) {
         if (!m_PlayerActionHammerHeld) {
             ActionTimers(this)[PLAYER_ACTION_HAMMER] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_HAMMER]++;
@@ -1849,7 +1852,8 @@ void Chr::updatePlayerActionCount() {
         }
     }
 
-    if (usePad ? running && (hid::g_Manager->m_PadTrigger & 1) != 0 : (mario->m_Flags->action & 1) != 0) {
+    if (usePad ? running &&
+        (hid::g_Manager->m_PadTrigger & hid::PAD_A) != 0 : (mario->m_Flags->action & fld::player::ACTION_JUMP) != 0) {
         if (!m_PlayerActionJumpHeld) {
             ActionTimers(this)[PLAYER_ACTION_JUMP] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_JUMP]++;
@@ -2540,13 +2544,13 @@ void Chr::applyRideMtx() {
                 bool fadeOut = m_RideFadeOut;
                 s32 rideDisplay =
                     m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType;
-                bool faded = rideDisplay == 1;
+                bool faded = rideDisplay == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
                 if (fadeOut != faded) {
                     s32 fade = faded ? 2 : 1;
-                    obj->m_DisplayType = faded ? 1 : 0;
+                    obj->m_DisplayType = faded ? gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE : 0;
                     obj->startFade(fade);
                     m_RideFadeOut =
-                        m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == 1;
+                        m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
                 }
             }
         }
@@ -2557,7 +2561,7 @@ void Chr::applyRideMtx() {
         return;
     }
     base::Srt& srt = m_ModelLoads.m_Model.get()->getSrt();
-    if ((m_StatusFlags & 0x01000000u) == 0 || !m_Ride->hasLocalMtx) {
+    if ((m_StatusFlags & STATUS_FIX_ROT) == 0 || !m_Ride->hasLocalMtx) {
         srt.m_IsMatrixSet = false;
         srt.m_KeepMatrix = false;
         srt.m_Pos->set(math::Vec3(0.0f, 0.0f, 0.0f));
@@ -3031,8 +3035,8 @@ Param::Param()
       m_PosChangeHistory(),
       m_HitShapeKind(-1),
       m_HitCorrect(0),
-      m_DrawFlags(0),
-      m_GroundFlags(0),
+      m_HitPlaceFlags(0),
+      m_PrevHitPlaceFlags(0),
       m_ExtraReactionMask(0),
       m_HitMapFlag(0),
       m_HitMapSideMaterial(0),
@@ -3512,13 +3516,13 @@ void Chr::checkHit(void* data, bool react) {
                                     otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {  // FAKE: the annotation hides `otherName.size()` from the optimiser.
         info->m_Place = collision::hit::HIT_PLACE_HAMMER;
     } else if (other != nullptr && otherName == "hammer_shake") {
-        if (m_ReactionFlags & 0x20000) {
+        if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE) {
             info->m_Place = collision::hit::HIT_PLACE_HAMMER_SHAKE_RANGE;
         }
     } else if (other != nullptr && otherName.size() == 9 &&
                std::memcmp(otherName.data(), "koura_hit", otherLen) == 0) {
         u32 selfGroup = self->m_Group;
-        if ((m_ReactionFlags & 0x4000000) || selfGroup == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOURAHIT) || selfGroup == 0x200) {
             info->m_Place = collision::hit::HIT_PLACE_KOURAHIT;
             if (otherIsParty) {
                 if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
@@ -3531,7 +3535,8 @@ void Chr::checkHit(void* data, bool react) {
         }
     } else if (other != nullptr && otherName == "hammer_kaiten") {
         const wld::col::hammerHitResult* res = info->GetResult<wld::col::hammerHitResult>();
-        if (res != nullptr && res->isDamage && !res->isShake && (m_ReactionFlags & 0x40000)) {
+        if (res != nullptr && res->isDamage && !res->isShake &&
+            (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HAMMER_KAITEN)) {
             info->m_Place = collision::hit::HIT_PLACE_HAMMER_KAITEN;
         } else {
             info->m_Place = collision::hit::HIT_PLACE_HAMMER;
@@ -3539,28 +3544,28 @@ void Chr::checkHit(void* data, bool react) {
     } else if (other != nullptr && otherName == "hammer_damage") {
         info->m_Place = collision::hit::HIT_PLACE_HAMMER;
     } else if (other != nullptr && otherName == "hammer_impact") {
-        if (m_ReactionFlags & 0x10000) {
+        if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE) {
             info->m_Place = collision::hit::HIT_PLACE_HAMMER_IMPACT_RANGE;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "wind_hit")) {
-        if ((m_ReactionFlags & 0x10000000) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_WINDHIT) || self->m_Group == 0x200) {
             info->m_Place = collision::hit::HIT_PLACE_WINDHIT;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "blast_hit")) {
-        if ((m_ReactionFlags & 0x20000000) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_BLASTHIT) || self->m_Group == 0x200) {
             info->m_Place = collision::hit::HIT_PLACE_BLASTHIT;
         }
     } else if (other != nullptr &&
                (IsEqual(other->m_Name, "breath_hit") || IsEqual(other->m_Name, "breath_hit_nemoto"))) {
-        if ((m_ReactionFlags & 0x2000000) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOOPABREATH) || self->m_Group == 0x200) {
             info->m_Place = collision::hit::HIT_PLACE_KOOPABREATH;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_shake")) {
-        if (m_ReactionFlags & 0x800000) {
+        if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK_SHAKE_RANGE) {
             info->m_Place = collision::hit::HIT_PLACE_HIPATTACK_SHAKE_RANGE;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_impact")) {
-        if (m_ReactionFlags & 0x400000) {
+        if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK_IMPACT_RANGE) {
             info->m_Place = collision::hit::HIT_PLACE_HIPATTACK_IMPACT_RANGE;
         }
     } else if (self->m_Group == 0x200) {
@@ -3572,7 +3577,8 @@ void Chr::checkHit(void* data, bool react) {
         }
     } else {
         u32 group = self->m_Group;
-        if ((m_ReactionFlags & 0x200000) && group != 8 && group != 0x800 && otherChr == mario) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK) && group != 8 && group != 0x800 &&
+            otherChr == mario) {
             bool koopa = mario->m_Koopa2D;
             fld::player::PlayerStateManager* states = mario->getStateManager();
             if (koopa) {
@@ -3594,7 +3600,8 @@ void Chr::checkHit(void* data, bool react) {
                 }
             }
         }
-        if ((m_ReactionFlags & 0x400) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_FALL)) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_STAMP) && otherChr != nullptr &&
+            (otherChr->m_StatusFlags & STATUS_FALL)) {
             if (npc != nullptr && otherIsParty) {
                 goto post_reaction;
             }
@@ -3605,7 +3612,7 @@ void Chr::checkHit(void* data, bool react) {
             if (!notNpcJump) {
                 info->m_Place = (otherChr->m_Position.get_y() > m_Position.get_y()) ? collision::hit::HIT_PLACE_STAMP
                                                                                     : collision::hit::HIT_PLACE_FRONT;
-                if (mario->m_Flags->action & 0x10000) {
+                if (mario->m_Flags->action & fld::player::ACTION_YOSHI_RIDE_FALL) {
                     info->m_Place = collision::hit::HIT_PLACE_FRONT;
                 } else if (mario->isPlaneModeAll()) {
                     info->m_Place = collision::hit::HIT_PLACE_FRONT;
@@ -3620,7 +3627,8 @@ void Chr::checkHit(void* data, bool react) {
             }
             goto post_reaction;
         }
-        if ((m_ReactionFlags & 0x800) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_JUMP)) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KNOCKUP) && otherChr != nullptr &&
+            (otherChr->m_StatusFlags & STATUS_JUMP)) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             f32 ny = normal.get_y();
@@ -3974,8 +3982,8 @@ void Chr::updateMove() {
 
     m_HitResultFlags &= ~0x18001du;
     m_ExtraReactionMask = 0;
-    m_GroundFlags = m_DrawFlags;
-    m_DrawFlags = 0;
+    m_PrevHitPlaceFlags = m_HitPlaceFlags;
+    m_HitPlaceFlags = 0;
     m_HitChr.assign(nullptr);
     m_HitChrs.clear();
 
@@ -4428,7 +4436,7 @@ void Chr::updateHit() {
             }
         }
 
-        if (!(m_DrawFlags & DRAW_FLAG_ACCESS)) {
+        if (!(m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE)) {
             if (m_AccessExpanded) {
                 collision::hit::ShapeObj* part =
                     m_HitShape->FindShape("access");

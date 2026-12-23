@@ -26,6 +26,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 // Milliseconds per frame at 60 frames a second.
@@ -1974,7 +1975,8 @@ static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPo
 
 /** Moves a character to a place, only along x, at its own speed, by the kind of move `type`. */
 static void MovePosX_Speed(ChrHandle handle, f32 tx, s32 type, f32 pow) {
-    MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_DOUBLE_ACCEL, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), type,
+                  ChrHandle(), pow);
 }
 
 /** Moves a character to a place, only along x, at its own speed, with the timing of a spline. */
@@ -1994,7 +1996,8 @@ static void MovePosX_Speed(ChrHandle handle, f32 tx, math::bezier::EasingParam& 
 
 /** Moves a character to a place, only up or down, at its own speed, by the kind of move `type`. */
 static void MovePosY_Speed(ChrHandle handle, f32 ty, s32 type, f32 pow) {
-    MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_TRIPLE_ACCEL, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), type,
+                  ChrHandle(), pow);
 }
 
 /** Moves a character to a place, only up or down, at its own speed, with the timing of a spline. */
@@ -2014,7 +2017,8 @@ static void MovePosY_Speed(ChrHandle handle, f32 ty, math::bezier::EasingParam& 
 
 /** Moves a character to a place, only along z, at its own speed, by the kind of move `type`. */
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, s32 type, f32 pow) {
-    MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_DECEL, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), type, ChrHandle(),
+                  pow);
 }
 
 /** Moves a character to a place, only along z, at its own speed, with the timing of a spline. */
@@ -2082,12 +2086,12 @@ static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32
 
 /** Moves a character to a place, only along x, in a set time, by the kind of move `type`. */
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, s32 type, f32 pow) {
-    MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_DOUBLE_ACCEL, handle, nullptr, tx, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 /** Moves a character to a place, only up or down, in a set time, by the kind of move `type`. */
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, s32 type, f32 pow) {
-    MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_TRIPLE_ACCEL, handle, nullptr, 0.0f, ty, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 /** Moves a character to a place, only along x, in a set time, with the timing of a curve. */
@@ -2122,7 +2126,7 @@ static void MovePosY(ChrHandle handle, f32 ty, f32 msec, math::bezier::EasingPar
 
 /** Moves a character to a place, only along z, in a set time, by the kind of move `type`. */
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_DECEL, handle, nullptr, 0.0f, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
 /** Moves a character to a place, only along z, in a set time, with the timing of a spline. */
@@ -2142,7 +2146,7 @@ static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, math::bezier::EasingPar
 
 /** Moves a character to a place, without a change of height, in a set time, by the kind of move `type`. */
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, tx, 0.0f, tz, msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, nullptr, tx, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
 /** Moves a character to a place, without a change of height, in a set time, with the timing of a spline. */
@@ -2165,7 +2169,8 @@ static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, math::bezier::
 
 /** Moves a character to a place, without a change of height, in a set time, by the kind of move `type`. */
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type,
+                  ChrHandle(), pow);
 }
 
 /** Moves a character to a place, without a change of height, in a set time, with the timing of a spline. */
@@ -2191,7 +2196,7 @@ static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, math::b
  * `type`.
  */
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec, s32 type, f32 pow) {
-    MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
 /**
@@ -2223,7 +2228,8 @@ static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f
 
 /** Moves a character to a place, without a change of height, at its own speed, by the kind of move `type`. */
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), type, ChrHandle(),
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
+                  type, ChrHandle(),
                   pow);
 }
 
@@ -2252,7 +2258,8 @@ static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::bezier::Easi
 
 /** Moves a character to a place, without a change of height, at its own speed, by the kind of move `type`. */
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
-    MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), type,
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(),
+                  MoveMsecXZ(handle, pos), type,
                   ChrHandle(), pow);
 }
 
@@ -2284,7 +2291,8 @@ static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::bezie
  * move `type`.
  */
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
-    MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type, ChrHandle(), pow);
+    MovePosByType(math::MOVE_TYPE_ACCEL, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type,
+                  ChrHandle(), pow);
 }
 
 /**

@@ -12,6 +12,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/mobj/mobj.h"
+#include "wld/btl/seq/constants.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/chr/manager.h"
@@ -24,6 +25,7 @@ namespace wld {
 namespace btl {
 namespace unit {
 /** The battle's script that runs the win events (defined in src/wld/btl/seq_phase.cpp's unit). */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
@@ -395,7 +397,7 @@ void UILevelUp::startEntryOpen() {
     (*bpObject.m_Panel)->changeAnime("静止", 1, 0.0f, false, false);
     bpObject.m_ScaleRate = 1.0f;
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
-    command->m_LvupDispFlags |= 8;
+    command->m_LvupDispFlags |= seq::BTLSEQEND_DISPFLAG_LVUP_SELECT;
     // The curtain goes up.
     StageObject* curtain = FindStageObject("curtain_b");
     curtain->m_Mobj->changeAnime("開く", 0, 0.0f, true, false);

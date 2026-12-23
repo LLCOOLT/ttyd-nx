@@ -143,6 +143,7 @@ typedef void (*LMS_FreeFunc)(void* ptr);
  * src/msg/lms.cpp, the library's unit; data/lto_symbols.txt lists them as `extern` so that LTO does not fold
  * them.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) extern LMS_FreeFunc LMSi_FreeFunc;
 

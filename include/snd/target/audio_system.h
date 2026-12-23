@@ -43,7 +43,7 @@ public:
     nn::atk::OutputReceiver* GetFinalMix() { return &m_FinalMix; }
     /** The samples of one audio frame per channel. */
     s32 GetFrameSampleCount() const { return m_FrameSampleCount; }
-    /** Stops the renderer before the sound system ends. */
+    /** Fades a second volume (0xfc, laid out as the master volume) to 0 in 3 frames, before the sound system ends. */
     void StopRenderer();
     /**
      * The master volume as its fade stands (start + (target - start) * frame / frames while

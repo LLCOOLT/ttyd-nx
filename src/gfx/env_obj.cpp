@@ -483,7 +483,7 @@ void EnvObj::apply() {
         SceneObj* scene = reflection->m_Scene;
         scene->waitUpdateTask();
         for (ModelObj* model : scene->m_Models) {
-            if ((model->m_HideFlags & 7) != 0) {
+            if ((model->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
                 continue;
             }
             ReflectionMapComponent* component = FindComponent<ReflectionMapComponent>(model);

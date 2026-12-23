@@ -19,6 +19,7 @@ s32 IconGetIndex(const char* name, bool is3d);
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
+#include "wld/btl/command/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
@@ -351,7 +352,7 @@ void UICommandList::draw() {
         cursor = m_Entries;
         kind = &m_Kind;
         *kind = COMMAND_LIST_KIND_MONOSIRI;
-        if (g_BattleWork->m_Command->m_Flags & 0x4000000) {
+        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_MONOSIRI_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
             m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -505,10 +506,10 @@ void UICommandList::draw() {
         if (cursor->m_Num < 7) {
             UILayer* layout = m_Layout;
             if (layout->m_Scissor != nullptr) {
-                layout->m_Scissor->m_HideFlags |= 1;
+                layout->m_Scissor->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
             }
             if (layout->m_ScissorOff != nullptr) {
-                layout->m_ScissorOff->m_HideFlags |= 1;
+                layout->m_ScissorOff->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
             }
         } else {
             f32 height = stepY * 6.0f;
@@ -544,10 +545,10 @@ void UICommandList::draw() {
             }
             layout = m_Layout;
             if (layout->m_Scissor != nullptr) {
-                layout->m_Scissor->m_HideFlags &= ~1u;
+                layout->m_Scissor->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
             }
             if (layout->m_ScissorOff != nullptr) {
-                layout->m_ScissorOff->m_HideFlags &= ~1u;
+                layout->m_ScissorOff->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
             }
         }
 
@@ -556,7 +557,7 @@ void UICommandList::draw() {
             s32 acHelpState;
             if (m_State == COMMAND_LIST_KIND_CHANGE_PARTY) {
                 acHelpState = 5;
-            } else if (g_BattleWork->m_Command->m_ActKind == 4) {
+            } else if (g_BattleWork->m_Command->m_ActKind == command::ACTCLASS_SUPER_ACTION) {
                 acHelpState = 6;
             } else {
                 acHelpState = 4;

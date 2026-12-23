@@ -37,6 +37,6 @@ enum BlendMMState {
     BLEND_MM_STATE_NEXT = 2,        // the step is done once its end frame has passed
 };
 
-// FAKE: the battle data module the blend tables are read from. It is only declared here; `direct` in
+// Kept (possibly original): the battle data module the blend tables are read from. It is only declared here; `direct` in
 // data/lto_symbols.txt gives it a stand-in.
 extern __attribute__((visibility("hidden"))) wld::res::ResHandle g_BlendMMDataRes;

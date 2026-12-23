@@ -569,7 +569,7 @@ void Item::setup(const SetupParam* param) {
     m_HitDepth = hitDepth;
     refreshHitShape();
     const bool noHit = hitWidth * hitHeight == 0.0f;
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
+    m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (noHit ? chr::STATUS_NO_HIT_SIZE : 0u);
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                 modelData->m_HitOffset.z);
@@ -830,7 +830,8 @@ void Item::setEntryJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_entry_moon" : "coin_entry";
     StartJump(this, FindJumpData(name));
     m_Jump.scale = m_JumpGravity;
-    m_StatusFlags = (m_StatusFlags & ~7u) | 6;
+    m_StatusFlags = (m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
+        (chr::STATUS_JUMP | chr::STATUS_FALL);
 }
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.

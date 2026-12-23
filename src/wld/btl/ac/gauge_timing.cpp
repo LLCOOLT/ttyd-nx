@@ -10,6 +10,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/angle.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
@@ -61,7 +62,7 @@ s32 GaugeTimingMain() {
         ac->m_StickTime = 0.0f;
         ac->m_StickPauseTime = 0.0f;
         ac->m_StickLoopCount = 0;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_StickFillTime = 0.0f;
         ac->m_OutputParams[0] = 0;
         ac->m_OutputParams[1] = 0;
@@ -324,12 +325,12 @@ s32 GaugeTimingMain() {
         } else {
             ac->m_Result = AC_RESULT_MISS;
         }
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         return 0;
     case 1003:
     case 1004:
         ac->m_StickEndWait = 30.0f;
-        ac->m_DispFlags |= 1;
+        ac->m_DispFlags |= AC_DISP_FLAG_END;
         ac->m_Timer = 1005;
         if (ac->m_StickSound.isValid()) {
             snd::se::Stop(ac->m_StickSound, snd::Fade(0.0f));
@@ -360,10 +361,10 @@ s32 GaugeTimingResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the command: moves its step to the stopping one unless bit 0 of its display flags is set. */
+/** Stops the command: moves its step to the stopping one unless its display is ending already. */
 void GaugeTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & 1)) {
+    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
         ac->m_Timer = 1004;
     }
 }

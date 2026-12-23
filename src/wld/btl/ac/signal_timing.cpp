@@ -7,6 +7,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -47,7 +48,7 @@ s32 SignalTimingMain() {
         switch (ac->m_Timer) {
         case 0: {
             ac->m_ResultAC = 0;
-            ac->m_Result = 1;
+            ac->m_Result = ACSTATUS_WAIT;
             g_BattleWork->m_UIManager->getUI<ui::UISignalTiming>()->start();
             ac->m_SignalHits = 0;
             ac->m_SignalMisses = 0;
@@ -146,7 +147,7 @@ s32 SignalTimingMain() {
                 }
             } else if (trig & 0xf0f00) {
                 if (ac->m_Params[4] != 0) {
-                    if (ac->m_Params[4] != 1 || !(trig & 0xf00)) {
+                    if (ac->m_Params[4] != 1 || !(trig & (BTLPAD_A | BTLPAD_B | BTLPAD_X | BTLPAD_Y))) {
                         anyPressed = true;
                         u32 key = ac->m_SignalCurrentKey;
                         // FAKE: keeps `trig` the left operand of the `tst`.
@@ -253,7 +254,7 @@ s32 SignalTimingMain() {
             // Waits for SignalTimingStop (state 1004).
             break;
         case 1004:
-            ac->m_DispFlags |= 1;
+            ac->m_DispFlags |= AC_DISP_FLAG_END;
             ac->m_SignalInWindow = false;
             ac->m_SignalEndWait = 30.0f;
             ac->m_Timer = 1005;

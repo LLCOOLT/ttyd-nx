@@ -478,7 +478,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
             target->m_HpGaugeTimer = static_cast<f32>(target->m_HpGaugeTime);
             target->m_HpGaugeDelayTimer = static_cast<f32>(target->m_HpGaugeDelayTime);
         }
-        target->m_HpGaugeFlags = (target->m_HpGaugeFlags & ~1u) | ((result >> 8) & 1);
+        target->m_HpGaugeFlags = (target->m_HpGaugeFlags & ~unit::HPGAUGEFLAG_LAST_ATTACK) | ((result >> 8) & 1);
     }
 
     if (fpDamage != 0) {
@@ -978,7 +978,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
             }
             break;
         }
-        case 1: {
+        case UNITKIND_ENEMY: {
             u32 code = result & 0xff;
             switch (code) {
             case BTL_CODE_DMG_FIRE:
@@ -1059,7 +1059,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
                                  snd::Fade(0.0f), 0.0f, 1.0f);
                 break;
             }
-            case 1: {
+            case UNITKIND_ENEMY: {
                 SoundNameBuffer name;
                 MakeNoDamageSoundName(&name.m_Name, target, target->m_UnitData->m_NoDamageSound, soundKind,
                                       pattern);
@@ -1436,7 +1436,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
         if (BattleSetStatusDamage(&result, attacker, target, part, weapon->m_SpecialFlags, type, rate, levelDiff, turn,
                                   strength) &&
             type == STATUS_TRANS) {
-            part->m_AnimeFlags = (part->m_AnimeFlags & ~0x497u) | 1;
+            part->m_AnimeFlags = (part->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) | disp::BTL_ANMFLG_CHANGE_TRG;
             part->m_MotionSpeed = 1.0f;
         }
     }
@@ -2228,7 +2228,7 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
     }
     u32 special = weapon->m_SpecialFlags;
     if (special & data::WEAPON_SPECIAL_FLAG_CHARGEABLE) {
-        attacker->m_Token |= 8;
+        attacker->m_Token |= unit::UNITTOKEN_CHARGE_USED;
         special = weapon->m_SpecialFlags;
     }
     if ((part->m_Attribute & unit::PARTSATTR_MirageBody) && !(special & data::WEAPON_SPECIAL_FLAG_HIT_MIRAGE)) {
@@ -2746,27 +2746,27 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         flags = stayOut;
     }
     if (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_PIKKYORO) {
-        u32 stayFlags = g_BattleWork->m_PoseStayFlags;
-        s32 num = (stayFlags & 0x100) ? 1 : 0;
-        bool hasB = (stayFlags & 0x200) != 0;
+        u32 badges = g_BattleWork->m_BadgeEquippedFlags;
+        s32 num = (badges & BATTLE_BADGE_PIKKYORO_R) ? 1 : 0;
+        bool hasB = (badges & BATTLE_BADGE_PIKKYORO_Y) != 0;
         if (hasB) {
             num++;
         }
         s32 stepC = 0;
-        if (stayFlags & 0x400) {
+        if (badges & BATTLE_BADGE_PIKKYORO_B) {
             num++;
             stepC = -1;
         }
         s32 stepD = 0;
-        if (stayFlags & 0x800) {
+        if (badges & BATTLE_BADGE_PIKKYORO_G) {
             num++;
             stepD = -1;
         }
         s32 kind;
         s32 stepE;
-        if (!(stayFlags & 0x1000)) {
-            kind = (stayFlags & 0x400) ? 2 : static_cast<s32>(hasB);
-            kind = (stayFlags & 0x800) ? 3 : kind;
+        if (!(badges & BATTLE_BADGE_PIKKYORO_P)) {
+            kind = (badges & BATTLE_BADGE_PIKKYORO_B) ? 2 : static_cast<s32>(hasB);
+            kind = (badges & BATTLE_BADGE_PIKKYORO_G) ? 3 : kind;
             stepE = 0;
             if (num == 0) {
                 goto done_stay;
@@ -3440,7 +3440,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
             attacker->getStatus(STATUS_CHARGE, &turn, &power);
             dmg = std::max(0, dmg + power);
         }
-        attacker->m_Token |= 8;
+        attacker->m_Token |= unit::UNITTOKEN_CHARGE_USED;
     }
     if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_STATUS_POWER) != 0) {
         attacker->getStatus(STATUS_BIG, &turn, &power);
@@ -3670,19 +3670,17 @@ static inline bool IsEventRunningLocal(const as::ContextHandle& handle, as::Hand
 }
 
 /** Runs the attack declaration of every unit the weapon targets. */
-// FAKE: local copies of FindUnitData and the test for a running event; three values are bound to registers
+// FAKE: local copies of FindUnitData and the test for a running event; two values are bound to registers
 // and read once more at the end; the probability and annotation builtins keep the cases of the event's name
 // apart.
 void BattleAttackDeclareAll(s32 index) {
     (void)index;
     WeaponTargetWork& targets = g_WeaponTargetWork;
 #if MATCHING
-    register const char* eventName asm("x19") = "attackDeclare";
     register s32 pointerType asm("w28") = unit::UNITWORK_POINTER;
     // FAKE: `handleTable` is bound to x27, the register it has in main.
     register as::HandleEntry* handleTable asm("x27") = as::g_HandleTable;
 #else
-    const char* eventName = "attackDeclare";
     s32 pointerType = unit::UNITWORK_POINTER;
     as::HandleEntry* handleTable = as::g_HandleTable;
 #endif
@@ -3733,14 +3731,13 @@ void BattleAttackDeclareAll(s32 index) {
             func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
         }
         as::ContextHandle handle =
-            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, eventName, func, 0);
+            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
         handle->m_BattleUnitId = unit->m_Id;
         if (!IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
             unit->m_AttackEventContext = handle;
         }
         // FAKE: an empty asm reads `pointerType` here, so that it stays live up to this point.
         FAKE_USE_VOLATILE(pointerType);
-        FAKE_USE_VOLATILE(eventName);
         FAKE_USE_VOLATILE(handleTable);
     }
     if (!(targets.m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {

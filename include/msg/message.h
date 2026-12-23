@@ -510,8 +510,6 @@ public:
 
     void setState(State state) { m_State = state; }
 
-    // ui::hud::Selector::m_State once the selector has closed.
-    static const s32 SELECTOR_CLOSED = 4;
     // The frames before the tail shrinks back (Toge::m_ShrinkDelay).
     static const s32 TOGE_SHRINK_DELAY = 4;
 
@@ -818,6 +816,6 @@ void IntersectPlane(math::Vec3 from, math::Vec3 to, f32 height, math::Vec3* out)
 
 }  // namespace msg
 
-// FAKE: msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it (main keeps
+// Kept (possibly original): msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it (main keeps
 // the handle's deleting destructor next to msg::Message's code).
 extern template class msg::Handle<msg::Message>;

@@ -422,8 +422,8 @@ s32 winRootMain(WinWork* wp) {
             // FAKE: the hiding and the renderer sit in m_Arg's initializer, as in winSettingBrightOpen.
             gfx::Renderer* renderer;
             gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
-                                      (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1,
-                                       gfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1,
+                                      (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
+                                       gfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
                                        renderer = gfx::g_Manager->m_Renderer, 0)};
             ev.m_Width = 1.0f;
             ev.m_Height = 8.0f;

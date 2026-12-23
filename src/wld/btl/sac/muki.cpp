@@ -160,7 +160,7 @@ void MukiBase() {
             f32 prev = ac->m_MukiPoisonTimer;
             ac->m_MukiPoisonTimer += pouch::g_PouchData->fieldTimeStep;
             if (static_cast<s32>(prev) < 30 && static_cast<s32>(ac->m_MukiPoisonTimer) >= 30) {
-                unit::ChangePose(body, "M_X_1", 0.0f, 3, false);
+                unit::ChangePose(body, "M_X_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
             }
         }
         s32 readyCount = 0;
@@ -188,7 +188,7 @@ void MukiBase() {
             ac->m_MukiStep = 5;
             ac->m_MukiTimer = 0.0f;
             ac->m_MukiCursorStep = 7;
-            unit::ChangePose(body, "M_S_1", 0.0f, 3, false);
+            unit::ChangePose(body, "M_S_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
             for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
                 ac->m_MukiHits[i].m_State = 8;
                 ac->m_MukiPanels[i].m_State = 9;
@@ -255,7 +255,7 @@ void MukiCursor() {
     case 2:
         ac->m_MukiCursorColor = 0xffffffff;
         if (GetParam("SAC_MUKI_DOKU_KINOKO_TIME") <= static_cast<f32>(static_cast<s32>(ac->m_MukiPoisonTimer))) {
-            unit::ChangePose(body, "M_I_Y", 0.0f, 3, false);
+            unit::ChangePose(body, "M_I_Y", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
             ac->m_MukiPoisonTimer = 0.0f;
             ac->m_MukiFlags &= ~SAC_MUKI_FLAG_WEAK;
         }
@@ -325,7 +325,7 @@ void MukiCursor() {
                     }
                     ac->m_MukiDefBlink = 60.0f;
                 } else if (kind == 2) {
-                    unit::ChangePose(body, "M_D_1", 0.0f, 3, false);
+                    unit::ChangePose(body, "M_D_1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
                     ac->m_MukiPoisonTimer = 0.0f;
                     ac->m_MukiFlags |= SAC_MUKI_FLAG_WEAK;
                     effect::Entry(g_BattleWork->m_EffectManager, "poison_genki", "Eff_CMN_BTL_Genki_Poison_2D",

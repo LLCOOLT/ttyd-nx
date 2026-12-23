@@ -336,7 +336,7 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
     s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
-    // FAKE: the pragma keeps this search a loop, unrolled twice; clang would unroll it fully.
+    // Kept (possibly original): the pragma keeps this search a loop, unrolled twice; clang would unroll it fully.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
         if (!(entry->flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
@@ -578,7 +578,7 @@ static void Setup() {
                 FAKE_BARRIER();
                 item->m_GetEventType = 2;
                 item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
-                item->m_StatusFlags &= ~0x10000;
+                item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
                 item->m_ItemFlags |= wld::fld::item::ITEM_FLG_NO_GET;
                 item->show();
                 item->setCheckToHitMap(false);
@@ -738,6 +738,7 @@ static void ListWinMain(ui::hud::CounterEntry* win) {
 }
 
 /** The help text, as UTF-8. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 namespace msg {
 namespace pm2 {

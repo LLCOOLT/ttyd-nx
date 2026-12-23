@@ -194,7 +194,7 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
                 } else if (std::strcmp(s, "EffectMask") == 0) {
                     m_RenderCategory = 0x10;
                 } else if (std::strcmp(s, "TwoPassTransparent") == 0) {
-                    m_RenderCategory = 0x17;
+                    m_RenderCategory = RENDER_CATEGORY_TWO_PASS_TRANSPARENT;
                 } else if (std::strcmp(s, "DecalReceiver") == 0) {
                     m_RenderCategory = 6;
                 } else if (std::strcmp(s, "DecalReceiverOnForward") == 0) {
@@ -202,15 +202,15 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
                 } else if (std::strcmp(s, "InsideShadow") == 0) {
                     m_RenderCategory = 0x20;
                 } else if (std::strcmp(s, "SsrFace") == 0) {
-                    m_SpecialMask |= 1;
+                    m_SpecialMask |= SPECIAL_MASK_SSR_FACE;
                 } else if (std::strcmp(s, "ReflectionFace") == 0) {
-                    m_SpecialMask |= 2;
+                    m_SpecialMask |= SPECIAL_MASK_REFLECTION_FACE;
                 } else if (std::strcmp(s, "ReflectionFaceTarget") == 0) {
                     m_SpecialMask |= 0x10;
                 } else if (std::strcmp(s, "CustomBloom") == 0) {
                     m_SpecialMask |= 0x20;
                 } else if (std::strcmp(s, "MeshFog") == 0) {
-                    m_RenderCategory = 0x26;
+                    m_RenderCategory = RENDER_CATEGORY_MESH_FOG;
                 } else if (std::strcmp(s, "MaskedModel") == 0) {
                     m_RenderCategory = 0x27;
                 } else if (std::strcmp(s, "SSR_Disable") == 0) {
@@ -218,9 +218,9 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
                 } else if (std::strcmp(s, "SSR_DisableMask") == 0) {
                     m_RenderCategory = 0x2e;
                 } else if (std::strcmp(s, "AfterReflection") == 0) {
-                    m_SpecialMask |= 0x800;
+                    m_SpecialMask |= SPECIAL_MASK_AFTER_REFLECTION;
                 } else if (std::strcmp(s, "DisableAfterReflection") == 0) {
-                    m_SpecialMask |= 0x1000;
+                    m_SpecialMask |= SPECIAL_MASK_DISABLE_AFTER_REFLECTION;
                 } else if (std::strcmp(s, "DisableSunShadow") == 0) {
                     m_SpecialMask |= 0x8000;
                 } else if (std::strcmp(s, "EarlyPass") == 0) {
@@ -248,20 +248,20 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
             arg.m_Model->GetMaterial(arg.m_Res->GetMaterialIndex())->FindUserData("Coating")) {
         const char* s = ud->GetString()[0]->chars;
         if (std::strcmp(s, "aniso") == 0) {
-            m_RenderCategory = 0x11;
+            m_RenderCategory = RENDER_CATEGORY_ANISO_COATING;
         } else if (std::strcmp(s, "reflection_cube") == 0) {
-            m_SpecialMask |= 4;
+            m_SpecialMask |= SPECIAL_MASK_COATING_CUBE;
         } else if (std::strcmp(s, "reflection_plane") == 0) {
-            m_SpecialMask |= 8;
+            m_SpecialMask |= SPECIAL_MASK_COATING_PLANE;
         } else if (std::strcmp(s, "aurora") == 0) {
-            m_RenderCategory = 0x29;
+            m_RenderCategory = RENDER_CATEGORY_AURORA_COATING;
         }
     }
     if (ShapeBone(arg)->FindUserData("ReflectionMap") != nullptr) {
-        m_RenderCategory = 0x16;
+        m_RenderCategory = RENDER_CATEGORY_REFLECTION_MAP;
     }
     if (ShapeBone(arg)->FindUserData("DecalShield") != nullptr) {
-        m_RenderCategory = 0x2d;
+        m_RenderCategory = RENDER_CATEGORY_DECAL_SHIELD;
     } else if (m_RenderCategory == 0) {
         const nn::g3d::ResBone* bone = ShapeBone(arg);
         if (const nn::g3d::ResUserData* ud = bone->FindUserData("ReflectionPlane")) {
@@ -270,7 +270,7 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
             }
         } else if (const nn::g3d::ResUserData* ud = bone->FindUserData("DecalParams")) {
             if (static_cast<s32>(ud->GetFloat()[0]) == 1) {
-                m_RenderCategory = 5;
+                m_RenderCategory = RENDER_CATEGORY_DECAL;
             }
         }
     }

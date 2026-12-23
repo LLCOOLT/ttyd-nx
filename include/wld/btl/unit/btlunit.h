@@ -76,6 +76,7 @@ struct BATTLEDATA {
 };
 
 // The data tables by name; see unit_data.h.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_BattleDataTable;
 /** Adds a data table unless one has the name already. */
 void AddBattleData(const char* name, BATTLEDATA* data);
@@ -309,7 +310,7 @@ public:
         m_HpGaugeTo = now;
         m_HpGaugeTimer = time;
         m_HpGaugeDelayTimer = delay;
-        m_HpGaugeFlags |= 1;
+        m_HpGaugeFlags |= HPGAUGEFLAG_LAST_ATTACK;
     }
 
     /** Sets the HP, and starts the HP gauge there. */
@@ -845,7 +846,7 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
         p->m_MotionSpeed = 1.0f;
         p->m_MotionFrame = 0.0f;
     }
-    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_POSE_MASK) | flags;
 }
 
 /**
@@ -862,7 +863,7 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
         p->m_MotionSpeed = 1.0f;
         p->m_MotionFrame = 0.0f;
     }
-    p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | (damage ? flags | 8 : flags);
+    p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_POSE_MASK) | (damage ? flags | disp::BTL_ANMFLG_DAMAGE : flags);
     p->m_PoseFrameRate = 1.0f;
 }
 

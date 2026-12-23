@@ -205,7 +205,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         m_ClearsBlur = false;
     }
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
-    // FAKE: the branch weights on the transition's state and on m_HasBrightness.
+    // Kept (possibly original): the branch weights on the transition's state and on m_HasBrightness.
     if (!m_IsTransitioning || __builtin_expect(m_TransitionState < 2, 1)) {
         // The correction of the frame.
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);

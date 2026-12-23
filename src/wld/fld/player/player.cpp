@@ -511,12 +511,12 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
             std::string_view style = m_Style->m_Name;
             party::Party* partner;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
-                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
+                (m_Party->m_PartyMemberType == pouch::PARTY_YOSHI && !m_Party->canBeCalled()) ||
                 ((partner = m_Party, ReloadPartyMemberType(partner) == 5) && !partner->canBeCalled() &&
                  (m_Flags->action & ACTION_CLOUDA_WIND))) {
                 m_Party->forceCancelAction();
                 m_Party->damageKnockBack(knockBackDir);
-            } else if (m_Party->m_PartyMemberType == 2 && !m_Party->canBeCalled()) {
+            } else if (m_Party->m_PartyMemberType == pouch::PARTY_NOKOTARO && !m_Party->canBeCalled()) {
                 m_Party->cancelAction();
             }
         }
@@ -524,12 +524,13 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
-                (m_Party->m_PartyMemberType == 4 && !m_Party->canBeCalled()) ||
-                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
+                (m_Party->m_PartyMemberType == pouch::PARTY_YOSHI && !m_Party->canBeCalled()) ||
+                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" &&
+                 m_Party->m_PartyMemberType == pouch::PARTY_BARREL &&
                  !m_Party->canBeCalled()) ||
-                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                (m_Party->m_PartyMemberType == pouch::PARTY_CLOUD && !m_Party->canBeCalled() &&
                  (m_Flags->action & ACTION_CLOUDA_WIND)) ||
-                (m_Party->m_PartyMemberType == 6 && !m_Party->canBeCalled() &&
+                (m_Party->m_PartyMemberType == pouch::PARTY_VIVIAN && !m_Party->canBeCalled() &&
                  (m_Flags->action & ACTION_VIVIAN_HIDE))) {
                 m_Party->forceCancelAction();
                 m_Party->damageToge();
@@ -546,10 +547,11 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
                 // FAKE: the u32 view of canBeCalled keeps this call out of line, as in main.
-                (m_Party->m_PartyMemberType == 4 && (PartyCanBeCalled(m_Party) & 1) == 0) ||
-                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" && m_Party->m_PartyMemberType == 3 &&
+                (m_Party->m_PartyMemberType == pouch::PARTY_YOSHI && (PartyCanBeCalled(m_Party) & 1) == 0) ||
+                (std::string_view(m_Style->m_Name) != "MarioBarrelLift" &&
+                 m_Party->m_PartyMemberType == pouch::PARTY_BARREL &&
                  !m_Party->canBeCalled()) ||
-                (m_Party->m_PartyMemberType == 5 && !m_Party->canBeCalled() &&
+                (m_Party->m_PartyMemberType == pouch::PARTY_CLOUD && !m_Party->canBeCalled() &&
                  (m_Flags->action & ACTION_CLOUDA_WIND))) {
                 m_Party->forceCancelAction();
                 m_Party->damageFire();
@@ -825,7 +827,7 @@ bool Player::isEnablePartyAbility() {
     if (m_SystemCtrl->type == SYSTEM_CTRL_NONE && canAct() && !m_InDamageEvent &&
         !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent) && isOnGround() && !m_DisableCallParty) {
         if (!(m_DisableMenu || m_DisableMenuBy[0] || m_DisableMenuBy[1] || m_DisableMenuForParty) ||
-            (m_Party != nullptr && m_Party->m_PartyMemberType == 5 &&
+            (m_Party != nullptr && m_Party->m_PartyMemberType == pouch::PARTY_CLOUD &&
              !(mario->m_Flags->action & ACTION_CLOUDA_WIND))) {
             if (party::g_Manager->canStartAbility() || isYoshiRide()) {
                 if (!m_DisablePartyAbility && !isState(STATE_OTOTO)) {
@@ -2389,7 +2391,7 @@ static inline bool IsFrontFace(const chr::Chr& chr) {
     if (chr::PeraCalculator* pera = d.m_Pera.get()) {
         return pera->getSide() == 1 || pera->getSide() == 0 || pera->getSide() == 4;
     }
-    if (d.m_PeraType != 4) {
+    if (d.m_PeraType != chr::PeraType_FixFront) {
         return d.m_FlipDir > 0.0f;
     }
     return (d.m_Flags & 0x100) != 0;
@@ -3198,7 +3200,7 @@ static void UpdateRideEffects(Player* player) {
     }
 
     bool inWater = (static_cast<s32>(player->m_HitFootFlag) < 0);
-    bool isDrawn = (player->m_DrawFlags & chr::DRAW_FLAG_DRAWN) != 0;
+    bool isDrawn = (player->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0;
     bool inWaterDrawn = inWater && isDrawn;
     if (!inWater && isDrawn) {
         player->m_LastShipY = player->m_Position.get_y();
@@ -3309,7 +3311,7 @@ void Player::updateVisibility() {
         applySystemFlag(&sub->m_Loads3);
     }
     if (pouch::g_PouchData->hp <= 0) {
-        m_StatusFlags |= 0x40000;
+        m_StatusFlags |= chr::STATUS_NO_CTRL;
     }
     getKey().update(this);
     m_StopWait->update(this);
@@ -3775,7 +3777,7 @@ blink_done:
             mat = m_SurfaceMaterial;
         } else if (isCheckToHitMapLower()) {
             mat = m_HitFootMaterials[1];
-        } else if ((m_StatusFlags & 0x206) == 0) {
+        } else if ((m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_FLOAT)) == 0) {
             mat = m_HitFootMaterials[0];
         }
         if (mat == 0x29) {
@@ -3833,7 +3835,8 @@ blink_done:
 
     {
         StopWait* stopWait = m_StopWait.get();
-    if (stopWait->request && !stopWait->stopped && !(m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) && (stopWait->flags & 3) == 3) {
+    if (stopWait->request && !stopWait->stopped && !(m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) &&
+        (stopWait->flags & (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) == (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) {
         m_Position.set_x(m_SetPos.get_x());
         m_Position.set_z(m_SetPos.get_z());
     }
@@ -4184,7 +4187,8 @@ void Player::updateHit() {
     math::Vec3 offset = m_SystemCtrl->floorOffset;
     bool allowPartyY = true;
     if ((m_Flags->event & EVENT_PARTY_COMMAND) != 0 && m_Party != nullptr) {
-        allowPartyY = (m_Party->m_PartyMemberType != 2 && m_Party->m_PartyMemberType != 4);
+        allowPartyY = (m_Party->m_PartyMemberType != pouch::PARTY_NOKOTARO &&
+                       m_Party->m_PartyMemberType != pouch::PARTY_YOSHI);
     }
 
     math::Vec3 setPos = m_SetPos;
@@ -4458,7 +4462,7 @@ void Player::updateHit() {
                 m_NoFollowExists[i] = small;
             }
         }
-        if (m_Party->m_PartyMemberType == 5) {
+        if (m_Party->m_PartyMemberType == pouch::PARTY_CLOUD) {
             for (s32 i = 0; i < 16; i++) {
                 if (!m_NoFollowBigExists[i]) {
                     continue;
@@ -4536,11 +4540,11 @@ struct Koopa2DBodyProbe {
 static inline bool IsKoopa2DBodyProbeOff(s32 kind, const Player* player) {
     bool off = false;
     if (kind == 1) {
-        off = (player->m_StatusFlags & 2) == 0;
+        off = (player->m_StatusFlags & chr::STATUS_JUMP) == 0;
     } else if (kind == 2) {
-        off = (player->m_StatusFlags & 2) != 0;
+        off = (player->m_StatusFlags & chr::STATUS_JUMP) != 0;
     } else if (kind == 3) {
-        off = (player->m_StatusFlags & 6) != 0;
+        off = (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0;
     }
     return off;
 }
@@ -4653,7 +4657,7 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
         }
     }
     for (mobj::Mobj* chr : hits) {
-        chr->m_DrawFlags |= 0x80000000;
+        chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_KOOPA2D_HEADHIT;
     }
     hits.clear();
     return std::move(hits);
@@ -4747,7 +4751,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
         HitKoopa2DSphere(sphere, off, nameLength, hits);
     }
     for (mobj::Mobj* chr : hits) {
-        chr->m_DrawFlags |= 0x40000000;
+        chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_KOOPA2D_BODYHIT;
     }
 }
 
@@ -4766,7 +4770,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player
         HitKoopa2DSphere(sphere, false, 1, hits);
     }
     for (mobj::Mobj* chr : hits) {
-        chr->m_DrawFlags |= 0x40000000;
+        chr->m_HitPlaceFlags |= collision::hit::HIT_PLACE_FLAG_KOOPA2D_BODYHIT;
     }
 }
 

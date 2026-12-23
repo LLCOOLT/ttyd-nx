@@ -159,7 +159,7 @@ void Mobj::setup() {
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
-    GetObj(this)->m_BoundingType = 1;
+    GetObj(this)->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DEFAULT;
     loads.changeAnime("静止", 0, false, 0);
     loads.resizeCh(8);
     m_BlendCh = 7;

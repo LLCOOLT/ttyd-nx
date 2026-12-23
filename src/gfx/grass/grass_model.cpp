@@ -373,7 +373,7 @@ void GrassModel::calcWorld() {
     BonesBlock* block = m_Bones.map<BonesBlock>();
     if (block != nullptr) {
         for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-            // The first three columns of the 4x4 matrix, stored by columns.
+            // FAKE: the cast to a matrix of another type. The first three columns of the 4x4 matrix, stored by columns.
             nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(m_BoneMatrices[i]));
             nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
         }

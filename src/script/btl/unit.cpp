@@ -3770,43 +3770,6 @@ static const s32 DAMAGE_CODE_AC_AVOID = 0x28;
 static const s32 AC_SUCCESS_AVOID = 10;
 
 /**
- * The unit dodges: its damage is "AVOID" from itself, a dodge by the action command shows its text over the
- * unit (higher when the other player unit stands in front), and the unit's damage event runs for `code`.
- */
-static inline BTLUNIT* GetMarioLocal(wld::btl::BattleWork* bw) {
-    // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
-    register BTLUNIT* const* units asm("x11") = reinterpret_cast<BTLUNIT* const*>(
-        __builtin_annotation(reinterpret_cast<uintptr_t>(bw->m_Units), "fake1"));
-    FAKE_VALUE(units);  // FAKE: binds `units` to x11
-    for (s32 i = 0; i < wld::btl::UNIT_MAX; i++) {
-        register BTLUNIT* unit asm("x9") = units[i];
-        FAKE_VALUE(unit);  // FAKE: binds `unit` to x9, which leaves x10 to the loop's counter
-        if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == BTL_BELONG_PLAYER) {
-            return unit;
-        }
-    }
-    return nullptr;
-}
-
-/** The player's partner, or null. */
-static inline BTLUNIT* GetPartyLocal(wld::btl::BattleWork* bw) {
-    // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
-    bw = reinterpret_cast<wld::btl::BattleWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(bw), "fake2"));
-    register BTLUNIT* const* units asm("x11") = reinterpret_cast<BTLUNIT* const*>(
-        __builtin_annotation(reinterpret_cast<uintptr_t>(bw->m_Units), "fake1"));
-    FAKE_VALUE(units);  // FAKE: binds `units` to x11
-    for (s32 i = 0; i < wld::btl::UNIT_MAX; i++) {
-        register BTLUNIT* unit asm("x9") = units[i];
-        FAKE_VALUE(unit);  // FAKE: binds `unit` to x9, which leaves x10 to the loop's counter
-        if (unit != nullptr && !(unit->m_UnitFlags & UNITFLAG_NoPartyCharactor) &&
-            unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == BTL_BELONG_PLAYER) {
-            return unit;
-        }
-    }
-    return nullptr;
-}
-
-/**
  * Makes a unit dodge an attack: the sign for an evaded hit appears if an action command did it, and the
  * unit's script for being hit runs.
  */
@@ -3821,16 +3784,21 @@ static void StartAvoid(s32 id, s32 code) {
             pos = unit->m_Position;
             pos.set_y(pos.get_y() + 40.0f);
             if ((unit->m_KindId == UNITKIND_PARTY) | (unit->m_KindId == UNITKIND_MARIO)) {
+                // Higher when the other player unit stands in front.
+                BTLUNIT* other;
+                // FAKE: the annotations hide `g_BattleWork` from the loop optimiser, which then keeps the unit
+                // array's address in a register of its own.
                 if (unit->m_KindId == UNITKIND_PARTY) {
-                    BTLUNIT* mario = GetMarioLocal(g_BattleWork);
-                    if (mario != nullptr && pos.get_x() <= mario->m_Position.get_x()) {
-                        pos.set_y(pos.get_y() + 20.0f);
-                    }
+                    other = reinterpret_cast<wld::btl::BattleWork*>(
+                        __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))->getMario();
                 } else {
-                    BTLUNIT* party = GetPartyLocal(g_BattleWork);
-                    if (party != nullptr && pos.get_x() <= party->m_Position.get_x()) {
-                        pos.set_y(pos.get_y() + 20.0f);
-                    }
+                    other = reinterpret_cast<wld::btl::BattleWork*>(
+                        __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))->getParty();
+                }
+                if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
+                    f32 y = pos.get_y();
+                    FAKE_VALUE_FP(y);  // FAKE: `y` lives a little longer, so it gets its register before the x
+                    pos.set_y(y + 20.0f);
                 }
             }
             g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(AC_SUCCESS_AVOID, pos.get_x(),

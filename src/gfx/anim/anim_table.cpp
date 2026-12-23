@@ -119,7 +119,7 @@ void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
         if (name[end] == '.') {
             break;
         }
-        // FAKE: [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end tests
+        // Kept (possibly original): [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end tests
         // '.' first (cmp + ccmp, loop unrotated as the original); without it the tests are lowered 0-first.
         if (name[end] == '\0') [[unlikely]] {
             break;

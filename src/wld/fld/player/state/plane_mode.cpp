@@ -295,7 +295,7 @@ void PlaneMode::update(Player* player) {
         hit->m_Airborne = true;
         hit->clearPushes();
         hit->pushCount = 0;
-        player->m_StatusFlags = (player->m_StatusFlags & ~0x6u) | chr::STATUS_FALL;
+        player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
         TouchedVec().push_back(math::Vec3(player->m_Position));
         TouchedPrevVec().push_back(math::Vec3(player->m_Position));
         FAKE_BARRIER_VOLATILE(); // FAKE: one shared block for the step's store (not tail-duplicated)
@@ -844,7 +844,7 @@ void PlaneMode::postCollision(Player* player) {
     if (m_Step != PLANE_STEP_SHORTCUT) {
         return;
     }
-    u32 drawFlags = player->m_DrawFlags;
+    u32 hitPlaces = player->m_HitPlaceFlags;
     if (!player->m_LectureMode) {
         StopWait* stop = player->m_StopWait.get();
         if (stop->isStop() || stop->request) {
@@ -854,11 +854,11 @@ void PlaneMode::postCollision(Player* player) {
     if (m_KeepPos) {
         return;
     }
-    if (drawFlags & 0x200) {
+    if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONCEIL) {
         // A wall.
         m_EndReason = 5;
         m_Step = PLANE_STEP_SHORTCUT + 1;
-    } else if (drawFlags & 0x80) {
+    } else if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         // The ground.
         m_EndReason = 3;
         m_Step = PLANE_STEP_SHORTCUT + 1;

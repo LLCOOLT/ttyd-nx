@@ -3,6 +3,7 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -185,7 +186,7 @@ s32 ButtonDownMain() {
             break;
         case 0: {
             ac->m_ResultAC = 0;
-            ac->m_Result = 1;
+            ac->m_Result = ACSTATUS_WAIT;
             ac->m_OutputParams[0] = 0;
             g_BattleWork->m_UIManager->getUI<ui::UIButtonDown>()->start();
             for (s32 i = 0; i < 13; i++) {

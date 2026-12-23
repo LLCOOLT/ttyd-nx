@@ -9,6 +9,7 @@
 #include "snd/snd.h"
 #include "sys/system.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -110,7 +111,7 @@ s32 ShotMain() {
         switch (ac->m_Timer) {
         case 0: {
             g_BattleWork->m_UIManager->getUI<ui::UIShot>()->start();
-            ac->m_Result = 1;
+            ac->m_Result = ACSTATUS_WAIT;
             ac->m_ResultAC = 0;
             ac->m_ShotPowerMin = static_cast<f32>(ac->m_Params[2]);
             ac->m_ShotPowerMax = static_cast<f32>(ac->m_Params[3]);

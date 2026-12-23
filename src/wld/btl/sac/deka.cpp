@@ -468,7 +468,7 @@ void DekaDamagePose(unit::BTLUNIT* unit, unit::UNITPARTS* body) {
                 : nullptr;
         if (queen != nullptr) {
             if (unit::UNITPARTS* head = queen->getParts(2)) {
-                unit::ChangePose(head, "N_Head_DamageA1", 0.0f, 3, false);
+                unit::ChangePose(head, "N_Head_DamageA1", 0.0f, unit::ANIME_FLAGS_SET_POSE, false);
                 head->changePoseCh(1, "N_Face_DamageA1", false);
             }
         }

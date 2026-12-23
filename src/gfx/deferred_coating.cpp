@@ -89,7 +89,8 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     // The rainbow coatings of the opaque and translucent collects.
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
-            return (e->m_CollectType & 0x101) != 0 && static_cast<u32>(e->m_ShaderType - 0x11) < 2;
+            return (e->m_CollectType & (element::COLLECT_DEFAULT | element::COLLECT_AFTER_REFLECTION)) != 0 &&
+                static_cast<u32>(e->m_ShaderType - 0x11) < 2;
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0 && m_RainbowLut.IsValid()) {
@@ -149,7 +150,8 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
 
     // The elements of shader type 0x29.
     count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return (e->m_CollectType & 1) != 0 && e->m_ShaderType == 0x29; },
+        [](const element::Element* e) { return (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
+        e->m_ShaderType == 0x29; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
         {
@@ -202,7 +204,8 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
             bool noOwner = owner == nullptr;
             bool drawn;
             if (!noOwner) {
-                drawn = (e->m_CollectType & 0x101) != 0 && (owner->m_SpecialMask & 0x2000) != 0;
+                drawn = (e->m_CollectType & (element::COLLECT_DEFAULT | element::COLLECT_AFTER_REFLECTION)) != 0 &&
+                    (owner->m_SpecialMask & Shape::SPECIAL_MASK_FOREMOST_COATING) != 0;
             }
             return !noOwner && drawn;
         },

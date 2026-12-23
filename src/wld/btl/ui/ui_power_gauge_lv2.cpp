@@ -7,6 +7,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
@@ -77,11 +78,11 @@ void UIPowerGaugeLv2::draw() {
                     m_Key->changeAnime("AC_Parts_Key_Glow", 9, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 9);
                     m_Key->setAnimeSpeed(0.0f, 9);
-                    if (!m_PushSound.isValid() && ac->m_Result == 1) {
+                    if (!m_PushSound.isValid() && ac->m_Result == ac::ACSTATUS_WAIT) {
                         m_PushSound = snd::se::Play("push", "SE_BTL_SYS_CLDA_Button_Push_Light_lp", snd::Fade(0.0f),
                                                 0.0f, 1.0f);
                     }
-                    if (ac->m_Result != 1 && m_PushSound.isValid()) {
+                    if (ac->m_Result != ac::ACSTATUS_WAIT && m_PushSound.isValid()) {
                         snd::se::Stop(m_PushSound, snd::Fade(0.0f));
                     }
                 } else {
@@ -100,7 +101,7 @@ void UIPowerGaugeLv2::draw() {
                     m_Star->changeAnime("AC_Parts_Redstar_Off", 1, 0, 0.0f);
                 }
             }
-            if (ac->m_Result != 1 && m_PushSound.isValid()) {
+            if (ac->m_Result != ac::ACSTATUS_WAIT && m_PushSound.isValid()) {
                 snd::se::Stop(m_PushSound, snd::Fade(0.0f));
             }
             // The gauge's sound rises with it while the command runs.
@@ -252,7 +253,7 @@ void UIPowerGaugeLv2::draw() {
             m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
             m_Gauge->show();
             m_PrevGauge = gauge;
-            if (ac->m_Result == 0 || ac->m_Result == 2) {
+            if (ac->m_Result == 0 || ac->m_Result == AC_RESULT_SUCCESS) {
                 m_Check->isShow();
             }
         }

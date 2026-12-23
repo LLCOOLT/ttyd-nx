@@ -10,6 +10,7 @@ extern "C" {
  * LMS_SetMemFuncs's two stores, as in main. Hidden, so every unit still reaches them directly (adrp), as main
  * does.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 

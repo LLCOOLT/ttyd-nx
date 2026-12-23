@@ -374,7 +374,7 @@ static inline f32 GetTurnX(const MassNpc* pose, bool back1, bool back2) {
 void extMain() {
     MassWork* work = &fld::nannpc::GetMassWork();
     void* cameraRx;
-    if (!(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x8))) {
+    if (!(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_ITEMGET))) {
         if (work->main) {
             work->main();
         }

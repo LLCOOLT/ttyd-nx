@@ -147,7 +147,7 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            // FAKE: branch weight: main places the star's time test out of line.
+            // Kept (possibly original): branch weight: main places the star's time test out of line.
             if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
                 UILayer* star = m_Star;
                 if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {

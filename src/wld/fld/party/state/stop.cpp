@@ -39,7 +39,7 @@ void Stop::update(Party* party) {
         party->isCheckMapAdhere() &&
         (party->m_Data == nullptr || !party->m_Data->floating ||
          !(player::GetMario()->m_Position.get_y() > party->m_Position.get_y())) &&
-        !(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN)) {
+        !(party->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND)) {
         party->m_Position.set_y(party->m_Position.get_y() - 0.1f);
     }
     if (!party->m_StopRequest.get() && !party->m_Action.get()) {

@@ -125,7 +125,7 @@ struct PlayerParam {
     u8 pad_11d[0x120 - 0x11d];
     // The name of the pipe case the player stands at (Check_Dokan).
     std::string m_DokanCaseName;  // 0x120
-    bool m_YAccess;  // 0x138: an access is offered
+    u8 m_YAccess;  // 0x138: an access is offered (1), or not (0)
     bool m_YAccessNew;  // 0x139: it was just offered; its balloon opens this frame
     bool m_YAccessKeep;  // 0x13a: it was just taken back; its balloon closes after the delay
     bool m_BalloonForceOff;  // 0x13b (player::EnableBalloonForceOff, DisableBalloonForceOff)

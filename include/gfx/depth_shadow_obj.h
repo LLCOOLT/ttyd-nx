@@ -179,7 +179,7 @@ public:
     };
 
     /** The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle". */
-    // FAKE: hidden visibility: the original reads the vector's data pointer directly
+    // Kept (possibly original): hidden visibility: the original reads the vector's data pointer directly
     // (adrp+ldr) from other units, not through the GOT.
     __attribute__((visibility("hidden"))) static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
 

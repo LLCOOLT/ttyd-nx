@@ -387,7 +387,7 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
 
 /** A model's calcWorld is skipped while it is hidden when the manager's flag 11 is set. */
 bool IsWorldCalculated(const ModelObj* model, bool skipsHidden) {
-    return !skipsHidden || (model->m_HideFlags & 7) == 0;
+    return !skipsHidden || (model->m_HideFlags & RenderObj::HIDE_MASK) == 0;
 }
 
 }  // namespace
@@ -571,7 +571,8 @@ void SceneObj::_update(bool serial) {
                     s32 index = 0;
                     for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
                         if (index == next) {
-                            if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
+                            if (!(m_Manager->m_UpdateFlags & 0x800) ||
+                                ((*it)->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
                                 (*it)->calcWorld();
                             }
                             next = (*counter)++;
@@ -582,7 +583,7 @@ void SceneObj::_update(bool serial) {
             }
         } else {
             for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
-                if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
+                if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
                     (*it)->calcWorld();
                 }
             }

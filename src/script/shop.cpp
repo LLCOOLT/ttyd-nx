@@ -407,7 +407,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         FAKE_BARRIER();
         item->m_GetEventType = 2;
         item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
-        item->m_StatusFlags &= ~0x10000;
+        item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
         item->m_ItemFlags |= wld::fld::item::ITEM_FLG_NO_GET;
         item->setCheckToHitMap(false);
 

@@ -185,7 +185,7 @@ top:
                 puni->m_ModeTimer -= puni->m_ModeTimer2;
             }
             step -= 1.0f;
-            if (puni->m_Anim != 9) {
+            if (puni->m_Anim != POSE_END_NUM) {
                 puni->m_Anim = POSE_END_NUM;
             }
         }

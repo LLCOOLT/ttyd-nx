@@ -50,7 +50,7 @@ void Fall::postCollision(Item* item) {
     if (CheckWaterFall(item)) {
         return;
     }
-    if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
+    if ((item->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) {
         // A short fall lands at once; a longer one bounds.
         ItemStateId next;
         if (m_Time > 2.0f) {

@@ -35,7 +35,7 @@ public:
 
     // The script's MessageHandle::opAssign (member-wise; defaulted in src/script/msg.cpp, which instantiates
     // it).
-    // FAKE: hidden visibility, so that the registration takes its address with adrp/add.
+    // Kept (possibly original): hidden visibility, so that the registration takes its address with adrp/add.
     __attribute__((visibility("hidden"))) Handle& operator=(const Handle& other);
 
     // The message, or null when it is gone.

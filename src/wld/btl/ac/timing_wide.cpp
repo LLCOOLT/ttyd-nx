@@ -1,6 +1,7 @@
 // The wide timing action command (entry 1 of the action command table).
 
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -52,7 +53,7 @@ s32 TimingWideMain() {
         ac->m_OutputParams[1] = 0;
         ac->m_OutputParams[2] = 0;
         ac->m_Timer = 99;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         return 1;
     }
     case 100:

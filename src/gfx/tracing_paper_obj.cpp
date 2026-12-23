@@ -62,7 +62,8 @@ static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
 /** Draws every tracing paper element as one layer. */
 void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
     s32 count = m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_CollectType != 0x400 && e->m_ShaderType == 0x22; },
+        [](const element::Element* e) { return e->m_CollectType != element::COLLECT_COMBINE_ALBEDO &&
+        e->m_ShaderType == 0x22; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count == 0) {
         return;
@@ -86,7 +87,7 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
     for (s32 i = 0; i < LAYER_COUNT; i++) {
         s32 count = m_ElementManager->pickup(
             [this](const element::Element* e) {
-                if (e->m_CollectType == 0x400) {
+                if (e->m_CollectType == element::COLLECT_COMBINE_ALBEDO) {
                     return false;
                 }
                 bool isPaper = e->m_ShaderType == 0x22;
@@ -124,7 +125,7 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
     if (m_HasUngrouped) {
         s32 count = m_ElementManager->pickup(
             [](const element::Element* e) {
-                if (e->m_CollectType == 0x400) {
+                if (e->m_CollectType == element::COLLECT_COMBINE_ALBEDO) {
                     return false;
                 }
                 Shape* shape = e->m_Owner.get<Shape>();

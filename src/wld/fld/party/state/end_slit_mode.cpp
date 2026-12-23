@@ -19,9 +19,6 @@ namespace fld {
 namespace party {
 namespace state {
 
-// The partner type of Vivian (m_PartyMemberType), who trails a tail.
-static const s32 PARTY_VIVIAN = 6;
-
 EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLeft(false) {}
 
 EndSlitMode::~EndSlitMode() {}
@@ -115,7 +112,7 @@ void EndSlitMode::exit(Party* party) {
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();
     }
-    if (party->m_PartyMemberType == PARTY_VIVIAN && party->m_Tail != nullptr) {
+    if (party->m_PartyMemberType == pouch::PARTY_VIVIAN && party->m_Tail != nullptr) {
         party->m_Tail->enabled = true;
         party->m_Tail->points.clear();
     }

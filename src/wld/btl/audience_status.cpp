@@ -23,6 +23,7 @@
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
 #include "ui/hud/monosiri.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/system.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
@@ -187,7 +188,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
         }
         checkMemberOutOfScreen(no);
         break;
-    case 1:
+    case audience::AUDIENCE_STATUS_WAIT_HURIMUKI:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -196,7 +197,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 2:
+    case audience::AUDIENCE_STATUS_WAIT_KUBI_KATAMUKE:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -205,7 +206,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 3:
+    case audience::AUDIENCE_STATUS_WAIT_JUMP:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -214,7 +215,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 4:
+    case audience::AUDIENCE_STATUS_JOY_RAISE_ARM:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -223,7 +224,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 5:
+    case audience::AUDIENCE_STATUS_JOY_JUMP:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -232,7 +233,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 6:
+    case audience::AUDIENCE_STATUS_JOY_JUMP2:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -250,31 +251,31 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 8:
+    case audience::AUDIENCE_STATUS_ITEMON:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_item_on");
             member->m_Seq++;
         }
         break;
-    case 9:
+    case audience::AUDIENCE_STATUS_ITEMTHROW:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_item_throw");
             member->m_Seq++;
         }
         break;
-    case 10:
+    case audience::AUDIENCE_STATUS_BOOING:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_damage", "btl_audience_kinopio_booing");
             member->m_Seq++;
         }
         break;
-    case 11:
+    case audience::AUDIENCE_STATUS_DAMAGE:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_damage", "btl_audience_kinopio_damage");
             member->m_Seq++;
         }
         break;
-    case 12:
+    case audience::AUDIENCE_STATUS_ENTER:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -283,7 +284,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 13:
+    case audience::AUDIENCE_STATUS_ENTER_SIDE:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -292,7 +293,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 14:
+    case audience::AUDIENCE_STATUS_ESCAPE:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -301,7 +302,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 15:
+    case audience::AUDIENCE_STATUS_ESCAPE_SIDE:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -310,7 +311,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 16:
+    case audience::AUDIENCE_STATUS_DAMAGE_ESCAPE:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -319,67 +320,67 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 17:
+    case audience::AUDIENCE_STATUS_SLEEP:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_damage", "btl_audience_kinopio_sleep");
             member->m_Seq++;
         }
         break;
-    case 18:
+    case audience::AUDIENCE_STATUS_TRANS_EVT:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_trans", "btl_audience_kinopio_trans");
             member->m_Seq++;
         }
         break;
-    case 19:
+    case audience::AUDIENCE_STATUS_INTRUDE:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_intrude");
             member->m_Seq++;
         }
         break;
-    case 20:
+    case audience::AUDIENCE_STATUS_SING:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_sing", "btl_audience_kinopio_sing");
             member->m_Seq++;
         }
         break;
-    case 21:
+    case audience::AUDIENCE_STATUS_SHELL:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_shell", "btl_audience_kinopio_shell");
             member->m_Seq++;
         }
         break;
-    case 22:
+    case audience::AUDIENCE_STATUS_IGNITE:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_ignite");
             member->m_Seq++;
         }
         break;
-    case 23:
+    case audience::AUDIENCE_STATUS_FIRE:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_fire");
             member->m_Seq++;
         }
         break;
-    case 24:
+    case audience::AUDIENCE_STATUS_EAT:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_eat", "btl_audience_kinopio_eat");
             member->m_Seq++;
         }
         break;
-    case 25:
+    case audience::AUDIENCE_STATUS_OUT_STAGE:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_out_stage");
             member->m_Seq++;
         }
         break;
-    case 26:
+    case audience::AUDIENCE_STATUS_NOZZLE_RETURN:
         if (member->m_Seq == 0) {
             runMemberEvent(no, !(facing >= 0.0f), "audience_wait", "btl_audience_kinopio_nozzle_return");
             member->m_Seq++;
         }
         break;
-    case 27:
+    case audience::AUDIENCE_STATUS_EVENT:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;
@@ -392,7 +393,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
         break;
     }
 
-    if (member->m_Status == 22) {
+    if (member->m_Status == audience::AUDIENCE_STATUS_IGNITE) {
         bool first = m_FuseBombNum++ == 0;
         math::Vec3 old = m_FuseBombPosition;
         math::Vec3 pos = member->m_Position * ui::g_DispScale;
@@ -422,7 +423,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
         rem -= dt;
     }
 
-    if (member->m_Kind == 13) {
+    if (member->m_Kind == audience::AUDIENCE_KIND_PAKKUN) {
         member->m_OffsetPosition.set_y(0.0f);
         member->m_SubOffsetPosition.set_y(0.0f);
         member->m_Gravity = 0.0f;
@@ -443,7 +444,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
     }
 
     f32 dispX, dispY;
-    if (member->m_Kind == 4) {
+    if (member->m_Kind == audience::AUDIENCE_KIND_TERESA) {
         f32 step = pouch::g_PouchData->fieldTimeStep * 0.05f;
         f32 phase = member->m_FloatPhase + step;
         if (phase >= 6.283184f) {

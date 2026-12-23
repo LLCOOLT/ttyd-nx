@@ -139,7 +139,7 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         }
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
-    // FAKE: the branch hint only orders the blocks: the original lays out the blocks of reserve() before the
+    // Kept (possibly original): the branch hint only orders the blocks: the original lays out the blocks of reserve() before the
     // read of "Decal_DrawPass".
     if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
         s32 count = shields->GetCount();

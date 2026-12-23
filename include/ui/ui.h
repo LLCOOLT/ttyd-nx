@@ -154,7 +154,7 @@ static_assert(offsetof(SceneNode, m_UIs) == 0x90, "SceneNode layout");
 
 /** The process that keeps the 2D scene's nodes (RTTI name). */
 struct Manager : public sys::proc::Proc {
-    // Deletes every node (the complete-object one is).
+    // Deletes every node.
     ~Manager() override;
     // Inline: a translation unit that only constructs the class then cannot emit an
     // available_externally copy of the vtable, which would make the vtable preemptible (reached

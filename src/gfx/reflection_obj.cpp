@@ -1213,7 +1213,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
                     if (e->m_ShaderType == 0x2e) {
                         return true;
                     }
-                    if (picksOverlay && e->m_CollectType == 0x100) {
+                    if (picksOverlay && e->m_CollectType == element::COLLECT_AFTER_REFLECTION) {
                         return true;
                     }
                     // FAKE: the test of the owner is combined with the flag again, as in HasSpecialMask.
@@ -1239,7 +1239,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
                         if (e->m_ShaderType == 0x2e) {
                             return true;
                         }
-                        if (picksOverlay && e->m_CollectType == 0x100) {
+                        if (picksOverlay && e->m_CollectType == element::COLLECT_AFTER_REFLECTION) {
                             return true;
                         }
                         // FAKE: the test of the owner is combined with the flag again, as in HasSpecialMask.
@@ -1268,7 +1268,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         if (!m_SkipsFaceMarks) {
             withForce = m_Scene->m_ElementManager->pickup(
                 [](const element::Element* e) {
-                    if (!IsReflectedShader(e->m_ShaderType) || e->m_CollectType != 1) {
+                    if (!IsReflectedShader(e->m_ShaderType) || e->m_CollectType != element::COLLECT_DEFAULT) {
                         return false;
                     }
                     return HasSpecialMask(e, 0x80);
@@ -1340,11 +1340,11 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         (isFaceTargetEnabled() && m_FaceTargetRenderSize._v[0] > 0.0f && m_FaceTargetRenderSize._v[1] > 0.0f &&
          m_FaceTargetRenderSize._v[2] > 0.0f)) {
         m_Scene->m_ElementManager->pickupUnsorted(&faceList, [](const element::Element* e) {
-            if (e->m_CollectType != 1 || !IsReflectedShader(e->m_ShaderType)) {
+            if (e->m_CollectType != element::COLLECT_DEFAULT || !IsReflectedShader(e->m_ShaderType)) {
                 return false;
             }
             Shape* shape = e->m_Owner.get<Shape>();
-            return shape != nullptr && (shape->m_SpecialMask & 2) != 0;
+            return shape != nullptr && (shape->m_SpecialMask & Shape::SPECIAL_MASK_REFLECTION_FACE) != 0;
         });
     }
     // A forward-drawn face reflects the real target: the forward pass draws the model
@@ -1421,7 +1421,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     if (!m_UsesSingleDepth && !m_SkipsLongRangeDepth && !m_SkipsSecondDepth) {
         element::List depthList;
         if (m_Scene->m_ElementManager->pickupUnsorted(&depthList, [](const element::Element* e) {
-                if (!IsPlaneReflectedShader(e->m_ShaderType) || e->m_CollectType != 1) {
+                if (!IsPlaneReflectedShader(e->m_ShaderType) || e->m_CollectType != element::COLLECT_DEFAULT) {
                     return false;
                 }
                 Shape* shape = e->m_Owner.get<Shape>();
@@ -1659,7 +1659,8 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
                     bool isOther = shape == nullptr;
                     bool isSet;
                     if (!isOther) {
-                        isSet = (e->m_CollectType & 1) != 0 && (shape->m_SpecialMask & mask) != 0;
+                        isSet = (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
+                            (shape->m_SpecialMask & mask) != 0;
                     }
                     return !isOther && isSet;
                 },
@@ -1704,7 +1705,8 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
     if (m_RealFrame != nullptr) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
-            if (e->m_CollectType == 1 && IsReflectedShader(e->m_ShaderType) && (e->m_Flags & 0x10) != 0) {
+            if (e->m_CollectType == element::COLLECT_DEFAULT && IsReflectedShader(e->m_ShaderType) &&
+                (e->m_Flags & 0x10) != 0) {
                 return true;
             }
             return false;
@@ -1736,7 +1738,8 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
     }
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
-            if (e->m_CollectType == 1 && IsReflectedShader(e->m_ShaderType) && (e->m_Flags & 0x10) != 0) {
+            if (e->m_CollectType == element::COLLECT_DEFAULT && IsReflectedShader(e->m_ShaderType) &&
+                (e->m_Flags & 0x10) != 0) {
                 return true;
             }
             return false;
@@ -1790,7 +1793,7 @@ void ReflectionObj::_drawPlaneReflectionDepth(CommandBuffer& buffer) {
         s32 count = m_Scene->m_ElementManager->pickup(
             &list,
             [](const element::Element* e) {
-                if (!IsPlaneReflectedShader(e->m_ShaderType) || e->m_CollectType != 1) {
+                if (!IsPlaneReflectedShader(e->m_ShaderType) || e->m_CollectType != element::COLLECT_DEFAULT) {
                     return false;
                 }
                 Shape* shape = e->m_Owner.get<Shape>();
@@ -1826,7 +1829,8 @@ s32 ReflectionObj::_pickupForForward() const {
 bool ReflectionObj::_isExistForwardReflectionFace() const {
     return m_Scene->m_ElementManager->pickup(
                [](const element::Element* e) {
-                   return e->m_CollectType == 2 && IsReflectedShader(e->m_ShaderType) && (e->m_Flags & 2) != 0;
+                   return e->m_CollectType == element::COLLECT_LAYER && IsReflectedShader(e->m_ShaderType) &&
+                       (e->m_Flags & 2) != 0;
                },
                0) > 0;
 }
@@ -2060,7 +2064,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
 
     // "ssr_main" by "phase": 0 and 1 the blur directions, 2 the normal-threshold mask, 3 the
     // stencil copy at the traced size, 4 and 5 the edge fill, 7 the "blurEx" blur.
-    // FAKE: unroll(disable): the original keeps the eight phase shaders a loop; our body costs just under the
+    // Kept (possibly original): unroll(disable): the original keeps the eight phase shaders a loop; our body costs just under the
     // full-unroll threshold.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < 8; i++) {

@@ -116,7 +116,7 @@ BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const Mo
       m_InstanceCount(0) {
     m_TiltsBySway = false;
     m_SwayScale = 0.01f;
-    m_CollectType = 1;
+    m_CollectType = element::COLLECT_DEFAULT;
     m_Offset._v = vdupq_n_f32(0.0f);
 
     {

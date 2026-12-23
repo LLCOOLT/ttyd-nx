@@ -26,6 +26,7 @@ namespace chr {
 // FAKE: declared as a scalar array (with cast below) rather than Footprints::Data[], because Clang
 // withholds `constant` from extern declarations of C++ record types (isTypeConstant ExcludeCtor=false),
 // which adds a GOT barrier edge against s_FootprintsData loads in PostGenericScheduler.
+// Kept (possibly original): hidden visibility: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const u64 s_FootprintsData[];
 
 namespace {

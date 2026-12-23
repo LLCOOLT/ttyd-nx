@@ -52,13 +52,13 @@ static inline bool IsInTraceArea(const Npc* npc) {
  * again.
  */
 void Return::postCollision(Npc* npc) {
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
     player::Player* mario = player::GetMario();
-    u32 drawFlags = npc->m_DrawFlags;
-    if ((npc->m_ReactionFlags & drawFlags) != 0) {
-        if (npc->access(drawFlags, nullptr)) {
+    u32 hitPlaces = npc->m_HitPlaceFlags;
+    if ((npc->m_ReactionFlags & hitPlaces) != 0) {
+        if (npc->access(hitPlaces, nullptr)) {
             return;
         }
     } else if (npc->m_Access != nullptr && npc->m_Access->offered && npc->m_Access->offeredSeen &&

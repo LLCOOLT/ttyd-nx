@@ -69,6 +69,7 @@
 #include "wld/res/res_model.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -900,7 +901,7 @@ void CommandWork::startTargetSelect() {
     parts->m_PoseFrameRate = 1.0f;
     parts->m_MotionSpeed = 1.0f;
     parts->m_MotionFrame = 0.0f;
-    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x69b) | 3;
+    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_POSE_MASK) | unit::ANIME_FLAGS_SET_POSE;
     g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->startSelect();
 }
 
@@ -947,7 +948,7 @@ void CommandWork::changeFightingPose2() {
     parts->m_PoseFrameRate = 1.0f;
     parts->m_MotionSpeed = 1.0f;
     parts->m_MotionFrame = 0.0f;
-    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x69b) | 3;
+    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_POSE_MASK) | unit::ANIME_FLAGS_SET_POSE;
 }
 
 /** The context `handle` names if it is still registered, else null. */
@@ -2341,7 +2342,7 @@ bool AudienceWork::checkReactionPerPhase() {
         for (s32 i = 0; i < AUDIENCE_MAX; i++) {
             AudienceMember& mem = m_Members[i];
             if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
-                mem.m_Status == 21 && --mem.m_ShellTurn <= 0) {
+                mem.m_Status == audience::AUDIENCE_STATUS_SHELL && --mem.m_ShellTurn <= 0) {
                 mem.m_Seq = 4;
             }
         }
@@ -4389,7 +4390,7 @@ void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     for (s32 kind = 0; kind < AUDIENCE_KIND_NUM; kind++) {
         s32 num = 0;
         const AudienceMember* member = m_Members;
-        // FAKE: unroll(disable): the original keeps the member count a loop; clang unrolls it twice.
+        // Kept (possibly original): unroll(disable): the original keeps the member count a loop; clang unrolls it twice.
 #pragma clang loop unroll(disable)
         for (s64 no = 0; no < AUDIENCE_MAX; no++, member++) {
             if (IsPPMember(member) && member->m_Kind == kind) {
@@ -5589,7 +5590,7 @@ inline base::Model* ModelWithAnime(const AudienceMember* member, const char*& an
 
 /** While an audience item may be thrown, one member in a random order throws one now and then. */
 static inline void ThrowAudienceItem(AudienceWork* audience) {
-    if ((g_BattleWork->m_BattleFlags & 0x40) && audience->m_ItemThrowCount < audience->m_ItemThrowMax) {
+    if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) && audience->m_ItemThrowCount < audience->m_ItemThrowMax) {
         s32 seats[AUDIENCE_MAX];
         s32 chance = audience->m_ItemThrowCount == 2 ? 30000 : (audience->m_ItemThrowCount == 1 ? 6000 : 1800);
         for (f32 count = pouch::g_PouchData->fieldTimeStep; count > 0.0f; count -= 1.0f) {
@@ -8134,10 +8135,10 @@ static inline as::ContextHandle RunObjectFall(as::ContextHandle& member) {
 
 // FAKE: noinline: aftereffect calls it out of line.
 __attribute__((noinline)) as::ContextHandle StageWork::objectFallCheck() {
-    if (g_BattleWork->m_BattleFlags & 0x400) {
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_FALL_OBJECT) {
         return as::ContextHandle();
     }
-    if (g_BattleWork->m_BattleFlags & 0x200000) {
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
         return as::ContextHandle();
     }
     if (unit::IsRunningEvent(m_ObjectFallEvent)) {

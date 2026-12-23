@@ -114,7 +114,7 @@ void Bound::update(Item* item) {
             }
             pouch::g_PouchData->getItem(id);
             if (item->m_Landed) {
-                item->m_MoveMode = 1;
+                item->m_MoveMode = unit::MOVEMODE_MOVE;
                 item->hide();
                 return;
             }
@@ -131,7 +131,7 @@ void Bound::update(Item* item) {
         ::ui::hud::StatusFlashCoin();
     }
     item->m_StateManager.change(ITEM_STATE_IDLE);
-    item->m_ExistState = 2;
+    item->m_ExistState = chr::EXIST_STATE_REMOVED;
 }
 
 void Bound::postCollision(Item* item) {}

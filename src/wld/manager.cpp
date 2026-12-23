@@ -58,6 +58,7 @@ void SetupData();
 }  // namespace fld
 namespace btl {
 namespace data {
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;  // src/wld/btl/data/data.cpp
 }  // namespace data
 }  // namespace btl

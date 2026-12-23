@@ -348,7 +348,7 @@ static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     as::Context* context = as::Context::current();
     if (model != nullptr) {
         if (context->isFirstCall()) {
-            model->m_MoveMode = 1;
+            model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
             if (count != 0.0f) {
                 model->m_MoveFrame = count;
             }
@@ -431,7 +431,7 @@ static void JumpContinue(const ModelHandle& handle) {
         return;
     }
     if (context->isFirstCall()) {
-        model->m_MoveMode = 1;
+        model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         model->m_MovePosition = model->m_Position;
     }
     // The inner loop is rotated (its test at the bottom); the outer test is the guard.
@@ -476,7 +476,7 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         return;
     }
     if (context->isFirstCall()) {
-        model->m_MoveMode = 1;
+        model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         model->m_MoveFrame = count;
         math::Vec3 pos = model->m_Position;
         model->m_MovePosition = pos;
@@ -551,7 +551,7 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     if (context->isFirstCall()) {
         model->m_MoveFrame = count;
         math::Vec3 pos = model->m_Position;
-        model->m_MoveMode = 1;
+        model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         model->m_MovePosition = pos;
         model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
@@ -621,7 +621,7 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         if (as::Context::running()->isFirstCall()) {
             math::Vec3 pos = model->m_Position;
             model->m_MoveFrame = count;
-            model->m_MoveMode = 1;
+            model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
             f32 px = pos.get_x();
             f32 py = pos.get_y();
             f32 pz = pos.get_z();

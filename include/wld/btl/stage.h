@@ -21,6 +21,7 @@ class ResScript;
 namespace btl {
 
 // The stage's script module (defined in data.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 // The audience's script module (defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;

@@ -50,7 +50,7 @@ void Bound::postCollision(Item* item) {
     if (CheckWaterFall(item)) {
         return;
     }
-    if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
+    if ((item->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) {
         PlayBoundSE(item);
         item->m_MoveSpeed = 0.0f;
         item->m_StateManager->change(ITEM_STATE_WAIT);

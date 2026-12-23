@@ -54,7 +54,7 @@ static void moveSwitch() {
                     }
                     u32 flags = punis[i + mri::MIKATA_END].m_Flags;
                     if (flags & mri::PUNI_FLAG_Active) {
-                        count += flags & 1;
+                        count += flags & mri::PUNI_FLAG_Mikata;
                         if (count == 10) {
                             break;
                         }

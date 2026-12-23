@@ -36,6 +36,7 @@ static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, cons
  * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
  * `*num`.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);

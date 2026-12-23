@@ -918,7 +918,8 @@ std::shared_ptr<void> Party::getExtension() {
  * without a hit area (`area` is zero) gets status bit 0x2000.
  */
 static void SetupHitObject(Party* party, const data::ModelSet* data, f32 area) {
-    party->m_StatusFlags = (party->m_StatusFlags & ~0x2000u) | (area == 0.0f ? 0x2000u : 0u);
+    party->m_StatusFlags = (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) |
+        (area == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0u);
     party->m_HitShapeKind = data->m_HitObjType;
     party->m_HitObject = GetHitObject(
         party->m_HitShapeKind != -1
@@ -1389,7 +1390,7 @@ void Party::init(const EntryParam& param) {
     m_HitDepth = hitDepth;
     refreshHitShape();
     bool flat = hitWidth * hitHeight == 0.0f;
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (static_cast<u32>(flat) << 13);
+    m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (static_cast<u32>(flat) << 13);
     m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     m_HitShapeKind = model->m_HitObjType;
     m_HitObject = GetHitObject(
@@ -1544,7 +1545,7 @@ void Party::init(const EntryParam& param) {
     setupHitObj();
     m_CorrectOverlapPlayer = true;
     m_SystemFlag = 0x10;
-    m_ReactionFlags |= 0x8000;
+    m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER;
     m_HitCheckFlags |= 0x205;
     // The model: the record's texture variant goes to the files of a paper partner, else it
     // replaces the albedo once the set is built.
@@ -2066,7 +2067,7 @@ after_follow_reset:;
                     mat = m_SurfaceMaterial;
                 } else if (isCheckToHitMapLower()) {
                     mat = m_HitFootMaterials[1];
-                } else if (!(m_StatusFlags & 0x206)) {
+                } else if (!(m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_FLOAT))) {
                     mat = m_HitFootMaterials[0];
                 }
                 if (mat == 0x29) {
@@ -2078,7 +2079,7 @@ after_follow_reset:;
                     mat2 = m_SurfaceMaterial;
                 } else if (isCheckToHitMapLower()) {
                     mat2 = m_HitFootMaterials[1];
-                } else if (!(m_StatusFlags & 0x206)) {
+                } else if (!(m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_FLOAT))) {
                     mat2 = m_HitFootMaterials[0];
                 }
                 if (mat2 == 99) {
@@ -2150,7 +2151,7 @@ after_damage_check:
     m_StateManager->update();
     if ((m_HitCheckFlags & 4) != 0) {
         m_HitCheckFlags =
-            (m_HitCheckFlags & ~7u) | (m_HitCheckFlags & 3u) | ((m_StatusFlags & 1u) << 2);
+            (m_HitCheckFlags & ~7u) | (m_HitCheckFlags & 3u) | ((m_StatusFlags & chr::STATUS_GROUND) << 2);
     }
 
     if ((m_SystemFlag & sys::GetActiveSystemFlags()) == 0) {
@@ -2169,15 +2170,15 @@ after_damage_check:
             m_Dir = m_NowDir;
         };
 
-        if (m_Data != nullptr && m_Data->floating && m_PartyMemberType == 5) {
+        if (m_Data != nullptr && m_Data->floating && m_PartyMemberType == pouch::PARTY_CLOUD) {
             bool busy = IsCommandRunning(this);
             player::Player* pMario = player::g_Manager->find("mario");
             bool still = (pMario->m_Flags->action & (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) != 0;
-            if ((m_StatusFlags & 1) == 0) {
+            if ((m_StatusFlags & chr::STATUS_GROUND) == 0) {
                 still = true;
             }
             f32 targetAlpha = (still || busy) ? 0.0f : 0.2f;
-            if ((m_StatusFlags & 6) != 0) {
+            if ((m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
                 targetAlpha = 0.0f;
             }
             f32 curAlpha = m_DispOffsetPos.get_y();
@@ -2196,7 +2197,7 @@ after_damage_check:
                     m_HitDepth = d;
                     refreshHitShape();
                     bool flat = h * w == 0.0f;
-                    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (static_cast<u32>(flat) << 13);
+                    m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (static_cast<u32>(flat) << 13);
                     m_SlimTimer = 10.0f;
                 } else {
                     m_SlimTimer -= m_Owner->m_Clock->m_Frames;
@@ -2212,7 +2213,7 @@ after_damage_check:
                         m_HitDepth = d;
                         refreshHitShape();
                         bool flat = w * h == 0.0f;
-                        m_StatusFlags = (m_StatusFlags & ~0x2000u) | (static_cast<u32>(flat) << 13);
+                        m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (static_cast<u32>(flat) << 13);
                     }
                 }
             } else {
@@ -2280,7 +2281,7 @@ after_damage_check:
                         if (!arrived) {
                             f32 hspd = math::Vec3(m_MoveVec.get_x(), 0.0f, m_MoveVec.get_z()).Length();
                             if (hspd < 0.5f && m_MoveVec.get_y() < -1.0f) {
-                                bool drawn = (m_DrawFlags & chr::DRAW_FLAG_DRAWN) != 0;
+                                bool drawn = (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0;
                                 bool floating = m_Data != nullptr ? m_Data->floating : false;
                                 bool shown = floating ? true : drawn;
                                 if (!shown) {
@@ -2301,7 +2302,7 @@ after_damage_check:
 
                     if (m_Data != nullptr && m_Data->floating) {
                         bool canFloatFollow = CanFloatFollow(this, targetDrawn);
-                        bool shown = (m_StatusFlags & 6) == 0;
+                        bool shown = (m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) == 0;
                         bool follow = false;
                         if (canBeCalled()) {
                             follow = isVisible() && shown;
@@ -2337,9 +2338,9 @@ after_damage_check:
                                     if (m_JumpSE && m_JumpSELabel[0] != '\0') {
                                         playSE(m_JumpSELabel, 1.0f, 0.0f);
                                     }
-                                    if (m_PartyMemberType == 5) {
+                                    if (m_PartyMemberType == pouch::PARTY_CLOUD) {
                                         m_JumpVoice = playSE("SE_CLDA_Jump", 1.0f, 0.0f);
-                                    } else if (m_PartyMemberType == 6) {
+                                    } else if (m_PartyMemberType == pouch::PARTY_VIVIAN) {
                                         m_JumpVoice = playSE("SE_VVA_Jump", 1.0f, 0.0f);
                                     }
                                 }
@@ -2543,7 +2544,7 @@ after_follow_move:
                     return false;
                 }
                 delta.XZ_Normalize();
-                f32 maxDist = (m_PartyMemberType == 5) ? 4.0f : 3.0f;
+                f32 maxDist = (m_PartyMemberType == pouch::PARTY_CLOUD) ? 4.0f : 3.0f;
                 dist = maxDist > dist ? dist : maxDist;
                 math::Vec3 pos = m_Position;
                 f32 height = m_HitHeight;
@@ -2579,7 +2580,7 @@ after_follow_move:
                 if ((targetPos - m_Position).Length() < 1.0f) {
                     return false;
                 }
-                f32 rayY = (m_PartyMemberType == 5) ? 4.0f : 3.0f;
+                f32 rayY = (m_PartyMemberType == pouch::PARTY_CLOUD) ? 4.0f : 3.0f;
                 math::Vec3 probe;
                 probe = m_Position + math::Vec3(0.0f, 1.0f, 0.0f) * rayY;
                 CollisionResult res;
@@ -2764,9 +2765,9 @@ after_stuck:
             m_MoveVoice.Get<snd::Voice>()->SetVolume(volume, snd::Fade(0.0f));
         }
     };
-    if (m_PartyMemberType == 5) {
+    if (m_PartyMemberType == pouch::PARTY_CLOUD) {
         updateMoveSe("SE_CLDA_Move_lp", 300.0f, 500.0f, 1.0f);
-    } else if (m_PartyMemberType == 6) {
+    } else if (m_PartyMemberType == pouch::PARTY_VIVIAN) {
         updateMoveSe("SE_VVA_Move_lp", 250.0f, 400.0f, 0.2f);
     } else if (m_MoveVoice.isValid()) {
         StopMoveVoice(this);
@@ -3355,7 +3356,8 @@ void Party::updateHit() {
 
     // An idle partner that may be called starts its idle action (1) when Mario is not in the
     // state 0x20.
-    if (isDrawn() && !player::Player::isRunning(m_ActionContext) && canBeCalled() && (m_DrawFlags & 0x8000) != 0) {
+    if (isDrawn() && !player::Player::isRunning(m_ActionContext) && canBeCalled() &&
+        (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_HAMMER) != 0) {
         player::Player* mario = fld::g_Instance->m_PlayerManager->find("mario");
         if (mario == nullptr || mario->m_StateManager->m_Current == nullptr ||
             mario->m_StateManager->m_Current->m_Id != 0x20) {
@@ -3446,7 +3448,7 @@ void Party::updateHit() {
 
     if (m_Data != nullptr && m_Data->floating) {
         bool running = IsCommandRunning(this);
-        bool damaged = (m_StatusFlags & 6) != 0;
+        bool damaged = (m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0;
         if ((player::GetMario()->m_Flags->action & (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) == 0 &&
             !running && !m_NoFollowMove && !damaged && m_PartyMemberType == PARTY_FLURRIE) {
             CollisionSegment seg;
@@ -3484,7 +3486,7 @@ void Party::updateHit() {
 
     m_StateManager->postCollision();
 
-    if ((m_StatusFlags & 1) != 0 && isVisible()) {
+    if ((m_StatusFlags & chr::STATUS_GROUND) != 0 && isVisible()) {
         s32 partyId = pouch::GetPartyId(m_Name);
         gfx::GobjManager* gobj = gfx::g_Manager->m_GobjManager;
         f32 radius = GetGrassRadius(gobj, partyId);
@@ -3518,7 +3520,7 @@ void Party::updateHit() {
         InfluenceGrass(gfx::g_Manager->m_GobjManager, m_Position + blast->m_HitPos, blast->m_HitDistance, 0x10);
     }
 
-    if ((m_DrawFlags & 0x80) != 0) {
+    if ((m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) {
         const u32* material;
         if (m_SurfaceFound) {
             // FAKE: m_SurfaceMaterial is signed, the materials of the feet are not.
@@ -3526,12 +3528,12 @@ void Party::updateHit() {
         } else if (isCheckToHitMapLower()) {
             material = &m_HitFootMaterials[1];
         } else {
-            if ((m_StatusFlags & 0x206) != 0) {
+            if ((m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_FLOAT)) != 0) {
                 return;
             }
             material = &m_HitFootMaterials[0];
         }
-        if (*material == 0xc && (m_StyleFlags & 0x200) == 0 && isVisible() && !(m_MoveSpeed <= 0.0f)) {
+        if (*material == 0xc && (m_StyleFlags & chr::STYLE_SLIT_MODE) == 0 && isVisible() && !(m_MoveSpeed <= 0.0f)) {
             math::Vec3 pos = m_Position;
             m_Footprints->updateHit(pos, m_Dir, m_MoveSpeed);
         }

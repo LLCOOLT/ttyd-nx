@@ -597,7 +597,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
     // FAKE: FAKE_VALUE: base the loop on points + 1 so LSR uses index 0..0x70.
     const nn::util::Vector3fType* p = points + 1;
     FAKE_VALUE(p);
-    // FAKE: unroll(disable): nn::g3d::Aabb::Set is inlined at link time in the original and stays rolled.
+    // Kept (possibly original): unroll(disable): nn::g3d::Aabb::Set is inlined at link time in the original and stays rolled.
 #pragma clang loop unroll(disable)
     for (int i = 0; i < count - 1; i++) {
         float32x4_t point = p[i]._v;

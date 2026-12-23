@@ -64,11 +64,11 @@ void Reaction::postCollision(Npc* npc) {
     if (npc->m_IsEnemy || npc->m_StateLocked || !mario->canAct()) {
         return;
     }
-    u32 drawFlags = npc->m_DrawFlags;
+    u32 hitPlaces = npc->m_HitPlaceFlags;
     u32 reactionFlags = npc->m_ReactionFlags;
     // A hammer swing (the player's state 0x20) early in its count does not make a reaction.
     bool hammerStart = false;
-    if ((drawFlags & 0x8000) != 0) {
+    if ((hitPlaces & collision::hit::HIT_PLACE_FLAG_HAMMER) != 0) {
         base::StateManager<player::Player, player::PlayerStateId>* manager = mario->m_StateManager.get();
         base::State<player::Player>* current = manager->m_Current;
         if (current != nullptr && current->m_Id == 0x20) {
@@ -83,8 +83,9 @@ void Reaction::postCollision(Npc* npc) {
                               ->m_Level < 3;
         }
     }
-    if ((drawFlags & 0x2000000) == 0 && (reactionFlags & drawFlags) != 0 && (drawFlags & 0x4000000) == 0 &&
-        (drawFlags & 0x20000000) == 0 && !hammerStart) {
+    if ((hitPlaces & collision::hit::HIT_PLACE_FLAG_KOOPABREATH) == 0 && (reactionFlags & hitPlaces) != 0 &&
+        (hitPlaces & collision::hit::HIT_PLACE_FLAG_KOURAHIT) == 0 &&
+        (hitPlaces & collision::hit::HIT_PLACE_FLAG_BLASTHIT) == 0 && !hammerStart) {
         npc->m_ActionWork.m_ActionType = ACTION_TYPE_REACTION;
         npc->m_ActionScripts.run(ACTION_TYPE_REACTION, npc->m_ActionStopMode);
         npc->changeState(NPC_STATE_REACTION, false);

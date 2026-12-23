@@ -31,7 +31,7 @@ OffscreenComponent::OffscreenComponent()
     m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
     m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
     m_Shaders.m_Shaders[0]->selectProgram();
-    // FAKE: unroll(disable): the original keeps this loop rolled.
+    // Kept (possibly original): unroll(disable): the original keeps this loop rolled.
 #pragma clang loop unroll(disable)
     for (s32 i = 1; i < SHADER_COUNT; i++) {
         m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");

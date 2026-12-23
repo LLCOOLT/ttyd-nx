@@ -302,6 +302,7 @@ struct WinMarioCursor {
 };
 static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
 /** The Mario menu's cursor places, by WIN_MARIO_CURSOR_*. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
 /** The Mario menu's cursor place of the special moves' button (Lct_Btn). */
 const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;

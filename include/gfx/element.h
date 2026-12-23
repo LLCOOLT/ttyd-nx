@@ -56,6 +56,15 @@ static_assert(offsetof(Owner, m_Type) == 0x8, "Owner layout");
 /** Draws an element's model. */
 typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
 
+/**
+ * What an element was collected for (Element::m_CollectType), picked by the scenes' m_CollectMask beside the
+ * render passes.
+ */
+static const s32 COLLECT_DEFAULT = 1;
+static const s32 COLLECT_LAYER = 2;
+static const s32 COLLECT_AFTER_REFLECTION = 0x100;
+static const s32 COLLECT_COMBINE_ALBEDO = 0x400;
+
 class Element {
 public:
     /**
@@ -72,7 +81,7 @@ public:
     static const u8 FILTER_FLAG_NO_SUN_SHADOW = 1 << 7;
 
     const char* m_Name = nullptr;  // 0x00: the model's render object name, or null
-    s32 m_CollectType = 1;  // 0x08: what the element was collected for (1, 2, 0x100 are seen)
+    s32 m_CollectType = COLLECT_DEFAULT;  // 0x08: COLLECT_*
     // How the element blends: 0 for an opaque element; the scenes' sorts put 1 before 2-4 and 6,
     // 5 with the opaque ones.
     s32 m_BlendType = 0;    // 0x0c

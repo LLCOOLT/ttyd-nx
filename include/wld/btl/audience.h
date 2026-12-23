@@ -14,6 +14,7 @@
 #include "nn/util/util_Color.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/handle.h"
 #include "wld/res/res.h"
@@ -538,7 +539,7 @@ public:
     /** Takes member `no` (and the seat after it, for a large member) out of the audience. */
     void removeMember(s32 no) {
         AudienceMember* member = &m_Members[no];
-        if (member->m_Flags & 0x80) {
+        if (member->m_Flags & audience::BATTLE_AUDIENCE_FLAG_L_SIZE) {
             member[1].m_Flags = 0;
         }
         member->m_Flags = 0;
@@ -588,7 +589,7 @@ public:
         if (no < 0 || no >= AUDIENCE_MAX) {
             return -1;
         }
-        return (m_Members[no].m_Flags & AUDIENCE_FLAG_FREE_MASK) == 1 ? no : -1;
+        return (m_Members[no].m_Flags & AUDIENCE_FLAG_FREE_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE ? no : -1;
     }
     /** Makes member `no` drop an object of kind `type`. */
     void fallObject(s32 no, s32 type);

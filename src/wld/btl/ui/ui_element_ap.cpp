@@ -16,6 +16,7 @@
 #include "snd/voice.h"
 #include "ui/hud/hud.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/effect.h"
 #include "wld/btl/event.h"
@@ -271,7 +272,7 @@ static void UpdateStars(UIElementAP* ui) {
                 128.0f, 0.0f, 4, static_cast<s32>(star->m_Time), static_cast<s32>(star->m_Duration), false)));
             if (star->m_Time >= star->m_Duration) {
                 star->m_Active = 0;
-                if (!(g_BattleWork->m_BattleFlags & 0x200000) && !(g_BreakSlotFlags & 0x10)) {
+                if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) && !(g_BreakSlotFlags & 0x10)) {
                     pouch::PouchData* data = pouch::g_PouchData;
                     data->ap += star->m_Ap;
                     if (data->ap < 0) {
@@ -330,7 +331,7 @@ void UIElementAP::update() {
                         continue;
                     }
                     // Every star arrived: the recovery is over.
-                    audience->m_BaseFlags &= ~2u;
+                    audience->m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
                     StopSe(m_StarGetSe);
                     audience->m_UpDownPP = 0;
                     audience->m_UpDownPPTotal = 0;

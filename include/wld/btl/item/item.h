@@ -132,6 +132,7 @@ void SetOriginalOpacityFade(chr::Chr* chr);
 }  // namespace wld
 
 // Instantiated in src/wld/btl/item/item.cpp.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {

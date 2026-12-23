@@ -202,7 +202,7 @@ static void DeleteAllDropItem() {
     for (auto it = list.begin(); it != list.end(); ++it) {
         Item* item = static_cast<Item*>(&*it);
         if (item->m_Dispos == nullptr) {
-            item->m_StatusFlags |= 0x20000000;
+            item->m_StatusFlags |= wld::chr::STATUS_REMOVABLE;
         }
     }
     as::Context::current()->done();

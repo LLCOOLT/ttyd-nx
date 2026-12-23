@@ -38,7 +38,8 @@ static inline u16 MazeCell(s32 x, s32 z) {
  * player and the puni are on different sides of the map's spot.
  */
 static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, bool* apart) {
-    if (mario == nullptr || (mario->m_Flags->event & 6)) {
+    if (mario == nullptr || (mario->m_Flags->event & (wld::fld::player::EVENT_ENTER |
+                                                      wld::fld::player::EVENT_EXIT))) {
         return true;
     }
     if (std::fabs(puni->m_Pos.get_y() - puni->m_Leader->m_Pos.get_y()) > PUNI_SAME_HIGH) {

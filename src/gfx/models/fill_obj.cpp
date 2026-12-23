@@ -30,7 +30,7 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
     };
     element::ElementArg arg;
     arg.m_Name = m_Name;
-    arg.m_CollectType = 2;
+    arg.m_CollectType = element::COLLECT_LAYER;
     arg.m_SubType = 2;
     arg.m_Depth = m_ElementDepth;
     manager.add(std::move(draw), arg);

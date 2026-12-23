@@ -587,7 +587,7 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
             math::Vec3 pos = effect->m_Position;
             f32 y = pos.get_y();
             f32 x = pos.get_x();
-            effect->m_MoveMode = 1;
+            effect->m_MoveMode = wld::btl::effect::EFFECT_MOVE_MODE_MOVE;
             effect->m_MoveStart = pos;
             effect->m_MovePosition = pos;
             f32 dx = x - ex;

@@ -796,7 +796,8 @@ bool BattleBreakSlot_CheckReaction() {
         camera->m_ZoomSpeedLv = 2;
     }
     AudienceWork* audience = g_BattleWork->m_Audience;
-    if (!(audience->m_BaseFlags & 0xc0000)) {
+    if (!(audience->m_BaseFlags & (audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE |
+                                   audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE))) {
         // Seat or send away members towards the target count, the ones leaving not counted (as
         // AudienceWork's own).
         s32 target = std::max(static_cast<s32>(audience->m_TargetNum + audience->m_TargetExtraNum), 0);
@@ -1105,7 +1106,8 @@ void UIBreakSlot::update() {
                     // The reel spins on past a third poison mushroom (unless the audience or the queen
                     // allows it) and, in the lecture or the black peach's second battle, past
                     // anything but a Shine.
-                    if ((audience->m_BaseFlags & 0x4000) && first == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
+                    if ((audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT) &&
+                        first == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                         second == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                         item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO) {
                         break;
@@ -1314,7 +1316,7 @@ void UIBreakSlot::draw() {
         for (s32 i = 0; i < MINISLOT_NUM; i++) {
             m_MiniSlots[i].m_Layer->hide();
         }
-        if ((g_BattleWork->m_BattleFlags & 0x200000) == 0) {
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) == 0) {
             if (m_ShowMinislot) {
                 m_Layout->showLocator("Minislot");
                 math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");

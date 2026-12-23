@@ -107,6 +107,7 @@ __attribute__((used)) const char* partyBarrel_weapons[] = {
  * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
  * `*num`.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyBarrel_weapons);
 }

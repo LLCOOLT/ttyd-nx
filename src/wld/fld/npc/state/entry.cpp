@@ -18,7 +18,7 @@ void Entry::enter(Npc* npc) {
 
 /** The NPC can be hit while it enters. */
 void Entry::postCollision(Npc* npc) {
-    u32 flags = npc->m_DrawFlags;
+    u32 flags = npc->m_HitPlaceFlags;
     if (npc->m_ReactionFlags & flags) {
         npc->access(flags, nullptr);
     }

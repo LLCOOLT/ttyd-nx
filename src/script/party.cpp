@@ -1239,7 +1239,7 @@ static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
     // The shell actions and the barrel move are tested apart, the action word read for each.
     return IsUsing(handle.operator->()) || (mario->m_Flags->action & (INDEPENDENT_ACTIONS & ~wld::fld::player::ACTION_BARREL_MOVE)) != 0 ||
-           (mario->m_Flags->action & 0x8000) != 0;
+           (mario->m_Flags->action & wld::fld::player::ACTION_BARREL_MOVE) != 0;
 }
 /** Whether the partner uses its ability with the button held by the script. */
 static bool IsAbilityKeep(PartyHandle handle) {
@@ -1407,7 +1407,10 @@ static void CancelActionWithIndependentlyAction() {
         }
         if (IsRunning(party->m_CancelAction) ||
             mario->isYoshiRide() ||
-            (mario->m_Flags->action & 0xb800) != 0) {
+            (mario->m_Flags->action & (wld::fld::player::ACTION_KOURA_ATTACK |
+                                       wld::fld::player::ACTION_KOURA_ATTACK_HOLD |
+                                       wld::fld::player::ACTION_KOURA_ATTACK_RET |
+                                       wld::fld::player::ACTION_BARREL_MOVE)) != 0) {
             s_SavedDisableMoveStickXSys = mario->m_DisableMoveStickXSys;
             s_SavedDisableMoveStickYSys = mario->m_DisableMoveStickYSys;
             s_SavedDisableMenuBy1 = mario->m_DisableMenuBy[1];

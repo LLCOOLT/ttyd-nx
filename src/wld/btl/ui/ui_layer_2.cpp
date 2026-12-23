@@ -473,7 +473,7 @@ void UILayer::createScissor() {
         gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
         scene->addModel(scissor);
         m_Scissor = scissor;
-        scissor->m_HideFlags |= 1;
+        scissor->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 
     {
@@ -488,7 +488,7 @@ void UILayer::createScissor() {
         gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene2->m_Manager, scene2, arg);
         scene2->addModel(scissor);
         m_ScissorOff = scissor;
-        scissor->m_HideFlags |= 1;
+        scissor->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 

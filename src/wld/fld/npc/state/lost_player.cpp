@@ -29,8 +29,8 @@ void LostPlayer::update(Npc* npc) {
 
 /** Stops falling on the floor; a hit is taken and the lost script waits. */
 void LostPlayer::postCollision(Npc* npc) {
-    u32 flags = npc->m_DrawFlags;
-    if (flags & chr::DRAW_FLAG_DRAWN) {
+    u32 flags = npc->m_HitPlaceFlags;
+    if (flags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
     if ((npc->m_ReactionFlags & flags) && npc->access(flags, nullptr)) {

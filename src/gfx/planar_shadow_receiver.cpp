@@ -22,7 +22,7 @@ static_assert(offsetof(PlanarShadowReceiver, m_ReceivesShadowOnBackground) == 0x
 
 /** Draws the receivers (name from its lambda). */
 void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
-    if ((m_HideFlags & 2) != 0) {
+    if ((m_HideFlags & RenderObj::HIDE_BY_PARAMS) != 0) {
         return;
     }
     m_Target = m_Manager->findColorBuffer("full_r8g8b8a8");

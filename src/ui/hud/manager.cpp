@@ -96,7 +96,8 @@ static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != 0xb)) {
         return false;
     }
-    if (mario->m_SystemCtrl->type == 6 || (mario->m_StopWait->flags & 0x200)) {
+    if (mario->m_SystemCtrl->type == wld::fld::player::SYSTEM_CTRL_DAMAGE ||
+        (mario->m_StopWait->flags & wld::fld::player::STOP_WAIT_NO_INTERRUPT)) {
         return false;
     }
     if (mario->m_SystemCtrl->type != 0 && mario->m_StopWait->priority >= 200) {

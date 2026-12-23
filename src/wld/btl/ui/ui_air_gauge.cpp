@@ -6,6 +6,7 @@
 #include "snd/snd.h"
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
@@ -100,7 +101,7 @@ void UIAirGauge::drawAC() {
             m_Gauge->setAnimeFrame(0.0f, 0);
             m_Gauge->setAnimeFrame(rate * 100.0f, 5);
             // The gauge's sound rises with it.
-            if (rate <= 0.0f || ac->m_Result != 1) {
+            if (rate <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                 if (m_Sound.isValid()) {
                     snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }

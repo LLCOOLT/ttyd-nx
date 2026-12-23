@@ -30,6 +30,11 @@ static_assert(offsetof(UIZubastarLine, m_ToY) == 0x18, "UIZubastarLine layout");
 
 const s32 ZUBASTAR_LINE_MAX = 16;
 
+/** UIZubastar::m_State: off, shown, closing. */
+const s32 ZUBASTAR_STATE_NONE = 0;
+const s32 ZUBASTAR_STATE_SHOWN = 1;
+const s32 ZUBASTAR_STATE_END = 2;
+
 class UIZubastar : public UIBase {
 public:
     using UIBase::UIBase;
@@ -58,7 +63,7 @@ public:
         if (m_Sound.isValid()) {
             snd::se::Stop(m_Sound, snd::Fade(0.0f));
         }
-        m_State = 2;  // ZUBASTAR_STATE_END
+        m_State = ZUBASTAR_STATE_END;
     }
 
     static const UIType* GetStaticType() {
@@ -87,11 +92,6 @@ static_assert(sizeof(UIZubastar) == 0x440, "UIZubastar layout");
 static_assert(offsetof(UIZubastar, m_Base) == 0x1f0, "UIZubastar layout");
 static_assert(offsetof(UIZubastar, m_OriginScreenPos) == 0x410, "UIZubastar layout");
 static_assert(offsetof(UIZubastar, m_Sound) == 0x430, "UIZubastar layout");
-
-/** UIZubastar::m_State: off, shown, closing. */
-const s32 ZUBASTAR_STATE_NONE = 0;
-const s32 ZUBASTAR_STATE_SHOWN = 1;
-const s32 ZUBASTAR_STATE_END = 2;
 
 }  // namespace ui
 }  // namespace btl

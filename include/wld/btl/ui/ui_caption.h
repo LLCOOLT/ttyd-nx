@@ -31,6 +31,7 @@ public:
     void startReceived();
     // The same for the player's first strike, "Battle_Trans_01". Main has no copy of it: it is inlined at
     // the link into fld::StateBattle::update.
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     __attribute__((visibility("hidden"))) void startSuccess();
 
     static const UIType* GetStaticType() {

@@ -545,6 +545,7 @@ s32 ScissorControl(bool first) {
                 points[(*pointCount) - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll_count(4)
                 for (s64 k = 0; k < i; k++) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));

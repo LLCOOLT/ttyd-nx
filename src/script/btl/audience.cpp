@@ -2424,8 +2424,8 @@ static void _damage(const as::string& se) {
     ac->m_GuardInputCount = 0;
     ac->m_GuardInputTime = 0;
     memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
-    s32 result = BattleCheckDamage(FindSystemUnit(), target, body, weapon, 0x100);
-    if (result == 0x13 && (target->m_KindId == UNITKIND_MARIO || target->m_KindId == UNITKIND_PARTY)) {
+    s32 result = BattleCheckDamage(FindSystemUnit(), target, body, weapon, BTL_CODE_FLAG_LASTATTACK);
+    if (result == BTL_CODE_HIT && (target->m_KindId == UNITKIND_MARIO || target->m_KindId == UNITKIND_PARTY)) {
         s32 power;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
@@ -2435,7 +2435,7 @@ static void _damage(const as::string& se) {
             // A reaction that is already running is left alone.
             {
                 s32 turn;
-                enemy->getStatus(0x1b, &turn, &power);
+                enemy->getStatus(wld::btl::STATUS_DEAD, &turn, &power);
                 if (turn != 0) {
                     continue;
                 }
@@ -2448,7 +2448,7 @@ static void _damage(const as::string& se) {
             if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+            unit::UnitWork data = unit::FindUnitData(enemy, wld::btl::BATTLEDATAINDEX_EVT_REACTION);
             if (data.getInt() == 0) {
                 continue;
             }
@@ -2461,7 +2461,7 @@ static void _damage(const as::string& se) {
                 handle.get()->m_BattleUnitId = enemy->m_Id;
                 enemy->m_AttackEventContext = handle;
             }
-            g_BattleWork->m_BattleFlags |= 0x20000000;
+            g_BattleWork->m_BattleFlags |= wld::btl::BATTLEFLAG_REACTION_POSE_START;
         }
         g_BattleWork->m_Audience->soundBooing();
     }

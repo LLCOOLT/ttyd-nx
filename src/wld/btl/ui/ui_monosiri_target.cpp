@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
@@ -93,7 +94,7 @@ void UIMonosiriTarget::drawAC() {
             m_Point->m_Position = math::Vec3(cursor.get_x(), cursor.get_y(), 1.0f);
             if (ac->m_Timer >= 1000) {
                 m_Point->show();
-                if (!m_Sound.isValid() && ac->m_Result == 1) {
+                if (!m_Sound.isValid() && ac->m_Result == ac::ACSTATUS_WAIT) {
                     m_Sound = snd::se::Play("cursor_move", "SE_BTL_SYS_KURS_Target", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             } else {
@@ -102,7 +103,7 @@ void UIMonosiriTarget::drawAC() {
                     snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }
             }
-            if (ac->m_Result != 1) {
+            if (ac->m_Result != ac::ACSTATUS_WAIT) {
                 if (m_Sound.isValid()) {
                     snd::se::Stop(m_Sound, snd::Fade(0.0f));
                 }

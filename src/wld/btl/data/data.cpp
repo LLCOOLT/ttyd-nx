@@ -65,6 +65,7 @@ namespace btl {
 
 namespace data {
 // The battle placements (dispos) of the area and the common ones.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
 // The unit, parts and pose modules.

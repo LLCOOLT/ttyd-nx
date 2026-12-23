@@ -343,7 +343,7 @@ static bool CheckHitPlaceFlgs(ChrHandle handle, s32 place) {
             return IsTouching(chr->m_HitShape, place, toucher);
         }
     }
-    return (chr->m_DrawFlags >> (place & 0x1f)) & 1;
+    return (chr->m_HitPlaceFlags >> (place & 0x1f)) & 1;
 }
 
 /** Whether `b` touches `a` at hit place `place` this frame. */

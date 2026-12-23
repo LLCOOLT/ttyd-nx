@@ -94,7 +94,7 @@ bool B_Title::exec() {
         wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
                                                                       false, true);
         wld::res::g_ResManager->popCategory();
-        wld::res::PushCategory(5);
+        wld::res::PushCategory(RES_CATEGORY_SCENE);
         wld::btl::data::LoadResources("Title");
         msg::g_Manager->loadMapSlot("dmo");
         m_Step = TITLE_STEP_WAIT_LOAD;

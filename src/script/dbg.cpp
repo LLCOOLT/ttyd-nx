@@ -549,8 +549,8 @@ void DebugWindow::AddButton(const as::string& button_name, asIScriptFunction* fu
 }
 
 /** Adds a button that calls a script function without arguments. */
-void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFunction* simple_func,
-                                  ui::ColorType displayColorType) {
+inline void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFunction* simple_func,
+                                         ui::ColorType displayColorType) {
     CallbackIterator button = AddCallback(button_name, 0, simple_func, nullptr, displayColorType);
     // A button whose function still runs is left as it is.
     as::Context* running = (*button)->m_Context.get();
@@ -594,7 +594,7 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
 }
 
 /** The label shows the name's last part, after its last '/'. */
-void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f color, f32 scale) {
+inline void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f color, f32 scale) {
     as::string label = button_name;
     size_t slash = label.find_last_of('/');
     if (slash != as::string::npos) {
@@ -613,15 +613,13 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
  * Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the window
  * cannot be a child.
  */
-u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
-                                asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
+inline u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
+                                       asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
     AddEntry((GetFullPath() + "_f").c_str());
-    struct HasName {
-        const as::string& name;
-        bool operator()(ChildWindow* c) const { return c->m_Window->GetWindowName() == name; }
-    };
     std::list<ChildWindow*>::iterator it =
-        std::find_if(m_ChildWindows.begin(), m_ChildWindows.end(), HasName{window_name});
+        std::find_if(m_ChildWindows.begin(), m_ChildWindows.end(), [&window_name](ChildWindow* child) {
+            return child->m_Window->GetWindowName() == window_name;
+        });
     DebugWindow* window;
     if (it != m_ChildWindows.end()) {
         u32 windowId = (*it)->m_Window->m_WindowId;

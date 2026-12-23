@@ -15,7 +15,7 @@ void Wait::update(Mobj* mobj) {}
 
 void Wait::postCollision(Mobj* mobj) {
     if (mobj->canReact()) {
-        mobj->directReaction(mobj->m_DrawFlags, false);
+        mobj->directReaction(mobj->m_HitPlaceFlags, false);
     }
 }
 

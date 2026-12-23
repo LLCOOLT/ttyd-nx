@@ -43,7 +43,7 @@ void Talkable::update(Npc* npc) {
     player::Player* mario = player::GetMario();
     if (!npc->m_FixDirOnTalk) {
         f32 dir;
-        if (npc->m_Direction.m_PeraType == 5) {
+        if (npc->m_Direction.m_PeraType == chr::PeraType_3D) {
             math::Vec3 from = npc->m_Position;
             math::Vec3 to = mario->m_Position;
             dir = math::AngleABf(from, to);
@@ -104,8 +104,10 @@ __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
             return true;
         }
     }
-    u32 touch = npc->m_DrawFlags & 0x9004;
-    return touch != 0 && (npc->m_StatusFlags & 8) != 0 && (npc->m_ReactionFlags & touch) == 0;
+    u32 touch = npc->m_HitPlaceFlags & (collision::hit::HIT_PLACE_FLAG_FRONT |
+                                        collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE |
+                                        collision::hit::HIT_PLACE_FLAG_HAMMER);
+    return touch != 0 && (npc->m_StatusFlags & chr::STATUS_TALKABLE) != 0 && (npc->m_ReactionFlags & touch) == 0;
 }
 
 /** Starts the talk when Mario accesses the NPC, reacts to a hit, or goes back to what it did before. */
@@ -114,15 +116,15 @@ void Talkable::postCollision(Npc* npc) {
         npc->m_TalkStarted = false;
         return;
     }
-    u32 drawFlags = npc->m_DrawFlags;
+    u32 hitPlaces = npc->m_HitPlaceFlags;
     u32 reactionFlags = npc->m_ReactionFlags;
     bool talk = player::g_Manager->m_Param->canAccess(0);
-    if ((drawFlags & 0x2000) != 0 && talk) {
+    if ((hitPlaces & collision::hit::HIT_PLACE_FLAG_BUTTON) != 0 && talk) {
         m_Locked = false;
         npc->changeState(NPC_STATE_TALKING, false);
         return;
     }
-    u32 reaction = reactionFlags & drawFlags;
+    u32 reaction = reactionFlags & hitPlaces;
     if (reaction != 0) {
         m_Locked = false;
         npc->access(reaction, nullptr);

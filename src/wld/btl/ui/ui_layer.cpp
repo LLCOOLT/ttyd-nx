@@ -73,6 +73,7 @@
 #include "wld/manager.h"
 
 /** Instantiated in src/wld/fld/mobj/mobj.cpp, as in main. */
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -676,7 +677,7 @@ static inline base::Model* GetModelWithOther(const gfx::Handle<base::Model>& h,
     ::util::HandleSlot& slot = ::util::g_HandleSlots[hType][h.m_Index];
     base::Model* object = static_cast<base::Model*>(slot.object);
     u64 slotSerial = slot.serial;
-    // FAKE: bound registers: main has the index in w11 and the serial number in x10.
+    // FAKE: the index is bound to w11 and the serial number to x10: main gives the serial number its register first.
     register s32 defIdx asm("w11") = idx;
     register u64 serial asm("x10") = h.m_Serial;
     FAKE_VALUE2(defIdx, serial);
@@ -1450,7 +1451,7 @@ base::Model* UIModel::getModel() {
 UILayer::UILayer(Manager* manager)
     : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
 
-// FAKE: the casts CommandWork::seqMove and seqAct call out of line; so they get a copy here.
+// Kept (possibly original): the casts CommandWork::seqMove and seqAct call out of line; so they get a copy here.
 template UIElementAP* DynamicCast<UIElementAP>(UIBase* ui);
 template UIMessage* DynamicCast<UIMessage>(UIBase* ui);
 

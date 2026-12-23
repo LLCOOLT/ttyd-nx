@@ -10,6 +10,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -44,7 +45,7 @@ s32 RepeatDlyLvMain() {
     case 0: {
         g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->start();
         ac->m_ResultAC = 0;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ACWork* cur = g_BattleWork->m_AC;
         cur->m_RepeatLvMode = 1;
         cur->m_RepeatLvWaitKey = 0;

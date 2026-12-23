@@ -83,6 +83,7 @@ struct LanguageFonts {
 const s32 LANGUAGE_FONTS_COUNT = 17;
 
 /** The font files of each language; languages that share a script share files. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const LanguageFonts g_LanguageFonts[LANGUAGE_FONTS_COUNT];
 
 /** The fonts of `language`, or of the first entry for a language the table does not have. */

@@ -568,7 +568,7 @@ void C_Load::updateSelect() {
         m_Mode = MODE_PLAY_WAIT;
         break;
     case MODE_PLAY_WAIT:
-        if (m_Selector->m_State == 4) {
+        if (m_Selector->m_State == ui::hud::Selector::STATE_CLOSED) {
             if (m_Selector->getChoice() == 0) {
                 m_Mode = MODE_PLAY;
             } else {
@@ -616,7 +616,7 @@ void C_Load::updateSelect() {
         }
         break;
     case MODE_COPY_WAIT:
-        if (m_Selector->m_State == 4) {
+        if (m_Selector->m_State == ui::hud::Selector::STATE_CLOSED) {
             if (m_Selector->getChoice() != 0) {
                 changeMode(MODE_COPY_SELECT);
                 CloseMessage(m_Message);
@@ -662,7 +662,7 @@ void C_Load::updateSelect() {
         }
         break;
     case MODE_DELETE_WAIT:
-        if (m_Selector->m_State == 4) {
+        if (m_Selector->m_State == ui::hud::Selector::STATE_CLOSED) {
             if (m_Selector->getChoice() != 0) {
                 CancelDelete(*this);
             } else {
@@ -679,7 +679,7 @@ void C_Load::updateSelect() {
         }
         break;
     case MODE_DELETE_WAIT2:
-        if (m_Selector->m_State == 4) {
+        if (m_Selector->m_State == ui::hud::Selector::STATE_CLOSED) {
             if (m_Selector->getChoice() != 0) {
                 CancelDelete(*this);
             } else {

@@ -1206,12 +1206,12 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         }
         m_OperationKind = operation.m_Kind;
         switch (m_OperationKind) {
-        case 1:
+        case seq::ACT_OPERATION_CHARGE:
             if (unit->m_KindId == UNITKIND_MARIO) {
                 return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario1));
             }
             return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponParty1));
-        case 2:
+        case seq::ACT_OPERATION_SUPER_CHARGE:
             if (unit->m_KindId == UNITKIND_MARIO) {
                 return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario2));
             }
@@ -1229,7 +1229,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
             return MakeStringWork("btldefaultevt_DefendParty");
         case seq::ACT_OPERATION_NO_ACT:
             return MakeStringWork("btldefaultevt_Wait");
-        case 7: {
+        case seq::ACT_OPERATION_WAKEUP: {
             // The unit's own event (its data table's entry 2): a string stays one, the rest is
             // taken as a pointer.
             unit::UnitWork data = unit::FindUnitData(unit, BATTLEDATAINDEX_WAKEUP_EVENT);
@@ -1624,12 +1624,12 @@ void CommandWork::startTurn() {
             s32 waitTurns = unit->m_MaxMoveCount < 1 ? SLOW_WAIT_TURNS_NO_MOVE : SLOW_WAIT_TURNS;
             bool ready = unit->m_SlowWaitTurn >= waitTurns;
             unit->m_MoveCount = ready ? 1 : 0;
-            unit->m_MultiItemState = ready ? 0 : 11;
+            unit->m_MultiItemState = ready ? 0 : UNIT_MOVE_STATE_DONE;
             unit->m_ThisTurnMaxMoveCount = ready ? 1 : 0;
         }
         if (unit->m_ThisTurnMaxMoveCount == 0) {
             unit->m_MoveCount = 0;
-            unit->m_MultiItemState = 11;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_DONE;
         }
         // The move priority: the kind's turn order, give or take half its variance.
         unit->m_MovePriority = unit->m_UnitData->m_TurnOrder +
@@ -1638,7 +1638,7 @@ void CommandWork::startTurn() {
         if (unit->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
             unit->m_StatusFlags &= ~unit::STATUSFLAG_DEFEND;
             unit::UNITPARTS* parts = unit->getBodyParts();
-            parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+            parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) | disp::BTL_ANMFLG_CHANGE_TRG;
             parts->m_MotionSpeed = 1.0f;
         }
         unit->m_TurnAttackedCount = 0;
@@ -1664,7 +1664,7 @@ void CommandWork::phaseFirstProcess() {
         }
         unit->m_MoveColorLvTarget = 255.0f;
         // A unit in the middle of a slowed multi-item use waits.
-        if (unit->m_MultiItemState == 11 && !unit->checkStatus(STATUS_SLOW)) {
+        if (unit->m_MultiItemState == UNIT_MOVE_STATE_DONE && !unit->checkStatus(STATUS_SLOW)) {
             continue;
         }
         if (unit->m_MovePhase == g_BattleWork->m_Phase && !(unit->m_Attribute & unit::UNITATTR_RealTime)) {
@@ -2420,7 +2420,7 @@ void CommandWork::seqFirstAct() {
         bw = g_BattleWork;
         bw->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
         ResetGuardInput(bw->m_AC);
-        if (bw->m_FieldBattleInfo->m_SetData->m_Flags & 0x10) {
+        if (bw->m_FieldBattleInfo->m_SetData->m_Flags & BATTLESET_FLAG_NO_ESCAPE) {
             bw->m_StageWork->closeWall();
             g_BattleWork->m_SeqFirstAct = 0x200000b;
         } else {
@@ -2739,7 +2739,8 @@ void CommandWork::seqEnd() {
 
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_TIME_UP) &&
         static_cast<u32>(g_BattleWork->m_SeqEnd - 0x7000007) <= 0xe &&
-        (countDown.flags & 3) == 3) {
+        (countDown.flags & (pouch::COUNTDOWN_RUNNING | pouch::COUNTDOWN_ENDED)) ==
+            (pouch::COUNTDOWN_RUNNING | pouch::COUNTDOWN_ENDED)) {
         g_BattleWork->m_SeqStage = BATTLE_STAGE_END;
         g_BattleWork->m_SeqEnd = BTLSEQ_END_TIME_UP;
         return;
@@ -2841,8 +2842,8 @@ void CommandWork::seqEnd() {
         break;
     }
     case 0x7000002: {
-        if (pouch::g_PouchData->countDown.flags & 1) {
-            pouch::g_PouchData->countDown.flags |= 0x18;
+        if (pouch::g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
+            pouch::g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
         }
         ui::UIAudience* audienceUI = g_BattleWork->m_UIManager->getUI<ui::UIAudience>();
         audienceUI->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -2913,7 +2914,7 @@ void CommandWork::seqEnd() {
     case 0x7000005: {
         fade::Fade* fade = fade::g_Manager->m_Fades[0];
         if (fade == nullptr || fade->isEnd()) {
-            if (pouch::g_PouchData->countDown.flags & 1) {
+            if (pouch::g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
                 pouch::g_PouchData->countDown.state = 2;
             }
             info->m_Result = 3;
@@ -3031,7 +3032,7 @@ void CommandWork::seqEnd() {
             g_BattleWork->m_StageWork->endFog();
             for (s32 i = 0; i < UNIT_MAX; i++) {
                 unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-                if (u != nullptr && !(u->m_UnitFlags & 0x80000000)) {
+                if (u != nullptr && !(u->m_UnitFlags & unit::UNITFLAG_Broken)) {
                     if (u->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER" ||
                         u->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII") {
                         u->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
@@ -3362,10 +3363,10 @@ void CommandWork::seqEnd() {
         break;
     }
     case 0x7000016: {
-        if (pouch::g_PouchData->countDown.flags & 1) {
-            pouch::g_PouchData->countDown.flags |= 0x18;
+        if (pouch::g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
+            pouch::g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
         }
-        m_LvupDispFlags &= ~1u;
+        m_LvupDispFlags &= ~seq::BTLSEQEND_DISPFLAG_GETEXP;
         if (!m_IsLevelUp) {
             g_BattleWork->m_SeqEnd = 0x7000020;
             break;
@@ -3441,7 +3442,7 @@ void CommandWork::seqEnd() {
         }
         if (m_LvupStatusCursor != prevCursor) {
             SelectLvupStat(m_LvupStatusCursor);
-            m_LvupDispFlags &= ~0x20u;
+            m_LvupDispFlags &= ~seq::BTLSEQEND_DISPFLAG_LVUP_HELP;
         }
         if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
             pouch::PouchData* pouch = pouchData;
@@ -3462,7 +3463,7 @@ void CommandWork::seqEnd() {
                 m_LvupConfirmCursor = 0;
                 m_LvupConfirmSelect = 0;
                 m_LvupConfirmNum = 2;
-                m_LvupDispFlags &= ~0x20u;
+                m_LvupDispFlags &= ~seq::BTLSEQEND_DISPFLAG_LVUP_HELP;
                 g_BattleWork->m_SeqEnd = 0x700001a;
                 m_LvupEventContext = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(),
                                                     "seq_end_jump_event", 0, "btl_win_jump_event", 0);
@@ -3485,15 +3486,15 @@ void CommandWork::seqEnd() {
             }
         }
         if (trig & BTLPAD_B) {
-            m_LvupDispFlags &= ~0x10u;
+            m_LvupDispFlags &= ~seq::BTLSEQEND_DISPFLAG_LVUP_CONFIRM;
             g_BattleWork->m_SeqEnd = 0x7000018;
         }
         if (trig & BTLPAD_A) {
             if (m_LvupConfirmCursor == 0) {
-                m_LvupDispFlags &= ~0x18u;
+                m_LvupDispFlags &= ~(seq::BTLSEQEND_DISPFLAG_LVUP_SELECT | seq::BTLSEQEND_DISPFLAG_LVUP_CONFIRM);
                 g_BattleWork->m_SeqEnd = 0x700001b;
             } else {
-                m_LvupDispFlags &= ~0x10u;
+                m_LvupDispFlags &= ~seq::BTLSEQEND_DISPFLAG_LVUP_CONFIRM;
                 g_BattleWork->m_SeqEnd = 0x7000018;
             }
         }
@@ -3601,7 +3602,7 @@ void CommandWork::seqEnd() {
             if (g_BattleWork->m_Audience->m_UpDownPP < 100) {
                 g_BattleWork->m_Audience->m_UpDownPP = 100;
             }
-            g_BattleWork->m_Audience->m_BaseFlags |= 2;
+            g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
             m_EndTimer = 121.0f;
             g_BattleWork->m_SeqEnd = 0x700001d;
         }
@@ -3728,8 +3729,8 @@ void CommandWork::seqEnd() {
         g_BattleWork->m_SeqEnd = 0x7000025;
         break;
     case 0x7000025: {
-        if (pouch::g_PouchData->countDown.flags & 1) {
-            pouch::g_PouchData->countDown.flags |= 0x18;
+        if (pouch::g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
+            pouch::g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
         }
         snd::se::Stop(m_RoomtoneSe, snd::Fade(0.0f));
         FadeRunOrNextInline(0, "black_out", 200);

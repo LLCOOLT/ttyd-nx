@@ -474,7 +474,7 @@ void Message::stateSelectWait() {
     if (select != nullptr && !select->isFinish()) {
         return;
     }
-    if (m_Selector != nullptr && m_Selector->m_State != SELECTOR_CLOSED) {
+    if (m_Selector != nullptr && m_Selector->m_State != ui::hud::Selector::STATE_CLOSED) {
         return;
     }
     m_State = STATE_SELECT;
@@ -3231,7 +3231,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
 
 }  // namespace pm2
 
-/** The writer flags the group 3 tags switch (CharWriter::m_DrawFlags). */
+/** The writer flags the group 3 tags switch (CharWriter::m_HitPlaceFlags). */
 static const u8 DRAW_FLAG_TAG_2 = 0x1;
 static const u8 DRAW_FLAG_TAG_3 = 0x2;
 static const u8 DRAW_FLAG_TAG_4 = 0x4;
@@ -3814,7 +3814,7 @@ Message::~Message() {
         snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
     }
     // The selection window's get written out.
-    // FAKE: the likely hint makes MachineCSE hoist g_HandleSlots' GOT
+    // Kept (possibly original): the likely hint makes MachineCSE hoist g_HandleSlots' GOT
     // address to the entry, kept for the handle destructors.
     if (__builtin_expect(m_SelectMessage.m_Index != util::HANDLE_INDEX_NONE, 1)) {
         util::HandleSlot& slot = util::g_HandleSlots[m_SelectMessage.m_Type][m_SelectMessage.m_Index];
@@ -5792,8 +5792,9 @@ void Message::updateToge() {
                 model->calcAnim();
                 model->m_SkipsAnim = true;
             }
-            u32 hidden = (m_Model->m_HideFlags & 7u) != 0;
-            m_SpeakerIconModel->m_HideFlags = (m_SpeakerIconModel->m_HideFlags & ~1u) | hidden;
+            u32 hidden = (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0;
+            m_SpeakerIconModel->m_HideFlags = (m_SpeakerIconModel->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) |
+                hidden;
             // The SDK's MatrixSetScaleRotateXyz: the rotation's rows times the scale; the bone's
             // translation stays. The icon is mirrored on the right side.
             math::Mtx43 iconMtx(
@@ -5811,8 +5812,8 @@ void Message::updateToge() {
                 model->calcAnim();
                 model->m_SkipsAnim = true;
             }
-            u32 hidden = (m_Model->m_HideFlags & 7u) != 0;
-            m_PeraChara->m_HideFlags = (m_PeraChara->m_HideFlags & ~1u) | hidden;
+            u32 hidden = (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0;
+            m_PeraChara->m_HideFlags = (m_PeraChara->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | hidden;
             math::Mtx43 boneMtx(
                 m_PeraCharaLocator->m_Skeleton->GetWorldMtxArray()[m_PeraCharaLocator->m_BoneIndex]._m);
             math::Mtx43 rotMtx;

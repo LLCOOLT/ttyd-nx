@@ -54,7 +54,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
                 bool noOwner = owner == nullptr;
                 bool drawn;
                 if (!noOwner) {
-                    drawn = owner == component && e->m_CollectType == 1;
+                    drawn = owner == component && e->m_CollectType == element::COLLECT_DEFAULT;
                 }
                 return !noOwner && drawn;
             },

@@ -97,7 +97,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             };
             element::ElementArg arg;
             arg.m_Name = m_Name;
-            arg.m_CollectType = 1;
+            arg.m_CollectType = element::COLLECT_DEFAULT;
             arg.m_Pass = 0;
             arg.m_Priority = 0x40;
             arg.m_Flags = m_ReflectionFlags;
@@ -161,7 +161,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     arg.m_Name = m_Name;
                     arg.m_Position = &pos;
                     arg.m_Pass = material->m_CullMode;
-                    arg.m_CollectType = 2;
+                    arg.m_CollectType = element::COLLECT_LAYER;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
                     arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
                     manager.add(std::move(draw), arg);
@@ -208,7 +208,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     arg.m_Name = m_Name;
                     arg.m_Position = &pos;
                     arg.m_Pass = material->m_CullMode;
-                    arg.m_CollectType = 2;
+                    arg.m_CollectType = element::COLLECT_LAYER;
                     arg.m_SubType = 2;
                     arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
@@ -235,7 +235,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
-        arg.m_CollectType = 1;
+        arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
         arg.m_Pass = 0;
         manager.add(std::move(draw), arg);
@@ -245,7 +245,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
-        arg.m_CollectType = 1;
+        arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
         arg.m_Pass = 0;
         manager.add(std::move(draw), arg);

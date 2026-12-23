@@ -168,9 +168,9 @@ static inline Mobj* GetMobjBySlot(const wld::fld::mobj::MobjHandle& handle) {
  */
 static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     switch (mobj->m_Direction.m_PeraType) {
-    case 1:
-    case 2:
-    case 3: {
+    case wld::chr::PeraType_Normal:
+    case wld::chr::PeraType_HaveBackModel:
+    case wld::chr::PeraType_NoFlip: {
         f32 dirAngle = mobj->m_ModelLoads.m_Model->getCamAngle() + angle;
         f32 x = 0.0f;
         f32 z = 0.0f;
@@ -181,7 +181,7 @@ static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
         return dir;
     }
     case 0:
-    case 5: {
+    case wld::chr::PeraType_3D: {
         math::Vec3 axis;
         axis._v = vsetq_lane_f32(0.0f, mobj->m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m.val[row], 3);
         return axis;

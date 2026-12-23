@@ -45,7 +45,7 @@ class DefaultObj;
 namespace ui {
 
 /**
- * A model of a built layer (RTTI ui::BindModel; its destructor is). It plays the sounds of its animations
+ * A model of a built layer (RTTI name). It plays the sounds of its animations
  * through a sound signal that follows it.
  */
 class BindModel {

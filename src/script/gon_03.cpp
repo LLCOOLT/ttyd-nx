@@ -91,7 +91,7 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 /** Mario's hammer hits with its impact shape: the shape is out and Mario is swinging. */
 static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
     return IsShapeOn(mario->m_HitShape->FindShape("hammer_impact")) &&
-           (mario->m_Flags->action & 2) != 0;
+           (mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0;
 }
 
 /**
@@ -149,7 +149,9 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool&
         gon_03::g_Senkaron->m_HammerHitCnt++;
         return true;
     }
-    if (party->m_PartyMemberType == 2 && (player->m_Flags->action & 0x2800) != 0 &&
+    if (party->m_PartyMemberType == pouch::PARTY_NOKOTARO &&
+        (player->m_Flags->action & (wld::fld::player::ACTION_KOURA_ATTACK |
+                                    wld::fld::player::ACTION_KOURA_ATTACK_RET)) != 0 &&
         math::Vec3Static::Distance(party->m_Position, math::Vec3(px, pose.pos.get_y(), pz)) < 2.4f) {
         snd::se::PlayPos("", "SE_EVT_gon_KRNG_Damage_FlyOff_1", snd::fnd::Vec3(px, pose.pos.get_y(), pz),
                          snd::Fade(0.0f), 0.0f, 1.0f);
@@ -174,7 +176,7 @@ void gon_03::updateSenkaron() {
     snd::fnd::Vec3 hitPos(-1000.0f, -1000.0f, -1000.0f);
     if (IsShapeOn(mario->m_HitShape->FindShape("hammer_impact"))) {
         math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
-        if ((mario->m_Flags->action & 2) != 0) {
+        if ((mario->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
             g_Senkaron->m_HammerHitX = head.get_x();
             g_Senkaron->m_HammerHitY = head.get_y();
             g_Senkaron->m_HammerHitZ = head.get_z();

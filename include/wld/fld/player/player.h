@@ -207,10 +207,10 @@ const u32 EVENT_FORCE_CINEMA = 0x2000000;
 const u32 EVENT_PARTY_COMMAND = 0x4000000;
 const u32 EVENT_PARTY_CHANGE = 0x8000000;  // set while the party change runs (WaitPartyChange)
 
-// Bits of Chr::m_DrawFlags the player's states test: one per hit place (hit::HIT_PLACE_*) touched this frame.
-const u32 TOUCH_FRONT = 0x4;
-const u32 TOUCH_GROUND = 0x80;
-const u32 TOUCH_WALL = 0x100;
+// Bits of Chr::m_HitPlaceFlags the player's states test: the hit places touched this frame.
+const u32 TOUCH_FRONT = collision::hit::HIT_PLACE_FLAG_FRONT;
+const u32 TOUCH_GROUND = collision::hit::HIT_PLACE_FLAG_ONGROUND;
+const u32 TOUCH_WALL = collision::hit::HIT_PLACE_FLAG_ONWALL;
 
 // Bits of Flags::outside.
 const u32 OUTSIDE_NO_ENCOUNT = 0x80;
@@ -673,7 +673,7 @@ struct Flags {
     u32 action = 0;   // the script's player::ACTION_* (ActionFlgCheck, SetActionFlg)
     u32 event = 0;    // EventOn, EventOff, EventFlgCheck
     u32 outside = 0;  // OUTSIDE_*
-    u8 pad_c[0x10 - 0xc];  // 0x10 bytes are allocated
+    u8 pad_c[0x10 - 0xc];  // the object is allocated with 0x10 bytes
 };
 
 /** The player's current style (the object at 0x1000). */
@@ -1266,8 +1266,8 @@ public:
     void setSubModelAnime(std::string_view name, bool restart);
     /** A fall off an edge counts (plain style, no paper mode, no ride). */
     bool isCountedFall();
-    /** Bit 7 of the byte at 0x214 (chr::Chr::m_DrawFlags): the player stands on something. */
-    bool isOnGround() const { return (m_DrawFlags & 0x80) != 0; }
+    /** The player stands on something. */
+    bool isOnGround() const { return (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0; }
     /** Stops the slide (the knock-back and stop states and the hammer hit do it twice). */
     void setSlideVec(const math::Vec3& vec) {
         m_SlideVecPrev = vec.XZ();

@@ -38,6 +38,30 @@ static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 r
     return false;
 }
 
+/**
+ * Whether `p` lies in the cylinder whose axis runs from `bottom` to `top`: first between its two caps, then
+ * within the radius of the axis. The lengths are squared: `lengthSquared` of the axis, `radiusSquared`.
+ */
+static inline bool HitCylinderPoint(const math::Vec3& bottom, const math::Vec3& top, f32 lengthSquared,
+                                    f32 radiusSquared, const math::Vec3& p) {
+    f32 ax = top.get_x() - bottom.get_x();
+    f32 ay = top.get_y() - bottom.get_y();
+    f32 az = top.get_z() - bottom.get_z();
+    math::Vec3 d = p - bottom;
+    f32 dx = d.get_x();
+    f32 dy = d.get_y();
+    f32 dz = p.get_z() - bottom.get_z();
+    f32 t = ax * dx + ay * dy + az * dz;
+    if (t < 0.0f || t > lengthSquared) {
+        return false;
+    }
+    f32 distanceSquared = dx * dx + dy * dy + dz * dz - t * t / lengthSquared;
+    if (distanceSquared > radiusSquared) {
+        return false;
+    }
+    return true;
+}
+
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
     f32 r = a.radius;
@@ -65,36 +89,10 @@ bool IsHit(const AABB& a, const Point& b) {
 }
 
 bool IsHit(const AACylinder& a, const Point& b) {
-    const math::Vec3& bottom = a.center;
     f32 lengthSquared = a.height * a.height;
-    math::Vec3 top = bottom;
-    top.set_y(a.height + bottom.get_y());
-    f32 ax = top.get_x() - bottom.get_x();
-    f32 ay = top.get_y() - bottom.get_y();
-    f32 az = top.get_z() - bottom.get_z();
-    math::Vec3 d = b.pos - bottom;
-    f32 t = ax * d.get_x() + ay * d.get_y() + az * (b.pos.get_z() - bottom.get_z());
-    if (t < 0.0f || t > lengthSquared) {
-        return false;
-    }
-    f32 radius = a.radius;
-    // FAKE: `radiusSquared` is bound to s4, the register it has in main.
-    register f32 radiusSquared asm("s4") = radius * radius;
-    FAKE_VALUE_FP(radiusSquared);
-    register f32 dy2 asm("s3") = d.get_y() * d.get_y();
-    FAKE_VALUE_FP(dy2);
-    f32 xy = d.get_x() * d.get_x() + dy2;
-    f32 dz = b.pos.get_z() - bottom.get_z();
-    f32 z2 = dz * dz;
-    // FAKE: `t2` is bound to s2, the register it has in main.
-    register f32 t2 asm("s2") = t * t;
-    FAKE_VALUE_FP(t2);
-    f32 tt = t2 / lengthSquared;
-    f32 distanceSquared = xy + z2 - tt;
-    if (distanceSquared > radiusSquared) {
-        return false;
-    }
-    return true;
+    math::Vec3 top = a.center;
+    top.set_y(a.height + a.center.get_y());
+    return HitCylinderPoint(a.center, top, lengthSquared, a.radius * a.radius, b.pos);
 }
 
 bool IsHit(const YAOBB& a, const Point& b) {

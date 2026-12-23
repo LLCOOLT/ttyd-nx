@@ -566,7 +566,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
 }
 
 s32 Player::checkEdge() {
-    if ((m_StatusFlags & 0x40000) != 0) {
+    if ((m_StatusFlags & chr::STATUS_NO_CTRL) != 0) {
         return 0;
     }
     if (!isCountedFall()) {
@@ -859,7 +859,7 @@ void Run::update(Player* player) {
                     yoshi->changeAnime("走り", 0, 0.0f, false, false);
                 }
                 player->changeAnime("走り", 0, 0.0f, false, false);
-            } else if (player->m_Direction.m_PeraType == 11 && m_TurnTime > 0.0f) {
+            } else if (player->m_Direction.m_PeraType == chr::PeraType_DotMode && m_TurnTime > 0.0f) {
                 player->changeAnime("方向転換", 0, 0.0f, false, false);
             } else {
                 player->changeAnime("走り", 0, 0.0f, false, false);
@@ -917,7 +917,7 @@ void Run::update(Player* player) {
     } else if (player->m_HitObj != nullptr) {
         player->m_HitObj->noStepWalls = false;
     }
-    if (player->m_Direction.m_PeraType == 11) {
+    if (player->m_Direction.m_PeraType == chr::PeraType_DotMode) {
         math::Vec3 dir = fld::item::SetupZeroPos();
         math::MoveDir(dir, 1.0f, m_Dir);
         f32 dot = dir.get_x() * player->getDirVec().get_x();
@@ -1798,7 +1798,7 @@ void Stop::exit(Player* player) {
     player->m_Flags->action &= ~ACTION_MENU;
     player->m_SystemCtrl->type = SYSTEM_CTRL_NONE;
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
-    if ((silhouette->m_HideFlags & 7) != 0) {
+    if ((silhouette->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0) {
         silhouette->m_FadeAlpha = 1.0f;
         silhouette->m_FadeTime = 0.0f;
         silhouette->m_FadeElapsed = 0.0f;

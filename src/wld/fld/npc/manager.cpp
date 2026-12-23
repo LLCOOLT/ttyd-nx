@@ -489,7 +489,7 @@ bool IsFindPlayer(const Npc* npc, const player::Player* player) {
     if (IsStarMode(*player)) {
         return false;
     }
-    if ((player->m_StatusFlags & 0x40) != 0) {
+    if ((player->m_StatusFlags & chr::STATUS_MUTEKI) != 0) {
         return false;
     }
     if (GetBodyPart(player)->m_Group == 4) {
@@ -518,7 +518,7 @@ bool IsLostPlayer(const Npc* npc, const player::Player* player) {
     if (!npc->m_IsEnemy || IsFindStopped(*npc)) {
         return true;
     }
-    if ((player->m_StatusFlags & 0x40) != 0 || (player->m_Flags->event & player::EVENT_STEALTH) != 0) {
+    if ((player->m_StatusFlags & chr::STATUS_MUTEKI) != 0 || (player->m_Flags->event & player::EVENT_STEALTH) != 0) {
         return true;
     }
     if (GetBodyPart(player)->m_Group == 4 || !const_cast<player::Player*>(player)->isEnableEncount()) {
@@ -563,7 +563,7 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
     if ((sys::GetActiveSystemFlags() & m_SystemFlag) != 0) {
         return;
     }
-    if (m_DrawFlags & 0x80) {
+    if (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         m_FallSpeed = 0.0f;
     } else {
         f32 accel = -100.0f * 0.033333f;

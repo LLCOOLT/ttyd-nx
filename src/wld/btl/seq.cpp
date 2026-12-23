@@ -349,7 +349,7 @@ void CommandWork::seqTurn() {
             }
             if (checkConcluded(false)) {
                 BattleSetSeq(g_BattleWork, SEQ_STAGE, 3);
-                BattleSetSeq(g_BattleWork, SEQ_END, 0x7000000);
+                BattleSetSeq(g_BattleWork, SEQ_END, BTLSEQ_END_START);
                 return;
             }
             g_BattleWork->consumeReserveItems();
@@ -423,7 +423,7 @@ void CommandWork::seqTurn() {
             return;
         case SEQ_TURN_STATE_BASE + 5:
             // The status display waits 20 frames when a unit has a status to show.
-            g_BattleWork->m_BattleFlags2 |= 3;
+            g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
             m_ActWaitTime = 0.0f;
             for (s32 i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
@@ -523,7 +523,7 @@ void CommandWork::seqTurn() {
                 }
                 if (checkConcluded(false)) {
                     BattleSetSeq(g_BattleWork, SEQ_STAGE, 3);
-                    BattleSetSeq(g_BattleWork, SEQ_END, 0x7000000);
+                    BattleSetSeq(g_BattleWork, SEQ_END, BTLSEQ_END_START);
                     return;
                 }
                 g_BattleWork->consumeReserveItems();
@@ -572,12 +572,12 @@ void CommandWork::seqTurn() {
                 if (power < 1) {
                     continue;
                 }
-                if (!(unit->m_Attribute & 0x40000000)) {
+                if (!(unit->m_Attribute & unit::UNITATTR_HPInfinity)) {
                     unit->m_HpGaugeFrom = unit->m_Hp;
                     unit->m_HpGaugeTo = unit->m_Hp;
                     unit->m_HpGaugeTimer = unit->m_HpGaugeTime;
                     unit->m_HpGaugeDelayTimer = unit->m_HpGaugeDelayTime;
-                    unit->m_HpGaugeFlags |= 1;
+                    unit->m_HpGaugeFlags |= unit::HPGAUGEFLAG_LAST_ATTACK;
                 }
                 as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id,
                                                               "regeneration", "subsetevt_regeneration_hp", 0);
@@ -942,14 +942,14 @@ void CommandWork::seqTurn() {
                                 unit->m_MultiItemState = 0;
                             } else {
                                 unit->m_MoveCount = 0;
-                                unit->m_MultiItemState = 11;
+                                unit->m_MultiItemState = UNIT_MOVE_STATE_DONE;
                             }
                         }
                     }
                     unit->m_ThisTurnMaxMoveCount = unit->m_MoveCount;
                     if (unit->m_MoveCount == 0) {
                         unit->m_MoveCount = 0;
-                        unit->m_MultiItemState = 11;
+                        unit->m_MultiItemState = UNIT_MOVE_STATE_DONE;
                     }
                     RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", -1);
                     any = true;
@@ -1292,7 +1292,7 @@ void CommandWork::seqPhase() {
 void CommandWork::seqMove() {
     for (;;) {
         switch (BattleGetSeq(g_BattleWork, SEQ_MOVE)) {
-        case 0x5000000:
+        case BTLSEQ_MOVE_START:
             g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_REACTION_POSE_START;
             if (BattleGetSeq(g_BattleWork, SEQ_PHASE) == seq::BTLSEQ_PHASE_MAPOBJ_MONSTER_BEFORE) {
                 ::ui::hud::StatusHpDefault();

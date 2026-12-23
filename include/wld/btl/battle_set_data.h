@@ -114,8 +114,8 @@ struct FieldBattleInfo {
     // How the battle ended (btl::GetResult): 1 a win, 3 an escape, 4 and 5 what the last phase sets.
     s32 m_Result;                   // 0x488
     s32 m_StoredCoin;
-    // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
-    // with the status window.
+    // The rule of a Glitz Pit match (BATTLERULETYPE_*), 0 outside one: the status window natives show and hide
+    // the arena's UI with the status window.
     s32 m_ArenaMatch;
     // How the match's condition (m_ArenaMatch is its rule type) was kept, and its bounds (the
     // judged count against m_RuleParam and m_RuleParam2; 0xff and up for none).

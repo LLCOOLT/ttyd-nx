@@ -2,6 +2,7 @@
 
 // FAKE: the hash of a table search escapes, as in the original (BattleActionCommandGuardMain).
 #define SND_FND_STRING_FIND_HASH_ESCAPES
+#include "wld/btl/disp/constants.h"
 #include "wld/fld/find_function.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/system.h"
@@ -1287,7 +1288,7 @@ s64 BTLUNIT::getData(s32 index) {
     return 0;
 }
 
-void BTLUNIT::changePose(const char* pose) { ChangePose(getBodyParts(), pose, 0.0f, 3, false); }
+void BTLUNIT::changePose(const char* pose) { ChangePose(getBodyParts(), pose, 0.0f, ANIME_FLAGS_SET_POSE, false); }
 
 void BTLUNIT::enableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = false; }
 
@@ -1301,28 +1302,28 @@ void UNITPARTS::changePoseType(s32 type) {
     if (pose == nullptr) {
         return;
     }
-    ChangePose(this, pose, 0.0f, 3, false, IsDamagePose(type));
+    ChangePose(this, pose, 0.0f, ANIME_FLAGS_SET_POSE, false, IsDamagePose(type));
     if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
-        m_AnimeFlags |= 0x10;
+        m_AnimeFlags |= disp::BTL_ANMFLG_BURNED;
     }
 }
 
 void UNITPARTS::changePoseTypeForce(s32 type) {
     const char* pose = FindPoseUnchecked(this, type);
-    ChangePose(this, pose, 0.0f, 0x203, true, IsDamagePose(type));
+    ChangePose(this, pose, 0.0f, ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_FORCE_POSE_CHANGE, true, IsDamagePose(type));
     if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
-        m_AnimeFlags |= 0x10;
+        m_AnimeFlags |= disp::BTL_ANMFLG_BURNED;
     }
 }
 
 /** Plays the pose the part has for situation `type` from the start, and keeps it. */
 void UNITPARTS::changePoseTypeForceHold(s32 type) {
     const char* pose = FindPoseUnchecked(this, type);
-    ChangePose(this, pose, 0.0f, 0x203, true, IsDamagePose(type));
+    ChangePose(this, pose, 0.0f, ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_FORCE_POSE_CHANGE, true, IsDamagePose(type));
     if (type == POSETYPE_DMG_FIRE_1 || type == POSETYPE_DMG_FIRE_2) {
-        m_AnimeFlags |= 0x10;
+        m_AnimeFlags |= disp::BTL_ANMFLG_BURNED;
     }
-    m_AnimeFlags |= 0x800;
+    m_AnimeFlags |= ANIME_FLAG_NO_SOUND_SIGNAL;
 }
 
 void ChangeStayPose(u32 id) {
@@ -1334,7 +1335,7 @@ void ChangeStayPose(u32 id) {
             p->changePoseAutoBlend(pose, false);
             return;
         }
-        ChangePose(p, pose, 0.0f, 3, false);
+        ChangePose(p, pose, 0.0f, ANIME_FLAGS_SET_POSE, false);
     }
 }
 
@@ -1381,11 +1382,11 @@ void BTLUNIT::changeDefaultPose() {
             p->m_PoseFrameRate = 1.0f;
             p->m_MotionSpeed = 1.0f;
             p->m_MotionFrame = 0.0f;
-            p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | 3;
+            p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_POSE_MASK) | ANIME_FLAGS_SET_POSE;
         }
-        p->m_AnimeFlags |= 0x80;
+        p->m_AnimeFlags |= disp::BTL_ANMFLG_COMMAND;
     } else {
-        p->m_AnimeFlags = (p->m_AnimeFlags & ~0x497) | 1;
+        p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_TABLE_MASK) | disp::BTL_ANMFLG_CHANGE_TRG;
         p->m_MotionSpeed = 1.0f;
     }
 }
@@ -2217,34 +2218,34 @@ void BTLUNIT::unequipItem(u32 flags, const char* item) {
         return;
     }
     UnequipItem(this, flags, item);
-    g_BattleWork->m_PoseStayFlags = 0;
+    g_BattleWork->m_BadgeEquippedFlags = 0;
     {
         std::string id;
         pouch::PouchData* pouch = pouch::g_PouchData;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
             id = pouch->equipBadges[i];
             if (id == "ITEM_BADGE_QUICK_CHANGE") {
-                g_BattleWork->m_PoseStayFlags |= 0x1;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_QUICK_CHANGE;
             } else if (id == "ITEM_BADGE_HP_MIERU") {
-                g_BattleWork->m_PoseStayFlags |= 0x2;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_HP_MIERU;
             } else if (id == "ITEM_BADGE_TIMING_OSHIEERU") {
-                g_BattleWork->m_PoseStayFlags |= 0x4;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_TIMING_OSHIEERU;
             } else if (id == "ITEM_BADGE_HEART_DERU") {
-                g_BattleWork->m_PoseStayFlags |= 0x8;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_HEART_DERU;
             } else if (id == "ITEM_BADGE_FLOWER_DERU") {
-                g_BattleWork->m_PoseStayFlags |= 0x10;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_FLOWER_DERU;
             } else if (id == "ITEM_BADGE_COIN_COIN") {
-                g_BattleWork->m_PoseStayFlags |= 0x80;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_COIN_COIN;
             } else if (id == "ITEM_BADGE_PIKKYORO_R") {
-                g_BattleWork->m_PoseStayFlags |= 0x100;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_R;
             } else if (id == "ITEM_BADGE_PIKKYORO_B") {
-                g_BattleWork->m_PoseStayFlags |= 0x400;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_B;
             } else if (id == "ITEM_BADGE_PIKKYORO_G") {
-                g_BattleWork->m_PoseStayFlags |= 0x800;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_G;
             } else if (id == "ITEM_BADGE_PIKKYORO_Y") {
-                g_BattleWork->m_PoseStayFlags |= 0x200;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_Y;
             } else if (id == "ITEM_BADGE_PIKKYORO_P") {
-                g_BattleWork->m_PoseStayFlags |= 0x1000;
+                g_BattleWork->m_BadgeEquippedFlags |= BATTLE_BADGE_PIKKYORO_P;
             }
         }
     }
@@ -3629,7 +3630,8 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                                 if (flags & unit::UNITFLAG_Drain_Pose) {
                                     parts->changePoseType(0x2a);
                                 } else {
-                                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
+                                        disp::BTL_ANMFLG_CHANGE_TRG;
                                     parts->m_MotionSpeed = 1.0f;
                                 }
                             }
@@ -3647,7 +3649,10 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                         bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
                         if ((light || !running) && !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
                             unit::UNITPARTS* body = u->getBodyParts();
-                            body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                            body->m_AnimeFlags =
+                                (body->m_AnimeFlags & ~(unit::ANIME_FLAGS_TABLE_MASK |
+                                                        disp::BTL_ANMFLG_FORCE_POSE_CHANGE)) |
+                                (disp::BTL_ANMFLG_CHANGE_TRG | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
                             body->m_MotionSpeed = 1.0f;
                         }
                     }
@@ -3753,7 +3758,8 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                                     if (flags & unit::UNITFLAG_Drain_Pose) {
                                         parts->changePoseType(0x2a);
                                     } else {
-                                        parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                        parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
+                                            disp::BTL_ANMFLG_CHANGE_TRG;
                                         parts->m_MotionSpeed = 1.0f;
                                     }
                                 }
@@ -3771,7 +3777,10 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                             bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
                             if ((light || !running) && !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
                                 unit::UNITPARTS* body = u->getBodyParts();
-                                body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                                body->m_AnimeFlags =
+                                    (body->m_AnimeFlags & ~(unit::ANIME_FLAGS_TABLE_MASK |
+                                                            disp::BTL_ANMFLG_FORCE_POSE_CHANGE)) |
+                                    (disp::BTL_ANMFLG_CHANGE_TRG | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
                                 body->m_MotionSpeed = 1.0f;
                             }
                         }

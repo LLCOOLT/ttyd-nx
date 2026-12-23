@@ -117,7 +117,7 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
         }
     }
     party::Party* party = player->m_Party;
-    if (party != nullptr && party->m_PartyMemberType == 4) {
+    if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_YOSHI) {
         as::Context* cmd = party->m_Command.get();
         bool cmdActive = cmd != nullptr && cmd->m_State == as::Context::STATE_RUNNING;
         as::Context* cancel = party->m_CancelAction.get();
@@ -132,7 +132,7 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
             return false;
         }
     }
-    if ((hitFlags & collision::hit::RELAY_FLAG_STAY) == 0 || (player->m_StatusFlags & 1) == 0) {
+    if ((hitFlags & collision::hit::RELAY_FLAG_STAY) == 0 || (player->m_StatusFlags & chr::STATUS_GROUND) == 0) {
         player->m_SystemCtrl->dokanFrame = 0.0f;
         return false;
     }

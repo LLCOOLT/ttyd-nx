@@ -143,10 +143,10 @@ static bool CheckStatusIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
             return false;
         }
         switch (unit->m_KindId) {
-        case 1:
-        case 4:
-        case 5:
-        case 6:
+        case wld::btl::UNITKIND_ENEMY:
+        case wld::btl::UNITKIND_MARIO:
+        case wld::btl::UNITKIND_MARIO_ETC:
+        case wld::btl::UNITKIND_PARTY:
             break;
         default:
             return false;

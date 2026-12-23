@@ -22,13 +22,9 @@ namespace item {
 const u32 ITEM_STATUS_NO_TOUCH = 0x10000;
 // The material of the floor under the item that makes it fall into water.
 const u32 ITEM_WATER_FALL_MATERIAL = 99;
-// Bits of Chr::m_DrawFlags the item's states read after the collision: the item landed, hit a
-// wall (EscapeBound turns it away from Mario) and hit a ceiling.
-const u32 ITEM_HIT_FLOOR = 0x80;
-const u32 ITEM_HIT_WALL = 0x100;
-const u32 ITEM_HIT_CEILING = 0x200;
-// The bits of Chr::m_DrawFlags and m_ReactionFlags that block a touch.
-const u32 ITEM_TOUCH_BLOCK_MASK = 0x30000;
+// The bits of Chr::m_HitPlaceFlags and m_ReactionFlags that block a touch.
+const u32 ITEM_TOUCH_BLOCK_MASK =
+    collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE | collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE;
 
 /** The field's clock runs (the frame is not paused). */
 inline bool IsFieldClockRunning() {
@@ -81,12 +77,12 @@ inline bool IsTouchedByMarioUnblocked(Item* item) {
             }
         }
     }
-    return (item->m_DrawFlags & item->m_ReactionFlags) != 0;
+    return (item->m_HitPlaceFlags & item->m_ReactionFlags) != 0;
 }
 
 /** Mario touches the item, in a state that lets him take it. */
 inline bool IsTouchedByMario(Item* item) {
-    if ((item->m_DrawFlags & item->m_ReactionFlags & ITEM_TOUCH_BLOCK_MASK) != 0) {
+    if ((item->m_HitPlaceFlags & item->m_ReactionFlags & ITEM_TOUCH_BLOCK_MASK) != 0) {
         return false;
     }
     return IsTouchedByMarioUnblocked(item);
@@ -154,8 +150,8 @@ void PlayBoundSE(Item* item);
 
 /** The item hit a ceiling while rising: its jump goes on as a fall. */
 inline void CheckCeiling(Item* item) {
-    u32 hits = item->m_DrawFlags;
-    if (item->m_Position.get_y() > item->m_SetPos.get_y() && (hits & ITEM_HIT_CEILING) != 0) {
+    u32 hits = item->m_HitPlaceFlags;
+    if (item->m_Position.get_y() > item->m_SetPos.get_y() && (hits & collision::hit::HIT_PLACE_FLAG_ONCEIL) != 0) {
         std::memcpy(item->m_Jump.params, item->m_Jump.data->fallParams, sizeof(item->m_Jump.params));
         item->m_Jump.step = 0;
         item->m_Jump.falling = true;

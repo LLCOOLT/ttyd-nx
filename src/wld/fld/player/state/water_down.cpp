@@ -131,8 +131,8 @@ void WaterDown::update(Player* player) {
 
 /** Bowser lands on the bottom; the large ones shake the screen. */
 void WaterDown::postCollision(Player* player) {
-    u32 drawFlags = player->m_DrawFlags;
-    if (drawFlags & chr::DRAW_FLAG_DRAWN) {
+    u32 hitPlaces = player->m_HitPlaceFlags;
+    if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         // Landed on the bottom.
         player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
@@ -170,7 +170,7 @@ void WaterDown::postCollision(Player* player) {
             break;
         }
     }
-    if (drawFlags & TOUCH_WALL) {
+    if (hitPlaces & TOUCH_WALL) {
         static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
         player->m_SystemCtrl->moveVec = s_Zero;
     }

@@ -2557,7 +2557,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
         auto setEffectInfo = [&](const eft::Handle& handle, bool pinX28) {
             eft::Effect* effect;
             if (pinX28) {
-                // FAKE: pin Arm 3's effect to x28 so umull takes x27 instead of x28.
+                // FAKE: the effect on the map's model is bound to x28, which leaves x27 to the size of the list.
                 register eft::Effect* p asm("x28") = handle.m_Effect;
                 FAKE_VALUE(p);
                 effect = p;

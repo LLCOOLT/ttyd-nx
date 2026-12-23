@@ -343,7 +343,9 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                 win.m_TogeStyle = win.m_Type == 1 ? MessageWindow::TOGE_STYLE_SHOW |
                                                         MessageWindow::TOGE_STYLE_FIXED |
                                                         MessageWindow::TOGE_STYLE_RIGHT
-                                                  : 0x83;
+                                                  : (ui::hud::MessageWindow::TOGE_STYLE_SHOW |
+                                                     ui::hud::MessageWindow::TOGE_STYLE_FIXED |
+                                                     ui::hud::MessageWindow::TOGE_STYLE_AUTO);
             }
             break;
         case 1:

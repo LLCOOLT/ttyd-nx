@@ -19,6 +19,7 @@
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/effect.h"
 #include "wld/btl/event.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/model.h"
@@ -404,7 +405,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
     }
 
     // Hidden (Vivian's shadow): only removed here, when the battle does not hide the unit.
-    if ((g_BattleWork->m_BattleFlags2 & 1) && (unit->m_Attribute & unit::UNITATTR_Hide)) {
+    if ((g_BattleWork->m_BattleFlags2 & BATTLEFLAG2_STATUS_DISP) && (unit->m_Attribute & unit::UNITATTR_Hide)) {
         // The original looks the body up here and does nothing with it.
         LookUpBodyParts(unit);
     } else {
@@ -431,7 +432,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
                 smoke->reserved_cc3 = false;
             }
             // The sound of the change back only while the unit lives and the battle goes on.
-            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
+            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & unit::UNITFLAG_PreDead) &&
                 !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
                 unit->playSe("SE_EFF_Dekadeka_to_Normal", 0.0f, 1.0f, 0.0f);
             }
@@ -457,7 +458,7 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
                 smoke->reserved_cc3 = false;
             }
             // The sound of the change back only while the unit lives and the battle goes on.
-            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
+            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & unit::UNITFLAG_PreDead) &&
                 !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
                 unit->playSe("SE_EFF_Minimini_to_Normal", 0.0f, 1.0f, 0.0f);
             }
@@ -900,7 +901,7 @@ bool BattleStatusChangeMsgMain() {
 
 bool BattleStatusChangeMsgCheck() {
     BattleWork* wp = g_BattleWork;
-    if (wp->m_BattleFlags2 & 8) {
+    if (wp->m_BattleFlags2 & BATTLEFLAG2_ACT_END) {
         return false;
     }
     for (s32 i = 0; i < STATUS_CHANGE_MSG_SHOWN; i++) {

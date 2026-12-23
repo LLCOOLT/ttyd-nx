@@ -17,6 +17,7 @@ data::BATTLEDATA bomhei_data_table[] = {
 }  // namespace enemy
 
 /** The table of the bob-ombs whose fuse is lit, registered by data::AddMainUnitData. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[] = {
     {BATTLEDATAINDEX_EVT_REACTION, "btldefaultevt_Reaction_Bomhei"},
     {BATTLEDATAINDEX_DMG_FIRST_ATTACK_POSITION_EVENT, "btldefaultevt_Dummy"},

@@ -35,7 +35,7 @@ void RangeAction::update(Npc* npc) {
 /** Reacts to a hit; back to normal once Mario has been out of range for some frames. */
 void RangeAction::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
-    u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
+    u32 reaction = npc->m_HitPlaceFlags & npc->m_ReactionFlags;
     if (reaction != 0) {
         m_Locked = false;
         npc->access(reaction, nullptr);

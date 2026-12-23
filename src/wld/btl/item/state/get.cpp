@@ -63,7 +63,7 @@ void Get::update(Item* item) {
         }
         s16 sum = pouch->coin + count;
         pouch->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
-        item->m_ExistState = 2;
+        item->m_ExistState = chr::EXIST_STATE_REMOVED;
     } else {
         item->m_Position = pos;
     }

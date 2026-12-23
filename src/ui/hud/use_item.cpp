@@ -283,7 +283,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
 
     const hid::Manager* pad = hid::g_Manager;
     u32 trigger = pad->m_PadTrigger;
-    if (trigger & 0x2) {
+    if (trigger & hid::PAD_B) {
         snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Cancel" : "SE_SYS_Cancel", snd::Fade(0.0f), 0.0f,
                       1.0f);
         self->m_Item = 0;
@@ -292,7 +292,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
     } else {
         // FAKE: main has the address of g_PouchData in a register from here on.
         FAKE_USE_VOLATILE(&pouch::g_PouchData);
-        if (trigger & 0x1) {
+        if (trigger & hid::PAD_A) {
             snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
                           snd::Fade(0.0f), 0.0f, 1.0f);
             pouch::PouchData* pouch = pouch::g_PouchData;
@@ -422,11 +422,11 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 }
                 MoveSlot(self, prev, next);
             } else {
-                u32 repDown = repeat & 0x110000;
+                u32 repDown = repeat & (hid::PAD_DOWN | hid::PAD_LS_DOWN);
                 // FAKE: an empty asm hides `repDown` from the optimiser.
                 FAKE_VALUE(repDown);
                 if (repDown != 0) {
-                    u32 trigDown = trigger & 0x110000;
+                    u32 trigDown = trigger & (hid::PAD_DOWN | hid::PAD_LS_DOWN);
                     s32 prev = cursor;
                     s32 next = prev >= self->m_PartyCount ? 0 : prev + 1;
                     if (trigDown == 0 && next < prev) {

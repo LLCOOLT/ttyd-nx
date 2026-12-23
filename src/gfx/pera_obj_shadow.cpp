@@ -878,10 +878,10 @@ void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afte
     s32 picked = m_CasterScene->m_ElementManager->pickup(
         element::MakeFilter([afterReflection](const element::Element* elem) {
             if (afterReflection) {
-                if (elem->m_CollectType != 0x100) {
+                if (elem->m_CollectType != element::COLLECT_AFTER_REFLECTION) {
                     return false;
                 }
-            } else if (elem->m_CollectType != 1) {
+            } else if (elem->m_CollectType != element::COLLECT_DEFAULT) {
                 return false;
             }
             return (elem->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;

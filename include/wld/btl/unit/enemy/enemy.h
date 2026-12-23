@@ -102,6 +102,7 @@ const s32 CHOROGUN_STATE_ESCAPE = 60;       // run off the stage (chorogun_escap
 extern const fld::nannpc::Entry chorogun_ext_entries[];
 
 // The Fuzzies and the target of their attack (chorogun_set_target_id).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Chorogun* chorogun;
 extern __attribute__((visibility("hidden"))) s32 chorogun_targetId;
 

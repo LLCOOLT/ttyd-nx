@@ -138,13 +138,14 @@ void UIEnemyHP::draw() {
             // Scoped: turn and power share stack slots with screen and world.
             s32 turn;
             s32 power;
-            unit->getStatus(0x1b, &turn, &power);
+            unit->getStatus(STATUS_DEAD, &turn, &power);
             if (turn != 0) {
                 continue;
             }
         }
         // Without bit 1 of the pose flags only the units already tattled show their HP.
-        if (!(g_BattleWork->m_PoseStayFlags & 2) && !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
+        if (!(g_BattleWork->m_BadgeEquippedFlags & BATTLE_BADGE_HP_MIERU) &&
+            !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
             continue;
         }
         if (unit->m_Attribute & unit::UNITATTR_HPGaugeOff) {
@@ -163,7 +164,7 @@ void UIEnemyHP::draw() {
         // Declared first so its slot sits above world's; zeroed again before the projection.
         math::Vec3 screen;
         math::Vec3 pos;
-        if (g_BattleWork->m_BattleFlags & 0x40) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) {
             // Lane by lane: the two loads stay in their own branches (no select of addresses).
             pos.set_x(unit->m_HomePosition.get_x());
             pos.set_y(unit->m_HomePosition.get_y());

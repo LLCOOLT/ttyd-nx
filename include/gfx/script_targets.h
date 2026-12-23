@@ -96,7 +96,7 @@ public:
         m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
         m_SpecialDarkAlpha = 1.0f;
         m_DarkFrameCount = -1;
-        // FAKE: unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the
+        // Kept (possibly original): unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the
         // default unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
         for (s32 i = 0; i < DARK_FRAME_MAX; i++) {

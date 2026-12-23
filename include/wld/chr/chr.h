@@ -97,6 +97,56 @@ namespace chr {
 class Target;
 class Chr;
 
+/** Pera types (script constants chr::PeraType_*). */
+enum PeraType {
+    PeraType_Nothing = 0,
+    PeraType_Normal = 1,
+    PeraType_HaveBackModel = 2,
+    PeraType_NoFlip = 3,
+    PeraType_FixFront = 4,
+    PeraType_3D = 5,
+    // Types 6-8 have no script constant: Normal, HaveBackModel and NoFlip done by a
+    // PeraCalculator (Direction::setPeraType).
+    PeraType_CalcNormal = 6,
+    PeraType_CalcHaveBackModel = 7,
+    PeraType_CalcNoFlip = 8,
+    PeraType_PaperMode = 9,
+    PeraType_Hammer = 10,
+    PeraType_DotMode = 11,
+    PeraType_NoFlip_ForPeraDirCheck = 12,
+};
+
+// Bits of Direction::m_Flags.
+// Cleared and set again by setPeraType (bits 5-8; the types that turn by flipping set them all).
+const u32 DIRECTION_PERA_MASK = 0x1e0;
+const u32 DIRECTION_PERA_DEFAULT = 0x180;
+// Without a pera calculator, the model is flipping (chr::IsDoingPeraFlip).
+const u32 DIRECTION_PERA_FLIP = 0x20;
+const u32 DIRECTION_FIX_PERA_DIR = 0x400000;  // chr::IsFixPeraDir
+// Bits 0-4 are cleared at the start of every update.
+const u32 DIRECTION_FRAME_MASK = 0x1f;
+const u32 DIRECTION_CHECK_VIEW_SIDE = 0x20;  // update records m_ViewSide
+const u32 DIRECTION_KEEP_SIDE = 0x10000;     // passed to the calc functions with fixPeraDir
+// The calculator jumps to its target side at the next update (cleared by it).
+const u32 DIRECTION_RESET_PERA = 0x1000000;
+// Bits 0-1: the side the flip last turned to (updateFlip: 1 or 2).
+const u32 DIRECTION_FLIP_MASK = 0x3;
+// Bits 2-3: the face a model with a back face last turned to (calcHaveBackModel).
+const u32 DIRECTION_FACE_MASK = 0xc;
+const u32 DIRECTION_FACE_FRONT = 0x4;
+const u32 DIRECTION_FACE_BACK = 0x8;
+// A model with a back face only shows its front sides (0 and 1), or only its back sides.
+const u32 DIRECTION_FRONT_SIDES = 0x20000;
+const u32 DIRECTION_BACK_SIDES = 0x40000;
+const u32 DIRECTION_FRONT = 0x100;          // calcFixFront: the view lies in front
+const u32 DIRECTION_NO_TURN = 0x80000;      // the angle is not moved toward its target
+const u32 DIRECTION_FREE_TARGET = 0x100000; // the target angle follows the camera, not the side
+const u32 DIRECTION_CORRECT_ANGLE = 0x800000;  // the target angle leans by m_CorrectAngle
+// Without a pera calculator, the side shown follows m_Angle rather than the flip (isLeft).
+const u32 DIRECTION_SIDE_FROM_ANGLE = 0x200000;
+// Cleared whenever a direction is set (chr::SetDir, Look).
+const u32 DIRECTION_DIR_OVERRIDE = 0x2000000;
+
 /** Which way a character faces (the object at 0x8a0, 0x88 bytes; the class name is not known). */
 class Direction {
 public:
@@ -155,13 +205,13 @@ public:
         if (PeraCalculator* pera = m_Pera.get()) {
             return pera->getSide() == 1 || pera->getSide() == 0 || pera->getSide() == 4;
         }
-        if (m_PeraType == 4) {
-            return (m_Flags & 0x100) != 0;
+        if (m_PeraType == PeraType_FixFront) {
+            return (m_Flags & DIRECTION_FRONT) != 0;
         }
         return m_FlipDir > 0.0f;
     }
     /** Records the face the model turned to (DIRECTION_FACE_MASK). */
-    void setFaceSide(u32 face) { m_Flags = (m_Flags & ~0xcu) | face; }
+    void setFaceSide(u32 face) { m_Flags = (m_Flags & ~DIRECTION_FACE_MASK) | face; }
     /** The flip or the face changed this frame (DIRECTION_FLIP_MASK, DIRECTION_FACE_MASK). */
     // FAKE: reads the low byte of m_Flags. main loads one byte here and loads the flags again
     // for the DIRECTION_FRONT test that follows; a test of the whole word is shared with it.
@@ -176,7 +226,7 @@ public:
         m_Angle = m_TargetAngle;
     }
     /** Records the side the flip turned to (DIRECTION_FLIP_MASK). */
-    void setFlipSide(u32 side) { m_Flags = (m_Flags & ~0x3u) | side; }
+    void setFlipSide(u32 side) { m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | side; }
     /** Moves the angle by `angle` on a frame that steps. */
     void turn(f32 angle) { m_Angle += m_FrameStep * angle; }
     /** The side a model at `angle` from the camera shows. */
@@ -251,37 +301,6 @@ static_assert(sizeof(Direction) == 0x88, "Direction layout");
 static_assert(offsetof(Direction, m_BaseAngle) == 0x38, "Direction layout");
 static_assert(offsetof(Direction, m_CorrectAngleMax) == 0x54, "Direction layout");
 static_assert(offsetof(Direction, m_Pera) == 0x80, "Direction layout");
-
-// Bits of Direction::m_Flags.
-// Cleared and set again by setPeraType (bits 5-8; the types that turn by flipping set them all).
-const u32 DIRECTION_PERA_MASK = 0x1e0;
-const u32 DIRECTION_PERA_DEFAULT = 0x180;
-// Without a pera calculator, the model is flipping (chr::IsDoingPeraFlip).
-const u32 DIRECTION_PERA_FLIP = 0x20;
-const u32 DIRECTION_FIX_PERA_DIR = 0x400000;  // chr::IsFixPeraDir
-// Bits 0-4 are cleared at the start of every update.
-const u32 DIRECTION_FRAME_MASK = 0x1f;
-const u32 DIRECTION_CHECK_VIEW_SIDE = 0x20;  // update records m_ViewSide
-const u32 DIRECTION_KEEP_SIDE = 0x10000;     // passed to the calc functions with fixPeraDir
-// The calculator jumps to its target side at the next update (cleared by it).
-const u32 DIRECTION_RESET_PERA = 0x1000000;
-// Bits 0-1: the side the flip last turned to (updateFlip: 1 or 2).
-const u32 DIRECTION_FLIP_MASK = 0x3;
-// Bits 2-3: the face a model with a back face last turned to (calcHaveBackModel).
-const u32 DIRECTION_FACE_MASK = 0xc;
-const u32 DIRECTION_FACE_FRONT = 0x4;
-const u32 DIRECTION_FACE_BACK = 0x8;
-// A model with a back face only shows its front sides (0 and 1), or only its back sides.
-const u32 DIRECTION_FRONT_SIDES = 0x20000;
-const u32 DIRECTION_BACK_SIDES = 0x40000;
-const u32 DIRECTION_FRONT = 0x100;          // calcFixFront: the view lies in front
-const u32 DIRECTION_NO_TURN = 0x80000;      // the angle is not moved toward its target
-const u32 DIRECTION_FREE_TARGET = 0x100000; // the target angle follows the camera, not the side
-const u32 DIRECTION_CORRECT_ANGLE = 0x800000;  // the target angle leans by m_CorrectAngle
-// Without a pera calculator, the side shown follows m_Angle rather than the flip (isLeft).
-const u32 DIRECTION_SIDE_FROM_ANGLE = 0x200000;
-// Cleared whenever a direction is set (chr::SetDir, Look).
-const u32 DIRECTION_DIR_OVERRIDE = 0x2000000;
 
 // Direction::setPeraType: no paper turning.
 const s32 PERA_TYPE_NOTHING = 0;
@@ -367,8 +386,9 @@ public:
     // controllers, -1 for none; chr::SetHitShape).
     s32 m_HitShapeKind;            // 0x20c
     s32 m_HitCorrect;              // 0x210 (chr::Correct*)
-    u32 m_DrawFlags;               // 0x214: bit 7 is isDrawn
-    u32 m_GroundFlags;             // 0x218: bit 7 counts as on the ground (Bound::update)
+    // Where the character was touched this frame (the collision::hit::HIT_PLACE_FLAG_* bits), and the frame before.
+    u32 m_HitPlaceFlags;           // 0x214
+    u32 m_PrevHitPlaceFlags;       // 0x218
     // The hit places directReaction answers besides the reaction mask's. Unknown: what sets it.
     u32 m_ExtraReactionMask;       // 0x21c
     u64 m_HitMapFlag;              // 0x220
@@ -1597,25 +1617,6 @@ const s32 STATUS_FIX_ROT = 0x1000000;
 const s32 STATUS_FIX_TRANS = 0x2000000;
 const s32 STATUS_FIX_SRT = STATUS_FIX_ROT | STATUS_FIX_TRANS;
 
-/** Pera types (script constants chr::PeraType_*). */
-enum PeraType {
-    PeraType_Nothing = 0,
-    PeraType_Normal = 1,
-    PeraType_HaveBackModel = 2,
-    PeraType_NoFlip = 3,
-    PeraType_FixFront = 4,
-    PeraType_3D = 5,
-    // Types 6-8 have no script constant: Normal, HaveBackModel and NoFlip done by a
-    // PeraCalculator (Direction::setPeraType).
-    PeraType_CalcNormal = 6,
-    PeraType_CalcHaveBackModel = 7,
-    PeraType_CalcNoFlip = 8,
-    PeraType_PaperMode = 9,
-    PeraType_Hammer = 10,
-    PeraType_DotMode = 11,
-    PeraType_NoFlip_ForPeraDirCheck = 12,
-};
-
 // FAKE: FixFrontDir and EntryVirtualScene inline the PeraType_FixFront setup instead of calling
 // setPeraType out of line (the member pointer assignment uses a GOT load there, so it came from
 // this header).
@@ -1650,14 +1651,6 @@ const u32 STYLE_SHIP_MODE = 0x800;     // Player::applyEntryMode, with the motio
 const u32 STYLE_YOSHI_RIDE = 0x1000;   // player::BeginYoshiRide
 const u32 STYLE_BARREL_LIFT = 0x2000;  // player::BeginBarrelLift
 const u32 STYLE_DOT = 0x4000;          // chr::EnableDotMode
-
-// The bit of Chr::m_DrawFlags that isDrawn tests.
-const u32 DRAW_FLAG_DRAWN = 0x80;
-// Bits of Chr::m_DrawFlags that Access::update tests: the character offers its access (0x1000), is hidden
-// (0x2000) or culled (0x4000).
-const u32 DRAW_FLAG_ACCESS = 0x1000;
-const u32 DRAW_FLAG_HIDDEN = 0x2000;
-const u32 DRAW_FLAG_CULLED = 0x4000;
 
 // Chr::m_ExistState: left out of the managers' lists.
 const s32 EXIST_STATE_REMOVED = 2;
@@ -1898,7 +1891,7 @@ public:
     virtual bool isModeDirLeft();    // slot 74: false (the player: facing left in those modes)
     virtual void onAnimeEvent(s32 event);  // slot 75
     virtual void onRemove();           // slot 76: empty
-    virtual bool isDrawn();  // slot 77
+    virtual bool isDrawn();  // slot 77: the character stands on the ground (HIT_PLACE_ONGROUND)
     virtual bool isFalling();  // slot 78
     virtual math::Vec3 getPos();  // slot 79
     virtual void* getKeyControl();  // slot 80: null
@@ -2088,7 +2081,7 @@ public:
      */
     void updatePosition(collision::object::ObjRoot* obj);
     /**
-     * Records what the hit shape touched this frame: m_DrawFlags, m_HitChr and m_HitChrs, then updateHit.
+     * Records what the hit shape touched this frame: m_HitPlaceFlags, m_HitChr and m_HitChrs, then updateHit.
      * `obj` is the character's collision object; the body never reads it.
      */
     void updateHitChr(collision::object::ObjRoot* obj);
@@ -2153,7 +2146,7 @@ public:
     u32 m_AttributeFlags;  // 0x98c (chr::ATTR_*)
     u32 m_HitResultFlags;  // 0x990 (chr::CheckHits)
     u32 m_HitCheckFlags;  // 0x994 (chr::CHECK_FLG_*)
-    u32 m_ReactionFlags;  // 0x998
+    u32 m_ReactionFlags;  // 0x998: collision::hit::HIT_PLACE_FLAG_*
     u32 m_FollowFlags;  // 0x99c: bit 26 is cleared by chr::ClearFollow
     Jump m_Jump;  // 0x9a0 (isFalling reads its `falling`)
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
@@ -2283,7 +2276,7 @@ inline T* DynamicCast(Chr* chr) {
     return static_cast<T*>(chr);
 }
 
-static_assert(offsetof(Chr, m_DrawFlags) == 0x214, "Chr layout");
+static_assert(offsetof(Chr, m_HitPlaceFlags) == 0x214, "Chr layout");
 static_assert(offsetof(Chr, m_ModelLoads) == 0x740, "Chr layout");
 static_assert(offsetof(Chr, m_Direction) == 0x8a0, "Chr layout");
 static_assert(offsetof(Chr, m_ActionScripts) == 0xb18, "Chr layout");

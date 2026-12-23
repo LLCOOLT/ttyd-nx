@@ -860,7 +860,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
           playerPos.get_z() < 3.5f) &&
         partner != nullptr) {
         // The partner's bomb.
-        if (partner->m_PartyMemberType == 3) {
+        if (partner->m_PartyMemberType == pouch::PARTY_BARREL) {
             collision::object::ObjRoot* partnerRoot =
                 partner->m_HitShape;
             if (IsShapeOn(partnerRoot->FindShape("blast_hit"))) {
@@ -886,7 +886,8 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
             // Mario jumps on it.
             if (DistXZ(playerPos, npc->pos) < (width + 2.0f) * 0.5f) {
                 math::Vec3 pos = npc->pos;
-                if (playerPos.get_y() > pos.get_y() + 1.0f && (player->m_StatusFlags & 1) == 0 &&
+                if (playerPos.get_y() > pos.get_y() + 1.0f &&
+                    (player->m_StatusFlags & wld::chr::STATUS_GROUND) == 0 &&
                     player->m_SystemCtrl->riseSpeed <= 0.0f &&
                     !player->isState(wld::fld::player::STATE_HIP_ATTACK) && g_Moamoa->m_JumpCount < 2 &&
                     !IsRunning(g_Moamoa->m_JumpContext)) {
@@ -907,13 +908,14 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
                 }
             }
             moamoa = g_Moamoa;
-            if (!IsRunning(moamoa->m_JumpContext) && (player->m_StatusFlags & 6) == 0) {
+            if (!IsRunning(moamoa->m_JumpContext) &&
+                (player->m_StatusFlags & (wld::chr::STATUS_JUMP | wld::chr::STATUS_FALL)) == 0) {
                 moamoa->m_JumpCount = 0;
             }
             // The hammer's head.
             if (IsShapeOn(player->m_HitShape
                               ->FindShape("hammer_impact")) &&
-                (player->m_Flags->action & 2) != 0) {
+                (player->m_Flags->action & wld::fld::player::ACTION_HAMMER) != 0) {
                 if (DistXZ(player->m_SystemCtrl->hammerHeadPos, npc->pos) < 3.5f) {
                     KnockAway(part);
                     moamoa = g_Moamoa;
@@ -942,7 +944,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
                 }
             }
             // The partner's shell.
-            if (partner->m_PartyMemberType == 2) {
+            if (partner->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
                 collision::object::ObjRoot* partnerRoot =
                     partner->m_HitShape;
                 if (IsShapeOn(partnerRoot->FindShape("koura_hit"))) {
@@ -1302,13 +1304,15 @@ void rsh_05::updateCrowd() {
         g_Moamoa->m_StayTime = 0;
     }
     if (party != nullptr) {
-        if (party->m_PartyMemberType == 6) {
+        if (party->m_PartyMemberType == pouch::PARTY_VIVIAN) {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
             if (as::Context* context = party->m_CancelAction.get()) {
                 running = context->m_State == 1 || running;
             }
-            bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running;
+            bool busy =
+                (wld::fld::player::g_Manager->find("mario")->m_Flags->action &
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running;
             s32 flag = busy ? 0x10 : 0;
             // FAKE: keeps the masked flags as the or's first operand in Reassociate.
             g_Moamoa->m_Flags = (g_Moamoa->m_Flags & ~0x10) | __builtin_annotation(flag, "fake");
@@ -1318,7 +1322,7 @@ void rsh_05::updateCrowd() {
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
-        if (party->m_PartyMemberType == 5) {
+        if (party->m_PartyMemberType == pouch::PARTY_CLOUD) {
             if (IsShapeOn(party->m_HitShape->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind =

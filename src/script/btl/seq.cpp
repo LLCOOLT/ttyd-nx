@@ -14,6 +14,7 @@
 #include "ui/hud/win_mario_rank.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/ui/ui.h"
 
 using namespace wld::btl;
@@ -27,7 +28,7 @@ static bool CheckPhase(s32 phase) {
 
 /** Makes the next unit wait before it acts. Guess: from the name. */
 static void ForceWaitNextUnitAction() {
-    g_BattleWork->m_BattleFlags |= 0x2000;
+    g_BattleWork->m_BattleFlags |= wld::btl::BATTLEFLAG_LECTURE_SAC_END;
     as::Context::current()->done();
 }
 
@@ -324,7 +325,7 @@ static void _lvup_object_select_move() {
     // Waits while the cursor is off the objects or the selected object is still moving.
     bool wait = true;
     if (lvup->m_SelectIndex != 3) {
-        wait = lvup->m_SelectObjects[lvup->m_SelectIndex].m_State == 3;
+        wait = lvup->m_SelectObjects[lvup->m_SelectIndex].m_State == wld::btl::ui::LEVEL_UP_OBJECT_STATE_MOVE;
     }
     as::Context* context = as::Context::current();
     if (wait) {
@@ -536,15 +537,15 @@ static bool CheckChangePositionEnable() {
 
 /** Makes it the enemies' turn to attack. */
 static void ChangeSeqAttackEnemy() {
-    g_BattleWork->m_Phase = 0x4000003;
-    g_BattleWork->m_SeqMove = 0x5000000;
+    g_BattleWork->m_Phase = wld::btl::seq::BTLSEQ_PHASE_MAPOBJ_MONSTER_BEFORE;
+    g_BattleWork->m_SeqMove = wld::btl::BTLSEQ_MOVE_START;
     as::Context::current()->done();
 }
 
 /** Makes it the player's turn to attack. */
 static void ChangeSeqAttackPlayer() {
-    g_BattleWork->m_Phase = 0x4000001;
-    g_BattleWork->m_SeqMove = 0x5000000;
+    g_BattleWork->m_Phase = wld::btl::seq::BTLSEQ_PHASE_MAPOBJ_PLAYER_BEFORE;
+    g_BattleWork->m_SeqMove = wld::btl::BTLSEQ_MOVE_START;
     as::Context::current()->done();
 }
 

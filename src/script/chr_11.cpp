@@ -1238,22 +1238,22 @@ static inline wld::base::Model* GetModelSlotObj(const gfx::Handle<wld::base::Mod
 static bool IsModelFadeOut(ChrHandle handle) {
     s32 fading = 0;
     if (Chr* chr = handle.get()) {
-        // FAKE: `loopModel` is bound to x13, the register it has in main.
-        register wld::base::Model* loopModel asm("x13") = chr->m_ModelLoads.m_Model.operator->();
+        wld::base::Model* loopModel = chr->m_ModelLoads.m_Model.operator->();
+        // FAKE: the model is looked up here once and for all: the loop doesn't share its null test.
         FAKE_VALUE(loopModel);
         wld::base::Model* restoreModel = GetModelSlotObj(chr->m_ModelLoads.m_Model);
-        wld::base::Node* const* const* vec = reinterpret_cast<wld::base::Node* const* const*>(&loopModel->m_Objs);
-        register wld::base::Node* const* objsBegin asm("x12") = vec[0];
-        register wld::base::Node* const* objsEnd asm("x14") = vec[1];
-        asm volatile("" : "+r"(objsBegin), "+r"(objsEnd) : : "memory");
-        // FAKE: `current` is bound to w10, the register it has in main.
-        register u32 current asm("w10") = loopModel->m_CurrentObj;
-        asm volatile("" : "+r"(objsBegin), "+r"(objsEnd), "+r"(current));
-        s32 size = static_cast<s32>(objsEnd - objsBegin);
+        auto first = loopModel->m_Objs.begin();
+        auto last = loopModel->m_Objs.end();
+        // FAKE: the object shown now is read after the two ends of the list.
+        FAKE_CLOBBER();
+        u32 current = loopModel->m_CurrentObj;
+        // FAKE: `current` lives longer, so that it gets its register (w10) before the handle's index and type.
+        FAKE_VALUE(current);
+        s32 size = static_cast<s32>(last - first);
+        // FAKE: the annotations here and below keep `fading` a result of the comparison, not true or false by path.
         fading = __builtin_annotation(0 < size, "fake");
         if (size >= 1) {
-            register s32 i asm("w12") = 0;
-            FAKE_VALUE(i);
+            s32 i = 0;
             while (true) {
                 loopModel->m_CurrentObj = i;
                 wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
@@ -1275,8 +1275,6 @@ static bool IsModelFadeOut(ChrHandle handle) {
                 }
             }
         }
-        // FAKE: an empty asm hides `current` from the optimiser.
-        FAKE_VALUE(current);
         restoreModel->m_CurrentObj = current;
     }
     as::Context::current()->done();

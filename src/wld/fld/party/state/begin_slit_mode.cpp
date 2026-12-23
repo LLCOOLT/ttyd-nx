@@ -109,7 +109,8 @@ void BeginSlitMode::update(Party* party) {
 
 /** A partner without a floor falls, and jumps after Mario. */
 void BeginSlitMode::postCollision(Party* party) {
-    if (!(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN) && (!party->m_StepJump || party->m_StepJumpUp) &&
+    if (!(party->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) &&
+        (!party->m_StepJump || party->m_StepJumpUp) &&
         party->m_JumpWait == 0 && !(party->m_StatusFlags & chr::STATUS_NO_HIT_MAP) &&
         !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
         (party->m_Data == nullptr || !party->m_Data->floating)) {

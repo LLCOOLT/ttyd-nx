@@ -33,7 +33,7 @@ void Fall::update(Npc* npc) {
     f32 angle = std::fmax(m_Angle + 3.0f, 0.0f);
     m_Angle = std::fmin(angle, 90.0f);
     npc->m_FallAngle = m_Angle;
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
         npc->hide();
         npc->runAction(ACTION_TYPE_EXIT, npc->m_ActionStopMode);

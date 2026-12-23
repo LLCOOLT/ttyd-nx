@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
@@ -205,7 +206,7 @@ void UIRepeatDly::drawAC() {
                 }
                 m_Escape2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
                 m_Escape2->show();
-                if (gauge <= 0.0f || ac->m_Result != 1) {
+                if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                     if (m_Sound.isValid()) {
                         snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }
@@ -233,7 +234,7 @@ void UIRepeatDly::drawAC() {
                 } else {
                     m_Escape->changeAnime("AC_Escape_NG", 0, 0, 0.0f);
                 }
-                if (gauge <= 0.0f || ac->m_Result != 1) {
+                if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                     if (m_Sound.isValid()) {
                         snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }

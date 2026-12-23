@@ -130,4 +130,5 @@ static_assert(offsetof(Mobj, m_Moving) == 0x1030, "Mobj layout");
 }  // namespace wld
 
 // Instantiated in src/wld/btl/mobj/mobj.cpp.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;

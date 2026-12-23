@@ -376,7 +376,7 @@ EventFilter::EventFilter(Manager& manager)
     m_SpecialDarkColor = {nn::util::neon::VectorZero()};
     m_SpecialDarkAlpha = 1.0f;
     m_UsesSpecialDarkFrame = false;
-    // FAKE: unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the default
+    // Kept (possibly original): unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the default
     // unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
     for (s32 i = 0; i < DARK_FRAME_MAX; i++) {

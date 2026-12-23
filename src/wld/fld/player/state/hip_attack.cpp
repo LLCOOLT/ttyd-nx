@@ -180,8 +180,8 @@ void HipAttack::update(Player* player) {
             m_Time = 0;
             if (player->m_Koopa2D) {
                 // FAKE: the draw flags are read as a whole (a volatile read).
-                const volatile u32& drawFlags = player->m_DrawFlags;
-                if (m_PassedSavedY && m_YSaved && (drawFlags & 0x80) == 0) {
+                const volatile u32& hitPlaces = player->m_HitPlaceFlags;
+                if (m_PassedSavedY && m_YSaved && (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) == 0) {
                     // Bowser broke through: the fall goes on.
                     m_YSaved = false;
                     m_PassedSavedY = false;
@@ -241,8 +241,8 @@ void HipAttack::postCollision(Player* player) {
     if (m_Step != 1) {
         return;
     }
-    u32 drawFlags = player->m_DrawFlags;
-    if (drawFlags & 0x80) {
+    u32 hitPlaces = player->m_HitPlaceFlags;
+    if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         // Bowser in the 2D stages (level 2 or more) whose height fell under the previous one,
         // with A held, goes on falling when he touches a floor that lets him through.
         if ((hid::g_Manager->m_PadHold & hid::PAD_A) && !(m_PrevY <= player->m_Position.get_y()) && player->m_Koopa2D &&
@@ -292,7 +292,8 @@ void HipAttack::postCollision(Player* player) {
 afterLanding:
     m_PrevY = player->m_Position.get_y();
     player->getStateManager()->postCollisionCommon();
-    if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 && (drawFlags & 0x80) && !m_YSaved && !m_NoSave) {
+    if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 &&
+        (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) && !m_YSaved && !m_NoSave) {
         m_YSaved = true;
         m_SavedY = player->m_Position.get_y();
     }

@@ -94,6 +94,7 @@ inline s32 FindSelectItem(const std::string& name) {
  * natives open, and the frames before the next coin sound (GC coinwin_se_wait). Hidden: main defines them in
  * this unit and reaches them directly.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 extern __attribute__((visibility("hidden"))) CounterWork g_CounterWork;
 extern __attribute__((visibility("hidden"))) s32 g_CounterSEWait;
@@ -988,7 +989,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 s32 kindIdx = work->getKindIndex();
-                if (kindIdx == 28 || kindIdx == 13) {
+                if (kindIdx == WINMGR_SELECT_BADGE_DISCARD || kindIdx == WINMGR_SELECT_MODE_BADGESELL) {
                     s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str()));
                     if (static_cast<u16>(id) == equipped) {
                         work->items[work->itemCount].flags |= 8;
@@ -1038,11 +1039,11 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
                 work->items[work->itemCount].itemId = i;
                 if (!pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE")) {
                     if (g_PouchData->party[s_PartyIds[i]].lv > 0) {
-                        work->items[work->itemCount].flags |= 3;
+                        work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
                     }
                 } else {
                     if (g_PouchData->party[s_PartyIds[i]].lv >= 2) {
-                        work->items[work->itemCount].flags |= 3;
+                        work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
                     }
                 }
                 work->itemCount++;
@@ -1057,7 +1058,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
             if (g_PouchData->party[id].joined && g_Manager->m_SelectWindow->m_Arg != id) {
                 work->items[work->itemCount].itemId = i;
                 if (g_PouchData->party[id].lv == 0) {
-                    work->items[work->itemCount].flags |= 3;
+                    work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
                 }
                 work->itemCount++;
             }
@@ -1079,7 +1080,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
                 }
             }
             if (atMin == 2 || *s_MarioStats[i] > s_MaxStats[i]) {
-                work->items[i].flags = work->items[i].flags | (*s_MarioStats[i] > s_MaxStats[i] ? 7 : 3);
+                work->items[i].flags = work->items[i].flags |
+                    (*s_MarioStats[i] > s_MaxStats[i] ? 7 : ITEM_UNSELECTABLE);
             }
         }
         work->itemCount = 3;
@@ -1093,21 +1095,21 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
         if (g_Manager->m_SelectWindow->m_Arg != 0) {
             work->items[work->itemCount].itemId = 0;
             if (*s_MarioStats[0] <= 5) {
-                work->items[work->itemCount].flags |= 3;
+                work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
             }
             work->itemCount++;
         }
         if (g_Manager->m_SelectWindow->m_Arg != 1) {
             work->items[work->itemCount].itemId = 1;
             if (*s_MarioStats[1] <= 5) {
-                work->items[work->itemCount].flags |= 3;
+                work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
             }
             work->itemCount++;
         }
         if (g_Manager->m_SelectWindow->m_Arg != 2) {
             work->items[work->itemCount].itemId = 2;
             if (*s_MarioStats[2] <= 3) {
-                work->items[work->itemCount].flags |= 3;
+                work->items[work->itemCount].flags |= ITEM_UNSELECTABLE;
             }
             work->itemCount++;
         }
@@ -1275,7 +1277,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
     case 21: {
         const pouch::JohoyaSaveData* save = reinterpret_cast<const pouch::JohoyaSaveData*>(johoya::g_Data.m_ReadFlags);
         const johoya::Flags* flags = reinterpret_cast<const johoya::Flags*>(
-            work->getKindIndex() == 20 ? save->johoyaTablePerfect : save->johoyaTableLuigi);
+            work->getKindIndex() == WINMGR_SELECT_MODE_JOHOYAPERFECT ? save->johoyaTablePerfect : save->johoyaTableLuigi);
         work->itemCount = johoya::g_Data.m_Count;
         for (s32 i = 0; i < work->itemCount; i++) {
             work->items[i].itemId = i;
@@ -1337,7 +1339,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
             std::sprintf(flag, "GSWF_IRI_COMP_%02d", no);
             if (pouch::g_Switch->getGswf(flag)) {
                 work->items[itemCount].itemId = no;
-                work->items[itemCount].flags |= 0x10;
+                work->items[itemCount].flags |= ITEM_CHECKED;
                 itemCount++;
             }
         }
@@ -1480,9 +1482,9 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
     // Cases 15, 17, 18 and 19 are written out one by one: their code is the same and is merged only
     // after register allocation.
     switch (kind) {
-    case 7:
-    case 8:
-    case 9: {
+    case WINMGR_SELECT_MODE_PARTYSELECT:
+    case WINMGR_SELECT_MODE_PARTYUP:
+    case WINMGR_SELECT_MODE_PARTYDOWN: {
         SetSelectInt(results[1], s_PartyIds[itemId]);
         const char* name = nullptr;
         switch (itemId) {
@@ -1513,7 +1515,7 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         SetSelectString(results[3], name);
         break;
     }
-    case 10: {
+    case WINMGR_SELECT_MODE_MARIOLEVELUP: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], s_StatNames[itemId]);
         SetSelectInt(results[5], *s_MarioStats[0]);
@@ -1528,7 +1530,7 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         }
         break;
     }
-    case 11: {
+    case WINMGR_SELECT_MODE_MARIOLEVELDOWN: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[3], s_StatNames[itemId]);
         s32 step = s_StatSteps[itemId];
@@ -1540,62 +1542,62 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         }
         break;
     }
-    case 12: {
+    case WINMGR_SELECT_MODE_BADGEBUY: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].price);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 13: {
+    case WINMGR_SELECT_MODE_BADGESELL: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].tradePrice);
         SetSelectInt(results[4], select->cursor);
         break;
     }
-    case 14: {
+    case WINMGR_SELECT_MODE_BADGECHANGE: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], wld::fld::data::GetItemTable()[itemId].starPiecePrice);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 15: {
+    case WINMGR_SELECT_MODE_BOTTAKURUCHANGE: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], select->items[select->cursor].value);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 16: {
+    case WINMGR_SELECT_MODE_BOTTAKURU100: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 17: {
-        SetSelectInt(results[1], itemId);
-        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
-        SetSelectInt(results[3], select->items[select->cursor].value);
-        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
-        break;
-    }
-    case 18: {
+    case WINMGR_SELECT_MODE_BOTTAKURU_WIN: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], select->items[select->cursor].value);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 19: {
+    case WINMGR_SELECT_MODE_BOTTAKURU_DOU: {
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
         SetSelectInt(results[3], select->items[select->cursor].value);
         SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
         break;
     }
-    case 20: {
+    case WINMGR_SELECT_MODE_BTERESACHANGE: {
+        SetSelectInt(results[1], itemId);
+        SetSelectString(results[2], wld::fld::data::GetItemTable()[itemId].labelName);
+        SetSelectInt(results[3], select->items[select->cursor].value);
+        SetSelectInt(results[4], wld::fld::data::GetItemTable()[itemId].needBp);
+        break;
+    }
+    case WINMGR_SELECT_MODE_JOHOYAPERFECT: {
         std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
                      johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
@@ -1611,7 +1613,7 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         }
         break;
     }
-    case 21: {
+    case WINMGR_SELECT_MODE_LUIGI: {
         std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
                      johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
@@ -1626,11 +1628,11 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         }
         break;
     }
-    case 22:
-    case 23:
+    case WINMGR_SELECT_MODE_SEVENWONDERS:
+    case WINMGR_SELECT_MODE_MOKORIM:
         SetSelectInt(results[1], itemId);
         break;
-    case 24:
+    case WINMGR_SELECT_MODE_JOHOYAKETI:
         johoya::g_Data.m_Index = itemId;
         SetSelectInt(results[1], itemId);
         SetSelectString(results[2], johoya::g_PerfectNews[itemId].title);
@@ -1641,11 +1643,11 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
             SetSelectInt(results[4], 1);
         }
         break;
-    case 26:
+    case WINMGR_SELECT_MODE_QUEST:
         SetSelectInt(results[1], itemId);
         gor_Irai::g_Wrk00 = itemId;
         break;
-    case 27:
+    case WINMGR_SELECT_MODE_ACMASTER:
         SetSelectInt(results[1], itemId);
         break;
     default:
@@ -1720,7 +1722,7 @@ void SelectMain() {
             itemHelp.text.clear();
         }
         snd::se::Play("", "SE_SYS_Window_Item_Open", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-        if ((work->getKindIndex() & ~3) != 8 && pouch::g_PouchData->side == 0) {
+        if ((work->getKindIndex() & ~3) != WINMGR_SELECT_MODE_PARTYUP && pouch::g_PouchData->side == 0) {
             g_StatusWork.flags = (g_StatusWork.flags & ~0xfau) | 0x50u;
         }
         SelectWindow* win = g_Manager->m_SelectWindow;
@@ -1752,7 +1754,7 @@ void SelectMain() {
                 explain->m_Layer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 100.0f)._v;
             }
         }
-        bool showLine = (kind == 2 || kind == 0x1c);
+        bool showLine = (kind == WINMGR_SELECT_ITEM_DISCARD || kind == WINMGR_SELECT_BADGE_DISCARD);
         g_Manager->m_SelectWindow->m_ShowLine = showLine;
         win->m_WindowLayer.playAnim(showLine ? "Wdw_Select_Item_Line_On" : "Wdw_Select_Item_Line_Off", 3, false, false,
                                     false);
@@ -1882,7 +1884,7 @@ void SelectMain() {
             g_Manager->m_SelectWindow->updateRowSelect(work->cursor, prev);
             snd::se::Play("CmdUI", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
         } else if (__builtin_fabsf(static_cast<f32>(work->top) * work->rowHeight - work->scroll) < 2.0f) {
-            u32 decideMask = (work->getKindIndex() == 6) ? 0x900u : 0x100u;
+            u32 decideMask = (work->getKindIndex() == WINMGR_SELECT_SHOP_RECEIVE) ? 0x900u : 0x100u;
             if (pouch::g_PouchData->buttonTrigger & decideMask) {
                 u16 itemFlags = work->items[prev].flags;
                 g_Manager->m_SelectWindow->playRowAnim(prev, "Push", 1, -1);
@@ -1908,7 +1910,7 @@ void SelectMain() {
     case 6: {
         if (!work->allowCancel) {
             s32 kind = work->getKindIndex();
-            if (kind != 2 && kind != 0x1c) {
+            if (kind != WINMGR_SELECT_ITEM_DISCARD && kind != WINMGR_SELECT_BADGE_DISCARD) {
                 g_Manager->m_Explain->out(1);
             }
             work->flags |= WORK_DECIDED;
@@ -1943,7 +1945,7 @@ void SelectMain() {
             if (mask != 0) {
                 g_StatusWork.flags = (mask & g_StatusWork.flags) | 5u;
             }
-            if (g_StatusWork.flags & 0x20) {
+            if (g_StatusWork.flags & STATUS_CLOSED) {
                 g_StatusWork.flags = (g_StatusWork.flags & ~0x2fu) | 0xau;
             } else if (g_StatusWork.flags & 0x2) {
                 g_StatusWork.flags = (g_StatusWork.flags & ~0xfu) | 0xau;
@@ -1967,7 +1969,7 @@ void SelectMain() {
                 entries[work->entries[i]].flags &= ~1;
             }
         }
-        work->flags |= 0x5000;
+        work->flags |= WORK_DECIDED | WORK_CLOSED;
         work->closeRequests++;
         break;
     }
@@ -2023,14 +2025,14 @@ void SetSelectItemHelp(CounterEntry* entry) {
     // The kinds 6, 12 and 14-19 show the badge's BP.
     bool showsHands;
     switch (kind) {
-        case 6:
-        case 12:
-        case 14:
-        case 15:
-        case 16:
-        case 17:
-        case 18:
-        case 19:
+        case WINMGR_SELECT_SHOP_RECEIVE:
+        case WINMGR_SELECT_MODE_BADGEBUY:
+        case WINMGR_SELECT_MODE_BADGECHANGE:
+        case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
+        case WINMGR_SELECT_MODE_BOTTAKURU100:
+        case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
+        case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
+        case WINMGR_SELECT_MODE_BTERESACHANGE:
             showsHands = true;
             break;
         default:
@@ -2056,13 +2058,13 @@ void PlaySelectDecideSE() {
             snd::se::Play("", "SE_SYS_Decide_Small", snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         case 0:
-        case 1:
-        case 5:
-        case 6:
-        case 21:
-        case 24:
-        case 26:
-        case 27:
+        case WINMGR_SELECT_ITEM:
+        case WINMGR_SELECT_SHOP_LEAVE:
+        case WINMGR_SELECT_SHOP_RECEIVE:
+        case WINMGR_SELECT_MODE_LUIGI:
+        case WINMGR_SELECT_MODE_JOHOYAKETI:
+        case WINMGR_SELECT_MODE_QUEST:
+        case WINMGR_SELECT_MODE_ACMASTER:
             snd::se::Play("", "SE_SYS_Decide_Middle", snd::Fade(0.0f), 0.0f, 1.0f);
             break;
     }
@@ -2074,7 +2076,7 @@ void SelectPartyMain(CounterEntry* entry) {}
 /** Explains the partner under the cursor when a partner's rank changes. */
 void SelectPartyHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
-    const char* help = (work->items[work->cursor].flags & 2) ? "helperr" : "help";
+    const char* help = (work->items[work->cursor].flags & ITEM_DISABLED) ? "helperr" : "help";
     const char* rank = "lankdown";
     if (work->kind.type == SELECT_VALUE_INT || work->kind.type == SELECT_VALUE_FLOAT ||
         work->kind.type == SELECT_VALUE_STRING) {
@@ -2090,7 +2092,7 @@ void SelectPartyHelp(CounterEntry* entry) {
     char text[0x40];
     sprintf(text, "%s_%s_lank%d%s", help, rank, lv, s_PartnerSuffixes[id]);
     entry->text = std::string(text);
-    if (work->getKindIndex() == 7) {
+    if (work->getKindIndex() == WINMGR_SELECT_MODE_PARTYSELECT) {
         Explain* explain = g_Manager->m_Explain;
         if (explain != nullptr) {
             s32 cursor = work->cursor;
@@ -2114,8 +2116,8 @@ void SelectMarioMain(CounterEntry* entry) {}
 void SelectMarioHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
     const SelectWork::Item& row = work->items[work->cursor];
-    const char* help = (row.flags & 2) ? ((row.flags & 4) ? "helperr2" : "helperr") : "help";
-    const char* fmt = work->getKindIndex() == 10 ? "%s_levelup%s" : "%s_leveldown%s";
+    const char* help = (row.flags & ITEM_DISABLED) ? ((row.flags & 4) ? "helperr2" : "helperr") : "help";
+    const char* fmt = work->getKindIndex() == WINMGR_SELECT_MODE_MARIOLEVELUP ? "%s_levelup%s" : "%s_leveldown%s";
     static const char* const s_MarioSuffixes[] = {"_hp", "_fp", "_bp"};
     char text[0x40];
     sprintf(text, fmt, help, s_MarioSuffixes[static_cast<u16>(row.itemId)]);
@@ -2132,12 +2134,12 @@ void SelectTitleDisp() {
     }
     const char* title;
     switch (work->getKindIndex()) {
-    case 20:
+    case WINMGR_SELECT_MODE_JOHOYAPERFECT:
         title = "msg_window_title_5";
         break;
-    case 21:
-    case 22:
-    case 23:
+    case WINMGR_SELECT_MODE_LUIGI:
+    case WINMGR_SELECT_MODE_SEVENWONDERS:
+    case WINMGR_SELECT_MODE_MOKORIM:
         title = "msg_window_title_6";
         break;
     default:
@@ -2147,7 +2149,7 @@ void SelectTitleDisp() {
     u16 buf[0x400];
     msg::g_Manager->copyLabelText(buf, sizeof(buf), title, false, false, false);
     nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), buf);
-    if (work->getKindIndex() == 20) {
+    if (work->getKindIndex() == WINMGR_SELECT_MODE_JOHOYAPERFECT) {
         // Main reads the identity matrix twice here (both guarded loads kept, the values unused).
         static_cast<void>(math::Mtx43::Identity());
         static_cast<void>(math::Mtx43::Identity());
@@ -2989,7 +2991,7 @@ static void ClearMain(MessageWindow* window) {
 
 request:
     switch (window->m_Request) {
-    case 1: {
+    case MessageWindow::REQUEST_CONTINUE: {
         s8 last = work->m_Choice;
         const pouch::PouchData* pouch = g_PouchData;
         if ((pouch->buttonTrigger & 0x40) || (pouch->stickTrigger & 0x10000) ||
@@ -3038,7 +3040,7 @@ request:
         window->m_Alpha += 25;
         if (window->m_Alpha >= 256) {
             window->m_Alpha = 255;
-            window->m_Request = 1;
+            window->m_Request = MessageWindow::REQUEST_CONTINUE;
         }
         break;
     case MessageWindow::REQUEST_FORCE_CLOSE:
@@ -3065,7 +3067,7 @@ static void SelectMain(MessageWindow* window) {
     if (window->m_Request == MessageWindow::REQUEST_CLOSED) {
         return;
     }
-    if (window->m_Selector == nullptr || window->m_Selector->m_State == 4) {
+    if (window->m_Selector == nullptr || window->m_Selector->m_State == Selector::STATE_CLOSED) {
         window->m_Request = MessageWindow::REQUEST_CLOSED;
         window->m_Flags &= ~MessageWindow::FLAG_BUSY;
     }
@@ -3607,7 +3609,7 @@ decided:
         u8 showsExplain = parent->m_ShowsExplain;
         u8 active = enabled & ready;
         u8 selected = cell->m_Selected;
-        if (showsExplain && state != 4 && selected && active) {
+        if (showsExplain && state != Selector::STATE_CLOSED && selected && active) {
             if (!cell->m_Texts[1].empty()) {
                 Explain* explain = ui::g_Manager->m_Explain;
                 if (explain != nullptr) {
@@ -3662,7 +3664,7 @@ decided:
                 m_State++;
                 break;
             case 3:
-                m_State = 4;
+                m_State = Selector::STATE_CLOSED;
                 break;
         }
     }

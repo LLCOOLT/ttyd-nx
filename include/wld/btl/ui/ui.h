@@ -1939,6 +1939,7 @@ const s32 RING_BUTTON_STATE_GROW = 11;   // grows back at its place
 /**
  * The break slot's state bits (OnBreakSlotFlag, BATTLE_BREAKSLOT_FLAG_*) and the turn the slot breaks in.
  */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotFlags;
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotBreakTurn;
 /** Whether the bingo of the break slot is in (IsBingoIn). */

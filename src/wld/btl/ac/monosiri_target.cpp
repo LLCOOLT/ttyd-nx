@@ -7,6 +7,7 @@
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -97,7 +98,7 @@ s32 MonosiriTargetMain() {
         ac->m_MonosiriTargetPos._v = pos._v;
         ac->m_MonosiriTargetEffect = false;
         ac->m_MonosiriAngle = 0.0f;
-        ac->m_Result = 1;
+        ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = 0;
         ac->m_Timer = 99;
         ac->m_MonosiriSe.clear();

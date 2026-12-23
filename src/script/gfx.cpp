@@ -1,9 +1,6 @@
 // The script namespace `gfx`: natives that drive the renderer from the scripts. They switch render
 // parameter sets, create and set lights, and change the event filters (fog, depth of field,
 // distortion, radial blur, the monitor look, glow, ...) that the world's graphics object keeps.
-//
-// FAKE: the natives this file does not decompile yet are declared with hidden visibility (HIDDEN):
-// the registration records take their addresses with adrp/add, as from the file that defines them.
 
 #include <algorithm>
 #include <cstring>
@@ -759,7 +756,7 @@ static void ReleaseStopBlurFilter() {
 static void SetPlayerSilhouetteVisibility(bool flag) {
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     // Shown again: the silhouette fades in.
-    if ((silhouette->m_HideFlags & 7) != 0 && flag) {
+    if ((silhouette->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0 && flag) {
         silhouette->m_FadeAlpha = 1.0f;
         silhouette->m_FadeTime = 0.0f;
         silhouette->m_FadeElapsed = 0.0f;

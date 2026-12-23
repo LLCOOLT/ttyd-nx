@@ -64,6 +64,7 @@ static_assert(sizeof(WeaponTargetWork) == 0xf30, "WeaponTargetWork layout");
 static_assert(offsetof(WeaponTargetWork, m_Dir) == 0xf2c, "WeaponTargetWork layout");
 
 // The table of the targets of the weapon in use.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) WeaponTargetWork g_WeaponTargetWork;
 
 /**

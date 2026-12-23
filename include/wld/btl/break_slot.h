@@ -77,6 +77,7 @@ struct BreakSlotWork {
 static_assert(sizeof(BreakSlotWork) == 0x220, "BreakSlotWork layout");
 
 // The slot.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) BreakSlotWork g_BreakSlotWork;
 
 // The script module the slot's events run from ("breakslot", "breakslot_msg"). Name invented; Guess: it may

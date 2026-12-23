@@ -1276,7 +1276,7 @@ void Access::update(Chr* player) {
     }
     bool disabled = state & (1u << (balloonSubType & 0x1f));
     if (offerState != 1) {
-        if (offerState == 0 && !disabled && (chr->m_DrawFlags & DRAW_FLAG_ACCESS) &&
+        if (offerState == 0 && !disabled && (chr->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE) &&
             GetPlayerParam()->entryAccess(chr)) {
             reserved_48 = 0;
             offerState = 1;
@@ -1286,13 +1286,14 @@ void Access::update(Chr* player) {
     }
     if (!disabled) {
         Chr* owner = chr;
-        if (owner->m_DrawFlags & (DRAW_FLAG_HIDDEN | DRAW_FLAG_CULLED)) {
+        if (owner->m_HitPlaceFlags & (collision::hit::HIT_PLACE_FLAG_BUTTON |
+                                      collision::hit::HIT_PLACE_FLAG_BUTTON_FRONT)) {
             offered = false;
             offerState = 2;
             EndAccessEntries(owner);
             return;
         }
-        if ((owner->m_DrawFlags & DRAW_FLAG_ACCESS) &&
+        if ((owner->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE) &&
             fld::player::g_Manager->m_Param->hasAccess(owner->m_Name)) {
             return;
         }

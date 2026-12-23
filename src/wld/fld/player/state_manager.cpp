@@ -941,14 +941,14 @@ void PlayerStateManager::checkModeChange() {
             }
         }
     } else if (((player->m_Key.keys.mask | player->m_Key.modeMask) & 1) == 0) {
-        player->m_StatusFlags |= 0x80;
+        player->m_StatusFlags |= chr::STATUS_AIRBORNE;
         next = STATE_JUMP;
         if (g_Manager->m_Param->m_ShellTime > 0.0f) {
             Player* shell = m_Player;
             // FAKE: main sets the jump state again right after reloading the player here, so the
             // block does not end in the same `mov #5` as the other arm and is not tail-merged.
             FAKE_VALUE(next);
-            shell->m_StatusFlags |= 0x400;
+            shell->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
         }
     }
     s32 side = pouch::g_PouchData->side;
@@ -1967,9 +1967,9 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     }
     if (noHit) {
         flags |= STOP_WAIT_NO_HIT;
-        player->m_StatusFlags |= 0x10000;
+        player->m_StatusFlags |= chr::STATUS_NO_TOUCH;
     } else {
-        player->m_StatusFlags &= ~0x10000u;
+        player->m_StatusFlags &= ~chr::STATUS_NO_TOUCH;
     }
     if (autoFall) {
         flags |= STOP_WAIT_NO_INTERRUPT;
@@ -2110,7 +2110,7 @@ void StopWait::update(Player* player) {
     }
     // In the air, the first frame only lets the player fall.
     if ((player->m_HitResultFlags & 0x10000) == 0 && (stop->flags & STOP_WAIT_AIR) == 0) {
-        player->m_StatusFlags &= ~0x20000u;
+        player->m_StatusFlags &= ~chr::STATUS_NO_HIT_MAP;
         stop->flags |= STOP_WAIT_AIR;
         return;
     }

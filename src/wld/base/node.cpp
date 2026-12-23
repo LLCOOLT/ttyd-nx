@@ -77,7 +77,7 @@ struct LightPoint {
 bool SoundSignalTarget::isAlive() { return true; }
 
 // 0x71003c92b0
-bool SoundSignalTarget::isDisp() { return (m_Model->getObj()->m_HideFlags & 7) == 0; }
+bool SoundSignalTarget::isDisp() { return (m_Model->getObj()->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
 
 // 0x71003c92d4
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {

@@ -27,7 +27,7 @@ void EventWait::update(Npc* npc) {
 
 /** Once Mario can move freely again, goes back to what the NPC did before. */
 void EventWait::postCollision(Npc* npc) {
-    if (npc->m_DrawFlags & 0x80) {
+    if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
     }
     if (npc->m_EventWaitKeep) {

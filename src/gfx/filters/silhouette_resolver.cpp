@@ -107,7 +107,7 @@ void SilhouetteResolver::draw(CommandBuffer& buffer) {
 /** EVENT_HIDE sets the first hide flag. */
 bool SilhouetteResolver::onEvent(s32 event, const void* arg) {
     if (event == EVENT_HIDE) {
-        m_HideFlags |= 1;
+        m_HideFlags |= RenderObj::HIDE_BY_SCRIPT;
     }
     return event == EVENT_HIDE;
 }

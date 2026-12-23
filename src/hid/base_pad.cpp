@@ -6,10 +6,8 @@
 
 namespace hid {
 
-/**
- * The sticks pointer is taken before the source select so that its add comes first, and hold is 8-aligned so
- * that it sits at sp+0x18 as in main.
- */
+// FAKE: the sticks pointer is taken before the source select so that its add comes first, and hold is
+// 8-aligned so that it sits at sp+0x18 as in main.
 void BasePad::update() {
     auto* sticks = &m_Sticks;
     BasePad* source = m_Source != nullptr ? m_Source : this;

@@ -618,7 +618,7 @@ void StatusWindowMain() {
             if (wld::fld::g_Manager->m_PlayerManager != nullptr) {
                 if (wld::fld::player::Player* mario =
                         wld::fld::g_Manager->m_PlayerManager->find("mario")) {
-                    if ((mario->m_StatusFlags & 0x40) != 0) {
+                    if ((mario->m_StatusFlags & wld::chr::STATUS_MUTEKI) != 0) {
                         marioHurt = 1;
                         marioBlinking = !status->isPartAnimEnd("Lct_Hp_MAR", 1);
                     }
@@ -987,7 +987,7 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    // FAKE: the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted here as in
+    // Kept (possibly original): the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted here as in
     // main.
     if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;

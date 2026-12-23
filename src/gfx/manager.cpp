@@ -470,7 +470,7 @@ void Manager::initialize() {
     Renderer* finalRenderer = m_Renderer;
     FinalObj* final = new FinalObj(*finalRenderer->m_Manager);
     finalRenderer->add(final, "Final", 0xff);
-    final->m_HideFlags &= ~1u;
+    final->m_HideFlags &= ~RenderObj::HIDE_BY_SCRIPT;
 }
 
 /** The shared targets that follow the render resolution. */
@@ -643,7 +643,7 @@ void Manager::registerTextureFile(nn::gfx::ResTextureFile* file) {
             // m_TextureSlotBits.acquire(m_TextureSlotBase) written out.
             s32 index;
             bool found = m_TextureSlotBits.tryAcquire(&index);
-            // FAKE: found is expected true (the original branches on the index test, CodeGenPrepare's
+            // Kept (possibly original): found is expected true (the original branches on the index test, CodeGenPrepare's
             // select-to-branch needs the weight).
             s32 base = m_TextureSlotBase;
             slot = __builtin_expect(found, 1) ? base + index : base;

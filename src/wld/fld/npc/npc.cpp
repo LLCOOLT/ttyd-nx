@@ -652,7 +652,7 @@ void UpdateDistErase(Npc* npc) {
                 if (std::strcmp(c.m_Name, name) == 0) {
                     if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(&c)) {
                         gfx::models::DefaultObj* parentObj = mobj->m_ModelLoads.m_Model->getObj();
-                        if (parentObj->m_DisplayType == 1) {
+                        if (parentObj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE) {
                             parentMobj = mobj;
                             hide = parentObj->m_FadeType != 1;
                         }
@@ -1167,7 +1167,7 @@ void Npc::entry(const EntryData* data) {
     m_HitDepth = hitDepth;
     refreshHitShape();
     const bool noHit = hitWidth * hitHeight == 0.0f;
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
+    m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (noHit ? chr::STATUS_NO_HIT_SIZE : 0u);
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y, modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
@@ -1377,7 +1377,8 @@ void Npc::entry(const EntryData* data) {
             m_ActionFlags |= 8;
         }
     } else {
-        m_ReactionFlags |= 0x26008000;
+        m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_KOOPABREATH |
+            collision::hit::HIT_PLACE_FLAG_KOURAHIT | collision::hit::HIT_PLACE_FLAG_BLASTHIT;
         m_HitCheckFlags |= 0x205;
         m_ActionStopMode = 8;
         m_ActionFlags |= 1;
@@ -2218,7 +2219,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         }
     }
 
-    if ((mario->m_StatusFlags & 0x40) != 0 && (m_ActionFlags & 0x40) == 0) {
+    if ((mario->m_StatusFlags & chr::STATUS_MUTEKI) != 0 && (m_ActionFlags & 0x40) == 0) {
         if ((m_ActionFlags & 0x10) != 0) {
             return false;
         }
@@ -2256,7 +2257,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
                     (CastInline<party::Party>(c) == nullptr || (mario->m_Flags->action & (player::ACTION_KOURA_ATTACK | player::ACTION_KOURA_ATTACK_HOLD)) == 0)) {
                     continue;
                 }
-                m_DrawFlags = flags;
+                m_HitPlaceFlags = flags;
                 changeStateExit(4);
                 return true;
             }

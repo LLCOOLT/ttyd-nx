@@ -258,7 +258,7 @@ static s32 ChangeParty() {
 
 /**
  * True when the unit the script runs for keeps its stay pose: never Mario; the others always unless the
- * battle's pose flag is set, and then only after acting in confusion.
+ * Quick Change badge is on, and then only after acting in confusion.
  */
 static bool _check_pose_stay() {
     u32 id = as::Context::running()->m_BattleUnitId;
@@ -266,7 +266,7 @@ static bool _check_pose_stay() {
     bool stay;
     if (u->m_KindId == UNITKIND_MARIO) {
         stay = false;
-    } else if (!(g_BattleWork->m_PoseStayFlags & 1)) {
+    } else if (!(g_BattleWork->m_BadgeEquippedFlags & BATTLE_BADGE_QUICK_CHANGE)) {
         stay = true;
     } else {
         stay = (u->m_Token & unit::UNITTOKEN_CONFUSE_ACT) != 0;
