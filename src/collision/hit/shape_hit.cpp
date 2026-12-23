@@ -115,20 +115,13 @@ void EntryHit(ShapeObj* self, ShapeObj* other, std::unique_ptr<util::DynamicTupl
     }
 }
 
-}  // namespace hit
-}  // namespace collision
-
-namespace wld {
-namespace chr {
-
 /** The test of the two parts' placed shapes, without the group checks (chr::HitCheck). */
-bool HitShape::Part::isHitting(Part* other, const math::Mtx43&, const math::Mtx43&) {
-    using namespace collision::hit;
-    const ShapeObj& a = *reinterpret_cast<const ShapeObj*>(this);
-    const ShapeObj& b = *reinterpret_cast<const ShapeObj*>(other);
+bool ShapeObj::isHitting(ShapeObj* other, const math::Mtx43&, const math::Mtx43&) {
+    const ShapeObj& a = *this;
+    const ShapeObj& b = *other;
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
-    f32 scale = collision::dbg::g_DebugFlag.m_ShapeMargin;
+    f32 scale = dbg::g_DebugFlag.m_ShapeMargin;
     static const ShapeVisitFn tableA[] = COLLISION_SHAPE_TABLE(PlacePartA);
     static const ShapeVisitFn tableB[] = COLLISION_SHAPE_TABLE(PlacePartB);
     if (a.m_Owner != nullptr) {
@@ -143,5 +136,5 @@ bool HitShape::Part::isHitting(Part* other, const math::Mtx43&, const math::Mtx4
                                          copyB.m_Shape, nullptr);
 }
 
-}  // namespace chr
-}  // namespace wld
+}  // namespace hit
+}  // namespace collision

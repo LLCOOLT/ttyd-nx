@@ -527,15 +527,15 @@ public:
     /** Pops the current state and changes back to the one below. */
     // FAKE: noinline keeps popState and the two-curve revertState forms calls in the cam
     // natives, as in main (which inlines popState only into periodState, through popTo).
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType);  // 0x71003cf834
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cf8f8
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003cf9bc
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003cfa80
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003cfb44
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003cfc08
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);
     // FAKE: noinline, so that it stays a call, as in main.
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cfccc
-    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cfd90
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing);
+    __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
     // The body of popState, which periodState inlines.
     template <class... Args>
     void popTo(f32 frames, Args&&... args) {
@@ -587,16 +587,16 @@ public:
     void setChangeMove(f32 frames, CScriptArray& easing, CScriptArray& easingRot);
     void setChangeMove(f32 frames, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
     // Drops the states above `level` and changes back to it.
-    void revertState(s32 level, f32 frames, f32 pow, u32 moveType);  // 0x71003cfe54
+    void revertState(s32 level, f32 frames, f32 pow, u32 moveType);
     // FAKE: noinline, so that it stays a call, as in main.
-    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cff4c
-    void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003d0010
-    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003d0108
-    void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing);  // 0x71003d01cc
-    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003d02c4
-    void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003d0388
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);
+    void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);
+    void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing);
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);
+    void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing);
     // FAKE: noinline, so that it stays a call, as in main.
-    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003d0480
+    __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
 
     gfx::CameraController* m_Controller;
     gfx::Camera* m_Camera;

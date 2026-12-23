@@ -364,7 +364,7 @@ struct NewCollisionMap {
     std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;
     u32 pad_18 = 0;
     std::shared_ptr<collision::hit::CheckCTree> m_Tree;
-    const std::vector<wld::chr::Chr*>* m_Chrs = nullptr;
+    const std::vector<collision::object::ObjRoot*>* m_Objects = nullptr;
     std::unique_ptr<CollisionMap::ObjTree> m_ObjTree;
     CollisionResult m_LastResult = CollisionResult();
     std::deque<math::Vec3> m_SafetyZones;

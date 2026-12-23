@@ -23,7 +23,7 @@ void Exit::enter(Npc* npc) {
     if (npc->m_Parent != nullptr) {
         npc->m_Parent->removeChild(npc);
     }
-    npc->m_HitShape->enabled = false;
+    npc->m_HitShape->m_Enabled = false;
     npc->setCheckToHitMap(false);
 }
 

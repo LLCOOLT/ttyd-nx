@@ -66,7 +66,7 @@ static_assert(offsetof(HitFaceSelection, m_SceneOnly) == 0xc26, "HitFaceSelectio
 struct HitFaceHit {
     const CFaceHitQuery::Face* m_Face;  // 0x00
     f32 m_Time;            // 0x08: of the move, 0 to 1
-    // The direction of the hit across (degrees, as math::CalcDir), set by sortHits.
+    // The direction of the hit across (degrees, as math::CalcDir), set by calcPush.
     f32 m_Angle;           // 0x0c
     math::Vec3 m_Pos;      // 0x10
     math::Vec3 m_Offset;   // 0x20: m_Pos from the sphere's start
@@ -89,7 +89,7 @@ struct MemAllocatorCaptures<wld::chr::HitFaceHit> {
 namespace wld {
 namespace chr {
 
-// A hit as HitFaceHitList::sortHits orders them: its index in HitFaceHitList::m_Hits (first) and whether it
+// A hit as HitFaceHitList::calcPush orders them: its index in HitFaceHitList::m_Hits (first) and whether it
 // was met on an edge of its face rather than straight against it (second).
 typedef std::pair<s32, bool> SortedFaceHit;
 
@@ -124,7 +124,7 @@ struct HitFaceHitList {
      * Works out the push out of the faces met (m_Push) and whether the shape is wedged in or surrounded
      * (m_Inside); `skipSideTest` leaves out the test of hits on both sides of `velocity`.
      */
-    void sortHits(const math::Vec3& velocity, bool skipSideTest);
+    void calcPush(const math::Vec3& velocity, bool skipSideTest);
 
     f32 m_Radius;   // 0x00
     f32 m_Height;   // 0x04: the capsule's length above the sphere's centre, 0 for a sphere
@@ -133,7 +133,7 @@ struct HitFaceHitList {
     f32 m_MinY;     // 0x08
     u8 pad_0c[0x10 - 0x0c];
     u64 m_Exclude;  // 0x10: the faces of these kinds are not tested
-    // Set for the settling sweeps of PushOutOfWalls (read by sortHits).
+    // Set for the settling sweeps of PushOutOfWalls (read by calcPush).
     bool m_Settle;      // 0x18
     // Only faces turned toward m_Dir (in x and z) are tested.
     bool m_FacingOnly;  // 0x19
@@ -145,9 +145,9 @@ struct HitFaceHitList {
     s32 m_First;          // 0x4c: the index of the first hit
     math::Vec3 m_FirstPos;     // 0x50
     math::Vec3 m_FirstNormal;  // 0x60
-    // What sortHits worked out to move the shape by to leave the faces it met.
+    // What calcPush worked out to move the shape by to leave the faces it met.
     math::Vec3 m_Push;    // 0x70
-    bool m_Inside;        // 0x80: the shape starts inside a face (sortHits)
+    bool m_Inside;        // 0x80: the shape starts inside a face (calcPush)
     // The object's size across (x and z) and the angle (degrees) of the ellipse it makes when
     // DebugFlag's debug ellipse test is on (HitObj::size, slopeTime and slopeSet).
     f32 m_SizeX;          // 0x84

@@ -17,12 +17,12 @@ namespace fld {
 namespace player {
 
 // Dispatches hit-shape creation to `addCylinder` or `addSphere` for `ActivateHammerShape`.
-static inline chr::HitShape::Part* AddHammerShapePart(chr::HitShape* hitShape, std::string_view name,
+static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
                                                       const collision::shape::AACylinder& cyl, u32 group) {
     return hitShape->addCylinder(name, cyl, group, 0);
 }
 
-static inline chr::HitShape::Part* AddHammerShapePart(chr::HitShape* hitShape, std::string_view name,
+static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
                                                       const collision::shape::Sphere& sphere, u32 group) {
     return hitShape->addSphere(name, sphere, group, 0);
 }
@@ -33,10 +33,9 @@ static inline void ActivateHammerShape(Player* player, std::string_view name, co
                                        collision::hit::ShapeKind kind, u32 group) {
     // chr::FindPart written out: with a call of it here Player::updateHammerHit and HipAttack::update
     // come out shorter than main's.
-    chr::HitShape::Part* part = reinterpret_cast<chr::HitShape::Part*>(
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
-    if (part->reactionActive) {
-        collision::hit::ShapeObj* shape = reinterpret_cast<collision::hit::ShapeObj*>(part);
+    collision::hit::ShapeObj* part = player->m_HitShape->FindShape(name);
+    if (part->m_Active) {
+        collision::hit::ShapeObj* shape = part;
         T* target = reinterpret_cast<T*>(shape->m_Shape);
         shape->MarkChanged();
         shape->ClearShape();
@@ -45,7 +44,7 @@ static inline void ActivateHammerShape(Player* player, std::string_view name, co
         shape->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
         shape->m_Enabled = true;
     } else {
-        AddHammerShapePart(player->m_HitShape, name, value, group)->reaction = 0;
+        AddHammerShapePart(player->m_HitShape, name, value, group)->m_BlocksMask = 0;
     }
 }
 

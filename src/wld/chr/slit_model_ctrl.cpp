@@ -100,7 +100,8 @@ SlitModelCtrl::SlitModelCtrl()
     }
 }
 
-void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name) {
+/** Loads the front, back and dot models of `set` and the reflection model with all its files. */
+void SlitModelCtrl::initialize(const fld::data::ModelSet* set, const char* name) {
     m_NoBackModel = false;
     m_DotMode = false;
     for (s32 i = 0; i < 3; i++) {
@@ -120,22 +121,22 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         }
         bool found = file != end;
         if (!found) {
-            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
+            model.setup(set, true, nullptr, false, nullptr);
         } else {
-            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false,
-                        [i](const ModelData::Model& file) {
+            model.setup(set, true, nullptr, false,
+                        [i](const fld::data::ModelFile& file) {
                             if (i == 0) {
-                                return file.slitPart == 1;
+                                return file.m_SlitPart == 1;
                             }
                             if (i == 1) {
-                                return file.slitPart == 2;
+                                return file.m_SlitPart == 2;
                             }
                             if (i == 2) {
-                                size_t length = strlen(file.name);
+                                size_t length = strlen(file.m_Name);
                                 if (length <= 3) {
                                     return false;
                                 }
-                                return memcmp(file.name + length - 4, "_Dot", 4) == 0;
+                                return memcmp(file.m_Name + length - 4, "_Dot", 4) == 0;
                             }
                             return false;
                         });
@@ -179,7 +180,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
     }
     // The reflection model: every file, one component per render object, sharing the first one's
     // core.
-    m_Loads4.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
+    m_Loads4.setup(set, true, nullptr, false, nullptr);
     m_Loads4.m_ModelKind = 1;
     m_Loads4.m_Set->build(m_Loads4.m_Model.get(), name, 1);
     base::Model* reflection = static_cast<base::Model*>(::util::GetHandleObject(m_Loads4.m_Model));
@@ -675,7 +676,7 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
             continue;
         }
         u32 currentObj = loads.m_Model->m_CurrentObj;
-        const fld::data::ModelData* srcData = reinterpret_cast<const fld::data::ModelData*>(loads.m_MotionSource);
+        const fld::data::ModelSet* srcData = loads.m_MotionSource;
         std::string_view modelName = srcData->m_Files[currentObj].m_Name;
         const char* firstName = loads.m_AnimeNames[0].c_str();
         const ModelCtrl::AnimeEntry* entry =

@@ -215,7 +215,7 @@ math::Vec3 Chr::getHammerHitOffsetPos() {
 void Chr::setHammerHitSize(const math::Vec3& size) {
     if (m_SeparateHammerHit) {
         m_HammerHitSize = size;
-        HitShape::Part* part = FindPart(m_HitShape, "hammerhit");
+        collision::hit::ShapeObj* part = FindPart(m_HitShape, "hammerhit");
         m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
                                 m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
                                 m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
@@ -225,7 +225,7 @@ void Chr::setHammerHitSize(const math::Vec3& size) {
 void Chr::setHammerHitOffsetPos(const math::Vec3& pos) {
     if (m_SeparateHammerHit) {
         m_HammerHitOffsetPos = pos;
-        HitShape::Part* part = FindPart(m_HitShape, "hammerhit");
+        collision::hit::ShapeObj* part = FindPart(m_HitShape, "hammerhit");
         m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
                                 m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
                                 m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
@@ -452,7 +452,7 @@ bool Chr::isPlayer() {
     return false;
 }
 
-bool Chr::isCulled() {
+bool Chr::isFalling() {
     return m_Jump.falling;
 }
 
@@ -688,8 +688,7 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
     snd::VoiceHandle handle =
         snd::se::Play(actorName, flagName, chr->m_SoundActor, snd::Fade(fade), 0.0f, vol, 0, 0x10001, 0);
     if (chr->m_HidingSE) {
-        snd::g_GogoS
-            ->m_Work->Add(handle, chr->m_SoundActor, chr->m_HitWidth, chr->m_HitHeight, 1.0f, 3);
+        snd::g_GogoS->m_RayVoice->Add(handle, chr->m_SoundActor, chr->m_HitWidth, chr->m_HitHeight, 1.0f, 3);
     }
     return handle;
 }
@@ -739,7 +738,7 @@ eft::Handle Chr::entryEffectAtPos(const char* label, const math::Vec3& offset) {
 }
 
 /** The jump sound of the model's material. */
-void Chr::updateHitShape() {
+void Chr::playJumpSE() {
     if (!m_Visible) {
         return;
     }
@@ -792,9 +791,9 @@ void Chr::playOutSE() {
 static __attribute__((always_inline)) Access* createAccessInline(Chr* chr) {
     if (chr->m_Access == nullptr) {
         chr->m_Access = new Access(chr);
-        HitShape::Part* part = FindPart(chr->m_HitShape, "access");
-        if (part->reactionActive) {
-            part->enabled = true;
+        collision::hit::ShapeObj* part = FindPart(chr->m_HitShape, "access");
+        if (part->m_Active) {
+            part->m_Enabled = true;
         }
     }
     return chr->m_Access;
@@ -805,6 +804,7 @@ Access* Chr::createAccess() {
     return createAccessInline(this);
 }
 
+/** The kind of the action balloon shown over the character; sub type 0 takes the kind's default. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) {
     Access* access = createAccessInline(this);
@@ -818,6 +818,7 @@ __attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) 
     access->balloonSubType = subType;
 }
 
+/** The access state's lower and upper limit. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessLimit(f32 min, f32 max) {
     Access* access = createAccessInline(this);
@@ -825,11 +826,13 @@ __attribute__((noinline)) void Chr::setAccessLimit(f32 min, f32 max) {
     access->limitMax = max;
 }
 
+/** The action balloon's offset as a rate. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsRate(f32 rate) {
     createAccessInline(this)->balloonOffsRate = rate;
 }
 
+/** The height of the action balloon's offset. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsHeight(f32 height) {
     createAccessInline(this)->offset.set_y(height);
@@ -855,7 +858,7 @@ void Chr::updateHitShapeMtx() {
     float32x4_t r2 = *row2;
     float32x4_t r1 = *row1;
     float32x4_t r0 = *row0;
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::object::ObjRoot* root = m_HitShape;
     root->m_Matrix._m.val[0] = r0;
     root->m_Matrix._m.val[1] = r1;
     root->m_Matrix._m.val[2] = r2;
@@ -1099,15 +1102,15 @@ void Chr::updateHitChr(collision::object::ObjRoot*) {
     }
     m_HitChr.reset();
     m_HitChrs.clear();
-    for (HitShape::Contact* contact : m_HitShape->contacts) {
-        if (contact->state == HitShape::Contact::STATE_END) {
+    for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
+        if (contact->m_State == collision::hit::HIT_STATE_LEAVE) {
             continue;
         }
         Chr* other = nullptr;
-        if (contact->other != nullptr && contact->other->shape != nullptr) {
-            other = contact->other->shape->owner;
+        if (contact->m_Other != nullptr && contact->m_Other->m_Owner != nullptr) {
+            other = contact->m_Other->m_Owner->m_Chr;
         }
-        m_DrawFlags |= 1u << (contact->place & 0x1f);
+        m_DrawFlags |= 1u << (contact->m_Place & 0x1f);
         if (m_HitChr.get() == nullptr) {
             m_HitChr.assign(other);
         }
@@ -1344,7 +1347,7 @@ u32 Chr::getFollowDepth(u32 level) {
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::refreshHitShape() {
     collision::hit::ShapeObj* shape =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+        m_HitShape->FindShape("access");
     if (!shape->m_Active) {
         return;
     }
@@ -1690,8 +1693,7 @@ Param::~Param() {}
  */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateBefore() {
-    // The paper bounce when a character's paper turn ends: g_MoveWork's unk_194... for the
-    // others, unk_1a8... for Mario on side 2 (use cos, speed, duration, power x, power z).
+    // The paper bounce when a character's paper turn ends; Mario has his own values on side 2.
     PrBase& prBase = getPrBase();
     prBase.entry(this);
     if (m_WasPeraEnd && !m_Direction.isPeraEnd()) {
@@ -2847,7 +2849,7 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* const& hitRoot
 void Chr::setupAccessShape(const AccessShape& shape, bool box) {
     m_AccessSize.Set(shape.size[0], shape.size[1], shape.size[2]);
     m_AccessOffsetPos.Set(shape.offset[0], shape.offset[1], shape.offset[2]);
-    collision::object::ObjRoot* const& root = reinterpret_cast<collision::object::ObjRoot* const&>(m_HitShape);
+    collision::object::ObjRoot* const& root = m_HitShape;
     if (box) {
         collision::shape::YAOBB yaobb;
         yaobb.extent = math::Vec3(m_AccessSize.get_x() * 0.5f, m_AccessSize.get_y() * 0.5f, m_AccessSize.get_z() * 0.5f);
@@ -2869,7 +2871,7 @@ void Chr::setupAccessShape(const AccessShape& shape, bool box) {
     }
     SetAccessGroup(root->FindShape("access"), 0x80);
     SetCollideMask(root->FindShape("access"), 1);
-    root->FindShape("access")->m_HitIndices[3] = 0;
+    root->FindShape("access")->m_BlocksMask = 0;
     if (m_Access == nullptr) {
         root->FindShape("access")->m_Enabled = false;
     }
@@ -3183,8 +3185,8 @@ static_assert(sizeof(PrBaseInit) == sizeof(PrBase), "PrBaseInit layout");
 /** The flags (Chr + 0x978, up to m_FollowFlags). */
 struct FlagsInit {
     bool m_WasPeraEnd = false;  // 0x00
-    s32 m_Unk4 = 0;             // 0x04
-    bool m_Unk8 = false;        // 0x08
+    s32 reserved_4 = 0;         // 0x04
+    bool reserved_8 = false;    // 0x08
     u32 m_Flags[6] = {};        // 0x0c: m_StatusFlags to m_ReactionFlags
     u32 m_FollowFlags = 1;      // 0x24
 };
@@ -3196,9 +3198,9 @@ struct BoundInit {
 
     Chr* m_Chr;
     math::Vec3 m_Vecs[4];                // 0x10
-    f32 m_Unk50[7] = {};                 // 0x50: speedY, speed, dir and time among them
+    f32 m_Motion[7] = {};                 // 0x50: speedY, speed, dir and time among them
     f32 m_Rates[2] = {0.07f, 0.07f};     // 0x6c
-    f32 m_Unk74[7] = {};                 // 0x74
+    f32 m_FallState[7] = {};             // 0x74: landCount and groundY among them
     f32 m_Scales[3] = {1.0f, 1.0f, 1.0f};  // 0x90: gravity, damping, bounce
 };
 static_assert(sizeof(BoundInit) == sizeof(Bound), "BoundInit layout");
@@ -3316,13 +3318,13 @@ Chr::Chr(Owner* owner, void* data)
     }
 
     if (m_HitShape == nullptr) {
-        m_HitShape = reinterpret_cast<HitShape*>(g_Wld->m_ShapeObjManager->createObj());
+        m_HitShape = g_Wld->m_ShapeObjManager->createObj();
     }
     m_FollowsHit = false;
     m_MoveByOwner = false;
-    reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->m_Chr = this;
+    m_HitShape->m_Chr = this;
     std::string_view name("unnamed");
-    m_HitShape->name.assign(name.data(), name.size());
+    m_HitShape->m_Name.assign(name.data(), name.size());
 
     // FAKE: `new Target` in main, whose constructor registers it.
     void* targetStorage = operator new(sizeof(Target));
@@ -3372,7 +3374,7 @@ Chr::~Chr() {
     m_CamTarget.reset();
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(
-            reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+            m_HitShape);
     }
     if (m_Access != nullptr) {
         operator delete(m_Access);
@@ -3764,7 +3766,7 @@ static inline void DrawMapMesh(Chr* chr) {
 
 /** Whether the shape takes part: its owner (if any) and the shape itself are switched on. */
 static inline bool IsShapeActive(const collision::hit::ShapeObj* shape) {
-    return (shape->m_Owner == nullptr || reinterpret_cast<const HitShape*>(shape->m_Owner)->isEnabled()) &&
+    return (shape->m_Owner == nullptr || shape->m_Owner->isEnabled()) &&
            shape->m_Enabled && shape->m_Active;
 }
 
@@ -3878,7 +3880,7 @@ static inline bool IsSphereInside(const math::Vec3& center, f32 radius, const ma
 
 /** Sets the bounding sphere of the "mesh" shape from the map mesh's parts, in the space of `mtx`. */
 static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3fType& mtx, bool hidden) {
-    collision::hit::ShapeObj* meshShape2 = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("mesh");
+    collision::hit::ShapeObj* meshShape2 = chr->m_HitShape->FindShape("mesh");
     if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
         meshShape2->MarkChanged();
         if (!hidden && collision::dbg::g_DebugFlag.m_UpdateMeshSphere) {
@@ -3965,7 +3967,7 @@ void Chr::updateMove() {
         m_HitObject->updateShape(m_HitShape, this);
         refreshHitShape();
     }
-    if (m_HitShape->enabled && m_HitShape->active) {
+    if (m_HitShape->m_Enabled && m_HitShape->m_Active) {
         updateHitShapeMtx();
     }
 
@@ -3976,7 +3978,7 @@ void Chr::updateMove() {
     m_HitChr.assign(nullptr);
     m_HitChrs.clear();
 
-    collision::hit::ShapeObj* meshShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("mesh");
+    collision::hit::ShapeObj* meshShape = m_HitShape->FindShape("mesh");
     bool hidden = false;
     if (meshShape->m_Active && meshShape->m_ShapeKind == 0) {
         meshShape->MarkChanged();
@@ -4003,7 +4005,7 @@ void Chr::updateMove() {
         if (!hidden && m_Ride != nullptr && m_Ride->chr.get() != nullptr) {
             updateAttached();
         }
-        m_SyncBones->updateVisible(reinterpret_cast<const u8*>(this) + 0x97c, hidden);
+        m_SyncBones->updateVisible(&reserved_97c, hidden);
         m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, false);
 
         UpdateMeshSphere(this, mtx, hidden);
@@ -4404,23 +4406,23 @@ void Chr::updateHit() {
         }
 
         m_ModelName = "";
-        for (HitShape::Contact* contact : m_HitShape->contacts) {
-            if (contact->state != HitShape::Contact::STATE_END && contact->place == 0 &&
-                contact->other != nullptr && contact->other->group == 8 &&
-                contact->other->shape != nullptr) {
-                m_ModelName = reinterpret_cast<HitShape*>(contact->other->shape)->name;
+        for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
+            if (contact->m_State != collision::hit::HIT_STATE_LEAVE && contact->m_Place == 0 &&
+                contact->m_Other != nullptr && contact->m_Other->m_Group == 8 &&
+                contact->m_Other->m_Owner != nullptr) {
+                m_ModelName = contact->m_Other->m_Owner->m_Name;
             }
         }
 
         UpdateLoopEffects(this);
 
-        for (HitShape::Contact* contact : m_HitShape->contacts) {
-            collision::hit::HitInfo* info = reinterpret_cast<collision::hit::HitInfo*>(contact);
+        for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
+            collision::hit::HitInfo* info = contact;
             u32 group = info->m_Place;
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             u64 flags = (mesh != nullptr) ? mesh->flags : 0;
-            bool flag6 = ((flags >> 6) & 1);
-            if (info->m_State != collision::hit::HIT_STATE_LEAVE && group == 2 && flag6) {
+            bool stopsSearch = ((flags >> 6) & 1);
+            if (info->m_State != collision::hit::HIT_STATE_LEAVE && group == 2 && stopsSearch) {
                 break;
             }
         }
@@ -4428,7 +4430,7 @@ void Chr::updateHit() {
         if (!(m_DrawFlags & DRAW_FLAG_ACCESS)) {
             if (m_AccessExpanded) {
                 collision::hit::ShapeObj* part =
-                    reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+                    m_HitShape->FindShape("access");
                 bool box = part->m_Active && part->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB;
                 if (box) {
                     part->MarkChanged();
@@ -4447,7 +4449,7 @@ void Chr::updateHit() {
             }
         } else if (!m_AccessExpanded) {
             collision::hit::ShapeObj* part =
-                reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+                m_HitShape->FindShape("access");
             bool box = part->m_Active && part->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB;
             if (box) {
                 part->MarkChanged();

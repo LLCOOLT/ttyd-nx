@@ -120,7 +120,7 @@ CheckCTree::CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_Mesh
 void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,
                               u64 attribute, u32 word, const nn::util::Float3& pos, const nn::util::Float3& normal,
                               std::vector<result::ResultPair>& results) {
-    ShapeObj* self = reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
+    ShapeObj* self = chr->m_HitShape->FindShape(".");
     ShapeObj* other = mesh->FindShape("mesh");
     result::ResultMeshHit hit;
     hit.pos._v = vsetq_lane_f32(0.0f, vld1q_f32(&pos.x), 3);
@@ -319,8 +319,8 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         ResetHitObj(hitObj, chr->m_Position);
         return;
     }
-    if (!reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->m_Enabled ||
-        !reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->m_Active) {
+    if (!chr->m_HitShape->m_Enabled ||
+        !chr->m_HitShape->m_Active) {
         ResetHitObj(hitObj, chr->m_Position);
         _checkWaterSurface(chr, false);
         return;
@@ -378,8 +378,8 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         if (foundContact) {
             bestContact = hitObj->contacts[bestIdx];
             chr->m_HitFootFlag = bestInfo.m_Attribute;
-            chr->m_HitFootMaterials[1] = static_cast<u8>(bestInfo.m_Word08);
-            chr->m_HitFootMaterials[0] = static_cast<u8>(bestInfo.m_Word08);
+            chr->m_HitFootMaterials[1] = static_cast<u8>(bestInfo.m_PartAndFace);
+            chr->m_HitFootMaterials[0] = static_cast<u8>(bestInfo.m_PartAndFace);
         }
         std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
         std::vector<object::ObjRoot*>::iterator found = std::find_if(

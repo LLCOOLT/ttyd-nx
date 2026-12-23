@@ -57,7 +57,7 @@ f32 GetCamDir();
 // The size of each of the two node heaps' buffers (g_ScriptAllocator's and the second one's).
 const size_t NODE_HEAP_SIZE = 0x200000;
 
-// The buffer of g_ScriptAllocator (0x710254cc20). Hidden: main reaches it directly from
+// The buffer of g_ScriptAllocator. Hidden: main reaches it directly from
 // wld::fld::Manager::releaseMap.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) void* g_ScriptHeap;

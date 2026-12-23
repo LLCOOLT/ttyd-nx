@@ -465,20 +465,20 @@ void Manager::startCloudWind() {
         return;
     }
     Party* party = g_Manager->m_Following;
-    chr::HitShape::Part* wind = chr::FindPart(party->m_HitShape, "wind_hit");
+    collision::hit::ShapeObj* wind = chr::FindPart(party->m_HitShape, "wind_hit");
     f32 power = m_CloudWindPower;
     m_CloudWindTime = 0.0f;
     m_CloudWindPowerMax = power;
-    if (wind->kind != 5) {
+    if (wind->m_ShapeKind != 5) {
         return;
     }
-    if (wind->shape != nullptr) {
-        wind->shape->sizeRead = true;
+    if (wind->m_Owner != nullptr) {
+        wind->m_Owner->m_Changed = true;
         power = m_CloudWindPowerMax;
     }
     // The wind's reach shrinks until it no longer hits the map.
     while (true) {
-        chr::HitShape::Part* unused;
+        collision::hit::ShapeObj* unused;
         if (!unused->isHitMap(power, wind)) {
             m_CloudWindPowerMax = power;
             return;
@@ -497,7 +497,7 @@ void Manager::addCloudWindTime(f32 time) {
         return;
     }
     Party* party = g_Manager->m_Following;
-    chr::HitShape::Part* wind = chr::FindPart(party->m_HitShape, "wind_hit");
+    collision::hit::ShapeObj* wind = chr::FindPart(party->m_HitShape, "wind_hit");
     f32 next = m_CloudWindTime + time;
     f32 power = (next / m_CloudWindTimeMax) * 0.8f + 0.2f;
     if (power > m_CloudWindPowerMax) {
@@ -513,17 +513,17 @@ bool Manager::isInCloudWind(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
     }
-    chr::HitShape::Part* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
+    collision::hit::ShapeObj* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
     math::Vec3 p = pos;
     player::Player* mario = player::g_Manager->find("mario");
-    if (wind->shape != nullptr && !wind->shape->isEnabled()) {
+    if (wind->m_Owner != nullptr && !wind->m_Owner->isEnabled()) {
         return false;
     }
-    if (!wind->enabled || !wind->reactionActive || wind->kind != 5) {
+    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != 5) {
         return false;
     }
-    if (wind->shape != nullptr) {
-        wind->shape->sizeRead = true;
+    if (wind->m_Owner != nullptr) {
+        wind->m_Owner->m_Changed = true;
     }
     math::Vec3 windPos = mario->m_Position;
     f32 scale = (m_CloudWindTime / m_CloudWindTimeMax) * 0.8f + 0.2f;
@@ -550,17 +550,17 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
     }
-    chr::HitShape::Part* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
+    collision::hit::ShapeObj* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
     math::Vec3 p = pos;
     player::Player* mario = player::g_Manager->find("mario");
-    if (wind->shape != nullptr && !wind->shape->isEnabled()) {
+    if (wind->m_Owner != nullptr && !wind->m_Owner->isEnabled()) {
         return false;
     }
-    if (!wind->enabled || !wind->reactionActive || wind->kind != 5) {
+    if (!wind->m_Enabled || !wind->m_Active || wind->m_ShapeKind != 5) {
         return false;
     }
-    if (wind->shape != nullptr) {
-        wind->shape->sizeRead = true;
+    if (wind->m_Owner != nullptr) {
+        wind->m_Owner->m_Changed = true;
     }
     f32 scale = m_CloudWindPower;
     math::Vec3 windPos = mario->m_Position;

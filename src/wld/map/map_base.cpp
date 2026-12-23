@@ -112,9 +112,9 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
             }
         }
         g_CollisionScene->setMesh(m_MapMesh);
-        chr::HitShape::PartDesc desc(m_MapMesh);
-        m_HitShape->addPart("mesh", desc, 0x100, 0x21);
-        m_HitShape->name = std::string_view("map");
+        collision::object::ObjRoot::MeshDesc desc(m_MapMesh);
+        m_HitShape->addMesh("mesh", desc, 0x100, 0x21);
+        m_HitShape->m_Name = std::string_view("map");
         g_CollisionScene->m_MapHitShape = m_HitShape;
         if (!isEmpty) {
             gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();

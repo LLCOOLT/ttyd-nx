@@ -435,7 +435,7 @@ static void SetHammerHitOffsetPos(NpcHandle handle, math::Vec3 v) {
 /** Sets how an NPC's shape answers to the hammer. */
 static void SetSwingHammerHit(NpcHandle handle, bool enable) {
     u32 reaction = static_cast<u32>(enable) - 1;
-    wld::chr::FindPart(handle->m_HitShape, "hammerhit")->reaction = reaction;
+    wld::chr::FindPart(handle->m_HitShape, "hammerhit")->m_BlocksMask = reaction;
     as::Context::current()->done();
 }
 
@@ -974,7 +974,7 @@ static void setCheckMapLowerPosHigh(NpcHandle handle, bool enable) {
 
 /** Keeps an NPC from pushing the player. */
 static void SetHitShapeNoPushForPlayer(NpcHandle handle) {
-    wld::chr::FindPart(handle->m_HitShape, ".")->reaction &= ~1u;
+    wld::chr::FindPart(handle->m_HitShape, ".")->m_BlocksMask &= ~1u;
     as::Context::current()->done();
 }
 
@@ -2127,8 +2127,8 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     FAKE_VALUE(npc);
     if (npc->m_TracePoints.empty()) {
         if (npc->m_TraceHitOff) {
-            wld::chr::HitShape* shape = npc->m_HitShape;
-            shape->setCollideMask(shape->collideMask | TRACE_WALK_HIT_GROUPS);
+            collision::object::ObjRoot* shape = npc->m_HitShape;
+            shape->setCollideMask(shape->m_CollideMask | TRACE_WALK_HIT_GROUPS);
         }
         as::Context::current()->done();
         return;
@@ -2149,8 +2149,8 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
         // FAKE: an empty asm hides `hit` from the optimiser.
         FAKE_VALUE(hit);
         if (hit->m_TraceHitOff) {
-            wld::chr::HitShape* shape = hit->m_HitShape;
-            shape->setCollideMask(shape->collideMask & ~TRACE_WALK_HIT_GROUPS);
+            collision::object::ObjRoot* shape = hit->m_HitShape;
+            shape->setCollideMask(shape->m_CollideMask & ~TRACE_WALK_HIT_GROUPS);
         }
     }
     math::Vec3 target(npc->m_TracePoints.back().get_x(), 0.0f, npc->m_TracePoints.back().get_z());
@@ -2238,7 +2238,7 @@ static void LoadModel(const as::string& dispos_id) {
     if (record != nullptr) {
         // FAKE: wld::fld::LoadNpcModel written out; main has its body inlined here.
         const wld::fld::npc::NpcData* npc = wld::fld::data::FindNpcData(record->npcId);
-        const wld::fld::data::ModelData* model = wld::fld::data::FindModelNpc(npc->model);
+        const wld::fld::data::ModelSet* model = wld::fld::data::FindModelNpc(npc->model);
         if (model != nullptr) {
             for (u32 i = 0; i < model->m_FileCount; i++) {
                 const wld::fld::data::ModelFile& file = model->m_Files[i];

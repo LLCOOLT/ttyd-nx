@@ -62,10 +62,7 @@ static collision::hit::ShapeObj MakeEmptyPart() {
 // event says so). FIXME: the part is looked up by 0x71008cbe5c in the part list, which falls back
 // to an empty static part.
 static bool IsVivianHide(Player* player) {
-    // FIXME: the hit shape is a collision::object::ObjRoot whose members are not merged into
-    // chr::HitShape yet.
-    collision::hit::ShapeObj* part =
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
+    collision::hit::ShapeObj* part = player->m_HitShape->m_Shapes.GetShape(".");
     if (part == nullptr) {
         static collision::hit::ShapeObj s_Empty = MakeEmptyPart();
         part = &s_Empty;

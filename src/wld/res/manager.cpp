@@ -988,7 +988,7 @@ static inline bool IsNoktMarkerMobj(const char* kind) {
  * The model of the partner in pouch slot `id` (none when negative; an unknown one above the
  * eight partners).
  */
-static inline const data::ModelData* FindPartyModel(s32 id) {
+static inline const data::ModelSet* FindPartyModel(s32 id) {
     if (id < 0) {
         return nullptr;
     }
@@ -1014,7 +1014,7 @@ static inline void LoadModelFileWithCollision(char* path, const data::ModelFile&
 }
 
 /** The files of an item's model: each file's .bfres and its collision mesh when it exists (loadModels). */
-static inline void LoadItemModelFiles(const data::ModelData* model) {
+static inline void LoadItemModelFiles(const data::ModelSet* model) {
     if (model == nullptr) {
         return;
     }
@@ -1051,7 +1051,7 @@ static inline __attribute__((always_inline)) res::ResHandle LoadInline(res::Mana
 }
 
 /** The files of an item's model as the item lots load them: as LoadItemModelFiles. */
-static inline void LoadLotItemModelFiles(const data::ModelData* model) {
+static inline void LoadLotItemModelFiles(const data::ModelSet* model) {
     if (model == nullptr) {
         return;
     }
@@ -1126,7 +1126,7 @@ void Manager::loadModels() {
 
     // Mario's and the partners' models: each file's .bfres and, when it names one, its texture variant. The
     // loads are written out here, so each discarded handle keeps a stack slot of its own.
-    if (const data::ModelData* model = data::FindModelPlayer("P_MAR")) {
+    if (const data::ModelSet* model = data::FindModelPlayer("P_MAR")) {
         for (u32 i = 0; i < model->m_FileCount; i++) {
             const data::ModelFile& file = model->m_Files[i];
             char path[0x100];
@@ -1139,7 +1139,7 @@ void Manager::loadModels() {
             }
         }
     }
-    if (const data::ModelData* model = FindPartyModel(pouch::g_PouchData->followingParty)) {
+    if (const data::ModelSet* model = FindPartyModel(pouch::g_PouchData->followingParty)) {
         for (u32 i = 0; i < model->m_FileCount; i++) {
             const data::ModelFile& file = model->m_Files[i];
             char path[0x100];
@@ -1152,7 +1152,7 @@ void Manager::loadModels() {
             }
         }
     }
-    if (const data::ModelData* model = FindPartyModel(pouch::g_PouchData->exParty)) {
+    if (const data::ModelSet* model = FindPartyModel(pouch::g_PouchData->exParty)) {
         for (u32 i = 0; i < model->m_FileCount; i++) {
             const data::ModelFile& file = model->m_Files[i];
             char path[0x100];
@@ -1220,7 +1220,7 @@ void Manager::loadModels() {
                 if (records == nullptr) {
                     continue;
                 }
-                const data::ModelData* model = data::FindModelGobj(records[i].model);
+                const data::ModelSet* model = data::FindModelGobj(records[i].model);
                 if (model == nullptr) {
                     continue;
                 }
@@ -1328,7 +1328,7 @@ void Manager::loadModels() {
                 }
                 // Each file of the kind's model: its .bfres, collision mesh and light set. The light
                 // set's load is written here: its discarded handle keeps a stack slot of its own.
-                if (const data::ModelData* model = data::FindModelMobj(kind->model, false)) {
+                if (const data::ModelSet* model = data::FindModelMobj(kind->model, false)) {
                     for (u32 j = 0; j < model->m_FileCount; j++) {
                         const data::ModelFile& file = model->m_Files[j];
                         char path[0x100];
@@ -1375,7 +1375,7 @@ void Manager::loadModels() {
 }
 
 void LoadNpcModel(const npc::NpcData* npc) {
-    const data::ModelData* model = data::FindModelNpc(npc->model);
+    const data::ModelSet* model = data::FindModelNpc(npc->model);
     if (model == nullptr) {
         return;
     }
@@ -1939,7 +1939,7 @@ static inline void DisposGobjs(Manager* manager) {
             const data::ResourceGobj* records =
                 static_cast<const data::ResourceGobj*>(resources->getSymbol("wld::fld::data::s_resourceGobj"));
             const data::ResourceGobj* record = records != nullptr ? &records[i] : nullptr;
-            const data::ModelData* model = data::FindModelGobj(record->model);
+            const data::ModelSet* model = data::FindModelGobj(record->model);
             if (record == nullptr || model == nullptr) {
                 continue;
             }
@@ -2767,7 +2767,7 @@ Manager::Manager() : m_Enabled(false), m_Category(0), m_CommonLoaded(false) {}
 }  // namespace wld
 
 // Kept (possibly original): explicit instantiations emit the pool's members here, where main has them; wld::Manager's
-// initialisation (0x71002f179c) uses them.
+// initialisation uses them.
 template class util::FastAllocLite<wld::res::Res, 64>;
 template class util::FastAllocBase<wld::res::Res, 64, u16>;
 

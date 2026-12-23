@@ -157,7 +157,7 @@ struct AccessShapeContext {
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline))
 static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
-    const collision::object::ObjRoot* chrObj = reinterpret_cast<const collision::object::ObjRoot*>(ctx.chr->m_HitShape);
+    const collision::object::ObjRoot* chrObj = ctx.chr->m_HitShape;
     const collision::shape::YAOBB& box = *ctx.chrDotBox;
     math::Mtx43 inverse = chrObj->m_Matrix * box.matrix;
     inverse._m = InverseMatrix(inverse._m);
@@ -905,7 +905,7 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
     switch (dirType) {
     case 0: {
         collision::hit::ShapeObj* base =
-            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
+            chr->m_HitShape->m_Shapes[0].get();
         if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
             f32 playerY = player->m_Position.get_y();
             base->MarkChanged();
@@ -977,7 +977,7 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
     }
     case 13: {
         collision::hit::ShapeObj* base =
-            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
+            chr->m_HitShape->m_Shapes[0].get();
         if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
             f32 playerY = player->m_Position.get_y();
             base->MarkChanged();
@@ -1010,9 +1010,9 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
 // 0x71008f4b0c
 bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     collision::hit::ShapeObj* chrAccess =
-        reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("access");
+        chr->m_HitShape->FindShape("access");
     collision::hit::ShapeObj* playerDot =
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(".");
+        player->m_HitShape->FindShape(".");
 
     bool hasAccessBox = false;
     if (chrAccess->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
@@ -1029,7 +1029,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             chrAccessBox = &chrAccess->GetShape<collision::shape::YAOBB>();
         }
         collision::hit::ShapeObj* chrDot =
-            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
+            chr->m_HitShape->FindShape(".");
         const collision::shape::YAOBB* chrDotBox = nullptr;
         if (chrDot->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
             chrDot->MarkChanged();

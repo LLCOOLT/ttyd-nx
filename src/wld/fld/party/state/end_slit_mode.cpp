@@ -69,7 +69,7 @@ void EndSlitMode::update(Party* party) {
     }
     if (std::string_view(party->m_ModelLoads.m_AnimeNames[0].c_str()) == "ペーパー解除") {
         // The hit box grows back from the slit mode's 0.6 to the model's as the animation plays.
-        const data::ModelData* model = data::FindModelNpc(party->m_FloatState->dataName);
+        const data::ModelSet* model = data::FindModelNpc(party->m_FloatState->dataName);
         f32 end = 0.0f;
         f32 frame = 0.0f;
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(party);

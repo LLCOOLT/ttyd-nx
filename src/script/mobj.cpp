@@ -620,7 +620,7 @@ static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
     // Whether something stands on the map object: a contact of its shapes at the foot.
-    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(mobj->m_HitShape);
+    collision::object::ObjRoot* obj = mobj->m_HitShape;
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (collision::hit::HitInfoUnit* unit : units) {
         const collision::result::ResultHitPlace* place = unit->GetResult<collision::result::ResultHitPlace>();

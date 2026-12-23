@@ -2,8 +2,7 @@
 
 // An entry of a collision object (0xd0 bytes): one named shape of a character, its collision
 // group and the groups it collides with. The shape is any one of the collision::shape types, kept
-// in a buffer with the special functions of its type (util::type_traits::SpecialFunctions). The
-// same object is wld::chr::HitShape::Part seen from the field's side.
+// in a buffer with the special functions of its type (util::type_traits::SpecialFunctions).
 
 #include <type_traits>
 #include <new>
@@ -97,12 +96,12 @@ struct ShapeKindOf<shape::Ellipse> {
 struct ShapeObj {
     ShapeObj()
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
+          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_HitPos(),
           m_HitDistance(__builtin_inff()) {}
     /** An entry of the group `group` that collides with the groups of `mask`. */
     ShapeObj(u32 group, u32 mask)
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
+          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_HitPos(),
           m_HitDistance(__builtin_inff()) {}
     ~ShapeObj();  // src/collision/hit/shape_visit.cpp
 
@@ -113,6 +112,22 @@ struct ShapeObj {
     void MarkChanged();
     /** The group; changing it marks the owner for registering again. */
     void SetGroup(u32 group);
+    /** The same, with the owner marked first. */
+    void SetGroupMarked(u32 group);
+    /** The groups the shape collides with; changing them marks the owner too. */
+    void SetCollideMask(u32 mask);
+    /** Lets the player's hits reach the shape, or not (chr::EnableHitShapeForPlayer). */
+    void SetPlayerHit(bool on);
+    void SetEnabled(bool enabled) { m_Enabled = enabled; }
+    /** The shape stops nobody (chr::IsDisableChrPush). */
+    bool IsPushDisabled() const { return m_Active && m_BlocksMask == 0; }
+    /** Whether the shape overlaps `other` (chr::HitCheck). The two objects' matrices are passed but not read. */
+    bool isHitting(ShapeObj* other, const math::Mtx43& matrix, const math::Mtx43& otherMatrix);
+    /**
+     * Whether the wind's shape, its length scaled by `scale`, hits the map (the caller passes the shape twice,
+     * party::Manager::startCloudWind).
+     */
+    bool isHitMap(f32 scale, ShapeObj* wind);
 
     /** Replaces the shape with a default T. */
     template <class T>
@@ -157,6 +172,11 @@ struct ShapeObj {
         return *reinterpret_cast<T*>(m_Shape);
     }
 
+    template <class T>
+    const T& GetShape() const {
+        return *reinterpret_cast<const T*>(m_Shape);
+    }
+
     std::string m_Name;        // 0x00
     object::ObjRoot* m_Owner;  // 0x18
     bool m_Enabled;            // 0x20
@@ -167,7 +187,11 @@ struct ShapeObj {
     const util::type_traits::SpecialFunctions* m_ShapeFuncs;  // 0x88
     u32 m_Group;                                               // 0x90: ShapeGroup
     u32 m_CollideMask;                                         // 0x94: the groups it collides with
-    s32 m_HitIndices[4];                                       // 0x98: -1 until hit; the last is the reaction
+    s32 reserved_98[2];
+    // The groups that stop the shape and the groups it stops (CollisionStep::checkPair needs both to push two
+    // objects apart): all of them at first.
+    u32 m_BlockedMask;    // 0xa0
+    u32 m_BlocksMask;     // 0xa4 (chr::EnableStopHammer, npc::SetHitShapeNoPushForPlayer)
     u8 pad_a8[0xb0 - 0xa8];
     math::Vec3 m_HitPos;  // 0xb0
     f32 m_HitDistance;    // 0xc0: infinity until hit

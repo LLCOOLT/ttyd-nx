@@ -310,7 +310,7 @@ static inline void PlayTouch(const math::Vec3& pos) {
 
 /** Whether the shape of a hit object takes part in the hits. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
-    return (shape->m_Owner == nullptr || reinterpret_cast<const wld::chr::HitShape*>(shape->m_Owner)->isEnabled()) &&
+    return (shape->m_Owner == nullptr || shape->m_Owner->isEnabled()) &&
            shape->m_Enabled && shape->m_Active;
 }
 
@@ -547,7 +547,7 @@ stand_in_done:
             f32 height = p->m_Position.get_y();
             if (height <= 0.99f) {
                 collision::hit::ShapeObj* impact =
-                    GetHitRoot(p->m_HitShape)->FindShape("hammer_impact");
+                    p->m_HitShape->FindShape("hammer_impact");
                 if (IsShapeOn(impact) && (p->m_Flags->action & ACTION_HAMMER_SWING) != 0) {
                     f32 dx = p->m_SystemCtrl->hammerHeadPos.get_x() - fan.pos.get_x();
                     f32 dz = p->m_SystemCtrl->hammerHeadPos.get_z() - fan.pos.get_z();
@@ -560,7 +560,7 @@ stand_in_done:
             // The height is tested again for the spin, read anew when the swing was looked at and missed.
             if (!flung && height <= 0.99f) {
                 collision::hit::ShapeObj* kaiten =
-                    GetHitRoot(p->m_HitShape)->FindShape("hammer_kaiten");
+                    p->m_HitShape->FindShape("hammer_kaiten");
                 if (IsShapeOn(kaiten)) {
                     math::Vec3 at = fan.pos;
                     f32 dx = p->m_Position.get_x() - at.get_x();
@@ -579,7 +579,7 @@ stand_in_done:
                         }
                     } else if (party->m_PartyMemberType == 5) {
                         collision::hit::ShapeObj* wind =
-                            GetHitRoot(party->m_HitShape)->FindShape("wind_hit");
+                            party->m_HitShape->FindShape("wind_hit");
                         if (IsShapeOn(wind)) {
                             // The wind reaches as far across as the fan lies along the line it
                             // blows, within 3 of the partner's depth.
@@ -610,7 +610,7 @@ stand_in_done:
                 wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
                 if (party != nullptr && party->m_PartyMemberType == 3) {
                     collision::hit::ShapeObj* blast =
-                        GetHitRoot(party->m_HitShape)->FindShape("blast_hit");
+                        party->m_HitShape->FindShape("blast_hit");
                     if (IsShapeOn(blast)) {
                         flung = math::Vec3Static::Distance(
                                     party->m_Position,
@@ -856,7 +856,7 @@ stand_in_done:
     }
     if ((g_TouchVib & 1) == 0) {
         wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
-        auto* obj = GetHitRoot(p->m_HitShape);
+        auto* obj = p->m_HitShape;
         if (obj->FindShape(".")->m_Group != 4) {
             PlayTouch(p->m_Position);
         }

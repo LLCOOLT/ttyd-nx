@@ -74,7 +74,7 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
         point.pos._v = pos._v;
         if (chr->isDrawn()) {
             point.mode = 0;
-        } else if (chr->isCulled()) {
+        } else if (chr->isFalling()) {
             point.mode = 2;
         } else {
             point.mode = 1;

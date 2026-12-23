@@ -93,7 +93,7 @@ public:
     s32 m_NextState;  // 0xf78: the state the Init state changes to once the setup is done
     u8 pad_f7c[0xf80 - 0xf7c];
     // The record of the model (wld::fld::data::s_modelMobj).
-    const fld::data::ModelData* m_ModelData;  // 0xf80
+    const fld::data::ModelSet* m_ModelData;  // 0xf80
     u8 pad_f88[0xf90 - 0xf88];
     // The turn and the offset of the object on what it rides (degrees; updateBefore).
     math::Vec3 m_RideRotate;  // 0xf90

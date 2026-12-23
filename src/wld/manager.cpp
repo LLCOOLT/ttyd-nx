@@ -137,17 +137,17 @@ void Manager::loadData() {
     m_AobjData.getAs<res::ResElf>()->m_File->buildLookup<fld::mobj::MobjData>(
         "wld::fld::data::s_aobjData");
     m_ItemData.getAs<res::ResElf>()->m_File->buildLookup<fld::item::ItemData>("wld::fld::data::s_Data");
-    m_ModelNpcData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelNpcData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelNpc");
-    m_ModelPlayerData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelPlayerData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelPlayer");
-    m_ModelMobjData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelMobjData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelMobj");
-    m_ModelGobjData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelGobjData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelGobj");
-    m_ModelItemData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelItemData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelItem");
-    m_ModelBattleData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelData>(
+    m_ModelBattleData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::ModelSet>(
         "wld::fld::data::s_modelBattle");
     fld::data::SetupData();
     m_ResManager->popCategory();

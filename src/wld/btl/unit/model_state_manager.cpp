@@ -137,7 +137,7 @@ inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
 
 }  // namespace
 
-const fld::data::ModelData* FindModelBattle(const char* id) {
+const fld::data::ModelSet* FindModelBattle(const char* id) {
     fs::ElfFile* file = g_Wld->m_ModelBattleData.getAs<res::ResElf>()->m_File;
     if (file == nullptr) {
         return nullptr;
@@ -145,10 +145,10 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
     const std::unordered_map<std::string_view, void*>& lookup = file->m_Lookup;
     auto it = lookup.find(std::string_view(id));
     if (it != lookup.end() && it->second != nullptr) {
-        return static_cast<const fld::data::ModelData*>(it->second);
+        return static_cast<const fld::data::ModelSet*>(it->second);
     }
-    const fld::data::ModelData* record =
-        static_cast<const fld::data::ModelData*>(file->getSymbol("wld::fld::data::s_modelBattle"));
+    const fld::data::ModelSet* record =
+        static_cast<const fld::data::ModelSet*>(file->getSymbol("wld::fld::data::s_modelBattle"));
     if (record == nullptr) {
         return nullptr;
     }

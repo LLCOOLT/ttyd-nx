@@ -8,7 +8,7 @@
 //
 // None of the asm emits an instruction: they are optimiser barriers or "this value is used/modified here".
 //
-// Register pinning (a possible future FAKE_PIN(x, reg)) is on hold and has no macro.
+// There is no macro that binds a variable to a register; see docs/CONTRIBUTING.md.
 
 #ifndef MATCHING
 #define MATCHING 1

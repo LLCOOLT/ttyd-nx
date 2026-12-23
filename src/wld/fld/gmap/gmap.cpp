@@ -37,13 +37,12 @@ struct MeshPartData {
 };
 
 // The collision scene of the map's "mesh" part, or null.
-CCollisionScene* GetMeshScene(chr::HitShape* shape) {
-    chr::HitShape::Part* part = chr::FindPart(shape, "mesh");
-    if (part->shape != nullptr) {
-        part->shape->sizeRead = true;
+CCollisionScene* GetMeshScene(collision::object::ObjRoot* shape) {
+    collision::hit::ShapeObj* part = chr::FindPart(shape, "mesh");
+    if (part->m_Owner != nullptr) {
+        part->m_Owner->m_Changed = true;
     }
-    // FIXME: HitShape::Part maps 0x30 as the sphere's radius; a mesh part holds its PartDesc there.
-    const chr::HitShape::PartDesc& desc = *reinterpret_cast<const chr::HitShape::PartDesc*>(&part->radius);
+    const collision::object::ObjRoot::MeshDesc& desc = part->GetShape<collision::object::ObjRoot::MeshDesc>();
     // FAKE: main wrote `if (std::shared_ptr<void> data = desc.data.lock()) return ...;` with no
     // fallback return, which Nintendo's LLVM jump-threaded through ~shared_ptr before pruning the
     // null-control and non-zero-count paths to unreachable. Clang 13 folds the cleanup switch to

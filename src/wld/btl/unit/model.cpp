@@ -172,7 +172,7 @@ void Model::init(const char* name, const char* modelId) {
     }
     // The load runs in the resource category 1.
     res::PushCategory(1);
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
+    m_ModelLoads.setup(m_ModelData, false, nullptr, false,
                        nullptr);
     res::g_ResManager->popCategory();
     m_Direction.setPeraType(m_ModelData->m_Files->m_Kind == 1 ? 5 : 1);
@@ -186,7 +186,7 @@ void Model::init(const char* name, const char* modelId) {
     m_RenderHeight = m_ModelData->m_RenderHeight;
     m_RenderDepth = m_ModelData->m_RenderDepth;
     if (m_HitShape != nullptr) {
-        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+        g_Wld->m_ShapeObjManager->removeObj(m_HitShape);
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;

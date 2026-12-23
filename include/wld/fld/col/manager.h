@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "collision/hit/shape_obj.h"
 #include "collision/shape/shape.h"
 #include "math/matrix.h"
 #include "math/vector.h"
@@ -19,53 +20,8 @@ namespace wld {
 namespace fld {
 namespace col {
 
-// The kinds of BoundingShape::m_Type that the field's shapes use.
-const s32 BOUNDING_SHAPE_SPHERE = 2;
-const s32 BOUNDING_SHAPE_CYLINDER = 4;  // the hammer's shake and impact shapes
-const s32 BOUNDING_SHAPE_BOX = 6;
-
-// A shape registered with the collision (0xd0 bytes; the class is not mapped). It is the object
-// chr::HitShape::Part names from the character side: a map's parts are the Gmap's HitShape's.
-struct BoundingShape {
-    // Leaves the shape union to the maker (chr::HitShape::addPart builds its description in it).
-    BoundingShape() {}
-    ~BoundingShape() {}
-
-    // Marks the owner's shapes read (HitShape::Part::getRadius does the same).
-    void markRead() {
-        if (m_Owner != nullptr) {
-            m_Owner->sizeRead = true;
-        }
-    }
-
-    // Turns the shape's collision on or off (setEnabledBoundingShape).
-    void setEnabled(bool enabled) { m_Enabled = enabled; }
-
-    std::string m_Name;  // 0x0
-    chr::HitShape* m_Owner;  // 0x18
-    bool m_Enabled;  // 0x20: setEnabledBoundingShape
-    bool m_Active;   // 0x21: the lookups skip the shape while it is clear
-    u8 pad_22[0x30 - 0x22];
-    union {
-        collision::shape::Sphere m_Sphere;  // 0x30, BOUNDING_SHAPE_SPHERE
-        collision::shape::OBB m_Box;        // 0x30, BOUNDING_SHAPE_BOX
-        collision::shape::AACylinder m_Cylinder;  // 0x30, BOUNDING_SHAPE_CYLINDER
-    };
-    s32 m_Type;  // 0x80
-    u8 pad_84[0x88 - 0x84];
-    // The shape kind's tests (a static object per kind; not mapped).
-    const void* m_Kind;  // 0x88
-    u32 m_Group;  // 0x90: SHAPE_GROUP_MAP for the map's shapes
-    u32 m_Mask;   // 0x94
-    u8 pad_98[0xd0 - 0x98];
-};
-static_assert(sizeof(BoundingShape) == 0xd0, "BoundingShape layout");
-static_assert(offsetof(BoundingShape, m_Box) == 0x30, "BoundingShape layout");
-static_assert(offsetof(BoundingShape, m_Mask) == 0x94, "BoundingShape layout");
-
-// The group and collision mask of the shapes the field adds.
-const u32 SHAPE_GROUP_MAP = 0x200;
-const u32 SHAPE_MASK_MAP = 0x10001;
+// The groups the areas the field adds collide with (their own is collision::hit::SHAPE_GROUP_AREA).
+const u32 AREA_COLLIDE_MASK = 0x10001;
 
 class Manager {
 public:
@@ -74,7 +30,7 @@ public:
         std::string m_Name;        // 0x0: may end in a priority number
         std::string m_Attribute;   // 0x18: what findAttribute returns
         std::string m_Label;       // 0x30
-        BoundingShape* m_Shape;    // 0x48
+        collision::hit::ShapeObj* m_Shape;  // 0x48
     };
 
     // Out of line next to the destructor: inline here, the constructing unit's copy of the vtable

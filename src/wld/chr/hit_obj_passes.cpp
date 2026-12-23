@@ -941,7 +941,7 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
             // Left by the `break` after a push.
             // FAKE: every other way out clears `across` again, which it already is.
             do {
-                list.sortHits(moveDir, prevPos == nullptr);
+                list.calcPush(moveDir, prevPos == nullptr);
                 AddFirstHit(&obj->walls, list);
                 if (!(kinds & 0x8000)) {
                     obj->wallKind15 = HasHitOfKinds(list, 0x8000);
@@ -1050,7 +1050,7 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
             list.m_Settle = true;
             list.sweepSphere(radius, center, grounded, selection, 0x1000000440ull);
             if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
-                list.sortHits(moveDir, false);
+                list.calcPush(moveDir, false);
                 AddFirstHit(&obj->walls, list);
                 settled = true;
                 math::Vec3 p = list.m_Push;
@@ -1194,7 +1194,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
                     // FAKE: cleared as bytes, two 8-byte stores where the constructor gives four of 4.
                     math::Vec3 none;
                     memset(&none, 0, sizeof(none));
-                    list.sortHits(none, true);
+                    list.calcPush(none, true);
                     inside = list.m_Inside;
                 }
             }

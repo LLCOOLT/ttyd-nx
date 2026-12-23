@@ -65,8 +65,7 @@ inline void SetPairPos(collision::result::ResultPair& pair, const math::Vec3& po
 
 /**
  * The character is moved and reacts this frame: it neither follows its hit shape nor is moved by
- * its owner, and no battle runs.
- * FIXME: the pouch's byte 0x49a5 is the one mapped as gameoverNoCheck.
+ * its owner, no battle runs, and the pouch's gameoverNoCheck is clear.
  */
 inline bool IsMovable(const wld::chr::Chr* chr) {
     return chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
@@ -246,7 +245,7 @@ inline void EntryPositionResults(CollisionStep* step) {
             continue;
         }
         wld::chr::Chr* chr = self->m_Owner->m_Chr;
-        if (IsMovable(chr) && (chr->m_HitShape->group & 1) != 0) {
+        if (IsMovable(chr) && (chr->m_HitShape->m_Group & 1) != 0) {
             math::Vec3 push = PairPos(pair);
             const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
@@ -602,14 +601,14 @@ void CollisionStep::checkShapes(u32 flags) {
             for (u32 g = 0; g < GROUPS; g++) {
                 u32 bit = 1u << g;
                 if ((bit & shape->m_CollideMask) != 0 &&
-                    (!position || (static_cast<u32>(shape->m_HitIndices[2]) & bit) != 0)) {
+                    (!position || (shape->m_BlockedMask & bit) != 0)) {
                     lists[g].m_Masked.push_back(shape);
                 }
             }
             s32 zeros = CountLeadingZeros(group);
             if (zeros < 32) {
                 s64 high = 31 - static_cast<s64>(zeros);
-                if (!position || (static_cast<u32>(shape->m_HitIndices[3]) & group) != 0) {
+                if (!position || (shape->m_BlocksMask & group) != 0) {
                     lists[high].m_Grouped.push_back(shape);
                 }
             }
@@ -689,7 +688,7 @@ void CollisionStep::entryResults(bool both) {
         // The character of `self` is pushed out of `other` by the hit position, unless the
         // character of `other` has no correction.
         wld::chr::Chr* chr = self->m_Owner->m_Chr;
-        if (IsMovable(chr) && (chr->m_HitShape->group & 1) != 0) {
+        if (IsMovable(chr) && (chr->m_HitShape->m_Group & 1) != 0) {
             math::Vec3 push = PairPos(pair);
             const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
@@ -722,25 +721,24 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
         return;
     }
     if (position) {
-        // Both must take the other in by their hit indices 2 and 3 (the masks of the position
-        // tests).
+        // Each must stop the other.
         // FAKE: the probabilities, here and below: 0.83 to 0.87 gives checkShapes, which inlines
         // this, main's registers and stack slots.
-        if (__builtin_expect_with_probability((a->m_HitIndices[2] & b->m_Group) == 0, 0, 0.85)) {
+        if (__builtin_expect_with_probability((a->m_BlockedMask & b->m_Group) == 0, 0, 0.85)) {
             return;
         }
-        u32 m2 = static_cast<u32>(b->m_HitIndices[3]) & a->m_Group;
+        u32 m2 = b->m_BlocksMask & a->m_Group;
         FAKE_VALUE(m2);
         if (__builtin_expect_with_probability(m2 == 0, 0, 0.85)) {
             return;
         }
-        u32 m3 = static_cast<u32>(b->m_HitIndices[2]) & a->m_Group;
+        u32 m3 = b->m_BlockedMask & a->m_Group;
         // FAKE: an empty asm hides `m3` from the optimiser.
         FAKE_VALUE(m3);
         if (__builtin_expect_with_probability(m3 == 0, 0, 0.85)) {
             return;
         }
-        u32 m4 = static_cast<u32>(a->m_HitIndices[3]) & b->m_Group;
+        u32 m4 = a->m_BlocksMask & b->m_Group;
         FAKE_VALUE(m4);
         // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(m4 == 0, 0, 0.85)) {

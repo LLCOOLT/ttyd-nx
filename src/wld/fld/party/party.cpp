@@ -103,7 +103,7 @@ void Party::show() {
     if (player::GetMario()->isYoshiRide()) {
         return;
     }
-    m_HitShape->enabled = true;
+    m_HitShape->m_Enabled = true;
     setCheckToHitMap(true);
 }
 
@@ -112,7 +112,7 @@ void Party::hide() {
     if (player::GetMario()->isYoshiRide()) {
         return;
     }
-    m_HitShape->enabled = false;
+    m_HitShape->m_Enabled = false;
     setCheckToHitMap(false);
 }
 
@@ -700,7 +700,7 @@ void Party::resetFollow(bool reset) {
     point.pos._v = m_Position._v;
     if (isDrawn()) {
         point.mode = 0;
-    } else if (isCulled()) {
+    } else if (isFalling()) {
         point.mode = 2;
     } else {
         point.mode = 1;
@@ -906,7 +906,7 @@ std::shared_ptr<void> Party::getExtension() {
 
 // Gives the partner the hit object of the kind `data` names and builds its hit shape; a partner
 // without a hit area (`area` is zero) gets status bit 0x2000.
-static void SetupHitObject(Party* party, const data::ModelData* data, f32 area) {
+static void SetupHitObject(Party* party, const data::ModelSet* data, f32 area) {
     party->m_StatusFlags = (party->m_StatusFlags & ~0x2000u) | (area == 0.0f ? 0x2000u : 0u);
     party->m_HitShapeKind = data->m_HitObjType;
     party->m_HitObject = reinterpret_cast<chr::HitObject*>(
@@ -973,7 +973,7 @@ void Party::onAnimeEvent(s32 event) {
             return;
         }
         m_Direction.m_Flags &= ~chr::DIRECTION_RESET_PERA;
-        const data::ModelData* data = data::FindModelNpc(m_FloatState->dataName);
+        const data::ModelSet* data = data::FindModelNpc(m_FloatState->dataName);
         f32 width = data->m_HitWidth;
         f32 height = data->m_HitHeight;
         f32 depth = data->m_HitDepth;
@@ -986,7 +986,7 @@ void Party::onAnimeEvent(s32 event) {
     }
     if (event == 3) {
         m_Direction.setPeraType(9);
-        const data::ModelData* data = data::FindModelNpc(m_FloatState->dataName);
+        const data::ModelSet* data = data::FindModelNpc(m_FloatState->dataName);
         f32 height = data->m_HitHeight;
         m_HitWidth = 0.6f;
         m_HitDepth = 0.6f;
@@ -1259,25 +1259,27 @@ static const char* const s_YoshiColorFiles[7][3] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
-static inline chr::HitShape::Part* FindPart(collision::object::ObjRoot* root, std::string_view name) {
-    return reinterpret_cast<chr::HitShape::Part*>(root->FindShape(name));
+static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* root, std::string_view name) {
+    return root->FindShape(name);
 }
 
 // The parts of `shape` all go to the group, or collide with the groups, given.
-static inline void SetGroup(chr::HitShape* shape, u32 group) {
-    for (auto* part : shape->parts) {
-        part->setGroup(group);
+static inline void SetGroup(collision::object::ObjRoot* shape, u32 group) {
+    for (auto& entry : shape->m_Shapes) {
+        collision::hit::ShapeObj* part = entry.get();
+        part->SetGroupMarked(group);
     }
-    shape->group = group;
+    shape->m_Group = group;
 }
-static inline void SetCollideMask(chr::HitShape* shape, u32 mask) {
-    for (auto* part : shape->parts) {
-        part->setCollideMask(mask);
+static inline void SetCollideMask(collision::object::ObjRoot* shape, u32 mask) {
+    for (auto& entry : shape->m_Shapes) {
+        collision::hit::ShapeObj* part = entry.get();
+        part->SetCollideMask(mask);
     }
-    shape->collideMask = mask;
+    shape->m_CollideMask = mask;
 }
-static inline void SetShapeName(chr::HitShape* shape, std::string_view name) {
-    shape->name = name;
+static inline void SetShapeName(collision::object::ObjRoot* shape, std::string_view name) {
+    shape->m_Name = name;
 }
 
 // Points the character's action scripts at `funcs` (`num` of them) with nothing running.
@@ -1345,7 +1347,7 @@ void Party::init(const EntryParam& param) {
     } else {
         exParty = false;
     }
-    const data::ModelData* model = data::FindModelNpc(m_FloatState->dataName);
+    const data::ModelSet* model = data::FindModelNpc(m_FloatState->dataName);
     // Yoshi's files follow his colour.
     if (partyId == 4) {
         const char* const* colour = s_YoshiColorFiles[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
@@ -1393,7 +1395,7 @@ void Party::init(const EntryParam& param) {
     m_RenderDepth = model->m_RenderDepth;
     refreshHitShape();
     SetShapeName(m_HitShape, param.name);
-    FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->reaction = 0;
+    FindPart(m_HitShape, ".")->m_BlocksMask = 0;
     // The access box: the record's, or a square around the hit box.
     {
         const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&model->m_AccessType);
@@ -1414,7 +1416,7 @@ void Party::init(const EntryParam& param) {
     }
 
     // The hammer's hit box and the partners' own boxes.
-    chr::HitShape::Box box;
+    collision::object::ObjRoot::Box box;
     f32 halfHeight = m_HitHeight * 0.5f;
     box.halfSize.set_x(m_HitWidth * 0.5f);
     box.halfSize.set_y(halfHeight);
@@ -1424,10 +1426,10 @@ void Party::init(const EntryParam& param) {
     box.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
     box.offset = math::Vec3(0.0f, halfHeight, 0.0f);
     m_HitShape->addBox("thin_hammerhit", box, 0x40000, 0x1020);
-    FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "thin_hammerhit")->reaction = 0;
+    FindPart(m_HitShape, "thin_hammerhit")->m_BlocksMask = 0;
 
     if (std::string_view(param.name) == "ノコタロウ") {
-        chr::HitShape::Box kouraBox;
+        collision::object::ObjRoot::Box kouraBox;
         f32 r = m_HitWidth * 0.5f * 0.9f;
         kouraBox.halfSize = math::Vec3(r, 1.0f, r);
         kouraBox.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
@@ -1435,30 +1437,30 @@ void Party::init(const EntryParam& param) {
         kouraBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         kouraBox.offset = math::Vec3(0.0f, 1.0f, 0.0f);
         m_HitShape->addBox("koura_hit", kouraBox, 0x10000, 0x411a);
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "koura_hit")->reaction = 0;
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "koura_hit")->enabled = false;
+        FindPart(m_HitShape, "koura_hit")->m_BlocksMask = 0;
+        FindPart(m_HitShape, "koura_hit")->m_Enabled = false;
     }
     if (std::string_view(param.name) == "クラウダ") {
-        chr::HitShape::Box windBox;
+        collision::object::ObjRoot::Box windBox;
         windBox.halfSize = math::Vec3(6.0f, 2.25f, 3.0f);
         windBox.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
         windBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         windBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         windBox.offset = math::Vec3(6.5f, 1.25f, 0.0f);
         m_HitShape->addBox("wind_hit", windBox, 0x10000, 0x411a);
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "wind_hit")->reaction = 0;
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "wind_hit")->enabled = false;
+        FindPart(m_HitShape, "wind_hit")->m_BlocksMask = 0;
+        FindPart(m_HitShape, "wind_hit")->m_Enabled = false;
     }
     if (std::string_view(param.name) == "バレル") {
-        chr::HitShape::Box blastBox;
+        collision::object::ObjRoot::Box blastBox;
         blastBox.halfSize = math::Vec3(4.0f, 4.0f, 4.0f);
         blastBox.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
         blastBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         blastBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         blastBox.offset = math::Vec3(0.0f, 0.0f, 0.0f);
         m_HitShape->addBox("blast_hit", blastBox, 0x10000, 0x411a);
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "blast_hit")->reaction = 0;
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "blast_hit")->enabled = false;
+        FindPart(m_HitShape, "blast_hit")->m_BlocksMask = 0;
+        FindPart(m_HitShape, "blast_hit")->m_Enabled = false;
     }
     if (m_GroundInfo == nullptr) {
         m_GroundInfo = new chr::GroundInfo();
@@ -1542,14 +1544,14 @@ void Party::init(const EntryParam& param) {
     const char* texture = m_FloatState->texture;
     if (texture != nullptr) {
         if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
-            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), true, texture, false,
+            m_ModelLoads.setup(model, true, texture, false,
                                chr::ModelFilter());
         } else {
-            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), true, nullptr, false,
+            m_ModelLoads.setup(model, true, nullptr, false,
                                chr::ModelFilter());
         }
     } else {
-        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), true, nullptr, false,
+        m_ModelLoads.setup(model, true, nullptr, false,
                            chr::ModelFilter());
     }
     m_ModelLoads.m_ModelKind = static_cast<u32>(m_Direction.m_PeraType - 1) < 4;
@@ -2170,7 +2172,7 @@ after_damage_check:
             m_DispOffsetPos.set_y(curAlpha + (targetAlpha - curAlpha) / 3.0f);
             if ((m_StyleFlags & chr::STYLE_SLIT_MODE) == 0) {
                 if (!col::FindHitShape("BB_PartyBigSlim", math::Vec3(m_Position), 0.0f).empty()) {
-                    const data::ModelData* npcData = data::FindModelNpc(m_FloatState->dataName);
+                    const data::ModelSet* npcData = data::FindModelNpc(m_FloatState->dataName);
                     f32 width = m_HitWidth;
                     f32 w = npcData->m_HitWidth * 0.5f;
                     f32 h = npcData->m_HitHeight;
@@ -2187,7 +2189,7 @@ after_damage_check:
                 } else {
                     m_SlimTimer -= m_Owner->m_Clock->m_Frames;
                     if (m_SlimTimer <= 0.0f) {
-                        const data::ModelData* npcData = data::FindModelNpc(m_FloatState->dataName);
+                        const data::ModelSet* npcData = data::FindModelNpc(m_FloatState->dataName);
                         f32 w = npcData->m_HitWidth;
                         w = m_HitWidth + (w - m_HitWidth) * 0.2f;
                         f32 d = npcData->m_HitDepth;
@@ -2830,7 +2832,7 @@ void Party::updateBefore() {
         m_SlitModel->useDotTexture(m_ModelLoads);
     }
     base::Model* model = m_ModelLoads.m_Model.get();
-    const char* modelName = m_ModelLoads.m_MotionSource->models[model->m_CurrentObj].name;
+    const char* modelName = m_ModelLoads.m_MotionSource->m_Files[model->m_CurrentObj].m_Name;
     std::string_view name(modelName, std::strlen(modelName));
     bool hasAnime = m_SlitModel->hasAnime(name);
     m_SlitModel->setAnimeEnabled(hasAnime);
@@ -3069,8 +3071,8 @@ void Party::updateMove() {
     if (resolve || m_StopResolve || m_StrongStopResolve) {
         for (npc::Npc*& npc : ListNpcs(npc::g_Manager)) {
             collision::hit::ShapeObj* npcShape =
-                reinterpret_cast<collision::object::ObjRoot*>(npc->m_HitShape)->FindShape(".");
-            if ((static_cast<u32>(npcShape->m_HitIndices[3]) & 0x40) != 0 && npc->m_HitShape->isEnabled()) {
+                npc->m_HitShape->FindShape(".");
+            if ((npcShape->m_BlocksMask & 0x40) != 0 && npc->m_HitShape->isEnabled()) {
                 PushApart(this, 0.4f, m_StrongStopResolve ? 1.0f : 0.0f, npc);
             }
         }
@@ -3099,10 +3101,10 @@ void Party::updateMove() {
         math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
         for (const col::Manager::Entry& entry : col::g_Manager->m_Entries) {
             if (entry.m_Shape == nullptr || entry.m_Label != "Party" ||
-                entry.m_Shape->m_Type != col::BOUNDING_SHAPE_BOX) {
+                entry.m_Shape->m_ShapeKind != collision::hit::SHAPE_KIND_OBB) {
                 continue;
             }
-            const collision::shape::OBB& box = entry.m_Shape->m_Box;
+            const collision::shape::OBB& box = entry.m_Shape->GetShape<collision::shape::OBB>();
             math::Mtx43 toLocal = math::Mtx43::Identity();
             toLocal = math::Mtx43::MakeTranspose(box.matrix);
             math::Vec3 center(0.0f, m_HitHeight * 0.5f, 0.0f);
@@ -3134,7 +3136,7 @@ void Party::updateMove() {
 
     // The hit shapes turn with the partner.
     collision::hit::ShapeObj* thinHammer =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("thin_hammerhit");
+        m_HitShape->FindShape("thin_hammerhit");
     if (thinHammer->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         thinHammer->MarkChanged();
         thinHammer->GetShape<collision::shape::YAOBB>().matrix.SetRotate(
@@ -3151,7 +3153,7 @@ void Party::updateMove() {
         windDist = math::Vec3Static::XZ_Distance(bonePos, m_Position) * 0.9f + 6.5f;
     }
     collision::hit::ShapeObj* windHit =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("wind_hit");
+        m_HitShape->FindShape("wind_hit");
     if (windHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         windHit->MarkChanged();
         math::Vec3 offset(m_Direction.isLeft() ? -windDist : windDist, 1.25f, 0.0f);
@@ -3162,7 +3164,7 @@ void Party::updateMove() {
     }
 
     collision::hit::ShapeObj* kouraHit =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("koura_hit");
+        m_HitShape->FindShape("koura_hit");
     if (kouraHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         kouraHit->MarkChanged();
         kouraHit->GetShape<collision::shape::YAOBB>().matrix.SetRotate(
@@ -3170,7 +3172,7 @@ void Party::updateMove() {
     }
 
     collision::hit::ShapeObj* blastHit =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("blast_hit");
+        m_HitShape->FindShape("blast_hit");
     if (blastHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         blastHit->MarkChanged();
         blastHit->GetShape<collision::shape::YAOBB>().matrix =
@@ -3280,7 +3282,7 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
 
 // The shape called `name` of the partner's hit shape.
 static inline collision::hit::ShapeObj* FindShape(Party* party, std::string_view name) {
-    return reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape(name);
+    return party->m_HitShape->FindShape(name);
 }
 
 static inline void SetInfluenceMode(gfx::GobjManager* gobj, s32 mode) { gobj->m_InfluenceMode = mode; }
@@ -3452,7 +3454,7 @@ void Party::updateHit() {
         m_FollowHistory.clear();
     }
 
-    collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::object::ObjRoot* hitRoot = m_HitShape;
     const std::string_view KOURA_HIT = "koura_hit";
     for (collision::hit::HitInfoUnit* pair : hitRoot->m_HitInfos.m_Units) {
         if (pair->m_Other != nullptr && pair->m_Other->m_Name == KOURA_HIT && pair->m_Self != nullptr &&
@@ -3619,31 +3621,30 @@ void StopJump(Party* party) {
 }  // namespace fld
 }  // namespace wld
 
-namespace wld {
-namespace chr {
+namespace collision {
+namespace object {
 
 // Adds a part holding the box shape (shape kind 5) to the set.
 // 0x7100425f60
-HitShape::Part* HitShape::addBox(std::string_view name, const Box& box, u32 group, u32 collideMask) {
+hit::ShapeObj* ObjRoot::addBox(std::string_view name, const Box& box, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
-    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    hit::ShapeObj* raw = new hit::ShapeObj();
     // The box is copied as the shape's own type (its matrix copy).
-    new (&raw->GetShape<collision::shape::YAOBB>())
-        collision::shape::YAOBB(*reinterpret_cast<const collision::shape::YAOBB*>(&box));
-    raw->m_ShapeKind = collision::hit::SHAPE_KIND_YAOBB;
-    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::YAOBB>::s_Instance;
-    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
-    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
-    root->m_Changed = true;
+    new (&raw->GetShape<shape::YAOBB>())
+        shape::YAOBB(*reinterpret_cast<const shape::YAOBB*>(&box));
+    raw->m_ShapeKind = hit::SHAPE_KIND_YAOBB;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<shape::YAOBB>::s_Instance;
+    std::unique_ptr<hit::ShapeObj> shape(raw);
+    hit::ShapeObj* part = m_Shapes.AddShape(std::move(shape));
+    m_Changed = true;
     part->m_Name.assign(sv.data(), sv.size());
-    part->m_Owner = root;
-    root->m_Dirty = true;
+    part->m_Owner = this;
+    m_Dirty = true;
     part->SetGroup(group);
-    part->m_CollideMask = collideMask;
-    return reinterpret_cast<Part*>(part);
+    part->m_CollideMask = mask;
+    return part;
 }
 
-}  // namespace chr
-}  // namespace wld
+}  // namespace object
+}  // namespace collision

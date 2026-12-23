@@ -1567,7 +1567,7 @@ void InitPuniCallback() {
                 chr->hide();
                 cur.m_Chr->m_ModelLoads.m_Model.operator->()->disableSoundSignal(true, true);
                 wld::chr::Chr* c = cur.m_Chr.operator->();
-                c->m_HitShape->enabled = false;
+                c->m_HitShape->m_Enabled = false;
                 c->setCheckToHitMap(false);
                 if (cur.m_Number == RIVAL_NUM) {
                     cur.m_Chr->m_Scale = cur.m_Chr->m_Scale * 1.4f;

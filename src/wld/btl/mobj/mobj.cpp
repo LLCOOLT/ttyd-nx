@@ -117,7 +117,7 @@ void Mobj::init(const char* name, const char* modelId) {
     fld::data::ModelFile* files = const_cast<fld::data::ModelFile*>(m_ModelData->m_Files);
     const char* texture = files->m_Texture;
     files->m_Texture = nullptr;
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
+    m_ModelLoads.setup(m_ModelData, false, nullptr, false,
                        nullptr);
     files->m_Texture = texture;
     res::g_ResManager->popCategory();
@@ -130,7 +130,7 @@ void Mobj::init(const char* name, const char* modelId) {
     m_RenderHeight = m_ModelData->m_RenderHeight;
     m_RenderDepth = m_ModelData->m_RenderDepth;
     if (m_HitShape != nullptr) {
-        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+        g_Wld->m_ShapeObjManager->removeObj(m_HitShape);
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;

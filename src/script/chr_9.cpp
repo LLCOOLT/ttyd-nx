@@ -160,7 +160,7 @@ static void SetHitMoveReaction(ChrHandle handle, s32 flag) {
 /** Turns the character's hits with others and with the map on. */
 static void EnableHit(ChrHandle handle) {
     Chr* chr = handle.operator->();
-    chr->m_HitShape->enabled = true;
+    chr->m_HitShape->m_Enabled = true;
     chr->setCheckToHitMap(true);
     as::Context::current()->done();
 }
@@ -168,7 +168,7 @@ static void EnableHit(ChrHandle handle) {
 /** Turns the character's hits with others and with the map off. */
 static void DisableHit(ChrHandle handle) {
     Chr* chr = handle.operator->();
-    chr->m_HitShape->enabled = false;
+    chr->m_HitShape->m_Enabled = false;
     chr->setCheckToHitMap(false);
     as::Context::current()->done();
 }
@@ -235,13 +235,13 @@ static math::Vec3 GetHitSize(ChrHandle handle) {
 
 /** Lets the player hit the character's own shape. */
 static void EnableHitShapeForPlayer(ChrHandle handle) {
-    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(true);
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->SetPlayerHit(true);
     as::Context::current()->done();
 }
 
 /** Keeps the player from hitting the character's own shape. */
 static void DisableHitShapeForPlayer(ChrHandle handle) {
-    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(false);
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->SetPlayerHit(false);
     as::Context::current()->done();
 }
 
@@ -249,9 +249,9 @@ static void DisableHitShapeForPlayer(ChrHandle handle) {
 static void EnableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
-        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->m_BlocksMask |= collision::hit::SHAPE_GROUP_HAMMER;
     } else {
-        wld::chr::FindPart(chr->m_HitShape, ".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, ".")->m_BlocksMask |= collision::hit::SHAPE_GROUP_HAMMER;
     }
     as::Context::current()->done();
 }
@@ -260,9 +260,9 @@ static void EnableStopHammer(ChrHandle handle) {
 static void DisableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
-        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->m_BlocksMask &= ~collision::hit::SHAPE_GROUP_HAMMER;
     } else {
-        wld::chr::FindPart(chr->m_HitShape, ".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, ".")->m_BlocksMask &= ~collision::hit::SHAPE_GROUP_HAMMER;
     }
     as::Context::current()->done();
 }
@@ -270,23 +270,23 @@ static void DisableStopHammer(ChrHandle handle) {
 /** Keeps the character from pushing others away. */
 static void DisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
-    if (part->reactionActive) {
-        part->reaction = 0;
+    collision::hit::ShapeObj* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
+    if (part->m_Active) {
+        part->m_BlocksMask = 0;
     }
 }
 
 /** Whether the character does not push others away. */
 static bool IsDisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
-    return part->isPushDisabled();
+    collision::hit::ShapeObj* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
+    return part->IsPushDisabled();
 }
 
 /** Whether the character's hit shape is on. */
 static bool IsEnabledHit(ChrHandle handle) {
     as::Context::current()->done();
-    wld::chr::HitShape* shape = handle->m_HitShape;
+    collision::object::ObjRoot* shape = handle->m_HitShape;
     return shape->isEnabled();
 }
 
@@ -297,19 +297,19 @@ static void ForceHitMapFoot(ChrHandle handle) {
 }
 
 /** Whether `contact` is a touch of `target` at `place` that still lasts. */
-static bool IsTouchingContact(wld::chr::HitShape::Contact* contact, s32 place, Chr* target) {
-    if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
-        contact->other == nullptr) {
+static bool IsTouchingContact(collision::hit::HitInfoUnit* contact, s32 place, Chr* target) {
+    if (contact->m_Place != place || contact->m_State == collision::hit::HIT_STATE_LEAVE ||
+        contact->m_Other == nullptr) {
         return false;
     }
-    wld::chr::HitShape::Part::Shape* other = contact->other->shape;
-    return other != nullptr && other->owner == target;
+    collision::object::ObjRoot* other = contact->m_Other->m_Owner;
+    return other != nullptr && other->m_Chr == target;
 }
 
 /** Whether a part of `shape` touches a part of `target` at hit place `place` this frame. */
-static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
-    auto it = shape->contacts.begin();
-    auto end = shape->contacts.end();
+static bool IsTouching(collision::object::ObjRoot* shape, s32 place, Chr* target) {
+    auto it = shape->m_HitInfos.m_Units.begin();
+    auto end = shape->m_HitInfos.m_Units.end();
     if (it == end) {
         // FAKE: self-assignment: main compares two merged values at the end, with the begin
         // standing in for the end on the empty path.
@@ -432,21 +432,18 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     return MapMeshHitY(g_CollisionScene, *reinterpret_cast<const CollisionSegment*>(&segment), y);
 }
 
-/**
- * The placement of a character's collision object: wld::chr::HitShape is the unmapped view of a
- * collision::object::ObjRoot.
- */
-static const math::Mtx43& ShapeMatrix(wld::chr::HitShape* shape) {
-    return GetHitRoot(shape)->m_Matrix;
+/** The placement of a character's collision object. */
+static const math::Mtx43& ShapeMatrix(collision::object::ObjRoot* shape) {
+    return shape->m_Matrix;
 }
 
 /** Whether the main parts of the two characters overlap. */
 static bool HitCheck(ChrHandle a, ChrHandle b) {
     as::Context::current()->done();
-    wld::chr::HitShape* shapeA = a->m_HitShape;
-    wld::chr::HitShape* shapeB = b->m_HitShape;
-    wld::chr::HitShape::Part* partA = wld::chr::FindPart(shapeA, ".");
-    wld::chr::HitShape::Part* partB = wld::chr::FindPart(shapeB, ".");
+    collision::object::ObjRoot* shapeA = a->m_HitShape;
+    collision::object::ObjRoot* shapeB = b->m_HitShape;
+    collision::hit::ShapeObj* partA = wld::chr::FindPart(shapeA, ".");
+    collision::hit::ShapeObj* partB = wld::chr::FindPart(shapeB, ".");
     return partA->isHitting(partB, ShapeMatrix(shapeA), ShapeMatrix(shapeB));
 }
 
@@ -469,9 +466,9 @@ static void EnableChrPush(ChrHandle handle) {
     Chr* chr = static_cast<Chr*>(slots[index].object);
     const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
     if (!type->isKindOf(wld::fld::party::Party::GetStaticType())) {
-        wld::chr::HitShape::Part* part = wld::chr::FindPart(chr->m_HitShape, ".");
-        if (part->reactionActive) {
-            part->reaction = 0xffffffff;
+        collision::hit::ShapeObj* part = wld::chr::FindPart(chr->m_HitShape, ".");
+        if (part->m_Active) {
+            part->m_BlocksMask = 0xffffffff;
         }
     }
 }

@@ -27,9 +27,9 @@
 #include "wld/manager.h"
 
 // Kept (possibly original): the hit record pool's Initialize is inlined into every user here, but main also keeps it
-// out of line (0x7100222534); an explicit instantiation emits it.
+// out of line; an explicit instantiation emits it.
 template void util::FastAllocBase<collision::hit::HitInfoUnit, 0, u8>::Pool::Initialize(u8 capacity, u32 alignment);
-// Kept (possibly original): main's unit has the record pool's vtable and deleting destructor (0x7100222210) next to its
+// Kept (possibly original): main's unit has the record pool's vtable and deleting destructor next to its
 // Initialize; ShapeObjManager::createObj (another unit) reaches them through the GOT.
 template class util::FastAllocMini<collision::hit::HitInfoUnit, 0>;
 

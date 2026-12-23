@@ -23,23 +23,21 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 
-namespace wld {
-namespace chr {
+namespace collision {
+namespace hit {
 
 // FAKE: noinline: main calls it out of line from Party::Manager wind functions.
-__attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
-    fld::player::Player* mario = fld::player::g_Manager->find("mario");
-    // Only the wind's shape (kind 5).
-    if (part == nullptr || part->kind != 5) {
+__attribute__((noinline)) bool ShapeObj::isHitMap(f32 scale, ShapeObj* wind) {
+    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    // Only the wind's shape.
+    if (wind == nullptr || wind->m_ShapeKind != SHAPE_KIND_YAOBB) {
         return false;
     }
-    if (part->shape != nullptr) {
-        part->shape->sizeRead = true;
-    }
-    // A segment from Mario, the part's radius times `scale` long (twice over), toward the side he
+    wind->MarkChanged();
+    // A segment from Mario, half the shape's width times `scale` long (twice over), toward the side he
     // faces across the camera.
     math::Vec3 pos = mario->m_Position;
-    f32 length = part->radius * scale;
+    f32 length = wind->GetShape<shape::YAOBB>().extent.get_x() * scale;
     f32 y = pos.get_y() + 0.0f;
     f32 dir = mario->m_Dir;
     f32 side = (dir >= 0.0f && dir < 180.0f) ? 270.0f : 90.0f;
@@ -67,6 +65,12 @@ __attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     }
     return false;
 }
+
+}  // namespace hit
+}  // namespace collision
+
+namespace wld {
+namespace chr {
 
 /** Empties `list` over `buffer`. */
 template <class T>
@@ -1232,7 +1236,7 @@ static inline void EraseIf(C& sorted, P pred) {
     sorted.erase(std::remove_if(sorted.begin(), sorted.end(), pred), sorted.end());
 }
 
-void HitFaceHitList::sortHits(const math::Vec3& velocity, bool skipSideTest) {
+void HitFaceHitList::calcPush(const math::Vec3& velocity, bool skipSideTest) {
     m_Push = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Inside = false;
     if (m_Hits.empty() | !(m_FirstTime < 1.0f)) {

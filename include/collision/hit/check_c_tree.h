@@ -104,10 +104,10 @@ struct alignas(16) ResultPair : ResultShapes {
           m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
     ResultPair(ResultPair&&) = default;
 
-    /** The hit position the pair tests give (a math::Vec3's bytes). */
+    /** The hit position the pair tests give: a math::Vec3 copied as two words. */
     struct Pos {
-        u64 m_Word10;
-        u64 m_Word18;
+        u64 m_XY;
+        u64 m_ZW;
     };
     Pos m_Pos;  // 0x10
     std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x20

@@ -550,7 +550,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             if (obj == nullptr) {
                 continue;
             }
-            const wld::fld::data::ModelData* model = wld::fld::data::FindModelMobj(obj->model, false);
+            const wld::fld::data::ModelSet* model = wld::fld::data::FindModelMobj(obj->model, false);
             if (model == nullptr) {
                 continue;
             }
@@ -599,7 +599,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             if (npc == nullptr) {
                 continue;
             }
-            const wld::fld::data::ModelData* model = wld::fld::data::FindModelNpc(npc->model);
+            const wld::fld::data::ModelSet* model = wld::fld::data::FindModelNpc(npc->model);
             if (model == nullptr) {
                 continue;
             }

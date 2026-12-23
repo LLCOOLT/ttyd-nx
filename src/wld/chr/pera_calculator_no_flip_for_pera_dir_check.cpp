@@ -278,11 +278,11 @@ static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* 
         words[2] = 0;
     }
     FAKE_USE_VOLATILE(&scripts);  // FAKE: keep this in x19 before destructors
-    FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above arg2
+    FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above thirdArg
 }
 
-void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
-                            const as::Variable& arg2) {
+void ActionScripts::request(u32 type, bool force, const as::Variable& firstArg, const as::Variable& secondArg,
+                            const as::Variable& thirdArg) {
     ScriptFunc* target = nullptr;
     if (!force & (m_Last != nullptr)) {
         target = m_Last;
@@ -296,7 +296,7 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         typeInfo->GetName();
         void* obj = target->m_Arg != nullptr ? target->m_Arg->GetValueObject() : nullptr;
 
-        RequestWithArgs(*this, type, force, obj, CopyVariable(arg0), CopyVariable(arg1), CopyVariable(arg2));
+        RequestWithArgs(*this, type, force, obj, CopyVariable(firstArg), CopyVariable(secondArg), CopyVariable(thirdArg));
     } else {
         if (m_Last == nullptr || force) {
             ScriptFunc* f = &m_Funcs[type];
@@ -306,19 +306,19 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
             // forms it (pre-indexed, as in main)
             m_LastType = type;
             SetRunFlag(*this, type);
-            m_Args[0].setVariable(arg0);
-            FAKE_USE_VOLATILE(&arg0);  // FAKE: bump arg0 regalloc priority above force
-            m_Args[1].setVariable(arg1);
-            m_Args[2].setVariable(arg2);
+            m_Args[0].setVariable(firstArg);
+            FAKE_USE_VOLATILE(&firstArg);  // FAKE: bump firstArg regalloc priority above force
+            m_Args[1].setVariable(secondArg);
+            m_Args[2].setVariable(thirdArg);
         }
-        FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above arg2
+        FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above thirdArg
         std::memset(&m_Pending, 0, sizeof(m_Pending));
     }
 }
 
 /** The empty variables are by-value arguments of a helper. */
-static void RequestNoArgs(ActionScripts& scripts, u32 type, as::Variable arg0, as::Variable arg1, as::Variable arg2) {
-    scripts.request(type, true, arg0, arg1, arg2);
+static void RequestNoArgs(ActionScripts& scripts, u32 type, as::Variable firstArg, as::Variable secondArg, as::Variable thirdArg) {
+    scripts.request(type, true, firstArg, secondArg, thirdArg);
 }
 
 void ActionScripts::run(u32 type, s32 stopMode) {
@@ -752,8 +752,8 @@ void MobjBase::setupModel(const char* name, const char* group, const char* model
     std::strcpy(m_Name, name);
     (void)group;
     chr::ModelCtrl* loads = &m_ModelLoads;
-    const fld::data::ModelData* data = fld::data::FindModelMobj(modelId, isAobj);
-    loads->setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, nullptr);
+    const fld::data::ModelSet* data = fld::data::FindModelMobj(modelId, isAobj);
+    loads->setup(data, true, nullptr, false, nullptr);
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     m_UpdateEnabled = true;
 }

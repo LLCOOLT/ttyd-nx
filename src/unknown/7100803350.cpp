@@ -183,27 +183,27 @@ void puniAnimation(Puni* puni, PuniModel* model) {
     const char (*names)[0x10];
     if (flags & PUNI_FLAG_Guide) {
         npc = wld::fld::npc::GetHandle(GUIDESTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
-        npc->m_HitShape->enabled = false;
+        npc->m_HitShape->m_Enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[0];
     } else if (flags & PUNI_FLAG_GuideSis) {
         npc = wld::fld::npc::GetHandle(GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
-        npc->m_HitShape->enabled = false;
+        npc->m_HitShape->m_Enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[1];
     } else if (flags & PUNI_FLAG_ChibiToge) {
         npc = wld::fld::npc::GetHandle(CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
-        npc->m_HitShape->enabled = false;
+        npc->m_HitShape->m_Enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[2];
     } else if (flags & PUNI_FLAG_Rival) {
         npc = wld::fld::npc::GetHandle(RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
-        npc->m_HitShape->enabled = false;
+        npc->m_HitShape->m_Enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[3];
     } else {
         npc = wld::fld::npc::GetHandle(RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
-        npc->m_HitShape->enabled = false;
+        npc->m_HitShape->m_Enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[3];
     }
@@ -244,16 +244,18 @@ void puniAnimation(Puni* puni, PuniModel* model) {
     }
     if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
         npc->m_Position = puni->m_Pos + puni->offset();
-        wld::chr::HitShape* hit = npc->m_HitShape;
-        for (wld::chr::HitShape::Part* part : hit->parts) {
-            part->setGroup(0);
+        collision::object::ObjRoot* hit = npc->m_HitShape;
+        for (auto& entry : hit->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetGroupMarked(0);
         }
-        hit->group = 0;
+        hit->m_Group = 0;
         hit = npc->m_HitShape;
-        for (wld::chr::HitShape::Part* part : hit->parts) {
-            part->setCollideMask(0);
+        for (auto& entry : hit->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetCollideMask(0);
         }
-        hit->collideMask = 0;
+        hit->m_CollideMask = 0;
     } else {
         npc->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     }

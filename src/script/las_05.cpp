@@ -184,7 +184,7 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 
 /** Whether Mario's or a partner's hit shape `name` is switched on. */
 static inline bool IsChrShape(wld::chr::Chr* chr, std::string_view name) {
-    return IsShapeOn(GetHitRoot(chr->m_HitShape)->FindShape(name));
+    return IsShapeOn(chr->m_HitShape->FindShape(name));
 }
 
 /**

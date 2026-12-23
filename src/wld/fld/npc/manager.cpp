@@ -422,7 +422,7 @@ bool IsBlocked(const Npc* npc, const player::Player* player) {
     }
     if (!npc->m_BlockDisabled) {
         const collision::object::ObjRoot* obj =
-            reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
+            npc->m_HitShape;
         const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
             [player](const collision::hit::HitInfo& info) {
                 bool owned = GetShapeOwner(info.m_Other) == player;
@@ -448,7 +448,7 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
         return false;
     }
     const collision::object::ObjRoot* obj =
-        reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
+        npc->m_HitShape;
     const collision::hit::ShapeObj* access = obj->FindShape("access");
     const std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     std::vector<collision::hit::HitInfoUnit*>::const_iterator it = std::find_if(
@@ -470,7 +470,7 @@ bool IsTalkOffered(const Npc* npc) {
 // FAKE: always_inline: main reads the body part at each test.
 __attribute__((always_inline)) static inline const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
     collision::hit::ShapeObj* part =
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
+        player->m_HitShape->m_Shapes.GetShape(".");
     if (part == nullptr) {
         static collision::hit::ShapeObj s_DefaultPart = [] {
             collision::hit::ShapeObj empty;

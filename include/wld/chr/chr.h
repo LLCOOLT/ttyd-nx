@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "as/context.h"
+#include "collision/object/obj_root.h"
 #include "eft/handle.h"
 #include "global/c_collision_scene.h"
 #include "math/matrix.h"
@@ -32,6 +33,7 @@
 #include "wld/chr/style_mode.h"
 #include "wld/chr/talk_anim.h"
 #include "wld/chr/wind.h"
+#include "wld/fld/data.h"
 
 namespace wld {
 namespace chr {
@@ -867,196 +869,8 @@ static_assert(offsetof(HitObj::ContactRay, dir) == 0x10, "HitObj::ContactRay lay
 const u32 HIT_OBJ_MOVE_HEAD_BUMP = 4;  // the head hit a ceiling while rising
 const u32 HIT_OBJ_MOVE_ON_GROUND = 8;  // put on the ground
 
-// HitShape::Part::group of the parts the player's hits do not push.
-const u32 PART_GROUP_NO_PLAYER_HIT = 0x800;
 
-// Bits of HitShape::Part::reaction.
-const u32 PART_REACTION_PLAYER_PUSH = 0x1;  // npc::SetHitShapeNoPushForPlayer
-const u32 PART_REACTION_STOP_HAMMER = 0x20;  // chr::EnableStopHammer
-
-/** The collision shape of a character (Chr::m_HitShape). */
-struct HitShape {
-    /** One named shape of the set. */
-    struct Part {
-        /** The collision object the part was registered as. */
-        struct Shape {
-            /** Both flags set: the shape takes part in the collisions (player::IsKoopaBreath). */
-            bool isEnabled() const { return enabled && active; }
-
-            u8 pad_0[0x18];
-            Chr* owner;  // 0x18: the character the shape belongs to
-            u8 pad_20[0x108 - 0x20];
-            bool enabled;  // 0x108
-            u8 pad_109[0x10a - 0x109];
-            bool dirty;  // 0x10a: the part changed and is registered again
-            bool sizeRead;  // 0x10b: set when the part's size is read (Part::getRadius)
-            bool active;  // 0x10c
-        };
-
-        /** The part's radius (party::GetCloudaWindDist). */
-        f32 getRadius() {
-            if (shape != nullptr) {
-                shape->sizeRead = true;
-            }
-            return radius;
-        }
-
-        /**
-         * The part's own group and the groups it collides with; changing them marks the
-         * registered shape.
-         */
-        void setGroup(u32 group) {
-            if (shape != nullptr) {
-                shape->dirty = true;
-            }
-            this->group = group;
-        }
-        void setCollideMask(u32 mask) {
-            if (shape != nullptr) {
-                shape->dirty = true;
-            }
-            collideMask = mask;
-        }
-
-        u8 pad_0[0x18];
-        Shape* shape;  // 0x18
-        bool enabled;  // 0x20
-        bool reactionActive;  // 0x21 (chr::DisableChrPush clears the reaction while it is set)
-        u8 pad_22[0x30 - 0x22];
-        f32 radius;  // 0x30
-        u8 pad_34[0x80 - 0x34];
-        s32 kind;  // 0x80: the shape's kind (5 for the wind's; isHitMap)
-        u8 pad_84[0x90 - 0x84];
-        u32 group;        // 0x90
-        u32 collideMask;  // 0x94: the groups it collides with
-        u8 pad_98[0xa4 - 0x98];
-        // What the part reacts to: all bits clear or set (npc::SetSwingHammerHit), bit 0 the
-        // player's push (npc::SetHitShapeNoPushForPlayer).
-        u32 reaction;  // 0xa4
-
-        /** Lets the player's hits reach the part, or not (chr::EnableHitShapeForPlayer). */
-        void setPlayerHit(bool on) {
-            setCollideMask(on ? (collideMask | 1) : (collideMask & ~1u));
-            if (group != PART_GROUP_NO_PLAYER_HIT) {
-                reaction = on ? (reaction | PART_REACTION_PLAYER_PUSH) : (reaction & ~PART_REACTION_PLAYER_PUSH);
-            }
-        }
-
-        /** The push reaction is switched off (chr::IsDisableChrPush). */
-        bool isPushDisabled() const { return reactionActive && reaction == 0; }
-
-        /**
-         * Whether the part overlaps `other` (chr::HitCheck). The two objects' matrices are passed but not
-         * read.
-         */
-        bool isHitting(Part* other, const math::Mtx43& matrix, const math::Mtx43& otherMatrix);
-        /**
-         * Whether the part, its length scaled by `scale`, hits the map (the caller passes the part twice,
-         * party::Manager::startCloudWind).
-         */
-        bool isHitMap(f32 scale, Part* part);
-    };
-
-    /** A box: its half size and its placement (0x50 bytes; the class name is not known). */
-    struct Box {
-        math::Vec3 halfSize;
-        math::Vec3 rows[3];  // the box's axes and offset, row by row
-        math::Vec3 offset;
-    };
-    /** Adds the box part `name` in `group`, colliding with `collideMask`. */
-    Part* addBox(std::string_view name, const Box& box, u32 group, u32 collideMask);
-    /**
-     * Adds the sphere `sphere` called `name` with the group and mask given (beside the field's bounding
-     * shapes; Player::updateHammerHit).
-     */
-    Part* addSphere(std::string_view name, const collision::shape::Sphere& sphere, u32 group, u32 mask);
-    /** The same for the upright cylinder `cylinder` (the hammer's "hammer_shake" and "hammer_impact"). */
-    Part* addCylinder(std::string_view name, const collision::shape::AACylinder& cylinder, u32 group,
-                      u32 mask);
-    /**
-     * A part's shape as the map objects' setup describes it (copied whole into the part's shape at 0x30): the
-     * shared shape data it refers to, then its placement.
-     */
-    struct PartDesc {
-        PartDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true),
-                     extra(0.0f, 0.0f, 0.0f) {}
-        /** An enabled part of `partData` without a bound (MapBase::load's collision mesh). */
-        template <class T>
-        explicit PartDesc(const std::shared_ptr<T>& partData)
-            : data(partData), radius(std::numeric_limits<f32>::infinity()), enabled(true) {}
-        /** A disabled sphere part of `partData` (Mobj::init's collision mesh). */
-        template <class T>
-        PartDesc(const std::shared_ptr<T>& partData, const math::Vec3& center, f32 partRadius)
-            : data(partData), offset(center), radius(partRadius), enabled(false), extra(center) {}
-        std::weak_ptr<void> data;  // 0x00
-        math::Vec3 offset;         // 0x10
-        f32 radius;                // 0x20
-        bool enabled;              // 0x24
-        u8 pad_25[0x30 - 0x25];    // 0x25
-        math::Vec3 extra;          // 0x30
-    };
-    /**
-     * Adds the part `name` described by `desc` with the group and mask given (in the map objects' code;
-     * Mobj::init, the player's setup).
-     */
-    Part* addPart(std::string_view name, const PartDesc& desc, u32 group, u32 mask);
-
-    /** Sets the collision mask of every part and the mask new parts get (mobj::EnableShapeHitMaskParty). */
-    void setCollideMask(u32 mask) {
-        for (std::vector<Part*>::iterator it = parts.begin(), end = parts.end(); it != end; ++it) {
-            (*it)->setCollideMask(mask);
-        }
-        collideMask = mask;
-    }
-
-    /** What a part touches this frame (chr::CheckHitPlaceFlgs). */
-    struct Contact {
-        // State 3: the contact ended.
-        static const s32 STATE_END = 3;
-
-        u8 pad_0[0x8];
-        Part* other;  // 0x8: the part touched
-        s32 state;    // 0x10
-        s32 place;    // 0x14: the hit place (the bit of Chr::m_DrawFlags it sets)
-    };
-
-    /**
-     * FIXME: 0x38-0x78 is a collision::hit::HitInfoList (its pool, then `contacts` as its record
-     * vector m_Units); hitInfos() gives it until the two are merged.
-     */
-    collision::hit::HitInfoList& hitInfos() { return *reinterpret_cast<collision::hit::HitInfoList*>(pad_38); }
-
-    std::string name;  // 0x00
-    u8 pad_18[0x20 - 0x18];
-    std::vector<Part*> parts;  // 0x20
-    u8 pad_38[0x60 - 0x38];
-    std::vector<Contact*> contacts;  // 0x60
-    u8 pad_78[0x100 - 0x78];
-    // The groups of the parts (bit 0: the character is pushed out of the shapes it meets,
-    // collision::hit::CollisionStep::entryResults).
-    u32 group;        // 0x100
-    u32 collideMask;  // 0x104: the mask of the parts added later
-    bool enabled;  // 0x108 (chr::EnableHit, DisableHit)
-    u8 pad_109[0x10a - 0x109];
-    bool dirty;     // 0x10a: a part changed (Part::Shape::dirty names it from the part)
-    bool sizeRead;  // 0x10b: a part's shape was read (Part::Shape::sizeRead)
-    bool active;   // 0x10c (chr::IsEnabledHit)
-
-    /** Both flags set (chr::IsEnabledHit). */
-    bool isEnabled() const { return enabled && active; }
-};
-static_assert(sizeof(HitShape) == 0x110, "HitShape layout");
-static_assert(offsetof(HitShape, active) == 0x10c, "HitShape layout");
-static_assert(sizeof(HitShape::Part) == 0xa8, "HitShape::Part layout");
-static_assert(offsetof(HitShape::Part, reaction) == 0xa4, "HitShape::Part layout");
-static_assert(offsetof(HitShape::Part::Shape, active) == 0x10c, "HitShape::Part::Shape layout");
-static_assert(sizeof(HitShape::Box) == 0x50, "HitShape::Box layout");
-static_assert(sizeof(HitShape::PartDesc) == 0x40, "HitShape::PartDesc layout");
-static_assert(offsetof(HitShape::PartDesc, extra) == 0x30, "HitShape::PartDesc layout");
-static_assert(sizeof(HitShape::Contact) == 0x18, "HitShape::Contact layout");
-static_assert(offsetof(HitShape::Contact, place) == 0x14, "HitShape::Contact layout");
-
-/** What registers the parts of a character's HitShape (Chr::m_HitObject). */
+/** What registers the parts of a character's hit shape (Chr::m_HitObject). */
 class HitObject {
 public:
     /** Slots 0 to 3 (the destructors, then the two set-ups of a shape). */
@@ -1065,14 +879,14 @@ public:
      * Slot 2: builds the parts of `shape` from the character's hit size and offset
      * (Chr::setHitSize, chr::SetHitShape).
      */
-    virtual void setupShape(HitShape* shape, Chr* chr);
+    virtual void setupShape(collision::object::ObjRoot* shape, Chr* chr);
     virtual void slot3();
     /** Slot 4: sets the box of `part` (size, then offset from the character). */
-    virtual void resizePart(HitShape::Part* part, f32 sizeX, f32 sizeY, f32 sizeZ, f32 offsetX,
+    virtual void resizePart(collision::hit::ShapeObj* part, f32 sizeX, f32 sizeY, f32 sizeZ, f32 offsetX,
                             f32 offsetY, f32 offsetZ);
     virtual void slot5();
     /** Slot 6: updates `shape` when the character follows its hit shape (Chr::updatePosition). */
-    virtual void updateShape(HitShape* shape, Chr* chr);
+    virtual void updateShape(collision::object::ObjRoot* shape, Chr* chr);
 };
 
 /** The tail a character can trail (Chr::m_Tail). */
@@ -1401,68 +1215,9 @@ static_assert(offsetof(ModelSet, textures) == 0x18, "ModelSet layout");
 static_assert(sizeof(ModelSet::Load) == 0x100, "ModelSet::Load layout");
 static_assert(offsetof(ModelSet::Load, extra) == 0xc0, "ModelSet::Load layout");
 
-/** The model data a character's models and motions come from (ModelCtrl::m_MotionSource). */
-struct ModelData {
-    /** One model: contents:/<dir>/<name>.bfres (ModelCtrl::setup). */
-    struct Model {
-        const char* dir;      // 0x0
-        const char* name;     // 0x8
-        const char* texture;  // 0x10: the texture variant (<name>.<texture>.bntx) loaded when the
-                              // caller names none or its own is missing; null for none
-        u32 pad_18;
-        s32 slitPart;         // 0x1c: 1=front, 2=back (SlitModelCtrl::initialize)
-    };
-    /** One animation: the name a motion asks for and the model's animation it plays. */
-    struct Anime {
-        const char* key;    // 0x0: null for an empty slot
-        const char* anime;  // 0x8
-    };
-    /** The animations of one model (by its index in `models`) for a style. */
-    struct ModelAnimes {
-        s32 model;            // 0x0
-        u8 pad_4[0x8 - 0x4];
-        const Anime* animes;  // 0x8
-        u32 animeCount;       // 0x10
-        u8 pad_14[0x18 - 0x14];
-    };
-    /** The animations of one model style of a motion. */
-    struct StyleAnimes {
-        s16 style;                  // 0x0
-        u8 pad_2[0x8 - 0x2];
-        const ModelAnimes* models;  // 0x8
-        u32 modelCount;             // 0x10
-        u8 pad_14[0x18 - 0x14];
-    };
-    struct MotionData {
-        const char* name;           // 0x0
-        const StyleAnimes* styles;  // 0x8
-        u32 styleCount;             // 0x10
-        u8 pad_14[0x18 - 0x14];
-    };
-
-    u8 pad_0[0x78];
-    const Model* models;         // 0x78
-    s32 modelCount;              // 0x80
-    u8 pad_84[0x88 - 0x84];
-    const MotionData* motions;   // 0x88
-    u32 motionCount;             // 0x90
-};
-static_assert(sizeof(ModelData) == 0x98, "ModelData layout");
-static_assert(offsetof(ModelData, motionCount) == 0x90, "ModelData layout");
-static_assert(sizeof(ModelData::Model) == 0x20, "ModelData::Model layout");
-static_assert(offsetof(ModelData::Model, slitPart) == 0x1c, "ModelData::Model layout");
-static_assert(sizeof(ModelData::Anime) == 0x10, "ModelData::Anime layout");
-static_assert(offsetof(ModelData::Anime, anime) == 0x8, "ModelData::Anime layout");
-static_assert(sizeof(ModelData::ModelAnimes) == 0x18, "ModelData::ModelAnimes layout");
-static_assert(offsetof(ModelData::ModelAnimes, animeCount) == 0x10, "ModelData::ModelAnimes layout");
-static_assert(sizeof(ModelData::StyleAnimes) == 0x18, "ModelData::StyleAnimes layout");
-static_assert(offsetof(ModelData::StyleAnimes, modelCount) == 0x10, "ModelData::StyleAnimes layout");
-static_assert(sizeof(ModelData::MotionData) == 0x18, "ModelData::MotionData layout");
-static_assert(offsetof(ModelData::MotionData, styleCount) == 0x10, "ModelData::MotionData layout");
-
 // Which of a character's models ModelCtrl::setup loads: those the function accepts, every one
 // when it is empty (the entries pass an empty one).
-typedef std::function<bool(const ModelData::Model&)> ModelFilter;
+typedef std::function<bool(const fld::data::ModelFile&)> ModelFilter;
 
 /**
  * The model loads of a character (Chr::m_ModelLoads, 0x740; SlitModelCtrl's models; 0x160
@@ -1493,7 +1248,7 @@ public:
     explicit ModelCtrl(gfx::SceneObj* scene);
     ~ModelCtrl();
     /** Loads the models of `data` and builds the motions (the characters' entries). */
-    void setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
+    void setup(const fld::data::ModelSet* data, bool now, const char* textureSuffix, bool noLight,
                const ModelFilter& filter);
     /** Starts loading the model `model` from `dir` (map::MapBase's loads call it). */
     void request(const char* dir, const char* model, bool now, bool noTexture,
@@ -1553,7 +1308,7 @@ public:
     std::vector<std::string> m_LightAnimeNames;  // 0x0e0
     std::string m_SavedAnime;                    // 0x0f8: what an NPC goes back to after a menu stopped it (sys.cpp)
     // What m_MotionName follows, or null.
-    const ModelData* m_MotionSource;             // 0x110
+    const fld::data::ModelSet* m_MotionSource;    // 0x110
     std::map<s32, s32> m_ObjIndices;             // 0x118: render objects by model index
     // The motion the animations follow (npc::PopActionPrev).
     std::string m_MotionName;                    // 0x130
@@ -2071,7 +1826,7 @@ public:
     virtual void updateModelAnime();  // slot 35
     virtual void updateDispModel(bool on);  // slot 36
     virtual void setHitActive(bool active);  // slot 37
-    virtual void updateHitShape();  // slot 38
+    virtual void playJumpSE();  // slot 38
     virtual void playInSE();  // slot 39: tests m_InSE
     virtual void playOutSE();  // slot 40: tests m_OutSE
     /** Whether a footstep of the model's sound signal is due (slot 41). */
@@ -2115,7 +1870,7 @@ public:
     virtual void onAnimeEvent(s32 event);  // slot 75
     virtual void onRemove();           // slot 76: empty
     virtual bool isDrawn();  // slot 77
-    virtual bool isCulled();  // slot 78
+    virtual bool isFalling();  // slot 78
     virtual math::Vec3 getPos();  // slot 79
     virtual void* getKeyControl();  // slot 80: null
     /**
@@ -2360,7 +2115,10 @@ public:
     bool m_BounceEnabled; // 0x972
     u8 pad_973[0x978 - 0x973];
     bool m_WasPeraEnd;    // 0x978
-    u8 pad_979[0x984 - 0x979];
+    u8 pad_979[0x97c - 0x979];
+    s32 reserved_97c;     // 0x97c: SyncBones::updateVisible takes the flags from here on
+    bool reserved_980;    // 0x980
+    u8 pad_981[0x984 - 0x981];
     u32 m_StatusFlags;  // 0x984 (chr::STATUS_*)
     u32 m_StyleFlags;   // 0x988 (STYLE_*)
     u32 m_AttributeFlags;  // 0x98c (chr::ATTR_*)
@@ -2392,7 +2150,7 @@ public:
     std::unique_ptr<Target> m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
     Tail* m_Tail;  // 0xae8 (owned: m_TailOwner frees it) (party::VivianTailOn)
     [[no_unique_address]] TailOwner m_TailOwner;  // no storage
-    HitShape* m_HitShape;  // 0xaf0
+    collision::object::ObjRoot* m_HitShape;  // 0xaf0
     HitObject* m_HitObject;  // 0xaf8
     bool m_FollowsHit;    // 0xb00: moves with its hit shape (updatePosition)
     bool m_MoveByOwner;   // 0xb01: moved by its owner, not by itself (updatePosition)

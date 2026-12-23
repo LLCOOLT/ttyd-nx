@@ -204,7 +204,8 @@ public:
     // Never created (null); _refreshShadowVolume would give it the cast box.
     gfx::CastBoxShadowObj* m_CastBoxShadow;              // 0x218
     gfx::DepthShadowObj* m_DynamicObjShadow;             // 0x220
-    u8 pad_228[0x230 - 0x228];
+    // Never created (null); _refreshScene would give it the scene and the 3D camera.
+    gfx::RenderObj* m_UncreatedShadow;                   // 0x228
     gfx::OmniShadow* m_OmniShadow;                       // 0x230
     u8 pad_238[0x240 - 0x238];
     gfx::StencilShadowObj* m_StencilShadow;              // 0x240
@@ -268,7 +269,9 @@ public:
     gfx::EventRadialBlurFilter* m_RadialBlurFilter;      // 0x3f0
     gfx::EventFeedbackBlurFilter* m_FeedbackBlurFilter;  // 0x3f8
     gfx::EventMonitorFilter* m_MonitorFilter;            // 0x400
-    u8 pad_408[0x418 - 0x408];
+    // Never created (null); _refreshScene would give it the 3D camera.
+    gfx::RenderObj* m_UncreatedFilter;                   // 0x408
+    u8 pad_410[0x418 - 0x410];
     gfx::TracingPaperObj* m_TracingPaper;                // 0x418
     gfx::AuroraFilmRenderer* m_AuroraFilm;               // 0x420
     gfx::MeshFogRenderer* m_MeshFog;                     // 0x428
@@ -289,7 +292,8 @@ public:
     bool m_WasEventDofShown;                             // 0x4b9
     u8 pad_4ba[0x4bb - 0x4ba];
     bool m_WasDistortionShown;                           // 0x4bb
-    u8 pad_4bc[0x4c5 - 0x4bc];
+    u8 pad_4bc[0x4c0 - 0x4bc];
+    bool reserved_4c0[5];                                // 0x4c0
     // From the map entry's value at 0x74 (wld::fld::Manager::setupMap sets it when positive;
     // initialize clears it). Its reader is not traced (provisional name).
     bool m_MapOption;                                    // 0x4c5

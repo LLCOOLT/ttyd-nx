@@ -417,10 +417,10 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
 }
 
 // FAKE: always_inline, so that it is inlined at every use, as in main.
-__attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(wld::chr::HitShape* hitShape,
+__attribute__((always_inline)) static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* hitShape,
                                                                                std::string_view name) {
     collision::hit::ShapeObj* shape =
-        reinterpret_cast<collision::object::ShapeList*>(&hitShape->parts)->GetShape(name);
+        reinterpret_cast<collision::object::ShapeList*>(&hitShape->m_Shapes)->GetShape(name);
     if (shape == nullptr) {
         static collision::hit::ShapeObj s_Empty = []() {
             collision::hit::ShapeObj empty;
@@ -429,21 +429,21 @@ __attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(
         }();
         shape = &s_Empty;
     }
-    return reinterpret_cast<wld::chr::HitShape::Part*>(shape);
+    return shape;
 }
 
 /** The player's collision shape is in the group of Vivian's hiding. */
 static bool IsVivianShadow() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return FindPart(mario->m_HitShape, ".")->group == VIVIAN_HIDE_GROUP;
+    return FindPart(mario->m_HitShape, ".")->m_Group == VIVIAN_HIDE_GROUP;
 }
 
 /** The same, or the player's actions are turned off (ACTION_NO_ACT). */
 static bool IsVivianShadowAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    if (FindPart(mario->m_HitShape, ".")->group == VIVIAN_HIDE_GROUP) {
+    if (FindPart(mario->m_HitShape, ".")->m_Group == VIVIAN_HIDE_GROUP) {
         return true;
     }
     return (mario->m_Flags->action & ACTION_NO_ACT) != 0;

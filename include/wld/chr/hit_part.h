@@ -5,18 +5,13 @@
 #include <string_view>
 
 #include "collision/object/obj_root.h"
-#include "wld/chr/chr.h"
 
 namespace wld {
 namespace chr {
 
-/**
- * The part of `shape` called `name`, or the empty one (reactionActive false) when it has none. HitShape is
- * the character's view of a collision::object::ObjRoot, and its parts are the object's ShapeObjs: the search
- * is ObjRoot::FindShape.
- */
-static inline HitShape::Part* FindPart(HitShape* shape, std::string_view name) {
-    return reinterpret_cast<HitShape::Part*>(reinterpret_cast<collision::object::ObjRoot*>(shape)->FindShape(name));
+/** The shape of `shape` called `name`, or the empty one (m_Active false) when it has none (ObjRoot::FindShape). */
+static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* shape, std::string_view name) {
+    return shape->FindShape(name);
 }
 
 }  // namespace chr

@@ -130,7 +130,7 @@ GfxObj::GfxObj()
       m_EftFakeShadow(),
       m_CastBoxShadow(),
       m_DynamicObjShadow(),
-      pad_228(),
+      m_UncreatedShadow(),
       m_OmniShadow(),
       pad_238(),
       m_StencilShadow(),
@@ -189,7 +189,8 @@ GfxObj::GfxObj()
       m_RadialBlurFilter(),
       m_FeedbackBlurFilter(),
       m_MonitorFilter(),
-      pad_408(),
+      m_UncreatedFilter(),
+      pad_410(),
       m_TracingPaper(),
       m_AuroraFilm(),
       m_MeshFog(),
@@ -203,7 +204,7 @@ GfxObj::GfxObj()
       m_SceneIndex(),
       m_RenderParamsIds{std::string(), std::string()} {
     std::memset(&m_WasEventFogShown, 0, 5);
-    std::memset(reinterpret_cast<u8*>(this) + 0x4c0, 0, 5);
+    std::memset(&reserved_4c0, 0, 5);
     m_MapOption = false;
     m_UsesDynamicPeraMask = false;
     m_PushedEftCategory = false;
@@ -1467,7 +1468,7 @@ void GfxObj::applyGlowFilter(const std::function<void(gfx::GlowFilter&)>& func) 
  */
 struct ResetEventArg {
     u8 pad_00[0x2c] = {};
-    u64 unk_30 = 0;      // 0x30
+    u64 reserved_30 = 0;  // 0x30
     std::string m_Name;  // 0x38
 };
 
@@ -1539,7 +1540,6 @@ void GfxObj::_refreshScene() {
          ? *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0x20) \
          : *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0xc0))
 #define CUR_SCENE (m_SceneIndex != 0 ? btl.m_SceneObj : fld.m_SceneObj)
-    u8* raw = reinterpret_cast<u8*>(this);
 
     // The scene objects are read before the scene (argument order).
     SetModelScene(m_AfterReflection, CUR_SCENE);
@@ -1551,8 +1551,8 @@ void GfxObj::_refreshScene() {
         SetPtr(m_CastBoxShadow, 0x5b8, CUR_SCENE_L(1));
     }
     SetMember(m_DynamicObjShadow, &gfx::DepthShadowObj::m_CasterScene, CUR_SCENE_L(2));
-    if (void* p228 = *reinterpret_cast<void**>(raw + 0x228)) {
-        SetPtr(p228, 0x598, CUR_SCENE_L(2));
+    if (gfx::RenderObj* shadow = m_UncreatedShadow) {
+        SetPtr(shadow, 0x598, CUR_SCENE_L(2));
     }
     if (m_OmniShadow != nullptr) {
         SetScene(m_OmniShadow, CUR_SCENE_L(3));
@@ -1621,8 +1621,8 @@ void GfxObj::_refreshScene() {
         SetCamera(m_CastBoxShadow, cam3d);
     }
     SetCamera(m_DynamicObjShadow, cam3d);
-    if (void* p228 = *reinterpret_cast<void**>(raw + 0x228)) {
-        SetPtr(p228, 0x5a0, cam3d);
+    if (gfx::RenderObj* shadow = m_UncreatedShadow) {
+        SetPtr(shadow, 0x5a0, cam3d);
     }
     if (m_OmniShadow != nullptr) {
         SetCamera(m_OmniShadow, cam3d);
@@ -1665,8 +1665,8 @@ void GfxObj::_refreshScene() {
     SetPtr(m_FeedbackBlurFilter, 0x618, cam3d);
     SetPtr(m_MonitorFilter, 0x620, cam3d);
     SetCamera(m_ReflectionObj, cam3d);
-    if (void* p408 = *reinterpret_cast<void**>(raw + 0x408)) {
-        SetPtr(p408, 0x620, cam3d);
+    if (gfx::RenderObj* filter = m_UncreatedFilter) {
+        SetPtr(filter, 0x620, cam3d);
     }
     SetCamera(m_Bloom, cam3d);
     SetPtr(m_TracingPaper, 0x650, cam3d);

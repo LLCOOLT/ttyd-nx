@@ -24,13 +24,13 @@ namespace col {
 
 namespace {
 
-static bool ContainsPoint(const BoundingShape& shape, const math::Vec3& pos) {
-    if (shape.m_Type == BOUNDING_SHAPE_SPHERE) {
-        const collision::shape::Sphere& sphere = shape.m_Sphere;
+static bool ContainsPoint(const collision::hit::ShapeObj& shape, const math::Vec3& pos) {
+    if (shape.m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+        const collision::shape::Sphere& sphere = shape.GetShape<collision::shape::Sphere>();
         return (pos - sphere.center).LengthSquared() < sphere.radius * sphere.radius;
     }
-    if (shape.m_Type == BOUNDING_SHAPE_BOX) {
-        const collision::shape::OBB& box = shape.m_Box;
+    if (shape.m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+        const collision::shape::OBB& box = shape.GetShape<collision::shape::OBB>();
         math::Vec3 offset = pos - box.GetCenter();
         math::Mtx43 rotation = box.matrix;
         rotation.SetTranslate(math::Vec3Static::Zero());
@@ -161,10 +161,9 @@ bool Manager::isExistBoundingShape(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(
-                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
+            collision::hit::ShapeObj* part = gmap->m_HitShape->FindShape(name);
             if (part->m_Active) {
-                return part->m_Group == SHAPE_GROUP_MAP;
+                return part->m_Group == collision::hit::SHAPE_GROUP_AREA;
             }
         }
     }
@@ -190,15 +189,14 @@ math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(
-                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
+            collision::hit::ShapeObj* part = gmap->m_HitShape->FindShape(name);
             if (part->m_Active) {
-                if (part->m_Type == BOUNDING_SHAPE_BOX) {
-                    part->markRead();
-                    return part->m_Box.GetCenter();
-                } else if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-                    part->markRead();
-                    return part->m_Sphere.center;
+                if (part->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                    part->MarkChanged();
+                    return part->GetShape<collision::shape::OBB>().GetCenter();
+                } else if (part->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+                    part->MarkChanged();
+                    return part->GetShape<collision::shape::Sphere>().center;
                 }
             }
         }
@@ -226,15 +224,14 @@ math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(
-                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
+            collision::hit::ShapeObj* part = gmap->m_HitShape->FindShape(name);
             if (part->m_Active) {
-                if (part->m_Type == BOUNDING_SHAPE_BOX) {
-                    part->markRead();
-                    return part->m_Box.extent;
-                } else if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-                    part->markRead();
-                    f32 radius = part->m_Sphere.radius;
+                if (part->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                    part->MarkChanged();
+                    return part->GetShape<collision::shape::OBB>().extent;
+                } else if (part->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+                    part->MarkChanged();
+                    f32 radius = part->GetShape<collision::shape::Sphere>().radius;
                     return math::Vec3(radius, radius, radius);
                 }
             }
@@ -268,7 +265,7 @@ bool Manager::isContainBoundingBox(const std::string& name, const math::Vec3& po
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            collision::object::ObjRoot* obj = gmap->m_HitShape;
             for (const std::unique_ptr<collision::hit::ShapeObj>& entry : obj->m_Shapes) {
                 std::string_view key(name);
                 collision::hit::ShapeObj* shape = entry.get();
@@ -330,7 +327,7 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            collision::object::ObjRoot* obj = gmap->m_HitShape;
             for (const std::unique_ptr<collision::hit::ShapeObj>& entry : obj->m_Shapes) {
                 collision::hit::ShapeObj* shape = entry.get();
                 if (!HasKeyword(shape->m_Name, keyword)) {
@@ -393,11 +390,11 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
         if (entry.m_Attribute.empty() || entry.m_Shape == nullptr) {
             continue;
         }
-        if (entry.m_Shape->m_Type == BOUNDING_SHAPE_BOX) {
+        if (entry.m_Shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
             if (ContainsPoint(*entry.m_Shape, pos)) {
                 pick(entry.m_Name, entry.m_Attribute);
             }
-        } else if (entry.m_Shape->m_Type == BOUNDING_SHAPE_SPHERE) {
+        } else if (entry.m_Shape->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
             if (ContainsPoint(*entry.m_Shape, pos)) {
                 pick(entry.m_Name, entry.m_Attribute);
             }
@@ -429,16 +426,15 @@ bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(
-                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
+            collision::hit::ShapeObj* part = gmap->m_HitShape->FindShape(name);
             if (part->m_Active) {
-                if (part->m_Type == BOUNDING_SHAPE_BOX) {
-                    part->markRead();
-                    part->m_Box.matrix.SetTranslate(pos);
+                if (part->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                    part->MarkChanged();
+                    part->GetShape<collision::shape::OBB>().matrix.SetTranslate(pos);
                     found = true;
-                } else if (part->m_Type == BOUNDING_SHAPE_SPHERE) {
-                    part->markRead();
-                    LoadVector(&part->m_Sphere.center, pos);
+                } else if (part->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+                    part->MarkChanged();
+                    LoadVector(&part->GetShape<collision::shape::Sphere>().center, pos);
                     found = true;
                 }
             }
@@ -458,12 +454,12 @@ bool Manager::addBoundingBox(const std::string& name, const math::Vec3& center, 
     if (gmap == nullptr || gmap->m_HitShape == nullptr) {
         return false;
     }
-    chr::HitShape* hitShape = gmap->m_HitShape;
+    collision::object::ObjRoot* hitShape = gmap->m_HitShape;
     collision::shape::OBB box;
     box.extent = bounds;
     box.matrix = rotmtx;
     box.matrix.SetTranslate(center);
-    BoundingShape* shape = nullptr;
+    collision::hit::ShapeObj* shape = nullptr;
     {
         std::string_view nameView(name);
         std::string partName(nameView);
@@ -473,15 +469,15 @@ bool Manager::addBoundingBox(const std::string& name, const math::Vec3& center, 
         raw->m_ShapeKind = collision::hit::SHAPE_KIND_OBB;
         raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::OBB>::s_Instance;
         std::unique_ptr<collision::hit::ShapeObj> boxShape(raw);
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(hitShape);
+        collision::object::ObjRoot* root = hitShape;
         collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(boxShape));
         root->m_Changed = true;
         part->m_Name.assign(sv.data(), sv.size());
         part->m_Owner = root;
         root->m_Dirty = true;
-        part->SetGroup(SHAPE_GROUP_MAP);
-        part->m_CollideMask = SHAPE_MASK_MAP;
-        shape = reinterpret_cast<BoundingShape*>(part);
+        part->SetGroup(collision::hit::SHAPE_GROUP_AREA);
+        part->m_CollideMask = AREA_COLLIDE_MASK;
+        shape = part;
     }
     if (group.empty() && attribute.empty()) {
         return true;
@@ -504,9 +500,7 @@ bool Manager::addBoundingSphere(const std::string& name, const math::Vec3& cente
     collision::shape::Sphere sphere;
     sphere.center = center;
     sphere.radius = radius;
-    // FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-    BoundingShape* shape = reinterpret_cast<BoundingShape*>(
-        gmap->m_HitShape->addSphere(name, sphere, SHAPE_GROUP_MAP, SHAPE_MASK_MAP));
+    collision::hit::ShapeObj* shape = gmap->m_HitShape->addSphere(name, sphere, collision::hit::SHAPE_GROUP_AREA, AREA_COLLIDE_MASK);
     if (group.empty() && attribute.empty()) {
         return true;
     }
@@ -535,11 +529,10 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(
-                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
+            collision::hit::ShapeObj* part = gmap->m_HitShape->FindShape(name);
             if (part->m_Active &&
-                (part->m_Type == BOUNDING_SHAPE_SPHERE || part->m_Type == BOUNDING_SHAPE_BOX)) {
-                part->setEnabled(enabled);
+                (part->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE || part->m_ShapeKind == collision::hit::SHAPE_KIND_OBB)) {
+                part->SetEnabled(enabled);
             }
         }
     }
@@ -547,32 +540,32 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
 
 }  // namespace col
 }  // namespace fld
+}  // namespace wld
 
-namespace chr {
+namespace collision {
+namespace object {
 
 // 0x71003dec88
-HitShape::Part* HitShape::addSphere(std::string_view name, const collision::shape::Sphere& sphere, u32 group,
-                                    u32 mask) {
+hit::ShapeObj* ObjRoot::addSphere(std::string_view name, const shape::Sphere& sphere, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
-    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
-    new (&raw->GetShape<collision::shape::Sphere>()) collision::shape::Sphere(sphere);
-    raw->m_ShapeKind = collision::hit::SHAPE_KIND_SPHERE;
-    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::Sphere>::s_Instance;
-    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
-    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
-    root->m_Changed = true;
+    hit::ShapeObj* raw = new hit::ShapeObj();
+    new (&raw->GetShape<shape::Sphere>()) shape::Sphere(sphere);
+    raw->m_ShapeKind = hit::SHAPE_KIND_SPHERE;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<shape::Sphere>::s_Instance;
+    std::unique_ptr<hit::ShapeObj> shape(raw);
+    hit::ShapeObj* part = m_Shapes.AddShape(std::move(shape));
+    m_Changed = true;
     part->m_Name.assign(sv.data(), sv.size());
-    part->m_Owner = root;
-    root->m_Dirty = true;
+    part->m_Owner = this;
+    m_Dirty = true;
     part->SetGroup(group);
     part->m_CollideMask = mask;
-    return reinterpret_cast<Part*>(part);
+    return part;
 }
 
-}  // namespace chr
-}  // namespace wld
+}  // namespace object
+}  // namespace collision
 
 // FAKE: libc++'s regex parser pieces main keeps out of line (0x710033af4c-0x7100342bdc), in this file's module as the
 // regex nodes; the parser (basic_regex::__parse and the rest) calls them. __parse_assertion: without it ours

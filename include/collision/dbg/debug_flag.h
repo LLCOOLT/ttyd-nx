@@ -262,7 +262,7 @@ public:
     s32 reserved_280 = 0;
     bool reserved_284 = false;
     bool reserved_285 = false;
-    // Which of the hits HitFaceHitList::sortHits counts and how it takes their directions (1-7, 0
+    // Which of the hits HitFaceHitList::calcPush counts and how it takes their directions (1-7, 0
     // for the plain way).
     s32 m_HitSortMode = 7;  // 0x288
     // The ellipse test of the collision object's sphere sweeps (HitFaceHitList::sweepSphere): an
@@ -275,7 +275,7 @@ public:
     bool m_EllipseFlatPush = true;   // 0x28e
     bool m_NoPlayerMapHit = false;   // 0x28f: the player is not tested against the map
     bool reserved_290 = false;
-    // What the tests did last: the hit and the push of sortHits' last ellipse push.
+    // What the tests did last: the hit and the push of calcPush's last ellipse push.
     math::Vec3 m_SortHitPos;  // 0x2a0
     math::Vec3 m_SortPush;    // 0x2b0
     u64 reserved_2c0 = 0;

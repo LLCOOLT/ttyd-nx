@@ -1012,7 +1012,7 @@ void updateRace() {
         if (gmap == nullptr || gmap->m_HitShape == nullptr) {
             continue;
         }
-        collision::object::ObjRoot* root = GetHitRoot(gmap->m_HitShape);
+        collision::object::ObjRoot* root = gmap->m_HitShape;
         for (auto& shape : root->m_Shapes) {
             std::string_view name = entry.first;
             auto* obj = shape.get();

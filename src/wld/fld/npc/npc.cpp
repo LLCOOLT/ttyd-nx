@@ -290,7 +290,7 @@ const char* Npc::getId() {
 
 void Npc::show() {
     m_Visible = true;
-    m_HitShape->enabled = true;
+    m_HitShape->m_Enabled = true;
     setCheckToHitMap(true);
     m_FindDisabled = false;
     m_ProwlDisabled = false;
@@ -298,7 +298,7 @@ void Npc::show() {
 
 void Npc::hide() {
     m_Visible = false;
-    m_HitShape->enabled = false;
+    m_HitShape->m_Enabled = false;
     setCheckToHitMap(false);
     m_FindDisabled = true;
     m_ProwlDisabled = true;
@@ -727,7 +727,7 @@ void Npc::updateMove() {
         return;
     }
     Chr::updateMove();
-    collision::hit::ShapeObj* body = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".");
+    collision::hit::ShapeObj* body = m_HitShape->FindShape(".");
     if (body->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
         return;
     }
@@ -740,7 +740,7 @@ void Npc::updateMove() {
             math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
     collision::hit::ShapeObj* hammerHit =
-        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
+        m_HitShape->FindShape("hammerhit");
     if (hammerHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         hammerHit->MarkChanged();
         math::Vec3 pos = m_HammerHitOffsetPos + math::Vec3(0.0f, m_HammerHitSize.get_y() * 0.5f, 0.0f);
@@ -748,7 +748,7 @@ void Npc::updateMove() {
         hammerHit->GetShape<collision::shape::YAOBB>().matrix =
             math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
-    collision::hit::ShapeObj* access = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+    collision::hit::ShapeObj* access = m_HitShape->FindShape("access");
     if (!access->m_Active) {
         return;
     }
@@ -1018,7 +1018,7 @@ void Npc::entry(const EntryData* data) {
     m_AttributeFlags |= 0xc0;
     SetName(this, data->name);
     m_Data = const_cast<NpcData*>(data::FindNpcData(dispos->npcId));
-    const data::ModelData* modelData = data::FindModelNpc(m_Data->model);
+    const data::ModelSet* modelData = data::FindModelNpc(m_Data->model);
     if (std::strcmp(m_Data->model, "チビヨッシー") == 0 || std::strcmp(m_Data->model, "T_チビヨッシー") == 0) {
         s32 fileCount = static_cast<s32>(modelData->m_FileCount);
         if (fileCount >= 1) {
@@ -1116,20 +1116,22 @@ void Npc::entry(const EntryData* data) {
     refreshHitShape();
 
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setGroup(2);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetGroupMarked(2);
         }
-        hitShape->group = 2;
+        hitShape->m_Group = 2;
     }
 
     u32 mask = m_TraceHitOff ? 0x19463u : 0x11461u;
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setCollideMask(mask);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetCollideMask(mask);
         }
-        hitShape->collideMask = mask;
+        hitShape->m_CollideMask = mask;
     }
 
     m_Weight = static_cast<f32>(modelData->m_Weight);
@@ -1158,12 +1160,12 @@ void Npc::entry(const EntryData* data) {
     refreshHitShape();
 
     {
-        chr::HitShape* hitShape = m_HitShape;
-        hitShape->name = std::string_view(data->name);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        hitShape->m_Name = std::string_view(data->name);
     }
 
     if (!modelData->m_HasAccess) {
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* root = m_HitShape;
         if (root->m_Shapes.RemoveShape("access")) {
             root->m_Changed = true;
         }
@@ -1200,7 +1202,7 @@ void Npc::entry(const EntryData* data) {
                                          modelData->m_HitOffset.z));
         if (collision::dbg::g_DebugFlag.m_EnemyHammerCollide && dispos->enemy) {
             collision::hit::ShapeObj* hh =
-                reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
+                m_HitShape->FindShape("hammerhit");
             if (hh->m_Active) {
                 u32 mask = hh->m_CollideMask | 0x2000;
                 if (hh->m_Owner != nullptr) {
@@ -1365,14 +1367,14 @@ void Npc::entry(const EntryData* data) {
 
     if (m_Data->texture != nullptr) {
         if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
-            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, m_Data->texture, false,
+            m_ModelLoads.setup(modelData, true, m_Data->texture, false,
                                chr::ModelFilter());
         } else {
-            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+            m_ModelLoads.setup(modelData, true, nullptr, false,
                                chr::ModelFilter());
         }
     } else {
-        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+        m_ModelLoads.setup(modelData, true, nullptr, false,
                            chr::ModelFilter());
     }
 
@@ -1428,7 +1430,7 @@ void Npc::entry(const EntryData* data) {
     changeState(NPC_STATE_DISPOS_PREPARE, true);
     if (dispos->invisible || data->forceInvisible || data->defeated) {
         hide();
-        m_HitShape->enabled = false;
+        m_HitShape->m_Enabled = false;
         setCheckToHitMap(false);
     }
     m_DistanceHideLength = dispos->distanceHideLength;
@@ -2163,21 +2165,21 @@ __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     bool isYoshiRideFall = mario->isYoshiRideFall();
-    const collision::hit::HitInfo* hit1 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+    const collision::hit::HitInfo* hit1 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
                      (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;
         asm volatile("" ::: "memory");  // FAKE: keeps the flag/group loads after the owner checks
         bool hit = ((flags >> info.m_Place) & 1) != 0;
         return hit & match;
     });
-    const collision::hit::HitInfo* hit2 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+    const collision::hit::HitInfo* hit2 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         u32 group = info.m_Place;
         bool match = info.m_Other != nullptr && info.m_Other->m_Group == 0x10000;
         bool hit = ((flags >> group) & 1) != 0;
         return hit && match;
     });
     const collision::hit::HitInfo* hit3 =
-        reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isYoshiRideFall](const collision::hit::HitInfo& info) {
+        m_HitShape->m_HitInfos.find([flags, isYoshiRideFall](const collision::hit::HitInfo& info) {
             if (info.m_Other == nullptr) {
                 return false;
             }
@@ -2454,7 +2456,7 @@ struct HammerHitSrc {
 
 template <typename T>
 void AddHammerHitPart(HammerHitSrc<T> src, HammerHitOwner owner) {
-    AddHammerHitPartImpl<T>(reinterpret_cast<collision::object::ObjRoot*>((*owner.m_Npc)->m_HitShape), "hammerhit", *src.m_Shape);
+    AddHammerHitPartImpl<T>(((*owner.m_Npc)->m_HitShape), "hammerhit", *src.m_Shape);
 }
 
 static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::string_view name,
@@ -2481,7 +2483,7 @@ static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::
 }
 template <>
 void AddHammerHitPart<collision::SMesh>(const collision::SMesh& src, Npc* const* npc) {
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
+    collision::object::ObjRoot* root = ((*npc)->m_HitShape);
     std::weak_ptr<collision::mesh::MeshData> data(src.data);
     math::Vec3 offset(src.m_Offset);
     alignas(4) u8 rad[5];
@@ -2515,7 +2517,7 @@ static inline void AddHammerHitPartKaiten(collision::object::ObjRoot* root, std:
 }
 template <>
 void AddHammerHitPart<user::HammerKaitenShape>(const user::HammerKaitenShape& src, Npc* const* npc) {
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
+    collision::object::ObjRoot* root = ((*npc)->m_HitShape);
     alignas(16) u8 desc[0x30];
     std::memcpy(desc, &src, sizeof(math::Vec3));
     std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), 0x18);
@@ -2545,7 +2547,7 @@ static inline void AddHammerHitPartHammer(collision::object::ObjRoot* root, std:
 }
 template <>
 void AddHammerHitPart<user::HammerShape>(HammerHitSrc<user::HammerShape> src, HammerHitOwner owner) {
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*owner.m_Npc)->m_HitShape);
+    collision::object::ObjRoot* root = ((*owner.m_Npc)->m_HitShape);
     alignas(16) u8 desc[0x30];
     std::memcpy(desc, src.m_Shape, sizeof(math::Vec3));
     std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(src.m_Shape) + sizeof(math::Vec3),
@@ -2582,7 +2584,7 @@ void AddHammerHitPart<collision::shape::YAOBB>(const collision::shape::YAOBB& sr
     alignas(16) u8 desc[sizeof(collision::shape::YAOBB)];
     std::memcpy(desc, &src, sizeof(math::Vec3));
     std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), sizeof(math::Mtx43));
-    AddHammerHitPartYAOBB(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
+    AddHammerHitPartYAOBB(((*npc)->m_HitShape), "hammerhit", desc);
 }
 
 static inline void AddHammerHitPartOBB(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
@@ -2608,7 +2610,7 @@ void AddHammerHitPart<collision::shape::OBB>(const collision::shape::OBB& src, N
     alignas(16) u8 desc[sizeof(collision::shape::OBB)];
     std::memcpy(desc, &src, sizeof(math::Vec3));
     std::memcpy(desc + sizeof(math::Vec3), reinterpret_cast<const u8*>(&src) + sizeof(math::Vec3), sizeof(math::Mtx43));
-    AddHammerHitPartOBB(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
+    AddHammerHitPartOBB(((*npc)->m_HitShape), "hammerhit", desc);
 }
 
 static inline void AddHammerHitPartEllipse(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
@@ -2634,7 +2636,7 @@ void AddHammerHitPart<collision::shape::Ellipse>(const collision::shape::Ellipse
     alignas(16) u8 desc[sizeof(collision::shape::Ellipse)];
     std::memcpy(desc, &src, sizeof(math::Mtx43));
     std::memcpy(desc + sizeof(math::Mtx43), reinterpret_cast<const u8*>(&src) + sizeof(math::Mtx43), 0xc);
-    AddHammerHitPartEllipse(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", desc);
+    AddHammerHitPartEllipse(((*npc)->m_HitShape), "hammerhit", desc);
 }
 
 // 0x710040ca74
@@ -2664,7 +2666,7 @@ void Npc::setSeparateHammerHit(bool enable) {
             static_cast<void (*)(const user::HammerKaitenShape&, Npc* const*)>(AddHammerHitPart<user::HammerKaitenShape>)),
     };
     if (!m_SeparateHammerHit && enable) {
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* root = m_HitShape;
         collision::hit::ShapeObj* shape = root->FindShape(".");
         Npc* self = this;
         void (*const* table)(const void*, Npc* const*) = s_AddHammerHitParts;
@@ -2681,7 +2683,7 @@ void Npc::setSeparateHammerHit(bool enable) {
         shape->m_CollideMask = mask;
     } else if (m_SeparateHammerHit && !enable) {
         collision::hit::ShapeObj* shape =
-            reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".");
+            m_HitShape->FindShape(".");
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
@@ -2691,7 +2693,7 @@ void Npc::setSeparateHammerHit(bool enable) {
             shape->m_Owner->m_Dirty = true;
         }
         shape->m_CollideMask = mask;
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* root = m_HitShape;
         if (root->m_Shapes.RemoveShape("hammerhit")) {
             root->m_Changed = true;
         }

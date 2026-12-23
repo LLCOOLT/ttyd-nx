@@ -26,6 +26,9 @@
 #include "types.h"
 
 namespace collision {
+namespace object {
+class ObjRoot;
+}  // namespace object
 namespace hit {
 class CheckCTree;
 struct ShapeObj;
@@ -398,8 +401,8 @@ public:
     std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;  // 0x00
     u8 pad_18[0x20 - 0x18];
     std::shared_ptr<collision::hit::CheckCTree> m_Tree;              // 0x20
-    // The characters of the last CollisionWorld::update.
-    const std::vector<wld::chr::Chr*>* m_Chrs;                        // 0x30
+    // The collision objects of the last CollisionWorld::update, which stores them at its end.
+    const std::vector<collision::object::ObjRoot*>* m_Objects;        // 0x30
     std::unique_ptr<ObjTree> m_ObjTree;                               // 0x38
     // The result of the last CheckSegmentFiltered hit (0x70 bytes).
     CollisionResult m_LastResult;                                     // 0x40
@@ -492,7 +495,7 @@ public:
     struct FaceInfo {
         u64 m_Attribute;
         union {
-            u64 m_Word08;
+            u64 m_PartAndFace;
             /**
              * As the collision object's face gathering fills them (wld::chr::CollectSceneFaces):
              * the part's word and the face's index in its mesh.

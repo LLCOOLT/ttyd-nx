@@ -40,7 +40,7 @@ namespace {
 
 /** The shape "." of the character's collision. */
 inline collision::hit::ShapeObj* GetBodyShape(wld::chr::Chr* chr) {
-    return GetHitRoot(chr->m_HitShape)->FindShape(".");
+    return chr->m_HitShape->FindShape(".");
 }
 
 /** Whether the spheres of two body shapes overlap. */

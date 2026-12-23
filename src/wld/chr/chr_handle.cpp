@@ -1,6 +1,6 @@
 #include "wld/chr/handle.h"
 
-// Kept (possibly original): util::Handle<Chr>'s vtable is main's copy in this unit (its D0 0x7100227ba8 sits here); the
+// Kept (possibly original): util::Handle<Chr>'s vtable is main's copy in this unit; the
 // other units, the battle model natives included, reach it through the GOT.
 template class util::Handle<wld::chr::Chr>;
 

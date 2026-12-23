@@ -86,8 +86,8 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     // The model's files load into the battle's resources.
     res::PushCategory(1);
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
-    const fld::data::ModelData* model = fld::data::FindModelItem(data->model);
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), false, nullptr, true, nullptr);
+    const fld::data::ModelSet* model = fld::data::FindModelItem(data->model);
+    m_ModelLoads.setup(model, false, nullptr, true, nullptr);
     res::g_ResManager->popCategory();
 
     m_Direction.setPeraType(3);
@@ -102,7 +102,7 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     m_RenderDepth = model->m_RenderDepth;
     // A battle item has no hit object.
     if (m_HitShape != nullptr) {
-        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+        g_Wld->m_ShapeObjManager->removeObj(m_HitShape);
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;

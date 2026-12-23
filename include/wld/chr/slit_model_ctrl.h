@@ -25,14 +25,14 @@ class Model;
 }
 namespace fld {
 namespace data {
-struct ModelData;
-}
+struct ModelSet;
+}  // namespace data
 }  // namespace fld
 
 namespace chr {
 
 /** The index of the model called `name` in `data`, or -1 (SlitModelCtrl::update). */
-s32 FindModelIndex(const ModelData* data, std::string_view name);
+s32 FindModelIndex(const fld::data::ModelSet* data, std::string_view name);
 
 class SlitModelCtrl {
 public:
@@ -71,7 +71,7 @@ public:
      * "<name>-_slit_front" and so on, and the reflection model from all of them (Player::init and
      * party::Party::init).
      */
-    void initialize(const fld::data::ModelData* set, const char* name);
+    void initialize(const fld::data::ModelSet* set, const char* name);
     /**
      * Plays `name` on the front and back models, or on the dot one only in the dot mode (the warp, partner
      * change and pipe animations are not played).

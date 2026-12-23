@@ -90,7 +90,7 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 
 /** Mario's hammer hits with its impact shape: the shape is out and Mario is swinging. */
 static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
-    return IsShapeOn(GetHitRoot(mario->m_HitShape)->FindShape("hammer_impact")) &&
+    return IsShapeOn(mario->m_HitShape->FindShape("hammer_impact")) &&
            (mario->m_Flags->action & 2) != 0;
 }
 
@@ -172,7 +172,7 @@ void gon_03::updateSenkaron() {
     g_Senkaron->m_MarioPushed = false;
     // Where the first Karon the hammer sent flying this frame was (y -1000: none).
     snd::fnd::Vec3 hitPos(-1000.0f, -1000.0f, -1000.0f);
-    if (IsShapeOn(GetHitRoot(mario->m_HitShape)->FindShape("hammer_impact"))) {
+    if (IsShapeOn(mario->m_HitShape->FindShape("hammer_impact"))) {
         math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
         if ((mario->m_Flags->action & 2) != 0) {
             g_Senkaron->m_HammerHitX = head.get_x();

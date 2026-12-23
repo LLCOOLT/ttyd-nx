@@ -412,7 +412,7 @@ void jin_00::updateTeresa() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     (void)step;
 
-    auto* hitRoot = GetHitRoot(mario->m_HitShape);
+    auto* hitRoot = mario->m_HitShape;
     const collision::hit::ShapeObj* kaiten = hitRoot->FindShape("hammer_kaiten");
     bool kaitenOn = (kaiten->m_Owner == nullptr || IsRootOn(*kaiten->m_Owner)) && kaiten->m_Enabled && kaiten->m_Active;
     if (kaitenOn) {

@@ -648,7 +648,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                     moamoa->m_JumpCount = 0;
                 }
                 // The hammer's head.
-                if (IsShapeOn(GetHitRoot(player->m_HitShape)
+                if (IsShapeOn(player->m_HitShape
                                   ->FindShape("hammer_impact")) &&
                     (player->m_Flags->action & 2) != 0) {
                     const math::Vec3& head = player->m_SystemCtrl->hammerHeadPos;
@@ -659,7 +659,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                     }
                 }
                 // The spinning hammer.
-                if (IsShapeOn(GetHitRoot(player->m_HitShape)
+                if (IsShapeOn(player->m_HitShape
                                   ->FindShape("hammer_kaiten"))) {
                     math::Vec3 at = npc->pos;
                     f32 kx = player->m_Position.get_x() - at.get_x();
@@ -671,7 +671,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                 // The partner's shell.
                 if (partner->m_PartyMemberType == 2) {
                     collision::object::ObjRoot* partnerRoot =
-                        GetHitRoot(partner->m_HitShape);
+                        partner->m_HitShape;
                     if (IsShapeOn(partnerRoot->FindShape("koura_hit"))) {
                         math::Vec3 pos(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z());
                         f32 distance = (partner->m_Position - pos).Length();
@@ -703,7 +703,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                 // The partner's bomb.
                 if (partner->m_PartyMemberType == 3) {
                     collision::object::ObjRoot* partnerRoot =
-                        GetHitRoot(partner->m_HitShape);
+                        partner->m_HitShape;
                     if (IsShapeOn(partnerRoot->FindShape("blast_hit"))) {
                         math::Vec3 pos(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z());
                         f32 distance = (partner->m_Position - pos).Length();
@@ -773,10 +773,10 @@ void eki_00::updateMoamoa() {
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
         if (party->m_PartyMemberType == 5) {
-            if (IsShapeOn(GetHitRoot(party->m_HitShape)->FindShape("wind_hit"))) {
+            if (IsShapeOn(party->m_HitShape->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind =
-                    GetHitRoot(party->m_HitShape)->FindShape("wind_hit");
+                    party->m_HitShape->FindShape("wind_hit");
                 wind->MarkChanged();
                 pos = pos + wind->GetShape<collision::shape::OBB>().GetCenter();
                 f32 dir = party->m_Direction.isLeft() ? 270.0f : 90.0f;
@@ -1296,7 +1296,7 @@ void eki_00::updateMoamoa() {
     }
 
     if (moamoa->m_HitCount > 0) {
-        collision::object::ObjRoot* marioRoot = GetHitRoot(mario->m_HitShape);
+        collision::object::ObjRoot* marioRoot = mario->m_HitShape;
         if (IsShapeOn(marioRoot->FindShape("hammer_impact")) && (mario->m_Flags->action & 2) != 0) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
             PlayFlyOffSe(math::Vec3(head.get_x(), head.get_y(), head.get_z()));

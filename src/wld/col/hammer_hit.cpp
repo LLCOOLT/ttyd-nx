@@ -636,10 +636,9 @@ inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
 }
 
 // Whether `a` stops at `b` (else it passes through).
-// FIXME: main reads ShapeObj + 0xa0 and + 0xa4 (m_HitIndices[2] and [3]) as group masks here.
 inline bool StopsAt(const ShapeObj& a, const ShapeObj& b) {
-    return (static_cast<u32>(a.m_HitIndices[2]) & b.m_Group) != 0 &&
-           (static_cast<u32>(b.m_HitIndices[3]) & a.m_Group) != 0;
+    return (a.m_BlockedMask & b.m_Group) != 0 &&
+           (b.m_BlocksMask & a.m_Group) != 0;
 }
 
 // Records a first pass of the head through `other`.

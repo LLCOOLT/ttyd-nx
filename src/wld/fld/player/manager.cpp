@@ -459,7 +459,7 @@ void Jump::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
 
     if (player->m_Pera->m_Type != chr::PERA_DOT && !player->isJabaraJumpData()) {
-        player->updateHitShape();
+        player->playJumpSE();
     }
 
     if (player->m_Koopa2D) {
@@ -546,7 +546,7 @@ void Jump::enter(Player* player) {
 bool Player::checkEdgeGround(math::Vec3* pos) {
     math::Vec3 sum = math::Vec3::Zero();
     s32 count = 0;
-    for (const collision::hit::HitInfo* info : m_HitShape->hitInfos().m_Units) {
+    for (const collision::hit::HitInfo* info : m_HitShape->m_HitInfos.m_Units) {
         const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
         if (mesh != nullptr && (mesh->flags & 0x40) != 0 && (info->m_Place == 8 || info->m_Place == 2)) {
             const collision::result::ResultMeshHit* hit = info->GetResult<collision::result::ResultMeshHit>();
@@ -1562,7 +1562,7 @@ void Manager::encountStop(bool stop, const char* name) {
             player->m_StopWait->requestStop(player, "Encount Stop", as::ContextHandle(), false, false,
                                             0x400, false, true, false, true);
             player->m_StatusFlags |= chr::STATUS_NO_HIT_MAP;
-            player->m_HitShape->enabled = false;
+            player->m_HitShape->m_Enabled = false;
             player->setCheckToHitMap(false);
         }
         player->m_SystemCtrl->type = SYSTEM_CTRL_ENCOUNT;
@@ -1575,7 +1575,7 @@ void Manager::encountStop(bool stop, const char* name) {
         player->m_Flags->event &= ~EVENT_ENCOUNT_STOP;
         player->m_Flags->event &= ~EVENT_ENCOUNT;
         player->m_StatusFlags &= ~chr::STATUS_NO_HIT_MAP;
-        player->m_HitShape->enabled = true;
+        player->m_HitShape->m_Enabled = true;
         player->setCheckToHitMap(true);
         player->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
         player->m_SystemCtrl->dispOffsetTime = 0.0f;

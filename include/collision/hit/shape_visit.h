@@ -108,7 +108,7 @@ template <class T>
 void GetShapeCategory(T& shape, void* context);
 /**
  * Places the copy of a shape in the world by its owner's matrix (`context` is a PlaceContext). HitShapeObj
- * uses the two ShapeObj forms for its two sides, HitShape::Part::isHitting the two Part forms.
+ * uses the two ShapeObj forms for its two sides, ShapeObj::isHitting the two Part forms.
  */
 template <class T>
 void PlaceShapeObjA(T& shape, void* context);

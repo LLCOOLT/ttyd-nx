@@ -79,25 +79,25 @@ const DisposBshape* GetDisposBshape(fs::ElfFile* file, s32 index) {
 }
 
 /** The record of the map object model `id`. */
-const ModelData* FindModelGobj(const char* id) {
-    return FindRecord<ModelData>(g_Wld->m_ModelGobjData, "wld::fld::data::s_modelGobj", id);
+const ModelSet* FindModelGobj(const char* id) {
+    return FindRecord<ModelSet>(g_Wld->m_ModelGobjData, "wld::fld::data::s_modelGobj", id);
 }
 
 /** The record of the item model `id`. */
-const ModelData* FindModelItem(const char* id) {
-    return FindRecord<ModelData>(g_Wld->m_ModelItemData, "wld::fld::data::s_modelItem", id);
+const ModelSet* FindModelItem(const char* id) {
+    return FindRecord<ModelSet>(g_Wld->m_ModelItemData, "wld::fld::data::s_modelItem", id);
 }
 
 /**
  * The map's own model modules come first (the map model's, then the test model's), then the
  * common table.
  */
-const ModelData* FindModelMobj(const char* id, bool isAobj) {
+const ModelSet* FindModelMobj(const char* id, bool isAobj) {
     (void)isAobj;
     Manager* field = g_Manager;
     res::ResElf* elf = field->m_MapModelElfs[0].get();
     if (elf != nullptr && elf->m_File != nullptr) {
-        const ModelData* record = FindRecord<ModelData>(elf->m_File, "wld::fld::data::s_modelMobj", id);
+        const ModelSet* record = FindRecord<ModelSet>(elf->m_File, "wld::fld::data::s_modelMobj", id);
         if (record != nullptr) {
             return record;
         }
@@ -105,22 +105,22 @@ const ModelData* FindModelMobj(const char* id, bool isAobj) {
     }
     elf = field->m_TestModelElf.get();
     if (elf != nullptr && elf->m_File != nullptr) {
-        const ModelData* record = FindRecord<ModelData>(elf->m_File, "wld::fld::data::s_modelMobj", id);
+        const ModelSet* record = FindRecord<ModelSet>(elf->m_File, "wld::fld::data::s_modelMobj", id);
         if (record != nullptr) {
             return record;
         }
     }
-    return FindRecord<ModelData>(g_Wld->m_ModelMobjData, "wld::fld::data::s_modelMobj", id);
+    return FindRecord<ModelSet>(g_Wld->m_ModelMobjData, "wld::fld::data::s_modelMobj", id);
 }
 
 /** The record of the NPC model `id` in "wld::fld::data::s_modelNpc". */
-const ModelData* FindModelNpc(const char* id) {
-    return FindRecord<ModelData>(g_Wld->m_ModelNpcData, "wld::fld::data::s_modelNpc", id);
+const ModelSet* FindModelNpc(const char* id) {
+    return FindRecord<ModelSet>(g_Wld->m_ModelNpcData, "wld::fld::data::s_modelNpc", id);
 }
 
 /** The record of the player model `id`. */
-const ModelData* FindModelPlayer(const char* id) {
-    return FindRecord<ModelData>(g_Wld->m_ModelPlayerData, "wld::fld::data::s_modelPlayer", id);
+const ModelSet* FindModelPlayer(const char* id) {
+    return FindRecord<ModelSet>(g_Wld->m_ModelPlayerData, "wld::fld::data::s_modelPlayer", id);
 }
 
 /** The record of the NPC kind `id` in "wld::fld::data::s_npcData". */

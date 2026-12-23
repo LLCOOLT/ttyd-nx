@@ -922,10 +922,9 @@ static void RemoveBoundingShape(const as::string& boxName) {
     }
     Gmap* gmap = count != 0 ? manager->getGmap() : nullptr;
     if (gmap != nullptr) {
-        if (wld::chr::HitShape* shape = gmap->m_HitShape) {
-            // HitShape + 0x20 is an ObjRoot's shape list (HitShape::parts is typed as its vector).
-            if (reinterpret_cast<collision::object::ShapeList*>(&shape->parts)->RemoveShape(name)) {
-                shape->sizeRead = true;
+        if (collision::object::ObjRoot* shape = gmap->m_HitShape) {
+            if (shape->m_Shapes.RemoveShape(name)) {
+                shape->m_Changed = true;
             }
         }
     }

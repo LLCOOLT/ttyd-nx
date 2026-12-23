@@ -41,7 +41,7 @@ public:
     std::vector<object::ObjRoot*> m_RemovedObjects;  // freed at the end of the frame
 };
 
-// The manager, as wld::Manager makes it (0x7102504c30).
+// The manager, as wld::Manager makes it.
 // Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) ShapeObjManager* g_ShapeObjManager;
 

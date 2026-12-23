@@ -116,7 +116,7 @@ public:
 };
 static_assert(sizeof(Manager) == 0x118, "wld::res::Manager layout");
 
-// The resources (0x7102546908).
+// The resources.
 // Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 // The resources as the scenes and the common loader reach them.

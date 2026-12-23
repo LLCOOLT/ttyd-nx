@@ -98,7 +98,7 @@ void Map::init(const char* name, const char* modelName, bool isSub) {
     m_ModelName.assign(modelName);
     m_Direction.setPeraType(0);
     if (m_HitShape != nullptr) {
-        g_Wld->m_ShapeObjManager->removeObj(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape));
+        g_Wld->m_ShapeObjManager->removeObj(m_HitShape);
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;

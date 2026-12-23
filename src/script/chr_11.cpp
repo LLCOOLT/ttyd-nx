@@ -953,9 +953,9 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
         gfx::VirtualRenderComponent* monitor = new gfx::VirtualRenderComponent();
         model->m_Components.emplace(gfx::VirtualRenderComponent::KIND, monitor);
         Chr* chr = handle.operator->();
-        wld::chr::HitShape* hit = chr->m_HitShape;
+        collision::object::ObjRoot* hit = chr->m_HitShape;
         if (hit->isEnabled() && isDisableHit) {
-            hit->enabled = false;
+            hit->m_Enabled = false;
             chr->setCheckToHitMap(false);
         }
         model->m_CastShadow = false;

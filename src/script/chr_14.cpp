@@ -150,7 +150,7 @@ static void DisableSoundSignal(ChrHandle handle) {
 /** Plays the jump sound for the ground a character stands on. */
 static void PlayJump(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
-        chr->updateHitShape();
+        chr->playJumpSE();
     }
     as::Context::current()->done();
 }

@@ -27,7 +27,7 @@ void GetQuick::enter(Item* item) {
         item->changeAnime("取得", 0, 0.0f, false, false);
     }
     item->show();
-    item->m_HitShape->enabled = false;
+    item->m_HitShape->m_Enabled = false;
     item->setCheckToHitMap(false);
 }
 

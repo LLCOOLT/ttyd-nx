@@ -1,5 +1,5 @@
 // FAKE: the vector registration (src/math/vector.cpp) reaches these inline members through the GOT: in `main`
-// their out-of-line copies come from other units (0x7100312390 and onward), which makes ThinLTO export them.
+// their out-of-line copies come from other units, which makes ThinLTO export them.
 // Those units are not known; these references stand in for theirs.
 
 #include "math/vector.h"

@@ -2227,15 +2227,15 @@ ModelCtrl::~ModelCtrl() {
  */
 void BuildMotions(ModelCtrl* loads) {
     loads->m_Motions = std::vector<ModelCtrl::Motion>();
-    for (u32 i = 0; i < loads->m_MotionSource->motionCount; i++) {
+    for (u32 i = 0; i < loads->m_MotionSource->m_MotionCount; i++) {
         ModelCtrl::Motion motion;
-        const ModelData::MotionData& source = loads->m_MotionSource->motions[i];
+        const fld::data::ModelSet::Motion& source = loads->m_MotionSource->m_Motions[i];
         for (u32 j = 0; j < source.styleCount; j++) {
-            const ModelData::StyleAnimes& style = source.styles[j];
+            const fld::data::ModelSet::StyleAnimes& style = source.styles[j];
             for (u32 k = 0; k < style.modelCount; k++) {
-                const ModelData::ModelAnimes& animes = style.models[k];
+                const fld::data::ModelSet::ModelAnimes& animes = style.models[k];
                 for (u32 l = 0; l < animes.animeCount; l++) {
-                    const ModelData::Anime& anime = animes.animes[l];
+                    const fld::data::ModelSet::Anime& anime = animes.animes[l];
                     if (anime.key == nullptr) {
                         continue;
                     }
@@ -2248,7 +2248,7 @@ void BuildMotions(ModelCtrl* loads) {
                 }
             }
         }
-        motion.name = loads->m_MotionSource->motions[i].name;
+        motion.name = loads->m_MotionSource->m_Motions[i].name;
         loads->m_Motions.emplace_back(motion);
     }
 }
@@ -2257,7 +2257,7 @@ void BuildMotions(ModelCtrl* loads) {
  * Loads the models of `data` (their files under each model's directory) and builds the motion table from its
  * animation lists.
  */
-void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
+void ModelCtrl::setup(const fld::data::ModelSet* data, bool now, const char* textureSuffix, bool noLight,
                        const ModelFilter& filter) {
     m_MotionSource = data;
     if (data == nullptr) {
@@ -2265,33 +2265,33 @@ void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix
     }
     // The models, each under its directory; the render objects are numbered in load order.
     s32 loaded = 0;
-    s32 count = data->modelCount;
-    const ModelData::Model* models = data->models;
+    s32 count = data->m_FileCount;
+    const fld::data::ModelFile* models = data->m_Files;
     for (s32 i = 0; i < count; i++) {
-        ModelData::Model model = models[i];
+        fld::data::ModelFile model = models[i];
         if (filter && !filter(model)) {
             continue;
         }
         m_ObjIndices[i] = loaded++;
         char modelPath[0x80] = {};
-        std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", model.dir, model.name);
+        std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", model.m_Directory, model.m_Name);
         // The caller's texture variant, else (or when it has none) the model's own.
         char texturePath[0x80] = {};
-        if (textureSuffix != nullptr && model.texture != nullptr) {
-            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
-                          model.name, textureSuffix);
+        if (textureSuffix != nullptr && model.m_Texture != nullptr) {
+            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.m_Directory,
+                          model.m_Name, textureSuffix);
             if (!fs::g_Manager->exists(texturePath)) {
-                std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
-                              model.name, model.texture);
+                std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.m_Directory,
+                              model.m_Name, model.m_Texture);
             }
-        } else if (model.texture != nullptr) {
-            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
-                          model.name, model.texture);
+        } else if (model.m_Texture != nullptr) {
+            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.m_Directory,
+                          model.m_Name, model.m_Texture);
         }
         char lightPath[0x80] = {};
         if (!noLight) {
-            std::snprintf(lightPath, sizeof(lightPath), "contents:/%s/%s.light.bfres", model.dir,
-                          model.name);
+            std::snprintf(lightPath, sizeof(lightPath), "contents:/%s/%s.light.bfres", model.m_Directory,
+                          model.m_Name);
             if (!fs::g_Manager->exists(lightPath)) {
                 lightPath[0] = '\0';
             }
@@ -2319,7 +2319,7 @@ static inline void ReleaseSlotHandle(res::ResHandle& handle) {
     }
 }
 
-// 0x7100509600 for ResTexture, 0x71005093c8 for ResModel, 0x71005094e4 for ResLight
+/** Releases the resource of the slot. */
 // FAKE: noinline: main calls the three destructors out of line (from ModelCtrl's destructor,
 // ModelSet::load and the texture map's node destroy).
 template <>
@@ -2934,9 +2934,9 @@ void ModelCtrl::setFlat(bool flat) {
 }
 
 /** The index of the model called `name` in `data`, or -1. */
-s32 FindModelIndex(const ModelData* data, std::string_view name) {
-    for (u32 i = 0; i < static_cast<u32>(data->modelCount); i++) {
-        if (name.empty() ? data->models[i].name[0] == '\0' : SameName(data->models[i].name, name)) {
+s32 FindModelIndex(const fld::data::ModelSet* data, std::string_view name) {
+    for (u32 i = 0; i < data->m_FileCount; i++) {
+        if (name.empty() ? data->m_Files[i].m_Name[0] == '\0' : SameName(data->m_Files[i].m_Name, name)) {
             return static_cast<s32>(i);
         }
     }
@@ -2952,7 +2952,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     const char* animeStr = anime.c_str();
     if (m_AnimeNames[index] == animeStr) {
         u32 current = m_Model.get()->m_CurrentObj;
-        const char* curName = m_MotionSource->models[current].name;
+        const char* curName = m_MotionSource->m_Files[current].m_Name;
         size_t len = std::strlen(curName);
         // FAKE: a hidden copy of `len`, which keeps `len` live over the first length check.
         size_t cmpLen = len;
@@ -2968,9 +2968,9 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     }
     m_AnimeNames[index] = animeStr;
     s32 obj = -1;
-    for (size_t i = 0; i < static_cast<u32>(m_MotionSource->modelCount); i++) {
-        if (model.empty() ? m_MotionSource->models[i].name[0] == '\0'
-                          : SameName(m_MotionSource->models[i].name, model)) {
+    for (size_t i = 0; i < m_MotionSource->m_FileCount; i++) {
+        if (model.empty() ? m_MotionSource->m_Files[i].m_Name[0] == '\0'
+                          : SameName(m_MotionSource->m_Files[i].m_Name, model)) {
             // FAKE: hides the found index, so that it stays in its register.
             FAKE_VALUE(i);
             obj = i;

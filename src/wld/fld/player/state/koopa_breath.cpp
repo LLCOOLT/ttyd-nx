@@ -54,22 +54,20 @@ static inline void SetEffectScale(eft::Effect* effect, const math::Vec3& scale) 
     }
 }
 
-// The hit shape part called `name`. FIXME: chr::HitShape is the collision::object::ObjRoot it
-// wraps; its findPart is ObjRoot::FindShape (0x71008cb710).
-static inline chr::HitShape::Part* FindPart(Player* player, std::string_view name) {
-    return reinterpret_cast<chr::HitShape::Part*>(
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
+/** The hit shape part called `name`. */
+static inline collision::hit::ShapeObj* FindPart(Player* player, std::string_view name) {
+    return player->m_HitShape->FindShape(name);
 }
 
 // Turns the breath's two hit shapes on or off.
 void EnableBreathHit(Player* player, bool enable) {
-    chr::HitShape::Part* part = FindPart(player, "breath_hit");
-    if (part->reactionActive) {
-        part->enabled = enable;
+    collision::hit::ShapeObj* part = FindPart(player, "breath_hit");
+    if (part->m_Active) {
+        part->m_Enabled = enable;
     }
     part = FindPart(player, "breath_hit_nemoto");
-    if (part->reactionActive) {
-        part->enabled = enable;
+    if (part->m_Active) {
+        part->m_Enabled = enable;
     }
 }
 

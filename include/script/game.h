@@ -755,6 +755,9 @@ class CollisionMap;  // global/c_collision_scene.h
 struct FaceHitList;  // global/c_collision_scene.h
 struct FaceHitListDeleter;
 namespace collision {
+namespace object {
+class ObjRoot;
+}  // namespace object
 class Manager {
 public:
     /**
@@ -780,14 +783,14 @@ public:
      * `dataA` and `dataB`; with `pos`, the test that also gives the hit position.
      */
     bool checkShapes(const void* a, const void* b, const void* dataA, const void* dataB, math::Vec3* pos);
-    /** The collision step of the frame for the characters `chrs`. */
-    void update(const std::vector<wld::chr::Chr*>& chrs);
+    // The collision step of the frame for `objects`.
+    void update(const std::vector<collision::object::ObjRoot*>& objects);
     /** The faces that touch the box around `center`, half size `half` (CheckCTree::collectFaces). */
     std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& center, const math::Vec3& half,
                                                                    u64 exclude, u32 max);
 
     CollisionMap* m_Scene;       // 0x00
-    wld::chr::HitShape* m_MapHitShape;  // 0x08
+    collision::object::ObjRoot* m_MapHitShape;  // 0x08
 };
 static_assert(sizeof(Manager) == 0x10, "Manager layout");
 static_assert(offsetof(Manager, m_MapHitShape) == 0x8, "Manager layout");
@@ -847,14 +850,6 @@ namespace object {
 class ObjRoot;
 }  // namespace object
 }  // namespace collision
-
-/**
- * The hit shapes of a character as the collision code's own type. wld::chr::HitShape describes the same object
- * under another name, which is why this cast is needed. The function's name is invented.
- */
-inline collision::object::ObjRoot* GetHitRoot(wld::chr::HitShape* shape) {
-    return reinterpret_cast<collision::object::ObjRoot*>(shape);
-}
 
 // ---- cases: the checks of the field's event cases (wld::fld::cases::Check_*) -----------------
 // A check holds no state: the cases natives share one instance of each (instance()).

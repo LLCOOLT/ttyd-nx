@@ -69,7 +69,7 @@ struct ShapeObj;
 }  // namespace hit
 }  // namespace collision
 
-// Kept (possibly original): main keeps a vector-base destructor in this unit (0x71008dc558) taken only as the
-// destructor of PlaneMode's s_Touched/s_TouchedPrev in a static registration record (0x7100f1b250) that our
+// Kept (possibly original): main keeps a vector-base destructor in this unit taken only as the
+// destructor of PlaneMode's s_Touched/s_TouchedPrev in a static registration record that our
 // toolchain does not emit; the element type is a guess.
 template class std::__vector_base<collision::hit::ShapeObj*, std::allocator<collision::hit::ShapeObj*> >;

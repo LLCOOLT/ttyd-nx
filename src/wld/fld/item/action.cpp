@@ -17,7 +17,7 @@ const u32 ITEM_STATUS_NO_HIT_BOX = 0x2000;
 
 // 0x7100557648
 void Action::setupModel(Item* item) {
-    const data::ModelData* model = data::FindModelItem(item->m_Data->model);
+    const data::ModelSet* model = data::FindModelItem(item->m_Data->model);
     item->m_Weight = static_cast<f32>(model->m_Weight);
     item->m_HitCorrect = model->m_HitCorrect;
     f32 width = model->m_HitWidth;

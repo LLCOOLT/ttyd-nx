@@ -520,8 +520,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         context->m_NativeWorks[9].setInt(1);
         if (static_cast<u32>(type) < static_cast<u32>(JUMP_TYPE_FALL)) {
             ChangeJumpAnime(chr, "ジャンプ");
-            // The jump's sound.
-            chr->updateHitShape();
+            chr->playJumpSE();
         }
     }
 
@@ -2663,7 +2662,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         param.m_HalfRiseTime = param.m_RiseTime * 0.5f;
         param.m_HalfFallTime = param.m_FallTime * 0.5f;
         ChangeJumpAnime(chr, "ジャンプ");
-        chr->updateHitShape();
+        chr->playJumpSE();
     }
 
     as::Context::current();
@@ -2777,7 +2776,7 @@ HIDDEN void VerticalJumpToMSecEx(ChrHandle handle, f32 msec, const math::Vec3& e
 HIDDEN void JumpSubFirst(ChrHandle handle) {
     Chr* chr = handle.get();
     ChangeJumpAnime(chr, "ジャンプ");
-    chr->updateHitShape();
+    chr->playJumpSE();
     as::Context::current()->done();
 }
 

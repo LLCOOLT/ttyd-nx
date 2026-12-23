@@ -360,7 +360,7 @@ const char* Item::getId() {
 // 0x7100457a60
 void Item::show() {
     m_Visible = true;
-    m_HitShape->enabled = true;
+    m_HitShape->m_Enabled = true;
     setCheckToHitMap(true);
     m_FirstInvisible = false;
 }
@@ -368,7 +368,7 @@ void Item::show() {
 // 0x7100457aa4
 void Item::hide() {
     m_Visible = false;
-    m_HitShape->enabled = false;
+    m_HitShape->m_Enabled = false;
     setCheckToHitMap(false);
 }
 
@@ -419,8 +419,8 @@ void Item::setup(const SetupParam* param) {
     }
     m_Mobj = param->mobj;
 
-    const data::ModelData* modelData = data::FindModelItem(m_Data->model);
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+    const data::ModelSet* modelData = data::FindModelItem(m_Data->model);
+    m_ModelLoads.setup(modelData, true, nullptr, false,
                        nullptr);
     std::string modelName(m_Name);
     const char* buildName = modelName.c_str();
@@ -503,7 +503,7 @@ void Item::setup(const SetupParam* param) {
             model->m_CastStencilShadow = false;
             model->m_CastShadow = false;
         }
-        m_HitShape->enabled = false;
+        m_HitShape->m_Enabled = false;
         setCheckToHitMap(false);
     } else {
         m_GetEventType = 1;
@@ -553,18 +553,20 @@ void Item::setup(const SetupParam* param) {
     refreshHitShape();
 
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setGroup(0x10);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetGroupMarked(0x10);
         }
-        hitShape->group = 0x10;
+        hitShape->m_Group = 0x10;
     }
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setCollideMask(0x1021);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetCollideMask(0x1021);
         }
-        hitShape->collideMask = 0x1021;
+        hitShape->m_CollideMask = 0x1021;
     }
 
     m_Weight = static_cast<f32>(modelData->m_Weight);
@@ -594,13 +596,13 @@ void Item::setup(const SetupParam* param) {
     refreshHitShape();
 
     {
-        chr::HitShape* hitShape = m_HitShape;
-        hitShape->name = std::string_view(param->name);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        hitShape->m_Name = std::string_view(param->name);
     }
-    reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".")->m_HitIndices[3] = 0;
+    m_HitShape->FindShape(".")->m_BlocksMask = 0;
 
     if (!modelData->m_HasAccess) {
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* root = m_HitShape;
         if (root->m_Shapes.RemoveShape("access")) {
             root->m_Changed = true;
         }
@@ -623,8 +625,8 @@ void Item::setup(const SetupParam* param) {
     }
 
     if (m_Dispos != nullptr) {
-        chr::HitShape* hitShape = m_HitShape;
-        hitShape->name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        hitShape->m_Name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
     }
     m_TypeHandler->onSetup(this);
 
@@ -638,7 +640,7 @@ void Item::setup(const SetupParam* param) {
         if (disp->firstInvisible) {
             m_FirstInvisible = true;
             hide();
-            m_HitShape->enabled = false;
+            m_HitShape->m_Enabled = false;
             setCheckToHitMap(false);
         }
     }

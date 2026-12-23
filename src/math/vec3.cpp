@@ -82,6 +82,7 @@ inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const 
     }
 }
 
+/** Takes the scene's collision tree. */
 void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tree) {
     m_Tree = tree;
     m_ObjTree.reset(new (mem::g_Manager->Alloc(sizeof(ObjTree), 0x10, 0)) ObjTree());
@@ -432,9 +433,9 @@ static inline T ReadDebugFlag(size_t offset) {
     return *reinterpret_cast<const T*>(reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag) + offset);
 }
 
-void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
+void CollisionWorld::update(const std::vector<collision::object::ObjRoot*>& objects) {
     collision::hit::CollisionStep step;
-    step.m_Objects = std::vector<collision::object::ObjRoot*>(reinterpret_cast<const std::vector<collision::object::ObjRoot*>&>(chrs));
+    step.m_Objects = std::vector<collision::object::ObjRoot*>(objects);
     step.m_Grid = m_Scene->m_ObjTree.get();
     collision::hit::CheckCTree* tree = m_Scene->m_Tree.get();
     if (tree != nullptr) {
@@ -455,8 +456,8 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
     step.updatePositions();
     step.run();
     if (ReadDebugFlag<u8>(offsetof(DebugFlag, m_NoHitInfoUpdate)) == 0) {
-        for (wld::chr::Chr* chr : chrs) {
-            reinterpret_cast<collision::hit::HitInfoList*>(reinterpret_cast<u8*>(chr) + 0x38)->update();
+        for (collision::object::ObjRoot* obj : objects) {
+            obj->m_HitInfos.update();
         }
     }
     collision::hit::GetRelayTable().update();
@@ -479,7 +480,7 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
             }
         }
     }
-    m_Scene->m_Chrs = &chrs;
+    m_Scene->m_Objects = &objects;
 }
 
 static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
@@ -682,7 +683,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool isKoopsShellMoving = false;
     if (isKoops) {
         collision::hit::ShapeObj* koura =
-            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("koura_hit");
+            chr->m_HitShape->FindShape("koura_hit");
         collision::object::ObjRoot* owner = koura->m_Owner;
         if (owner == nullptr || IsOwnerActive(*owner)) {
             isKoopsShellMoving = koura->m_Enabled && koura->m_Active;
@@ -1656,7 +1657,7 @@ static void EntryAreaHit(PlayerAreaContext* context, s32 place, const std::strin
     area.m_Type = collision::hit::HIT_TYPE_AREA;
     wld::fld::player::Player* player = context->m_Player;
     collision::hit::HitContact contact;
-    contact.m_Self = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(".");
+    contact.m_Self = player->m_HitShape->FindShape(".");
     contact.m_Place = place;
     contact.m_Result = std::unique_ptr<util::DynamicTuple::DynamicTupleBase>(
         new util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>(area));
@@ -1685,7 +1686,7 @@ static inline collision::object::ObjRoot* GetGmapObj() {
     if (GmapCount(manager) != 0) {
         wld::fld::gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            return reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            return gmap->m_HitShape;
         }
     }
     return nullptr;
@@ -1733,7 +1734,7 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
     collision::object::ObjRoot* map = GetGmapObj();
     math::Vec3 sum = player->m_Position + player->m_HitOffsetPos;
     math::Vec3 pos(sum.get_x(), sum.get_y(), sum.get_z());
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    collision::object::ObjRoot* root = player->m_HitShape;
     ShapeHit hit;
     ShapeHit hits[8];
     PlayerAreaContext context = {&root->m_HitInfos, player};

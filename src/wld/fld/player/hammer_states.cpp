@@ -115,42 +115,9 @@ namespace player {
 
 namespace {
 
-// One pair of shapes that met this frame, as HitShape lists them at 0x60.
-struct HitContact {
-    // What owns the other shape.
-    struct Owner {
-        std::string name;  // 0x0
-        u8 pad_18[0x100 - 0x18];
-        u16 flags;         // 0x100
-    };
-    // The other shape.
-    struct Other {
-        u8 pad_0[0x18];
-        Owner* owner;  // 0x18
-        u8 pad_20[0x80 - 0x20];
-        s32 kind;      // 0x80: 0 for the meshes of the map
-    };
-
-    chr::HitShape::Part* part;                      // 0x0: the shape of this set
-    Other* other;                                   // 0x8
-    s32 type;                                       // 0x10
-    ::util::DynamicTuple::DynamicTupleBase* results;  // 0x18
-};
-
-// HitShape as the hammer reads it.
-struct HitShapeContacts {
-    u8 pad_0[0x60];
-    std::vector<HitContact*> contacts;  // 0x60
-};
-
-// HitShape::Part as the hammer reads it.
-struct HammerPart {
-    u8 pad_0[0x58];
-    bool swingPassed;  // 0x58
-};
-
-const u16 HIT_OWNER_OBJECT_FLAGS = 0xc002;
-const s32 HIT_CONTACT_TYPE_END = 3;
+// The groups the NPCs' shapes are in.
+const u32 HIT_OWNER_OBJECT_FLAGS =
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_ATTACK | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
 
 collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
     if (results == nullptr) {
@@ -275,7 +242,7 @@ static const HammerSwingAnime s_HammerSwingAnimes[3] = {
 
 // The swing's shape on the player's hit shape.
 static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    collision::object::ObjRoot* root = player->m_HitShape;
     std::string name("hammer");
     // The swing is built with its angle and scale and copied in as SetShape's ReplaceShape would
     // place a default one (main stores both among the shape's other members), before the owner
@@ -411,7 +378,7 @@ void Hammer::enter(Player* player) {
     player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0, 0.0f, false, false);
 
     // The swing's shape, in place of an old one.
-    collision::object::ObjRoot* old = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    collision::object::ObjRoot* old = player->m_HitShape;
     if (old->m_Shapes.RemoveShape("hammer")) {
         old->m_Changed = true;
     }
@@ -706,7 +673,7 @@ void Hammer::update(Player* player) {
     }
 
     collision::hit::ShapeObj* shape =
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape("hammer");
+        player->m_HitShape->FindShape("hammer");
     shape->MarkChanged();
     user::HammerShape& hammerShape = shape->GetShape<user::HammerShape>();
     hammerShape.m_EndFrame = hammer->m_Frame;
@@ -725,7 +692,7 @@ void Hammer::update(Player* player) {
     player->getStateManager()->updateGroundMove();
     hammer->m_DamageTime -= delta;
     if (hammer->m_DamageTime <= 0.0f) {
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape("hammer_damage")->m_Enabled =
+        player->m_HitShape->FindShape("hammer_damage")->m_Enabled =
             false;
     }
 }
@@ -738,24 +705,23 @@ void Player::updateHammerHit() {
     if (hammer->m_Silent && !hammer->m_SilentStarted) {
         hammer->m_SilentStarted = true;
     }
-    chr::HitShape::Part* hammerPart = chr::FindPart(m_HitShape, "hammer");
-    HitShapeContacts* shape = reinterpret_cast<HitShapeContacts*>(m_HitShape);
-    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the
-    // loop.
+    collision::hit::ShapeObj* hammerPart = chr::FindPart(m_HitShape, "hammer");
+    collision::hit::HitInfoList& infos = m_HitShape->m_HitInfos;
+    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the loop.
     bool passed = false;
     u8 attribute = 0;
-    for (std::vector<HitContact*>::iterator it = shape->contacts.begin(); it != shape->contacts.end(); ++it) {
-        HitContact* contact = *it;
-        if (contact->part != hammerPart || contact->type == HIT_CONTACT_TYPE_END || contact->results == nullptr) {
+    for (std::vector<collision::hit::HitInfoUnit*>::iterator it = infos.m_Units.begin(); it != infos.m_Units.end(); ++it) {
+        collision::hit::HitInfoUnit* contact = *it;
+        if (contact->m_Self != hammerPart || contact->m_State == collision::hit::HIT_STATE_LEAVE || contact->m_Result == nullptr) {
             continue;
         }
         ::wld::col::hammerHitResult* result =
-            static_cast<::wld::col::hammerHitResult*>(contact->results->Get(typeid(::wld::col::hammerHitResult)));
-        ::collision::result::ResultMeshHit* mesh = GetMeshHit(contact->results);
+            static_cast<::wld::col::hammerHitResult*>(contact->m_Result->Get(typeid(::wld::col::hammerHitResult)));
+        ::collision::result::ResultMeshHit* mesh = GetMeshHit(contact->m_Result.get());
         if (result == nullptr) {
             continue;
         }
-        hammerPart->getRadius();
+        hammerPart->MarkChanged();
         hammer->m_HitPos.set_x(result->pos.get_x());
         hammer->m_HitPos.set_y(result->pos.get_y());
         hammer->m_HitPos.set_z(result->pos.get_z());
@@ -772,13 +738,13 @@ void Player::updateHammerHit() {
         if (mesh != nullptr) {
             hammer->m_HitNode = mesh->node;
         }
-        if (contact->other->owner != nullptr && (contact->other->owner->flags & HIT_OWNER_OBJECT_FLAGS)) {
+        if (contact->m_Other->m_Owner != nullptr && (contact->m_Other->m_Owner->m_Group & HIT_OWNER_OBJECT_FLAGS)) {
             hammer->m_HitKind = HAMMER_HIT_KIND_OBJECT;
-            hammer->m_HitOwner = (*it)->other->owner->name;
+            hammer->m_HitOwner = (*it)->m_Other->m_Owner->m_Name;
         }
-        if (contact->other->kind == 0) {
+        if (contact->m_Other->m_ShapeKind == collision::hit::SHAPE_KIND_SMESH) {
             hammer->m_HitKind = HAMMER_HIT_KIND_MESH;
-            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
+            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->m_Result.get());
             attribute = meshHit != nullptr ? *reinterpret_cast<const u8*>(&meshHit->attribute) : 0;
         }
         u32 reached = 0;
@@ -789,11 +755,11 @@ void Player::updateHammerHit() {
         if (!result->passes || reached) {
             hammer->m_HitFlags |= HAMMER_HIT;
             hammer->m_HitStep = 2;
-            chr::FindPart(m_HitShape, "hammer")->enabled = false;
+            chr::FindPart(m_HitShape, "hammer")->m_Enabled = false;
         } else {
-            reinterpret_cast<HammerPart*>(hammerPart)->swingPassed = true;
+            hammerPart->GetShape<user::HammerShape>().m_Passed = true;
             hammer->m_SwingTime = hammer->m_SwingTime < result->frame ? result->frame : hammer->m_SwingTime;
-            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
+            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->m_Result.get());
             u64 flags = meshHit != nullptr ? meshHit->flags : 0;
             hammer->m_HitThrough = (flags >> 31) & 1;
             passed = true;
@@ -808,13 +774,13 @@ void Player::updateHammerHit() {
             snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), 0.0f);
         }
     } else {
-        chr::HitShape::Part* shake = chr::FindPart(m_HitShape, "hammer_shake");
-        if (shake->reactionActive) {
-            shake->enabled = false;
+        collision::hit::ShapeObj* shake = chr::FindPart(m_HitShape, "hammer_shake");
+        if (shake->m_Active) {
+            shake->m_Enabled = false;
         }
-        chr::HitShape::Part* impact = chr::FindPart(m_HitShape, "hammer_impact");
-        if (impact->reactionActive) {
-            impact->enabled = false;
+        collision::hit::ShapeObj* impact = chr::FindPart(m_HitShape, "hammer_impact");
+        if (impact->m_Active) {
+            impact->m_Enabled = false;
         }
     }
     if (hammer->m_State == HAMMER_STATE_NONE) {
@@ -1146,31 +1112,34 @@ void Player::updateHammerHit() {
 }  // namespace player
 }  // namespace fld
 
-namespace chr {
+}  // namespace wld
+
+namespace collision {
+namespace object {
 
 // 0x710051b720
-HitShape::Part* HitShape::addCylinder(std::string_view name, const collision::shape::AACylinder& cylinder,
-                                      u32 group, u32 mask) {
+hit::ShapeObj* ObjRoot::addCylinder(std::string_view name, const shape::AACylinder& cylinder, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
-    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
-    new (&raw->GetShape<collision::shape::AACylinder>()) collision::shape::AACylinder(cylinder);
-    raw->m_ShapeKind = collision::hit::SHAPE_KIND_AACYLINDER;
-    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::AACylinder>::s_Instance;
-    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
-    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
-    root->m_Changed = true;
+    hit::ShapeObj* raw = new hit::ShapeObj();
+    new (&raw->GetShape<shape::AACylinder>()) shape::AACylinder(cylinder);
+    raw->m_ShapeKind = hit::SHAPE_KIND_AACYLINDER;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<shape::AACylinder>::s_Instance;
+    std::unique_ptr<hit::ShapeObj> shape(raw);
+    hit::ShapeObj* part = m_Shapes.AddShape(std::move(shape));
+    m_Changed = true;
     part->m_Name.assign(sv.data(), sv.size());
-    part->m_Owner = root;
-    root->m_Dirty = true;
+    part->m_Owner = this;
+    m_Dirty = true;
     part->SetGroup(group);
     part->m_CollideMask = mask;
-    return reinterpret_cast<Part*>(part);
+    return part;
 }
 
-}  // namespace chr
+}  // namespace object
+}  // namespace collision
 
+namespace wld {
 namespace fld {
 namespace player {
 
@@ -1260,10 +1229,10 @@ static void EmitGobjItem(const math::Vec3& pos) {
 
 // 0x710051bcc0
 void Player::endHammer() {
-    chr::FindPart(m_HitShape, "hammer")->enabled = false;
-    chr::FindPart(m_HitShape, "hammer_shake")->enabled = false;
-    chr::FindPart(m_HitShape, "hammer_impact")->enabled = false;
-    chr::FindPart(m_HitShape, "hammer_damage")->enabled = false;
+    chr::FindPart(m_HitShape, "hammer")->m_Enabled = false;
+    chr::FindPart(m_HitShape, "hammer_shake")->m_Enabled = false;
+    chr::FindPart(m_HitShape, "hammer_impact")->m_Enabled = false;
+    chr::FindPart(m_HitShape, "hammer_damage")->m_Enabled = false;
     bool isLeft = m_Direction.isFrontFace();
     bool isTurnStyle = false;
     if (chr::PeraCalculator* pera = m_Direction.m_Pera.get()) {

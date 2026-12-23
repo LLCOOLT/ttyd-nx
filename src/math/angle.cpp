@@ -80,7 +80,7 @@ f32 CalcDir(f32 x, f32 z) {
     return 360.0f - angle;
 }
 
-// FAKE: noinline: main calls 0x7100286920 out of line at all 56 callers; without it ThinLTO imports
+// FAKE: noinline: main calls it out of line at all 56 callers; without it ThinLTO imports
 // and inlines AngleABf(f32 x4) (68 IR insts) across TUs.
 __attribute__((noinline)) f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     return CalcDir(bx - ax, bz - az);

@@ -89,7 +89,7 @@ void CreatePunis(s32 count, const PuniMotionFrame* frames, void (*init)(), void 
         if (work.m_Models.find(frame->m_Model) == work.m_Models.end()) {
             char path[0x100];
             bool isNpc = false;
-            const wld::fld::data::ModelData* npc = wld::fld::data::FindModelNpc(frame->m_Model);
+            const wld::fld::data::ModelSet* npc = wld::fld::data::FindModelNpc(frame->m_Model);
             if (npc != nullptr) {
                 std::snprintf(path, sizeof(path), "contents:/%s/%s.bfres", npc->m_Files[0].m_Directory,
                               npc->m_Files[0].m_Name);

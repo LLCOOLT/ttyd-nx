@@ -1899,7 +1899,7 @@ static bool IsCollisionFootHit() {
     as::Context::current()->done();
     Player* mario = wld::fld::player::g_Manager->find("mario");
     if (mario != nullptr && mario->m_HitShape != nullptr) {
-        const collision::hit::HitInfo* hit = mario->m_HitShape->hitInfos().find(
+        const collision::hit::HitInfo* hit = mario->m_HitShape->m_HitInfos.find(
             [](const collision::hit::HitInfo& info) { return IsFootMeshHit(info); });
         if (hit != nullptr) {
             return true;
@@ -1915,7 +1915,7 @@ static math::Vec3 GetCollisionFootHitPos() {
     if (mario == nullptr || mario->m_HitShape == nullptr) {
         return math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    const collision::hit::HitInfo* hit = mario->m_HitShape->hitInfos().find([](const collision::hit::HitInfo& info) {
+    const collision::hit::HitInfo* hit = mario->m_HitShape->m_HitInfos.find([](const collision::hit::HitInfo& info) {
         return IsFootMeshHit(info);
     });
     if (hit == nullptr) {
@@ -2166,8 +2166,8 @@ static f32 GetKoopa2DScale(s32 level) {
 }
 
 /** The part hits: its shape (if any) collides and the part and its reaction are on. */
-static bool IsPartHit(wld::chr::HitShape::Part* part) {
-    return (part->shape == nullptr || part->shape->isEnabled()) && part->enabled && part->reactionActive;
+static bool IsPartHit(collision::hit::ShapeObj* part) {
+    return (part->m_Owner == nullptr || part->m_Owner->isEnabled()) && part->m_Enabled && part->m_Active;
 }
 /** Whether Bowser breathes fire. */
 static bool IsKoopaBreath() {
@@ -2176,9 +2176,9 @@ static bool IsKoopaBreath() {
     if (mario == nullptr) {
         return false;
     }
-    wld::chr::HitShape::Part* breath = wld::chr::FindPart(mario->m_HitShape, "breath_hit");
-    wld::chr::HitShape::Part* root = wld::chr::FindPart(mario->m_HitShape, "breath_hit_nemoto");
-    if (!breath->reactionActive && !root->reactionActive) {
+    collision::hit::ShapeObj* breath = wld::chr::FindPart(mario->m_HitShape, "breath_hit");
+    collision::hit::ShapeObj* root = wld::chr::FindPart(mario->m_HitShape, "breath_hit_nemoto");
+    if (!breath->m_Active && !root->m_Active) {
         return false;
     }
     return IsPartHit(breath) || IsPartHit(root);

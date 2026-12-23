@@ -315,8 +315,8 @@ afterLanding:
 
 // 0x71008e2128
 void HipAttack::exit(Player* player) {
-    chr::FindPart(player->m_HitShape, "hipattack_shake")->enabled = false;
-    chr::FindPart(player->m_HitShape, "hipattack_impact")->enabled = false;
+    chr::FindPart(player->m_HitShape, "hipattack_shake")->m_Enabled = false;
+    chr::FindPart(player->m_HitShape, "hipattack_impact")->m_Enabled = false;
     player->m_HitObj->hipAttack = false;
     SetExportOffset(player, 0.0f, false);
     player->m_SucceededHipAttack = true;

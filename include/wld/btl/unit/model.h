@@ -87,7 +87,7 @@ public:
     s32 m_NextState;  // 0xf78: the state the Init state changes to once the setup is done
     u8 pad_f7c[0xf80 - 0xf7c];
     // The record of the model (wld::fld::data::s_modelBattle; FindModelBattle).
-    const fld::data::ModelData* m_ModelData;  // 0xf80
+    const fld::data::ModelSet* m_ModelData;  // 0xf80
     // What the model is drawn at once it is set up (null before): the status effects follow
     // its position (display units, see ui::g_DispScale). It is the locator "Lct_Float" of the
     // model, when it has one.
@@ -162,7 +162,7 @@ static_assert(offsetof(ModelManager, m_EntryCount) == 0x58, "ModelManager layout
 extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
 
 /** The record of the battle model `id` in "wld::fld::data::s_modelBattle". */
-const fld::data::ModelData* FindModelBattle(const char* id);
+const fld::data::ModelSet* FindModelBattle(const char* id);
 
 /** A handle to a unit's model. */
 class ModelHandle : public Handle<Model> {

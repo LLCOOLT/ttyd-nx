@@ -1112,7 +1112,7 @@ static PartyHandle GetExPartyHandle() {
 static void EnableBodyHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->reactionActive) {
+        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->m_Active) {
             handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
         }
     }
@@ -1121,7 +1121,7 @@ static void EnableBodyHitShape(PartyHandle handle) {
 static void DisableBodyHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->reactionActive) {
+        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->m_Active) {
             handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
         }
     }
@@ -1130,19 +1130,19 @@ static void DisableBodyHitShape(PartyHandle handle) {
 static void EnableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
-        if (koura->reactionActive) {
+        collision::hit::ShapeObj* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
+        if (koura->m_Active) {
             handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
-            koura->enabled = true;
-            koura->setCollideMask(ABILITY_HIT_MASK);
+            koura->m_Enabled = true;
+            koura->SetCollideMask(ABILITY_HIT_MASK);
         }
-        wld::chr::HitShape::Part* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
-        if (wind->reactionActive) {
-            wind->enabled = true;
+        collision::hit::ShapeObj* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
+        if (wind->m_Active) {
+            wind->m_Enabled = true;
         }
-        wld::chr::HitShape::Part* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
-        if (blast->reactionActive) {
-            blast->enabled = true;
+        collision::hit::ShapeObj* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
+        if (blast->m_Active) {
+            blast->m_Enabled = true;
         }
     }
 }
@@ -1150,18 +1150,18 @@ static void EnableAbilityHitShape(PartyHandle handle) {
 static void DisableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
-        if (koura->reactionActive) {
+        collision::hit::ShapeObj* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
+        if (koura->m_Active) {
             handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
-            koura->enabled = false;
+            koura->m_Enabled = false;
         }
-        wld::chr::HitShape::Part* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
-        if (wind->reactionActive) {
-            wind->enabled = false;
+        collision::hit::ShapeObj* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
+        if (wind->m_Active) {
+            wind->m_Enabled = false;
         }
-        wld::chr::HitShape::Part* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
-        if (blast->reactionActive) {
-            blast->enabled = false;
+        collision::hit::ShapeObj* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
+        if (blast->m_Active) {
+            blast->m_Enabled = false;
         }
     }
 }
@@ -1169,10 +1169,10 @@ static void DisableAbilityHitShape(PartyHandle handle) {
 static void SetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* part = wld::chr::FindPart(party->m_HitShape, ".");
-        if (part->reactionActive) {
-            part->reaction = ~0u;
-            part->setCollideMask(NOKOTARO_HIT_MASK);
+        collision::hit::ShapeObj* part = wld::chr::FindPart(party->m_HitShape, ".");
+        if (part->m_Active) {
+            part->m_BlocksMask = ~0u;
+            part->SetCollideMask(NOKOTARO_HIT_MASK);
         }
     }
 }
@@ -1180,10 +1180,10 @@ static void SetNokotaroHit(PartyHandle handle) {
 static void UnsetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* part = wld::chr::FindPart(party->m_HitShape, ".");
-        if (part->reactionActive) {
-            part->reaction = 0;
-            part->setCollideMask(NOKOTARO_NO_HIT_MASK);
+        collision::hit::ShapeObj* part = wld::chr::FindPart(party->m_HitShape, ".");
+        if (part->m_Active) {
+            part->m_BlocksMask = 0;
+            part->SetCollideMask(NOKOTARO_NO_HIT_MASK);
         }
     }
 }
@@ -1263,12 +1263,13 @@ static f32 GetCloudaWindPower(const math::Vec3& pos) {
     f32 x = followingPos.get_x();
     f32 power = (manager->m_CloudWindTime / manager->m_CloudWindTimeMax) * 0.8f + 0.2f;
     f32 powerMax = manager->m_CloudWindPowerMax;
-    wld::chr::HitShape::Part* part = wld::chr::FindPart(manager->m_Following->m_HitShape, "wind_hit");
+    collision::hit::ShapeObj* part = wld::chr::FindPart(manager->m_Following->m_HitShape, "wind_hit");
     f32 dist = std::fabs(x - at.get_x());
     if (power > powerMax) {
         power = powerMax;
     }
-    f32 radius = part->getRadius();
+    part->MarkChanged();
+    f32 radius = part->GetShape<collision::shape::YAOBB>().extent.get_x();
     f32 result = dist / (power * (radius * -3.0f)) + 1.0f;
     if (result > 1.0f) {
         result = 1.0f;
@@ -1288,9 +1289,11 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
         f32 posX = pos.get_x();
         f32 x = wld::fld::party::g_Manager->m_Following->m_Position.get_x();
         f32 dist = std::fabs(x - posX);
-        wld::chr::HitShape::Part* part =
+        collision::hit::ShapeObj* part =
             wld::chr::FindPart(wld::fld::party::g_Manager->m_Following->m_HitShape, "wind_hit");
-        f32 radius = part->getRadius();
+        part->MarkChanged();
+        // FAKE: a plain float read of the x: get_x would load the whole vector.
+        f32 radius = *reinterpret_cast<const f32*>(&part->GetShape<collision::shape::YAOBB>().extent);
         result = 1.0f - dist / (radius + radius);
         if (result > 1.0f) {
             result = 1.0f;
@@ -1304,9 +1307,10 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
 /** How far Flurrie's wind reaches. */
 static f32 GetCloudaWindDist() {
     as::Context::current()->done();
-    wld::chr::HitShape::Part* part =
+    collision::hit::ShapeObj* part =
         wld::chr::FindPart(wld::fld::party::g_Manager->m_Following->m_HitShape, "wind_hit");
-    return part->getRadius() * 2.0f;
+    part->MarkChanged();
+    return part->GetShape<collision::shape::YAOBB>().extent.get_x() * 2.0f;
 }
 /** A context handle refers to a running context. */
 static inline bool IsRunning(const as::ContextHandle& handle) {

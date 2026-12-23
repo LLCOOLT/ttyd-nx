@@ -21,6 +21,7 @@ namespace wld {
 namespace chr {
 namespace color {
 
+/** The colours of the emblem badges Mario wears: both, L, W or none. */
 void SetBadgeColor(ChrHandle handle) {
     if (pouch::g_PouchData->isLWEmblemEquipped()) {
         SetBadgeColor(handle, COLOR_LW);
@@ -33,6 +34,7 @@ void SetBadgeColor(ChrHandle handle) {
     }
 }
 
+/** Gives the character the colours `color`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     Chr* chr = handle.get();

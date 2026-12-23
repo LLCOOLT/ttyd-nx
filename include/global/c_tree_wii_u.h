@@ -47,10 +47,8 @@ public:
 
 class COcTree {
 public:
-    /**
-     * m_Dimension and m_NodeCount are left to the zeroing of a value-initialized tree (`new
-     * CTreeWiiU()`).
-     */
+    // m_Dimension and m_NodeCount are left to the zeroing of a value-initialized tree
+    // (`new CTreeWiiU()`): main clears the object first, then stores the rest over it.
     COcTree() : m_IsOctree(1), m_Depth(0), m_Range(10000.0f), reserved_1c(0), m_Root(nullptr) {}
 
     u32 m_IsOctree;  // 8 children per node, otherwise 4
@@ -58,7 +56,7 @@ public:
     u32 m_Depth;
     u32 m_NodeCount;
     f32 m_Range;
-    u32 reserved_1c;
+    u32 reserved_1c;  // cleared with m_Range
     CTreeNode* m_Root;
 };
 

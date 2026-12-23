@@ -409,8 +409,8 @@ static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c &&
 /** Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended. */
 static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
     wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    collision::object::ObjRoot* obj = GetHitRoot(handle->m_HitShape);
-    collision::object::ObjRoot* marioObj = GetHitRoot(mario->m_HitShape);
+    collision::object::ObjRoot* obj = handle->m_HitShape;
+    collision::object::ObjRoot* marioObj = mario->m_HitShape;
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
         const HitInfo* info = *it;
@@ -434,8 +434,8 @@ static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
  */
 static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
     wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    collision::object::ObjRoot* obj = GetHitRoot(handle->m_HitShape);
-    collision::object::ObjRoot* marioObj = GetHitRoot(mario->m_HitShape);
+    collision::object::ObjRoot* obj = handle->m_HitShape;
+    collision::object::ObjRoot* marioObj = mario->m_HitShape;
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
         const HitInfo* info = *it;

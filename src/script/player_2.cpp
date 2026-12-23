@@ -797,7 +797,7 @@ void RollWork::updateSpeed(Player* player) {
         math::Vec3 velDir(0.0f, 0.0f, 0.0f);
         math::MoveDir(velDir, 1.0f, velAngle);
 
-        const collision::hit::HitInfoList& infos = player->m_HitShape->hitInfos();
+        const collision::hit::HitInfoList& infos = player->m_HitShape->m_HitInfos;
         const std::vector<collision::hit::HitInfoUnit*>& units = infos.getUnits();
 
         std::vector<collision::hit::HitInfoUnit*>::const_iterator floorIt =

@@ -15,7 +15,7 @@ void ExitByDashAttack::postCollision(Npc* npc) {}
 void ExitByDashAttack::exit(Npc* npc) {}
 
 void ExitByDashAttack::enter(Npc* npc) {
-    npc->m_HitShape->enabled = false;
+    npc->m_HitShape->m_Enabled = false;
     npc->setCheckToHitMap(false);
     npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
     npc->m_StateManager.setDefeat(true);

@@ -111,8 +111,8 @@ public:
      * Makes action `type` the pending one with its three arguments, unless one is pending and `force` is
      * clear.
      */
-    void request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
-                 const as::Variable& arg2);
+    void request(u32 type, bool force, const as::Variable& firstArg, const as::Variable& secondArg,
+                 const as::Variable& thirdArg);
     /**
      * Creates the context of the pending action ("void <chr>_<func>(void)" in the action's script, else the
      * function itself) and runs it.

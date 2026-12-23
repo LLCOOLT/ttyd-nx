@@ -107,9 +107,9 @@ static f32 GetFrameMilliSeconds() {
         nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).GetMilliSeconds());
 }
 
-// The player's shape set. FIXME: chr::HitShape is the collision::object::ObjRoot it wraps.
+/** The player's shape set. */
 static collision::object::ObjRoot* GetShapeRoot(Player* player) {
-    return reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    return player->m_HitShape;
 }
 
 // The swing's shape, when it is one (the empty entry otherwise).
@@ -712,14 +712,13 @@ static inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
 }
 
 // Whether `a` stops at `b` (else it passes through).
-// FIXME: main reads ShapeObj + 0xa0 and + 0xa4 (m_HitIndices[2] and [3]) as group masks here.
 // Whether the group mask `mask` (kept as a hit index, see StopsAt) has `group`.
 static inline bool HitsGroup(s32 mask, u32 group) {
     return (static_cast<u32>(mask) & group) != 0;
 }
 
 static inline bool StopsAt(const ShapeObj& a, const ShapeObj& b) {
-    return HitsGroup(a.m_HitIndices[2], b.m_Group) && HitsGroup(b.m_HitIndices[3], a.m_Group);
+    return HitsGroup(a.m_BlockedMask, b.m_Group) && HitsGroup(b.m_BlocksMask, a.m_Group);
 }
 
 // A shape met at `frame`, returned by value (main stores both words of the entry as integers).
@@ -833,9 +832,9 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
         }
         ResultPair pair;
         pair.m_Other = other;
-        pair.m_Pos.m_Word18 = 0;
+        pair.m_Pos.m_ZW = 0;
         pair.m_Self = check.m_Self;
-        pair.m_Pos.m_Word10 = 0;
+        pair.m_Pos.m_XY = 0;
         std::vector<ResultPair>* results = check.m_Results;
         // FAKE: empty asm that reads `other` with the results' pointer: `other` lives longer than the
         // loop's iterator and takes x8 as in main.
@@ -1060,8 +1059,8 @@ void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeObj* mesh, f32 f
     ResultPair pair;
     pair.m_Self = check.m_Self;
     pair.m_Other = hit.m_Other;
-    pair.m_Pos.m_Word10 = 0;
-    pair.m_Pos.m_Word18 = 0;
+    pair.m_Pos.m_XY = 0;
+    pair.m_Pos.m_ZW = 0;
     pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult, collision::result::ResultMeshHit>(
         hit.m_Result, hit.m_Mesh));
     check.m_Results->push_back(pair);

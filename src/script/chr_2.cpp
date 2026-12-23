@@ -96,13 +96,13 @@ static void SetAccessRangePlus(ChrHandle handle, f32 plus) {
 
 /** Turns the shape on that Mario must touch to access the character. */
 static void EnableAccessRange(ChrHandle handle) {
-    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = true;
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->m_Enabled = true;
     as::Context::current()->done();
 }
 
 /** Turns the shape off that Mario must touch to access the character. */
 static void DisableAccessRange(ChrHandle handle) {
-    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = false;
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->m_Enabled = false;
     as::Context::current()->done();
 }
 

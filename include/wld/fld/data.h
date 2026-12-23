@@ -69,7 +69,7 @@ static_assert(offsetof(PartyData, loopStopEffect) == 0xb0, "PartyData layout");
 const PartyData* FindPartyData(const char* id);
 
 // One file of a model: "contents:/<dir>/<name>.bfres", with the texture variant
-// "<dir>/<name>.<texture>.bntx" when set (fld::LoadNpcModel; provisional names).
+// "<dir>/<name>.<texture>.bntx" when set (fld::LoadNpcModel; the names of the fields are invented).
 struct ModelFile {
     const char* m_Directory;
     const char* m_Name;
@@ -84,8 +84,37 @@ struct ModelFile {
 static_assert(sizeof(ModelFile) == 0x20, "ModelFile layout");
 static_assert(offsetof(ModelFile, m_SlitPart) == 0x1c, "ModelFile layout");
 
-// A model's record (the "wld::fld::data::s_model*" tables).
-struct ModelData {
+/** A model's record (the "wld::fld::data::s_model*" tables): its files, its sizes and its motions. */
+struct ModelSet {
+    /** One animation: the name a motion asks for and the model's animation it plays. */
+    struct Anime {
+        const char* key;    // 0x0: null for an empty slot
+        const char* anime;  // 0x8
+    };
+    /** The animations of one model (by its index in `m_Files`) for a style. */
+    struct ModelAnimes {
+        s32 model;            // 0x0
+        u8 pad_4[0x8 - 0x4];
+        const Anime* animes;  // 0x8
+        u32 animeCount;       // 0x10
+        u8 pad_14[0x18 - 0x14];
+    };
+    /** The animations of one model style of a motion. */
+    struct StyleAnimes {
+        s16 style;                  // 0x0
+        u8 pad_2[0x8 - 0x2];
+        const ModelAnimes* models;  // 0x8
+        u32 modelCount;             // 0x10
+        u8 pad_14[0x18 - 0x14];
+    };
+    /** A motion: its name and its animations for each model style. */
+    struct Motion {
+        const char* name;           // 0x0
+        const StyleAnimes* styles;  // 0x8
+        u32 styleCount;             // 0x10
+        u8 pad_14[0x18 - 0x14];
+    };
+
     const char* id;
     // The collision box a field item takes from its model (item::Action::setupModel).
     f32 m_HitWidth;   // 0x08
@@ -112,15 +141,23 @@ struct ModelData {
     f32 m_RenderDepth;   // 0x74
     const ModelFile* m_Files;  // 0x78
     u32 m_FileCount;           // 0x80
-    u8 pad_84[0x98 - 0x84];
+    u8 pad_84[0x88 - 0x84];
+    const Motion* m_Motions;   // 0x88
+    u32 m_MotionCount;         // 0x90
+    u8 pad_94[0x98 - 0x94];
 };
-static_assert(sizeof(ModelData) == 0x98, "ModelData layout");
-static_assert(offsetof(ModelData, m_HasAccess) == 0x28, "ModelData layout");
-static_assert(offsetof(ModelData, m_HasHammerHit) == 0x50, "ModelData layout");
-static_assert(offsetof(ModelData, m_FileCount) == 0x80, "ModelData layout");
+static_assert(sizeof(ModelSet) == 0x98, "ModelSet layout");
+static_assert(offsetof(ModelSet, m_HasAccess) == 0x28, "ModelSet layout");
+static_assert(offsetof(ModelSet, m_HasHammerHit) == 0x50, "ModelSet layout");
+static_assert(offsetof(ModelSet, m_FileCount) == 0x80, "ModelSet layout");
+static_assert(offsetof(ModelSet, m_MotionCount) == 0x90, "ModelSet layout");
+static_assert(sizeof(ModelSet::Anime) == 0x10, "ModelSet::Anime layout");
+static_assert(sizeof(ModelSet::ModelAnimes) == 0x18, "ModelSet::ModelAnimes layout");
+static_assert(sizeof(ModelSet::StyleAnimes) == 0x18, "ModelSet::StyleAnimes layout");
+static_assert(sizeof(ModelSet::Motion) == 0x18, "ModelSet::Motion layout");
 
 // The record of the NPC model `id` in "wld::fld::data::s_modelNpc" (0x7100567f60).
-const ModelData* FindModelNpc(const char* id);
+const ModelSet* FindModelNpc(const char* id);
 
 // An item lot an object names (by its id in the field's lot table; 0x10 bytes).
 struct ItemLotRef {
@@ -270,12 +307,12 @@ const ObjData* FindMobjData(const char* id);
 const ObjData* FindAobjData(const char* id);
 // The records of the other model tables (s_modelGobj 0x7100567c60, s_modelItem 0x7100567d10,
 // s_modelMobj 0x7100567dc0 (the map's own model modules first), s_modelPlayer 0x7100568010).
-const ModelData* FindModelGobj(const char* id);
-const ModelData* FindModelItem(const char* id);
+const ModelSet* FindModelGobj(const char* id);
+const ModelSet* FindModelItem(const char* id);
 // FindModelMobj's second argument is not read: the callers pass whether the object is an
 // animated one (EntryParam::isAobj; fld::Manager::loadModels passes 1 for the Aobj table).
-const ModelData* FindModelMobj(const char* id, bool isAobj);
-const ModelData* FindModelPlayer(const char* id);
+const ModelSet* FindModelMobj(const char* id, bool isAobj);
+const ModelSet* FindModelPlayer(const char* id);
 // The number of entries of the table "wld::fld::data::s_data" of `file` (0x71005678e0).
 s32 GetDataNum(fs::ElfFile* file);
 // The bounding shape `index` of that table in a data_Bshape module, or null without the table.

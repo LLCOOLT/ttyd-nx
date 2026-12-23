@@ -151,14 +151,14 @@ void Mobj::onUpdateBegin() {}
 void Mobj::show() {
     m_Visible = true;
     m_Hidden = false;
-    m_HitShape->enabled = true;
+    m_HitShape->m_Enabled = true;
     setCheckToHitMap(true);
 }
 
 void Mobj::hide() {
     m_Visible = false;
     m_Hidden = true;
-    m_HitShape->enabled = false;
+    m_HitShape->m_Enabled = false;
     setCheckToHitMap(false);
 }
 
@@ -576,8 +576,8 @@ static void SetMeshAttribute(std::shared_ptr<collision::mesh::MeshData> mesh, u6
 }
 
 // The hit shape part called `name` (ObjRoot::FindShape on the hit shape).
-static inline chr::HitShape::Part* FindPart(collision::object::ObjRoot* root, std::string_view name) {
-    return reinterpret_cast<chr::HitShape::Part*>(root->FindShape(name));
+static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* root, std::string_view name) {
+    return root->FindShape(name);
 }
 
 // `text` without the white space around it, in `out` (left alone when there is nothing else).
@@ -677,7 +677,7 @@ void Mobj::init(const EntryParam& param) {
         m_LOD2Dist = dispos->lod2Dist;
     }
     m_ItemCountGlobal = param.isAobj;
-    const data::ModelData* model = data::FindModelMobj(m_Data->model, param.isAobj);
+    const data::ModelSet* model = data::FindModelMobj(m_Data->model, param.isAobj);
 
     // The model is named after the placement when it has its own name.
     std::string name(param.kind);
@@ -786,18 +786,20 @@ void Mobj::init(const EntryParam& param) {
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setGroup(0x800);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetGroupMarked(0x800);
         }
-        hitShape->group = 0x800;
+        hitShape->m_Group = 0x800;
     }
     {
-        chr::HitShape* hitShape = m_HitShape;
-        for (auto* part : hitShape->parts) {
-            part->setCollideMask(0x31005);
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        for (auto& entry : hitShape->m_Shapes) {
+            collision::hit::ShapeObj* part = entry.get();
+            part->SetCollideMask(0x31005);
         }
-        hitShape->collideMask = 0x31005;
+        hitShape->m_CollideMask = 0x31005;
     }
     m_Weight = static_cast<f32>(model->m_Weight);
     m_HitCorrect = model->m_HitCorrect;
@@ -822,9 +824,9 @@ void Mobj::init(const EntryParam& param) {
     m_RenderDepth = model->m_RenderDepth;
     refreshHitShape();
     {
-        FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->reaction = 0;
-        chr::HitShape* hitShape = m_HitShape;
-        hitShape->name = std::string_view(param.name);
+        FindPart(m_HitShape, ".")->m_BlocksMask = 0;
+        collision::object::ObjRoot* hitShape = m_HitShape;
+        hitShape->m_Name = std::string_view(param.name);
     }
 
     // The access box: the record's, or the hit box widened.
@@ -861,13 +863,13 @@ void Mobj::init(const EntryParam& param) {
     if (model->m_HasAccess) {
         setupAccess();
     } else {
-        collision::object::ObjRoot* objRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* objRoot = m_HitShape;
         if (objRoot->m_Shapes.RemoveShape("access")) {
             objRoot->m_Changed = true;
         }
     }
     if (model->m_HitObjType == -1) {
-        collision::object::ObjRoot* objRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::object::ObjRoot* objRoot = m_HitShape;
         if (objRoot->m_Shapes.RemoveShape(".")) {
             objRoot->m_Changed = true;
         }
@@ -1115,8 +1117,8 @@ void Mobj::init(const EntryParam& param) {
                     radius = partRadius;
                 }
             }
-            chr::HitShape::PartDesc desc(mesh, center, radius);
-            m_HitShape->addPart("mesh", desc, 8, 0x18037);
+            collision::object::ObjRoot::MeshDesc desc(mesh, center, radius);
+            m_HitShape->addMesh("mesh", desc, 8, 0x18037);
             gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();
             chr::SyncBones* sync = new chr::SyncBones();
             sync->setup(&mesh, syncModelObj);
@@ -1126,11 +1128,11 @@ void Mobj::init(const EntryParam& param) {
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
             fitHitSizeToModel(m_MapMesh.get());
             refreshHitShape();
-            if (reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access")->m_Active) {
+            if (m_HitShape->FindShape("access")->m_Active) {
                 setupAccess();
             }
-            FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->setGroup(0x800);
-            FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), ".")->setCollideMask(0x31005);
+            FindPart(m_HitShape, ".")->SetGroupMarked(0x800);
+            FindPart(m_HitShape, ".")->SetCollideMask(0x31005);
 
             // Model kinds whose meshes are marked for the map's own checks.
             using namespace std::string_view_literals;
@@ -1146,9 +1148,9 @@ void Mobj::init(const EntryParam& param) {
             }
             if (modelId == "クルリン床通常"sv || modelId == "クルリン床金属"sv || modelId == "Mobj_AnimalBeachA"sv ||
                 modelId == "Mobj_AnimalBeachB"sv) {
-                chr::HitShape::Part* meshPart =
-                    FindPart(reinterpret_cast<collision::object::ObjRoot*>(m_HitShape), "mesh");
-                meshPart->setCollideMask(meshPart->collideMask | 0x450);
+                collision::hit::ShapeObj* meshPart =
+                    FindPart(m_HitShape, "mesh");
+                meshPart->SetCollideMask(meshPart->m_CollideMask | 0x450);
                 std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
                 if (mapMesh != nullptr) {
                     CModelWiiU& sceneModel = mapMesh->m_Scene->m_Model;
@@ -1166,7 +1168,7 @@ void Mobj::init(const EntryParam& param) {
     if (m_Dispos != nullptr) {
         if (m_Dispos->hidden) {
             hide();
-            m_HitShape->enabled = false;
+            m_HitShape->m_Enabled = false;
             setCheckToHitMap(false);
         }
         if (m_Dispos->screenCull != nullptr) {
@@ -1214,31 +1216,35 @@ void Mobj::init(const EntryParam& param) {
 }  // namespace mobj
 }  // namespace fld
 
-namespace chr {
+}  // namespace wld
+
+namespace collision {
+namespace object {
 
 // 0x710043fb04
-HitShape::Part* HitShape::addPart(std::string_view name, const PartDesc& desc, u32 group, u32 mask) {
+hit::ShapeObj* ObjRoot::addMesh(std::string_view name, const MeshDesc& desc, u32 group, u32 mask) {
     std::string partName(name);
     std::string_view sv(partName);
-    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
-    new (&raw->GetShape<collision::SMesh>())
-        collision::SMesh(*reinterpret_cast<const collision::SMesh*>(&desc));
-    raw->m_ShapeKind = collision::hit::SHAPE_KIND_SMESH;
-    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::SMesh>::s_Instance;
-    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
-    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
-    root->m_Changed = true;
+    hit::ShapeObj* raw = new hit::ShapeObj();
+    new (&raw->GetShape<SMesh>())
+        SMesh(*reinterpret_cast<const SMesh*>(&desc));
+    raw->m_ShapeKind = hit::SHAPE_KIND_SMESH;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<SMesh>::s_Instance;
+    std::unique_ptr<hit::ShapeObj> shape(raw);
+    hit::ShapeObj* part = m_Shapes.AddShape(std::move(shape));
+    m_Changed = true;
     part->m_Name.assign(sv.data(), sv.size());
-    part->m_Owner = root;
-    root->m_Dirty = true;
+    part->m_Owner = this;
+    m_Dirty = true;
     part->SetGroup(group);
     part->m_CollideMask = mask;
-    return reinterpret_cast<Part*>(part);
+    return part;
 }
 
-}  // namespace chr
+}  // namespace object
+}  // namespace collision
 
+namespace wld {
 namespace fld {
 namespace mobj {
 

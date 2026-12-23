@@ -1919,7 +1919,7 @@ void PlayerStateManager::postCollisionCommon() {
     // The stick in the ground plane: its second word along x, its first along z (main's lane order).
     math::Vec3 stick(y, 0.0f, x);
     NormalizeOrZero(stick);
-    for (const collision::hit::HitInfoUnit* info : player->m_HitShape->hitInfos().m_Units) {
+    for (const collision::hit::HitInfoUnit* info : player->m_HitShape->m_HitInfos.m_Units) {
         if (info->m_Place != 2) {
             continue;
         }

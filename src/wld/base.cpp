@@ -85,7 +85,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         }
         const char* chr = entry->chr;
         char path[0x100];
-        const fld::data::ModelData* modelData = fld::data::FindModelNpc(chr);
+        const fld::data::ModelSet* modelData = fld::data::FindModelNpc(chr);
         if (fld::g_Manager->isBattle()) {
             modelData = btl::unit::FindModelBattle(chr);
         }

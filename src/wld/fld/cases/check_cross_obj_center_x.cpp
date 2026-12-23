@@ -87,7 +87,7 @@ static bool IsOnNegativeSide(const char* locate, const chr::Chr* chr) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            collision::object::ObjRoot* obj = gmap->m_HitShape;
             collision::hit::ShapeObj* shape = obj->FindShape(locator);
             if (shape->m_Active && shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
                 shape->MarkChanged();

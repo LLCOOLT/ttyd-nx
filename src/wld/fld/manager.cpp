@@ -273,8 +273,7 @@ void Manager::update() {
     base::extMain();
     auto updateCollision = [&]() {
         if (m_ColManager->m_Initialized) {
-            const std::vector<chr::Chr*>& objects =
-                reinterpret_cast<const std::vector<chr::Chr*>&>(g_Wld->m_ShapeObjManager->m_Objects);
+            const std::vector<collision::object::ObjRoot*>& objects = g_Wld->m_ShapeObjManager->m_Objects;
             g_CollisionScene->update(objects);
             g_Wld->m_ShapeObjManager->cleanup();
         }

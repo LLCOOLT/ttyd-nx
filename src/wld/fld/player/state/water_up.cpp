@@ -98,7 +98,7 @@ void WaterUp::enter(Player* player) {
         player->m_Jump.falling = false;
         player->m_Jump.started = false;
         player->m_Jump.step = 0;
-        player->updateHitShape();
+        player->playJumpSE();
     }
 }
 

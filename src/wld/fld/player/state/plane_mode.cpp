@@ -859,8 +859,8 @@ void PlaneMode::postCollision(Player* player) {
         m_EndReason = 3;
         m_Step = PLANE_STEP_SHORTCUT + 1;
     }
-    chr::HitShape* shape = player->m_HitShape;
-    for (const collision::hit::HitInfo* info : shape->hitInfos().m_Units) {
+    collision::object::ObjRoot* shape = player->m_HitShape;
+    for (const collision::hit::HitInfo* info : shape->m_HitInfos.m_Units) {
         // The plane ends against a part that faces it more than the wall angle allows, or
         // against a "Bero" (house door) part.
         f32 limit = nn::util::CosEst(s_Params.m_WallAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));

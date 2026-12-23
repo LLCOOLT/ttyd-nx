@@ -584,16 +584,16 @@ void Player::toPlaneMode(f32 dir) {
 __attribute__((noinline)) void Player::beginVivianHide() {
     setCheckToHitMapSide(false);
     setCheckToHitMapUpper(false);
-    chr::FindPart(m_HitShape, ".")->setGroup(VIVIAN_HIDE_GROUP);
-    chr::FindPart(m_HitShape, ".")->setCollideMask(VIVIAN_HIDE_COLLIDE_MASK);
+    chr::FindPart(m_HitShape, ".")->SetGroupMarked(VIVIAN_HIDE_GROUP);
+    chr::FindPart(m_HitShape, ".")->SetCollideMask(VIVIAN_HIDE_COLLIDE_MASK);
 }
 
 // FAKE: noinline keeps the call in player::EndVivianHide, as beginVivianHide.
 __attribute__((noinline)) void Player::endVivianHide() {
     setCheckToHitMapSide(true);
     setCheckToHitMapUpper(true);
-    chr::FindPart(m_HitShape, ".")->setGroup(PLAYER_GROUP);
-    chr::FindPart(m_HitShape, ".")->setCollideMask(PLAYER_COLLIDE_MASK);
+    chr::FindPart(m_HitShape, ".")->SetGroupMarked(PLAYER_GROUP);
+    chr::FindPart(m_HitShape, ".")->SetCollideMask(PLAYER_COLLIDE_MASK);
 }
 
 bool Player::isPlaneModeAll() {
@@ -946,42 +946,9 @@ void Player::setupHitObj() {
 
 namespace {
 
-// One pair of shapes that met this frame, as HitShape lists them at 0x60.
-struct HitContact {
-    // What owns the other shape.
-    struct Owner {
-        std::string name;  // 0x0
-        u8 pad_18[0x100 - 0x18];
-        u16 flags;         // 0x100
-    };
-    // The other shape.
-    struct Other {
-        u8 pad_0[0x18];
-        Owner* owner;  // 0x18
-        u8 pad_20[0x80 - 0x20];
-        s32 kind;      // 0x80: 0 for the meshes of the map
-    };
-
-    chr::HitShape::Part* part;                      // 0x0: the shape of this set
-    Other* other;                                   // 0x8
-    s32 type;                                       // 0x10
-    ::util::DynamicTuple::DynamicTupleBase* results;  // 0x18
-};
-
-// HitShape as the hammer reads it.
-struct HitShapeContacts {
-    u8 pad_0[0x60];
-    std::vector<HitContact*> contacts;  // 0x60
-};
-
-// HitShape::Part as the hammer reads it.
-struct HammerPart {
-    u8 pad_0[0x58];
-    bool swingPassed;  // 0x58
-};
-
-const u16 HIT_OWNER_OBJECT_FLAGS = 0xc002;
-const s32 HIT_CONTACT_TYPE_END = 3;
+// The groups the NPCs' shapes are in.
+const u32 HIT_OWNER_OBJECT_FLAGS =
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_ATTACK | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
 
 collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
     if (results == nullptr) {
@@ -1260,7 +1227,7 @@ static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* p
 }  // namespace
 
 // 0x71005396dc
-bool Player::isCulled() {
+bool Player::isFalling() {
     State* state = m_StateManager->m_Current;
     if (state != nullptr && (state->m_Id == STATE_FALL || state->m_Id == STATE_AIR_DOWN)) {
         return true;
@@ -1980,7 +1947,7 @@ void Player::updateBefore() {
     }
 
     auto current = m_ModelLoads.m_Model.get()->m_CurrentObj;
-    const char* modelName = m_ModelLoads.m_MotionSource->models[current].name;
+    const char* modelName = m_ModelLoads.m_MotionSource->m_Files[current].m_Name;
     std::string_view name(modelName);
     bool hasAnime = m_SubModel->hasAnime(name);
     m_SubModel->setAnimeEnabled(hasAnime);
@@ -2277,11 +2244,9 @@ Player::~Player() {
     }
 }
 
-// The part `name` of `shape`: HitShape::findPart is the declaration of ObjRoot::FindShape
-// (0x71008cb710), which main calls here.
-static chr::HitShape::Part* FindHitPart(chr::HitShape* shape, std::string_view name) {
-    return reinterpret_cast<chr::HitShape::Part*>(
-        reinterpret_cast<collision::object::ObjRoot*>(shape)->FindShape(name));
+/** The part `name` of `shape`. */
+static collision::hit::ShapeObj* FindHitPart(collision::object::ObjRoot* shape, std::string_view name) {
+    return shape->FindShape(name);
 }
 
 // 0x71005246b8
@@ -2295,18 +2260,18 @@ void Player::setupStyle() {
     } else if (side == pouch::SIDE_KOOPA) {
         *m_Style = *FindPlayerData("Koopa");
         // Bowser's breath: two boxes, both off until the breath state turns them on.
-        // FAKE: the box is built as a collision::shape::OBB (extent + Mtx43); with HitShape::Box's
+        // FAKE: the box is built as a collision::shape::OBB (extent + Mtx43); with collision::object::ObjRoot::Box's
         // Vec3 members the default constructors leave zero stores and the rows copy through x registers.
         collision::shape::OBB obb;
         obb.extent = math::Vec3(12.5f, 6.5f, 3.0f);
         obb.matrix = math::Mtx43::Identity();
-        const chr::HitShape::Box& box = reinterpret_cast<const chr::HitShape::Box&>(obb);
+        const collision::object::ObjRoot::Box& box = reinterpret_cast<const collision::object::ObjRoot::Box&>(obb);
         m_HitShape->addBox("breath_hit", box, 0x10000, 0x411a);
-        FindHitPart(m_HitShape, "breath_hit")->reaction = 0;
-        FindHitPart(m_HitShape, "breath_hit")->enabled = false;
+        FindHitPart(m_HitShape, "breath_hit")->m_BlocksMask = 0;
+        FindHitPart(m_HitShape, "breath_hit")->m_Enabled = false;
         m_HitShape->addBox("breath_hit_nemoto", box, 0x10000, 0x411a);
-        FindHitPart(m_HitShape, "breath_hit_nemoto")->reaction = 0;
-        FindHitPart(m_HitShape, "breath_hit_nemoto")->enabled = false;
+        FindHitPart(m_HitShape, "breath_hit_nemoto")->m_BlocksMask = 0;
+        FindHitPart(m_HitShape, "breath_hit_nemoto")->m_Enabled = false;
     } else {
         *m_Style = *FindPlayerData("NormalMario");
     }
@@ -2463,7 +2428,7 @@ void Player::updateMove() {
     }
     math::Vec3 baseSize = math::Vec3(12.5f, 6.7f, 3.0f) * koopaScale;
 
-    collision::hit::ShapeObj* breathShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("breath_hit");
+    collision::hit::ShapeObj* breathShape = m_HitShape->FindShape("breath_hit");
     if (breathShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         breathShape->MarkChanged();
         collision::shape::YAOBB& box = breathShape->GetShape<collision::shape::YAOBB>();
@@ -2485,7 +2450,7 @@ void Player::updateMove() {
                        pos);
     }
 
-    collision::hit::ShapeObj* nemotoShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("breath_hit_nemoto");
+    collision::hit::ShapeObj* nemotoShape = m_HitShape->FindShape("breath_hit_nemoto");
     if (nemotoShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         nemotoShape->MarkChanged();
         collision::shape::YAOBB& box = nemotoShape->GetShape<collision::shape::YAOBB>();
@@ -2503,7 +2468,7 @@ void Player::updateMove() {
                        pos);
     }
 
-    collision::hit::ShapeObj* accessShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access_hit");
+    collision::hit::ShapeObj* accessShape = m_HitShape->FindShape("access_hit");
     if (accessShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         accessShape->MarkChanged();
         collision::shape::YAOBB& box = accessShape->GetShape<collision::shape::YAOBB>();
@@ -2569,7 +2534,7 @@ static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx,
 // 0x710052ee50
 void Player::init(const char* id, const char* model) {
     std::strcpy(m_Name, id);
-    const data::ModelData* modelData = data::FindModelPlayer(model);
+    const data::ModelSet* modelData = data::FindModelPlayer(model);
     s32 fileCount = static_cast<s32>(modelData->m_FileCount);
     if (fileCount > 0) {
         u8 yoshiColor = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
@@ -2588,7 +2553,7 @@ void Player::init(const char* id, const char* model) {
         }
     }
 
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false, nullptr);
+    m_ModelLoads.setup(modelData, true, nullptr, false, nullptr);
     m_ModelLoads.m_ModelKind = 1;
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), id, 1);
 
@@ -2681,7 +2646,7 @@ void Player::init(const char* id, const char* model) {
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::object::ObjRoot* root = m_HitShape;
     m_HitCorrect = 1;
     for (const std::unique_ptr<collision::hit::ShapeObj>& owned : root->m_Shapes) {
         collision::hit::ShapeObj* shape = owned.get();
@@ -2691,7 +2656,7 @@ void Player::init(const char* id, const char* model) {
         shape->m_Group = 1;
     }
     root->m_Group = 1;
-    collision::object::ObjRoot* maskRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::object::ObjRoot* maskRoot = m_HitShape;
     for (const std::unique_ptr<collision::hit::ShapeObj>& owned : maskRoot->m_Shapes) {
         collision::hit::ShapeObj* shape = owned.get();
         if (shape->m_Owner != nullptr) {
@@ -3414,7 +3379,7 @@ blink_done:
     {
         gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
         s32& type = obj->m_DisplayType;
-        if (reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".")->m_Group == 4) {
+        if (m_HitShape->FindShape(".")->m_Group == 4) {
             if (type != 7) {
                 type = 7;
             }
@@ -3804,13 +3769,13 @@ blink_done:
             damage(5, 4, 60, 1.0f, chr::ChrHandle(), nullptr, nullptr, false, false,
                    math::Vec3(math::Vec3::Zero()), -1.0f, knockDir);
         }
-        for (HitContact* contact : reinterpret_cast<HitShapeContacts*>(m_HitShape)->contacts) {
-            if (contact->results == nullptr) {
+        for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
+            if (contact->m_Result == nullptr) {
                 continue;
             }
-            s32 place = reinterpret_cast<chr::HitShape::Contact*>(contact)->place;
+            s32 place = contact->m_Place;
             collision::result::ResultMeshHit* hit = static_cast<collision::result::ResultMeshHit*>(
-                contact->results->Get(typeid(collision::result::ResultMeshHit)));
+                contact->m_Result->Get(typeid(collision::result::ResultMeshHit)));
             if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == 7 || place == 8)) {
                 bool canAct = (m_Flags->action & ACTION_NO_ACT) == 0;
                 bool side = isCheckToHitMapSide();
@@ -3996,12 +3961,12 @@ static inline bool SearchRecoverPos(Player* player) {
     std::string noRecoverPosName;
     math::Vec3 pos = GetPosition(player);
     for (const col::Manager::Entry& entry : col::g_Manager->m_Entries) {
-        col::BoundingShape* shape = entry.m_Shape;
+        collision::hit::ShapeObj* shape = entry.m_Shape;
         if (shape == nullptr || shape->m_Name.find("BB_NoRecover") == std::string::npos) {
             continue;
         }
-        if (shape->m_Type == col::BOUNDING_SHAPE_BOX) {
-            const collision::shape::OBB& box = shape->m_Box;
+        if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+            const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
             math::Vec3 local = ToBoxLocal(box, pos - box.GetCenter());
             const math::Vec3& ext = box.extent;
             if (-ext.get_x() < local.get_x() && local.get_x() < ext.get_x() &&
@@ -4011,8 +3976,8 @@ static inline bool SearchRecoverPos(Player* player) {
                 found = true;
                 break;
             }
-        } else if (shape->m_Type == col::BOUNDING_SHAPE_SPHERE) {
-            const collision::shape::Sphere& sphere = shape->m_Sphere;
+        } else if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+            const collision::shape::Sphere& sphere = shape->GetShape<collision::shape::Sphere>();
             if ((pos - sphere.center).LengthSquared() < sphere.radius * sphere.radius) {
                 noRecoverPosName = entry.m_Label;
                 found = true;
@@ -4101,7 +4066,7 @@ void Player::updateHit() {
     Chr::updateHit();
 
     m_SystemCtrl->hammerHitModel.assign("");
-    collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::object::ObjRoot* hitRoot = m_HitShape;
     for (collision::hit::HitInfoUnit* info : hitRoot->m_HitInfos.m_Units) {
         if (info->m_State != collision::hit::HIT_STATE_LEAVE && info->m_Self != nullptr &&
             info->m_Self->m_Group == 0x20 && info->m_Other != nullptr && info->m_Other->m_Owner != nullptr) {
@@ -4130,9 +4095,9 @@ void Player::updateHit() {
             if (entry.m_Shape == nullptr || entry.m_Label != "Party") {
                 continue;
             }
-            const col::BoundingShape* shape = entry.m_Shape;
-            if (shape->m_Type == col::BOUNDING_SHAPE_BOX) {
-                const collision::shape::OBB& box = shape->m_Box;
+            const collision::hit::ShapeObj* shape = entry.m_Shape;
+            if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
                 math::Vec3 local = ToBoxLocal(box, pos - box.GetCenter());
                 const math::Vec3& ext = box.extent;
                 if (-ext.get_x() < local.get_x() && local.get_x() < ext.get_x() &&
@@ -4173,8 +4138,8 @@ void Player::updateHit() {
                     inPartyArea = true;
                     break;
                 }
-            } else if (shape->m_Type == col::BOUNDING_SHAPE_SPHERE) {
-                const collision::shape::Sphere& sphere = shape->m_Sphere;
+            } else if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
+                const collision::shape::Sphere& sphere = shape->GetShape<collision::shape::Sphere>();
                 math::Vec3 d = pos - sphere.center;
                 f32 radius = sphere.radius;
                 if (d.LengthSquared() < radius * radius) {
@@ -4686,7 +4651,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
                                                                    std::vector<mobj::Mobj*>& hits) {
     std::list<mobj::Mobj*> chrs = GetMobjList();
     for (mobj::Mobj* chr : chrs) {
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape);
+        collision::object::ObjRoot* root = chr->m_HitShape;
         if (root == nullptr) {
             continue;
         }
@@ -4727,7 +4692,7 @@ static inline collision::hit::ShapeObj MakeBodyProbe(const Koopa2DBodyProbe& pro
     shape.center._v = (from + offset)._v;
     shape.radius = probe.radius;
     SetSphere(sphere, shape);
-    sphere.m_HitIndices[2] = 0;
+    sphere.m_BlockedMask = 0;
     return sphere;
 }
 
@@ -4738,7 +4703,7 @@ static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f3
     shape.radius = 0.6f;
     collision::hit::ShapeObj sphere(1, 0x8d5a);
     SetSphere(sphere, shape);
-    sphere.m_HitIndices[2] = 0;
+    sphere.m_BlockedMask = 0;
     return sphere;
 }
 

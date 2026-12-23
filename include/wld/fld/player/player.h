@@ -126,7 +126,7 @@ const u32 MINIGAME_SHIP_MODE = 0x1fffaf;
 const u32 IRAI_HAMMER_ONLY = 0x1ffffb;
 const u32 LOCKER_OPEN_ONLY = 0x17ffe5;
 
-// The groups of the player's "." hit shape (HitShape::Part::group, collideMask): its own, and
+// The groups of the player's "." hit shape (collision::hit::ShapeObj::group, collideMask): its own, and
 // while it hides in Vivian's shadow (beginVivianHide).
 const u32 PLAYER_GROUP = 1;
 const u32 PLAYER_COLLIDE_MASK = 0x8d5a;
@@ -931,7 +931,7 @@ public:
     u64 getCollisionMask() override;       // 0x7100539ef8
     void onAnimeEvent(s32 event) override;  // 0x7100536ec0
     bool isDrawn() override;               // 0x7100539698
-    bool isCulled() override;              // 0x71005396dc
+    bool isFalling() override;              // 0x71005396dc
 
     // 0x7100530a48: the hammer's hit sound and effect at `mtx` (the second label when `alt`).
     void playHammerHitEffect(const math::Mtx43& mtx, bool alt);
