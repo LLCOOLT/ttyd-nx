@@ -16,7 +16,6 @@
 
 CCollisionSceneWiiU::~CCollisionSceneWiiU() {}
 
-// 0x710021e8a8 (the deleting form is 0x710021e924)
 CTreeWiiU::~CTreeWiiU() {
     if (m_Work != nullptr) {
         delete[] m_Work;
@@ -41,6 +40,7 @@ CTreeOT::~CTreeOT() {
     }
 }
 
+/** Deletes `node` and everything below it. */
 void CTreeOT::DeleteNode(CTreeNode* node) {
     if (node == nullptr) {
         return;
@@ -55,6 +55,7 @@ void CTreeOT::DeleteNode(CTreeNode* node) {
     m_NodeCount--;
 }
 
+/** Fills the face lists of `node` and its children. */
 void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
     if (node == nullptr || node->m_Faces.m_Count == 0) {
         return;
@@ -79,14 +80,14 @@ void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
 }
 
 
-// nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0.
+/** nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0. */
 static inline void LoadVector(nn::util::Vector3fType* out, const CTreeWiiU::FileVector& source) {
     u32 xy[2] = {source.x, source.y};
     // FAKE: volatile 64-bit load keeps xy on the stack (stp + ldur d0) instead of SROA scalarizing it.
     out->_v = vcombine_f32(*reinterpret_cast<const volatile float32x2_t*>(xy), vcreate_f32(source.z));
 }
 
-// Copies a field byte by byte: the file's fields are not aligned.
+/** Copies a field byte by byte: the file's fields are not aligned. */
 template <class T>
 static inline void ReadBytes(T* dst, const u8* src) {
     u8* out = reinterpret_cast<u8*>(dst);
@@ -97,7 +98,7 @@ static inline void ReadBytes(T* dst, const u8* src) {
 
 void* CTreeWiiU::Node::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
-// 0x710021e384
+/** Builds the tree from the collision file's tree block. */
 void CTreeWiiU::Load(const FileHeader* data) {
     if (data == nullptr || m_Root != nullptr || data->version != 0) {
         return;
@@ -142,6 +143,7 @@ void CTreeWiiU::Load(const FileHeader* data) {
     }
 }
 
+/** Fills `node` and its children from consecutive file nodes. */
 void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s32* nodeIndex) {
     if (node == nullptr) {
         return;
@@ -169,11 +171,12 @@ void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s
 
 // ---- the scene's mesh grid ---------------------------------------------------------------------
 
-// The cell coordinates of the box min..max in the grid `lists`: the high and low cell along the first
-// axis, then along the second (x and y, z and y, or x and z by the grid's dimension), packed into one
-// code. The second axis is read by index. Inlined in BuildFaceLists, GetCellIndex and GetEntries. The
-// zero-size checks are `?:` (an `if` lets InstCombine sink the axis-B reads past the checks, but main
-// reads them first), and the casts to bytes run maxA, minA, maxB, minB as in main.
+/**
+ * The cell coordinates of the box min..max in the grid `lists`: the high and low cell along the first
+ * axis, then along the second (x and y, z and y, or x and z by the grid's dimension), packed into one
+ * code. The second axis is read by index. The zero-size checks are `?:`, and the casts to bytes run
+ * maxA, minA, maxB, minB.
+ */
 static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3& min, const math::Vec3& max) {
     math::Vec3 hi = max - lists->m_Min;
     math::Vec3 lo = min - lists->m_Min;
@@ -221,15 +224,13 @@ static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3
     return codeMinB << 24 | codeMaxB << 16 | codeMinA << 8 | codeMaxA;
 }
 
-// Not a function of its own in main: inlined at link time into CollisionMap::ObjTree::entry. Kept in
-// this unit, the code's stack slot never escapes in entry's own unit, so entry's free of the old
-// cell buffer stays a tail call as in main.
+/** The cell index of the box from `min` to `max`. */
 s32 CCollisionScene::FaceLists::GetCellIndex(const math::Vec3& min, const math::Vec3& max) const {
     u32 code = CalcBoxCode(this, min, max);
     return GetCellIndex(reinterpret_cast<const u8*>(&code));
 }
 
-// 0x710021c820
+/** Files every mesh of the model in the cell of its bounds. */
 void CCollisionScene::BuildFaceLists() {
     if (m_FaceLists == nullptr) {
         return;
@@ -250,8 +251,8 @@ void CCollisionScene::BuildFaceLists() {
             min = mesh->m_Min;
             max = mesh->m_Max;
         } else {
-            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar loads),
-            // and the radius after it.
+            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar loads), and the
+            // radius after it.
             float32x4_t center = mesh->m_WorldCenter._v;
             FAKE_KEEP_VECTOR(center);
             f32 radius = mesh->m_Radius;
@@ -270,7 +271,7 @@ void CCollisionScene::BuildFaceLists() {
     }
 }
 
-// 0x710021db28
+/** The meshes of every cell the box from `min` to `max` touches. */
 CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const math::Vec3& min,
                                                                         const math::Vec3& max) const {
     u32 code = CalcBoxCode(this, min, max);
@@ -316,8 +317,8 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 
 // ---- the debug settings ------------------------------------------------------------------------
 
-// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the
-// A57 FP load balancing from choosing main's registers in the constructor.
+// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the A57 FP load
+// balancing from choosing main's registers in the constructor.
 __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -331,85 +332,86 @@ __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     return sign * y;
 }
 
-// 0x710021ed30: the static initialiser constructs it.
-// The body writes many settings again with their default values, in two runs around the cosines.
-// The order comes from main's code: it sets the store merging, the schedule and the registers.
+/**
+ * The static initialiser constructs it. The body writes many settings again with their default values,
+ * in two runs around the cosines.
+ */
 collision::dbg::DebugFlag::DebugFlag() {
-    m_198 = 4.0f;
-    m_190 = 0.3f;
-    m_194 = 0.9f;
-    m_19c = 0.45f;
-    m_1d4 = 55.0f;
-    m_0d9 = true;
-    m_0bc = true;
-    m_0ec = 3.0f;
-    m_0e8 = 1.5f;
-    m_121 = false;
-    m_122 = true;
+    m_StepGrowTime = 4.0f;
+    m_StepScaleMin = 0.3f;
+    m_StepScaleMax = 0.9f;
+    m_StepBottom = 0.45f;
+    m_SlopeAngleMin = 55.0f;
+    m_UseMeshGrid = true;
+    reserved_bc = true;
+    m_HammerGrassRadius = 3.0f;
+    m_HammerCrushRadius = 1.5f;
+    reserved_121 = false;
+    reserved_122 = true;
     m_HammerHeightScale = 0.5f;
-    m_1bc = true;
-    m_0c8 = 60.0f;
-    m_0e0 = 56.0f;
-    m_1d0 = 125.0f;
-    m_0b8 = 114.0f;
-    m_084 = DebugCosEst(nn::util::DegreeToRadian(m_1d4));
-    m_088 = DebugCosEst(nn::util::DegreeToRadian(m_0e0));
-    m_08c = DebugCosEst(nn::util::DegreeToRadian(m_0b8));
-    m_090 = DebugCosEst(nn::util::DegreeToRadian(m_31c));
+    m_UpdateMeshSphere = true;
+    reserved_c8 = 60.0f;
+    m_WalkFloorAngle = 56.0f;
+    m_SlopeAngleMax = 125.0f;
+    m_UpperFaceAngle = 114.0f;
+    m_FloorNormalY = DebugCosEst(nn::util::DegreeToRadian(m_SlopeAngleMin));
+    m_WalkFloorNormalY = DebugCosEst(nn::util::DegreeToRadian(m_WalkFloorAngle));
+    m_UpperFaceNormalY = DebugCosEst(nn::util::DegreeToRadian(m_UpperFaceAngle));
+    m_WallMinNormalY = DebugCosEst(nn::util::DegreeToRadian(m_WallMinAngle));
     m_IceSpeedCurve = 0;
-    m_124 = 0.01f;
-    m_18c = true;
-    m_1b8 = 40.0f;
+    reserved_124 = 0.01f;
+    reserved_18c = true;
+    reserved_1b8 = 40.0f;
     m_SlideInertia = 0.038f;
-    m_138 = 1.0f;
+    m_HammerHitMargin = 1.0f;
     m_IceSpeedFrameScale = 6.0f;
-    m_188 = 0.25f;
-    m_123 = false;
+    reserved_188 = 0.25f;
+    reserved_123 = false;
     m_SlideFriction = 6.0f;
     m_SlideFrictionFast = 14.0f;
-    m_174 = 3;
+    m_SlideHistoryMax = 3;
     m_SlideFastSpeed = 0.1f;
     m_MoveHistoryMax = 6;
-    m_184 = 30.0f;
-    m_12c = 0.4f;
-    m_160 = 0.05f;
-    m_128 = true;
-    m_165 = true;
-    m_11c = -1.0f;
-    m_0e5 = false;
-    m_0e6 = false;
-    m_0dd = false;
-    m_0da = true;
-    m_0db = true;
-    m_0d8 = false;
-    m_0b4 = true;
-    m_0cc = false;
-    m_0cd = false;
-    m_0d0 = 0;
-    m_0d4 = 1.25f;
-    m_0f4 = 4;
-    m_0f8 = 3.0f;
+    reserved_184 = 30.0f;
+    reserved_12c = 0.4f;
+    m_FloorSlopeTolerance = 0.05f;
+    reserved_128 = true;
+    m_FollowMovingGround = true;
+    reserved_11c = -1.0f;
+    reserved_e5 = false;
+    reserved_e6 = false;
+    reserved_dd = false;
+    m_EnemyHammerCollide = true;
+    reserved_db = true;
+    reserved_d8 = false;
+    m_NoFloorOffset = true;
+    reserved_cc = false;
+    reserved_cd = false;
+    reserved_d0 = 0;
+    reserved_d4 = 1.25f;
+    m_HammerDamageTime = 4;
+    m_HammerDamageDiameter = 3.0f;
 }
 
 collision::dbg::DebugFlag collision::dbg::g_DebugFlag;
 
-// 0x710021ed18
+/** The names for the debug menu; both are empty. */
 const char* collision::dbg::DebugFlag::GetName() const {
     return "";
 }
 
-// 0x710021ed24
+/** The debug menu group the flags are listed in: none. */
 const char* collision::dbg::DebugFlag::GetGroup() const {
     return "";
 }
 
-// The bounds the loader keeps of every face of the scene's mesh (CCollisionScene::m_FaceWork).
+/** The bounds the loader keeps of every face of the scene's mesh (CCollisionScene::m_FaceWork). */
 struct FaceBounds {
     math::Vec3 m_Min;
     math::Vec3 m_Max;
 };
 
-// Lowers the corner `min` / raises the corner `max` of a box to hold `pos`.
+/** Lowers the corner `min` / raises the corner `max` of a box to hold `pos`. */
 static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_x((min->get_x() > pos.get_x() ? pos : *min).get_x());
     min->set_y((min->get_y() > pos.get_y() ? pos : *min).get_y());
@@ -421,7 +423,7 @@ static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
     max->set_z((max->get_z() < pos.get_z() ? pos : *max).get_z());
 }
 
-// A little-endian word of the file, kept as its bytes: main puts the value together again where it is used.
+/** A little-endian word of the file, kept as its bytes. */
 struct FileWord {
     u8 m_Bytes[4];
 
@@ -433,8 +435,8 @@ struct FileWord {
         return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
     }
 
-    // FAKE: the same value with the partial results hidden (the masks change nothing): it lengthens the
-    // live range of byte 3 by two instructions, so that it is spilled before byte 2, as in main.
+    // FAKE: the same value with the partial results hidden (the masks change nothing): it lengthens the live
+    // range of byte 3 by two instructions, so that it is spilled before byte 2, as in main.
     u32 GetVersion() const {
         u32 value = static_cast<u32>(m_Bytes[2]) << 16;
         FAKE_VALUE(value);
@@ -445,7 +447,7 @@ struct FileWord {
     }
 };
 
-// Reads `count` values into `values`.
+/** Reads `count` values into `values`. */
 template <typename T>
 static inline void ReadArray(CCollisionReader& reader, T* values, u64 count) {
     for (u64 i = 0; i < count; i++) {
@@ -453,7 +455,7 @@ static inline void ReadArray(CCollisionReader& reader, T* values, u64 count) {
     }
 }
 
-// ReadArray for a count that is not 0.
+/** ReadArray for a count that is not 0. */
 template <typename T>
 static inline void ReadItems(CCollisionReader& reader, T* values, u64 count) {
     u64 i = 0;
@@ -463,13 +465,13 @@ static inline void ReadItems(CCollisionReader& reader, T* values, u64 count) {
     } while (i != count);
 }
 
-// Memory for `count` values of type T.
+/** Memory for `count` values of type T. */
 template <typename T>
 static inline T* AllocArray(u64 count) {
     return static_cast<T*>(mem::g_Manager->Alloc(count * sizeof(T), 0x10, 0));
 }
 
-// The part of every face: the last one whose first face is not after it.
+/** The part of every face: the last one whose first face is not after it. */
 static inline void FindFaceParts(u16* words, u32 faceCount, const u32* starts, u32 parts) {
     if (parts < 2) {
         memset(words, 0, faceCount * sizeof(u16));
@@ -489,7 +491,7 @@ static inline void FindFaceParts(u16* words, u32 faceCount, const u32* starts, u
     }
 }
 
-// Main has the next three only inlined into HitSegmentMeshes, at the link (its operand order shows it).
+/** Whether the box of the scene's face `face` meets the box from `min` to `max` in x and z. */
 bool CCollisionScene::IsFaceNear(u32 face, const math::Vec3& min, const math::Vec3& max) const {
     const FaceBox& box = m_FaceBoxes[face];
     if (box.m_Min.get_x() > max.get_x() || min.get_x() > box.m_Max.get_x() || box.m_Min.get_z() > max.get_z() ||
@@ -499,15 +501,17 @@ bool CCollisionScene::IsFaceNear(u32 face, const math::Vec3& min, const math::Ve
     return true;
 }
 
+/** The lowest and highest point of the scene's face `face`, moved up with its part `part`. */
 f32 CCollisionScene::GetFaceBottom(u32 part, u32 face) const {
     return m_PartOffsetY[part] + reinterpret_cast<const nn::util::Float3&>(m_FaceBoxes[face].m_Min).y;
 }
 
+/** The height of the highest point of a face of part `part`. */
 f32 CCollisionScene::GetFaceTop(u32 part, u32 face) const {
     return m_PartOffsetY[part] + m_FaceBoxes[face].m_Max.get_y();
 }
 
-// 0x710021cbe4
+/** Reads the scene from the collision file. */
 void CCollisionSceneWiiU::Load(const void* data) {
     if (m_Parts.m_NameOffsets != nullptr) {
         return;
@@ -572,10 +576,10 @@ void CCollisionSceneWiiU::Load(const void* data) {
         delete[] attributes;
     }
 
-    // The flag words of the parts (the surface material in the version 0x10002 files): read as
-    // they come, through a temporary array in 0x10001, and cleared in the older files.
-    // FAKE: the version test below is made again after the attributes, as in main (jump threading joins
-    // the two otherwise).
+    // The flag words of the parts (the surface material in the version 0x10002 files): read as they
+    // come, through a temporary array in 0x10001, and cleared in the older files.
+    // FAKE: the version test below is made again after the attributes, as in main (jump threading joins the
+    // two otherwise).
     FAKE_VALUE(kind);
     if (kind != 0x10001) {
         if (kind == 0x10002) {
@@ -633,7 +637,6 @@ noParts:
     u32 meshCount;
     reader.Read(&meshCount);
     reader.Skip(0x24 - 0xc);
-    // Through a pointer: main calls the model's and its meshes' methods through their vtables.
     CModelWiiU* model = &m_Model;
     model->Allocate(meshCount);
     for (u32 i = 0; i < model->m_MeshCount; i++) {
@@ -641,7 +644,6 @@ noParts:
     }
     model->CalcCounts();
 
-    // One word per part, cleared through the member (main rereads it for every store).
     m_FaceInfo = static_cast<u8*>(mem::g_Manager->Alloc(count * sizeof(u32), 0x10, 0));
     for (u32 i = 0; i < count; i++) {
         reinterpret_cast<u32*>(m_FaceInfo)[i] = 0;

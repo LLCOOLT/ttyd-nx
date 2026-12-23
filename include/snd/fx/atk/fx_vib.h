@@ -22,14 +22,12 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Sets the frequency and Q of filter `index` (0 low, 1 high) (0x71000afb48).
+    /** Sets the frequency and Q of filter `index` (0 low, 1 high). */
     void SetFilterParam(int index, uint16_t frequency, float q);
-    // (0x71000afba0)
     uint16_t GetFrequency(int index) const;
-    // (0x71000afbc0)
     void SetCallback(void* user, Callback callback);
 
-    // Makes filter `index` a band-pass filter around `frequency`, passing the filtered signal only.
+    /** Makes filter `index` a band-pass filter around `frequency`, passing the filtered signal only. */
     void InitFilter(int index, uint16_t frequency) {
         m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_BPF);
         m_Filters->m_Coefs[index]->m_Mix = 1.0f;
@@ -41,17 +39,19 @@ public:
 
     static const int FILTER_COUNT = 2;
 
-    // Runs `first` (plus `second` when given) through filter `index` with channel `channel`'s
-    // history and moves `level` halfway to the result's level (0 - 1).
+    /**
+     * Runs `first` (plus `second` when given) through filter `index` with channel `channel`'s
+     * history and moves `level` halfway to the result's level (0 - 1).
+     */
     void MeasureLevel(int channel, int index, const int32_t* first, const int32_t* second, int count, float& level);
 
-    // The filters and their state (class name from RTTI).
+    /** The filters and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter and passes the filtered signal only.
+        /** Sets the sample rate of every filter and passes the filtered signal only. */
         void SetSampleRate(uint16_t rate) {
             for (int i = 0; i < FILTER_COUNT; i++) {
                 for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
@@ -72,7 +72,7 @@ public:
     float m_LowGain;
     float m_TargetLowGain;
     snd::fnd::Mutex m_Mutex;
-    // The level of each band (0 - 1), measured every frame.
+    /** The level of each band (0 - 1), measured every frame. */
     struct Level {
         float low;
         float high;

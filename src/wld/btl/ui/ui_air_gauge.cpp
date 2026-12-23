@@ -1,4 +1,4 @@
-// The gauge display of an action command that mashes a button (unit wld/btl/ui/ui_air_gauge, 0x7100810f5c).
+// The gauge display of an action command that mashes a button (unit wld/btl/ui/ui_air_gauge).
 
 #include "wld/btl/ui/ui_air_gauge.h"
 
@@ -16,7 +16,7 @@ namespace ui {
 
 UIAirGauge::~UIAirGauge() {}
 
-// Loads the gauge, the button and the check mark.
+/** Loads the gauge, the button and the check mark. */
 void UIAirGauge::entry() {
     if (isEntried()) {
         return;
@@ -37,15 +37,17 @@ void UIAirGauge::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIAirGauge::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display, keeps the button lit for 10 frames after a press, and hides it all when its
-// closing animation is over.
+/**
+ * Readies the display, keeps the button lit for 10 frames after a press, and hides it all when its closing
+ * animation is over.
+ */
 void UIAirGauge::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -70,6 +72,7 @@ void UIAirGauge::update() {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIAirGauge::drawAC() {
     if (m_State == AIR_GAUGE_STATE_SHOWN || m_State == AIR_GAUGE_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -126,16 +129,16 @@ void UIAirGauge::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
+/** Draws the display as the action command stands. */
 void UIAirGauge::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIAirGauge::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIAirGauge::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -146,7 +149,7 @@ void UIAirGauge::hide() {
     }
 }
 
-// 0x7100811b30
+/** Opens the display when the command starts. */
 void UIAirGauge::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -196,6 +199,7 @@ void UIAirGauge::start() {
     m_State = AIR_GAUGE_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIAirGauge::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Key->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -213,6 +217,7 @@ void UIAirGauge::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIAirGauge::getType() {
     return GetStaticType();
 }

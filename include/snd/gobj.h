@@ -1,7 +1,7 @@
 #pragma once
 
 // snd::Gobj: the sounds of the map's graphics objects (grass, wheat and flowers) that the
-// characters walk through and the hammer crushes. Member names are invented.
+// characters walk through and the hammer crushes.
 
 #include <vector>
 
@@ -11,18 +11,21 @@
 
 namespace snd {
 
-// The game's object sounds (RTTI snd::Gobj; 0xb0 bytes, built inline by GogoS::Initialize);
-// the instances are kept in a grid of cells.
+/**
+ * The game's object sounds (RTTI snd::Gobj; 0xb0 bytes, built inline by GogoS::Initialize);
+ * the instances are kept in a grid of cells.
+ */
 class Gobj {
 public:
-    // The key function (0x7100838e3c): the vtable is defined in gobj.cpp, which reaches it
-    // directly, and GogoS::Initialize, which builds the object inline, through the GOT.
+    /**
+     * The key function: the vtable is defined in gobj.cpp, which reaches it directly, and
+     * GogoS::Initialize, which builds the object inline, through the GOT.
+     */
     virtual ~Gobj();
-    // Updated each frame while on (0x710083904c), and cleared when the map is released
-    // (0x7100839c54).
+    /** Updated each frame while on, and cleared when the map is released. */
     void Update();
     void Clear();
-    // Called when a map is entered (0x7100839328).
+    /** Called when a map is entered. */
     void Prepare();
 
     // The kinds of a graphics object, by its group's name ("Grass", "Wheat", anything else).
@@ -33,7 +36,7 @@ public:
     static const s32 CELL_SIZE = 20;
     static const s32 CELL_RANGE = 200;
 
-    // One instance of a graphics object of the map (0x40 bytes).
+    /** One instance of a graphics object of the map (0x40 bytes). */
     struct Entry {
         math::Vec3 m_Position;  // 0x00
         // How near a character must come to touch it.
@@ -47,10 +50,10 @@ public:
         // The frames since it was crushed.
         f32 m_Time;             // 0x2c
         // The group's name, which names its sounds ("SE_<name>_Touch").
-        const char* m_Name;     // 0x30 (0x38-0x40: tail padding, which main does not copy)
+        const char* m_Name;     // 0x30 (0x38-0x40: tail padding, which the original does not copy)
     };
 
-    // One square of the map and the instances in it (0x40 bytes).
+    /** One square of the map and the instances in it (0x40 bytes). */
     struct Cell {
         math::Vec3 m_Min;  // 0x00
         math::Vec3 m_Max;  // 0x10
@@ -58,7 +61,7 @@ public:
         // 0x38: the 16-byte alignment of the vectors pads the cell to 0x40 bytes (not copied).
     };
 
-    // A character walking through the objects (0x30 bytes): Mario, then his partner.
+    /** A character walking through the objects (0x30 bytes): Mario, then his partner. */
     struct Walker {
         // Set when the map is entered or the character jumped: the next position starts over.
         bool m_Reset;  // 0x00
@@ -69,23 +72,27 @@ public:
         u8 pad_24[0x30 - 0x24];
     };
 
-    // Plays the crush sound of the instance `instance` of `model` and starts its regrowth (the
-    // hammer, 0x7100839e98).
+    /**
+     * Plays the crush sound of the instance `instance` of `model` and starts its regrowth (the
+     * hammer).
+     */
     void Crush(gfx::GobjManager::ModelEntry* model, s32 instance);
-    // Plays the touch sound of the object `walker` walks into at `pos` (0x710083a354).
+    /** Plays the touch sound of the object `walker` walks into at `pos`. */
     void Touch(Walker& walker, const math::Vec3& pos);
-    // The cell at `pos`, or null outside the grid.
+    /** The cell at `pos`, or null outside the grid. */
     Cell* getCell(f32 x, f32 z);
 
-    // Built inline by GogoS::Initialize.
-    // Out of line (gobj.cpp) and inlined by the link into GogoS::Initialize: inline here, every
-    // constructing unit would get an available_externally vtable and the destructors would reach
-    // it through the GOT.
+    /**
+     * Built inline by GogoS::Initialize.
+     * Out of line (gobj.cpp) and inlined by the link into GogoS::Initialize: inline here, every
+     * constructing unit would get an available_externally vtable and the destructors would reach
+     * it through the GOT.
+     */
     Gobj();
 
     bool m_Enabled;  // 0x08
     // Cleared by the constructor; nothing else reads it.
-    bool m_Unknown09;  // 0x09
+    bool reserved_09;  // 0x09
     u8 pad_0a[0x10 - 0x0a];
     // The crushed instances, until they have grown back.
     std::vector<Entry*> m_Crushed;  // 0x10

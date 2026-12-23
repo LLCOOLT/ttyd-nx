@@ -1,4 +1,4 @@
-// The display of Clock Out (unit wld/btl/ui/ui_bakugame, 0x71008286dc).
+// The display of Clock Out (unit wld/btl/ui/ui_bakugame).
 
 #include "wld/btl/ui/ui_bakugame.h"
 
@@ -12,8 +12,7 @@
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 
-// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
-// Kept (possibly original): instantiated in another file, as in main.
+/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in main. */
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -22,7 +21,7 @@ namespace ui {
 
 UIBakugame::~UIBakugame() {}
 
-// Loads the gauge, the bomb, and the buttons of both sides and the audience.
+/** Loads the gauge, the bomb, and the buttons of both sides and the audience. */
 void UIBakugame::entry() {
     if (isEntried()) {
         return;
@@ -58,17 +57,17 @@ void UIBakugame::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIBakugame::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIBakugame::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIBakugame::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -85,6 +84,7 @@ void UIBakugame::hide() {
     }
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIBakugame::setup() {
     if (m_Base->isReady() && m_Keys[0].m_Mash->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[1].m_Mash->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[2].m_Mash->isReady() && m_Keys[2].m_Button->isReady() && m_Bomb->isReady()) {
         m_Base->createLocator("Lct_Key_Enemy");
@@ -108,9 +108,9 @@ void UIBakugame::setup() {
 
 namespace {
 
-// One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to
-// the next once (with its sound at the bomb) and then loops the new size. Main has the four steps
-// written out one after the other, each with its own stack slot for the Fade.
+// One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to the next once
+// (with its sound at the bomb) and then loops the new size. Main has the four steps written out one after the
+// other, each with its own stack slot for the Fade.
 // FAKE: a macro instead of an inline helper.
 #define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
     do {                                                                                                          \
@@ -131,9 +131,7 @@ namespace {
 
 }  // namespace
 
-// The bomb grows as its fuse burns down, and a press of a button that throws restarts the
-// press glow.
-// 0x71008292f4
+/** The bomb grows as its fuse burns down, and a press of a button that throws restarts the press glow. */
 void UIBakugame::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -190,10 +188,10 @@ void UIBakugame::update() {
     }
 }
 
-// The names of the sides, each button's key on its side's icon, the gauge of the throw (with
-// its sound and a level sound as it passes a third, two thirds and full) and the bomb at its
-// place.
-// 0x7100829b04
+/**
+ * The names of the sides, each button's key on its side's icon, the gauge of the throw (with its sound and a
+ * level sound as it passes a third, two thirds and full) and the bomb at its place.
+ */
 void UIBakugame::drawAC() {
     if (m_State == BAKUGAME_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -309,13 +307,13 @@ void UIBakugame::drawAC() {
     }
 }
 
-// Draws the display as the game stands.
+/** Draws the display as the game stands. */
 void UIBakugame::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// 0x710082a6bc
+/** Opens the display when the game starts. */
 void UIBakugame::start() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -374,6 +372,7 @@ void UIBakugame::start() {
     m_State = BAKUGAME_STATE_SHOWN;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIBakugame::getType() {
     return GetStaticType();
 }

@@ -298,8 +298,8 @@ void HammerKaitenSwing::update(Player* player) {
 
         f32 xz = std::sqrt(m_HitPos.GetX() * m_HitPos.GetX() + m_HitPos.GetZ() * m_HitPos.GetZ());
         f32 angle = angleABf(0.0f, 0.0f, xz, -m_HitPos.GetY());
-        bool inRange = angle >= collision::dbg::g_DebugFlag.m_1d4 &&
-                       angle <= collision::dbg::g_DebugFlag.m_1d0;
+        bool inRange = angle >= collision::dbg::g_DebugFlag.m_SlopeAngleMin &&
+                       angle <= collision::dbg::g_DebugFlag.m_SlopeAngleMax;
         player->playHammerHitEffect(frame, inRange);
         player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         m_Step = 3;

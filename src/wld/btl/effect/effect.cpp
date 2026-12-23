@@ -214,6 +214,7 @@ inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct
 
 namespace {
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Locator* locator) {
     if (!locator->m_IsVisible) {
         return false;
@@ -1050,7 +1051,7 @@ math::Vec3 Effect::getLocatorWorldPos(const char* name) {
 }
 
 // 0x71007acc44
-math::Vec3 Effect::getLocatorWorldRotate(const char* name) {
+math::Vec3 Effect::getLocatorLocalPos(const char* name) {
     return math::Vec3::Zero();
 }
 

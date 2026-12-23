@@ -8,7 +8,7 @@ namespace util {
 
 namespace {
 
-// `value` clamped to [0, 1]; NaN gives 0.
+/** `value` clamped to [0, 1]; NaN gives 0. */
 inline f32 ClampElement(f32 value, f32 min, f32 max) {
     f32 result = value;
     if (value < min) {
@@ -37,6 +37,7 @@ Color4u8::Color4u8(const Color4f& value) {
     a = ToElement(value.v[3]);
 }
 
+/** Script constructors and destructor (asCALL_CDECL_OBJLAST). */
 void Color4u8::Construct(Color4u8* self) { new (self) Color4u8; }
 
 void Color4u8::Construct(u8 red, u8 green, u8 blue, u8 alpha, Color4u8* self) {
@@ -47,6 +48,7 @@ void Color4u8::Construct(const Color4f& value, Color4u8* self) { new (self) Colo
 
 void Color4u8::Destruct(Color4u8* self) {}
 
+/** Sets the four parts. */
 void Color4u8::Set(u8 red, u8 green, u8 blue, u8 alpha) {
     r = red;
     g = green;
@@ -60,12 +62,13 @@ bool Color4u8::operator==(const Color4u8& other) const {
     return r == other.r && g == other.g && b == other.b && a == other.a;
 }
 
-// 0x71002e4d68
+/** This colour becomes `a` blended towards `b` by `t`. */
 void Color4u8::SetLerp(const Color4u8& a, const Color4u8& b, f32 t) {
     Set(static_cast<u8>(a.r + (b.r - a.r) * t), static_cast<u8>(a.g + (b.g - a.g) * t),
         static_cast<u8>(a.b + (b.b - a.b) * t), static_cast<u8>(a.a + (b.a - a.a) * t));
 }
 
+/** Every channel but alpha raised to the power `gamma`. */
 Color4u8 Color4u8::CorrectGamma(f32 gamma) const {
     return Color4u8(GammaElement(r, gamma), GammaElement(g, gamma), GammaElement(b, gamma), a);
 }
@@ -76,7 +79,7 @@ Color4u8 Color4u8::ToLinear() const { return CorrectGamma(LinearDefault); }
 
 bool Color4u8::IsTransparent() const { return a == 0; }
 
-// 0x71002e5170
+/** The colour between `a` and `b`, at `t` from 0 to 1. */
 Color4u8 Color4u8::Lerp(const Color4u8& a, const Color4u8& b, f32 t) {
     Color4u8 result;
     result.SetLerp(a, b, t);
@@ -134,6 +137,7 @@ Color4f Color4f::ToSrgb() const { return CorrectGamma(SrgbDefault); }
 
 Color4f Color4f::ToLinear() const { return CorrectGamma(LinearDefault); }
 
+/** Every channel clamped to [0, 1], or to [min, max]. */
 void Color4f::Clamp() {
     v[0] = Saturate(v[0]);
     v[1] = Saturate(v[1]);
@@ -141,6 +145,7 @@ void Color4f::Clamp() {
     v[3] = Saturate(v[3]);
 }
 
+/** Limits the four parts to 0 to 1. */
 void Color4f::Clamp(f32 min, f32 max) {
     v[0] = ClampElement(v[0], min, max);
     v[1] = ClampElement(v[1], min, max);
@@ -150,6 +155,7 @@ void Color4f::Clamp(f32 min, f32 max) {
 
 bool Color4f::IsTransparent() const { return v[3] <= 0.0f; }
 
+/** The colour between `a` and `b`, at `t` from 0 to 1. */
 Color4f Color4f::Lerp(const Color4f& a, const Color4f& b, f32 t) {
     Color4f result;
     result.SetLerp(a, b, t);
@@ -201,7 +207,7 @@ const Color4f& Color4f::Cyan() {
     return s_Color;
 }
 
-// The script registrations (static initializer 0x71002e59c0).
+/** The script registrations. */
 static as::RegisterObjectType s_TypeColor4u8("util", "Color4u8", sizeof(Color4u8), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK | asOBJ_APP_CLASS_ALLINTS);
 static as::RegisterObjectBehaviour s_Color4u8Construct("util", "Color4u8", asFUNCTIONPR(Color4u8::Construct, (Color4u8*), void), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_Color4u8Construct2("util", "Color4u8", asFUNCTIONPR(Color4u8::Construct, (u8, u8, u8, u8, Color4u8*), void), "void f(u8 red, u8 green, u8 blue, u8 alpha = util::Color4u8::ElementMax)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);

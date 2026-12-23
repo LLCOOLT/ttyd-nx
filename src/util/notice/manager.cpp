@@ -16,14 +16,14 @@ namespace notice {
 
 namespace {
 
-// Manager::m_NoticeState: what the current entry is doing.
+/** Manager::m_NoticeState: what the current entry is doing. */
 enum NoticeState {
     NOTICE_NEXT = 0,     // look for the next entry of the level
     NOTICE_RUNNING = 1,  // its callback runs in m_NoticeContext
     NOTICE_SKIP = 2,     // the entry has another level
 };
 
-// Manager::m_NoticeStep: where the level loop is.
+/** Manager::m_NoticeStep: where the level loop is. */
 enum NoticeStep {
     STEP_LEVEL = 0,  // start the next level
     STEP_ENTRY = 1,  // go through the level's entries
@@ -31,7 +31,7 @@ enum NoticeStep {
 
 typedef std::vector<Manager::Entry> Entries;
 
-// The entries [begin, begin + num) of a list, clipped to its size; num < 0 runs to the end.
+/** The entries [begin, begin + num) of a list, clipped to its size; num < 0 runs to the end. */
 struct Range {
     Range(Entries& entries, s32 begin, s32 num) {
         s32 index = begin < 0 ? 0 : std::min(begin, static_cast<s32>(entries.size()));
@@ -55,10 +55,12 @@ struct Range {
     Entries::iterator last;
 };
 
+/** The entry with the id `id`. */
 inline Entries::iterator FindID(Entries& entries, u32 id) {
     return std::find_if(entries.begin(), entries.end(), [id](const Manager::Entry& entry) { return entry.id == id; });
 }
 
+/** Whether `priority_level` is one of the levels. */
 inline bool IsPriorityLevel(s32 priority_level) {
     return priority_level >= PriorityLevel_Highest && priority_level <= PriorityLevel_Lowest;
 }
@@ -95,15 +97,23 @@ Manager::Manager()
 
 Manager::~Manager() {}
 
+/** Script constructor and destructor (asCALL_CDECL_OBJLAST). */
 void Manager::Construct(Manager* self) { new (self) Manager(); }
 
 void Manager::Destruct(Manager* self) { self->~Manager(); }
 
+/**
+ * Adds `func` to the callbacks of `type`, at `index` or at the end, and returns its id (0 on failure).
+ * Takes over the caller's reference to `func`.
+ */
 u32 Manager::AddFunc(s32 type, asIScriptFunction* func, s32 priority_level) {
     return AddFuncInsert(type, -1, func, priority_level);
 }
 
-// 0x710087d72c
+/**
+ * Adds `func` to the callbacks of `type` before the one at `index`, or at the end when `index` is
+ * negative, and returns its id (0 on failure).
+ */
 u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 priority_level) {
     if (!IsPriorityLevel(priority_level) || type < 0 || type >= TypeMax || func == nullptr) {
         return 0;
@@ -138,7 +148,10 @@ u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 pri
     return entry.id;
 }
 
-// 0x710087e058
+/**
+ * The `func` forms search the entries [begin_index, begin_index + num_index), all of them after
+ * begin_index when num_index is negative.
+ */
 bool Manager::RemoveFunc(s32 type, asIScriptFunction* func, s32 begin_index, s32 num_index) {
     if (!HasType(type)) {
         return false;
@@ -156,6 +169,7 @@ bool Manager::RemoveFunc(s32 type, asIScriptFunction* func, s32 begin_index, s32
     return true;
 }
 
+/** Removes the callback with the id `id`. */
 bool Manager::RemoveID(s32 type, u32 id) {
     if (!HasType(type)) {
         return false;
@@ -172,7 +186,7 @@ bool Manager::RemoveID(s32 type, u32 id) {
     return true;
 }
 
-// 0x710087e2d4
+/** Removes the callback at `index`. */
 bool Manager::RemoveIndex(s32 type, s32 index) {
     if (!HasType(type)) {
         return false;
@@ -189,7 +203,7 @@ bool Manager::RemoveIndex(s32 type, s32 index) {
     return false;
 }
 
-// 0x710087e3d4
+/** Removes all callbacks of `type`. */
 bool Manager::RemoveTypeAll(s32 type) {
     if (!HasType(type)) {
         return false;
@@ -201,7 +215,7 @@ bool Manager::RemoveTypeAll(s32 type) {
     return true;
 }
 
-// 0x710087e450
+/** Removes all callbacks. */
 bool Manager::RemoveAll() {
     if (!m_Types.empty()) {
         m_Types.clear();
@@ -209,7 +223,7 @@ bool Manager::RemoveAll() {
     return true;
 }
 
-// 0x710087e524
+/** Changes the priority of `func` among the callbacks from `begin_index` on. */
 bool Manager::SetPriorityFunc(s32 type, asIScriptFunction* func, s32 priority_level, s32 begin_index,
                               s32 num_index) {
     if (!IsPriorityLevel(priority_level)) {
@@ -231,6 +245,7 @@ bool Manager::SetPriorityFunc(s32 type, asIScriptFunction* func, s32 priority_le
     return true;
 }
 
+/** Changes the priority of the callback with the id `id`. */
 bool Manager::SetPriorityID(s32 type, u32 id, s32 priority_level) {
     if (!IsPriorityLevel(priority_level)) {
         return false;
@@ -250,7 +265,7 @@ bool Manager::SetPriorityID(s32 type, u32 id, s32 priority_level) {
     return true;
 }
 
-// 0x710087e668
+/** Changes the priority of the callback at `index`. */
 bool Manager::SetPriorityIndex(s32 type, s32 index, s32 priority_level) {
     if (!IsPriorityLevel(priority_level)) {
         return false;
@@ -269,7 +284,7 @@ bool Manager::SetPriorityIndex(s32 type, s32 index, s32 priority_level) {
     return true;
 }
 
-// 0x710087e6e0
+/** The place of `func` among the callbacks from `begin_index` on, -1 for none. */
 s32 Manager::GetIndex(s32 type, asIScriptFunction* func, s32 begin_index, s32 num_index) {
     if (!HasType(type)) {
         return -1;
@@ -286,6 +301,7 @@ s32 Manager::GetIndex(s32 type, asIScriptFunction* func, s32 begin_index, s32 nu
     return static_cast<s32>(it - t.entries.begin());
 }
 
+/** The place of the callback with the id `id`, -1 for none. */
 s32 Manager::GetIndex(s32 type, u32 id) {
     if (!HasType(type)) {
         return -1;
@@ -301,6 +317,7 @@ s32 Manager::GetIndex(s32 type, u32 id) {
     return static_cast<s32>(it - t.entries.begin());
 }
 
+/** A callback of `type`, null for none. */
 asIScriptFunction* Manager::GetFunc(s32 type, s32 index) {
     if (!HasType(type)) {
         return nullptr;
@@ -316,6 +333,7 @@ asIScriptFunction* Manager::GetFunc(s32 type, s32 index) {
     return it->func;
 }
 
+/** A callback of `type`, null for none. */
 asIScriptFunction* Manager::GetFunc(s32 type, u32 id) {
     if (!HasType(type)) {
         return nullptr;
@@ -331,7 +349,7 @@ asIScriptFunction* Manager::GetFunc(s32 type, u32 id) {
     return it->func;
 }
 
-// 0x710087e8f8
+/** The id of a callback of `type`, 0 for none. */
 u32 Manager::GetID(s32 type, asIScriptFunction* func, s32 begin_index, s32 num_index) {
     if (!HasType(type)) {
         return 0;
@@ -348,6 +366,7 @@ u32 Manager::GetID(s32 type, asIScriptFunction* func, s32 begin_index, s32 num_i
     return it->id;
 }
 
+/** The id of a callback of `type`, 0 for none. */
 u32 Manager::GetID(s32 type, s32 index) {
     if (!HasType(type)) {
         return 0;
@@ -365,6 +384,7 @@ u32 Manager::GetID(s32 type, s32 index) {
 
 s32 Manager::Size() { return static_cast<s32>(m_Types.size()); }
 
+/** The number of callbacks of `type`. */
 s32 Manager::TypeSize(s32 type) {
     if (!HasType(type)) {
         return 0;
@@ -373,19 +393,25 @@ s32 Manager::TypeSize(s32 type) {
     return static_cast<s32>(t.entries.size());
 }
 
+/** Calls the callbacks of `type` in order. */
 bool Manager::Notice(s32 type, s32 begin_index, s32 num_index) {
     return NoticeInOrder(type, NoticeOrder_Ascending, begin_index, num_index);
 }
 
+/** Calls the callbacks of `type` from the first to the last. */
 bool Manager::NoticeAscending(s32 type, s32 begin_index, s32 num_index) {
     return NoticeInOrder(type, NoticeOrder_Ascending, begin_index, num_index);
 }
 
+/** Calls the callbacks of `type` from the last to the first. */
 bool Manager::NoticeDescending(s32 type, s32 begin_index, s32 num_index) {
     return NoticeInOrder(type, NoticeOrder_Descending, begin_index, num_index);
 }
 
-// 0x710087ecd8
+/**
+ * Calls the callbacks of `type` level by level, each level in the given index order. A native that
+ * waits: each callback runs in its own context, and the next one starts once it has ended.
+ */
 bool Manager::NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 num_index) {
     s32 state;
     if (as::Context::running()->isFirstCall()) {
@@ -528,7 +554,7 @@ done:
 }  // namespace util
 }  // namespace as
 
-// The script API (util::notice), in the order of the records in .bss.
+/** The script API (util::notice), in the order of the records in .bss. */
 static as::RegisterGlobalProperty s_PriorityLevel_Lowest("util::notice", "const as_s32 PriorityLevel_Lowest", &as::util::notice::PriorityLevel_Lowest);
 static as::RegisterGlobalProperty s_PriorityLevel_Low("util::notice", "const as_s32 PriorityLevel_Low", &as::util::notice::PriorityLevel_Low);
 static as::RegisterGlobalProperty s_PriorityLevel_Normal("util::notice", "const as_s32 PriorityLevel_Normal", &as::util::notice::PriorityLevel_Normal);

@@ -542,15 +542,15 @@ void TextPane::draw(CommandBuffer& cmd) {
             f32 charX = entry.m_X;
             f32 charY = entry.m_Y;
 
-            f32 angle = param * *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x98);
+            f32 angle = param * msg::g_Manager->m_WaveAngle;
             f32 cosA = std::cos(angle);
             f32 sinA = std::sin(angle);
             f32 halfH = height * 0.5f;
             f32 sinW = scale * (halfW * sinA);
-            f32 yStep = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x94);
+            f32 yStep = msg::g_Manager->m_WaveOffsetY;
             f32 italic = 0.0f;
             if ((entry.m_Flags & 8) != 0) {
-                f32 slope = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x88);
+                f32 slope = msg::g_Manager->m_RubyScale;
                 italic = -sinW / slope;
             }
 

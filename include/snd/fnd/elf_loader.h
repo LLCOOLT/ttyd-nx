@@ -4,7 +4,7 @@
 // the sections by name, applies the relocations of .rodata and .data, and records the global
 // symbols; FindSymbol looks a symbol up by name ("snd::data::s_slotDataList" through
 // FindQualifiedSymbol, which compares demangled `_ZN...E` names) and caches what it found.
-// snd::Memory makes one when it first looks up a table. The class name is invented.
+// snd::Memory makes one when it first looks up a table.
 
 #include <map>
 #include <string>
@@ -14,7 +14,7 @@
 namespace snd {
 namespace fnd {
 
-// The ELF64 records the loader reads.
+/** The ELF64 records the loader reads. */
 struct ElfHeader {
     u8 ident[16];
     u16 type;
@@ -69,27 +69,24 @@ struct ElfRela {
 
 class ElfLoader {
 public:
-    // (0x710005ee74)
     ElfLoader(const void* image, size_t size);
 
-    // Reads the sections of `image` and relocates it (0x710005eea4).
+    /** Reads the sections of `image` and relocates it. */
     void Load(const void* image);
-    // The address of the global symbol `name`, or null (0x710005f310), and the same for a
-    // qualified C++ name (0x710005f68c).
+    /** The address of the global symbol `name`, or null, and the same for a qualified C++ name. */
     void* FindSymbol(const char* name);
     void* FindQualifiedSymbol(const char* name);
 
 private:
-    // The section's data in the image.
-    // An integer sum: main adds the image to the offset (offset first) wherever it is inlined.
+    /** The section's data in the image. */
     const u8* GetSectionData(const ElfSection* section) const {
         return reinterpret_cast<const u8*>(section->offset + reinterpret_cast<u64>(m_Image));
     }
-    // The number of entries of a table section.
+    /** The number of entries of a table section. */
     static s32 GetEntryCount(const ElfSection* section) {
-        return section->size / section->entsize;  // main divides with no zero check
+        return section->size / section->entsize;  // the original divides with no zero check
     }
-    // Where a symbol points: past its section's start, or its own value for an undefined global.
+    /** Where a symbol points: past its section's start, or its own value for an undefined global. */
     u64 GetSymbolAddress(u32 index, s64 addend) const;
     void Relocate(const ElfSection* target, const ElfSection* rela);
 
@@ -107,8 +104,7 @@ private:
     // The globals with a size lie in [m_FirstGlobal, m_GlobalEnd).
     s32 m_FirstGlobal;
     s32 m_GlobalEnd;
-    // A map type of its own: main's sound file unit keeps a file-local copy of its __tree::destroy
-    // (0x71003c1418, `this` dropped), apart from fs::ResFile's map<std::string, void*>.
+    // The addresses of the symbols found so far, by name.
     std::map<std::string, const void*> m_Cache;
 };
 

@@ -8,9 +8,11 @@ namespace os {
 
 struct ThreadType;
 
-// A typed layout (the field names are not from main). Code that only takes its address sees no
-// difference, but a pointer
-// computed into it (a thunk's this - 24 landing on _nestCount) keeps an i32 type, as in main.
+/**
+ * A typed layout (the field names are not from main). Code that only takes its address sees no
+ * difference, but a pointer
+ * computed into it (a thunk's this - 24 landing on _nestCount) keeps an i32 type, as in main.
+ */
 struct MutexType {
     unsigned char _state;
     bool _isRecursive;
@@ -30,12 +32,12 @@ void LockMutex(MutexType* mutex);
 bool TryLockMutex(MutexType* mutex);
 void UnlockMutex(MutexType* mutex);
 
-// The SDK's wrapper class, usable with std::lock_guard.
+/** The SDK's wrapper class, usable with std::lock_guard. */
 class Mutex {
 public:
     explicit Mutex(bool recursive) { InitializeMutex(&m_Mutex, recursive, 0); }
     // FAKE: internal linkage, so every unit that registers a static mutex's destructor with atexit
-    // keeps its own 4-byte copy, as main does (0x7100277174, 0x71003bd1c8).
+    // keeps its own 4-byte copy, as main does.
     __attribute__((internal_linkage)) ~Mutex() { FinalizeMutex(&m_Mutex); }
 
     void Lock() { LockMutex(&m_Mutex); }

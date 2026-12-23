@@ -16,14 +16,16 @@
 namespace snd {
 namespace fnd {
 
-// Unlocks `mutex` before a full pool stops the program (0x71003c03bc); the caller aborts after
-// it with nn::diag::detail::AbortImpl.
+/**
+ * Unlocks `mutex` before a full pool stops the program; the caller aborts after it with
+ * nn::diag::detail::AbortImpl.
+ */
 void AbortFull(nn::os::MutexType* mutex);
 
 template <typename T, u32 N>
 class FastAlloc {
 public:
-    // The pool's storage: the objects and the index table, guarded by a recursive mutex.
+    /** The pool's storage: the objects and the index table, guarded by a recursive mutex. */
     class List {
     public:
         List() : m_Buffer(nullptr), m_Indices(nullptr), m_Used(0), m_Capacity(0) {
@@ -34,7 +36,7 @@ public:
             nn::os::FinalizeMutex(&m_Mutex);
         }
 
-        // Frees the storage.
+        /** Frees the storage. */
         void Destroy() {
             if (m_Indices != nullptr) {
                 snd::Free(m_Buffer);
@@ -46,9 +48,11 @@ public:
             }
         }
 
-        // Sets up `capacity` slots, each index free (the owners' constructors). The helpers
-        // here are member templates so that the explicit instantiations of the pools do not
-        // emit them.
+        /**
+         * Sets up `capacity` slots, each index free (the owners' constructors). The helpers
+         * here are member templates so that the explicit instantiations of the pools do not
+         * emit them.
+         */
         template <typename U = T>
         void Create(u16 capacity) {
             Destroy();
@@ -61,7 +65,7 @@ public:
             }
         }
 
-        // Whether a slot is free.
+        /** Whether a slot is free. */
         template <typename U = T>
         bool HasFree() {
             nn::os::LockMutex(&m_Mutex);
@@ -70,8 +74,20 @@ public:
             return result;
         }
 
-        // Takes a free slot; aborts when none is left.
-        // FAKE: noinline: main keeps List::Take out of line for its two callers in snd/manager.cpp.
+        /** Slot `index` of the buffer; each has `N` spare bytes behind its object. */
+        template <typename U = T>
+        U* At(u16 index) const {
+            return reinterpret_cast<U*>(reinterpret_cast<u8*>(m_Buffer) + static_cast<size_t>(index) * (sizeof(U) + N));
+        }
+
+        /** The index of the slot that `obj` is in. */
+        template <typename U = T>
+        u16 IndexOf(const U* obj) const {
+            return static_cast<u16>((reinterpret_cast<uintptr_t>(obj) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(U) + N));
+        }
+
+        /** Takes a free slot; aborts when none is left. */
+        // FAKE: noinline: the original keeps List::Take out of line for its two callers in snd/manager.cpp.
         template <typename U = T>
         __attribute__((noinline)) U* Take() {
             nn::os::LockMutex(&m_Mutex);
@@ -81,12 +97,12 @@ public:
             }
             u16 index = m_Indices[m_Used];
             m_Indices[m_Used++] = 0xffff;
-            U* slot = reinterpret_cast<U*>(reinterpret_cast<u8*>(m_Buffer) + static_cast<size_t>(index) * (sizeof(U) + N));
+            U* slot = At<U>(index);
             nn::os::UnlockMutex(&m_Mutex);
             return slot;
         }
 
-        // Whether every slot is handed out.
+        /** Whether every slot is handed out. */
         template <typename U = T>
         bool IsFull() {
             nn::os::LockMutex(&m_Mutex);
@@ -95,26 +111,28 @@ public:
             return full;
         }
 
-        // Gives the slot of `obj` back without destroying it.
+        /** Gives the slot of `obj` back without destroying it. */
         template <typename U = T>
         void Give(U* obj) {
             T* slot = obj;
             nn::os::LockMutex(&m_Mutex);
             u16 used = m_Used;
             used--;
-            u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(T) + N));
+            u16 index = IndexOf(slot);
             m_Used = used;
             m_Indices[used] = index;
             nn::os::UnlockMutex(&m_Mutex);
         }
 
-        // Give with the slot's index worked out before the count is read (the destructor of
-        // snd::Slot).
+        /**
+         * Give with the slot's index worked out before the count is read (the destructor of
+         * snd::Slot).
+         */
         template <typename U = T>
         void GiveIndexFirst(U* obj) {
             T* slot = obj;
             nn::os::LockMutex(&m_Mutex);
-            u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(T) + N));
+            u16 index = IndexOf(slot);
             u16 used = m_Used;
             used--;
             m_Used = used;
@@ -140,9 +158,11 @@ public:
         }
     }
 
-    // Sets up storage for `count` objects, every slot free (the owners' constructors). The
-    // members that need a complete T are templates, so that the explicit instantiations of
-    // pools of incomplete types still work.
+    /**
+     * Sets up storage for `count` objects, every slot free (the owners' constructors). The
+     * members that need a complete T are templates, so that the explicit instantiations of
+     * pools of incomplete types still work.
+     */
     template <typename U = T>
     void Initialize(u32 count) {
         m_List.Destroy();
@@ -156,8 +176,10 @@ public:
         m_Initialized = true;
     }
 
-    // Sets up storage for `count` objects through the list, with a 16-bit count and index
-    // (snd::Manager's constructor).
+    /**
+     * Sets up storage for `count` objects through the list, with a 16-bit count and index
+     * (snd::Manager's constructor).
+     */
     template <typename U = T>
     void Setup(u16 count) {
         m_List.Destroy();
@@ -171,13 +193,13 @@ public:
         m_Initialized = true;
     }
 
-    // Frees the storage, as the owners' destructors do before the members go.
+    /** Frees the storage, as the owners' destructors do before the members go. */
     void Finalize() {
         m_List.Destroy();
         m_Initialized = false;
     }
 
-    // Whether a slot is free.
+    /** Whether a slot is free. */
     bool HasFree() {
         nn::os::LockMutex(&m_List.m_Mutex);
         bool free = m_List.m_Used < m_List.m_Capacity;
@@ -185,7 +207,7 @@ public:
         return free;
     }
 
-    // Whether every slot is taken.
+    /** Whether every slot is taken. */
     bool IsFull() {
         nn::os::LockMutex(&m_List.m_Mutex);
         u16 used = m_List.m_Used;
@@ -194,13 +216,13 @@ public:
         return used >= capacity;
     }
 
-    // Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when
-    // the pool is full. Out of line for some types (snd::Env::Element, 0x710007a1a0; the voice
-    // buffers, 0x7100033f50), inlined for the others. The compiler's instances are plain
-    // members for no arguments and for two ints (the NX sound objects), a forwarding template
-    // otherwise (evt::ActionSet and evt::Script).
-    // (An explicit instantiation of the whole pool also instantiates these two: a type they
-    // cannot build gets a null result instead of an error.)
+    /**
+     * Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when the
+     * pool is full. Out of line for some types (snd::Env::Element, the voice buffers), inlined for the others. The compiler's instances are plain members for no arguments
+     * and for two ints (the NX sound objects), a forwarding template otherwise (evt::ActionSet and
+     * evt::Script). (An explicit instantiation of the whole pool also instantiates these two: a
+     * type they cannot build gets a null result instead of an error.)
+     */
     T* Alloc() {
         T* obj = TakeSlot();
         return Construct(std::is_default_constructible<T>(), obj);
@@ -209,8 +231,10 @@ public:
         T* obj = TakeSlot();
         return Construct(std::is_constructible<T, int, int>(), obj, a, b);
     }
-    // Takes a slot with List::Take and builds a T in it from copies of `args`: the voice
-    // fallbacks of snd::Manager::PlayVoiceIndex copy the PlayParam before taking the slot.
+    /**
+     * Takes a slot with List::Take and builds a T in it from copies of `args`: the voice
+     * fallbacks of snd::Manager::PlayVoiceIndex copy the PlayParam before taking the slot.
+     */
     template <typename... Args>
     T* New(Args... args) {
         T* obj = m_List.template Take<T>();
@@ -222,32 +246,24 @@ public:
         return new (obj) T(static_cast<Args&&>(args)...);
     }
 
-    // Destroys `obj` and gives its slot back. Free, Destroy and Delete are the same operation
-    // under the names different callers use. FIXME: pick one name.
+    /**
+     * Destroys `obj` and gives its slot back. 
+     */
     template <typename U = T>
     void Free(U* obj) {
         obj->~U();
         m_List.Give(obj);
     }
-    // Free with GiveIndexFirst.
+    /** Free with GiveIndexFirst. */
     template <typename U = T>
     void FreeIndexFirst(U* obj) {
         obj->~U();
         m_List.GiveIndexFirst(obj);
     }
-    template <typename U = T>
-    void Destroy(U* obj) {
-        Free(obj);
-    }
-    template <typename U = T>
-    void Delete(U* obj) {
-        Free(obj);
-    }
 
-    // Takes a free slot and constructs a T in it with `args`; aborts if the pool is full. The
-    // instantiations are the manager's pool functions (0x7100030c68, 0x7100031a94, ...) and
-    // compiler output (FastAlloc<evt::Trigger>: 0x7100094e08, FastAlloc<evt::TriggerSet>:
-    // 0x7100095190).
+    /**
+     * Takes a free slot and constructs a T in it with `args`; aborts if the pool is full.
+     */
     template <typename... Args>
     T* Create(Args... args) {
         nn::os::LockMutex(&m_List.m_Mutex);
@@ -261,13 +277,13 @@ public:
         }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* item = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
+        T* item = m_List.At(index);
         nn::os::UnlockMutex(&m_List.m_Mutex);
         return new (item) T(args...);
     }
 
-    // FAKE: Create forced inline, for snd::Manager::PlayVoiceData, where main inlines the voice
-    // pools' instances that it keeps out of line elsewhere.
+    // FAKE: Create forced inline, for snd::Manager::PlayVoiceData, where
+    // the original inlines the voice pools' instances that it keeps out of line elsewhere.
     template <typename... Args>
     __attribute__((always_inline)) T* CreateInline(Args... args) {
         nn::os::LockMutex(&m_List.m_Mutex);
@@ -281,7 +297,7 @@ public:
         }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* item = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
+        T* item = m_List.At(index);
         nn::os::UnlockMutex(&m_List.m_Mutex);
         return new (item) T(args...);
     }
@@ -289,7 +305,7 @@ public:
     List m_List;
     bool m_Initialized;
 
-    // Without arguments the object is value-initialised (zeroed first).
+    /** Without arguments the object is value-initialised (zeroed first). */
     template <class U = T>
     static T* Construct(std::true_type, T* obj) {
         return new (obj) U();
@@ -303,8 +319,8 @@ public:
         return nullptr;
     }
 
-    // The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks.
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    /** The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks. */
+    // FAKE: always_inline, so that it is inlined at every use, as in the original.
     __attribute__((always_inline)) T* TakeSlot() {
         nn::os::LockMutex(&m_List.m_Mutex);
         if (!HasFree()) {
@@ -313,7 +329,7 @@ public:
         }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* obj = reinterpret_cast<T*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * (sizeof(T) + N));
+        T* obj = m_List.At(index);
         nn::os::UnlockMutex(&m_List.m_Mutex);
         return obj;
     }

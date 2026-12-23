@@ -12,7 +12,7 @@ namespace fnd {
 template <typename T>
 class OffsetList {
 public:
-    // The links inside a listed object.
+    /** The links inside a listed object. */
     struct Node {
         T* prev;
         T* next;
@@ -23,7 +23,7 @@ public:
     T* Front() const { return *m_pHead; }
     T* Back() const { return *m_pTail; }
 
-    // Appends `obj`.
+    /** Appends `obj`. */
     void PushBack(T* obj) {
         GetNode(obj).prev = nullptr;
         GetNode(obj).next = nullptr;
@@ -39,7 +39,7 @@ public:
         *end = obj;
     }
 
-    // Unlinks `obj`.
+    /** Unlinks `obj`. */
     void Erase(T* obj) {
         Node* node = &GetNode(obj);
         if (node->prev == nullptr) {

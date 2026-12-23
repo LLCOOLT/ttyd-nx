@@ -16,7 +16,6 @@ namespace snd {
 
 FileStreamManager* FileStreamManager::s_Instance;
 
-// 0x710003dc7c
 FileStreamManager::FileStreamManager(Manager* manager)
     : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false),
       m_Cache() {
@@ -41,10 +40,8 @@ FileStreamManager::FileStreamManager(Manager* manager)
     }
 }
 
-// 0x710003f7a0 (and the deleting destructor, 0x710003f7bc)
 FileStreamManager::~FileStreamManager() {}
 
-// 0x710003f7f8
 FileStreamManager* FileStreamManager::Create(Manager* manager) {
     FileStreamManager* instance =
         new (snd::Alloc(sizeof(FileStreamManager), ALLOC_ALIGNMENT)) FileStreamManager(manager);
@@ -52,7 +49,6 @@ FileStreamManager* FileStreamManager::Create(Manager* manager) {
     return instance;
 }
 
-// 0x710003f84c
 void FileStreamManager::Update() {
     m_Mutex.Lock();
     m_StreamCount = 0;
@@ -105,7 +101,6 @@ void FileStreamManager::Update() {
     m_Mutex.Unlock();
 }
 
-// 0x710003fa84
 FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name, bool) {
     m_Mutex.Lock();
     Stream* stream = nullptr;
@@ -124,7 +119,6 @@ FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name, bool)
     return stream;
 }
 
-// 0x710003fc4c
 FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
     for (s32 i = 0; i < FILE_COUNT; i++) {
         File& file = m_Files[i];
@@ -140,8 +134,8 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
             break;
         }
     }
-    // FAKE: clang 13 marks strcpy's arguments nonnull and drops the not-found (null) path; main
-    // keeps it (x21 = 0 into strcpy).
+    // FAKE: clang drops the path where no name is found, because it takes strcpy's arguments for
+    // not null; this keeps it.
     FAKE_VALUE(file);
     strcpy(file->m_Name, name);
     file->m_RefCount = 1;
@@ -149,7 +143,6 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
     return file;
 }
 
-// 0x710004008c
 bool FileStreamManager::IsStreamReady(Stream* stream) {
     m_Mutex.Lock();
     File* file = stream->m_File;
@@ -162,7 +155,6 @@ bool FileStreamManager::IsStreamReady(Stream* stream) {
     return false;
 }
 
-// 0x7100040110
 void FileStreamManager::CacheLoad(u32 group, const char* name) {
     s32 archive;
     void* data;
@@ -179,8 +171,6 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
             return;
         }
     }
-    // The free slot is tested by index and written through a walking pointer: main reuses every
-    // slot loaded above and keeps the unrolled tests as a branch chain into one store.
     File** slot = cache;
     for (s32 i = 0; i < CACHE_SIZE; i++, slot++) {
         if (cache[i] == nullptr) {
@@ -190,16 +180,12 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
     }
 }
 
-// 0x7100040484
 void FileStreamManager::CacheLoadCommon(const char* name) { CacheLoad(CACHE_COMMON, name); }
 
-// 0x7100040490
 void FileStreamManager::CacheLoadField(const char* name) { CacheLoad(CACHE_FIELD, name); }
 
-// 0x710004049c
 void FileStreamManager::CacheLoadBattle(const char* name) { CacheLoad(CACHE_BATTLE, name); }
 
-// 0x71000404a8
 void FileStreamManager::CacheUnloadFull(u32 group) {
     File** cache = m_Cache[group];
     for (s32 i = 0; i < CACHE_SIZE; i++) {
@@ -210,16 +196,12 @@ void FileStreamManager::CacheUnloadFull(u32 group) {
     }
 }
 
-// 0x71000406b4
 void FileStreamManager::CacheUnloadCommonFull() { CacheUnloadFull(CACHE_COMMON); }
 
-// 0x71000406bc
 void FileStreamManager::CacheUnloadFieldFull() { CacheUnloadFull(CACHE_FIELD); }
 
-// 0x71000406c4
 void FileStreamManager::CacheUnloadBattleFull() { CacheUnloadFull(CACHE_BATTLE); }
 
-// 0x71000406cc
 bool FileStreamManager::IsReadyCache() {
     for (s32 group = 0; group < CACHE_GROUP_COUNT; group++) {
         for (s32 i = 0; i < CACHE_SIZE; i++) {

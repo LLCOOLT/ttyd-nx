@@ -12,9 +12,9 @@ namespace nn {
 namespace util {
 namespace neon {
 
-// A right-handed perspective projection (row vectors, z in [-1, 0] of w) in `*pOut`.
-// FAKE: always_inline: main inlines every copy; a plain `inline` is over the inliner's threshold
-// and stays a call in VirtualScene::calc.
+/** A right-handed perspective projection (row vectors, z in [-1, 0] of w) in `*pOut`. */
+// FAKE: always_inline: main inlines every copy; a plain `inline` is over the inliner's threshold and stays a
+// call in VirtualScene::calc.
 __attribute__((always_inline)) inline void MatrixPerspectiveFieldOfViewRightHanded(float32x4x4_t* pOut, float fovy,
                                                                                   float aspect, float nearZ,
                                                                                   float farZ) {

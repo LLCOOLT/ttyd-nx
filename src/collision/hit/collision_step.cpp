@@ -315,7 +315,7 @@ void CollisionStep::run() {
             if (!TestsMap(chr)) {
                 continue;
             }
-            if (!dbg::g_DebugFlag.m_NoPlayerHeight) {
+            if (!dbg::g_DebugFlag.m_NoPlayerMapHit) {
                 MoveOnCollision(chr, chr->isCheckToHitMapUpper(), chr->isCheckToHitMapLower(),
                                 chr->isCheckToHitMapSide(), chr->getCollisionMask(), true,
                                 false, false, false, chr->isCheckMapWaterSurface(), !chr->isCheckMapAdhere(),
@@ -362,7 +362,7 @@ void CollisionStep::run() {
         std::list<wld::fld::player::Player*> players =
             ActiveCharacters<wld::fld::player::Player>(wld::fld::g_Manager->m_PlayerManager);
         for (std::list<wld::fld::player::Player*>::iterator it = players.begin(); it != players.end(); ++it) {
-            if (!dbg::g_DebugFlag.m_NoItemMapHit) {
+            if (!dbg::g_DebugFlag.m_NoMapHit) {
                 wld::fld::player::Player* chr = *it;
                 std::shared_ptr<CheckCTree> tree = GetMapTree();
                 if (tree != nullptr) {
@@ -382,7 +382,7 @@ void CollisionStep::run() {
         }
     }
     EntryGrid(this);
-    if (!dbg::g_DebugFlag.m_NoItemMapHit) {
+    if (!dbg::g_DebugFlag.m_NoMapHit) {
         std::shared_ptr<CheckCTree> tree = GetMapTree();
         if (tree != nullptr) {
             wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -741,6 +741,7 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
         }
         u32 m4 = static_cast<u32>(a->m_HitIndices[3]) & b->m_Group;
         FAKE_VALUE(m4);
+        // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(m4 == 0, 0, 0.85)) {
             return;
         }

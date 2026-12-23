@@ -165,7 +165,7 @@ void EndRollMode::exit(Player* player) {
     player->m_Direction.m_CheckFront = player->m_ModelLoads.hasBackModel();
     player->m_Direction.m_FrontOnly = player->m_ModelLoads.hasNoBackModel();
     player->m_SystemCtrl->shipModeEnded = true;
-    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
+    if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeTime = 0.0f;
         player->m_HitObj->slopeSet = false;
     }

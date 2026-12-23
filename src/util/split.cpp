@@ -4,7 +4,6 @@
 
 namespace util {
 
-// 0x710022a740
 // FAKE: noinline: ThinLTO would import it into its callers, which then know it does not capture `out`;
 // main's callers reload the vector after their next call (winGetLocatorPos, loadMapSlot).
 __attribute__((noinline)) void Split(std::vector<std::string>& out, const std::string& str, char separator) {
@@ -30,8 +29,8 @@ namespace util {
 
 namespace {
 
-// The debug window's help lines (0x7102504d00): built by the static initializer (0x710022a570)
-// and freed by the array destructor (0x710022a430); nothing reads them.
+// The debug window's help lines: built by the static initializer and freed by the array destructor;
+// nothing reads them.
 const std::string s_DebugWindowHelp[] = {
     "L/R : タブ切り替え",
     "Y + ←→ : 対象ウィンドウ切り替え  /  L/R : タブ切り替え",

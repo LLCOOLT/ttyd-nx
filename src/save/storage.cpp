@@ -14,7 +14,10 @@ namespace save {
 
 const char* g_MountName = "save";
 
-// 0x710093c154
+/**
+ * Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and its
+ * directories when it is opened for writing.
+ */
 void Storage::open(const char* path, int mode) {
     mount();
     if (mode & nn::fs::OpenMode_Write) {
@@ -71,7 +74,6 @@ const size_t HEADER_SIZE = 0x30;
 
 }  // namespace
 
-// 0x710093b514
 Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Current(nullptr) {
     m_Result = nn::Result();
     m_File.handle = nullptr;
@@ -85,7 +87,10 @@ Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Cu
     NN_ABORT_UNLESS_RESULT_SUCCESS(nn::account::GetUserId(&m_User, m_UserHandle));
 }
 
-// 0x710093b5ac
+/**
+ * Runs `task` on the save thread in a free slot, which it returns (null when none is free); `untracked`
+ * leaves it out of m_Current.
+ */
 StorageTasks::Slot* Storage::post(const std::function<void()>& task, bool untracked) {
     StorageTasks* tasks = m_Tasks;
     StorageTasks::Slot* slot = &tasks->m_Slots[0];
@@ -124,7 +129,10 @@ StorageTasks::Slot* Storage::post(const std::function<void()>& task, bool untrac
     return slot;
 }
 
-// 0x710093b8b4
+/**
+ * Reads and decrypts the open file into `buffer` (`size` bytes); `readSize` is what the decryption gave,
+ * 0 when the file was damaged.
+ */
 nn::Result Storage::read(void* buffer, size_t size, size_t* readSize) {
     *readSize = 0;
     if (m_Result.IsFailure()) {
@@ -149,7 +157,7 @@ nn::Result Storage::read(void* buffer, size_t size, size_t* readSize) {
     return m_Result;
 }
 
-// 0x710093bb5c
+/** Encrypts `size` bytes of `buffer` into the open file. */
 nn::Result Storage::write(const void* buffer, size_t size) {
     if (m_Result.IsFailure()) {
         return m_Result;
@@ -172,7 +180,7 @@ nn::Result Storage::write(const void* buffer, size_t size) {
     return m_Result;
 }
 
-// 0x710093bdf4
+/** Deletes the file `path`. */
 nn::Result Storage::remove(const char* path) {
     mount();
     m_Result = nn::fs::DeleteFile(path);
@@ -189,7 +197,6 @@ nn::Result Storage::remove(const char* path) {
     return m_Result;
 }
 
-// 0x710093c550
 StorageTasks::StorageTasks() : m_Slots() {
     nn::os::MessageQueueType* queue = &m_Queue;
     memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
@@ -208,7 +215,7 @@ StorageTasks::StorageTasks() : m_Slots() {
     nn::os::StartThread(&m_Thread);
 }
 
-// 0x710093c6b0
+/** The save thread: runs each slot it is sent and frees it, until it is sent null. */
 void StorageTasks::ThreadFunc(void* arg) {
     StorageTasks* tasks = static_cast<StorageTasks*>(arg);
     uintptr_t message;
@@ -221,7 +228,6 @@ void StorageTasks::ThreadFunc(void* arg) {
     }
 }
 
-// 0x710093c72c
 Manager::Manager() {
     Paths* paths = new Paths;
     const char* path = "save:/data00_0.bin";
@@ -237,7 +243,7 @@ Manager::Manager() {
     m_Config = new data::Config();
 }
 
-// 0x710093c8ac
+/** Resumes every live fiber in turn and deletes the ones that have finished. */
 void Manager::main() {}
 
 }  // namespace save

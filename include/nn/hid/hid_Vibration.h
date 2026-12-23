@@ -42,9 +42,9 @@ public:
     // The interval VibrationNode::Update expects (nn::hid::VibrationNode::DefaultVibrationSampleInterval).
     static const TimeSpan DefaultVibrationSampleInterval;
 
-    // Updates every node (call once per sample interval).
+    /** Updates every node (call once per sample interval). */
     static void Update();
-    // The modulation of the connection from this node to `destination`.
+    /** The modulation of the connection from this node to `destination`. */
     void SetModulationTo(const VibrationNode* destination, const VibrationModulation& modulation);
 
 protected:
@@ -82,8 +82,10 @@ private:
     unsigned char _player[0xd0 - 0x48];
 };
 
-// 0x40 bytes in the game's objects, less than the other nodes: the real class layout is not
-// known, so the node base is left out here.
+/**
+ * 0x40 bytes in the game's objects, less than the other nodes: the real class layout is not
+ * known, so the node base is left out here.
+ */
 class VibrationWriter {
 public:
     ~VibrationWriter();

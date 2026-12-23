@@ -2597,9 +2597,9 @@ void ModelSet::copyExtraTextures(base::Model* model) {
             if (std::strcmp(dstFile->GetExternalFileDic()->GetKeyString(i),
                             srcFile->GetExternalFileDic()->GetKeyString(j)) == 0) {
                 nn::gfx::ResTextureFile* dstTex =
-                    nn::gfx::ResTextureFile::ResCast(dstFile->GetExternalFile(i)->data);
+                    nn::gfx::ResTextureFile::ResCast(dstFile->GetExternalFile(i)->pData);
                 nn::gfx::ResTextureFile* srcTex =
-                    nn::gfx::ResTextureFile::ResCast(srcFile->GetExternalFile(j)->data);
+                    nn::gfx::ResTextureFile::ResCast(srcFile->GetExternalFile(j)->pData);
                 gfx::util::InitializeTextureFile(srcTex);
                 gfx::util::CopyTextureMemory(dstTex, srcTex);
                 gfx::util::FinalizeTextureFile(srcTex);
@@ -2977,7 +2977,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
         u32 current = m_Model.get()->m_CurrentObj;
         const char* curName = m_MotionSource->models[current].name;
         size_t len = std::strlen(curName);
-        // FAKE: see docs/FAKES.md (changeObjAnime).
+        // FAKE: a hidden copy of `len`, which keeps `len` live over the first length check.
         size_t cmpLen = len;
         FAKE_VALUE(cmpLen);
         // FAKE: the empty test is computed before the compare; the assume keeps it here.
@@ -2994,7 +2994,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     for (size_t i = 0; i < static_cast<u32>(m_MotionSource->modelCount); i++) {
         if (model.empty() ? m_MotionSource->models[i].name[0] == '\0'
                           : SameName(m_MotionSource->models[i].name, model)) {
-            // FAKE: see docs/FAKES.md (changeObjAnime).
+            // FAKE: hides the found index, so that it stays in its register.
             FAKE_VALUE(i);
             obj = i;
             break;

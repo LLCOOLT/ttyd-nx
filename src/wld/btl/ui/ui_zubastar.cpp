@@ -1,4 +1,4 @@
-// The display of Supernova (unit wld/btl/ui/ui_zubastar, 0x71008304b8).
+// The display of Supernova (unit wld/btl/ui/ui_zubastar).
 
 #include "wld/btl/ui/ui_zubastar.h"
 
@@ -25,7 +25,7 @@ namespace ui {
 
 UIZubastar::~UIZubastar() {}
 
-// Loads the gauge, the button to mash and the lines of the cuts.
+/** Loads the gauge, the button to mash and the lines of the cuts. */
 void UIZubastar::entry() {
     if (isEntried()) {
         return;
@@ -94,24 +94,24 @@ void UIZubastar::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIZubastar::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+/** The part of update that counts down the press glow; pressing A restarts it. */
 void UIZubastar::updatePress() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     m_PressTimer = std::max(m_PressTimer - step, 0.0f);
     if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
-        // FAKE: volatile store keeps main's conditional store (no fcsel) and the two update() arms apart
+        // FAKE: volatile store keeps main's conditional store (no fcsel) and the two update arms apart
         *const_cast<volatile f32*>(&m_PressTimer) = 12.0f;
     }
 }
 
-// Keeps the button lit for 12 frames after each press.
-// 0x7100831e98
+/** Keeps the button lit for 12 frames after each press. */
 void UIZubastar::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -124,10 +124,10 @@ void UIZubastar::update() {
     }
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIZubastar::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIZubastar::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -154,6 +154,7 @@ void UIZubastar::hide() {
     }
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIZubastar::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Button->isReady() && m_Mash->isReady() && m_Lines[0].m_Layer->isReady() && m_Lines[1].m_Layer->isReady() && m_Lines[2].m_Layer->isReady() && m_Lines[3].m_Layer->isReady() && m_Lines[4].m_Layer->isReady() && m_Lines[5].m_Layer->isReady() && m_Lines[6].m_Layer->isReady() && m_Lines[7].m_Layer->isReady() && m_Lines[8].m_Layer->isReady() && m_Lines[9].m_Layer->isReady() && m_Lines[10].m_Layer->isReady() && m_Lines[11].m_Layer->isReady() && m_Lines[12].m_Layer->isReady() && m_Lines[13].m_Layer->isReady() && m_Lines[14].m_Layer->isReady() && m_Lines[15].m_Layer->isReady()) {
         m_Base->createLocator("Lct_SpSkill8");
@@ -174,7 +175,7 @@ void UIZubastar::setup() {
 
 namespace {
 
-// The gauge sound of each count of the star's cuts (0x7100d355b8).
+/** The gauge sound of each count of the star's cuts. */
 const char* const s_GaugeSe[4] = {
     "SE_BTL_CMN_Sp_Zubato_Gauge_Lv1",
     "SE_BTL_CMN_Sp_Zubato_Gauge_Lv2",
@@ -182,8 +183,10 @@ const char* const s_GaugeSe[4] = {
     "SE_BTL_CMN_Sp_Zubato_Gauge_Lv4",
 };
 
-// Where the battle position `world` is on the 1920x1080 screen, from the centre; zero when it is
-// behind the camera. Called with the battle's origin.
+/**
+ * Where the battle position `world` is on the 1920x1080 screen, from the centre; zero when it is behind the
+ * camera. Called with the battle's origin.
+ */
 inline math::Vec3 GetScreenPos(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -194,8 +197,10 @@ inline math::Vec3 GetScreenPos(const math::Vec3& world) {
 
 }  // namespace
 
-// The press glow, the gauge and its sound (inlined into draw; a helper so that the sound calls'
-// temporaries share stack slots, as in the original).
+/**
+ * The press glow, the gauge and its sound (inlined into draw; a helper so that the sound calls' temporaries
+ * share stack slots, as in the original).
+ */
 void UIZubastar::drawGauge() {
     ACWork* ac = g_BattleWork->m_AC;
     if (m_PressTimer > 0.0f) {
@@ -235,7 +240,7 @@ void UIZubastar::drawGauge() {
     m_LastRate = rate;
 }
 
-// 0x7100831f24
+/** The press glow, the gauge and its sound, and the star lines. */
 void UIZubastar::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         drawGauge();
@@ -271,7 +276,7 @@ void UIZubastar::draw() {
     UIBase::draw();
 }
 
-// 0x7100832748
+/** Opens the display when the game starts. */
 void UIZubastar::start() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -320,6 +325,7 @@ void UIZubastar::start() {
     m_State = ZUBASTAR_STATE_SHOWN;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIZubastar::getType() {
     return GetStaticType();
 }

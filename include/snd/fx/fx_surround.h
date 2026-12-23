@@ -18,10 +18,10 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // Starts and stops the surround mix.
+    /** Starts and stops the surround mix. */
     virtual void Start() {}
     virtual void Stop() {}
-    // The delays (in samples, 1 - 1023) and gains (in 128ths, 0 - 128) of the mix.
+    /** The delays (in samples, 1 - 1023) and gains (in 128ths, 0 - 128) of the mix. */
     virtual void SetFrontDelay(s32 delay) {}
     virtual void SetFrontGain(s32 gain) {}
     virtual void SetSideGain(s32 gain) {}
@@ -34,7 +34,7 @@ public:
     virtual s32 GetMidGain() { return 0; }
     virtual s32 GetRearDelay() { return 0; }
     virtual s32 GetRearGain() { return 0; }
-    // The Q, frequency and gain of peaking equaliser `index`.
+    /** The Q, frequency and gain of peaking equaliser `index`. */
     virtual void SetQ(s32 index, f32 q) {}
     virtual void SetFrequency(s32 index, u16 frequency) {}
     virtual void SetGain(s32 index, f32 gain) {}

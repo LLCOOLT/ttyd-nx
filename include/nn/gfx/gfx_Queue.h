@@ -21,9 +21,9 @@ class TSwapChain;
 template <class TTarget>
 class TQueue {
 public:
-    TQueue();  // 0x710020464c (clears the storage)
+    TQueue();  // clears the storage
 
-    // The SDK's data (NVN build): the device, the NVN queue (0x2000 bytes at 0x10) and its state.
+    /** The SDK's data (NVN build): the device, the NVN queue (0x2000 bytes at 0x10) and its state. */
     struct Data {
         void* pDevice;         // 0x00
         void* pNvnQueue;       // 0x08: points at nvnQueue
@@ -34,17 +34,18 @@ public:
     };
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
 
-    // Submits the commands of `commandBuffer`; `fence`, when given, is signalled once the GPU
-    // has run them (0x7100204668).
+    /**
+     * Submits the commands of `commandBuffer`; `fence`, when given, is signalled once the GPU has
+     * run them.
+     */
     void ExecuteCommand(TCommandBuffer<TTarget>* commandBuffer, TFence<TTarget>* fence);
-    // Waits until the GPU has run everything submitted (0x71002046e8).
+    /** Waits until the GPU has run everything submitted. */
     void Sync() const;
-    // Makes the GPU wait for `semaphore` before what is submitted next (0x71002046fc).
+    /** Makes the GPU wait for `semaphore` before what is submitted next. */
     void SyncSemaphore(const TSemaphore<TTarget>* semaphore);
-    // Sends what was submitted to the GPU (0x71002046d4).
+    /** Sends what was submitted to the GPU. */
     void Flush() const;
-    // Shows the scan buffer last acquired from `swapChain` for `presentInterval` vertical syncs
-    // (0x7100204714).
+    /** Shows the scan buffer last acquired from `swapChain` for `presentInterval` vertical syncs. */
     void Present(TSwapChain<TTarget>* swapChain, int presentInterval);
 
 private:

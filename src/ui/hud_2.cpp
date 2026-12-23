@@ -1,5 +1,4 @@
-// The pause menu's party menu (unit ui/hud_2, from 0x710049a520): the wheel of partners and
-// their moves.
+// The pause menu's party menu (unit ui/hud_2): the wheel of partners and their moves.
 
 #include <algorithm>
 #include <cmath>
@@ -77,7 +76,7 @@ namespace {
 
 using namespace wld::btl::weapon;
 
-// The four moves of each partner the party menu lists.
+/** The four moves of each partner the party menu lists. */
 const s32 WIN_PARTY_SKILL_COUNT = 4;
 const char* s_KuriSkills[WIN_PARTY_SKILL_COUNT] = {
     PARTY_WEAPON_PKR_NORMAL_JUMP, PARTY_WEAPON_PKR_MONOSIRI, PARTY_WEAPON_PKR_RENZOKU_ZUTSUKI,
@@ -100,7 +99,7 @@ const char* s_ChuSkills[WIN_PARTY_SKILL_COUNT] = {
 
 }  // namespace
 
-// A partner of the party menu.
+/** A partner of the party menu. */
 struct WinPartyEntry {
     s32 id;               // its party id
     s32 icon;             // the icon of its name (the Yoshi's follows its colour)
@@ -111,7 +110,7 @@ struct WinPartyEntry {
 
 const s32 WIN_PARTY_ENTRY_COUNT = 7;
 const s32 WIN_PARTY_ENTRY_YOSHI = 3;
-// The Yoshi's name icon for colour 0; the colours from 6 on share 0x15e.
+/** The Yoshi's name icon for colour 0; the colours from 6 on share 0x15e. */
 const s32 WIN_PARTY_YOSHI_ICON = 0x158;
 const s32 WIN_PARTY_YOSHI_ICON_COLORS = 6;
 
@@ -127,12 +126,12 @@ WinPartyEntry g_WinPartyEntries[WIN_PARTY_ENTRY_COUNT] = {
 
 namespace {
 
-// The party menu's layout.
+/** The party menu's layout. */
 inline Layer& PartyMenu() {
     return g_WinModel.m_Menus[WIN_MENU_PARTY];
 }
 
-// Points the menu's cursor finger at (x, y).
+/** Points the menu's cursor finger at (x, y). */
 inline void SetCursorPos(WinWork* wp, f32 x, f32 y) {
     if (wp->cursorX != x || wp->cursorY != y) {
         wp->cursorX = x;
@@ -140,7 +139,7 @@ inline void SetCursorPos(WinWork* wp, f32 x, f32 y) {
     }
 }
 
-// Whether partner `id` joined the party and is not away.
+/** Whether partner `id` joined the party and is not away. */
 inline bool IsPartyIn(s32 id) {
     const pouch::PouchParty& party = pouch::g_PouchData->party[id];
     bool joined = party.joined;
@@ -150,6 +149,7 @@ inline bool IsPartyIn(s32 id) {
 
 }  // namespace
 
+/** Makes the party menu's list of partners as the pause menu opens. */
 void winPartyListMake(WinWork* wp) {
     wp->partyCount = 0;
     for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
@@ -185,6 +185,7 @@ void winPartyListMake(WinWork* wp) {
                                             : WIN_PARTY_YOSHI_ICON + WIN_PARTY_YOSHI_ICON_COLORS;
 }
 
+/** Shows none of the partner's moves as chosen. */
 void winPartySkillsReset(WinWork* wp) {
     for (s32 i = 0; i < WIN_PARTY_SKILL_COUNT; i++) {
         winMenuPlayPartAnim(wp, WIN_MENU_PARTY, ("Lct_Skill" + std::to_string(i + 1)).c_str(),
@@ -192,6 +193,7 @@ void winPartySkillsReset(WinWork* wp) {
     }
 }
 
+/** Shows the key guides that change the partner as usable or not. */
 void winPartyChangeButtons(WinWork* wp, bool enable) {
     winMenuPlayAnim(wp, WIN_MENU_PARTY,
                     enable ? "MainMenu_Party_KeyAssign_Enable" : "MainMenu_Party_KeyAssign_Disable", 2, false, false,
@@ -200,6 +202,7 @@ void winPartyChangeButtons(WinWork* wp, bool enable) {
                     false, false);
 }
 
+/** Shows the party menu's wheel and explanation as its tab opens. */
 void winPartyInit(WinWork* wp) {
     if (wp->partyCount == 0) {
         SetCursorPos(wp, -1000.0f, 0.0f);
@@ -229,14 +232,16 @@ void winPartyInit(WinWork* wp) {
     }
 }
 
+/** Hides the partners as the party menu closes. */
 void winPartyExit(WinWork* wp) {
     for (s32 id = 1; id <= WIN_PARTY_CHR_COUNT; id++) {
-        g_WinModel.m_PartyChrs[id].hide();
+        g_WinModel.m_PartyChrs[id].hideOutOfLine();
     }
     g_Manager->removeBind("Wdw_AcImg");
     wp->partyTimer = 0.0f;
 }
 
+/** Takes the window with a move's picture out. */
 void winPartyAcImgOut() {
     if (!g_WinModel.m_Fade.m_Parts.empty()) {
         g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -244,6 +249,7 @@ void winPartyAcImgOut() {
     g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
 }
 
+/** Shows move `to` of the partner as chosen and move `from` as not; -1 for none. */
 void winPartySkillCursor(WinWork* wp, s32 from, s32 to) {
     if (from == to) {
         return;
@@ -260,7 +266,7 @@ void winPartySkillCursor(WinWork* wp, s32 from, s32 to) {
 
 namespace {
 
-// The buttons the party menu reads (WinWork::trigger, repeat, stickRepeat).
+/** The buttons the party menu reads (WinWork::trigger, repeat, stickRepeat). */
 const u32 WIN_PAD_CLOSE = 0x1;
 const u32 WIN_PAD_DECIDE = 0x100;
 const u32 WIN_PAD_CANCEL = 0x200;
@@ -271,15 +277,15 @@ const u32 WIN_PAD_DOWN = 0x20000;
 const u32 WIN_PAD_LEFT = 0x40000;
 const u32 WIN_PAD_RIGHT = 0x80000;
 
-// The move pictures' animations, by party menu entry.
+/** The move pictures' animations, by party menu entry. */
 const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
     "Wdw_AcImg_Type_KURS", "Wdw_AcImg_Type_NOKT", "Wdw_AcImg_Type_CLDA", "Wdw_AcImg_Type_YOSB",
     "Wdw_AcImg_Type_VVA",  "Wdw_AcImg_Type_BOMB", "Wdw_AcImg_Type_TYUR",
 };
 
-// The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]).
-// FAKE: a copy of winGetWeapon in the unit: party_skill_guide_disp's callback keeps the null test,
-// which the linked-in winGetWeapon loses there.
+/** The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]). */
+// FAKE: a copy of winGetWeapon in the unit: party_skill_guide_disp's callback keeps the null test, which the
+// linked-in winGetWeapon loses there.
 inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
     u32 hash = snd::fnd::CalcCrc32(name, 0);
@@ -288,7 +294,7 @@ inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-// The party menu entry of partner `id`.
+/** The party menu entry of partner `id`. */
 // FAKE: always_inline: main has it inlined at each of the four turns of the wheel.
 inline __attribute__((always_inline)) void SetPartyEntry(WinWork* wp, s32 id) {
     for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
@@ -299,7 +305,7 @@ inline __attribute__((always_inline)) void SetPartyEntry(WinWork* wp, s32 id) {
     }
 }
 
-// Prints `length` units of `text` from the writer's origin in the style of `style`.
+/** Prints `length` units of `text` from the writer's origin in the style of `style`. */
 inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 length, const char* style) {
     writer->StartPrint();
     writer->resetCursor();
@@ -307,32 +313,34 @@ inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 lengt
     {
         // The copy is gone before the print ends.
         nn::font::TextWriterBase<u16> printer(*writer);
-        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
         writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
     }
     writer->EndPrint();
 }
 
-// The text writer of node `node` of the layer's own model; the node must exist.
+/** The text writer of node `node` of the layer's own model; the node must exist. */
 inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
     return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer.get();
 }
 
-// Layer::show written out: main has it inlined before the caller is optimised, so the model
-// pointer the caller tests afterwards is read again on every path.
+/**
+ * Layer::show written out: main has it inlined before the caller is optimised, so the model pointer the
+ * caller tests afterwards is read again on every path.
+ */
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// Shows the thin black fade just behind a window at depth `z` and fades it in.
+/** Shows the thin black fade just behind a window at depth `z` and fades it in. */
 inline void FadeInBehind(f32 z) {
     Layer& fade = g_WinModel.m_Fade;
     if (fade.m_Parts.empty()) {
@@ -347,7 +355,10 @@ inline void FadeInBehind(f32 z) {
     fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
 }
 
-// Renderer::findObj written out: with the imported one, party_skill_guide_disp's callback gets x9 for x11 at +0x140.
+/**
+ * Renderer::findObj written out: with the imported one, party_skill_guide_disp's callback gets x9 for x11 at
+ * +0x140.
+ */
 inline gfx::RenderObj* FindSceneObj(gfx::Renderer& renderer, const char* name) {
     std::vector<gfx::Renderer::Entry>::iterator it = renderer.m_Entries.begin();
     std::vector<gfx::Renderer::Entry>::iterator end = renderer.m_Entries.end();
@@ -364,8 +375,10 @@ inline gfx::RenderObj* FindSceneObj(gfx::Renderer& renderer, const char* name) {
 
 }  // namespace
 
-// Opens the window with the picture of move `skill` of party menu entry `entry`, its name, its
-// action command and its note ("Wdw_AcImg"; inlined into winPartyMain).
+/**
+ * Opens the window with the picture of move `skill` of party menu entry `entry`, its name, its action command
+ * and its note ("Wdw_AcImg"; inlined into winPartyMain).
+ */
 void party_skill_guide_disp(s32 entry, s32 skill) {
     Layer* window = g_Manager->addBind("Wdw_AcImg");
     SceneNode* root = g_SceneNodes->m_First;
@@ -375,7 +388,6 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
     gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(FindSceneObj(*gfx::g_Manager->m_Renderer, "fldScene2d"));
     window->setup("Wdw_AcImg", root, scene, false);
     f32 z = 210.0f;
-    // 0x710049da20
     window->setOnLoaded([window, entry, skill, z] {
         FadeInBehind(z);
         window->playAnim("Wdw_AcImg_In", 0, false, false, false);
@@ -411,7 +423,7 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
     });
 }
 
-// 0x710049b2a0
+/** One frame of the party menu. Returns -2 to close the menu. */
 s32 winPartyMain(WinWork* wp) {
     s32 count = wp->partyCount;
     if (count == 0) {
@@ -734,19 +746,19 @@ s32 winPartyMain(WinWork* wp) {
 
 namespace {
 
-// The locators of the party menu.
+/** The locators of the party menu. */
 inline gfx::lct::Manager* PartyLocators() {
     return PartyMenu().m_Model->m_Obj->m_Locators.get();
 }
 
-// Starts `name` on `channel` unless it is the animation playing there.
+/** Starts `name` on `channel` unless it is the animation playing there. */
 inline void PlayAnimOnce(gfx::ModelAnimSet* anims, const char* name, s32 channel) {
     if (std::strcmp(anims->m_Anims[channel] != nullptr ? anims->m_Anims[channel]->m_Name : "", name) != 0) {
         anims->play(name, channel, 0);
     }
 }
 
-// Hides the place of partner `id` on the wheel.
+/** Hides the place of partner `id` on the wheel. */
 inline void HidePartner(s32 id) {
     gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
     if (!locator->m_IsEnabled) {
@@ -757,7 +769,7 @@ inline void HidePartner(s32 id) {
 
 }  // namespace
 
-// 0x710049c7b0
+/** Draws the party menu on sheet `sheet`: the wheel of partners and the chosen one's HP and moves. */
 void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     f32 x = wp->sheets[sheet].x;
     f32 y = wp->sheets[sheet].y;
@@ -782,8 +794,8 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     HidePartner(5);
     HidePartner(6);
     HidePartner(7);
-    // FAKE: partyIds, reached from the member before it: main keeps the array's address in a register
-    // of its own, and an access through the array folds into the loop's address.
+    // FAKE: partyIds, reached from the member before it: main keeps the array's address in a register of its
+    // own, and an access through the array folds into the loop's address.
     const s32* ids = &wp->partyChanged + 1;
     for (s32 i = 0; i < wp->partyCount; i++) {
         // The wheel is tilted 13 degrees towards the camera; each partner stands 100 from its
@@ -795,16 +807,16 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         math::Vec3 pos = tilt.Transform(turn.Transform(math::Vec3(0.0f, 0.0f, 100.0f)));
         s32 id = ids[i];
         if (i == wp->partyCursor) {
-            // FAKE: no partner has the id 0. Main keeps a lookup in each arm; without a difference
-            // here the compiler shares them.
+            // FAKE: no partner has the id 0. Main keeps a lookup in each arm; without a difference here the
+            // compiler shares them.
             __builtin_assume(id != 0);
             f32 dx = pos.get_x() * 3.0f;
             f32 dy = pos.get_y() * 3.0f;
             gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             locator->m_Translate->set(math::Vec3(x + dx, y + dy, pos.get_z() / 10.0f + 10.0f));
             // The cloud is drawn smaller.
-            // FAKE: 0.9f (0x3f666666). The annotation only keeps the constant's place, before the
-            // partner's model and the test of the id.
+    // FAKE: 0.9f (0x3f666666). The annotation only keeps the constant's
+            // place, before the partner's model and the test of the id.
             f32 small = __builtin_bit_cast(f32, __builtin_annotation(0x3f666666, ""));
             const math::Vec3 smallScale(small, small, small);
             Layer& chr = g_WinModel.m_PartyChrs[id];

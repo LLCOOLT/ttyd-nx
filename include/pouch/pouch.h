@@ -1,13 +1,13 @@
 #pragma once
 
-// The pouch: Mario's run-time save state (story event, HP/FP, coins, party, item lists, ...).
-// One 0x5858-byte object is allocated at start-up (0x71002a6fa8 constructs it) and reached
-// through g_PouchData. Field names follow the `pouch` script natives that read them
-// (GetHP, GetCoin, GetPartyLv, ...), and the GameCube release's pouch where the natives give none
-// (audienceCount). The pad_ ranges are not mapped yet.
+// The pouch: Mario's run-time save state (story event, HP/FP, coins, party, item lists, ...). One
+// 0x5858-byte object is allocated at start-up and reached through
+// g_PouchData. Field names follow the `pouch` script natives that read them (GetHP, GetCoin, GetPartyLv,
+// ...), and the GameCube release's pouch where the natives give none (audienceCount). The pad_ ranges
+// are not mapped yet.
 //
-// The copy assignment (0x71002a847c) copies gswEvent, then calls an out-of-line copy for
-// 0x18-0x4788 (0x71002af3d0): that range is probably a member struct of its own.
+// The copy assignment copies gswEvent, then calls an out-of-line copy for 0x18-0x4788: that range is
+// probably a member struct of its own.
 
 #include <stddef.h>
 
@@ -26,9 +26,9 @@ struct Vec3;
 
 namespace pouch {
 
-// One party member's entry (index = party id).
+/** One party member's entry (index = party id). */
 struct PouchParty {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -84,22 +84,21 @@ const s32 PARTY_COLOR_WHITE = 6;
 // The value of an empty item slot.
 constexpr const char* ITEM_NULL = "ITEM_NULL";
 
-// How the game was started (PouchData::startMode).
+/** How the game was started (PouchData::startMode). */
 enum StartMode {
     START_NEW_GAME = 0,
     START_LOAD_GAME = 1,
     START_AUTO_SAVE = 2,
 };
 
-// What PouchData::getMailState reports.
+/** What PouchData::getMailState reports. */
 enum MailState {
     MAIL_NONE = 0,
     MAIL_RECEIVED = 1,
     MAIL_OPENED = 2,
 };
 
-// Positions the script gave to "EXBB_" bounding shapes, by map (its functions are 0x71008c6068
-// onward; the names describe them).
+/** Positions the script gave to "EXBB_" bounding shapes, by map. */
 class BoundingShapePositions {
 public:
     struct Entry {
@@ -108,20 +107,22 @@ public:
         f32 pos[3];
     };
 
-    // Sets the position of shape `shapeName` in map `mapName` (0x71008c6068).
+    /** Sets the position of shape `shapeName` in map `mapName`. */
     bool set(const char* mapName, const char* shapeName, const math::Vec3& pos);
-    // Removes it (0x71008c62c4).
+    /** Removes it. */
     bool unset(const char* mapName, const char* shapeName);
 
     std::vector<Entry> m_Entries;
 };
 
-// One place of a yuu minigame's ranking (getRanking, setRanking).
-// The count-down of the sub natives (StartCountDown ... GetCountDownMsec).
-// The save data writes it as "countDownWork" (the keys are in the comments where the names
-// differ).
+/**
+ * One place of a yuu minigame's ranking (getRanking, setRanking).
+ * The count-down of the sub natives (StartCountDown ... GetCountDownMsec).
+ * The save data writes it as "countDownWork" (the keys are in the comments where the names
+ * differ).
+ */
 struct CountDown {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -133,7 +134,7 @@ struct CountDown {
     u32 msec2;
     f32 maxAngle;  // "px"
     f32 minAngle;  // "py"
-    // The position ("x", "y"); StartCountDown clears both as one word (lastTick).
+    /** The position ("x", "y"); StartCountDown clears both as one word (lastTick). */
     union {
         struct {
             f32 x;
@@ -153,11 +154,13 @@ const u16 COUNTDOWN_ENDED = 2;
 const u16 COUNTDOWN_STOPPED = 8;
 const u16 COUNTDOWN_PAUSED = 0x10;
 
-// One best result of a yuu minigame. Each minigame has a record type of its own (`Game` is its
-// number): the save data has four identical writers for them.
+/**
+ * One best result of a yuu minigame. Each minigame has a record type of its own (`Game` is its
+ * number): the save data has four identical writers for them.
+ */
 template <s32 Game>
 struct YuuRanking {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -189,7 +192,7 @@ const s32 GALLERY_COUNT = 500;
 const s32 GALLERY_GROUP_SIZE = 50;
 const s32 YOSHI_NAME_LENGTH = 25;
 
-// The start of the pouch: the current story event (sw::GswEvent), as its name.
+/** The start of the pouch: the current story event (sw::GswEvent), as its name. */
 struct PouchEventName {
     // FAKE: the u64 view makes the pouch's first member a u64 array for the optimiser, which then
     // folds the step to the PouchStatus base into the field offsets (ReceiveMail, AddKeepItem).
@@ -204,17 +207,19 @@ struct PouchEventName {
 } __attribute__((packed));
 static_assert(sizeof(PouchEventName) == 17, "PouchEventName");
 
-// Mario's status and belongings: the part of the pouch at 0x18 that the save data writes as one
-// object (the key of a field is in its comment where the name differs).
+/**
+ * Mario's status and belongings: the part of the pouch at 0x18 that the save data writes as one
+ * object (the key of a field is in its comment where the name differs).
+ */
 struct PouchStatus {
-    ~PouchStatus();  // 0x71002ae008
-    PouchStatus& operator=(const PouchStatus& other);  // 0x71002af3d0
+    ~PouchStatus();
+    PouchStatus& operator=(const PouchStatus& other);
 
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
-    // Puts `id` in the first slot of the storage, moving the others down; fails when it is full.
+    /** Puts `id` in the first slot of the storage, moving the others down; fails when it is full. */
     bool addKeepItem(const char* id) {
         s32 i = KEEP_ITEM_COUNT - 1;
         while (keepItems[i] != ITEM_NULL) {
@@ -278,14 +283,14 @@ struct PouchStatus {
     s8 majinaiLeft;  // "majinai_turn_count"
     u8 majinaiUsed;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
-    // FAKE: fills the tail, which main never reuses for `party`; without it the base gets an IR
-    // type of its own and the copy loops of C_Load::setupSlot count in another order.
+    // FAKE: fills the tail, which main never reuses for `party`; without it the base gets an IR type of its
+    // own and the copy loops of C_Load::setupSlot count in another order.
     s32 : 32;
 };
 
-// The maps of the last game overs, as the save data writes them ("deathInfo").
+/** The maps of the last game overs, as the save data writes them ("deathInfo"). */
 struct DeathInfo {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -293,9 +298,9 @@ struct DeathInfo {
     std::string clearMapId;
 };
 
-// One entry of the badge shop's bargain table.
+/** One entry of the badge shop's bargain table. */
 struct BadgeBargain {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -303,10 +308,12 @@ struct BadgeBargain {
 };
 const s32 BADGE_SHOP_TABLE_COUNT = 128;
 
-// The badge shops' stock ("badgeShopWork"; each field is saved under its name with the words
-// split by '_', e.g. "badge_table_special").
+/**
+ * The badge shops' stock ("badgeShopWork"; each field is saved under its name with the words
+ * split by '_', e.g. "badge_table_special").
+ */
 struct BadgeShopWork {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -323,9 +330,9 @@ struct BadgeShopWork {
     s32 badgeBteresaNext;
 };
 
-// The information shop's tables ("johoyaSaveData"; "johoya_table_keti", ...).
+/** The information shop's tables ("johoyaSaveData"; "johoya_table_keti", ...). */
 struct JohoyaSaveData {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+    /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
     template <class Archive>
     void serialize(Archive& archive);
 
@@ -334,8 +341,10 @@ struct JohoyaSaveData {
     u8 johoyaTableLuigi[13];
 };
 
-// How the battle being entered started: the NPC met (copied by NpcHandle's copy constructor, which
-// looks the NPC up again: C_Load::setupSlot) and the words of npc::Manager::entryBattle.
+/**
+ * How the battle being entered started: the NPC met (copied by NpcHandle's copy constructor, which
+ * looks the NPC up again: C_Load::setupSlot) and the words of npc::Manager::entryBattle.
+ */
 struct EncountEntry {
     wld::fld::npc::NpcHandle handle;
     s32 type;  // the kind of the encounter (btl::GetEncountType)
@@ -351,8 +360,10 @@ struct EncountFlags {
     bool majinaiCoinUpDisabled;
 };
 
-// The battle being entered and its result. PouchData's copy constructor copies the flags on their
-// own, apart from the badge shop's record after them (C_Load::setupSlot).
+/**
+ * The battle being entered and its result. PouchData's copy constructor copies the flags on their
+ * own, apart from the badge shop's record after them (C_Load::setupSlot).
+ */
 struct EncountWork {
     EncountEntry entry;                    // 0x0
     wld::btl::FieldBattleInfo battleInfo;  // 0x30
@@ -360,14 +371,18 @@ struct EncountWork {
 };
 
 struct PouchData : PouchEventName, PouchStatus {
-    // Hands every field to a save archive (include "pouch/serialize.h" to use it); the keys of the
-    // fields are in serialize.h.
+    /**
+     * Hands every field to a save archive (include "pouch/serialize.h" to use it); the keys of the
+     * fields are in serialize.h.
+     */
     template <class Archive>
     void serialize(Archive& archive);
     // The groups of fields the save data writes as one object (serialize.h).
     struct FollowerWork;
-    // The koopa minigame's coins and score (koopa::GetCoin, GetScore). Its constructor is in
-    // script/koopa.cpp, so the pouch's constructor calls it until link time.
+    /**
+     * The koopa minigame's coins and score (koopa::GetCoin, GetScore). Its constructor is in
+     * script/koopa.cpp, so the pouch's constructor calls it until link time.
+     */
     struct KoopaWork {
         KoopaWork();
         template <class Archive>
@@ -376,11 +391,12 @@ struct PouchData : PouchEventName, PouchStatus {
         u8 coin;
         u32 score;
     };
-    // The settings record (save:/cf.bin, save::data::Config): the save slots, the settings menu
-    // and the starting event. Built by its own constructor, before the pouch's later fields.
+    /**
+     * The settings record (save:/cf.bin, save::data::Config): the save slots, the settings menu
+     * and the starting event. Built by its own constructor, before the pouch's later fields.
+     */
     struct SaveConfig {
-        // The starting event of a new game. Built in a helper (NRVO): main zeroes the member, then
-        // assigns the name out of line, in place of the inline constructor from a pointer.
+        /** The starting event of a new game. */
         static std::string DefaultGswEvent() {
             std::string event;
             event = "STG0_00";
@@ -403,7 +419,7 @@ struct PouchData : PouchEventName, PouchStatus {
         s32 configLuigiStory = 0;
         s32 configYoshiColor = 0;
     };
-    // The fade to run next (fade::Manager::setNextRun): its name and length in msec.
+    /** The fade to run next (fade::Manager::setNextRun): its name and length in msec. */
     struct NextFadeInfo {
         template <class Archive>
         void serialize(Archive& archive);
@@ -412,13 +428,13 @@ struct PouchData : PouchEventName, PouchStatus {
         s32 msec;
     };
     struct YuugijouWork {
-        ~YuugijouWork();  // 0x71002adbd4
-        YuugijouWork& operator=(const YuugijouWork& other);  // 0x71002af770
+        ~YuugijouWork();
+        YuugijouWork& operator=(const YuugijouWork& other);
 
-        // Clears the records (0x71002a7650).
+        /** Clears the records. */
         void init();
 
-        // Hands every field to a save archive (include "pouch/serialize.h" to use it).
+        /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
         template <class Archive>
         void serialize(Archive& archive);
 
@@ -439,88 +455,100 @@ struct PouchData : PouchEventName, PouchStatus {
         YuuRanking<3> yuu03Ranking[YUU_RANKING_COUNT];
     };
 
-    PouchData();  // 0x71002a6fa8
-    // Kept (possibly original): hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does
-    // (kept whole by an extern line in data/lto_symbols.txt).
-    __attribute__((visibility("hidden"))) ~PouchData();  // 0x71002a6a04
-    PouchData& operator=(const PouchData& other);  // 0x71002a847c
+    PouchData();
+    // Kept (possibly original): hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does (kept whole
+    // by an extern line in data/lto_symbols.txt).
+    __attribute__((visibility("hidden"))) ~PouchData();
+    PouchData& operator=(const PouchData& other);
 
-    // How many of item `id` the pouch holds (0x71002abae0).
+    /** How many of item `id` the pouch holds. */
     s32 checkItem(const char* id);
-    // Picks up item `id`: coins, hearts, flowers, star pieces and the like add to their counts, the
-    // boots and hammers raise their levels, a new badge sets its "GSWF_" flag; the others go in
-    // their list (0x71002a7bc8). False when the list is full.
+    /**
+     * Picks up item `id`: coins, hearts, flowers, star pieces and the like add to their counts, the
+     * boots and hammers raise their levels, a new badge sets its "GSWF_" flag; the others go in
+     * their list. False when the list is full.
+     */
     bool getItem(const char* id);
-    // How many of the usable item slots are empty (0x71002aba2c).
+    /** How many of the usable item slots are empty. */
     s32 getEmptyHaveItemCount();
-    // Whether item `id` can be picked up: coins, hearts, flowers and the like always can, the
-    // others when their list has an empty slot (0x71002abf48).
+    /**
+     * Whether item `id` can be picked up: coins, hearts, flowers and the like always can, the others
+     * when their list has an empty slot.
+     */
     bool canGetItem(const char* id);
-    // Remove item `id` from the items (0x71002ac1bc); NoEq leaves badges equipped (0x71002ac4c8);
-    // Index removes the one in slot `index` (0x71002ac8b8).
+    /**
+     * Remove item `id` from the items; NoEq leaves badges equipped; Index removes the one in slot
+     * `index`.
+     */
     bool removeItem(const char* id);
     bool removeItemNoEq(const char* id);
     bool removeItemIndex(const char* id, s32 index);
-    // The same for the items left in storage (0x71002ad22c, 0x71002ad388).
+    /** The same for the items left in storage. */
     bool removeKeepItemIndex(const char* id, s32 index);
     bool removeKeepItem(const char* id);
-    // Marks mail `id` as opened and seen (0x71002acc94).
+    /** Marks mail `id` as opened and seen. */
     void openMail(const std::string& id);
-    // Marks mail `id` as seen (0x71002acdbc) and tells whether it was (0x71002acedc).
+    /** Marks mail `id` as seen and tells whether it was. */
     void lookMail(const std::string& id);
     bool isMailLook(const std::string& id);
-    s32 getMailState(const std::string& id);  // 0x71002acff8
-    // How many of badge `id` are equipped (0x71002ad480).
+    s32 getMailState(const std::string& id);
+    /** How many of badge `id` are equipped. */
     s32 equipCheckBadge(const char* id);
-    // Equips the badge in slot `index` of haveBadges, or takes it off (0x71002ad51c,
-    // 0x71002ad5b0); false when the slot is empty.
+    /** Equips the badge in slot `index` of haveBadges, or takes it off; false when the slot is empty. */
     bool equipBadgeIndex(s32 index);
     bool unequipBadgeIndex(s32 index);
-    // Equips the first badge `id`, or takes off the first equipped one (0x71002ad628,
-    // 0x71002ad724); false when there is none.
+    /** Equips the first badge `id`, or takes off the first equipped one; false when there is none. */
     bool equipBadge(const char* id);
     bool unequipBadge(const char* id);
-    // The message label of the Yoshi's name: the name it was given when the current language can
-    // show it, else the default (0x71002a9460).
+    /**
+     * The message label of the Yoshi's name: the name it was given when the current language can
+     * show it, else the default.
+     */
     const char* getYoshiName();
-    // The Yoshi's name as text, or the default name's text (0x71002adae0).
+    /** The Yoshi's name as text, or the default name's text. */
     const char* getYoshiNameText();
-    // The message label of partner `id`'s name (the Yoshi's from getYoshiName; 0x71002a9388).
+    /** The message label of partner `id`'s name (the Yoshi's from getYoshiName). */
     const char* getPartyName(s32 id);
-    // How many badges the pouch holds (0x71002a9788).
+    /** How many badges the pouch holds. */
     s32 getHaveBadgeCount();
-    // Whether the W emblem is equipped, and whether both the L and W emblems are (0x71002ad810,
-    // 0x71002ad8b0).
+    /** Whether the W emblem is equipped, and whether both the L and W emblems are. */
     bool isWEmblemEquipped();
     bool isLWEmblemEquipped();
-    // Whether Mario walks slowly: the Slow Go badge is equipped, Mario is playing and no lecture or
-    // minigame is running (0x71002ad9dc).
+    /**
+     * Whether Mario walks slowly: the Slow Go badge is equipped, Mario is playing and no lecture or
+     * minigame is running.
+     */
     bool isSlowGo();
-    // How many partners joined the party and are not away (0x71002a92ec).
+    /** How many partners joined the party and are not away. */
     s32 getPartyCount();
-    // Names the Yoshi (the default name when `name` is blank); `registerFont` has the fonts
-    // prepare its characters (0x71002a90ac).
+    /**
+     * Names the Yoshi (the default name when `name` is blank); `registerFont` has the fonts prepare
+     * its characters.
+     */
     void setYoshiName(const char* name, bool registerFont);
-    // Recompute Mario's and the partners' stats from levels and badges (0x71002a8014, 0x71002a82bc).
-    // Resets the pouch for a new game: the switches, Mario's status and belongings, the work and
-    // the clocks, then the boots, the hammer and the stats (0x71002a7810; both parameters are
-    // unused).
+    /**
+     * Recompute Mario's and the partners' stats from levels and badges. Resets the pouch for a new
+     * game: the switches, Mario's status and belongings, the work and the clocks, then the boots,
+     * the hammer and the stats (both parameters are unused).
+     */
     void initGame(const char* gswEvent, bool flag);
-    // Resets Mario's status and belongings and the partners, and names the Yoshi (0x71002a8764).
+    /** Resets Mario's status and belongings and the partners, and names the Yoshi. */
     void initStatus();
-    // Resets the map, battle and minigame work after the status (0x71002a7478).
+    /** Resets the map, battle and minigame work after the status. */
     void initWork();
-    // Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches
-    // cleared; HP stays at least 1 (0x71002a72dc).
+    /**
+     * Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches
+     * cleared; HP stays at least 1.
+     */
     void upgrade();
-    // Whether every picture of gallery group `group` is open (0x71002ad198).
+    /** Whether every picture of gallery group `group` is open. */
     bool isGalleryArtAllOpen(s32 group);
     void reviseMarioParam();
     void revisePartyParam();
-    // Sorts the items, the important things or the badges (0x71002a9824; POUCH_SORT_*).
+    /** Sorts the items, the important things or the badges (POUCH_SORT_*). */
     void sortItems(s32 type);
 
-    // The hammer level from the hammers held, also stored in hammerLv (0x71002a7fa8).
+    /** The hammer level from the hammers held, also stored in hammerLv. */
     // FAKE: always_inline lets large callers (Hammer::update, UIStatusIcon) inline it.
     __attribute__((always_inline)) s32 getHammerLv() {
         if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
@@ -544,10 +572,10 @@ struct PouchData : PouchEventName, PouchStatus {
         return bootsLv;
     }
 
-    // The slot of mail `id`, or -1.
+    /** The slot of mail `id`, or -1. */
     s32 findMail(const std::string& id);
 
-    // Stores mail `id` after the mail received so far.
+    /** Stores mail `id` after the mail received so far. */
     void receiveMail(const std::string& id) {
         s32 count = 0;
         for (s32 i = 0; i < MAIL_COUNT; i++) {
@@ -599,40 +627,30 @@ struct PouchData : PouchEventName, PouchStatus {
     // vCount before this frame's update (sys::time::Manager::Update).
     s32 prevVCount;  // 0x49b0
     s32 vCount;  // btl GetVCount
-    // Set by initGame (what reads it is not known).
+    // Set by initGame. Unknown: what reads it.
     bool newGame;  // 0x49b8
     u8 pad_49b9[0x4a34 - 0x49b9];
     u8 startMode;
     BoundingShapePositions boundingShapes;
     s64 playTime;
-    // FIXME: two readings of the same words were merged; each pair names one member.
     // This frame's step of the base timer as os ticks, and the clock that adds it every frame
-    // (sys::time::Manager::Update). initGame reads them as the play time counted so far and the
-    // tick it was last counted from (it clears the one and starts the other).
-    union {
-        s64 frameTicks;  // 0x4a58
-        s64 playTimeCounted;
-    };
-    union {
-        s64 gameTime;  // 0x4a60
-        s64 playStartTick;
-    };
+    // (sys::time::Manager::Update). initGame starts the clock at the system's tick.
+    s64 frameTicks;  // 0x4a58
+    s64 gameTime;    // 0x4a60
     // The field clock (an os tick count) and its step per frame (the field scripts scale their
     // movement by it).
     s64 fieldTime;  // "time"
-    // The field clock again, held while gameoverNoCheck is set (as playTimeCounted, for the
-    // field clock).
-    union {
-        s64 fieldTimeChecked;  // 0x4a70
-        s64 fieldTimeCounted;
-    };
+    // The field clock again, held while gameoverNoCheck is set.
+    s64 fieldTimeChecked;  // 0x4a70
     f32 fieldTimeStep;
     // The buttons held on each controller (the battle's BtlPadUpdate reads them).
     u32 buttonHold[4];  // 0x4a7c
-    // The buttons pressed this frame (the file select reads bit 8 as decide and bit 9 as
-    // cancel, 0x30 and 0xc0 as the directions) and the stick directions pushed this frame
-    // (0x30000 and 0xc0000).
-    // buttonTriggers: the same for each controller.
+    /**
+     * The buttons pressed this frame (the file select reads bit 8 as decide and bit 9 as
+     * cancel, 0x30 and 0xc0 as the directions) and the stick directions pushed this frame
+     * (0x30000 and 0xc0000).
+     * buttonTriggers: the same for each controller.
+     */
     union {
         u32 buttonTrigger;
         u32 buttonTriggers[4];
@@ -696,23 +714,22 @@ static_assert(offsetof(PouchData, johoyaSaveData) == 0x5828, "PouchData layout")
 static_assert(offsetof(PouchData, gobjItemCount) == 0x5850, "PouchData layout");
 static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");
 
-// The pouch in use (0x7102525040).
+// The pouch in use.
 extern PouchData* g_PouchData;
-// The copy that the script's pouch::Push takes and pouch::Pop puts back (0x7102507c80).
-// Hidden: main reaches it directly from the natives.
+// The copy that the script's pouch::Push takes and pouch::Pop puts back.
 extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
-// Set when coins are gained while the purse is full (0x71026047fa; nothing in main reads it
-// through this address).
+// Set when coins are gained while the purse is full.
 extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;
 
-// Puts item `id` at the top of its list of the pouch in use, moving the others down; fails when the
-// list is full or the item is not kept in one (0x71002abca0).
+/**
+ * Puts item `id` at the top of its list of the pouch in use, moving the others down; fails when the list
+ * is full or the item is not kept in one.
+ */
 bool AddItem(const char* id);
-// Whether the list of item `id` in the pouch in use has an empty slot (0x71002ac090).
+/** Whether the list of item `id` in the pouch in use has an empty slot. */
 bool HasItemRoom(const char* id);
 
-// The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name (0x71002a950c,
-// 0x71002a9600).
+/** The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name. */
 s32 GetPartyId(const char* name);
 s32 GetExPartyId(const char* name);
 

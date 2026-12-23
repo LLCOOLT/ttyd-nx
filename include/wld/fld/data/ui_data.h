@@ -100,7 +100,7 @@ static_assert(sizeof(UIAcMasterData) == 0x38, "UIAcMasterData layout");
 struct UIMapData {
     const char* name;     // 0x00
     const char* locator;  // 0x08
-    u8 pad_10[0x20 - 0x10];
+    const char* texts[2];  // 0x10: the messages of its title and its explanation
 };
 static_assert(sizeof(UIMapData) == 0x20, "UIMapData layout");
 

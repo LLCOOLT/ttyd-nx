@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::gfx pipeline state objects, samplers and buffers from the NintendoSDK (NVN build, statically
-// linked into main). Only what the game calls is declared; sizes are inferred from where the game
+// linked into the game). Only what the game calls is declared; sizes are inferred from where the game
 // keeps them (each Finalize clears the object's last state byte).
 
 #include <stddef.h>
@@ -26,11 +26,13 @@ template <class TTarget>
 class TShader;
 class ViewportScissorStateInfo;
 
-// One vertex attribute of a vertex state (0x28 bytes; the offsets are those of the setters
-// inlined into gfx::util::VertexLayout::initialize, 0x710025185c).
+/**
+ * One vertex attribute of a vertex state (0x28 bytes; the offsets are those of the setters inlined into
+ * gfx::util::VertexLayout::initialize).
+ */
 class VertexAttributeStateInfo {
 public:
-    void SetDefault();  // 0x71001fddc4
+    void SetDefault();
     void SetShaderSlot(int slot) { m_ShaderSlot = static_cast<s16>(slot); }
     void SetBufferIndex(int index) { m_BufferIndex = static_cast<u16>(index); }
     void SetOffset(ptrdiff_t offset) { m_Offset = static_cast<u32>(offset); }
@@ -49,10 +51,10 @@ private:
 };
 static_assert(sizeof(VertexAttributeStateInfo) == 0x28, "VertexAttributeStateInfo layout");
 
-// One vertex buffer of a vertex state (0x10 bytes): its stride.
+/** One vertex buffer of a vertex state (0x10 bytes): its stride. */
 class VertexBufferStateInfo {
 public:
-    void SetDefault();  // 0x71001fddd8
+    void SetDefault();
     void SetStride(ptrdiff_t stride) { m_Stride = static_cast<s32>(stride); }
 
 private:
@@ -62,10 +64,10 @@ private:
 };
 static_assert(sizeof(VertexBufferStateInfo) == 0x10, "VertexBufferStateInfo layout");
 
-// What a vertex state is made from (0x30 bytes): the attribute and buffer arrays.
+/** What a vertex state is made from (0x30 bytes): the attribute and buffer arrays. */
 class VertexStateInfo {
 public:
-    void SetDefault();  // 0x71001fdde0
+    void SetDefault();
     void SetVertexAttributeStateInfoArray(const VertexAttributeStateInfo* attributes, int count) {
         m_pAttributeArray = attributes;
         m_AttributeCount = static_cast<u16>(count);
@@ -127,18 +129,22 @@ enum ChannelMask {
     ChannelMask_All = 0xf,
 };
 
-// One render target's blending (its name is in main's lambda RTTI); only the alpha blending is
-// mapped.
+/**
+ * One render target's blending (its name is in main's lambda RTTI); only the alpha blending is
+ * mapped.
+ */
 class BlendTargetStateInfo {
 public:
     void SetSourceAlphaBlendFactor(BlendFactor value) { m_SourceAlphaBlendFactor = value; }
     void SetDestinationAlphaBlendFactor(BlendFactor value) { m_DestinationAlphaBlendFactor = value; }
     void SetAlphaBlendFunction(BlendFunction value) { m_AlphaBlendFunction = value; }
     void SetChannelMask(int value) { m_ChannelMask = value; }
-    // No blending, every channel written (0x71001fdd30).
+    /** No blending, every channel written. */
     void SetDefault();
-    // The flag and the colour blending are the first four bytes: bit 0 of the flag enables
-    // blending, then the source factor, the destination factor and the function.
+    /**
+     * The flag and the colour blending are the first four bytes: bit 0 of the flag enables
+     * blending, then the source factor, the destination factor and the function.
+     */
     void SetBlendEnabled(bool value) { m_Reserved0[0] = value ? (m_Reserved0[0] | 1) : (m_Reserved0[0] & ~1); }
     void SetSourceColorBlendFactor(BlendFactor value) { m_Reserved0[1] = value; }
     void SetDestinationColorBlendFactor(BlendFactor value) { m_Reserved0[2] = value; }
@@ -160,7 +166,7 @@ public:
         Flag_ScissorEnable = 1 << 3,
     };
 
-    // Solid, counter-clockwise front faces, back faces culled, triangles (0x71001fdcec).
+    /** Solid, counter-clockwise front faces, back faces culled, triangles. */
     void SetDefault();
 
     void SetFillMode(FillMode value) { m_FillMode = value; }
@@ -182,10 +188,10 @@ private:
 };
 static_assert(sizeof(RasterizerStateInfo) == 0x40, "RasterizerStateInfo layout");
 
-// How the render targets blend: the target descriptions and their number.
+/** How the render targets blend: the target descriptions and their number. */
 class BlendStateInfo {
 public:
-    // No targets (0x71001fdd58).
+    /** No targets. */
     void SetDefault();
     void SetBlendTargetStateInfoArray(const BlendTargetStateInfo* targets, int count) {
         m_BlendTargetCount = count;
@@ -205,7 +211,7 @@ public:
         m_BlendConstant[3] = a;
     }
 
-    // m_Flag bits.
+    /** m_Flag bits. */
     enum Flag : u16 {
         Flag_IndependentBlendEnable = 1 << 2,
         Flag_LogicOperationEnable = 1 << 3,
@@ -227,21 +233,21 @@ static_assert(sizeof(BlendStateInfo) == 0x30, "BlendStateInfo layout");
 namespace detail {
 template <class TTarget>
 class DeviceImpl;
-// The implementation class that TBlendState derives from.
+/** The implementation class that TBlendState derives from. */
 template <class TTarget>
 class BlendStateImpl {
 public:
-    BlendStateImpl();   // 0x7100205cd8
-    ~BlendStateImpl();  // 0x7100205ce8
+    BlendStateImpl();
+    ~BlendStateImpl();
 
-    // The size of the memory a state built from `info` needs (0x7100205ccc).
+    /** The size of the memory a state built from `info` needs. */
     static size_t GetRequiredMemorySize(const BlendStateInfo& info);
-    // Gives the state the memory for its target descriptions (0x7100205cec).
+    /** Gives the state the memory for its target descriptions. */
     void SetMemory(void* memory, size_t size);
-    // The memory the state's target descriptions were given (0x7100205cf8).
+    /** The memory the state's target descriptions were given. */
     void* GetMemory();
-    void Initialize(DeviceImpl<TTarget>* device, const BlendStateInfo& info);  // 0x7100205d00
-    void Finalize(DeviceImpl<TTarget>* device);                                // 0x7100205f08
+    void Initialize(DeviceImpl<TTarget>* device, const BlendStateInfo& info);
+    void Finalize(DeviceImpl<TTarget>* device);
 
 private:
     alignas(8) u8 m_Storage[0x28];
@@ -267,15 +273,15 @@ public:
 };
 
 namespace detail {
-// The implementation class that TRasterizerState derives from.
+/** The implementation class that TRasterizerState derives from. */
 template <class TTarget>
 class RasterizerStateImpl {
 public:
-    RasterizerStateImpl();   // 0x7100205b00
-    ~RasterizerStateImpl();  // 0x7100205b10
+    RasterizerStateImpl();
+    ~RasterizerStateImpl();
 
-    void Initialize(DeviceImpl<TTarget>* device, const RasterizerStateInfo& info);  // 0x7100205b14
-    void Finalize(DeviceImpl<TTarget>* device);                                     // 0x7100205cc4
+    void Initialize(DeviceImpl<TTarget>* device, const RasterizerStateInfo& info);
+    void Finalize(DeviceImpl<TTarget>* device);
 
 protected:
     u8 m_Storage[0x30];
@@ -296,11 +302,11 @@ public:
         Impl::Finalize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device));
     }
 
-    // The NVN polygon state at the start of the state's data.
+    /** The NVN polygon state at the start of the state's data. */
     ::NVNpolygonState* GetNvnPolygonState() { return reinterpret_cast<::NVNpolygonState*>(this->m_Storage); }
 
-    // The flag byte of the state's data. Bit 1 enables depth clipping; SetRasterizerState
-    // (0x71001fe69c) hands its inverse to NVN as the depth clamp.
+    // The flag byte of the state's data. Bit 1 enables depth clipping; SetRasterizerState hands its
+    // inverse to NVN as the depth clamp.
     static const s32 FLAGS_OFFSET = 0x2d;
     static const s32 FLAG_DEPTH_CLIP_SHIFT = 1;
     static const u8 FLAG_DEPTH_CLIP = 1 << FLAG_DEPTH_CLIP_SHIFT;
@@ -308,33 +314,35 @@ public:
 };
 
 namespace detail {
-// The implementation class that TVertexState derives from (only what is called by name).
+/** The implementation class that TVertexState derives from (only what is called by name). */
 template <class TTarget>
 class VertexStateImpl {
 public:
-    void SetMemory(void* memory, size_t size);  // 0x710020615c
-    void* GetMemory();                          // 0x7100206168
+    void SetMemory(void* memory, size_t size);
+    void* GetMemory();
 };
 }  // namespace detail
 
 template <class TTarget>
 class TVertexState {
 public:
-    TVertexState();   // 0x710020614c
-    ~TVertexState();  // 0x7100206158
+    TVertexState();
+    ~TVertexState();
 
-    // The work memory a state described by `info` needs (0x71002060d0).
+    /** The work memory a state described by `info` needs. */
     static size_t GetRequiredMemorySize(const VertexStateInfo& info);
-    // Gives the state its work memory (0x710020615c, VertexStateImpl::SetMemory).
+    /** Gives the state its work memory (VertexStateImpl::SetMemory). */
     void SetMemory(void* memory, size_t size) {
         reinterpret_cast<detail::VertexStateImpl<TTarget>*>(this)->SetMemory(memory, size);
     }
-    // Makes the state; `shader` may be null (0x7100206170).
+    /** Makes the state; `shader` may be null. */
     void Initialize(TDevice<TTarget>* device, const VertexStateInfo& info, const TShader<TTarget>* shader);
-    void Finalize(TDevice<TTarget>* device);  // 0x71002064c0
+    void Finalize(TDevice<TTarget>* device);
 
-    // The state's description, as the SDK's ToData() gives it (NVN build; SetMemory writes the
-    // size at 0xc and the memory at 0x10).
+    /**
+     * The state's description, as the SDK's ToData() gives it (NVN build; SetMemory writes the
+     * size at 0xc and the memory at 0x10).
+     */
     struct Data {
         u8 state;
         u8 reserved01[0x0c - 0x01];
@@ -345,7 +353,7 @@ public:
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
     const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
     void* GetMemory() const { return ToData()->pWorkMemory; }
-    // The same through the SDK's implementation class, out of line (0x7100206168).
+    /** The same through the SDK's implementation class, out of line. */
     void* GetMemory() { return reinterpret_cast<detail::VertexStateImpl<TTarget>*>(this)->GetMemory(); }
 
 private:
@@ -355,12 +363,12 @@ private:
 template <class TTarget>
 class TViewportScissorState {
 public:
-    void Finalize(TDevice<TTarget>* device);  // 0x7100206694
+    void Finalize(TDevice<TTarget>* device);
 
-    TViewportScissorState();   // 0x71002064dc
-    ~TViewportScissorState();  // 0x71002064f4
+    TViewportScissorState();
+    ~TViewportScissorState();
 
-    // The state's description, as the SDK's ToData() gives it (NVN build).
+    /** The state's description, as the SDK's ToData() gives it (NVN build). */
     struct Data {
         u8 state;
         u8 flag;
@@ -373,10 +381,10 @@ public:
     };
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
 
-    // The work memory a state described by `info` needs (0x71002064c8).
+    /** The work memory a state described by `info` needs. */
     static size_t GetRequiredMemorySize(const ViewportScissorStateInfo& info);
-    void SetMemory(void* memory, size_t size);  // 0x71002064f8
-    void Initialize(TDevice<TTarget>* device, const ViewportScissorStateInfo& info);  // 0x7100206504
+    void SetMemory(void* memory, size_t size);
+    void Initialize(TDevice<TTarget>* device, const ViewportScissorStateInfo& info);
 
 private:
     u8 m_Storage[0x48];
@@ -394,7 +402,7 @@ enum GpuAccess {
 
 class BufferInfo {
 public:
-    void SetDefault();  // 0x71001fdc24
+    void SetDefault();
 
     void SetSize(size_t value) { m_Size = static_cast<u32>(value); }
     void SetGpuAccessFlags(int value) { m_GpuAccessFlag = value; }
@@ -410,22 +418,22 @@ static_assert(sizeof(BufferInfo) == 0x10, "BufferInfo layout");
 template <class TTarget>
 class TBuffer {
 public:
-    TBuffer();   // 0x71001fe058
-    ~TBuffer();  // 0x71001fe070
+    TBuffer();
+    ~TBuffer();
 
-    // The alignment a buffer described by `info` needs in a memory pool (0x71001fdf2c).
+    /** The alignment a buffer described by `info` needs in a memory pool. */
     static size_t GetBufferAlignment(TDevice<TTarget>* device, const BufferInfo& info);
 
     void Initialize(TDevice<TTarget>* device, const BufferInfo& info, TMemoryPool<TTarget>* memoryPool,
-                    ptrdiff_t memoryPoolOffset, size_t memoryPoolSize);  // 0x71001fe074
-    void Finalize(TDevice<TTarget>* device);  // 0x71001fe154
-    void* Map();                              // 0x71001fe18c
-    void Unmap();                             // 0x71001fe1a0
-    void FlushMappedRange(ptrdiff_t offset, size_t size);  // 0x71001fe1a4
-    void GetGpuAddress(GpuAddress* address) const;          // 0x71001fe1e4
+                    ptrdiff_t memoryPoolOffset, size_t memoryPoolSize);
+    void Finalize(TDevice<TTarget>* device);
+    void* Map();
+    void Unmap();
+    void FlushMappedRange(ptrdiff_t offset, size_t size);
+    void GetGpuAddress(GpuAddress* address) const;
     const ::NVNbuffer* GetNvnBuffer() const { return *reinterpret_cast<const ::NVNbuffer* const*>(m_Storage + 7); }
 
-    // The SDK keeps the object's state in its first byte; 0 until it is initialized.
+    /** The SDK keeps the object's state in its first byte; 0 until it is initialized. */
     bool IsInitialized() const { return m_State != 0; }
 
 private:
@@ -441,7 +449,7 @@ typedef TBuffer<DefaultApi> Buffer;
 
 class ViewportStateInfo {
 public:
-    void SetDefault();  // 0x71001fddec
+    void SetDefault();
 
     void SetOriginX(float value) { m_OriginX = value; }
     void SetOriginY(float value) { m_OriginY = value; }
@@ -459,7 +467,7 @@ static_assert(sizeof(ViewportStateInfo) == 0x30, "ViewportStateInfo layout");
 
 class ScissorStateInfo {
 public:
-    void SetDefault();  // 0x71001fddfc
+    void SetDefault();
 
     void SetOriginX(int value) { m_OriginX = value; }
     void SetOriginY(int value) { m_OriginY = value; }
@@ -481,7 +489,7 @@ public:
         Flag_ScissorEnable = 1 << 0,
     };
 
-    void SetDefault();  // 0x71001fde04
+    void SetDefault();
 
     void SetScissorEnabled(bool value) { m_Flag = value ? (m_Flag | Flag_ScissorEnable) : (m_Flag & ~Flag_ScissorEnable); }
     void SetViewportStateInfoArray(const ViewportStateInfo* value, int count) {
@@ -507,13 +515,13 @@ static_assert(sizeof(ViewportScissorStateInfo) == 0x20, "ViewportScissorStateInf
 
 namespace util {
 
-// A viewport-scissor state with the storage for `N` viewports (nn::gfx::util, header-only).
+/** A viewport-scissor state with the storage for `N` viewports (nn::gfx::util, header-only). */
 template <int N>
 class ViewportScissorStateHolder {
 public:
     ViewportScissorState& Get() { return m_State; }
 
-    // Gives the state its work memory and builds it.
+    /** Gives the state its work memory and builds it. */
     void Initialize(TDevice<DefaultApi>* device, const ViewportScissorStateInfo& info) {
         size_t size = ViewportScissorState::GetRequiredMemorySize(info);
         m_State.SetMemory(m_Header, size);

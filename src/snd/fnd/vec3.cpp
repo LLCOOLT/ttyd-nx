@@ -1,6 +1,4 @@
-// snd::fnd::Vec3 has only inline members, so every unit that builds one emits its vtable, and the
-// first in link order provides the copy the others reach through the GOT. In main that copy is
-// not in the effect units that use it, so it is emitted here.
+// snd::fnd::Vec3 has only inline members; this file is where the program's copy of its vtable is.
 
 #include "snd/fnd/vec3.h"
 

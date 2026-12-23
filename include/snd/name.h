@@ -16,7 +16,7 @@ public:
     explicit Name(const char* name);
     virtual ~Name();
 
-    // Copies `name` (an empty name for null).
+    /** Copies `name` (an empty name for null). */
     virtual void SetName(const char* name);
     virtual const char* GetName() const { return m_Name.get(); }
 
@@ -29,16 +29,15 @@ class Manager;
 class Obj : public Name {
 public:
     Obj(Manager* owner, const char* name);
-    // (0x7100040a5c)
     ~Obj() override;
 
-    // Gives the object back to the manager that made it.
+    /** Gives the object back to the manager that made it. */
     virtual void Release() = 0;
-    // Called once a frame.
+    /** Called once a frame. */
     virtual void Update() = 0;
     virtual void Finalize() {}
 
-    // The manager that made it.
+    /** The manager that made it. */
     Manager* GetOwner() const { return m_Owner; }
 
 protected:

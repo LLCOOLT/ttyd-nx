@@ -34,40 +34,44 @@ public:
     static const s32 MODE_KEY_TYPE_L = 2;
     static const s32 MODE_KEY_TYPE_M = 7;
 
-    // Inlined into Create.
+    /** Inlined into Create. */
     explicit C_Load(Manager* manager);
-    // 0x7100a1aea4.
     ~C_Load() override;
-    // 0x7100a1b304.
     bool exec() override;
 
-    // Creates the scene under the scene manager (0x7100a21ce8).
+    /** Creates the scene under the scene manager. */
     static Scene* Create(Manager* manager, const char* name);
 
-    // Plays the arrow animation of the slot under the cursor: how it points from slot
-    // m_Cursor to m_Target, or its "off" animation (0x7100a20624).
+    /**
+     * Plays the arrow animation of the slot under the cursor: how it points from slot m_Cursor to
+     * m_Target, or its "off" animation.
+     */
     void playArrowAnim(bool off);
-    // Shows the key guide of the current mode, with its sound when `sound` is set (0x7100a20704).
+    /** Shows the key guide of the current mode, with its sound when `sound` is set. */
     void openKeyGuide(bool sound);
-    // Moves the cursor over the two rows of two slots with the directions pressed this frame;
-    // true when it moved (0x7100a207ec).
+    /**
+     * Moves the cursor over the two rows of two slots with the directions pressed this frame; true
+     * when it moved.
+     */
     bool moveCursor();
-    // Opens the slot window: the slots move in from their "out" places with the slot the pouch
-    // was saved to selected (0x7100a1e6c0).
+    /**
+     * Opens the slot window: the slots move in from their "out" places with the slot the pouch was
+     * saved to selected.
+     */
     void openWindow();
-    // Shows pouch `pouch` on slot `slot`'s layer (0x7100a1eb4c).
+    /** Shows pouch `pouch` on slot `slot`'s layer. */
     void setupSlot(s32 slot, s32 pouch);
-    // Starts moving the slots towards mode `mode`: m_Mode becomes 1 (moving) until the timer
-    // runs out, and each slot's target place is picked from the base layer's locators
-    // (0x7100a20a78).
+    /**
+     * Starts moving the slots towards mode `mode`: m_Mode becomes 1 (moving) until the timer runs
+     * out, and each slot's target place is picked from the base layer's locators.
+     */
     void changeMode(s32 mode);
-    // Starts loading the seven layers, each with a callback that sets it up once built (inlined
-    // into exec).
+    /** Starts loading the seven layers, each with a callback that sets it up once built. */
     void CreateSaveSlot();
-    // The slot window's step: its text, then the current mode (inlined into exec).
+    /** The slot window's step: its text, then the current mode. */
     void updateSelect();
 
-    // The states of exec (m_LoadStep).
+    /** The states of exec (m_LoadStep). */
     enum LoadStep : s32 {
         LOAD_STEP_CREATE = 0,       // loads the script and the layers
         LOAD_STEP_WAIT_LAYERS = 1,  // waits for them, then starts "void load::start()"
@@ -92,7 +96,7 @@ public:
         LOAD_STEP_TO_TITLE = 20,    // back to the title
     };
 
-    // The steps of the slot window (m_Mode).
+    /** The steps of the slot window (m_Mode). */
     enum Mode : s32 {
         MODE_MOVE = 1,               // the slots move to their places, then m_NextMode
         MODE_SELECT = MODE_KEY_TYPE_L,

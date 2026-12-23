@@ -1,6 +1,6 @@
 #pragma once
 
-// snd::fx::FFT: the sound library's fast Fourier transform (a plain class; the name is invented). It
+// snd::fx::FFT: the sound library's fast Fourier transform (a plain class). It
 // keeps a window, a sine table and a bit-reversal table for one transform size; the spectrum meter
 // (snd::fx::FxSpectrum) and the FFT analysis (nn::atk::FxFFT) use it.
 
@@ -12,19 +12,19 @@ namespace fx {
 
 class FFT {
 public:
-    // (0x71000a9d3c)
     FFT();
-    // (0x71000a9d50)
     ~FFT();
 
-    // Makes the tables for `size` points and the window of type `window` (0x71000a9e28).
+    /** Makes the tables for `size` points and the window of type `window`. */
     void Initialize(s32 size, s32 window);
-    // Windows `real` and transforms it in place, with `imag` as the imaginary part (0x71000aad08).
+    /** Windows `real` and transforms it in place, with `imag` as the imaginary part. */
     void Transform(f32* real, f32* imag);
-    // The magnitude of the first half of the spectrum, scaled by 2 / size (0x71000aae94).
+    /** The magnitude of the first half of the spectrum, scaled by 2 / size. */
     void GetMagnitude(f32* out, const f32* real, const f32* imag);
-    // Fills the window with type `type` (1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat
-    // top, otherwise rectangular) and keeps its mean (0x71000aa288).
+    /**
+     * Fills the window with type `type` (1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat
+     * top, otherwise rectangular) and keeps its mean.
+     */
     void MakeWindow(s32 type);
 
     // The number of points.

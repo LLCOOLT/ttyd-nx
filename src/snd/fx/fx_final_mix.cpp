@@ -24,8 +24,7 @@ FxFinalMix::FxFinalMix() : m_IsActive(false) {
 
 FxFinalMix::~FxFinalMix() { m_Filters.reset(nullptr); }
 
-// Runs one block of the finished mix through the filters, while they are switched on.
-// 0x71000affa0
+/** Runs one block of the finished mix through the filters, while they are switched on. */
 void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (!m_IsActive) {
         return;
@@ -100,7 +99,7 @@ FxFinalMix::BiQuad4::~BiQuad4() {
     }
 }
 
-// Switches the filtering on or off.
+/** Switches the filtering on or off. */
 void FxFinalMix::SetActive(bool active) { m_IsActive = active; }
 
 }  // namespace atk

@@ -8,7 +8,7 @@
 
 namespace snd {
 
-// An entry of "snd::data::s_battleDataList" (0x68 bytes): the music of a battle by name.
+/** An entry of "snd::data::s_battleDataList" (0x68 bytes): the music of a battle by name. */
 struct BattleData {
     const char* name;
     // The volume of the music.
@@ -31,14 +31,16 @@ static_assert(sizeof(BattleData) == 0x68, "BattleData layout");
 static_assert(offsetof(BattleData, continueFieldBgm) == 0xc, "BattleData layout");
 
 namespace data {
-// The battle data entry called `name`, or null (0x71007ea110).
+/** The battle data entry called `name`, or null. */
 const BattleData* GetBattleData(const char* name);
 }  // namespace data
 
 class Battle {
 public:
-    // The steps of Update: prepare the tracks, start them, the intro, the main music, the switch
-    // to the command music and back.
+    /**
+     * The steps of Update: prepare the tracks, start them, the intro, the main music, the switch
+     * to the command music and back.
+     */
     enum State {
         STATE_NONE,
         STATE_PREPARE,
@@ -50,41 +52,46 @@ public:
         STATE_TO_COMMAND,
     };
 
-    virtual ~Battle();  // 0x71007ea2a0
+    virtual ~Battle();
 
-    // Built inline by GogoS::Initialize (0x2d8 bytes); updated each frame by GogoS::Update
-    // (0x71007ea3e8).
-    // Out of line (battle.cpp) for the vtable's sake (see snd::Gobj), inlined by the link.
+    /**
+     * Built inline by GogoS::Initialize (0x2d8 bytes); updated each frame by GogoS::Update. Out of
+     * line (battle.cpp) for the vtable's sake (see snd::Gobj), inlined by the link.
+     */
     Battle();
     void Update();
-    // The parts of Update, inlined by the link: the state machine, the start of the three tracks and the
-    // cross-fades between the main and the command music.
+    /**
+     * The parts of Update, inlined by the link: the state machine, the start of the three tracks and the
+     * cross-fades between the main and the command music.
+     */
     void UpdateState(s32 state);
     void StartTracks();
     void CrossFadeToMain();
     void CrossFadeToCommand();
 
-    // Plays the battle music `flag_name` (0x71007eac44), or the stage's when null. `start` picks
-    // the intro: 0 a normal start, 1 Mario's first strike, 2 the enemy's.
+    /**
+     * Plays the battle music `flag_name`, or the stage's when null. `start` picks the intro: 0 a
+     * normal start, 1 Mario's first strike, 2 the enemy's.
+     */
     void Play(const char* flag_name, s32 start);
-    // Stops it over `fade` milliseconds (0x71007eaaf8).
+    /** Stops it over `fade` milliseconds. */
     void Stop(f32 fade);
-    // Stops the music and the fanfare that is playing at once (the destructor's body).
+    /** Stops the music and the fanfare that is playing at once (the destructor's body). */
     void StopAll();
-    // Sets the volume of the battle music (0x71007eaee0).
+    /** Sets the volume of the battle music. */
     void SetVolume(f32 vol, f32 fade);
-    // Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the
-    // sound data has that variant (0x71007eafac, 0x71007eb0e8).
+    /**
+     * Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the
+     * sound data has that variant.
+     */
     Handle PlayVariant(const char* slot, const char* name);
     Handle PrepareVariant(const char* slot, const char* name);
 
-    // Plays the fanfare `name`, and the battle's two fanfares after stopping the music
-    // (0x71007eb280, 0x71007eb310, 0x71007eb3c0).
+    /** Plays the fanfare `name`, and the battle's two fanfares after stopping the music. */
     static void PlayFanfare(const char* name);
     static void PlayWinFanfare();
     static void PlayFanfare2();
-    // Keeps the field's music and ambience settings and silences them for the battle
-    // (0x71007eb470).
+    /** Keeps the field's music and ambience settings and silences them for the battle. */
     static void EnterBattle(f32 fade);
 
     s32 m_State;  // 0x08
@@ -114,7 +121,7 @@ public:
     // The requests to switch to the command music and back to the main music.
     bool m_RequestCommand;  // 0x2ac
     bool m_RequestMain;  // 0x2ad
-    bool m_Unknown2ae;  // 0x2ae
+    bool reserved_2ae;  // 0x2ae
     // Whether the normal battle music plays (the btl native IsNormalBGM).
     bool m_NormalBGM;  // 0x2af
     // The battle fanfare ("btlFF"); GogoS::Finalize stops it if it still plays.
@@ -133,14 +140,14 @@ static_assert(offsetof(Battle, m_IntroVoice) == 0x260, "Battle layout");
 static_assert(offsetof(Battle, m_RequestCommand) == 0x2ac, "Battle layout");
 static_assert(offsetof(Battle, m_SavedAmbLpf) == 0x2d4, "Battle layout");
 
-// The battle music, created with the sound manager (0x71025dbb90). Defined with snd::GogoS, whose
-// unit and the natives' reach it directly.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The battle music, created with the sound manager. Defined with snd::GogoS, whose unit and the
+// natives' reach it directly.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Battle* g_Battle;
 
-// The battle sound data module, "data/data_sndBattle.elf" (0x7100ee30d8; opened by
-// snd::SetupThread, its "snd::data::s_battleDataList" read by the battle music). Main reaches it
-// directly only from snd::data::GetBattleData's unit, through the GOT everywhere else.
+// The battle sound data module, "data/data_sndBattle.elf" (opened by snd::SetupThread, its
+// "snd::data::s_battleDataList" read by the battle music). Main reaches it directly only from
+// snd::data::GetBattleData's unit, through the GOT everywhere else.
 extern Handle g_BattleElf;
 
 }  // namespace snd

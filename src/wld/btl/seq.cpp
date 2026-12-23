@@ -146,6 +146,7 @@ __attribute__((always_inline)) inline bool IsAlive(BTLUNIT* unit) {
 
 // Whether the unit is alive (not KO'd by its status) and has HP left. BTLUNIT::checkStatus is inlined
 // only at link time, so its turn and power come first in the frame (power at x29-4, as in main).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsLiving(BTLUNIT* unit) {
     return !unit->checkStatus(STATUS_DEAD) && unit->m_Hp >= 1;
 }

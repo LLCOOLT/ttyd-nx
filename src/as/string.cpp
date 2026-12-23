@@ -5,10 +5,12 @@
 
 namespace as {
 
+/** Memory for as::string's characters. */
 void* AllocString(size_t size) {
     return Alloc(size);
 }
 
+/** Frees the memory of a script string. */
 void FreeString(void* ptr, size_t size) {
     Free(ptr);
 }
@@ -45,6 +47,7 @@ const char& string::operator[](size_t index) const {
     return basic_string::operator[](index);
 }
 
+/** The characters, or null when the string is empty. */
 const char* string::c_str_or_null() const {
     const char* str = basic_string::c_str();
     if (str != nullptr && *str == '\0') {

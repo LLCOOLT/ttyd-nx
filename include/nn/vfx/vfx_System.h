@@ -1,7 +1,7 @@
 #pragma once
 
-// nn::vfx::System from NintendoWare's effect runtime (statically linked into main): only the
-// draw-path callbacks the game sets are declared. For the names see docs/NAME_PROVENANCE.md.
+// nn::vfx::System from NintendoWare's effect runtime (linked into the game): only the draw-path
+// callbacks the game sets are declared. For the names see docs/NAME_PROVENANCE.md.
 
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -15,7 +15,7 @@ namespace vfx {
 class Emitter;
 class Handle;
 
-// One of the eight draw-path callback slots.
+/** One of the eight draw-path callback slots. */
 enum DrawPathCallbackId {
     DrawPathCallbackId_7 = 6,
 };
@@ -26,26 +26,30 @@ typedef u32 DrawPathFlag;
 // What a draw-path callback is given before the emitters of its path are drawn.
 namespace detail {
 
-// The runtime's per-frame GPU buffer (only what eft's custom shader callback calls).
+/** The runtime's per-frame GPU buffer (only what eft's custom shader callback calls). */
 class TemporaryBuffer {
 public:
-    // Space of `size` bytes for this frame, its GPU address in `*pOutAddress`; null when the
-    // buffer is not set up or `size` is 0 (0x71001e73e4).
+    /**
+     * Space of `size` bytes for this frame, its GPU address in `*pOutAddress`; null when the buffer
+     * is not set up or `size` is 0.
+     */
     void* Map(nn::gfx::GpuAddress* pOutAddress, size_t size);
 };
 
-// An emitter's compiled shader (only what eft's custom shader callback calls).
+/** An emitter's compiled shader (only what eft's custom shader callback calls). */
 class Shader {
 public:
-    // Binds `address` as custom uniform block `id` of the vertex and pixel stages, where the
-    // shader has one (0x71001d67ec).
+    /**
+     * Binds `address` as custom uniform block `id` of the vertex and pixel stages, where the shader
+     * has one.
+     */
     bool BindCustomUniformBlock(nn::gfx::CommandBuffer* pCommandBuffer, u32 id,
                                 const nn::gfx::GpuAddress* address, size_t size);
 };
 
 }  // namespace detail
 
-// What the draw of an emitter passes down (only the temporary buffer is laid out).
+/** What the draw of an emitter passes down (only the temporary buffer is laid out). */
 struct DrawParameterArg {
     u8 pad_00[0x30];
     detail::TemporaryBuffer* pTemporaryBuffer;  // 0x30
@@ -60,7 +64,7 @@ struct RenderStateSetArg {
     void* pad_20;                            // 0x20
     DrawParameterArg* pDrawParameterArg;     // 0x28
 
-    // The emitter's shader of this draw's type; null for type 3 (0x71001c0174).
+    /** The emitter's shader of this draw's type; null for type 3. */
     detail::Shader* GetShader();
 };
 static_assert(sizeof(RenderStateSetArg) == 0x30, "RenderStateSetArg layout");
@@ -68,8 +72,10 @@ static_assert(offsetof(RenderStateSetArg, pDrawParameterArg) == 0x28, "RenderSta
 
 typedef void (*DrawPathRenderStateSetCallback)(RenderStateSetArg& arg);
 
-// What the custom action callbacks of an emitter are given (only what eft's light callbacks read
-// is laid out).
+/**
+ * What the custom action callbacks of an emitter are given (only what eft's light callbacks read
+ * is laid out).
+ */
 struct EmitterPostCalcArg {
     Emitter* pEmitter;  // 0x00
 };
@@ -91,14 +97,14 @@ struct ParticleCalcArg {
     void* pUserData;    // 0x00
     u8 pad_08[0x10 - 0x08];
     Emitter* pEmitter;  // 0x10
-    f32 m_018;          // 0x18: particle frame
-    f32 m_01c;          // 0x1c: particle life
+    f32 frame;          // 0x18: the particle's
+    f32 life;           // 0x1c: the particle's
     s32 particleIndex;  // 0x20: index into the emitter's particle arrays
     u32 pad_24;
 };
 static_assert(sizeof(ParticleCalcArg) == 0x28, "ParticleCalcArg layout");
 static_assert(offsetof(ParticleCalcArg, particleIndex) == 0x20, "ParticleCalcArg layout");
-// What the custom field callback is given.
+/** What the custom field callback is given. */
 struct CustomFieldArg {
     void* pParticle;    // 0x00
     Emitter* pEmitter;  // 0x08
@@ -106,19 +112,19 @@ struct CustomFieldArg {
 static_assert(sizeof(CustomFieldArg) == 0x10, "CustomFieldArg layout");
 static_assert(offsetof(CustomFieldArg, pEmitter) == 0x8, "CustomFieldArg layout");
 
-// The callbacks of one custom action or custom shader slot (0x58 bytes, eleven pointers). The game
-// sets the ones it uses and leaves the rest null; only those are named. Slot 0 holds a function
-// that returns true (0x71001c01a0) in every set.
+// The callbacks of one custom action or custom shader slot (0x58 bytes, eleven pointers). The game sets
+// the ones it uses and leaves the rest null; only those are named. Slot 0 holds a function that returns
+// true in every set.
 typedef bool (*ParticleEmitCallback)(ParticleEmitArg& arg);
 typedef bool (*ParticleRemoveCallback)(ParticleRemoveArg& arg);
 typedef void (*ParticleCalcCallback)(ParticleCalcArg& arg);
 typedef void (*EmitterPostCalcCallback)(EmitterPostCalcArg& arg);
 typedef bool (*RenderStateSetCallback)(RenderStateSetArg& arg);
 typedef bool (*CustomFieldCalcCallback)(CustomFieldArg& arg);
-bool CallbackReturnsTrue(void* arg);  // 0x71001c01a0
+bool CallbackReturnsTrue(void* arg);
 
 struct CallbackSet {
-    // All empty; System::SetCallback fills slot 0.
+    /** All empty; System::SetCallback fills slot 0. */
     CallbackSet() : m_Default(nullptr), m_Slot1(nullptr), m_Slot2(nullptr),
                     m_Slot3(nullptr), m_EmitterPostCalc(nullptr), m_Slot5(nullptr), m_Slot6(nullptr),
                     m_ParticleEmit(nullptr), m_ParticleRemove(nullptr), m_ParticleCalc(nullptr),
@@ -138,7 +144,7 @@ struct CallbackSet {
     void* m_RenderStateSetOrCustomField;      // 0x50
 };
 
-// The callback slots the game fills: the custom actions use 0-4, the custom shaders 9-15.
+/** The callback slots the game fills: the custom actions use 0-4, the custom shaders 9-15. */
 enum CallbackId {
     CallbackId_CustomAction1 = 0,
     CallbackId_CustomAction2 = 1,
@@ -218,10 +224,12 @@ static_assert(sizeof(Config) == 0x58, "Config layout");
 static_assert(offsetof(Config, m_SuperStripeCount) == 0x30, "Config layout");
 static_assert(offsetof(Config, m_GpuBufferSize) == 0x50, "Config layout");
 
-// The camera the system draws with (built on the stack by eft::Manager::setCamera).
+/** The camera the system draws with (built on the stack by eft::Manager::setCamera). */
 struct ViewParam {
-    // The view, projection and view-projection matrices, the eye and the near and far planes
-    // (inlined in main).
+    /**
+     * The view, projection and view-projection matrices, the eye and the near and far planes
+     * (inlined).
+     */
     void Set(const nn::util::MatrixRowMajor4x3fType& viewMatrix, const nn::util::MatrixRowMajor4x4fType& projMatrix,
              const nn::util::Vector3fType& eyePos, f32 nearZ, f32 farZ) {
         float32x4_t r0 = vsetq_lane_f32(0.0f, viewMatrix._m.val[0], 3);
@@ -275,9 +283,9 @@ struct ViewParam {
         m_FarZ = farZ;
         m_NearFarProduct = nearZ * farZ;
         m_FarMinusNear = farZ - nearZ;
-        m_Unk130 = 1.0f;
-        m_Unk134 = 1.0f;
-        m_Unk138 = 0.0001f;
+        reserved_130 = 1.0f;
+        reserved_134 = 1.0f;
+        reserved_138 = 0.0001f;
     }
 
     nn::util::MatrixRowMajor4x4fType m_ViewMtxCol;      // 0x00
@@ -290,16 +298,16 @@ struct ViewParam {
     f32 m_FarZ;                                         // 0x124
     f32 m_NearFarProduct;                               // 0x128
     f32 m_FarMinusNear;                                 // 0x12c
-    f32 m_Unk130;                                       // 0x130
-    f32 m_Unk134;                                       // 0x134
-    f32 m_Unk138;                                       // 0x138
-    u32 m_Unk13c;                                       // 0x13c
+    f32 reserved_130;                                       // 0x130
+    f32 reserved_134;                                       // 0x134
+    f32 reserved_138;                                       // 0x138
+    u32 reserved_13c;                                       // 0x13c
 };
 static_assert(sizeof(ViewParam) == 0x140, "ViewParam layout");
 static_assert(offsetof(ViewParam, m_EyePos) == 0x110, "ViewParam layout");
 static_assert(offsetof(ViewParam, m_FarMinusNear) == 0x12c, "ViewParam layout");
 
-// What the emitter culling callback is given.
+/** What the emitter culling callback is given. */
 struct EmitterCalcLodArg {
     Emitter* pEmitter;  // 0x00
 };
@@ -312,11 +320,13 @@ typedef bool (*RegisterSamplerSlot)(nn::gfx::DescriptorSlot* slot, const nn::gfx
 typedef void (*UnregisterTextureViewSlot)(nn::gfx::DescriptorSlot* slot,
                                           const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, void* userData);
 
-// A resource (.ptcl) entered into the system. Only what the game calls is declared.
+/** A resource (.ptcl) entered into the system. Only what the game calls is declared. */
 class Resource {
 public:
-    // Hands the views of the resource's textures to `callback` for descriptor slots, or takes them
-    // back (0x71001d4958, 0x71001d4c64).
+    /**
+     * Hands the views of the resource's textures to `callback` for descriptor slots, or takes them
+     * back.
+     */
     void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
     void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);
 
@@ -325,13 +335,15 @@ public:
 };
 static_assert(offsetof(Resource, m_IsSetup) == 0x9, "Resource layout");
 
-// Whether Calculate swaps the emitters' GPU buffers (the values are not known).
+/** Whether Calculate swaps the emitters' GPU buffers (the values are not known). */
 enum BufferSwapMode {
     BufferSwapMode_Swap = 1,
 };
 
-// The draw paths each group's emitters use, per processing block (the SDK's names are not known;
-// EffectDrawObj::draw 0x7100256cf0 inlines the scans of System::IsHas*Emitter over them).
+/**
+ * The draw paths each group's emitters use, per processing block (the SDK's names are not known;
+ * EffectDrawObj::draw inlines the scans of System::IsHas*Emitter over them).
+ */
 struct ProcessingFlags {
     u8 pad_00[0x08];
     DrawPathFlag m_RenderingFlags[64];     // 0x008: per group
@@ -354,22 +366,24 @@ static_assert(offsetof(ProcessingFlagList, m_pItems) == 0x10, "ProcessingFlagLis
 
 class System {
 public:
-    // The system's lifetime and frame (library functions, not counted).
-    explicit System(const Config& config);  // 0x71001dd970
+    /** The system's lifetime and frame (library functions, not counted). */
+    explicit System(const Config& config);
     virtual ~System();
-    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001e0408
-    void RegisterSamplerToDescriptorPool(RegisterSamplerSlot callback, void* userData);          // 0x71001e0414
+    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
+    void RegisterSamplerToDescriptorPool(RegisterSamplerSlot callback, void* userData);
     void SetEmitterCalcLodCallback(EmitterCalcLodCallback callback) { m_EmitterCalcLodCallback = callback; }
-    void BeginFrame();                                                   // 0x71001df034
-    void Calculate(s32 groupId, f32 frameRate, bool swapBuffer);         // 0x71001df534
-    void SetViewParam(s32 processingIndex, const ViewParam* viewParam);  // 0x71001df598
+    void BeginFrame();
+    void Calculate(s32 groupId, f32 frameRate, bool swapBuffer);
+    void SetViewParam(s32 processingIndex, const ViewParam* viewParam);
     void Draw(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, s32 groupId, DrawPathFlag flag,
-              bool doComputeShaderProcess, bool doDraw, void* pUserParam);  // 0x71001df63c
-    void AddSortBuffer(s32 processingIndex, s32 groupId, DrawPathFlag flag);  // 0x71001df8ec
+              bool doComputeShaderProcess, bool doDraw, void* pUserParam);
+    void AddSortBuffer(s32 processingIndex, s32 groupId, DrawPathFlag flag);
     void DrawSortBuffer(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, bool doDraw,
-                        void* pUserParam);  // 0x71001dfa14
-    // Whether an emitter of group `groupId` draws in, uses a custom shader in, or runs a custom
-    // action in a draw path of `flag` (inlined in main: a scan of the per-thread flags).
+                        void* pUserParam);
+    /**
+     * Whether an emitter of group `groupId` draws in, uses a custom shader in, or runs a custom
+     * action in a draw path of `flag` (inlined: a scan of the per-thread flags).
+     */
     bool IsHasRenderingEmitter(s32 groupId, DrawPathFlag flag) const {
         for (s32 i = 0; i < m_ProcessingCount; i++) {
             if (m_pProcessingFlags[i].m_RenderingFlags[groupId] & flag) {
@@ -395,7 +409,7 @@ public:
         return false;
     }
 
-    // Sets the callbacks of slot `id` (inlined in main), with CallbackReturnsTrue as slot 0.
+    /** Sets the callbacks of slot `id` (inlined), with CallbackReturnsTrue as slot 0. */
     void SetCallback(CallbackId id, CallbackSet callbacks) {
         m_IsCallbackSet[id] = true;
         m_CallbackSets[id] = callbacks;
@@ -420,29 +434,34 @@ public:
     EmitterCalcLodCallback m_EmitterCalcLodCallback;  // 0x11f8
     u8 pad_1200[0x1708 - 0x1200];
 
-    // Enters the resource binary `binary` as resource `resourceId` (0x71001de9c8) and takes it out
-    // again (0x71001de94c).
+    /** Enters the resource binary `binary` as resource `resourceId` and takes it out again. */
     bool EntryResource(Heap* heap, void* binary, s32 resourceId, bool delayCompile, Resource* residentResource);
     void ClearResource(Heap* heap, s32 resourceId);
-    // Resource `resourceId`, or null while it is not set up (inlined in main: the resource array
-    // at 0x98 and the resource's flag at 0x09).
+    /**
+     * Resource `resourceId`, or null while it is not set up (inlined: the resource array at 0x98 and
+     * the resource's flag at 0x09).
+     */
     Resource* GetResource(s32 resourceId) const {
         Resource* resource = m_pResources[resourceId];
         return resource->m_IsSetup ? resource : nullptr;
     }
-    // The id of the emitter set called `name` in resource `resourceId`, or -1 (0x71001dfd24).
+    /** The id of the emitter set called `name` in resource `resourceId`, or -1. */
     s32 SearchEmitterSetId(const char* name, s32 resourceId) const;
-    // Creates emitter set `emitterSetId` of resource `resourceId` in group `groupId` and points
-    // `handle` at it; false when it could not (0x71001dedd0).
+    /**
+     * Creates emitter set `emitterSetId` of resource `resourceId` in group `groupId` and points
+     * `handle` at it; false when it could not.
+     */
     bool CreateEmitterSetId(Handle* handle, s32 emitterSetId, s32 resourceId, s32 groupId, void*,
                             bool);
-    // Sets the callback of slot `id` and the draw paths it applies to (0x71001dfd44).
+    /** Sets the callback of slot `id` and the draw paths it applies to. */
     void SetDrawPathRenderStateSetCallback(DrawPathCallbackId id, DrawPathFlag flag,
                                            DrawPathRenderStateSetCallback callback);
-    // Runs the compute pass of the stream-out emitters (calculation type 2) of the draw paths in
-    // `flag`, then invalidates the shader memory (0x71001dfe98; the name is ours, not the SDK's).
+    /**
+     * Runs the compute pass of the stream-out emitters (calculation type 2) of the draw paths in
+     * `flag`, then invalidates the shader memory (the name is ours, not the SDK's).
+     */
     void DispatchStreamOutEmitters(nn::gfx::CommandBuffer* pCommandBuffer, void* pUserParam, DrawPathFlag flag);
-    // 0x71001df534 and 0x71001dfccc (the eft manager's frame).
+    /** One frame of a group's emitters; without a group, of every group (the eft manager's frame). */
     void Calculate(s32 groupId, f32 frameRate, BufferSwapMode mode);
     void SwapBuffer();
 };

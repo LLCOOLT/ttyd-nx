@@ -13,7 +13,7 @@ namespace hid {
 typedef uint32_t NpadIdType;
 struct NpadStyleTag;
 
-// How a single Joy-Con is held.
+/** How a single Joy-Con is held. */
 enum NpadJoyHoldType {
     NpadJoyHoldType_Horizontal = 1,
 };
@@ -28,8 +28,10 @@ struct AnalogStickState {
     int32_t y;
 };
 
-// The attributes of a state: connected (bit 0); for two Joy-Con, the left (bit 2) and the right
-// (bit 4) one.
+/**
+ * The attributes of a state: connected (bit 0); for two Joy-Con, the left (bit 2) and the right
+ * (bit 4) one.
+ */
 enum NpadAttribute {
     NpadAttribute_IsConnected = 0x1,
     NpadAttribute_IsLeftConnected = 0x4,

@@ -1,7 +1,6 @@
 #pragma once
 
 // snd::fx::FxMute: the mute (class name from RTTI); snd::target::FxMuteNX is its back-end version.
-// Only the parts decompiled so far are declared.
 
 #include "snd/fx/fx_base.h"
 

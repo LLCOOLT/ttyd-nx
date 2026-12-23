@@ -17,17 +17,19 @@
 
 namespace mri {
 
-// The frames of this step, two at most.
+/** The frames of this step, two at most. */
 static inline f32 WindStep() {
     return std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
 }
 
-// The spin of a blown character: 10 degrees a frame, the way the wind blows it (puniModeWind_kaiten
-// of the GameCube game). A character down (motion 9) stops spinning.
+/**
+ * The spin of a blown character: 10 degrees a frame, the way the wind blows it (puniModeWind_kaiten
+ * of the GameCube game). A character down (motion 9) stops spinning.
+ */
 static inline void Spin(Puni* puni) {
-    if (puni->m_Anim == 9) {
+    if (puni->m_Anim == POSE_END_NUM) {
         puni->m_Roll = 0.0f;
-        puni->m_RollSpeed = 0.0f;
+        puni->m_OffsetY = 0.0f;
         return;
     }
     f32 step = WindStep();
@@ -45,17 +47,17 @@ static inline void Spin(Puni* puni) {
     }
 }
 
-// The height a wind of `wind` blows a character to.
+/** The height a wind of `wind` blows a character to. */
 static inline f32 WindHeight(f32 wind) {
     return (wind / 100.0f * 6.0f + 2.0f) * 0.1f;
 }
 
-// Whether the punis fight (a battle): only the ones of the field, not the dummies.
+/** Whether the punis fight (a battle): only the ones of the field, not the dummies. */
 static inline bool InBattle(Puni* puni) {
-    return g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK && puni->m_Random < DUMMY_NUM;
+    return g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK && puni->m_Number < DUMMY_NUM;
 }
 
-// How much a frame the push grows by (inc) and slows by (dec), for the jabbies and their enemies.
+/** How much a frame the push grows by (inc) and slows by (dec), for the jabbies and their enemies. */
 static inline f32 WindInc(Puni* puni) {
     return (puni->m_Flags & PUNI_FLAG_Mikata) ? PUNI_WIND_INC_XZSPEED : TOGE_WIND_INC_XZSPEED;
 }
@@ -64,26 +66,23 @@ static inline f32 WindDec(Puni* puni) {
     return (puni->m_Flags & PUNI_FLAG_Mikata) ? PUNI_WIND_DEC_XZSPEED : TOGE_WIND_DEC_XZSPEED;
 }
 
-// Whether the wind still blows the character and it is more than 3 away from the player.
+/** Whether the wind still blows the character and it is more than 3 away from the player. */
 static inline bool BlownPast(Puni* puni, wld::fld::player::Player* mario) {
     f32 dist = std::fabs(puni->m_Pos.get_x() - mario->m_Position.get_x());
     return puni->m_Wind > 0.0f && dist > 3.0f;
 }
 
-// m_Sway, m_RollSpeed and the word after them are one vector (as in puniSound).
-static inline math::Vec3& SwayVector(Puni* puni) { return *reinterpret_cast<math::Vec3*>(&puni->m_Sway); }
-
-// Puts the character into `mode`, its roll cleared.
+/** Puts the character into `mode`, its roll cleared. */
 static inline void SetMode(Puni* puni, s32 mode) {
     puni->m_Mode = mode;
     puni->m_SubMode = 0;
     puni->m_Rolling = false;
     puni->m_Roll = 0.0f;
-    puni->m_RollScale = 0.0f;
-    SwayVector(puni).set_y(0.0f);
+    puni->m_RollPivotY = 0.0f;
+    puni->offset().set_y(0.0f);
 }
 
-// Moves the character a third of its step and tests the floor below it.
+/** Moves the character a third of its step and tests the floor below it. */
 static inline bool StepOverFloor(Puni* puni, CollisionResult* result) {
     puni->m_Pos = puni->m_Pos + puni->m_Velocity * (1.0f / 3.0f);
     math::Vec3 start(nn::util::neon::VectorZeroW(puni->m_Pos._v));
@@ -98,7 +97,7 @@ static inline bool StepOverFloor(Puni* puni, CollisionResult* result) {
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
-// 0x710085e9d0
+/** One frame of being blown away. */
 void puniModeWind(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     // In a battle the punis are blown past the player toward the enemy side.
@@ -110,8 +109,8 @@ top:
     switch (puni->m_SubMode) {
     case 0: {
         u32 flags = puni->m_Flags & ~PUNI_FLAG_Option;
-        puni->m_RollScale = 0.4f;
-        puni->m_RollSpeed = 0.6f;
+        puni->m_RollPivotY = 0.4f;
+        puni->m_OffsetY = 0.6f;
         puni->m_Flags = flags;
         math::Vec3 marioPos = mario->m_Position;
         math::Vec3 push = puni->m_Pos - marioPos;
@@ -187,7 +186,7 @@ top:
             }
             step -= 1.0f;
             if (puni->m_Anim != 9) {
-                puni->m_Anim = 9;
+                puni->m_Anim = POSE_END_NUM;
             }
         }
         if (puniModeWind_sub(puni) == 0 && puni->m_ModeTimer < 0.0f) {
@@ -220,9 +219,9 @@ top:
             CollisionResult result;
             if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
                 fell = true;
-                if (g_PuniFallCheckA) {
+                if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;
-                } else if (g_PuniFallCheckC) {
+                } else if (g_IsMri16) {
                     goto fall;
                 }
             }
@@ -231,9 +230,9 @@ top:
             CollisionResult result;
             if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
                 fell = true;
-                if (g_PuniFallCheckA) {
+                if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;
-                } else if (g_PuniFallCheckC) {
+                } else if (g_IsMri16) {
                     goto fall;
                 }
             }
@@ -242,7 +241,7 @@ top:
             CollisionResult result;
             if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
                 fell = true;
-                if (g_PuniFallCheckA) {
+                if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;
                 }
             }
@@ -267,8 +266,8 @@ fall:
         // The wind is over.
         s32 attack = g_PuniSystem->m_Attack;
         puni->m_Roll = 0.0f;
-        puni->m_RollScale = 0.0f;
-        SwayVector(puni).set_y(0.0f);
+        puni->m_RollPivotY = 0.0f;
+        puni->offset().set_y(0.0f);
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         if (attack == PUNI_MODEALL_ATTACK) {
             mode = PUNI_MODE_PIYORI;
@@ -288,9 +287,8 @@ fall:
     SetMode(puni, mode);
 }
 
-// 0x710085ffd0
+/** The wind's move of `puni`: 0 while it is blown, 1 as it lands, 2 as it hits a wall. */
 s32 puniModeWind_sub(Puni* puni) {
-    // Nothing reads it; main still builds it on the first call.
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     (void)s_Zero;
     math::Vec3 from;

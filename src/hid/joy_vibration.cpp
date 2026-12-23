@@ -1,5 +1,4 @@
-// hid::JoyVibration (in main between gfx::shapes::TextPane and the math library; the unit's
-// static initialiser 0x71002772d0 ends it).
+// hid::JoyVibration: the rumble of the controllers.
 
 #include "hid/joy_vibration.h"
 
@@ -11,7 +10,7 @@ namespace hid {
 
 namespace {
 
-// The gain of both motor bands for setStrength's levels -2 to 1.
+/** The gain of both motor bands for setStrength's levels -2 to 1. */
 const f32 STRENGTH_GAINS[4] = {0.0f, 0.5f, 1.0f, 5.0f};
 
 const s32 THREAD_STACK_SIZE = 0x2000;
@@ -19,15 +18,13 @@ const s32 THREAD_PRIORITY = 1;
 
 }  // namespace
 
-// 0x71002772d0 (_GLOBAL__sub_I_joy_vibration.cpp): registers the stack's destructor and
-// initialises the mutex. The timer and the thread need no construction.
 nn::os::TimerEventType JoyVibration::s_Timer;
 nn::os::ThreadType JoyVibration::s_Thread;
 std::unique_ptr<u8[]> JoyVibration::s_ThreadStack;
 bool JoyVibration::s_Stop;
 nn::os::Mutex JoyVibration::s_Mutex(false);
 
-// 0x710027681c
+/** Disconnects the player, takes it off its motor and deletes it. */
 void JoyVibration::Player::destroy() {
     Motor* owner = m_Owner;
     Player* self = this;
@@ -37,7 +34,6 @@ void JoyVibration::Player::destroy() {
     delete self;
 }
 
-// 0x71002768b4
 JoyVibration::Motor::~Motor() {
     while (!m_Players.empty()) {
         Player* player = m_Players.back();
@@ -56,7 +52,6 @@ JoyVibration::Motor::~Motor() {
     }
 }
 
-// 0x7100276ea4
 JoyVibration::JoyVibration() : m_NpadId(-1) {
     m_Modulation.gainLow = 1.0f;
     m_Modulation.frequencyLow = 1.0f;
@@ -65,7 +60,10 @@ JoyVibration::JoyVibration() : m_NpadId(-1) {
     setNpad(0, 2);
 }
 
-// 0x7100276f88
+/**
+ * Reads the device handles of the npad and connects each motor to its device; nothing when the npad and style
+ * are the ones already set.
+ */
 void JoyVibration::setNpad(s32 npadId, nn::hid::NpadStyleSet style) {
     if (m_NpadId == npadId && m_Style == static_cast<s32>(style._storage[0])) {
         return;
@@ -91,7 +89,10 @@ void JoyVibration::setNpad(s32 npadId, nn::hid::NpadStyleSet style) {
     }
 }
 
-// 0x71002770dc
+/**
+ * Sets both gains of the modulation for the strength `level` (-2 to 1; other levels keep the gains) and
+ * applies it to both motors.
+ */
 void JoyVibration::setStrength(s32 level) {
     s32 index = level + 2;
     const f32* high = index >= 0 && index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainHigh;
@@ -104,7 +105,7 @@ void JoyVibration::setStrength(s32 level) {
     m_Right.m_Connection.SetModulation(m_Modulation);
 }
 
-// Not in main as a function of its own (inlined in ui::hud::winSettingVibeMain).
+/** Not in main as a function of its own (inlined in ui::hud::winSettingVibeMain). */
 // FAKE: setStrength with the gain's address formed before the vibration is read.
 void JoyVibration::setStrengthIndex(JoyVibration* const& vibration, s32 index) {
     const f32* gain = &STRENGTH_GAINS[index];
@@ -119,7 +120,7 @@ void JoyVibration::setStrengthIndex(JoyVibration* const& vibration, s32 index) {
     self->m_Right.m_Connection.SetModulation(self->m_Modulation);
 }
 
-// 0x7100277178
+/** Starts the thread that updates the vibration nodes. */
 void JoyVibration::initialize() {
     s_ThreadStack.reset(static_cast<u8*>(mem::g_Manager->Alloc(THREAD_STACK_SIZE, 0x1000, 0)));
     s_Stop = false;
@@ -132,7 +133,7 @@ void JoyVibration::initialize() {
                                     nn::hid::VibrationNode::DefaultVibrationSampleInterval);
 }
 
-// 0x710027725c
+/** The thread: updates the nodes at each tick of the timer until s_Stop is set. */
 void JoyVibration::updateThread(void* argument) {
     while (!s_Stop) {
         nn::os::WaitTimerEvent(&s_Timer);

@@ -27,7 +27,7 @@
 #include "wld/cam/manager.h"
 #include "wld/manager.h"
 
-// Set once snd::SetupThread has loaded the sound data (0x7102545654, src/snd/proxy_mem_snd.cpp).
+// Set once snd::SetupThread has loaded the sound data (src/snd/proxy_mem_snd.cpp).
 extern bool g_IsStartupDone;
 
 namespace scene {
@@ -35,15 +35,14 @@ namespace scene {
 // Kept (possibly original): hidden: main reaches the start-up data directly from the boot scene.
 extern __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
-// The boot scene has seen that start-up has finished (0x7102545658). Defined in a unit not
-// decompiled yet; the name is provisional.
+// The boot scene has seen that start-up has finished. Defined in a unit; the name is invented.
 extern bool g_IsBootStarted;
 
 namespace scenes {
 
 namespace {
 
-// A string the unit constructs but never uses (0x710251caa8).
+// A string the unit constructs but never uses.
 std::string s_Unused;
 
 // The debug menu: label, scene to go to.
@@ -58,7 +57,7 @@ SceneRegistrar s_Registrar(&s_Entry);
 
 }  // namespace
 
-// Ends the game the world still runs: what D_GamePlay's destructor does when it leaves a game.
+/** Ends the game the world still runs: what D_GamePlay's destructor does when it leaves a game. */
 static inline void EndGame(wld::Manager* world) {
     snd::se::StopAll(snd::Fade(0.0f));
     pouch::g_PouchData->cameraShake[0] = 2;
@@ -74,6 +73,7 @@ static inline void EndGame(wld::Manager* world) {
     world->m_InGame = false;
 }
 
+/** Whether the library has textures and all of them are loaded. */
 static bool IsAllLoaded(gfx::TextureLibrary* library) {
     if (library->m_Entries.empty()) {
         return false;
@@ -106,7 +106,7 @@ A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
 
 A_Boot::~A_Boot() {}
 
-// 0x710031378c
+/** Waits for the scripts, the start-up data and the sound to load, then asks for A_Logo. */
 bool A_Boot::exec() {
     std::uniform_int_distribution<s32> dist(0, 100);
     dist(math::g_RandomEngine);
@@ -211,7 +211,7 @@ bool A_Boot::exec() {
     return true;
 }
 
-// 0x7100313a88
+/** Creates the scene under the scene manager. */
 Scene* A_Boot::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<A_Boot>(name, 0x32, manager);
 }

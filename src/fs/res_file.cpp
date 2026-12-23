@@ -16,7 +16,6 @@ namespace fs {
 ResFile::ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory), m_Blocks(nullptr), m_AnimTable(nullptr) {}
 
-// 0x710023779c (deleting: 0x71002379f0)
 ResFile::~ResFile() {
     if (getData() != nullptr) {
         if (isFlag(FLAG_REGISTERED)) {
@@ -52,7 +51,7 @@ ResFile::~ResFile() {
     }
 }
 
-// 0x7100237a34
+/** Prepares the models and textures for the GPU, and loads the programs (ELF) embedded in the file. */
 void ResFile::_setupTask() {
     if (getData() != nullptr && !isFlag(FLAG_DISCARD)) {
         if (!isFlag(FLAG_REGISTERED)) {
@@ -62,10 +61,11 @@ void ResFile::_setupTask() {
         }
         u16 count = nn::g3d::ResFile::ResCast(getData())->GetExternalFileCount();
         for (s32 i = 0; i < count; i++) {
-            nn::g3d::ResFile::ExternalFile* ext = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(i);
-            if (ext->data[0] == 0x7f && ext->data[1] == 'E' && ext->data[2] == 'L' && ext->data[3] == 'F') {
+            nn::g3d::ResExternalFile* ext = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(i);
+            const u8* magic = static_cast<const u8*>(ext->pData);
+            if (magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F') {
                 const char* text = nn::g3d::ResFile::ResCast(getData())->GetExternalFileName(i);
-                u8* image = ext->data;
+                u8* image = static_cast<u8*>(ext->pData);
                 Elf* elf = new Elf();
                 elf->load(image);
                 m_EmbeddedFiles[std::string(text)] = elf;

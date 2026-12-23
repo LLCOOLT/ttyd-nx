@@ -68,55 +68,71 @@ public:
         : m_Manager(owner), m_Initialized(false), m_Finalized(false), m_Switches() {}
     virtual ~Base() {}
 
-    // Opens the audio output and sets up the memory pools (2), starts the audio threads (3),
-    // stops them (4) and releases everything (5).
+    /**
+     * Opens the audio output and sets up the memory pools (2), starts the audio threads (3),
+     * stops them (4) and releases everything (5).
+     */
     virtual void Initialize();
     virtual void Start();
     virtual void Stop();
     virtual void Finalize();
-    // The back end's work for one frame.
+    /** The back end's work for one frame. */
     virtual void Update();
-    // Waits `msec` milliseconds.
+    /** Waits `msec` milliseconds. */
     virtual void Sleep(s32 msec);
-    // Measures the time since the last frame (8); the result in milliseconds (9) and in frames
-    // of 16.67 ms (10).
+    /**
+     * Measures the time since the last frame (8); the result in milliseconds (9) and in frames
+     * of 16.67 ms (10).
+     */
     virtual void UpdateFrameTime();
     virtual f32 GetFrameTime() const;
     virtual f32 GetFrameCount() const;
-    // The data list called `name` in the loaded data (snd::data::GetFadeData and the others ask
-    // for "snd::data::s_fadeDataList", ...).
-    virtual const void* FindDataList(const char* name, const void* arg1, const void* arg2,
-                                     const void* arg3);
-    // Sound archives: adding one from a file (12), opening one in memory (13), removing (14), and
-    // adding and removing an add-on archive `addon` of the archive `name` (15, 16).
+    /**
+     * The data list called `name` in the loaded data (snd::data::GetFadeData and the others ask
+     * for "snd::data::s_fadeDataList", ...). For the voice lists, of the category `category`; the game
+     * does not look at the archive and the add-on archive.
+     */
+    virtual const void* FindDataList(const char* name, const void* archive, const void* addon,
+                                     const void* category);
+    /**
+     * Sound archives: adding one from a file (12), opening one in memory (13), removing (14), and
+     * adding and removing an add-on archive `addon` of the archive `name` (15, 16).
+     */
     virtual void AddArchive(const void* info, const char* path, bool content);
     virtual void OpenArchive(s32* id, const char* name);
     virtual void RemoveArchive(const char* name);
     virtual void AddAddonArchive(const char* name, const void* data, size_t size,
                                       const char* path);
     virtual void RemoveAddonArchive(const char* name, const char* addon);
-    // The id of the item called `name` (-1 if none), and with the archive that holds it.
+    /** The id of the item called `name` (-1 if none), and with the archive that holds it. */
     virtual s32 GetItemId(const char* name);
     virtual s32 GetItemIdArchive(const char* name, s32* archive, void** data);
-    // An item's file: its address once loaded (19), whether `name`'s group has it loaded (20),
-    // whether it is loaded (21).
+    /**
+     * An item's file: its address once loaded (19), whether `name`'s group has it loaded (20),
+     * whether it is loaded (21).
+     */
     virtual void* GetFileAddress(u32 id, s32 archive);
     virtual bool IsLoadedInGroup(u32 id, s32 archive, const char* name);
     virtual bool IsLoaded(u32 id, s32 archive);
-    // The sound heap's state level (22, 23).
+    /** The sound heap's state level (22, 23). */
     virtual s32 GetHeapLevel();
     virtual void LoadHeapLevel(s32 level);
-    // Loads an item's data into the sound heap.
+    /** Loads an item's data into the sound heap. */
     virtual void LoadData(u32 id, s32 archive);
-    virtual bool LoadDataTo(s32* id, void* heap, s32 archive);
-    virtual void LoadDataTo(void* heap, void* data, s32 archive);
-    // The effects' work memory: allocates `size` bytes (alignment 0 means 4 KiB), allocates a copy
-    // of `data`, and frees.
+    /** Tells the archive that the items of a group file are loaded at `data`, and that they no longer are. */
+    virtual bool AddGroupFile(const void* data, size_t size, s32 archive);
+    virtual void RemoveGroupFile(const void* data, size_t size, s32 archive);
+    /**
+     * The effects' work memory: allocates `size` bytes (alignment 0 means 4 KiB), allocates a copy
+     * of `data`, and frees.
+     */
     virtual void* AllocFxBuffer(size_t size, size_t alignment);
     virtual void* AllocFxBuffer(const void* data, size_t size, size_t alignment);
     virtual void FreeFxBuffer(void* buffer);
-    // Slots 30-148, in slot order (BaseNX's vtable, 0x7100e972d0); what each does is told at
-    // BaseNX's declaration. The names are those of BaseNX's functions in data/functions.csv.
+    /**
+     * Slots 30-148, in slot order (BaseNX's vtable); what each does is told at BaseNX's
+     * declaration. The names are those of BaseNX's functions in data/functions.csv.
+     */
     virtual void* AllocDataBuffer(size_t size, size_t alignment);
     virtual void* AllocDataBuffer(const void* data, size_t size, size_t alignment);
     virtual void FreeDataBuffer(void* buffer);
@@ -124,9 +140,9 @@ public:
     virtual void DestroyStartInfo(StartInfo* info);
     virtual SoundHandle* CreateSoundHandle();
     virtual void DestroySoundHandle(SoundHandle* handle);
-    virtual Sound3DListener* CreateSound3DListener(s32 arg1, s32 arg2);
+    virtual Sound3DListener* CreateSound3DListener(s32 archive, s32 index);
     virtual void DestroySound3DListener(Sound3DListener* listener);
-    virtual Sound3DActor* CreateSound3DActor(s32 arg1, s32 arg2);
+    virtual Sound3DActor* CreateSound3DActor(s32 archive, s32 index);
     virtual void DestroySound3DActor(Sound3DActor* actor);
     virtual SoundVoice* CreateSoundVoice();
     virtual void DestroySoundVoice(SoundVoice* voice);
@@ -138,7 +154,7 @@ public:
     virtual void SetSonicVelocity(f32 velocity, s32 archive, s32 index);
     virtual s32 StartSound(SoundHandleNX* handle);
     virtual s32 HoldSound(SoundHandleNX* handle);
-    // Prepares the sound with the voice's start info (the toolkit's starts at info + 8).
+    /** Prepares the sound with the voice's start info (the toolkit's starts at info + 8). */
     virtual s32 PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice);
     virtual void UpdateVoice(Voice* voice);
     virtual fx::FxReverb* CreateFxReverb(const char* name, s32 type, const fx::ReverbParam* param);
@@ -250,11 +266,10 @@ static_assert(offsetof(Base, m_Finalized) == 0x11, "Base layout");
 
 }  // namespace target
 
-// The back end the library plays through (0x71024f4248).
+// The back end the library plays through.
 extern target::Base* g_Target;
 
 namespace target {
-// FIXME: was also declared as its own snd::target::g_Target; both names are the one variable.
 using snd::g_Target;
 }  // namespace target
 

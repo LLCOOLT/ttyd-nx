@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::nlib::msgpack::MpObject: one value of a parsed MessagePack or JSON document. Rebuilt from
-// the code game functions inline; the functions it calls are in main (0x710000be2c onward).
+// the code game functions inline; the functions it calls are in main.
 // Member names are invented (the library's are private).
 
 #include <stddef.h>
@@ -38,9 +38,8 @@ public:
     typedef Nlist<MpObjectKv> MapType;
     typedef Nlist<MpObject> ArrayType;
 
-    // Looks a key up in a map object.
+    /** Looks a key up in a map object. */
     struct MapFinder {
-        // 0x710000c75c
         MapType::const_iterator Find(const char* str, size_t length) const;
 
         MpObject* m_Object;
@@ -52,7 +51,7 @@ public:
     bool IsString() const { return GetType() == kString; }
     bool IsInteger() const { return (m_Type & 0xfe) == kUint64; }
 
-    // The value of key `str` of a map; null when the object is no map or has no such key.
+    /** The value of key `str` of a map; null when the object is no map or has no such key. */
     inline MpObject* GetMapObject(const char* str);
 
     uint8_t m_Type;
@@ -89,7 +88,7 @@ inline MpObject* MpObject::GetMapObject(const char* str) {
     return &(*it).second;
 }
 
-// The length of a string or of binary data.
+/** The length of a string or of binary data. */
 inline uint32_t GetSize(const MpObject* object) {
     if (object->m_Type == (MpObject::kBinary | MpObject::kInline) || object->m_Type == MpObject::kStringInline) {
         return object->m_InlineSize;
@@ -97,7 +96,7 @@ inline uint32_t GetSize(const MpObject* object) {
     return object->m_Size;
 }
 
-// The characters of a string (not terminated).
+/** The characters of a string (not terminated). */
 inline const char* GetString(const MpObject* object) {
     if (object->m_Type == MpObject::kString) {
         return object->m_Via.str;
@@ -105,7 +104,7 @@ inline const char* GetString(const MpObject* object) {
     return object->m_InlineData;
 }
 
-// Unbox: copies the value out when the object holds that kind of value; 0 when it did.
+/** Unbox: copies the value out when the object holds that kind of value; 0 when it did. */
 template <class T>
 inline int Unbox(const MpObject* object, T* value) {
     if (object->IsInteger()) {
@@ -121,7 +120,7 @@ inline int Unbox(const MpObject* object, bool* value) {
     return 0;
 }
 
-// The value of an integer object as a signed number.
+/** The value of an integer object as a signed number. */
 inline int UnboxSigned(const MpObject* object, int64_t* value) {
     if (object->m_Type == MpObject::kInt64) {
         *value = object->m_Via.i64;
@@ -158,7 +157,7 @@ inline int Unbox(const MpObject* object, double* value) {
     return 13;
 }
 
-// The data of a string, array, map, binary or extension value lives outside the object.
+/** The data of a string, array, map, binary or extension value lives outside the object. */
 inline void MpObjectDeleter::operator()(MpObject* object) const {
     if (static_cast<uint32_t>(object->m_Type - MpObject::kString) <= MpObject::kExt - MpObject::kString) {
         ReleaseMpObjectData(object);

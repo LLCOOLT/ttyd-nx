@@ -23,7 +23,7 @@ public:
     struct Value {
         ~Value() { m_Text.reset(); }
 
-        // Formats the text (0x7100234140).
+        /** Formats the text. */
         void set(const char* format, ...);
         void setText(const char* text) {
             size_t length = strlen(text);
@@ -66,8 +66,8 @@ struct pair<const basic_string<char, char_traits<char>, allocator<char> >,
     pair(pair<_U1, _U2>&& __p)
         : first(std::forward<_U1>(__p.first)), second(std::forward<_U2>(__p.second)) {}
 
-    // FAKE: keep pair::~pair() (0x71002356cc) out-of-line so __hash_table::__deallocate_node
-    // stays small and inlines into Property::~Property() (0x7100234248).
+    // FAKE: keep pair::~pair() out-of-line so __hash_table::__deallocate_node stays small and
+    // inlines into Property::~Property().
     __attribute__((noinline)) ~pair() {}
 };
 }  // namespace __1
@@ -79,19 +79,21 @@ namespace fs {
 class ArchiveProperties::Property {
 public:
     Property() : m_Prefix("/"), m_HashedKeys(true) {}
-    ~Property() {  // 0x7100234248
+    ~Property() {
         m_Named.clear();
         m_Hashed.clear();
     }
 
-    // Adds a value under a hashed key (0x7100234430).
+    /** Adds a value under a hashed key. */
     Value* add(s32 key);
-    // Adds a value under a name (0x7100234564). The length is not used.
+    /** Adds a value under a name. The length is not used. */
     Value* add(const char* name, size_t length);
-    // The value at `key`, below the current prefix when `relative` is set; it is created
-    // unless `noCreate` is set (0x7100234f48).
+    /**
+     * The value at `key`, below the current prefix when `relative` is set; it is created unless
+     * `noCreate` is set.
+     */
     Value* get(const char* key, bool relative, bool noCreate);
-    // Appends a formatted directory and "/" to the prefix (0x71002350a4).
+    /** Appends a formatted directory and "/" to the prefix. */
     void pushPrefix(const char* format, ...);
 
     std::unordered_map<std::string, std::unique_ptr<Value> > m_Named;
@@ -107,11 +109,11 @@ inline ArchiveProperties::~ArchiveProperties() { m_Properties.clear(); }
 class ArchivePropertyFile : public File, public ArchiveProperties {
 public:
     ArchivePropertyFile(Manager* manager, const char* name, nn::MemoryResource* memory) : File(manager, name, memory) {}
-    ~ArchivePropertyFile() override;  // 0x710023514c
+    ~ArchivePropertyFile() override;
 
-    // Parses the data (0x71002351e4).
+    /** Parses the data. */
     void _setupTask() override;
-    bool _needsSetup() override;  // 0x71002356ac
+    bool _needsSetup() override;
 };
 
 }  // namespace fs

@@ -1,7 +1,6 @@
 #pragma once
 
-// Parts of NintendoWare g3d's shader resources (statically linked into main). Only what game code
-// uses is here.
+// Parts of NintendoWare g3d's shader resources (linked into the game). Only what game code uses is here.
 
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -14,23 +13,25 @@ class ResMaterial;
 class ResShaderProgram;
 class ResShadingModel;
 
-// Helpers that tie a material resource to the shading model that draws it.
+/** Helpers that tie a material resource to the shading model that draws it. */
 class ShaderUtility {
 public:
-    // Gives each shader parameter of `material` its offset in the material uniform block of
-    // `shadingModel` (-1 where the block has no such variable) and records the block size
-    // (0x71001fda7c; the name is provisional).
+    /**
+     * Gives each shader parameter of `material` its offset in the material uniform block of
+     * `shadingModel` (-1 where the block has no such variable) and records the block size (the name
+     * is provisional).
+     */
     static void BindShaderParam(ResMaterial* material, const ResShadingModel* shadingModel);
 };
 
-// A static or dynamic option of a shading model.
+/** A static or dynamic option of a shading model. */
 class ResShaderOption {
 public:
-    // Writes the bits of choice `choiceIndex` into `key` (0x71001fd4e4).
+    /** Writes the bits of choice `choiceIndex` into `key`. */
     void WriteStaticKey(int* key, int choiceIndex) const;
-    // The default choice of the option.
+    /** The default choice of the option. */
     int GetDefaultIndex() const { return m_DefaultIndex; }
-    // The option's name and number of choices (inlined in main; the layout is not mapped).
+    /** The option's name and number of choices (inlined; the layout is not mapped). */
     const char* GetName() const { return m_pName->chars; }
     int GetChoiceCount() const { return m_ChoiceCount; }
 
@@ -43,7 +44,7 @@ private:
 };
 static_assert(sizeof(ResShaderOption) == 0x28, "ResShaderOption layout");
 
-// A vertex attribute of a shading model.
+/** A vertex attribute of a shading model. */
 struct ResShaderAttr {
     s8 m_Index;     // 0x0
     s8 m_Location;  // 0x1: the shader's slot
@@ -51,19 +52,19 @@ struct ResShaderAttr {
 static_assert(sizeof(ResShaderAttr) == 0x2, "ResShaderAttr layout");
 static_assert(offsetof(ResShaderAttr, m_Location) == 0x1, "ResShaderAttr layout");
 
-// A shading model of an archive (0x100 bytes): its options, programs and samplers.
+/** A shading model of an archive (0x100 bytes): its options, programs and samplers. */
 class ResShadingModel {
 public:
     int GetShaderProgramCount() const { return m_ShaderProgramCount; }
     ResShaderProgram* GetShaderProgram(int index);
     int GetSamplerCount() const { return m_SamplerCount; }
     int GetAttrCount() const { return m_AttrCount; }
-    // The name of vertex attribute `attrIndex`, or null when the attributes have no names.
+    /** The name of vertex attribute `attrIndex`, or null when the attributes have no names. */
     const char* GetAttrName(int attrIndex) const {
         return m_pAttrDic != nullptr ? m_pAttrDic->GetKeyString(attrIndex) : nullptr;
     }
     const ResShaderAttr* GetAttrArray() const { return m_pAttrArray; }
-    // The static option called `name`, or null (an SDK inline; main emits a copy at 0x71003680f4).
+    /** The static option called `name`, or null. */
     const ResShaderOption* FindStaticOption(const char* name) const {
         if (m_pStaticOptionDic == nullptr) {
             return nullptr;
@@ -74,18 +75,18 @@ public:
         }
         return GetStaticOption(index);
     }
-    // The index of the program for static key `key`, negative when there is none (0x71001fd50c).
+    /** The index of the program for static key `key`, negative when there is none. */
     int FindProgramIndex(const int* key) const;
-    // The number of ints of a static key.
+    /** The number of ints of a static key. */
     int GetStaticKeyLength() const { return m_StaticKeyLength + m_DynamicKeyLength; }
-    // The names of the static options (null when there are none).
+    /** The names of the static options (null when there are none). */
     const ResDic* GetStaticOptionDic() const { return m_pStaticOptionDic; }
     int GetStaticOptionCount() const { return m_StaticOptionCount; }
     const ResShaderOption* GetStaticOption(int index) const { return &m_pStaticOptionArray[index]; }
-    // The program used when none matches the key (negative: none).
+    /** The program used when none matches the key (negative: none). */
     int GetDefaultProgramIndex() const { return m_DefaultProgramIndex; }
     const char* GetSamplerName(int samplerIndex) const { return m_pSamplerDic->GetKeyString(samplerIndex); }
-    // The sampler ids of the shading model, or null.
+    /** The sampler ids of the shading model, or null. */
     const ResDic* GetSamplerDic() const { return m_pSamplerDic; }
 
 private:
@@ -112,10 +113,10 @@ private:
 };
 static_assert(sizeof(ResShadingModel) == 0x100, "ResShadingModel layout");
 
-// One program of a shading model: the shaders built for a set of option values.
+/** One program of a shading model: the shaders built for a set of option values. */
 class ResShaderProgram {
 public:
-    // The stages a program records a location for, in the order of its tables.
+    /** The stages a program records a location for, in the order of its tables. */
     enum Stage {
         Stage_Vertex = 0,
         Stage_Geometry = 1,
@@ -124,14 +125,14 @@ public:
         Stage_End = 6,
     };
 
-    // The location of sampler `index` in stage `stage`, -1 when the stage does not sample it.
+    /** The location of sampler `index` in stage `stage`, -1 when the stage does not sample it. */
     int GetSamplerLocation(int index, Stage stage) const { return m_pSamplerTable[index * Stage_End + stage]; }
 
-    // Makes the program's shaders the ones `commandBuffer` draws with (0x71001fd44c).
+    /** Makes the program's shaders the ones `commandBuffer` draws with. */
     void Load(nn::gfx::CommandBuffer* commandBuffer) const;
-    // Makes the program's shaders ready on `device` (0x71001fd398).
+    /** Makes the program's shaders ready on `device`. */
     void Update(nn::gfx::Device* device);
-    // The program's nn::gfx shader (0x71001fd49c).
+    /** The program's nn::gfx shader. */
     const void* GetShader() const;
 
 private:
@@ -140,14 +141,16 @@ private:
 };
 static_assert(sizeof(ResShaderProgram) == 0x40, "ResShaderProgram layout");
 
-// Programs are 0x40 bytes apart (Shader::selectProgram indexes the array with a shift by 6).
+/** Programs are 0x40 bytes apart (Shader::selectProgram indexes the array with a shift by 6). */
 inline ResShaderProgram* ResShadingModel::GetShaderProgram(int index) { return &m_pShaderProgramArray[index]; }
 
-// A shader archive (.bfsha): its shading models.
+/** A shader archive (.bfsha): its shading models. */
 class ResShaderArchive {
 public:
-    // The shading model called `name`, or null (an SDK inline: a lookup in the dictionary at
-    // 0x18).
+    /**
+     * The shading model called `name`, or null (an SDK inline: a lookup in the dictionary at
+     * 0x18).
+     */
     ResShadingModel* FindShadingModel(const char* name) const {
         if (m_pShadingModelDic == nullptr) {
             return nullptr;
@@ -158,10 +161,12 @@ public:
         }
         return &m_pShadingModelArray[index];
     }
-    // The same, out of line in the game's code (0x710024fdc8).
+    /** The same, out of line in the game's code. */
     ResShadingModel* FindShadingModel(const char* name);
-    // Sets the archive up on `device` (0x71001fd5f8): the memory pool and its offset (main passes
-    // null and 0 in x2 and x3).
+    /**
+     * Sets the archive up on `device`: the memory pool and its offset (main passes null and 0 in x2
+     * and x3).
+     */
     void Setup(nn::gfx::Device* device, void* memoryPool, ptrdiff_t memoryPoolOffset);
 
     int GetShadingModelCount() const { return m_ShadingModelCount; }
@@ -178,10 +183,10 @@ private:
 };
 static_assert(sizeof(ResShaderArchive) == 0x48, "ResShaderArchive layout");
 
-// A shader file's header and its archive.
+/** A shader file's header and its archive. */
 class ResShaderFile {
 public:
-    // The file at `ptr`, relocated (0x71001fd9e0).
+    /** The file at `ptr`, relocated. */
     static ResShaderFile* ResCast(void* ptr);
     ResShaderArchive* GetResShaderArchive() { return m_pShaderArchive; }
 

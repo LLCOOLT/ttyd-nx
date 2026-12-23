@@ -14,21 +14,21 @@
 
 extern "C" {
 
-// Text encodings of a message file (header byte 0x0C).
+/** Text encodings of a message file (header byte 0x0C). */
 enum LMS_Encoding {
     LMS_ENCODING_UTF8 = 0,
     LMS_ENCODING_UTF16 = 1,
     LMS_ENCODING_UTF32 = 2,
 };
 
-// Control characters inside a text.
+/** Control characters inside a text. */
 const u32 LMS_CHAR_TAG = 0x0E;      // tag start: group, type, parameter size, parameters
 const u32 LMS_CHAR_TAG_END = 0x0F;  // tag end: group, type
 
-// Attribute types of the project file (ATI2).
+/** Attribute types of the project file (ATI2). */
 const u8 LMS_ATTR_TYPE_LIST = 9;
 
-// The header of a file as stored (the file size is not aligned).
+/** The header of a file as stored (the file size is not aligned). */
 struct __attribute__((packed)) LMS_FileHeader {
     char magic[8];
     u16 byteOrder;
@@ -41,7 +41,7 @@ struct __attribute__((packed)) LMS_FileHeader {
     u8 pad_16[0xA];
 };
 
-// The header of a block as stored.
+/** The header of a block as stored. */
 struct LMS_BlockHeader {
     char type[4];
     u32 size;
@@ -49,7 +49,7 @@ struct LMS_BlockHeader {
     u8 pad_0A[6];
 };
 
-// One block of a loaded file.
+/** One block of a loaded file. */
 struct LMS_Block {
     const void* data;
     char type[4];
@@ -57,7 +57,7 @@ struct LMS_Block {
     u16 reserved;
 };
 
-// What both loaded files share.
+/** What both loaded files share. */
 struct LMS_Binary {
     const u8* file;
     size_t fileSize;
@@ -66,7 +66,7 @@ struct LMS_Binary {
     LMS_Block* blocks;
 };
 
-// A loaded message file. Each member is the index of a block in `blocks`, or -1.
+/** A loaded message file. Each member is the index of a block in `blocks`, or -1. */
 struct LMS_MessageBinary {
     LMS_Binary common;
     s32 lbl1;  // label hash table
@@ -76,7 +76,7 @@ struct LMS_MessageBinary {
     s32 tsy1;  // style of each text
 };
 
-// A loaded project file. Each member is the index of a block in `blocks`, or -1.
+/** A loaded project file. Each member is the index of a block in `blocks`, or -1. */
 struct LMS_ProjectBinary {
     LMS_Binary common;
     s32 clb1;  // colour labels
@@ -93,13 +93,13 @@ struct LMS_ProjectBinary {
     s32 cti1;  // source file names
 };
 
-// A table of offsets from its own start: a count, then one offset per entry (TXT2, CLR1-like).
+/** A table of offsets from its own start: a count, then one offset per entry (TXT2, CLR1-like). */
 struct LMS_OffsetTable {
     u32 count;
     u32 offsets[];
 };
 
-// Attribute type entry of ATI2.
+/** Attribute type entry of ATI2. */
 struct LMS_AttrInfo {
     u8 type;
     u8 pad_01;
@@ -112,7 +112,7 @@ struct LMS_AttrInfoTable {
     LMS_AttrInfo entries[];
 };
 
-// Colour entry of CLR1.
+/** Colour entry of CLR1. */
 struct LMS_Color {
     u8 r, g, b, a;
 };
@@ -122,7 +122,7 @@ struct LMS_ColorTable {
     LMS_Color colors[];
 };
 
-// Style entry of SYL3.
+/** Style entry of SYL3. */
 struct LMS_Style {
     u32 regionWidth;
     u32 lineNum;
@@ -138,19 +138,20 @@ struct LMS_StyleTable {
 typedef void* (*LMS_MallocFunc)(size_t size);
 typedef void (*LMS_FreeFunc)(void* ptr);
 
-// The allocation hooks (0x7102505c58, 0x7102505c60), set by msg::Manager's constructor through
-// the inlined LMS_SetMemFuncs. Defined in src/msg/lms.cpp, the library's unit;
-// data/lto_symbols.txt lists them as `extern` so that LTO does not fold them.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * The allocation hooks, set by msg::Manager's constructor through the inlined LMS_SetMemFuncs. Defined in
+ * src/msg/lms.cpp, the library's unit; data/lto_symbols.txt lists them as `extern` so that LTO does not fold
+ * them.
+ */
 __attribute__((visibility("hidden"))) extern LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) extern LMS_FreeFunc LMSi_FreeFunc;
 
-// Reads the file header and the block list (0x7100287850).
+/** Reads the file header and the block list. */
 void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version);
 
-// Loads a message file (0x7100287960).
+/** Loads a message file. */
 LMS_MessageBinary* LMS_InitMessage(const void* file);
-// The size in bytes of text `index`, up to its terminator (0x7100287b80); -1 if there is none.
+/** The size in bytes of text `index`, up to its terminator; -1 if there is none. */
 s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index);
 inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     while (size > 0) {
@@ -162,8 +163,10 @@ inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     return true;
 }
 
-// Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp;
-// no address in main, the link inlines it into every caller).
+/**
+ * Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp; no address
+ * in main, the link inlines it into every caller).
+ */
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size);
 
 inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
@@ -176,23 +179,24 @@ inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
 }
 
 
-// The index of the text with this label: -1 not found, -2 no labels (src/msg/lms.cpp; no
-// address in main, the link inlines it into every caller).
+/**
+ * The index of the text with this label: -1 not found, -2 no labels (src/msg/lms.cpp; no address in main, the
+ * link inlines it into every caller).
+ */
 s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label);
-// The text with this label (0x7100287cb0), or null.
+/** The text with this label, or null. */
 const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label);
-// The style index of the text with this label (0x7100287df0): -1 not found, -2 no labels,
-// -3 no styles.
+/** The style index of the text with this label: -1 not found, -2 no labels, -3 no styles. */
 s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label);
 
-// Loads a project file (0x7100287f40).
+/** Loads a project file. */
 LMS_ProjectBinary* LMS_InitProject(const void* file);
-// The colour with this label (0x71002883d0): 0, -1 not found, -5 no colours.
+/** The colour with this label: 0, -1 not found, -5 no colours. */
 s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Color* color);
-// Item `index` of the list attribute with this label (0x7100288550), or null.
+/** Item `index` of the list attribute with this label, or null. */
 const char* LMS_GetAttrListItemNameByLabel(const LMS_ProjectBinary* prj, const char* label, s32 index);
 
-// Colour `index` (inlined by msg::Manager): 0, -1 out of range, -5 no colours.
+/** Colour `index` (inlined by msg::Manager): 0, -1 out of range, -5 no colours. */
 inline s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* color) {
     if (prj->clr1 == -1) {
         return -5;
@@ -208,7 +212,7 @@ inline s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* colo
     return 0;
 }
 
-// The base colour index of style `index` (inlined by msg::Manager), negative if there is none.
+/** The base colour index of style `index` (inlined by msg::Manager), negative if there is none. */
 inline s32 LMS_GetStyleBaseColorIndex(const LMS_ProjectBinary* prj, u32 index) {
     if (prj->syl3 == -1) {
         return -5;
@@ -248,8 +252,10 @@ inline void LMS_CloseProject(LMS_ProjectBinary* prj) {
 
 namespace msg {
 
-// The allocation hooks msg::Manager's constructor gives LMS_SetMemFuncs: the game's heap through
-// operator new and delete (0x710028b214, 0x710028b230).
+/**
+ * The allocation hooks msg::Manager's constructor gives LMS_SetMemFuncs: the game's heap through operator new
+ * and delete.
+ */
 void* LmsMalloc(size_t size);
 void LmsFree(void* ptr);
 

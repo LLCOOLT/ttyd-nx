@@ -1,4 +1,4 @@
-// The window that shows the battle's button assignment (unit wld/btl/ui/ui_key_assign, 0x7100826254).
+// The window that shows the battle's button assignment (unit wld/btl/ui/ui_key_assign).
 
 #include "wld/btl/ui/ui.h"
 
@@ -15,7 +15,7 @@ namespace ui {
 
 UIKeyAssign::~UIKeyAssign() {}
 
-// Loads the window.
+/** Loads the window. */
 void UIKeyAssign::entry() {
     m_State = KEY_ASSIGN_STATE_NONE;
     m_Layout = new UILayer(m_Manager);
@@ -24,13 +24,13 @@ void UIKeyAssign::entry() {
     UIBase::entry();
 }
 
-// Frees the window.
+/** Frees the window. */
 void UIKeyAssign::release() {
     UIBase::release();
     m_Layout = nullptr;
 }
 
-// Hides the window once it has slid out.
+/** Hides the window once it has slid out. */
 void UIKeyAssign::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -42,10 +42,11 @@ void UIKeyAssign::update() {
     }
 }
 
-// The first page names Tattle only where it can be used: not in the faker Mario's battle or
-// gra_00_01_off_1, not without Goombella in the party (unless Mario is in his shadow mode), and
-// not while the audience is away.
-// 0x710082654c
+/**
+ * The first page names Tattle only where it can be used: not in the faker Mario's battle or gra_00_01_off_1,
+ * not without Goombella in the party (unless Mario is in his shadow mode), and not while the audience is
+ * away.
+ */
 void UIKeyAssign::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         m_Layout->show();
@@ -69,18 +70,19 @@ void UIKeyAssign::draw() {
     UIBase::draw();
 }
 
-// Shows the window.
+/** Shows the window. */
 void UIKeyAssign::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
-// Hides the window.
+/** Hides the window. */
 void UIKeyAssign::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
 }
 
+/** Once the layout is loaded, creates its locator and hides it. */
 void UIKeyAssign::setup() {
     if (m_Layout->isReady()) {
         m_Layout->createLocator("Num_Audience");
@@ -89,6 +91,7 @@ void UIKeyAssign::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIKeyAssign::getType() {
     return GetStaticType();
 }

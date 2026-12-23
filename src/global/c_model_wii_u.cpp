@@ -1,6 +1,4 @@
-// CModelWiiU (0x7100211b6c-0x7100211e4c) and the code after its destructor (to 0x710021203c). A unit
-// of its own: CModelWiiU::Allocate and GetMesh reach CMeshWiiU's vtable and destructor through the GOT,
-// which CMeshWiiU's own functions reach directly.
+// CModelWiiU: the meshes of a map's collision model.
 
 #include "global/c_model_wii_u.h"
 
@@ -9,7 +7,7 @@
 
 #include <cmath>
 
-// 0x7100211b6c
+/** Makes room for `count` meshes. */
 void CModelWiiU::Allocate(u32 count) {
     m_MeshCount = count;
     if (count != 0) {
@@ -17,7 +15,7 @@ void CModelWiiU::Allocate(u32 count) {
     }
 }
 
-// 0x7100211c58
+/** Reads the meshes of a collision file. */
 void CModelWiiU::Load(void* stream) {
     CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
     reader->Skip(8);
@@ -34,7 +32,7 @@ void CModelWiiU::Load(void* stream) {
     CalcCounts();
 }
 
-// 0x7100211d20
+/** A stand-in mesh called "DummyMesh", which is disabled. */
 CMeshT* CModelWiiU::GetMesh() {
     static CMeshWiiU s_Dummy;
     if (!s_Dummy.m_Disabled) {
@@ -48,7 +46,7 @@ CMeshT* CModelWiiU::GetMesh() {
 
 void CModelWiiU::Reserved() {}
 
-// The correction of the octant approximation per half degree (0x7100d137f8), as in the GC version.
+// The correction of the octant approximation per half degree, as in the GC version.
 static const f32 angleABTBL[] = {
     1.0f,       1.273187f,  1.27303f,   1.272768f,  1.272402f,  1.271932f,  1.271358f,  1.270681f,
     1.269902f,  1.269021f,  1.268038f,  1.266956f,  1.265774f,  1.2644939f, 1.263116f,  1.2616431f,
@@ -64,7 +62,7 @@ static const f32 angleABTBL[] = {
     1.0080971f, 1.004043f,  1.0f,
 };
 
-// Rounds half away from zero (the GC version's roundi).
+/** Rounds half away from zero (the GC version's roundi). */
 static inline s32 roundi(f32 x) {
     if (x >= 0.0f) {
         return (s32)(x + 0.5f);
@@ -72,7 +70,6 @@ static inline s32 roundi(f32 x) {
     return -(s32)(0.5f - x);
 }
 
-// 0x7100211f30
 f32 angleABf(f32 x1, f32 y1, f32 x2, f32 y2) {
     f32 xdiff = x2 - x1;
     f32 ydiff = y2 - y1;

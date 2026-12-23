@@ -12,7 +12,6 @@ namespace nn {
 namespace os {
 
 struct TimerEventType {
-    // FIXME: also read as `uint8_t m_Storage[0x40]`.
     unsigned char storage[0x40];
 } __attribute__((aligned(8)));
 

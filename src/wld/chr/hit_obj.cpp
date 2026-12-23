@@ -993,13 +993,13 @@ static inline f32 FaceSlope(const CFaceHitQuery::Face& face) {
     return math::CalcDir(h, -math::Vec3(face.m_Normal._v).get_y());
 }
 
-// Whether CollisionParam's debug ellipse test covers an object of these sizes across: both of
+// Whether the debug flags' debug ellipse test covers an object of these sizes across: both of
 // them, and not equal unless m_EllipseRound is on.
 static inline bool IsEllipse(f32 sizeX, f32 sizeZ) {
-    if (!g_CollisionParam.m_EllipseTest || !(sizeX > 0.0f)) {
+    if (!collision::dbg::g_DebugFlag.m_EllipseTest || !(sizeX > 0.0f)) {
         return false;
     }
-    bool circle = !g_CollisionParam.m_EllipseRound && (sizeX == sizeZ);
+    bool circle = !collision::dbg::g_DebugFlag.m_EllipseRound && (sizeX == sizeZ);
     return !(!(sizeZ > 0.0f) || circle);
 }
 
@@ -1044,15 +1044,15 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
         if (m_FacingOnly && math::Vec3(face.m_Normal._v).Dot(m_Dir) < 0.0f) {
             continue;
         }
-        // The slopes: at least CollisionParam's lower bound, and in the air no more than its
+        // The slopes: at least the debug flags' lower bound, and in the air no more than its
         // upper one (the bit-23 faces are always tested).
         if (!(attribute & (1ull << 23))) {
             f32 slope = FaceSlope(face);
             if (grounded) {
-                if (!(slope >= g_CollisionParam.m_SlopeAngleMin)) {
+                if (!(slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin)) {
                     continue;
                 }
-            } else if (!(slope >= g_CollisionParam.m_SlopeAngleMin) || !(slope <= g_CollisionParam.m_SlopeAngleMax)) {
+            } else if (!(slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin) || !(slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax)) {
                 continue;
             }
         }
@@ -1127,13 +1127,13 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             push = fromEllipse.TransformNormal(math::Vec3(result.m_Push._v));
             result.m_Push = push;
             if (hit) {
-                g_CollisionParam.m_EllipsePush = push;
-                g_CollisionParam.m_EllipsePushLength = push.Length();
-                g_CollisionParam.m_EllipseFlatPushed = push;
-                g_CollisionParam.m_EllipseFlatPushedLength = push.Length();
+                collision::dbg::g_DebugFlag.m_EllipsePush = push;
+                collision::dbg::g_DebugFlag.m_EllipsePushLength = push.Length();
+                collision::dbg::g_DebugFlag.m_EllipseFlatPushed = push;
+                collision::dbg::g_DebugFlag.m_EllipseFlatPushedLength = push.Length();
             }
             // Only the push along the face's normal across, for lists that ask for it.
-            if (m_Ellipse && g_CollisionParam.m_EllipseFlatPush) {
+            if (m_Ellipse && collision::dbg::g_DebugFlag.m_EllipseFlatPush) {
                 math::Vec3 flatNormal(face.m_Normal._v);
                 flatNormal.set_y(0.0f);
                 math::Vec3 across = NormalizeOr(flatNormal, math::Vec3Static::Zero());
@@ -1142,13 +1142,13 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
                     push = across * (push.Dot(across) / lengthSquared);
                 }
                 if (hit) {
-                    g_CollisionParam.m_EllipseFlatPushed = push;
-                    g_CollisionParam.m_EllipseFlatPushedLength = push.Length();
+                    collision::dbg::g_DebugFlag.m_EllipseFlatPushed = push;
+                    collision::dbg::g_DebugFlag.m_EllipseFlatPushedLength = push.Length();
                 }
                 reinterpret_cast<math::Vec3&>(result.m_Push) = push;
             }
-            g_CollisionParam.m_EllipsePushPercent =
-                g_CollisionParam.m_EllipseFlatPushedLength / g_CollisionParam.m_EllipsePushLength * 100.0f;
+            collision::dbg::g_DebugFlag.m_EllipsePushPercent =
+                collision::dbg::g_DebugFlag.m_EllipseFlatPushedLength / collision::dbg::g_DebugFlag.m_EllipsePushLength * 100.0f;
         }
         if (!hit) {
             continue;
@@ -1156,7 +1156,7 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
 
         // On the ground a wall (or a bit-33 face) met in the lowest tenth of the capsule is left
         // to the step pass; a face met from behind (across) is not kept.
-        bool upward = !(math::Vec3(face.m_Normal._v).get_y() <= g_CollisionParam.m_UpperFaceNormalY);
+        bool upward = !(math::Vec3(face.m_Normal._v).get_y() <= collision::dbg::g_DebugFlag.m_UpperFaceNormalY);
         bool plain = !(face.m_Info.m_Attribute & (1ull << 33));
         math::Vec3 pos(result.m_Pos._v);
         math::Vec3 base = center;
@@ -1184,7 +1184,7 @@ static inline math::Vec3 FaceNormal(const CFaceHitQuery::Face& face) {
 void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center, const HitFaceSelection* selection) {
     // A probe is a sphere of half the radius (a capsule when the list has a height), tested
     // against the selected faces low enough to be walls or ceilings (normal Y at most
-    // CollisionParam::m_UpperFaceNormalY) or of bit 33.
+    // DebugFlag::m_UpperFaceNormalY) or of bit 33.
     const CFaceHitQuery::Face* faces = selection->m_Faces.m_Faces;
     CapsuleTriangleHit result;
     result.m_Hit = false;
@@ -1194,7 +1194,7 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
     list->m_Radius = radius * 0.5f;
     for (const s32* index = selection->m_Indices; *index != -1; index++) {
         const CFaceHitQuery::Face& face = faces[*index];
-        bool steep = !(vgetq_lane_f32(face.m_Normal._v, 1) <= g_CollisionParam.m_UpperFaceNormalY) &&
+        bool steep = !(vgetq_lane_f32(face.m_Normal._v, 1) <= collision::dbg::g_DebugFlag.m_UpperFaceNormalY) &&
                      !(face.m_Info.m_Attribute & (1ull << 33));
         if ((list->m_Exclude & face.m_Info.m_Attribute) || steep) {
             continue;
@@ -1226,8 +1226,8 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
             continue;
         }
         AddSweepHit(list, face, result, pos, center, normal);
-        // Only the first unless CollisionParam asks for every hit.
-        if (!g_CollisionParam.m_SweepAllHits) {
+        // Only the first unless m_SweepAllHits asks for every hit.
+        if (!collision::dbg::g_DebugFlag.m_SweepAllHits) {
             return;
         }
     }
@@ -1283,10 +1283,10 @@ void HitFaceHitList::sortHits(const math::Vec3& velocity, bool skipSideTest) {
         sorted.emplace_front(i, (inward - way).LengthSquared() > 0.01f);
     }
 
-    // CollisionParam::m_HitSortMode picks which hits count and how their directions are taken.
+    // DebugFlag::m_HitSortMode picks which hits count and how their directions are taken.
     bool edgeByWay = true;  // edge hits are taken by the way to them, else in the direction of their face
     bool faceByNormal = false;  // face hits are, edge hits by the way to them
-    switch (g_CollisionParam.m_HitSortMode) {
+    switch (collision::dbg::g_DebugFlag.m_HitSortMode) {
     case 1:
         edgeByWay = false;
         break;
@@ -1455,8 +1455,8 @@ void HitFaceHitList::sortHits(const math::Vec3& velocity, bool skipSideTest) {
             const math::Vec3& push = reinterpret_cast<const math::Vec3&>(hit->m_PushOut);
             m_Push.set_x(push.get_x());
             m_Push.set_z(push.get_z());
-            g_CollisionParam.m_SortPush = m_Push;
-            g_CollisionParam.m_SortHitPos = hit->m_Pos;
+            collision::dbg::g_DebugFlag.m_SortPush = m_Push;
+            collision::dbg::g_DebugFlag.m_SortHitPos = hit->m_Pos;
         } else {
             // Out across until the hit is a radius away.
             f32 length = std::sqrt(x * x + z * z);

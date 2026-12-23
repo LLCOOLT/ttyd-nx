@@ -10,7 +10,7 @@ namespace fx {
 
 class FxFFT : public FxBase {
 public:
-    // The equalisers it drives: `eq` first, then `eq2` (either may be empty).
+    /** The equalisers it drives: `eq` first, then `eq2` (either may be empty). */
     FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option);
     FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option);
 

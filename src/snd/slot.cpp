@@ -16,18 +16,19 @@ namespace snd {
 
 namespace {
 
-// Whether `voice` counts against the limits: still playing, its envelope not ending, and started.
-// The vibration voices' data limits skip the delay test (CountsForData).
+/**
+ * Whether `voice` counts against the limits: still playing, its envelope not ending, and started.
+ * The vibration voices' data limits skip the delay test (CountsForData).
+ */
 inline bool IsPlaying(Voice* voice) {
     return !voice->IsStopped() && !voice->IsEnvelopeRelease() && !voice->IsEnvelopeStopped() &&
            !voice->IsEnvelopeDone();
 }
 
-// Whether the voice plays and its start delay is over.
+/** Whether the voice plays and its start delay is over. */
 inline bool IsStarted(Voice* voice) { return IsPlaying(voice) && voice->GetDelay() == 0.0f; }
 
-
-// Stops `voice` to make room: with a fade of nothing if its data says so, else at once.
+/** Stops `voice` to make room: with a fade of nothing if its data says so, else at once. */
 inline void StopForRoom(Voice* voice, Fade fade) {
     if (voice->IsUseSwitch()) {
         voice->Stop(fade, false);
@@ -38,7 +39,6 @@ inline void StopForRoom(Voice* voice, Fade fade) {
 
 }  // namespace
 
-// 0x710004cb1c
 Slot::~Slot() {
     VibVoice* vibVoice;
     while ((vibVoice = m_VibVoices.Back()) != nullptr) {
@@ -72,13 +72,10 @@ Slot::~Slot() {
     }
 }
 
-// 0x710004d0a8
 void Slot::Release() { m_Owner->ReleaseSlot(this); }
 
-// 0x710004d0b4
 void Slot::Update() {}
 
-// 0x710004d0b8
 void Slot::UpdateParam(f32 frames) {
     m_Mutex.Lock();
     Param::UpdateAfterDelay(frames);
@@ -88,7 +85,6 @@ void Slot::UpdateParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
-// 0x710004d12c
 void Slot::UpdateVoices() {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -99,7 +95,7 @@ void Slot::UpdateVoices() {
     m_Mutex.Unlock();
 }
 
-// 0x710004d17c
+/** Updates the sequences of the slot. */
 void Slot::UpdateSeqVoices() {
     m_Mutex.Lock();
     for (SeqVoice* voice = m_SeqVoices.Front(); voice != nullptr;) {
@@ -110,7 +106,7 @@ void Slot::UpdateSeqVoices() {
     m_Mutex.Unlock();
 }
 
-// 0x710004d1cc
+/** Updates the vibrations of the slot. */
 void Slot::UpdateVibVoices() {
     m_Mutex.Lock();
     for (VibVoice* voice = m_VibVoices.Front(); voice != nullptr;) {
@@ -121,7 +117,6 @@ void Slot::UpdateVibVoices() {
     m_Mutex.Unlock();
 }
 
-// 0x710004d21c
 void Slot::ReleaseStoppedVoices() {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -144,7 +139,6 @@ void Slot::ReleaseStoppedVoices() {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d2d4
 void Slot::UpdateVoiceParam(f32 frames) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -155,7 +149,7 @@ void Slot::UpdateVoiceParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
-// 0x710004d334
+/** Moves the fades of the sequences on by `frames`. */
 void Slot::UpdateSeqVoiceParam(f32 frames) {
     m_Mutex.Lock();
     for (SeqVoice* voice = m_SeqVoices.Front(); voice != nullptr;) {
@@ -166,7 +160,7 @@ void Slot::UpdateSeqVoiceParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
-// 0x710004d394
+/** Moves the fades of the vibrations on by `frames`. */
 void Slot::UpdateVibVoiceParam(f32 frames) {
     m_Mutex.Lock();
     for (VibVoice* voice = m_VibVoices.Front(); voice != nullptr;) {
@@ -177,7 +171,6 @@ void Slot::UpdateVibVoiceParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
-// 0x710004d3f4
 void Slot::RequestUpdateVoices() {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -188,7 +181,6 @@ void Slot::RequestUpdateVoices() {
     m_Mutex.Unlock();
 }
 
-// 0x710004d444
 void Slot::AddVoice(Voice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -203,7 +195,7 @@ void Slot::AddVoice(Voice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d520
+/** Destroys a voice of the slot. */
 void Slot::RemoveVoice(Voice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -222,7 +214,6 @@ void Slot::RemoveVoice(Voice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d680
 void Slot::AddVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -237,7 +228,7 @@ void Slot::AddVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d75c
+/** Destroys a sequence of the slot. */
 void Slot::RemoveVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -256,7 +247,6 @@ void Slot::RemoveVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d8bc
 void Slot::AddVoice(VibVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -271,7 +261,7 @@ void Slot::AddVoice(VibVoice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
-// 0x710004d998
+/** Destroys a vibration of the slot. */
 void Slot::RemoveVoice(VibVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -294,22 +284,24 @@ void Slot::RemoveVoice(VibVoice* voice) {
 // A candidate voice is a plain or a sequence voice as its m_IsSeqVoice says.
 namespace {
 
-// The decimated volume of `voice`'s play state.
+/** The decimated volume of `voice`'s play state. */
 inline f32& DecimationVolume(Voice* voice) {
     if (voice->m_IsSeqVoice) {
-        return static_cast<SeqVoice*>(voice)->m_SeqInfo->m_DecimationVolume;
+        return static_cast<SeqVoice*>(voice)->m_Info->m_DecimationVolume;
     }
     return voice->m_Info->m_DecimationVolume;
 }
 
-// Of the started voices that play data `index` and are not of `voice`'s play request: how many
-// there are (`count`), and the newest of them.
+/**
+ * Of the started voices that play data `index` and are not of `voice`'s play request: how many
+ * there are (`count`), and the newest of them.
+ */
 inline Voice* FindNewestSameData(Slot* slot, Voice* voice, const s32& index, s32& count) {
     Voice* found = nullptr;
     u64 serial = 0;
     s32 n = 0;
     for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
-        if (IsStarted(v) && v->GetDataIndex() == index) {
+        if (IsStarted(v) && v->GetDataGroupIndex() == index) {
             n++;
             if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                 found = v;
@@ -318,7 +310,7 @@ inline Voice* FindNewestSameData(Slot* slot, Voice* voice, const s32& index, s32
         }
     }
     for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-        if (IsStarted(v) && v->GetDataIndex() == index) {
+        if (IsStarted(v) && v->GetDataGroupIndex() == index) {
             n++;
             if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                 found = v;
@@ -330,35 +322,38 @@ inline Voice* FindNewestSameData(Slot* slot, Voice* voice, const s32& index, s32
     return found;
 }
 
-// How many playing voices play data `index` (only the started ones if `started`).
+/** How many playing voices play data `index` (only the started ones if `started`). */
 inline s32 CountSameData(Slot* slot, const s32& index, bool started) {
     s32 count = 0;
     for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
-        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataGroupIndex() == index) {
             count++;
         }
     }
     for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index) {
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataGroupIndex() == index) {
             count++;
         }
     }
     return count;
 }
 
-// The oldest playing voice (started, if `started`) of data `index` that is not of `voice`'s play request.
+/**
+ * The oldest playing voice (started, if `started`) of data `index` that is not of `voice`'s play
+ * request.
+ */
 inline Voice* FindOldestSameData(Slot* slot, Voice* voice, const s32& index, bool started) {
     u64 serial = ~0ull;
     Voice* found = nullptr;
     for (Voice* v = slot->m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
-        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataGroupIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
             v->m_SlotSerial < serial) {
             found = v;
             serial = v->m_SlotSerial;
         }
     }
     for (SeqVoice* v = slot->m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
+        if ((started ? IsStarted(v) : IsPlaying(v)) && v->GetDataGroupIndex() == index && v->m_PlayCount != voice->m_PlayCount &&
             v->m_SlotSerial < serial) {
             found = v;
             serial = v->m_SlotSerial;
@@ -367,8 +362,10 @@ inline Voice* FindOldestSameData(Slot* slot, Voice* voice, const s32& index, boo
     return found;
 }
 
-// The started voice of the lowest priority (the oldest of equals), `voice` itself included; how
-// many others there are.
+/**
+ * The started voice of the lowest priority (the oldest of equals), `voice` itself included; how
+ * many others there are.
+ */
 inline Voice* FindLowestPriority(Slot* slot, Voice* voice, s32& count) {
     Voice* lowest = voice;
     count = 0;
@@ -395,13 +392,14 @@ inline Voice* FindLowestPriority(Slot* slot, Voice* voice, s32& count) {
     return lowest;
 }
 
-// Against the newest voice of the same data (whose decimated volume is `volume`): -1 if it started
-// too recently (`warning`), 1 if `voice` plays decimated, 0 otherwise.
+/**
+ * Against the newest voice of the same data (whose decimated volume is `volume`): -1 if it started
+ * too recently (`warning`), 1 if `voice` plays decimated, 0 otherwise.
+ */
 inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warning) {
     const data::VoiceBuffer* newestData = newest->m_Data;
     f32 played = newest->GetPlayFrames();
     if (played < newestData->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
-        // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
         g_Proxy->Print(warning, voice->m_Label);
         return -1;
     }
@@ -415,8 +413,8 @@ inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warnin
     return 0;
 }
 
-// FAKE: always_inline: main inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*). The
-// checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
+// FAKE: always_inline: the original inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*).
+// The checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
 __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, const s32& index, f32& decimationVolume,
                                                       const char* decimationWarning, const char* firstWarning,
                                                       const char* stopWarning, const char* lowStopWarning,
@@ -428,7 +426,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
         bool decimate = false;
         if (newest != nullptr) {
             s32 result = newest->m_IsSeqVoice
-                             ? Decimate(voice, newest, static_cast<SeqVoice*>(newest)->m_SeqInfo->m_DecimationVolume,
+                             ? Decimate(voice, newest, static_cast<SeqVoice*>(newest)->m_Info->m_DecimationVolume,
                                         "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n")
                              : Decimate(voice, newest, newest->m_Info->m_DecimationVolume, decimationWarning);
             if (result < 0) {
@@ -460,7 +458,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
             }
         }
     }
-    s32 limit = slot->m_VoiceLimit;
+    s32 limit = slot->m_Data.m_VoiceLimit;
     if (limit >= 0 && slot->m_VoiceCount > limit) {
         s32 others;
         Voice* lowest = FindLowestPriority(slot, voice, others);
@@ -483,10 +481,9 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
 
 }  // namespace
 
-// 0x710004daf0
 bool Slot::IsPlayable(Voice* voice) {
     m_Mutex.Lock();
-    bool playable = CheckVoice(this, voice, voice->m_Info->m_DataIndex, voice->m_Info->m_DecimationVolume,
+    bool playable = CheckVoice(this, voice, voice->m_Info->m_GroupIndex, voice->m_Info->m_DecimationVolume,
                                "#SoundLibrary warning : Voice Decimation Priority : %s\n",
                                "#SoundLibrary warning : Voice First Priority : %s\n",
                                "#SoundLibrary warning : Voice Stop LowPriority : %s\n",
@@ -495,10 +492,9 @@ bool Slot::IsPlayable(Voice* voice) {
     return playable;
 }
 
-// 0x710004e490
 bool Slot::IsPlayable(SeqVoice* voice) {
     m_Mutex.Lock();
-    bool playable = CheckVoice(this, voice, voice->m_SeqInfo->m_DataIndex, voice->m_SeqInfo->m_DecimationVolume,
+    bool playable = CheckVoice(this, voice, voice->m_Info->m_GroupIndex, voice->m_Info->m_DecimationVolume,
                                "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n",
                                "#SoundLibrary warning : SeqVoice First Priority : %s\n",
                                "#SoundLibrary warning : SeqVoice Stop LowPriority : %s\n",
@@ -507,8 +503,7 @@ bool Slot::IsPlayable(SeqVoice* voice) {
     return playable;
 }
 
-// The vibration voices compete only with each other; their decimation only refuses.
-// 0x710004edbc
+/** The vibration voices compete only with each other; their decimation only refuses. */
 bool Slot::IsPlayable(VibVoice* voice) {
     m_Mutex.Lock();
     bool playable = true;
@@ -519,7 +514,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
         u64 serial = 0;
         VibVoice* newest = nullptr;
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-            if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex) {
+            if (IsPlaying(v) && v->GetDataGroupIndex() == vibInfo->m_GroupIndex) {
                 count++;
                 if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                     newest = v;
@@ -528,7 +523,6 @@ bool Slot::IsPlayable(VibVoice* voice) {
             }
         }
         if (newest != nullptr) {
-            // The newest voice's data is read before its play time (main loads it ahead of the call).
             const data::VoiceBuffer* newestData = newest->m_Data;
             if (newest->GetPlayFrames() < newestData->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
                 g_Proxy->Print("#SoundLibrary warning : VibVoice Decimation Priority : %s\n", voice->m_Label);
@@ -540,7 +534,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
     if (data->m_SlotLimit >= 0) {
         if (count == 0) {
             for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-                if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex) {
+                if (IsPlaying(v) && v->GetDataGroupIndex() == vibInfo->m_GroupIndex) {
                     count++;
                 }
             }
@@ -554,7 +548,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
             u64 serial = ~0ull;
             VibVoice* oldest = nullptr;
             for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-                if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex &&
+                if (IsPlaying(v) && v->GetDataGroupIndex() == vibInfo->m_GroupIndex &&
                     v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial < serial) {
                     oldest = v;
                     serial = v->m_SlotSerial;
@@ -571,7 +565,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
             }
         }
     }
-    if (m_VoiceLimit >= 0 && m_VoiceCount > m_VoiceLimit) {
+    if (m_Data.m_VoiceLimit >= 0 && m_VoiceCount > m_Data.m_VoiceLimit) {
         VibVoice* lowest = voice;
         s32 others = 0;
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
@@ -604,7 +598,6 @@ done:
     return playable;
 }
 
-// 0x710004f2c8
 Voice* Slot::FindVoice(const char* name, Actor* actor) {
     Voice* found = nullptr;
     m_Mutex.Lock();
@@ -631,7 +624,6 @@ done:
     return found;
 }
 
-// 0x710004f404
 Voice* Slot::FindVoice(const char* name) {
     Voice* found = nullptr;
     m_Mutex.Lock();
@@ -658,7 +650,6 @@ done:
     return found;
 }
 
-// 0x710004f4d4
 void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -679,7 +670,6 @@ void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
     m_Mutex.Unlock();
 }
 
-// 0x710004f604
 void Slot::StopAll(Fade fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -700,7 +690,7 @@ void Slot::StopAll(Fade fade) {
     m_Mutex.Unlock();
 }
 
-// 0x710004f71c
+/** Ends every sound of `actor` in the slot without a fade. */
 void Slot::KillAllFrom(Actor* actor) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -721,7 +711,7 @@ void Slot::KillAllFrom(Actor* actor) {
     m_Mutex.Unlock();
 }
 
-// 0x710004f7cc
+/** Ends every sound in the slot without a fade. */
 void Slot::KillAll() {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -742,7 +732,6 @@ void Slot::KillAll() {
     m_Mutex.Unlock();
 }
 
-// 0x710004f86c
 void Slot::Mute(f32 fade, bool force) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -763,8 +752,7 @@ void Slot::Mute(f32 fade, bool force) {
     m_Mutex.Unlock();
 }
 
-// The sequence voices are left muted.
-// 0x710004f934
+/** The sequence voices are left muted. */
 void Slot::ResumeMute(f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -780,7 +768,6 @@ void Slot::ResumeMute(f32 fade) {
     m_Mutex.Unlock();
 }
 
-// 0x710004f9c4
 void Slot::Pause(f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -801,7 +788,7 @@ void Slot::Pause(f32 fade) {
     m_Mutex.Unlock();
 }
 
-// 0x710004fa88
+/** Lets every paused sound in the slot go on. */
 void Slot::ResumePause(f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -822,7 +809,6 @@ void Slot::ResumePause(f32 fade) {
     m_Mutex.Unlock();
 }
 
-// 0x710004fb40
 void Slot::Silent(f32 rate, f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -843,7 +829,6 @@ void Slot::Silent(f32 rate, f32 fade) {
     m_Mutex.Unlock();
 }
 
-// 0x710004fc4c
 bool Slot::IsActiveFrom(Actor* actor) {
     bool active = false;
     m_Mutex.Lock();
@@ -876,7 +861,6 @@ done:
     return active;
 }
 
-// 0x710004fd24
 s32 Slot::CountVoice(const char* name) {
     m_Mutex.Lock();
     s32 count = 0;
@@ -899,9 +883,8 @@ s32 Slot::CountVoice(const char* name) {
     return count;
 }
 
-// 0x710004fdf8
 f32 Slot::CalcVolume() const {
-    f32 volume = Param::CalcVolume() * m_SlotVolume;
+    f32 volume = Param::CalcVolume() * m_Data.m_Volume;
     if (Slot* parent = m_Parent.Get<Slot>()) {
         volume *= parent->CalcVolume();
     }
@@ -922,7 +905,7 @@ f32 Slot::CalcVolume() const {
     return volume;
 }
 
-// 0x7100050004
+/** The pan of the slot and the slots above it. */
 f32 Slot::CalcPan() const {
     f32 pan = Param::CalcPan();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -931,7 +914,7 @@ f32 Slot::CalcPan() const {
     return pan;
 }
 
-// 0x710005009c
+/** The surround pan of the slot and the slots above it. */
 f32 Slot::CalcSpan() const {
     f32 span = Param::CalcSpan();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -940,7 +923,7 @@ f32 Slot::CalcSpan() const {
     return span;
 }
 
-// 0x7100050144
+/** The pitch of the slot and the slots above it. */
 f32 Slot::CalcPitch() const {
     f32 pitch = Param::CalcPitch();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -949,9 +932,9 @@ f32 Slot::CalcPitch() const {
     return pitch;
 }
 
-// 0x710005020c
+/** The low-pass value of the slot, the slots above it and its action sets. */
 f32 Slot::CalcLpf() const {
-    f32 lpf = Param::CalcLpf() + m_LpfOffset;
+    f32 lpf = Param::CalcLpf() + m_Data.m_Lpf;
     if (Slot* parent = m_Parent.Get<Slot>()) {
         lpf += parent->CalcLpf();
     }
@@ -963,9 +946,9 @@ f32 Slot::CalcLpf() const {
     return lpf;
 }
 
-// 0x7100050378
+/** The high-pass value of the slot, the slots above it and its action sets. */
 f32 Slot::CalcHpf() const {
-    f32 hpf = Param::CalcHpf() + m_HpfOffset;
+    f32 hpf = Param::CalcHpf() + m_Data.m_Hpf;
     if (Slot* parent = m_Parent.Get<Slot>()) {
         hpf += parent->CalcHpf();
     }
@@ -977,7 +960,7 @@ f32 Slot::CalcHpf() const {
     return hpf;
 }
 
-// 0x71000504d4
+/** The biquad filter value of the slot and the slots above it. */
 f32 Slot::CalcBiquad() const {
     f32 biquad = Param::CalcBiquad();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -986,7 +969,7 @@ f32 Slot::CalcBiquad() const {
     return biquad;
 }
 
-// 0x710005056c
+/** What the slot sends to the first effect bus, with the slots above it and its action sets. */
 f32 Slot::CalcSendAuxA() const {
     f32 send = Param::CalcSendAuxA();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -1000,7 +983,7 @@ f32 Slot::CalcSendAuxA() const {
     return send;
 }
 
-// 0x71000506c0
+/** What the slot and the slots above it send to the second effect bus. */
 f32 Slot::CalcSendAuxB() const {
     f32 send = Param::CalcSendAuxB();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -1009,7 +992,7 @@ f32 Slot::CalcSendAuxB() const {
     return send;
 }
 
-// 0x7100050768
+/** What the slot and the slots above it send to the third effect bus. */
 f32 Slot::CalcSendAuxC() const {
     f32 send = Param::CalcSendAuxC();
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -1018,9 +1001,8 @@ f32 Slot::CalcSendAuxC() const {
     return send;
 }
 
-// 0x7100050800
 bool Slot::IsFilterActive() const {
-    bool active = m_FilterCount > 0;
+    bool active = m_Data.m_UseFilter > 0;
     if (Slot* parent = m_Parent.Get<Slot>()) {
         active |= parent->IsFilterActive();
     }

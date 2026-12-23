@@ -1,12 +1,12 @@
-// The play policies of NintendoWare's g3d frame controller (0x71001e8b18-0x71001e8b98): what a
-// frame outside the animation's range becomes. SDK code, kept for its two functions only.
+// The play policies of NintendoWare's g3d frame controller: what a frame outside the animation's range
+// becomes. SDK code, kept for its two functions only.
 
 #include "nn/g3d/g3d_AnimObj.h"
 
 namespace nn {
 namespace g3d {
 
-// 0x71001e8b18
+/** Clamps the frame to [start, end]. */
 f32 PlayPolicy_Onetime(f32 frame, f32 start, f32 end, void* userData) {
     f32 result = frame < start ? start : frame;
     if (frame >= end) {
@@ -15,7 +15,7 @@ f32 PlayPolicy_Onetime(f32 frame, f32 start, f32 end, void* userData) {
     return result;
 }
 
-// 0x71001e8b2c
+/** Wraps the frame into [start, end]. */
 f32 PlayPolicy_Loop(f32 frame, f32 start, f32 end, void* userData) {
     f32 over;
     f32 base;

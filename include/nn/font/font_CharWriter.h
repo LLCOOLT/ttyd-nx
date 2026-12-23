@@ -29,12 +29,12 @@ struct DispStringBuffer {
         uint8_t pad_14[0x18 - 0x14];
     };
 
-    DispStringBuffer();   // 0x71001b90d8
-    ~DispStringBuffer();  // 0x71001b9110
-    void Finalize(nn::gfx::Device* device);  // 0x71001b9184
+    DispStringBuffer();
+    ~DispStringBuffer();
+    void Finalize(nn::gfx::Device* device);
 
-    static size_t GetRequiredMemorySize(const InitializeArg& arg);  // 0x71001b9198
-    void Initialize(nn::gfx::Device* device, const InitializeArg& arg);  // 0x71001b9114
+    static size_t GetRequiredMemorySize(const InitializeArg& arg);
+    void Initialize(nn::gfx::Device* device, const InitializeArg& arg);
 
     uint8_t pad_00[0x30];
     bool m_Visible;  // 0x30
@@ -49,12 +49,14 @@ static_assert(offsetof(DispStringBuffer::InitializeArg, charCountMax) == 0x10,
 
 class CharWriter {
 public:
-    CharWriter();  // 0x71001b8d10
-    // Empty in this build (0x71001b8d40).
+    CharWriter();
+    /** Empty in this build. */
     ~CharWriter();
 
-    // Empties the display string buffer before characters are printed (0x71001b90c8), and ends
-    // the print (0x71001b90d4, empty in this build).
+    /**
+     * Empties the display string buffer before characters are printed, and ends the print (empty in
+     * this build).
+     */
     void StartPrint();
     void EndPrint();
 
@@ -67,7 +69,7 @@ public:
     float GetCursorX() const { return m_CursorX; }
     float GetCursorY() const { return m_CursorY; }
 
-    // The setters msg::SetTextStyle uses (their SDK names are not known; NAME_PROVENANCE.md).
+    /** The setters msg::SetTextStyle uses (their SDK names are not known; NAME_PROVENANCE.md). */
     void SetTextColor(nn::util::Color4u8 color) {
         m_TextColors[0] = color;
         m_TextColors[1] = color;
@@ -87,7 +89,7 @@ public:
     float GetLineSpace() const { return m_LineSpace; }
     void SetCursorX(float x) { m_CursorX = x; }
     void SetCursorY(float y) { m_CursorY = y; }
-    // Sets or clears draw flags (msg::TagProcessor's group 3 tags).
+    /** Sets or clears draw flags (msg::TagProcessor's group 3 tags). */
     void SetDrawFlags(uint8_t flags, bool set) {
         if (set) {
             m_DrawFlags |= flags;
@@ -98,7 +100,7 @@ public:
     void ClearDrawFlags(uint8_t flags) { m_DrawFlags &= ~flags; }
     uint8_t GetDrawFlags() const { return m_DrawFlags; }
     void SetDrawFlagsRaw(uint8_t flags) { m_DrawFlags = flags; }
-    // The height and ascent of a line of the font at the writer's scale (0x71001b8d7c, 0x71001b8db4).
+    /** The height and ascent of a line of the font at the writer's scale. */
     float GetFontHeight() const;
     float GetFontAscent() const;
     float PrintGlyph(const Glyph* glyph);

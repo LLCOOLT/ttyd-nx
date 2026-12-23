@@ -24,12 +24,12 @@ enum KeyboardMode {
     KeyboardMode_Korean = 7,
 };
 
-// What a text check callback answers.
+/** What a text check callback answers. */
 enum TextCheckResult {
     TextCheckResult_ShowConfirmDialog = 2,
 };
 
-// The text the keyboard returns, in a buffer of the caller's.
+/** The text the keyboard returns, in a buffer of the caller's. */
 struct String {
     char* ptr;
     size_t bufSize;
@@ -81,7 +81,7 @@ size_t GetRequiredTextCheckWorkBufferSize();
 size_t GetRequiredStringBufferSize();
 Result ShowKeyboard(String* outText, const ShowKeyboardArg& arg);
 
-// What ShowKeyboard gives when the user cancels.
+/** What ShowKeyboard gives when the user cancels. */
 inline bool IsResultCanceled(Result result) { return (result.GetInnerValueForDebug() & 0x3fffff) == 0x29f; }
 
 }  // namespace swkbd

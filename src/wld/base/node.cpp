@@ -77,7 +77,7 @@ struct LightPoint {
 bool SoundSignalTarget::isAlive() { return true; }
 
 // 0x71003c92b0
-bool SoundSignalTarget::isEnd() { return (m_Model->getObj()->m_HideFlags & 7) == 0; }
+bool SoundSignalTarget::isDisp() { return (m_Model->getObj()->m_HideFlags & 7) == 0; }
 
 // 0x71003c92d4
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
@@ -89,7 +89,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
 }
 
 // 0x71003c930c
-f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
+f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
@@ -98,7 +98,7 @@ f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
 }
 
 // 0x71003c9344
-f32 SoundSignalTarget::getAnimeStartFrame(s32 index) {
+f32 SoundSignalTarget::getLightAnimeFrame(s32 index) {
     gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
     if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
         return set->m_Anims[index].m_FrameCtrl->m_Frame;
@@ -107,7 +107,7 @@ f32 SoundSignalTarget::getAnimeStartFrame(s32 index) {
 }
 
 // 0x71003c938c
-f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
+f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) {
     gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
     if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
         return set->m_Anims[index].m_FrameCtrl->m_EndFrame;
@@ -116,7 +116,7 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
 }
 
 // 0x71003c93d4
-bool SoundSignalTarget::isVisible(s32 index) { return true; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
 
 // 0x71003c93dc
 const char* SoundSignalTarget::getName() { return m_Model->getCurrentObj()->m_Name; }
@@ -175,7 +175,7 @@ void SoundSignalTarget::update() {}
 // 0x71003c962c
 void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     if (m_IsActive) {
-        snd::g_GogoS->m_Work->Add(voice, actor, 2.5f, 2.5f, 1.0f, 3);
+        snd::g_GogoS->m_RayVoice->Add(voice, actor, 2.5f, 2.5f, 1.0f, 3);
     }
     if (m_Owner != nullptr) {
         snd::Handle sound = voice;

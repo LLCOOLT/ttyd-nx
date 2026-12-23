@@ -1,7 +1,7 @@
 #pragma once
 
-// nn::atk::EffectReverb from the NintendoSDK's audio toolkit: the audio renderer's reverb
-// (statically linked into main). Only the parts the game's code uses are declared.
+// nn::atk::EffectReverb from the NintendoSDK's audio toolkit: the audio renderer's reverb (linked into
+// the game). Only the parts the game's code uses are declared.
 
 #include <stdint.h>
 
@@ -14,7 +14,7 @@ namespace atk {
 class EffectReverb : public EffectBase {
 public:
     EffectReverb();
-    // Fails (false) while the effect is on a bus.
+    /** Fails (false) while the effect is on a bus. */
     bool SetChannelMode(ChannelMode mode);
     void SetEarlyMode(int mode);
     void SetEarlyGain(float gain);

@@ -15,15 +15,17 @@
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
-// A convex volume given by planes (0x90 bytes, 16-byte aligned: arrays of hulls carry the 16-byte
-// cookie).
+/**
+ * A convex volume given by planes (0x90 bytes, 16-byte aligned: arrays of hulls carry the 16-byte
+ * cookie).
+ */
 class alignas(16) ConvexHull {
 public:
-    // Clears everything but the matrix (inline in CBShapeDataWiiU::Load's new[]).
+    /** Clears everything but the matrix. */
     ConvexHull()
         : m_Flags(0), m_PlaneCount(0), m_Kind(0), m_Option(0), m_Center(), m_Extent(),
           m_Planes(nullptr), m_Points(nullptr) {}
-    virtual ~ConvexHull();  // 0x710020a564
+    virtual ~ConvexHull();
 
     // The low byte of the file's word for the hull.
     u8 m_Flags;        // 0x08
@@ -47,7 +49,7 @@ static_assert(sizeof(ConvexHull) == 0x90, "ConvexHull layout");
 
 class CBShapeData {
 public:
-    // A box with its matrix, built from three rotations when it is read (0x80 bytes).
+    /** A box with its matrix, built from three rotations when it is read (0x80 bytes). */
     struct Obb {
         Obb() : m_Center(), m_Extent(), m_HalfSize() {}
 
@@ -62,7 +64,7 @@ public:
         nn::util::Vector3fType m_Axes[3];   // 0x40
         nn::util::Vector3fType m_Translate; // 0x70
     };
-    // A box without rotation (0x40 bytes).
+    /** A box without rotation (0x40 bytes). */
     struct Aabb {
         Aabb() : m_CenterVec(), m_Extent() {}
 
@@ -79,12 +81,12 @@ public:
         u8 pad_34[0x40 - 0x34];
     };
 
-    // A counted array of shapes with a byte per shape that the loader sets to 0xff.
+    /** A counted array of shapes with a byte per shape that the loader sets to 0xff. */
     template <typename T>
     struct List {
         List() : m_Count(0), m_Items(nullptr), m_Marks(nullptr) {}
 
-        // Makes `count` shapes, all switched on, unless the list already has its arrays.
+        /** Makes `count` shapes, all switched on, unless the list already has its arrays. */
         void Allocate(u32 count) {
             if (m_Items != nullptr) {
                 return;
@@ -105,7 +107,7 @@ public:
             m_Count = 0;
         }
 
-        // Marks entry `index` switched off (0) or on (0xff).
+        /** Marks entry `index` switched off (0) or on (0xff). */
         void SetDisable(s32 index, bool disable) {
             if (index < (s32)m_Count) {
                 m_Marks[index] = disable ? 0 : 0xff;
@@ -117,8 +119,10 @@ public:
         u8* m_Marks;
     };
 
-    // One shape of the data or of its children, found by its index in one of the three lists
-    // (0x50 bytes).
+    /**
+     * One shape of the data or of its children, found by its index in one of the three lists
+     * (0x50 bytes).
+     */
     struct Shape {
         Shape()
             : m_Aabb(nullptr), m_Obb(nullptr), m_Hull(nullptr), m_Index(0), m_Mark(nullptr),
@@ -139,13 +143,13 @@ public:
     CBShapeData()
         : m_Obbs(), m_Aabbs(), m_Hulls(), m_NameOffsets(nullptr), m_Attributes(nullptr),
           m_Groups(nullptr), m_NamePoolSize(0), m_NamePool(nullptr), m_Children(), m_Name() {}
-    virtual ~CBShapeData();  // 0x710020a25c
-    // The default data of the class (slot 2; CBShapeDataWiiU's is 0x710020a1b8).
+    virtual ~CBShapeData();
+    /** The default data of the class (slot 2). */
     virtual CBShapeData* GetDefault() { return nullptr; }
-    // Reads the shapes from the collision file (slot 3; CBShapeDataWiiU's is 0x7100208958).
+    /** Reads the shapes from the collision file (slot 3). */
     virtual void Load(void* stream) = 0;
 
-    // The name of shape `index` of the per-shape arrays, or null.
+    /** The name of shape `index` of the per-shape arrays, or null. */
     const char* GetShapeName(u32 index) const {
         if (index < m_Aabbs.m_Count + m_Obbs.m_Count + m_Hulls.m_Count) {
             return m_NamePool + m_NameOffsets[index];
@@ -153,12 +157,11 @@ public:
         return nullptr;
     }
 
-    // The index of the shape `name` in each list (this data's shapes only), or -1. Defined in
-    // c_collision_scene.cpp: SetDisableMeshCollision needs them inlined at the link only.
+    /** The index of the shape `name` in each list (this data's shapes only), or -1. */
     s32 FindAabb(const char* name) const;
     s32 FindObb(const char* name) const;
     s32 FindHull(const char* name) const;
-    // The index of the first shape of collision group `group` in each list, or -1.
+    /** The index of the first shape of collision group `group` in each list, or -1. */
     s32 FindAabbGroup(u16 group) const {
         for (u32 i = 0; i < m_Aabbs.m_Count; i++) {
             if (m_Groups[i] == group) {
@@ -184,9 +187,10 @@ public:
         return -1;
     }
 
-    // The number of shapes of each list here and in every child (0x710020cd34, 0x710020d0c4,
-    // 0x710020d458). Inline: as linkonce_odr definitions they are not marked readonly, so their
-    // callers reload the children after each call.
+    /**
+     * The number of shapes of each list here and in every child. Inline: as linkonce_odr definitions
+     * they are not marked readonly, so their callers reload the children after each call.
+     */
     u64 CountAabbs() const {
         u64 count = m_Aabbs.m_Count;
         for (u64 i = 0; i < m_Children.size(); i++) {
@@ -208,8 +212,7 @@ public:
         }
         return count;
     }
-    // Shape `index` of each list, counting this data's shapes first, then each child's
-    // (0x710020cd90, 0x710020d120, 0x710020d4ac).
+    /** Shape `index` of each list, counting this data's shapes first, then each child's. */
     Shape GetAabb(u64 index) const;
     Shape GetObb(u64 index) const;
     Shape GetHull(u64 index) const;

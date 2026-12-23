@@ -45,6 +45,7 @@ void GobjInfluencerComponent::calc() {
         register u64 hi asm("x10") = zero->hi;
         s32 b = bone;
         asm("" : "+r"(lo), "+r"(hi), "+r"(b));
+        // FAKE: the annotation hides `&world[b]` from the optimiser.
         const nn::util::MatrixRowMajor4x3fType& mtx =
             *reinterpret_cast<const nn::util::MatrixRowMajor4x3fType*>(
                 __builtin_annotation(reinterpret_cast<uintptr_t>(&world[b]), "fake"));

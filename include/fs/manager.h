@@ -36,7 +36,7 @@ namespace fs {
 class File;
 }  // namespace fs
 
-// The SDK's list iterators measure distances in int.
+/** The SDK's list iterators measure distances in int. */
 template <>
 struct std::iterator_traits<nn::util::IntrusiveList<fs::File, nn::util::IntrusiveListBaseNodeTraits<fs::File> >::iterator> {
     typedef std::bidirectional_iterator_tag iterator_category;
@@ -50,9 +50,9 @@ namespace fs {
 
 class CacheFile;
 
-// One copy of a file on the RAM disk.
+/** One copy of a file on the RAM disk. */
 struct CacheEntry {
-    // What the loader records when it has written a copy.
+    /** What the loader records when it has written a copy. */
     struct Info {
         const char* cachePath;
         const char* path;
@@ -78,7 +78,7 @@ struct CacheEntry {
     bool decompressed;
 };
 
-// A block of a compressed file, queued to a decode thread, which frees it. Heap 1.
+/** A block of a compressed file, queued to a decode thread, which frees it. Heap 1. */
 struct DecodeChunk {
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
     static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(1)->Free(ptr); }
@@ -92,7 +92,7 @@ struct DecodeChunk {
     s32 thread;
 };
 
-// The manager's threads and their queues. The manager clears them as one block.
+/** The manager's threads and their queues. The manager clears them as one block. */
 struct ManagerThreads {
     static const s32 LOAD_THREAD_COUNT = 3;
     static const s32 DECODE_THREAD_COUNT = 3;
@@ -124,33 +124,38 @@ public:
 
     static const size_t THREAD_STACK_SIZE = 0x8000;
 
-    Manager();  // 0x7100302f44
+    Manager();
 
-    // Unmounts the RAM disk and forgets every copy, then mounts it again if the cache is on
-    // (0x7100303704).
+    /** Unmounts the RAM disk and forgets every copy, then mounts it again if the cache is on. */
     void resetCache();
-    // Runs File::_setupTask on the main thread for each loaded file (0x7100303964).
+    /** Runs File::_setupTask on the main thread for each loaded file. */
     void updateSetup();
-    // Whether `name` exists on disk, compressed or not; the answer is remembered (0x7100303c08).
+    /** Whether `name` exists on disk, compressed or not; the answer is remembered. */
     bool exists(const char* name);
-    // Drops a file whose last reference is gone (0x7100303a00).
+    /** Drops a file whose last reference is gone. */
     void release(File* file);
-    // Loads the files of the map `name` ahead of use: its object placements (`dispos`), its
-    // script (`script`), decompressed or not (`decomped`) (0x7100304a78).
+    /**
+     * Loads the files of the map `name` ahead of use: its object placements (`dispos`), its script
+     * (`script`), decompressed or not (`decomped`).
+     */
     void preLoad(const char* name, bool dispos, bool script, bool decomped);
-    // Preloads the maps the loaded map links to, when m_AutoPreLoad is set (0x7100305448).
+    /** Preloads the maps the loaded map links to, when m_AutoPreLoad is set. */
     void autoPreLoad();
-    // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
-    // already open (0x71003060a8). preLoadFileDecomped makes a fs::DecompedCacheFile (0x7100305e44).
+    /**
+     * Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it
+     * is already open. preLoadFileDecomped makes a fs::DecompedCacheFile.
+     */
     void preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory);
     // FAKE: noinline keeps link-time optimisation from importing it into the fs natives' unit,
     // which would export DecompedCacheFile's constructor and keep it out of line here.
     __attribute__((noinline)) void preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                                        nn::MemoryResource* memory);
-    // The file `name` as a T, opened and queued for loading unless it is open already; its data
-    // comes from `memory`. A file that was preloaded or is being dropped is opened again.
-    // Instances: fs::ResFile 0x710022f940, fs::File 0x71003b9c58, fs::BntxFile 0x710024accc,
-    // fs::ElfFile 0x71003fa14c.
+    /**
+     * The file `name` as a T, opened and queued for loading unless it is open already; its data
+     * comes from `memory`. A file that was preloaded or is being dropped is opened again.
+     * Instances: fs::ResFile, fs::File, fs::BntxFile,
+     * fs::ElfFile.
+     */
     template <class T = ResFile>
     T* open(const char* name, nn::MemoryResource* memory) {
         std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
@@ -169,8 +174,10 @@ public:
         }
         return static_cast<T*>(file);
     }
-    // The same, loaded and set up on the calling thread before it returns. Instances: fs::ResFile
-    // 0x7100230a3c, fs::File 0x71003ba864, fs::BntxFile 0x710024b24c, fs::ElfFile 0x710022e4dc.
+    /**
+     * The same, loaded and set up on the calling thread before it returns. Instances: fs::ResFile
+     * fs::File, fs::BntxFile, fs::ElfFile.
+     */
     template <class T = ResFile>
     T* openNow(const char* name, nn::MemoryResource* memory) {
         std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
@@ -193,18 +200,16 @@ public:
     }
 
     static bool HashLess(const File& file, u64 hash) { return file.m_Path.m_Hash < hash; }
-    // The first file whose hash is not less than `hash`.
+    /** The first file whose hash is not less than `hash`. */
     FileList::iterator lowerBound(u64 hash) { return std::lower_bound(m_Files.begin(), m_Files.end(), hash, HashLess); }
 
-    // The alignment the data of a file needs, from its extension (0x710030496c).
+    /** The alignment the data of a file needs, from its extension. */
     size_t getAlignment(const char* name);
 
     bool isCacheAvailable() const { return m_CacheEnabled && m_CacheMounted; }
-    // Records a cache copy; the caller holds m_CacheMutex. main has no copy of it: it is inlined at
-    // link time into CacheFile::_loadingTask's first cache write, which then calls this unit's
-    // C++17 list::emplace_back (the second write, in cache_file.cpp, has its own C++14 copy).
+    /** Records a cache copy. */
     void addCacheEntry(CacheEntry::Info& info);
-    // The decode thread the caller runs on (DECODE_THREAD_COUNT on any other thread).
+    /** The decode thread the caller runs on (DECODE_THREAD_COUNT on any other thread). */
     s32 getDecodeThreadIndex() const {
         if (nn::os::GetCurrentThread() == &m_DecodeThreads[0]) {
             return 0;
@@ -233,7 +238,7 @@ public:
     std::atomic<s32> m_DecodeCounter;
     // Guards m_Exists.
     nn::os::Mutex m_ExistsMutex;
-    // Whether a name exists on disk, by name (0x7100303c08).
+    // Whether a name exists on disk, by name.
     std::unordered_map<std::string, bool> m_Exists;
     std::list<CacheEntry> m_CacheList;
     // Guards m_CacheList.
@@ -261,7 +266,7 @@ public:
     s32 m_AutoPreLoadLimitCount;
 };
 
-// The file system, as kept with the other start-up objects (0x7102525068).
+// The file system, as kept with the other start-up objects.
 extern Manager* g_Manager;
 
 }  // namespace fs

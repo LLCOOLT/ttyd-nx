@@ -19,38 +19,34 @@ struct AnimTable;
 
 namespace fs {
 
-// Every virtual is inline, so the class has no key function and its vtable is linkonce: main emits
-// it with gfx::ShaderLibrary (0x7100ebb3a0, after the shared_ptr<gfx::Shader> vtable), the first
-// module that keeps it, and fs::Manager::openNow<GfxFile> there stores it with adrp/add.
 class GfxFile : public File {
 public:
     GfxFile(Manager* manager, const char* name, nn::MemoryResource* memory) : File(manager, name, memory) {}
-    ~GfxFile() override {}  // 0x7100234040 (deleting); the complete destructor is File's
+    ~GfxFile() override {}
 
-    bool _isGpuResource() override { return true; }  // 0x7100234030
-    bool _needsSetup() override { return true; }     // 0x7100234038
+    bool _isGpuResource() override { return true; }
+    bool _needsSetup() override { return true; }
 };
 
-// A texture archive (.bntx).
+/** A texture archive (.bntx). */
 class BntxFile : public GfxFile {
 public:
-    // Out of line (bntx_file.cpp): an inline constructor gives every constructing unit an
-    // available_externally copy of the vtable, and the destructor then reaches its own vtable
-    // through the GOT. Link-time inlining still puts it in fs::Manager::open.
     BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory);
-    ~BntxFile() override;  // 0x7100233e94
-    // Registers the textures with the graphics code (0x7100233fc0).
+    ~BntxFile() override;
+    /** Registers the textures with the graphics code. */
     void _setupTask() override;
 };
 
-// A model archive (.bfres). Its setup (0x7100237a34) loads the ELF modules embedded in the
-// archive's external files. The members are not mapped yet; only the constructor is seen here.
+/**
+ * A model archive (.bfres). Its setup loads the ELF modules embedded in the archive's external files.
+ * The members are not mapped yet; only the constructor is seen here.
+ */
 class ResFile : public GfxFile {
 public:
-    // Out of line for the vtable (see BntxFile).
+    /** Out of line for the vtable (see BntxFile). */
     ResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
-    ~ResFile() override;  // 0x710023779c
-    void _setupTask() override;  // 0x7100237a34
+    ~ResFile() override;
+    void _setupTask() override;
 
     struct BlockTable;
 
@@ -63,8 +59,10 @@ public:
 static_assert(offsetof(ResFile, m_Blocks) == 0x3d8, "ResFile layout");
 static_assert(offsetof(ResFile, m_EmbeddedFiles) == 0x3e8, "ResFile layout");
 
-// One slot per model of the archive, filled when the models are created (gfx::GobjFile's
-// constructor reads the archive from it).
+/**
+ * One slot per model of the archive, filled when the models are created (gfx::GobjFile's
+ * constructor reads the archive from it).
+ */
 struct ResFile::BlockTable {
     ResFile* m_File;  // 0x00
     s32 m_Count;      // 0x08
@@ -73,15 +71,16 @@ struct ResFile::BlockTable {
 static_assert(sizeof(ResFile::BlockTable) == 0x18, "ResFile::BlockTable layout");
 static_assert(offsetof(ResFile::BlockTable, m_Blocks) == 0x10, "ResFile::BlockTable layout");
 
-// A light setting archive (.bfres of scene animations): the default lights, read from the
-// "LightParams" user data of its first scene animation's light animations, the scene animations
-// found by the CRC-32 of their names, and each scene animation's "Enable" flags, all built by its
-// setup (0x7100394aa4).
+/**
+ * A light setting archive (.bfres of scene animations): the default lights, read from the "LightParams"
+ * user data of its first scene animation's light animations, the scene animations found by the CRC-32 of
+ * their names, and each scene animation's "Enable" flags, all built by its setup.
+ */
 class LightResFile : public GfxFile {
 public:
-    // One light: the CRC-32 of its name and its settings.
+    /** One light: the CRC-32 of its name and its settings. */
     struct Light {
-        // Not trivial: m_Lights moves its elements one at a time when it grows (0x7100395470).
+        /** Not trivial: m_Lights moves its elements one at a time when it grows. */
         ~Light() {}
 
         u32 m_NameHash;  // 0x00
@@ -89,13 +88,13 @@ public:
         gfx::LightInfo m_Info;  // 0x10
     };
 
-    // Out of line for the vtable (see BntxFile).
+    /** Out of line for the vtable (see BntxFile). */
     LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
-    ~LightResFile() override;  // 0x71003947b8
-    // Registers the archive, then builds the lights and the tables (0x7100394aa4).
+    ~LightResFile() override;
+    /** Registers the archive, then builds the lights and the tables. */
     void _setupTask() override;
 
-    // The index of the scene animation whose name has the CRC-32 `hash`, or -1 (0x7100394994).
+    /** The index of the scene animation whose name has the CRC-32 `hash`, or -1. */
     s32 findAnimIndex(u32 hash) const;
 
     std::vector<Light> m_Lights;  // 0x3d8

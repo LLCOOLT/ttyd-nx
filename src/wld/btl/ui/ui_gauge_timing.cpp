@@ -1,4 +1,4 @@
-// The gauge display of an action command that holds and releases the stick (unit wld/btl/ui/ui_gauge_timing, 0x71007e8b54).
+// The gauge display of an action command that holds and releases the stick (unit wld/btl/ui/ui_gauge_timing).
 
 #include "wld/btl/ui/ui_gauge_timing.h"
 
@@ -18,7 +18,7 @@ namespace ui {
 
 UIGaugeTiming::~UIGaugeTiming() {}
 
-// Loads the gauges, the star, the stick and the check mark.
+/** Loads the gauges, the star, the stick and the check mark. */
 void UIGaugeTiming::entry() {
     if (isEntried()) {
         return;
@@ -45,15 +45,17 @@ void UIGaugeTiming::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIGaugeTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display, counts the frames before the stick is shown pushed, and hides it all when
-// its closing animation is over.
+/**
+ * Readies the display, counts the frames before the stick is shown pushed, and hides it all when its closing
+ * animation is over.
+ */
 void UIGaugeTiming::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -87,7 +89,7 @@ void UIGaugeTiming::update() {
     }
 }
 
-// Draws the gauge at the place it has reached, the stick as it should be held, and the result.
+/** Draws the gauge at the place it has reached, the stick as it should be held, and the result. */
 void UIGaugeTiming::draw() {
     if (m_State == GAUGE_TIMING_STATE_SHOWN || m_State == GAUGE_TIMING_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -197,10 +199,10 @@ void UIGaugeTiming::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIGaugeTiming::show() {}
 
-// 0x71007e99dc
+/** Opens the display when the command starts (ac::GaugeTimingMain). */
 void UIGaugeTiming::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -247,7 +249,7 @@ void UIGaugeTiming::start() {
     m_State = GAUGE_TIMING_STATE_SHOWN;
 }
 
-// Hides the display.
+/** Hides the display. */
 void UIGaugeTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -257,6 +259,7 @@ void UIGaugeTiming::hide() {
     m_Stick->hide();
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIGaugeTiming::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Gauge2->isReady() && m_Star->isReady() && m_Stick->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -275,6 +278,7 @@ void UIGaugeTiming::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIGaugeTiming::getType() {
     return GetStaticType();
 }

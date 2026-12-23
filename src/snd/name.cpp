@@ -8,7 +8,7 @@ Name::Name(const char* name) { SetName(name); }
 
 Name::~Name() { m_Name.reset(); }
 
-// Keeps a copy of `name`, an empty text for null.
+/** Keeps a copy of `name`, an empty text for null. */
 void Name::SetName(const char* name) {
     m_Name.reset();
     if (name != nullptr) {

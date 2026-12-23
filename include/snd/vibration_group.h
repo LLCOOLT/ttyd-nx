@@ -14,6 +14,7 @@
 namespace snd {
 
 class Manager;
+struct VibrationFile;
 
 class VibrationGroup {
 public:
@@ -23,7 +24,7 @@ public:
     // The length of the name before a packed vibration's data.
     static const s32 VIBRATION_NAME_SIZE = 0x40;
 
-    // Where a group's file is.
+    /** Where a group's file is. */
     enum FileState {
         FILE_STATE_NONE,
         FILE_STATE_LOADING,
@@ -31,10 +32,8 @@ public:
     };
 
     struct Group {
-        // FAKE: main's memsets of the name and the states stay apart from the zero stores next to
-        // them (the first file's serial, the file count), where MemCpyOpt merges them into one
-        // 72-byte and one 132-byte memset. Each __builtin_assume reads a member not yet written:
-        // the load stops MemCpyOpt's scan, and nothing of it is left in the code.
+        // FAKE: the assumes keep the clears of the name and the states apart from the zero stores next to
+        // them; no code.
         Group() {
             std::memset(name, 0, sizeof(name));
             __builtin_assume(states[0] == FILE_STATE_NONE);
@@ -42,7 +41,7 @@ public:
                 files[i].clear();
             }
             std::memset(states, 0, sizeof(states));
-            // FAKE: the assume makes the value known here, without code.
+            // FAKE: as above; no code.
             __builtin_assume(fileCount == 0);
             fileCount = 0;
         }
@@ -53,36 +52,36 @@ public:
         s32 fileCount;
     };
 
-    // A vibration of a loaded file: the file, its data and size, and its name.
+    /** A vibration of a loaded file: the file, its data and size, and its name. */
     struct Vibration {
         Vibration() : data(nullptr), size(0), name(nullptr) {}
 
         Handle file;
-        const u8* data;
+        const VibrationFile* data;
         s32 size;
         const char* name;
     };
 
-    // (0x7100055ed0)
     explicit VibrationGroup(Manager* owner);
-    // (0x71000560ac)
     virtual ~VibrationGroup();
 
-    // Makes the instance (0x71000561fc).
+    /** Makes the instance. */
     static VibrationGroup* Create(Manager* owner);
-    // Starts with no group (0x7100056250).
+    /** Starts with no group. */
     void Initialize();
-    // Releases the files of the group called `name` (0x7100056278).
+    /** Releases the files of the group called `name`. */
     void Unload(const char* name);
-    // Whether every file has loaded, listing the vibrations of the newly loaded ones
-    // (0x7100056340); the same for the update (0x710005633c).
+    /**
+     * Whether every file has loaded, listing the vibrations of the newly loaded ones; the same for
+     * the update.
+     */
     bool IsLoaded();
     bool Update();
-    // Opens the group `name` (0x7100056520) and loads its file `name` (0x71000565ac).
+    /** Opens the group `name` and loads its file `name`. */
     void AddGroup(const char* name);
     void LoadFile(const char* name);
-    // The data and size of the vibration called `name` (0x7100056680).
-    bool FindVibration(const char* name, const u8** data, s32* size);
+    /** The data and size of the vibration called `name`. */
+    bool FindVibration(const char* name, const VibrationFile** data, s32* size);
 
     Group m_Groups[GROUP_COUNT];
     Vibration m_Vibrations[VIBRATION_COUNT];
@@ -91,8 +90,8 @@ public:
     bool m_Initialized;
 };
 
-// The instance (0x71024f48b0).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The instance.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) VibrationGroup* g_VibrationGroup;
 
 }  // namespace snd

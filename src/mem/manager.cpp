@@ -22,7 +22,10 @@ const HeapInfo s_HeapInfos[HEAP_COUNT] = {
 
 }  // namespace
 
-// 0x71003134a8
+/**
+ * Initialises the root allocator over the whole address space and carves the sub-heaps with a size
+ * (s_HeapInfos) out of it; nninitStartup calls it.
+ */
 void Manager::Initialize() {
     nn::os::MemoryInfo info;
     nn::os::QueryMemoryInfo(&info);
@@ -39,7 +42,7 @@ void Manager::Initialize() {
     }
 }
 
-// 0x7100313598
+/** Finalises the sub-heaps that have a buffer, then the root. */
 void Manager::Finalize() {
     for (s32 i = 0; i < HEAP_COUNT; i++) {
         if (m_Heaps[i].buffer != nullptr) {
@@ -49,7 +52,7 @@ void Manager::Finalize() {
     m_Root.CleanUpManagementArea();
 }
 
-// 0x7100313618
+/** Allocates from heap `heap`; the first failed allocation is recorded. */
 void* Manager::Alloc(size_t size, size_t alignment, s32 heap) {
     u32 idx = static_cast<u32>(heap);
     nn::mem::StandardAllocator* alloc =

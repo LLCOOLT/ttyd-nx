@@ -375,7 +375,7 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     entry->rect[2] = desc->rect[2];
     entry->rect[3] = desc->rect[3];
     entry->priority = 0;
-    entry->param0 = nullptr;
+    entry->work = nullptr;
     entry->param = 0;
     return index;
 }
@@ -389,10 +389,10 @@ static inline void ShowLayer(ui::Layer* layer) {
     }
     FAKE_NEW_BLOCK();
     if (layer->m_ScissorTop != nullptr) {
-        layer->m_ScissorTop->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+        layer->m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer->m_ScissorBottom != nullptr) {
-        layer->m_ScissorBottom->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+        layer->m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
@@ -404,10 +404,10 @@ static inline void HideLayer(ui::Layer* layer) {
     // FAKE: what follows stays a block of its own.
     FAKE_NEW_BLOCK();
     if (layer->m_ScissorTop != nullptr) {
-        layer->m_ScissorTop->m_Flags |= ui::Layer::OBJECT_DIRTY;
+        layer->m_ScissorTop->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer->m_ScissorBottom != nullptr) {
-        layer->m_ScissorBottom->m_Flags |= ui::Layer::OBJECT_DIRTY;
+        layer->m_ScissorBottom->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
@@ -494,7 +494,7 @@ void name_disp_all() {
             if (show) {
                 layer->show();
             } else {
-                layer->hide();
+                layer->hideOutOfLine();
             }
             if (ui::BindModel* model = layer->m_Model) {
                 model->m_Obj->m_Srt->setBillboardType(1);
@@ -669,7 +669,7 @@ static void Setup() {
             float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
             layer->m_Model->m_Translate = pos;
         }
-        layer->hide();
+        layer->hideOutOfLine();
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);

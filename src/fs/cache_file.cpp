@@ -14,8 +14,7 @@
 
 namespace fs {
 
-// The entry of a cache path, std::find_if's loop: the caller tests the result against end()
-// again, as in main (a loop with `break` in the caller is jump-threaded).
+/** The entry of a cache path, std::find_if's loop: the caller tests the result against end() again. */
 static std::list<CacheEntry>::iterator FindCache(std::list<CacheEntry>::iterator it,
                                                  std::list<CacheEntry>::iterator end, const char* cachePath) {
     for (; it != end; ++it) {
@@ -26,9 +25,10 @@ static std::list<CacheEntry>::iterator FindCache(std::list<CacheEntry>::iterator
     return it;
 }
 
-// Reads the file and writes its copy to the cache unless the cache has a fitting one, then
-// hands the file to the callback.
-// 0x710093d5cc
+/**
+ * Reads the file and writes its copy to the cache unless the cache has a fitting one, then
+ * hands the file to the callback.
+ */
 void CacheFile::_loadingTask() {
     std::shared_lock<nn::os::ReaderWriterLock> cacheLock(m_Manager->m_CacheLock);
     if (isFlag(FLAG_READY)) {
@@ -102,7 +102,6 @@ void CacheFile::_loadingTask() {
                 goto done;
             }
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-            // Main reads every field before it stores the Info.
             const char* infoCache = m_Path.getCachePath();
             bool infoKeep = isFlag(FLAG_CACHE_KEEP);
             s64 infoSize = m_Size;
@@ -152,8 +151,7 @@ done:
     }
 }
 
-// The file is not kept: it is ready, then dropped at once.
-// 0x710093dd74
+/** The file is not kept: it is ready, then dropped at once. */
 void CacheFile::_setupTask() {
     if (!isFlag(FLAG_DISCARD)) {
         onFlag(FLAG_READY);

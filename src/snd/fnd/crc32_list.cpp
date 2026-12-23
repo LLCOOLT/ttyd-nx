@@ -3,7 +3,6 @@
 namespace snd {
 namespace fnd {
 
-// 0x710002da74
 Crc32List::~Crc32List() {
     if (m_Initialized) {
         m_List.Destroy();

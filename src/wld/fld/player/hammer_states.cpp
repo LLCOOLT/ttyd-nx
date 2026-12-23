@@ -787,7 +787,7 @@ void Player::updateHammerHit() {
         u32 reached = 0;
         FAKE_VALUE(reached);  // FAKE: keeps the zero before the tests.
         if (!(hit & 1) && hammer->m_SwingTime != 0.0f) {
-            reached = (hammer->m_HitFrame - g_CollisionParam.m_HammerEarlyHitFrames) <= hammer->m_SwingTime;
+            reached = (hammer->m_HitFrame - collision::dbg::g_DebugFlag.m_HammerEarlyHitFrames) <= hammer->m_SwingTime;
         }
         if (!result->passes || reached) {
             hammer->m_HitFlags |= HAMMER_HIT;
@@ -1016,7 +1016,7 @@ void Player::updateHammerHit() {
             f32 horiz = std::sqrt(hammer->m_HitNormal.get_x() * hammer->m_HitNormal.get_x() +
                                   hammer->m_HitNormal.get_z() * hammer->m_HitNormal.get_z());
             f32 slope = StickAngle(horiz, -hammer->m_HitNormal.get_y());
-            bool onSlope = slope >= g_CollisionParam.m_SlopeAngleMin && slope <= g_CollisionParam.m_SlopeAngleMax;
+            bool onSlope = slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin && slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax;
             if (!onSlope && (m_SystemCtrl->hammerHitAttribute == 10 || m_SystemCtrl->hammerHitAttribute == 102 ||
                              m_SystemCtrl->hammerHitAttribute == 99)) {
                 math::Quat rot = math::Quat::MakeVectorRotation(math::Vec3(0.0f, 0.0f, 1.0f), getDirVec());
@@ -1070,14 +1070,14 @@ void Player::updateHammerHit() {
             {
                 collision::shape::Sphere damage;
                 damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
-                damage.radius = g_CollisionParam.m_HammerDamageDiameter * 0.5f;
+                damage.radius = collision::dbg::g_DebugFlag.m_HammerDamageDiameter * 0.5f;
                 ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE, 0x2000);
             }
 
-            hammer->m_DamageTime = static_cast<f32>(g_CollisionParam.m_HammerDamageTime);
+            hammer->m_DamageTime = static_cast<f32>(collision::dbg::g_DebugFlag.m_HammerDamageTime);
 
             gfx::GobjManager* gobjManager = gfx::g_Manager->m_GobjManager;
-            f32 grassRadius = g_CollisionParam.m_HammerGrassRadius;
+            f32 grassRadius = collision::dbg::g_DebugFlag.m_HammerGrassRadius;
             gfx::GrassDrawObj* grass =
                 gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
@@ -1101,7 +1101,7 @@ void Player::updateHammerHit() {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
-                        f32 radius = g_CollisionParam.m_HammerCrushRadius;
+                        f32 radius = collision::dbg::g_DebugFlag.m_HammerCrushRadius;
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if (collision::shape::HitSphereAABB(hitFrom, radius, center + instPos, extent)) {
                             if (entry.m_StateSlots[i] < 0) {
@@ -1118,9 +1118,8 @@ void Player::updateHammerHit() {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
-                        f32 extraRadius = g_CollisionParam.m_HammerCrushRadius;
-                        FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the live ranges over this
-                        // point.
+                        f32 extraRadius = collision::dbg::g_DebugFlag.m_HammerCrushRadius;
+                        FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the ranges here (docs/FAKES.md).
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if ((instPos - hitFrom).LengthSquared() <
                             (shapeRadius + extraRadius) * (shapeRadius + extraRadius)) {

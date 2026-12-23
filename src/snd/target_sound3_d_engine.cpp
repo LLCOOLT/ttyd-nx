@@ -5,7 +5,6 @@
 
 namespace snd {
 
-// 0x7100868990
 TargetSound3DEngine::~TargetSound3DEngine() {
     nn::atk::Sound3DEngine* engine = m_Engine;
     if (engine != nullptr) {

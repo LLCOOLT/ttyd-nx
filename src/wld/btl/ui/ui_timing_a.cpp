@@ -1,4 +1,4 @@
-// The timed button press display (unit wld/btl/ui/ui_timing_a, 0x71007e4778).
+// The timed button press display (unit wld/btl/ui/ui_timing_a).
 
 #include "wld/btl/ui/ui_timing_a.h"
 
@@ -18,15 +18,17 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The BattleWork::m_BattleFlags bit of the action-command master's practice (no script name).
+/** The BattleWork::m_BattleFlags bit of the action-command master's practice (no script name). */
 static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
-// Where the button sits relative to the target (UITIMINGA_OFFSET_POS_X, _Y of the battle data).
+/** Where the button sits relative to the target (UITIMINGA_OFFSET_POS_X, _Y of the battle data). */
 static f32 s_OffsetPosX = -150.0f;
 static f32 s_OffsetPosY = 100.0f;
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos;
@@ -39,7 +41,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UITimingA::~UITimingA() {}
 
-// Loads the button.
+/** Loads the button. */
 void UITimingA::entry() {
     if (isEntried()) {
         return;
@@ -57,7 +59,7 @@ void UITimingA::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UITimingA::release() {
     if (!isEntried()) {
         return;
@@ -68,8 +70,10 @@ void UITimingA::release() {
     m_Base = nullptr;
 }
 
-// Lights the button after a successful press (longer during the first lessons), and hides it when
-// the display closes.
+/**
+ * Lights the button after a successful press (longer during the first lessons), and hides it when the display
+ * closes.
+ */
 void UITimingA::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -101,7 +105,7 @@ void UITimingA::update() {
     }
 }
 
-// Draws the button over the target, down when it should be pressed.
+/** Draws the button over the target, down when it should be pressed. */
 void UITimingA::draw() {
     if (m_State == UITIMINGA_STATE_SHOWN || m_State == UITIMINGA_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -144,16 +148,17 @@ void UITimingA::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UITimingA::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UITimingA::hide() {
     m_Base->hide();
     m_Button->hide();
     m_ButtonBase->hide();
 }
 
+/** Shows the display for a new action command. */
 void UITimingA::start() {
     if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
@@ -180,6 +185,7 @@ void UITimingA::start() {
     m_State = UITIMINGA_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, hides them, creates their locators and reads the display offset. */
 void UITimingA::setup() {
     if (m_Base->isReady() && m_Button->isReady() && m_ButtonBase->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -193,6 +199,7 @@ void UITimingA::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UITimingA::getType() {
     return GetStaticType();
 }
@@ -204,7 +211,7 @@ const UIType* UITimingA::getType() {
 namespace wld {
 namespace btl {
 
-// Ends the acrobat command with `result` (0x71007e5600's shared tail).
+/** Ends the acrobat command with `result`. */
 static inline s32 EndAcrobat(ACWork* ac, s32 result) {
     ac->m_AcrobatResult = result;
     ac->m_AcrobatResultAcrobat = result;
@@ -212,7 +219,7 @@ static inline s32 EndAcrobat(ACWork* ac, s32 result) {
     return 1;
 }
 
-// 0x71007e5600
+/** A frame of a Stylish move: watches for the button and ends the command with its result. */
 s32 BattleAcrobatMain() {
     BattleWork* work = g_BattleWork;
     ACWork* ac = work->m_AC;

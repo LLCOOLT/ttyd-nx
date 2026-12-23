@@ -1,4 +1,4 @@
-// The effects of the action commands (unit wld/btl/ui/uiac_effect, 0x710083bb90).
+// The effects of the action commands (unit wld/btl/ui/uiac_effect).
 
 #include "wld/btl/ui/ui.h"
 
@@ -10,8 +10,7 @@ namespace ui {
 
 UIACEffect::~UIACEffect() {}
 
-// Loads the effects.
-// 0x710083bbd4
+/** Loads the effects. */
 void UIACEffect::entry() {
     m_State = 0;
 // Kept (possibly original): the loop is unrolled as in main.
@@ -29,8 +28,7 @@ void UIACEffect::entry() {
     UIBase::entry();
 }
 
-// Plays each effect in, keeps it for its time and plays it out.
-// 0x710083c324
+/** Plays each effect in, keeps it for its time and plays it out. */
 void UIACEffect::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -65,11 +63,10 @@ void UIACEffect::update() {
     }
 }
 
-// Draws the effects.
-// 0x710083c4a4
+/** Draws the effects. */
 void UIACEffect::draw() { UIBase::draw(); }
 
-// 0x710083c584
+/** Plays the input effect of kind `type` (0 to 6) (the btl::ac native InputSuccessEffect). */
 void UIACEffect::playInput(s32 type) {
     s32 kind;
     s32 slot;
@@ -218,7 +215,7 @@ void UIACEffect::playInput(s32 type) {
     effect.m_State = AC_EFFECT_STATE_IN;
 }
 
-// Frees the effects.
+/** Frees the effects. */
 void UIACEffect::release() {
     UIBase::release();
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
@@ -226,16 +223,17 @@ void UIACEffect::release() {
     }
 }
 
-// Lets the effects be seen.
+/** Lets the effects be seen. */
 void UIACEffect::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Moves the effects out of sight.
+/** Moves the effects out of sight. */
 void UIACEffect::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
+/** Once the layouts are loaded, readies the object. */
 void UIACEffect::setup() {
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
         if (!m_Effects[i].m_Layer->isReady()) {
@@ -250,6 +248,7 @@ void UIACEffect::setup() {
     m_State = 1;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIACEffect::getType() {
     return GetStaticType();
 }

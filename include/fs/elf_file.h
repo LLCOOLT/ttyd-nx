@@ -35,10 +35,12 @@ public:
         m_Base = 0;
     }
 
-    // Finds the sections of `image` and applies the relocations of .rodata and .data (0x7100301798).
+    /** Finds the sections of `image` and applies the relocations of .rodata and .data. */
     void load(u8* image);
-    // The address of the global object named `name` (0x7100301db0). A name with "::" is
-    // compared with the demangled symbol names.
+    /**
+     * The address of the global object named `name`. A name with "::" is compared with the demangled
+     * symbol names.
+     */
     void* getSymbol(const char* name) const;
 
     // The address of the image; the section offsets are relative to it.
@@ -61,14 +63,15 @@ public:
 class ElfFile : public File, public Elf {
 public:
     ElfFile(Manager* manager, const char* name, nn::MemoryResource* memory) : File(manager, name, memory) {}
-    ~ElfFile() override;  // 0x7100301ba0
+    ~ElfFile() override;
 
-    void _loadingTask() override;  // 0x7100301d40
-    void _setupTask() override;    // 0x7100301d78
+    void _loadingTask() override;
+    void _setupTask() override;
 
-    // Indexes the records of the exported table `symbol` (T records, the name first, a null
-    // name ending them) by name, and keeps the table's name (wld::Manager::loadData; instances
-    // 0x71002f2b1c, 0x71002f2c64).
+    /**
+     * Indexes the records of the exported table `symbol` (T records, the name first, a null name
+     * ending them) by name, and keeps the table's name (wld::Manager::loadData).
+     */
     template <class T>
     void buildLookup(const char* symbol) {
         m_Lookup.clear();
@@ -78,8 +81,10 @@ public:
         m_Name = symbol;
     }
 
-    // The record `id` of the exported table `symbol`: from m_Lookup when it indexes it, else by
-    // walking the table (the field's data lookups, wld::fld::item::GetData and the like).
+    /**
+     * The record `id` of the exported table `symbol`: from m_Lookup when it indexes it, else by
+     * walking the table (the field's data lookups, wld::fld::item::GetData and the like).
+     */
     template <class T>
     const T* findRecord(const char* symbol, const char* id) const {
         auto it = m_Lookup.find(std::string_view(id));

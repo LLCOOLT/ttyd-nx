@@ -1,8 +1,8 @@
 #pragma once
 
-// Parts of NintendoWare g3d's material runtime (statically linked into main): a material's
-// resource, its shader parameters, and the material object that holds their values. Only what
-// game code uses is here; the offsets are read off the inlined accessors.
+// Parts of NintendoWare g3d's material runtime (linked into the game): a material's resource, its shader
+// parameters, and the material object that holds their values. Only what game code uses is here; the
+// offsets are read off the inlined accessors.
 
 #include <cstring>
 
@@ -17,14 +17,14 @@
 namespace nn {
 namespace g3d {
 
-// A shader parameter of a material resource (0x20 bytes).
+/** A shader parameter of a material resource (0x20 bytes). */
 class ResShaderParam {
 public:
-    // Where the parameter sits in the material's source parameter block.
+    /** Where the parameter sits in the material's source parameter block. */
     int GetSrcOffset() const { return m_SrcOffset; }
-    // Where it sits in the uniform block; negative when the shader does not use it.
+    /** Where it sits in the uniform block; negative when the shader does not use it. */
     int GetOffset() const { return m_Offset; }
-    // The parameter whose converted value depends on this one.
+    /** The parameter whose converted value depends on this one. */
     int GetDependedIndex() const { return m_DependedIndex; }
 
 private:
@@ -40,7 +40,7 @@ static_assert(sizeof(ResShaderParam) == 0x20, "ResShaderParam layout");
 
 // ResUserData is in nn/g3d/g3d_ResUserData.h.
 
-// A render info of a material resource (0x18 bytes): a named array of values.
+/** A render info of a material resource (0x18 bytes): a named array of values. */
 class ResRenderInfo {
 public:
     enum Type {
@@ -53,7 +53,7 @@ public:
     Type GetType() const { return static_cast<Type>(m_Type); }
     const s32* GetInt() const { return static_cast<const s32*>(m_pData); }
     const float* GetFloat() const { return static_cast<const float*>(m_pData); }
-    // String `index` of a string render info.
+    /** String `index` of a string render info. */
     const char* GetString(int index) const {
         return static_cast<const nn::util::BinString* const*>(m_pData)[index]->chars;
     }
@@ -67,15 +67,17 @@ private:
 };
 static_assert(sizeof(ResRenderInfo) == 0x18, "ResRenderInfo size");
 
-// A material resource (0xa8 bytes).
+/** A material resource (0xa8 bytes). */
 class ResMaterial {
 public:
-    // The render info called `name`, or null (0x7100273240).
+    /** The render info called `name`, or null. */
     const ResRenderInfo* FindRenderInfo(const char* name) const;
-    // The user data called `name`, or null (0x710026bf98).
+    /** The user data called `name`, or null. */
     const ResUserData* FindUserData(const char* name) const;
-    // The same lookup written out: main inlines it at some of its callers, with a check of the data array
-    // (name invented).
+    /**
+     * The same lookup written out: main inlines it at some of its callers, with a check of the data array
+     * (name invented).
+     */
     const ResUserData* FindUserDataInline(const char* name) const {
         if (m_pUserDataDic == nullptr) {
             return nullptr;
@@ -85,17 +87,17 @@ public:
     }
 
     const char* GetName() const { return m_pName->chars; }
-    // The names of the render infos, or null.
+    /** The names of the render infos, or null. */
     const ResDic* GetRenderInfoDic() const { return m_pRenderInfoDic; }
     const ResRenderInfo* GetRenderInfo(int index) const { return &m_pRenderInfoArray[index]; }
     const ResShaderParam* GetShaderParam(int paramIndex) const { return &m_pShaderParamArray[paramIndex]; }
-    // The names of the shader parameters, or null.
+    /** The names of the shader parameters, or null. */
     const ResDic* GetShaderParamDic() const { return m_pShaderParamDic; }
     int GetTextureCount() const { return m_TextureCount; }
     const class ResShaderAssign* GetShaderAssign() const { return m_pShaderAssign; }
-    // The name of texture `textureIndex` of the material.
+    /** The name of texture `textureIndex` of the material. */
     const char* GetTextureName(int textureIndex) const { return m_pTextureNameArray[textureIndex]->chars; }
-    // The texture `textureIndex` of the material.
+    /** The texture `textureIndex` of the material. */
     TextureRef GetTexture(int textureIndex) const {
         TextureRef ref;
         ref.pTextureView = m_pTextureArray[textureIndex];
@@ -103,18 +105,20 @@ public:
         return ref;
     }
     int GetSamplerCount() const { return m_SamplerCount; }
-    // The name of sampler `samplerIndex` of the material.
+    /** The name of sampler `samplerIndex` of the material. */
     const char* GetSamplerName(int samplerIndex) const { return m_pSamplerDic->GetKeyString(samplerIndex); }
-    // The descriptor slot of sampler `samplerIndex` (registered by the model's setup).
+    /** The descriptor slot of sampler `samplerIndex` (registered by the model's setup). */
     const nn::gfx::DescriptorSlot& GetSamplerSlot(int samplerIndex) const { return m_pSamplerSlotArray[samplerIndex]; }
-    // The names of the samplers, or null.
+    /** The names of the samplers, or null. */
     const ResDic* GetSamplerDic() const { return m_pSamplerDic; }
-    // The samplers (made by the model's setup), or null.
+    /** The samplers (made by the model's setup), or null. */
     const nn::gfx::Sampler* GetSamplerArray() const { return m_pSamplerArray; }
-    // The descriptor slots of the samplers, which the model's setup fills in (the resource is
-    // otherwise read-only).
+    /**
+     * The descriptor slots of the samplers, which the model's setup fills in (the resource is
+     * otherwise read-only).
+     */
     nn::gfx::DescriptorSlot* GetSamplerSlotArray() const { return m_pSamplerSlotArray; }
-    // The index of the sampler called `name`, or -1.
+    /** The index of the sampler called `name`, or -1. */
     int FindSamplerIndex(const char* name) const {
         return m_pSamplerDic != nullptr ? m_pSamplerDic->FindIndex(name) : -1;
     }
@@ -153,13 +157,13 @@ public:
 };
 static_assert(sizeof(ResMaterial) == 0xa8, "ResMaterial layout");
 
-// A material instance of a model (0x80 bytes).
+/** A material instance of a model (0x80 bytes). */
 class MaterialObj {
 public:
-    // The index of the shader parameter called `name`, or -1 (0x710026cb58).
+    /** The index of the shader parameter called `name`, or -1. */
     int FindShaderParamIndex(const char* name) const;
 
-    // Binds `textureRef` as texture `textureIndex`; the texture callback hears of a change.
+    /** Binds `textureRef` as texture `textureIndex`; the texture callback hears of a change. */
     void SetTexture(int textureIndex, const TextureRef& textureRef) {
         const nn::gfx::TextureView* oldView = m_pTextureArray[textureIndex];
         nn::gfx::DescriptorSlot oldSlot = m_pTextureSlotArray[textureIndex];
@@ -173,7 +177,7 @@ public:
         }
     }
 
-    // The texture bound as texture `textureIndex`.
+    /** The texture bound as texture `textureIndex`. */
     TextureRef GetTexture(int textureIndex) const {
         TextureRef textureRef;
         textureRef.pTextureView = m_pTextureArray[textureIndex];
@@ -183,8 +187,10 @@ public:
 
     const ResMaterial* GetResource() const { return m_pRes; }
 
-    // The value of a shader parameter, to be written; marks it (and the parameter that depends on
-    // it) for conversion.
+    /**
+     * The value of a shader parameter, to be written; marks it (and the parameter that depends on
+     * it) for conversion.
+     */
     void* EditShaderParam(int paramIndex) {
         const ResShaderParam* pParam = m_pRes->GetShaderParam(paramIndex);
         if (pParam->GetOffset() >= 0) {
@@ -197,7 +203,7 @@ public:
         return static_cast<u8*>(m_pSrcParam) + pParam->GetSrcOffset();
     }
 
-    // The value of a shader parameter, read only.
+    /** The value of a shader parameter, read only. */
     const void* GetShaderParam(int paramIndex) const {
         return static_cast<const u8*>(m_pSrcParam) + m_pRes->GetShaderParam(paramIndex)->GetSrcOffset();
     }
@@ -205,12 +211,12 @@ public:
     void ClearDirtyFlag();
     void UpdateSrcParamPtr();
 
-    // The material's uniform block for buffer `bufferIndex`, when it has one.
+    /** The material's uniform block for buffer `bufferIndex`, when it has one. */
     bool IsBlockBufferValid() const { return (m_BlockFlag & BLOCK_BUFFER_VALID) != 0; }
     const nn::gfx::Buffer* GetMaterialBlockArray() const { return m_pMaterialBlockArray; }
     const nn::gfx::Buffer* GetMaterialBlock(int bufferIndex) const { return &m_pMaterialBlockArray[bufferIndex]; }
     size_t GetMaterialBlockSize() const { return m_MaterialBlockSize; }
-    // The alignment of the uniform blocks (0x71001eace4).
+    /** The alignment of the uniform blocks. */
     size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
 
 private:
@@ -239,27 +245,29 @@ private:
     nn::gfx::DescriptorSlot* m_pTextureSlotArray;     // 0x58
     size_t m_MaterialBlockSize;  // 0x60
     u8 pad_68[0x78 - 0x68];
-    // Called when a texture binding changes.
+    /** Called when a texture binding changes. */
     void (*m_pTextureChangeCallback)(MaterialObj* material, int textureIndex);  // 0x78
 };
 static_assert(sizeof(MaterialObj) == 0x80, "MaterialObj size");
 
-// The shader a material resource is drawn with: its shader archive, its shading model and the
-// values of its static options (0x48 bytes).
+/**
+ * The shader a material resource is drawn with: its shader archive, its shading model and the
+ * values of its static options (0x48 bytes).
+ */
 class ResShaderAssign {
 public:
     const char* GetShaderArchiveName() const { return m_pShaderArchiveName->chars; }
     const char* GetShadingModelName() const { return m_pShadingModelName->chars; }
     int GetShaderOptionCount() const { return m_ShaderOptionCount; }
-    // The value of the option called `name`, or null (0x710027335c).
+    /** The value of the option called `name`, or null. */
     const char* FindShaderOption(const char* name) const;
-    // The value of option `optionIndex`, as a string.
+    /** The value of option `optionIndex`, as a string. */
     const char* GetShaderOptionValue(int optionIndex) const { return m_pShaderOptionArray[optionIndex]->chars; }
-    // The name of option `optionIndex`, or null when the options have no names.
+    /** The name of option `optionIndex`, or null when the options have no names. */
     const char* GetShaderOptionName(int optionIndex) const {
         return m_pShaderOptionDic != nullptr ? m_pShaderOptionDic->GetKeyString(optionIndex) : nullptr;
     }
-    // The name of the vertex attribute assigned to the shading model's attribute `id`, or null.
+    /** The name of the vertex attribute assigned to the shading model's attribute `id`, or null. */
     const char* FindAttrAssign(const char* id) const {
         if (m_pAttrAssignDic == nullptr) {
             return nullptr;
@@ -267,7 +275,7 @@ public:
         int index = m_pAttrAssignDic->FindIndex(std::string_view(id, id != nullptr ? std::strlen(id) : 0));
         return index != -1 && m_pAttrAssignArray != nullptr ? m_pAttrAssignArray[index]->chars : nullptr;
     }
-    // The name of the material sampler assigned to the shading model's sampler `id`, or null.
+    /** The name of the material sampler assigned to the shading model's sampler `id`, or null. */
     const char* FindSamplerAssign(const char* id) const {
         if (m_pSamplerAssignDic == nullptr) {
             return nullptr;

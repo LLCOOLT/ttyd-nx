@@ -9,7 +9,7 @@ namespace snd {
 
 namespace {
 
-// Converts a time in milliseconds to audio frames.
+/** Converts a time in milliseconds to audio frames. */
 inline f32 ToFrames(f32 time) { return time / g_Proxy->GetFrameMilliSeconds(); }
 
 // The fade data's envelope times are in milliseconds of 60 frames a second.
@@ -49,7 +49,7 @@ Fade::Fade(f32 value, f32 time) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME
     ctrl->Set(value, time);
 }
 
-// Moves the fade on by `frames` in the way it was set up.
+/** Moves the fade on by `frames` in the way it was set up. */
 void Fade::Update(f32 frames) {
     if (m_Ctrl != nullptr) {
         m_Active = m_Ctrl->Update(frames);
@@ -63,7 +63,6 @@ f32 Fade::GetValue() const {
     return 0.0f;
 }
 
-// 0x7100098af8
 Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
     : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f),
       m_CurrentCurve(0) {
@@ -91,7 +90,6 @@ Fade::CtrlTypeTime::CtrlTypeTime(const data::FadeData::Time* data)
     m_CurrentCurve = curve;
 }
 
-// 0x7100098b70
 bool Fade::CtrlTypeTime::Update(f32 frames) {
     f32 duration = m_Duration;
     if (duration == 0.0f) {
@@ -106,7 +104,6 @@ bool Fade::CtrlTypeTime::Update(f32 frames) {
     return duration != 0.0f;
 }
 
-// 0x7100098bf0
 void Fade::CtrlTypeTime::Start(f32 target) {
     m_Start = m_Value;
     m_Target = target;
@@ -144,7 +141,6 @@ Fade::Fade(const char* name) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), 
 
 Fade::Fade(const Fade& fade) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Assign(fade); }
 
-// 0x710009848c
 void Fade::Load(const char* name) {
     const data::FadeData* data = data::GetFadeData(name);
     if (data == nullptr) {
@@ -174,7 +170,6 @@ void Fade::Load(const char* name) {
     }
 }
 
-// 0x7100098780
 void Fade::Assign(const Fade& fade) {
     if (m_Ctrl == nullptr) {
         switch (fade.m_Type) {
@@ -232,7 +227,6 @@ void Fade::Set(f32 target, const Fade& fade) {
     m_Ctrl->Start(target);
 }
 
-// 0x7100098cd0
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
       m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false) {
@@ -305,7 +299,6 @@ bool Fade::CtrlTypeAHDSR::Update(f32 frames) {
     return true;
 }
 
-// 0x7100098eb4
 void Fade::CtrlTypeAHDSR::Start(f32 target) {
     if (m_UseData) {
         m_Value = 1.0f;
@@ -344,12 +337,11 @@ void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 
 
 void Fade::CtrlTypeAHDSR::SetRelease(f32 release) { m_Release = ToFrames(release); }
 
-// 0x7100099030
 void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
     CtrlTypeTime* time = fade.GetCtrl<CtrlTypeTime>(TYPE_TIME);
     if (time != nullptr) {
         f32 release = time->m_Duration;
-        // FAKE: branch weight: main lays the release update out after the return.
+        // FAKE: branch weight: the original lays the release update out after the return.
         if (__builtin_expect_with_probability(force || release > m_Release, 0, 0.6)) {
             m_Release = release;
             m_ReleaseCurve = time->m_CurrentCurve;

@@ -1,12 +1,12 @@
 #pragma once
 
-// The game's script manager (RTTI class as::Manager): it owns the AngelScript engine, the
-// compiled scripts and the as::Context objects that run them. One is created at start-up
-// (0x71002f3700), which also installs as::ProxyAS as the AngelScript proxy (as::g_Proxy).
+// The game's script manager (RTTI class as::Manager): it owns the AngelScript engine, the compiled
+// scripts and the as::Context objects that run them. One is created at start-up, which also installs
+// as::ProxyAS as the AngelScript proxy (as::g_Proxy).
 //
-// Every thread that runs scripts has an index (as::IProxy::GetThreadIndex). For each thread the
-// manager keeps the AngelScript context it is executing, and a stack of the contexts it was
-// executing before a nested call (0x71002f8e00 pushes and pops it).
+// Every thread that runs scripts has an index (as::IProxy::GetThreadIndex). For each thread the manager
+// keeps the AngelScript context it is executing, and a stack of the contexts it was executing before a
+// nested call.
 
 #include "angelscript.h"
 #include "as_proxy.h"
@@ -35,13 +35,12 @@ class Variable;
 class Script;
 class ScriptHandle;
 
-// The game's own pointer to the proxy (0x710251c828): the context lookups read it, while
-// AngelScript and the tick natives read AngelScript's as::g_Proxy (0x71024f9d60). Both point to
-// the same as::ProxyAS.
+// The game's own pointer to the proxy: the context lookups read it, while AngelScript and the tick
+// natives read AngelScript's as::g_Proxy. Both point to the same as::ProxyAS.
 extern IProxy* g_ProxyAS;
 
 class Manager;
-// The manager in use (0x710251c8f8).
+// The manager in use.
 extern Manager* g_Manager;
 
 const s32 THREAD_COUNT = 32;
@@ -54,59 +53,68 @@ const s32 CONTEXT_STACK_DEPTH = 16;
 
 class Manager {
 public:
-    // The members cleared, the mutexes and pools made; g_ManagerExists is set (0x71002f468c).
+    /** The members cleared, the mutexes and pools made; g_ManagerExists is set. */
     Manager();
     virtual ~Manager();
 
-    // Makes the manager and its proxy, installs them and initializes the manager (0x71002f3700).
+    /** Makes the manager and its proxy, installs them and initializes the manager. */
     static void create();
-    // Makes the pools and the engine, registers the script API and starts the build thread and
-    // the executers (0x71002f37bc).
+    /**
+     * Makes the pools and the engine, registers the script API and starts the build thread and the
+     * executers.
+     */
     void initialize();
-    // The frame's late contexts, run as updateThreaded runs the others, then the clean-up of
-    // updateEnd ("g_AS->postMain", 0x71002f619c).
+    /**
+     * The frame's late contexts, run as updateThreaded runs the others, then the clean-up of
+     * updateEnd ("g_AS->postMain").
+     */
     void postMain();
-    // Loads a precompiled script file and the scripts it imports at once (0x71002f71ac).
+    /** Loads a precompiled script file and the scripts it imports at once. */
     ScriptHandle loadPrecompiledScript(const char* path, bool persistent, bool globalSearch);
-    // createContext for the method `decl` of the class `type` in namespace `ns` (0x71002fae1c),
-    // and the same that first looks for a context named `name` (0x71002fa434). `object` is
-    // passed on but not read here.
+    /**
+     * createContext for the method `decl` of the class `type` in namespace `ns`, and the same that
+     * first looks for a context named `name`. `object` is passed on but not read here.
+     */
     ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
                                       const char* ns, const char* type, const char* decl,
                                       s32 priority, s32 runCtrl, u64 flags);
     ContextHandle createNamedMethodContext(const char* name, const ScriptHandle& script, void* object,
                                            const char* ns, const char* type, const char* decl,
                                            s32 priority, s32 runCtrl, u64 flags);
-    // The parts every createContext form shares (inline): a context of `owner` named `name`
-    // (with its address appended when `serial`) in list `priority`, null when the script has no
-    // module; and the start of `context` running `func`, on `object` for a method.
+    /**
+     * The parts every createContext form shares: a context of `owner` named `name` (with its address
+     * appended when `serial`) in list `priority`, null when the script has no module; and the start
+     * of `context` running `func`, on `object` for a method.
+     */
     bool newContext(Context* context, const ContextHandle& handle, const char* name, Script* owner,
                     s32 priority, bool serial);
     ContextHandle startContext(Context* context, const ContextHandle& handle, asIScriptFunction* func,
                                void* object, bool method, s32 runCtrl, u64 flags);
-    // Releases a new script whose file did not load (inline, in the script loaders).
+    /** Releases a new script whose file did not load. */
     void freeScript(Script* script);
 
-    // Stops the build threads and frees the scripts and contexts (0x71002f41d0). Not
-    // decompiled yet.
+    /** Stops the build threads and frees the scripts and contexts. */
     void finalize();
 
-    // AngelScript's configuration groups, used once no script is being built (0x71002f6814,
-    // 0x71002f68e0, 0x71002f69a4).
+    /** AngelScript's configuration groups, used once no script is being built. */
     void beginConfigGroup(const char* name);
     void endConfigGroup();
     void removeConfigGroup(const char* name);
 
-    // Waits until no script is being built on the build threads.
+    /** Waits until no script is being built on the build threads. */
     void waitForBuilds();
 
-    // Runs a context until it waits or ends, then calls `onReturn` with it if it returned
-    // (0x71002f5dcc). Unless `immediate`, a paused, held or suspended context does not run;
-    // `checkSkip` applies the skip counter. -1 once the context has ended, else 0.
+    /**
+     * Runs a context until it waits or ends, then calls `onReturn` with it if it returned. Unless
+     * `immediate`, a paused, held or suspended context does not run; `checkSkip` applies the skip
+     * counter. -1 once the context has ended, else 0.
+     */
     s32 executeContext(Context* context, bool immediate,
                        const std::function<void(Context*)>& onReturn, bool checkSkip);
-    // Runs the context `handle` names if it is running, then the contexts that took over from
-    // one that ended (0x71002fd674); the other forms also read the function's return value.
+    /**
+     * Runs the context `handle` names if it is running, then the contexts that took over from one
+     * that ended; the other forms also read the function's return value.
+     */
     void executeContext(const ContextHandle& handle);
     void executeContext(const ContextHandle& handle, s32* result);
     void executeContext(const ContextHandle& handle, s32** result);
@@ -120,105 +128,117 @@ public:
     void executeContext(const ContextHandle& handle, math::Vec3** result);
     void executeContext(const ContextHandle& handle, string* result);
     void executeContext(const ContextHandle& handle, string** result);
-    // Runs the contexts flagged FLAG_INHERITED (0x71002fd674). Not decompiled yet.
+    /** Runs the contexts flagged FLAG_INHERITED. */
     void executeInherited();
 
-    // Stops a running context (0x71002fc1d0), it and the contexts it started (0x71002fce80),
-    // or only the contexts it started (0x71002fd1bc). `runExit` lets the context's exit
-    // function run if it has one. Stopping a context also stops the contexts it started with
-    // run_brother, and hands the ones it started with run to its own parent.
+    /**
+     * Stops a running context, it and the contexts it started, or only the contexts it started.
+     * `runExit` lets the context's exit function run if it has one. Stopping a context also stops
+     * the contexts it started with run_brother, and hands the ones it started with run to its own
+     * parent.
+     */
     void stopContext(const ContextHandle& handle, bool runExit);
-    // Runs the function exit() set for `context` (0x71002fc60c). Not decompiled yet.
+    /** Runs the function exit() set for `context`. */
     void runExitFunction(Context* context);
     void stopContextTree(const ContextHandle& handle, bool runExit);
     void stopChildren(const ContextHandle& handle, bool runExit);
-    // Stops every context that runs a function of `script` (0x71002fcbdc), and those of every
-    // script, or of every script that is not m_Persistent (0x71002fcd38).
+    /**
+     * Stops every context that runs a function of `script`, and those of every script, or of every
+     * script that is not m_Persistent.
+     */
     void stopScript(const ScriptHandle& script, bool runExit);
     void stopScripts(bool all);
-    // The running context named `name` (0x71002fa070).
+    /** The running context named `name`. */
     ContextHandle findContext(const char* name);
 
-    // The function `decl` of `script`, looked up first in `caller` (the script of the context
-    // that asks) when it is given (0x71002fa194). Not decompiled yet.
+    /**
+     * The function `decl` of `script`, looked up first in `caller` (the script of the context that
+     * asks) when it is given.
+     */
     asIScriptFunction* findFunction(Script* script, const char* decl, Script* caller, bool global);
-    // The function `decl` of the script `script` names (inline: include/wld/fld/find_function.h).
+    /** The function `decl` of the script `script` names. */
     asIScriptFunction* findFunction(const ScriptHandle& script, const char* decl);
-    // The method `decl` of the class `type` in namespace `ns` of `script` (0x71002fab70). Not
-    // decompiled yet.
+    /** The method `decl` of the class `type` in namespace `ns` of `script`. */
     asIScriptFunction* findMethod(Script* script, const char* ns, const char* type, const char* decl);
-    // The same in the script `script` names (inline: include/wld/fld/find_function.h).
+    /** The same in the script `script` names. */
     asIScriptFunction* findMethod(const ScriptHandle& script, const char* ns, const char* type,
                                   const char* decl);
-    // The module of `script` (or of the scripts it can see) that declares the class `type` of
-    // namespace `ns` with the method `decl`, or null (0x71002fd368; src/as/context.cpp). The
-    // name is invented.
+    /**
+     * The module of `script` (or of the scripts it can see) that declares the class `type` of
+     * namespace `ns` with the method `decl`, or null (src/as/context.cpp). The name is invented.
+     */
     asIScriptModule* findClassModule(Script* script, const char* ns, const char* type,
                                      const char* decl);
-    // The loaded script named `name` (0x71002f7cf4). Not decompiled yet.
+    /** The loaded script named `name`. */
     ScriptHandle findScript(const char* name);
-    // The loaded script whose file is `path` (0x71002f7e2c).
+    /** The loaded script whose file is `path`. */
     ScriptHandle findScriptByPath(const char* path);
-    // Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
-    // control `runCtrl` and CREATE_* flags (0x71002fb52c). Not decompiled yet.
-    // Lets the script's functions be found from every other script, or not (0x71002f98b4). Not
-    // decompiled yet.
+    /**
+     * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
+     * control `runCtrl` and CREATE_* flags. Lets the script's functions be found from every other
+     * script, or not.
+     */
     void setGlobalSearch(Script* script, bool global);
-    // The same after marking every script to be visited (0x71002f7fdc).
-    // Inlined in the script loaders, except where openScript and openScriptNow found the script by
-    // path (a call site the inliner takes as cold).
+    /**
+     * The same after marking every script to be visited. Inlined in the script loaders, except where
+     * openScript and openScriptNow found the script by path (a call site the inliner takes as cold).
+     */
     void setGlobalSearch(const ScriptHandle& script, bool global);
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);
-    // The same for the script function `func` (its declaration `decl`) (0x71002fbc34). Not
-    // decompiled yet.
+    /** The same for the script function `func` (its declaration `decl`). */
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags);
-    // The same as the first form, but the context is named `name` as it is (no serial number is
-    // appended) and a context of that name is looked up first (0x71002f9978). Not decompiled yet.
+    /**
+     * The same as the first form, but the context is named `name` as it is (no serial number is
+     * appended) and a context of that name is looked up first.
+     */
     ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,
                                      s32 priority, s32 runCtrl, u64 flags);
-    // One frame of the scripts: runs every running context (0x71002f642c), then the late ones
-    // and the clean-up (0x71002f6638). Not decompiled yet.
+    /**
+     * One frame of the scripts: runs every running context, then the late ones and the clean-up.
+     */
     void update();
     void updateEnd();
-    // The same frame with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads
-    // (0x71002f5794).
+    /** The same frame with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads. */
     void updateThreaded();
-    // Loads the script's file and the scripts it imports; false while one is still loading
-    // (0x71002f5af8).
+    /** Loads the script's file and the scripts it imports; false while one is still loading. */
     bool loadScript(const ScriptHandle& script);
     // FAKE: the same with the handle passed by value. The frame updates build their handle in a
     // stack slot of its own, which they do not share with their later temporaries: an argument
     // passed by value is the temporary clang gives no lifetime.
     bool load(ScriptHandle script) { return loadScript(script); }
-    // Builds a loaded script's module and binds its imports; false if it is not ready, or left
-    // for a later frame (0x71002f8c90). `force` builds it whatever the frame's count is.
+    /**
+     * Builds a loaded script's module and binds its imports; false if it is not ready, or left for a
+     * later frame. `force` builds it whatever the frame's count is.
+     */
     bool buildScript(const ScriptHandle& script, bool force);
-    // The two steps of buildScript (0x71002f8e00, 0x71002f938c).
+    /** The two steps of buildScript. */
     bool compileScript(Script* script);
     bool bindScript(Script* script);
-    // Drops one use of the script; the last one stops its contexts (0x71002f9508).
+    /** Drops one use of the script; the last one stops its contexts. */
     void releaseScript(const ScriptHandle& script);
-    // The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch`
-    // are the new script's m_Persistent and m_GlobalSearch (0x71002f85c8).
+    /**
+     * The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch` are
+     * the new script's m_Persistent and m_GlobalSearch.
+     */
     ScriptHandle loadScriptFile(const char* path, bool persistent, bool globalSearch);
-    // The script named `path`: a ".bin" path goes to loadScriptFile, any other is looked up by
-    // name first (0x71002f7f04; not decompiled yet). openScriptNow (0x71002f6a70) loads the file
-    // before it returns.
+    /**
+     * The script named `path`: a ".bin" path goes to loadScriptFile, any other is looked up by name
+     * first. openScriptNow loads the file before it returns.
+     */
     ScriptHandle openScript(const char* path, bool persistent, bool globalSearch);
     ScriptHandle openScriptNow(const char* path, bool persistent, bool globalSearch);
-    // Frees an ended context, after the contexts it started; false if it is not in its list
-    // (0x71002f5028).
+    /** Frees an ended context, after the contexts it started; false if it is not in its list. */
     bool destroyContext(Context* context);
-    // Unloads a script nothing uses any more (0x71002f550c).
+    /** Unloads a script nothing uses any more. */
     void destroyScript(Script* script);
-    // Releases and unloads every script (0x71002f9648, not decompiled yet).
+    /** Releases and unloads every script. */
     void destroyScripts();
 
-    // Hands the context to an executer thread that runs nothing; false if all three are busy.
+    /** Hands the context to an executer thread that runs nothing; false if all three are busy. */
     bool dispatch(Context* context);
-    // Whether an executer thread still runs a context.
+    /** Whether an executer thread still runs a context. */
     bool isExecuting() {
         for (s32 i = 0; i < EXECUTER_COUNT; i++) {
             if (m_Executers[i]->m_Context != nullptr) {
@@ -228,11 +248,13 @@ public:
         return false;
     }
 
-    // The context the calling thread is executing, or null outside a script. The AngelScript
-    // context's custom pointer holds its as::Context.
-    // FAKE: always_inline. main inlines it into Context::current() everywhere; a unit with a few
-    // cold current() calls makes clang defer that inlining (its inline cost "increases the cost of
-    // inlining current in other contexts"), and the natives lose the null tests of the lookup.
+    /**
+     * The context the calling thread is executing, or null outside a script. The AngelScript
+     * context's custom pointer holds its as::Context.
+     */
+    // FAKE: always_inline. main inlines it into Context::current() everywhere; a unit with a few cold
+    // current() calls makes clang defer that inlining (its inline cost "increases the cost of inlining
+    // current in other contexts"), and the natives lose the null tests of the lookup.
     __attribute__((always_inline)) Context* getCurrentContext() {
         if (g_ProxyAS == nullptr) {
             return nullptr;
@@ -247,23 +269,23 @@ public:
         return static_cast<Context*>(context->GetCustomPointer());
     }
 
-    // Makes `context` the calling thread's current context, keeping the one it replaces, and
-    // goes back to that one.
+    /**
+     * Makes `context` the calling thread's current context, keeping the one it replaces, and
+     * goes back to that one.
+     */
     static void pushContext(Context* context);
     static void popContext() {
         // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
         u32 thread = g_ProxyAS->GetThreadIndex();
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
         g_Manager->m_ContextDepths[thread]--;
-        // Both slots are addressed before the copy (destroyContext's two inlined copies are
-        // tail-merged around the load and store only in that order).
         asIScriptContext*& top =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
         asIScriptContext*& current = g_Manager->m_CurrentContexts[thread];
         current = top;
     }
 
-    // The same without the null checks: only valid while the thread runs a script.
+    /** The same without the null checks: only valid while the thread runs a script. */
     Context* getRunningContext() {
         // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
         u32 thread = g_ProxyAS->GetThreadIndex();
@@ -285,7 +307,8 @@ public:
     asIScriptContext* m_ContextStacks[THREAD_COUNT][CONTEXT_STACK_DEPTH];
     asIScriptContext* m_CurrentContexts[THREAD_COUNT];
     s32 m_ContextDepths[THREAD_COUNT];
-    bool m_Unk12a0;
+    // Only cleared.
+    bool reserved_12a0;
     u8 pad_12a1[0x12a4 - 0x12a1];
     // The run control value of the current frame (contexts copy it in update_run_ctrl).
     s32 m_FrameRunCtrl;
@@ -294,7 +317,6 @@ public:
     void* m_BuildStack;
     volatile bool m_BuildExit;
     // Whether a script is being built, and whether scripts are built on their own thread.
-    // Volatile: main reads it again for each test (updateEnd), as a flag the build thread sets.
     volatile bool m_Building;
     volatile bool m_ThreadBuild;
     // Requests to turn m_ThreadBuild on and off, applied by updateThreaded once no script is
@@ -304,8 +326,8 @@ public:
     // Set while a script's imported functions are bound: no context runs meanwhile.
     volatile bool m_ExecuteBlocked;
     u8 pad_12be[0x12c0 - 0x12be];
-    // The lock of the script list, of the engine's module calls, of AngelScript (taken through
-    // as::ProxyAS::Lock), and one that nothing in main takes. All four are recursive.
+    // The locks of the script list, of the engine's module calls, of AngelScript (taken through
+    // as::ProxyAS::Lock), and one that nothing takes. All four are recursive.
     nn::os::Mutex m_ScriptMutex;
     nn::os::Mutex m_EngineMutex;
     nn::os::Mutex m_ProxyMutex;
@@ -340,20 +362,21 @@ inline bool Manager::dispatch(Context* context) {
     return false;
 }
 
-// The number of manager updates (0x710251c86c), which set_skip_counter's counter counts. Defined
-// with the update (0x71002f5794), not decompiled yet; hidden, as main reaches it directly.
+// The number of manager updates, which set_skip_counter's counter counts.
 extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
-// The number of scripts built since the frame started (0x710251c868): the build (0x71002f8c90)
-// stops at two a frame.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The number of scripts built since the frame started: the build stops at two a frame.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
+// file.
 extern __attribute__((visibility("hidden"))) s32 g_FrameBuildCount;
-// Set while a manager exists (0x710251c8f0).
+// Set while a manager exists.
 extern bool g_ManagerExists;
-// The manager as start-up keeps it (0x710251c860; Manager::create sets it with g_Manager).
+// The manager as start-up keeps it (Manager::create sets it with g_Manager).
 extern Manager* g_Instance;
 
-// The name of the script file `path`: the file name without its directory and extension, or
-// "dummy" when nothing is left (0x71002f7a90).
+/**
+ * The name of the script file `path`: the file name without its directory and extension, or "dummy" when
+ * nothing is left.
+ */
 std::string GetScriptName(const char* path);
 
 }  // namespace as

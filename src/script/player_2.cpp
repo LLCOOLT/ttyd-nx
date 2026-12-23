@@ -783,8 +783,8 @@ void RollWork::updateSpeed(Player* player) {
                                       hit->normal.get_z() * hit->normal.get_z()),
                             -hit->normal.get_y());
                         if (dot < nn::util::CosEst(nn::util::DegreeToRadian(120.0f)) &&
-                            slope >= ::g_CollisionParam.m_SlopeAngleMin &&
-                            slope <= ::g_CollisionParam.m_SlopeAngleMax) {
+                            slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin &&
+                            slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax) {
                             return true;
                         }
                     }
@@ -1037,7 +1037,7 @@ void RollWork::updateSpeed(Player* player) {
 // 0x71008e6c04
 // FAKE: noinline: main keeps it out of line from RollWork::follow.
 __attribute__((noinline)) void RollWork::updateLct(Player* player) {
-    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
+    if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         if (player->m_StateManager->m_Current == nullptr ||
             player->m_StateManager->m_Current->m_Id != STATE_ROLL_MODE_END) {
             player->m_HitObj->slopeTime = sideAngle - 90.0f;

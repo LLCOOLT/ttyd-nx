@@ -1,4 +1,4 @@
-// The caption that opens a battle (unit wld/btl/ui/ui_caption, 0x7100800d60).
+// The caption that opens a battle (unit wld/btl/ui/ui_caption).
 
 #include "wld/btl/ui/ui_caption.h"
 
@@ -15,8 +15,7 @@ namespace ui {
 
 UICaption::~UICaption() {}
 
-// Loads the caption that tells who got the first strike.
-// 0x7100800da8
+/** Loads the caption that tells who got the first strike. */
 void UICaption::entry() {
     if (m_Entried) {
         return;
@@ -28,13 +27,13 @@ void UICaption::entry() {
     UIBase::entry();
 }
 
-// Frees the caption.
+/** Frees the caption. */
 void UICaption::release() {
     UIBase::release();
     m_Layer = nullptr;
 }
 
-// Slides the caption in, holds it for its time (120 frames), then slides it out.
+/** Slides the caption in, holds it for its time (120 frames), then slides it out. */
 void UICaption::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -65,7 +64,7 @@ void UICaption::update() {
     }
 }
 
-// Writes the caption's text while it is up.
+/** Writes the caption's text while it is up. */
 void UICaption::draw() {
     if (m_State == CAPTION_STATE_READY &&
         (m_Step == CAPTION_STEP_IN || m_Step == CAPTION_STEP_WAIT || m_Step == CAPTION_STEP_OUT)) {
@@ -74,17 +73,20 @@ void UICaption::draw() {
     UIBase::draw();
 }
 
-// Lets the caption be drawn.
+/** Lets the caption be drawn. */
 void UICaption::show() {
     UIBase::show();
 }
 
-// Stops drawing the caption.
+/** Stops drawing the caption. */
 void UICaption::hide() {
     UIBase::hide();
 }
 
-// 0x7100801230
+/**
+ * Brings in the caption of an enemy's first strike, "Battle_Trans_02" (fld::StateBattle::update calls it for
+ * the enemy's first attack).
+ */
 void UICaption::startReceived() {
     m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, 0, 0.0f);
     m_Layer->changeAnime("Trans_Battle_Firstmove_Received", 0, 0, 0.0f);
@@ -96,7 +98,7 @@ void UICaption::startReceived() {
     m_WaitAnime = "Trans_Battle_Firstmove_Loop_Received";
 }
 
-// Starts the caption of a first strike by Mario's side.
+/** Starts the caption of a first strike by Mario's side. */
 void UICaption::startSuccess() {
     m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, false, 0.0f);
     m_Layer->changeAnime("Trans_Battle_Firstmove_Success", 0, false, 0.0f);
@@ -108,6 +110,7 @@ void UICaption::startSuccess() {
     m_WaitAnime = "Trans_Battle_Firstmove_Loop_Success";
 }
 
+/** Once the layout is loaded, hides it and shows the caption. */
 void UICaption::setup() {
     if (m_Layer->isReady()) {
         m_Layer->hide();
@@ -118,6 +121,7 @@ void UICaption::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UICaption::getType() {
     return GetStaticType();
 }
@@ -135,12 +139,12 @@ namespace mri {
 // the puni core (unknown/710083ebf0) reaches it through the GOT.
 PuniMaze* g_PuniMaze;
 
-// The bounds from an origin lie one part in 2^26 beyond the edges of the cells.
+/** The bounds from an origin lie one part in 2^26 beyond the edges of the cells. */
 static constexpr f64 Edge(f64 v) {
     return v * (1.0 + 0x1p-26);
 }
 
-// 0x71008013d0
+/** The cell of the Punies' maze that holds the place (`x`, `z`) of the map, -1 outside. */
 void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz) {
     switch (g_PuniSystem->m_MazeMode) {
     case PUNI_MAZEMODE_MRI_06:
@@ -286,9 +290,10 @@ void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz) {
     }
 }
 
-// The place on the floor (`x`, `z`) of block `bx`, `bz` of the maze the Punies walk in; -100 for a
-// block that does not exist.
-// 0x7100801a40
+/**
+ * The place on the floor (`x`, `z`) of block `bx`, `bz` of the maze the Punies walk in; -100 for a block that
+ * does not exist.
+ */
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
     switch (g_PuniSystem->m_MazeMode) {
     case PUNI_MAZEMODE_MRI_06:
@@ -479,8 +484,10 @@ void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
     }
 }
 
-// Gives the neighbour `cell` of a cell at distance `level` and layer `layer` the distance
-// level + 1 when it has none yet and lies at most one layer away.
+/**
+ * Gives the neighbour `cell` of a cell at distance `level` and layer `layer` the distance level + 1 when it
+ * has none yet and lies at most one layer away.
+ */
 static inline void SpreadLevel(u16& cell, u32 layer, u16 level, s32& changed) {
     if ((cell & 0xff) == 0 && level != 0) {
         s32 diff = static_cast<s32>(cell & 0xf000) - static_cast<s32>(layer);
@@ -491,8 +498,7 @@ static inline void SpreadLevel(u16& cell, u32 layer, u16 level, s32& changed) {
     }
 }
 
-// Fills the maze with the walking distances from the cell under `pos`.
-// 0x7100801e10
+/** Fills the maze with the walking distances from the cell under `pos`. */
 void puniMapFindbuff(const math::Vec3& pos) {
     if (!g_PuniMaze->m_Enabled) {
         return;
@@ -501,7 +507,7 @@ void puniMapFindbuff(const math::Vec3& pos) {
     s32 bz;
     s32 start;
     s32* active;
-    // Kept (possibly original): __builtin_expect: keeps the inactive return block inline here.
+    // FAKE: __builtin_expect: keeps the inactive return block inline here.
     if (__builtin_expect(g_PuniMaze->m_MaxY < pos.get_y() || g_PuniMaze->m_MinY > pos.get_y(), 1)) {
         active = &g_PuniMaze->m_Active;
         goto inactive;

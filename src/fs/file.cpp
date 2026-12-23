@@ -35,16 +35,17 @@ FilePath::FilePath(const char* name, bool absolute) {
 }
 
 
-// zstd's allocation callbacks: its work memory comes from heap 1.
+/** zstd's allocation callbacks: its work memory comes from heap 1. */
 static void* ZstdAlloc(void*, size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
 
+/** The decompressor's free function. */
 static void ZstdFree(void*, void* address) {
     if (address != nullptr) {
         mem::g_Manager->GetAllocator(1)->Free(address);
     }
 }
 
-// 0x7100302054
+/** Reads the data, on a loading thread. */
 void File::_loadingTask() {
     std::shared_lock<nn::os::ReaderWriterLock> cacheLock(m_Manager->m_CacheLock);
     if (isFlag(FLAG_READY)) {
@@ -113,6 +114,7 @@ done:
     }
 }
 
+/** Reads a zstd file in chunks and waits until the decode threads have filled m_Data. */
 void File::_uncompZst(nn::fs::FileHandle& handle) {
     size_t alignment = m_Manager->getAlignment(m_Path.getName());
     u8 header[ZSTD_FRAMEHEADERSIZE_MAX];
@@ -121,7 +123,6 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
     m_Data.reset(static_cast<u8*>(m_Memory->allocate(size, alignment)));
     m_Data.get_deleter() = [this](u8* data) { m_Memory->deallocate(data, 0); };
 
-    // Set field by field: main stores the two functions and the null opaque.
     ZSTD_customMem customMem;
     customMem.customAlloc = ZstdAlloc;
     customMem.customFree = ZstdFree;
@@ -199,6 +200,7 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
     nn::os::FinalizeLightEvent(&done);
 }
 
+/** Deletes cache copies, least recently used first, until `size` bytes fit. */
 void File::_reserveCache(s64 size) {
     std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
     if (m_Manager->isCacheAvailable()) {
@@ -228,14 +230,15 @@ void File::_reserveCache(s64 size) {
     }
 }
 
+/** Finishes the file on the main thread once it is loaded. */
 void File::_setupTask() { onFlag(FLAG_READY); }
 
 File::~File() { m_Data.reset(); }
 
 }  // namespace fs
 
-// Kept (possibly original): main keeps this C++17 copy (0x7100302a8c) out of line for File::_loadingTask and the first
-// cache write of CacheFile::_loadingTask (inlined there from this unit; cache_file.cpp is C++14 and has its own void
-// copy, 0x710093dbec).
+// Kept (possibly original): main keeps this C++17 copy out of line for File::_loadingTask and the first cache
+// write of CacheFile::_loadingTask (inlined there from this unit; cache_file.cpp is C++14 and has its own
+// void copy).
 template std::list<fs::CacheEntry>::reference std::list<fs::CacheEntry>::emplace_back<fs::CacheEntry::Info&>(
     fs::CacheEntry::Info&);

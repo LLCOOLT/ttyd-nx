@@ -13,7 +13,10 @@ namespace mri {
 
 namespace {
 
-// `v` with w cleared (float lane, so the normalize multiplies v by the root), scaled to length 1 (y counts) and then flattened: y and w cleared.
+/**
+ * `v` with w cleared (float lane, so the normalize multiplies v by the root), scaled to length 1 (y counts)
+ * and then flattened: y and w cleared.
+ */
 inline math::Vec3 FlatDirection(const math::Vec3& v) {
     f32 lengthSquared;
     float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, v._v, 3));
@@ -23,19 +26,19 @@ inline math::Vec3 FlatDirection(const math::Vec3& v) {
     return math::Vec3(flat);
 }
 
-// `v` times `f`, w cleared.
+/** `v` times `f`, w cleared. */
 inline math::Vec3 Scale(const math::Vec3& v, f32 f) {
     return math::Vec3(nn::util::neon::VectorZeroW(vmulq_n_f32(v._v, f)));
 }
 
-// As Scale, with w cleared through the float lane (the step comes first in the add).
+/** As Scale, with w cleared through the float lane (the step comes first in the add). */
 inline math::Vec3 ScaleF(const math::Vec3& v, f32 f) {
     return math::Vec3(vsetq_lane_f32(0.0f, vmulq_n_f32(v._v, f), 3));
 }
 
 }  // namespace
 
-// 0x7100850f10
+/** One frame of leaving the map, to the near end of the link and then to the far end. */
 void puniModeExit(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0: {
@@ -64,7 +67,7 @@ void puniModeExit(Puni* puni) {
             puni->m_Flags &= ~(PUNI_FLAG_Atari | PUNI_FLAG_Option);
             if (system->m_MapFlags & PUNIGP_FLAG_PIPE_YOKO) {
                 puni->m_ModeTimer = 0.0f;
-                puni->m_Model->m_Flags |= 4;
+                puni->m_Model->m_Flags |= PUNI_MODEL_FLAG_HIDE;
             }
             puni->m_Dash = false;
             puni->m_SubMode = 1;

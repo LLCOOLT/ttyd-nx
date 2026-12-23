@@ -1,6 +1,7 @@
 // A partner's Walk state (wld::fld::party::state::Walk).
 
 #include "sys/system.h"
+#include "ui/hud/items.h"
 #include "ui/manager.h"
 #include "wld/chr/handle.h"
 #include "wld/fld/handles.h"
@@ -62,9 +63,8 @@ done:
 void Walk::update(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
-        // FIXME: the HUD's object at 0xd0 (ui::hud::Manager::pad_d0) is not mapped (as in
-        // Dash::update).
-        if (*reinterpret_cast<s32*>(reinterpret_cast<u8*>(ui::g_Manager->pad_d0) + 0x348) > 1) {
+        // While the partner selection window is past its first step, the partner keeps its state.
+        if (ui::g_Manager->m_PartySelect->m_State > 1) {
             return;
         }
         party->changeState(STATE_STAY);

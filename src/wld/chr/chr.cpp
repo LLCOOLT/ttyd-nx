@@ -3664,7 +3664,7 @@ void Chr::checkHit(void* data, bool react) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             f32 ny = normal.get_y();
-            if (collision::dbg::g_DebugFlag.m_08c > ny) {
+            if (collision::dbg::g_DebugFlag.m_UpperFaceNormalY > ny) {
                 info->m_Group = 11;
                 goto post_reaction;
             }
@@ -3922,7 +3922,7 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
     collision::hit::ShapeObj* meshShape2 = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("mesh");
     if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
         meshShape2->MarkChanged();
-        if (!hidden && collision::dbg::g_DebugFlag.m_1bc) {
+        if (!hidden && collision::dbg::g_DebugFlag.m_UpdateMeshSphere) {
             math::Vec3 center(0.0f, 0.0f, 0.0f);
             f32 radius = 0.0f;
             {
@@ -3962,7 +3962,7 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
             smesh2.m_Center.set_z(localCenter.get_z());
             smesh2.m_Radius = radius;
 
-            if (reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag)[0x1b7] != 0) {
+            if (collision::dbg::g_DebugFlag.m_DrawMapMesh != 0) {
                 DrawMapMesh(chr);
             }
         }
@@ -3975,7 +3975,7 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
 // 0x7100411ee8
 void Chr::updateMove() {
     if (m_HitMapDisabled) {
-        if (m_SyncBones != nullptr && collision::dbg::g_DebugFlag.m_1e1 != 0) {
+        if (m_SyncBones != nullptr && collision::dbg::g_DebugFlag.m_HideSyncBonesOffMap != 0) {
             std::vector<SyncBones::Bone*>& bones = m_SyncBones->m_Bones;
             for (size_t i = 0; i < bones.size(); i++) {
                 if (bones[i]->m_Body != nullptr) {
@@ -4027,7 +4027,7 @@ void Chr::updateMove() {
     }
 
     m_ForceDir = false;
-    const u8 debugHide = collision::dbg::g_DebugFlag.m_1e2;
+    const u8 debugHide = collision::dbg::g_DebugFlag.m_HideSyncBones;
     if (m_Ridden) {
         cam::Manager* camera = m_ModelLoads.m_Model->m_CamManager;
         applyDir(camera != nullptr && camera->m_ForceUpdatePera, false);

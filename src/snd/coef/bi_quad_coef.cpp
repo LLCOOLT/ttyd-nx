@@ -10,7 +10,7 @@ namespace {
 // The filters live in the sound library's memory; it hands out 0x20-aligned blocks.
 const s32 FILTER_ALIGNMENT = 0x20;
 
-// Makes a filter of type T that writes its result into `coef`.
+/** Makes a filter of type T that writes its result into `coef`. */
 template <typename T>
 T* NewFilter(Coefficients* coef) {
     return new (g_ProxyMem->Alloc(sizeof(T), FILTER_ALIGNMENT)) T(coef);

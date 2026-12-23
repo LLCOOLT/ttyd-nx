@@ -1,4 +1,4 @@
-// snd::Effect (in unit snd/actor, 0x7100028e54-0x710002a270).
+// snd::Effect (in unit snd/actor).
 
 #include <new>
 
@@ -23,10 +23,10 @@ namespace snd {
 
 namespace {
 
-// The channel of an entry as the Fx makers take it: 1 to 10, anything else 0.
+/** The channel of an entry as the Fx makers take it: 1 to 10, anything else 0. */
 inline s32 FxChannel(s32 channel) { return static_cast<u32>(channel - 1) < 10 ? channel : 0; }
 
-// Starts moving a return volume to `value` over `fade` milliseconds (at once for 0).
+/** Starts moving a return volume to `value` over `fade` milliseconds (at once for 0). */
 inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
     bus.m_TargetVolume = value;
     if (fade == 0.0f) {
@@ -42,7 +42,6 @@ inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
 
 Effect* Effect::s_Instance;
 
-// 0x7100028e54
 Effect::Effect(Manager* owner) : m_Manager(owner) {
     m_MasterSendAuxA = 0.0f;
     m_MS.Invalidate();
@@ -60,17 +59,14 @@ Effect::Effect(Manager* owner) : m_Manager(owner) {
     }
 }
 
-// 0x710002903c (the deleting destructor is 0x7100029040)
 Effect::~Effect() {}
 
-// 0x7100029044
 Effect* Effect::Create(Manager* owner) {
     Effect* effect = new (Alloc(sizeof(Effect), ALLOC_ALIGNMENT)) Effect(owner);
     s_Instance = effect;
     return effect;
 }
 
-// 0x7100029098
 void Effect::Update() {
     f32 time = g_Target->GetFrameTime() / g_Proxy->GetFrameMilliSeconds();
     for (s32 i = 0; i < BUS_COUNT; i++) {
@@ -90,7 +86,6 @@ void Effect::Update() {
     }
 }
 
-// 0x7100029290
 void Effect::ApplyParam(s32 busIndex, s32 channel) {
     Bus& bus = m_Buses[busIndex];
     if (bus.m_Data == nullptr) {
@@ -167,7 +162,6 @@ void Effect::ApplyParam(s32 busIndex, s32 channel) {
     }
 }
 
-// 0x71000293ac
 void Effect::SetData(s32 busIndex, const data::EffectData* data) {
     if (m_Manager->IsDisabled()) {
         return;
@@ -263,7 +257,7 @@ void Effect::SetData(s32 busIndex, const data::EffectData* data) {
     ApplyParam(busIndex, CHANNEL_ALL);
 }
 
-// 0x7100029838
+/** Takes the effects of a bus down and remembers their set as the one before. */
 void Effect::ReleaseData(s32 busIndex) {
     Bus& bus = m_Buses[busIndex];
     bus.m_PrevData = bus.m_Data;
@@ -278,17 +272,14 @@ void Effect::ReleaseData(s32 busIndex) {
     }
 }
 
-// 0x71000299d4
 void Effect::Change(s32 bus, const char* id) { SetData(bus, data::GetEffectData(id)); }
 
-// 0x7100029a08
 void Effect::SetParamAll(s32 channel, f32 value, f32 fade) {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         SetParam(i, channel, value, fade);
     }
 }
 
-// 0x7100029c24
 void Effect::SetParam(s32 busIndex, s32 channel, f32 value, f32 fade) {
     Bus& bus = m_Buses[busIndex];
     f32 prev = bus.m_Volume;
@@ -298,7 +289,6 @@ void Effect::SetParam(s32 busIndex, s32 channel, f32 value, f32 fade) {
     }
 }
 
-// 0x7100029d10
 void Effect::ResetParams() {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         m_Buses[i].m_Volume = 1.0f;
@@ -307,7 +297,6 @@ void Effect::ResetParams() {
     }
 }
 
-// 0x7100029d38
 Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::FxBase* parent) {
     if (data == nullptr) {
         return Handle();
@@ -422,7 +411,6 @@ Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::
     return fx;
 }
 
-// 0x710002a270
 void Effect::ReleaseFx(u32 channel, s32 bus) { m_Manager->ReleaseBusFx(FxChannel(channel), bus); }
 
 }  // namespace snd

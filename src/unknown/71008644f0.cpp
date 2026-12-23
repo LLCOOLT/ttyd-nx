@@ -1,5 +1,5 @@
 // The bubble modes of the punis of the Great Tree: the bubble a puni rides bursts, the puni falls,
-// floats and drifts in it, and the bubble NPCs. The file name is not known.
+// floats and drifts in it, and the bubble NPCs.
 
 #include <algorithm>
 #include <cmath>
@@ -25,15 +25,14 @@ static const char* const BUBBLE_NPC_GUIDE = "ガイド";
 static const char* const BUBBLE_NPC_GUIDE_SIS = "ガイド妹";
 static const char* const BUBBLE_NPC_RIVAL = "ライバル";
 
-// A random number from -1 to 1 (the system's 15-bit random number).
+/** A random number from -1 to 1 (the system's 15-bit random number). */
 static f32 BubbleRandom() {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     s32 value = dist(math::g_RandomEngine);
     return static_cast<f32>(value) / 32767.0f + static_cast<f32>(value) / 32767.0f + 0.0f - 1.0f;
 }
 
-// The bubble bursts: the puni shows its won pose for 20 frames, then holds on (PUNI_MODE_FUNBARI).
-// 0x71008644f0
+/** The bubble bursts: the puni shows its won pose for 20 frames, then holds on (PUNI_MODE_FUNBARI). */
 void puniModeBubbleBreak(Puni* puni) {
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
@@ -59,37 +58,33 @@ void puniModeBubbleBreak(Puni* puni) {
         puni->m_Model->m_Flags &= ~PUNI_MODEL_FLAG_HIDE;
         puni->m_SubMode = 0;
         puni->m_Mode = PUNI_MODE_FUNBARI;
-        puni->m_Anim = 2;  // FIXME: the pose 2 has no POSE_*_NUM name here
+        puni->m_Anim = POSE_WLK_NUM;
         puni->m_Flags &= ~PUNI_FLAG_PoseCount;
     }
 }
 
-// The bubble carries the puni down to the first active favourite target, rocking it as it sinks,
-// then lets it fall (PUNI_MODE_FALL).
-// 0x7100864670
+/**
+ * The bubble carries the puni down to the first active favourite target, rocking it as it sinks,
+ * then lets it fall (PUNI_MODE_FALL).
+ */
 void puniModeBubbleFall(Puni* puni) {
-    // The step is read before the switch: its low rank keeps main's step * k + angle order (the
-    // load is sunk into the rocking case later, at the machine level).
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
     case 1:
     case 2: {
-        // FIXME: m_JumpBaseY holds the rock's angle (degrees), m_JumpA its rise and m_JumpB the
-        // side the target lies on (1 or -1); the jump names do not fit this mode.
+        // The jump members serve another purpose here: m_JumpBaseY holds the rock's angle (degrees), m_JumpA
+        // its rise and m_JumpB the side the target lies on (1 or -1).
         f32 angle = puni->m_JumpBaseY;
-        // Main builds pi in a register (a literal, not the SDK's FloatPi).
         f32 s = nn::util::SinEst(angle * 3.14159265f / 180.0f);
         f32 speed = puni->m_JumpB * 0.080000006f;
-        // Main's select takes 0.5 when angle <= 180 (fcsel hi), so NaN gives 0.45.
         f32 scale = !(angle <= 180.0f) ? 0.45f : 0.5f;
         puni->m_JumpA = scale * s;
         f32 next = std::min(step * 5.2941175f + angle, 360.0f);
         puni->m_Velocity = math::Vec3(speed, 0.0f, puni->m_FallSpeedZ);
         puni->m_JumpBaseY = next;
         wld::fld::g_Manager->m_PuniManager->move(puni, 0);
-        // m_Sway, m_RollSpeed and the word after them are one vector (as in puniSound); main sets
-        // its y lane, so the reset stores the whole vector.
-        math::Vec3& offset = *reinterpret_cast<math::Vec3*>(&puni->m_Sway);
+        // m_OffsetX, m_OffsetY and the word after them are one vector (as in puniSound).
+        math::Vec3& offset = puni->offset();
         f32 wait = puni->m_ModeWait;
         offset.set_y(step * puni->m_JumpA + offset.get_y());
         puni->m_ModeWait = wait - step;
@@ -114,9 +109,8 @@ void puniModeBubbleFall(Puni* puni) {
             f32 dir = left ? 270.0f : 90.0f;
             puni->m_JumpB = side;
             puni->m_Dir = dir;
-            // The target's z is read here, before the constant stores: main loads it ahead of them.
             f32 speedZ = (target->m_Pos.get_z() - puni->m_Pos.get_z()) / 68.0f;
-            puni->m_RollSpeed = 0.0f;
+            puni->m_OffsetY = 0.0f;
             puni->m_ModeWait = 68.0f;
             puni->m_Velocity.set_x(0.080000006f);
             puni->m_JumpBaseY = 1.0f;
@@ -134,8 +128,6 @@ void puniModeBubbleFall(Puni* puni) {
     if (puni->m_SubMode != 5) {
         return;
     }
-    // The velocity is cleared before the mode is set: this order lets the flag byte be loaded
-    // ahead of both stores, as in main.
     puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     puni->m_Mode = PUNI_MODE_FALL;
     if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
@@ -147,9 +139,10 @@ void puniModeBubbleFall(Puni* puni) {
     puni->m_SubMode = 0;
 }
 
-// The puni floats hidden for 60 frames, then is pushed back against the way it moved and hops out
-// of the bubble over 30 milliseconds of field time; then it strays (PUNI_MODE_HAGURE).
-// 0x7100864ac0
+/**
+ * The puni floats hidden for 60 frames, then is pushed back against the way it moved and hops out
+ * of the bubble over 30 milliseconds of field time; then it strays (PUNI_MODE_HAGURE).
+ */
 void puniModeBubbleFloat(Puni* puni) {
     f32 wait;
     switch (puni->m_SubMode) {
@@ -167,8 +160,8 @@ void puniModeBubbleFloat(Puni* puni) {
         back.Normalize();
         math::Vec3 pos = puni->m_Pos;
         s64 startTime = pouch::g_PouchData->fieldTime;
-        puni->m_JumpBaseY = -8.0f;  // FIXME: the hop's t*t factor
-        f32 jumpA = (puni->m_SafePos.get_y() - pos.get_y()) + 8.0f;  // FIXME: the hop's t factor
+        puni->m_JumpBaseY = -8.0f;  // the hop's t*t factor
+        f32 jumpA = (puni->m_SafePos.get_y() - pos.get_y()) + 8.0f;  // the hop's t factor
         puni->m_SubMode = 3;
         puni->m_StartTime = startTime;
         puni->m_MoveStart = pos;
@@ -191,8 +184,6 @@ void puniModeBubbleFloat(Puni* puni) {
             pos.set_y(y);
             pos.set_z(z);
             puni->m_Pos = pos;
-            // Main stores the previous position as its own lane-2/lane-3 inserts after m_Pos's
-            // store; a plain copy is folded into one stp.
             puni->m_PrevPos._v = nn::util::neon::VectorZeroW(puni->m_Pos._v);
             puni->m_PrevPos.set_z(z);
             return;
@@ -218,7 +209,7 @@ void puniModeBubbleFloat(Puni* puni) {
     }
 }
 
-// True when the floor under `pos` is a trap floor (attribute bit 31, not bit 3 nor a 'c' face).
+/** True when the floor under `pos` is a trap floor (attribute bit 31, not bit 3 nor a 'c' face). */
 static bool OnTrapFloor(const math::Vec3& pos) {
     math::Vec3 start = pos + math::Vec3(0.0f, 0.1f, 0.0f);
     CollisionSegment segment;
@@ -237,14 +228,15 @@ static bool OnTrapFloor(const math::Vec3& pos) {
     return (result.m_Hit.m_Attribute & 0x80000000) != 0;
 }
 
-// The puni drifts to where the punis get stuck (PuniSystem::m_HamariPos), give or take 0.1, when
-// the map tests its floor and the floor is there; then it strays (PUNI_MODE_HAGURE).
-// 0x7100864d20
+/**
+ * The puni drifts to where the punis get stuck (PuniSystem::m_HamariPos), give or take 0.1, when
+ * the map tests its floor and the floor is there; then it strays (PUNI_MODE_HAGURE).
+ */
 void puniModeBubbleDrift(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
         // FAKE: weak branch weight: main falls into the trap-floor body.
-        if (g_PuniFallCheckA && __builtin_expect_with_probability(OnTrapFloor(puni->m_Pos), 1, 0.6)) {
+        if (g_IsMri05 && __builtin_expect_with_probability(OnTrapFloor(puni->m_Pos), 1, 0.6)) {
             puni->m_Pos = g_PuniSystem->m_HamariPos;
             f32 dx = BubbleRandom() * 0.1f;
             puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
@@ -261,10 +253,11 @@ void puniModeBubbleDrift(Puni* puni) {
     }
 }
 
-// The puni sways in its bubble: it turns from side to side a random number of times, rests, and
-// starts again. A near enemy sets the punis running (PUNI_MODEALL_AWAY), a target gathers it, the
-// wind takes it, a line takes it back, and with no floor under it it falls.
-// 0x7100864f20
+/**
+ * The puni sways in its bubble: it turns from side to side a random number of times, rests, and
+ * starts again. A near enemy sets the punis running (PUNI_MODEALL_AWAY), a target gathers it, the
+ * wind takes it, a line takes it back, and with no floor under it it falls.
+ */
 void puniModeBubble(Puni* puni) {
     f32 wait;
     switch (puni->m_SubMode) {
@@ -274,14 +267,13 @@ void puniModeBubble(Puni* puni) {
         puni->m_SubMode = 1;
         // fall through
     case 1: {
-        // FIXME: m_RouteIndex holds the frames between turns and m_RouteEnd the number of turns.
-        // math::Randi (random.cpp) is inlined only at the link, so the frame keeps no distribution
-        // objects and the common end stays a tail call, as in main.
+        // The route members serve another purpose here: m_RouteIndex holds the frames between turns and
+        // m_RouteEnd the number of turns.
         puni->m_RouteIndex = math::Randi(0x7fff) % 21 + 30;
         puni->m_RouteEnd = math::Randi(0x7fff) % 6 + 5;
         puni->m_ModeWait = static_cast<f32>(puni->m_RouteIndex);
         puni->m_JumpB = static_cast<f32>(puni->m_RouteEnd);
-        puni->m_SubMode = 5;  // after the conversions: main stores it after the route end
+        puni->m_SubMode = 5;
         wait = puni->m_ModeWait;
         break;
     }
@@ -322,7 +314,6 @@ void puniModeBubble(Puni* puni) {
         puni->m_ModeWait = wait - step;
         if (wait - step <= 0.0f) {
             f32 turns = puni->m_JumpB;
-            // The direction first: main converts the turns before it subtracts the step.
             puni->m_Dir = (static_cast<s32>(turns) & 1) ? 90.0f : 270.0f;
             puni->m_JumpB = turns - step;
             if (puni->m_JumpB <= 0.0f) {
@@ -340,7 +331,7 @@ check:
         puni->m_Mode = PUNI_MODE_MASS;
     } else if (puni->m_Wind > 10.0f) {
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
@@ -355,16 +346,15 @@ check:
         StartPuniMode(puni);
         return;
     } else {
-        if (!g_PuniFallCheckA && !g_PuniFallCheckB) {
+        if (!g_IsMri05 && !g_IsMri06) {
             return;
         }
         // Each puni tests its floor once every 102 frames.
-        if (static_cast<u32>(puni->m_Random) != g_PuniFrame % 102) {
+        if (static_cast<u32>(puni->m_Number) != g_PuniFrame % 102) {
             return;
         }
-        // The manager is read before the vectors are built (main loads it ahead of the stores),
-        // `hit` is zeroed whole (one stp) and `down` is named, so the sound's result keeps a slot
-        // of its own as in main's frame.
+        // The manager is read before the vectors are built, `hit` is zeroed whole and `down` is
+        // named.
         wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         math::Vec3 hit;
         math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
@@ -377,24 +367,22 @@ check:
         puni->m_SubMode = 0;
         puni->m_Rolling = false;
         puni->m_Roll = 0.0f;
-        puni->m_RollScale = 0.0f;
-        puni->m_RollSpeed = 0.0f;
+        puni->m_RollPivotY = 0.0f;
+        puni->m_OffsetY = 0.0f;
         puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(),
                                           puni->m_Pos.get_y(), puni->m_Pos.get_z(),
                                           snd::Fade(0.0f), 0.0f, 1.0f);
         puni->m_Anim = POSE_NOM_NUM;
-        // Main clears the roll again after the sound (0x7100865dec).
         puni->m_Roll = 0.0f;
-        puni->m_RollScale = 0.0f;
-        puni->m_RollSpeed = 0.0f;
+        puni->m_RollPivotY = 0.0f;
+        puni->m_OffsetY = 0.0f;
         return;
     }
     puni->m_SubMode = 0;
     StartPuniMode(puni);
 }
 
-// Hides the bubble NPCs of the special characters among the flags and stops drawing them as punis.
-// 0x7100865930
+/** Hides the bubble NPCs of the special characters among the flags and stops drawing them as punis. */
 void puniBubbleNpcEnd(Puni* puni) {
     if (puni->m_Flags & PUNI_FLAG_Guide) {
         wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE, wld::fld::npc::NpcHandle()).operator->();
@@ -413,8 +401,10 @@ void puniBubbleNpcEnd(Puni* puni) {
     }
 }
 
-// Shows a bubble NPC in place of a special character, at its place and direction.
-// Where the story stands against the event called `name` (pouch::GswEvent::CompareNo).
+/**
+ * Shows a bubble NPC in place of a special character, at its place and direction.
+ * Where the story stands against the event called `name` (pouch::GswEvent::CompareNo).
+ */
 static inline s32 CompareEvent(const char* name) {
     // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
     // object at all (x0 is left as it is), which an object that is never set gives.
@@ -422,12 +412,11 @@ static inline s32 CompareEvent(const char* name) {
     return event->CompareNo(as::string(name).c_str());
 }
 
-// A special character in a bubble: before the event STG2_21_04 it is drawn as its NPC. A target
-// gathers it (PUNI_MODE_MASS) and the wind takes it (PUNI_MODE_WIND), each ending the NPC.
-// 0x7100865410
+/**
+ * A special character in a bubble: before the event STG2_21_04 it is drawn as its NPC. A target
+ * gathers it (PUNI_MODE_MASS) and the wind takes it (PUNI_MODE_WIND), each ending the NPC.
+ */
 void puniModeBubbleNpc(Puni* puni) {
-    // The NPC lookups are written out: main gives each one's handles stack slots of their own,
-    // which an inlined helper's would share.
     if (puni->m_SubMode == 0) {
         if (CompareEvent("STG2_21_04") == -1) {
             if (puni->m_Flags & PUNI_FLAG_Guide) {
@@ -469,7 +458,7 @@ void puniModeBubbleNpc(Puni* puni) {
     if (puni->m_Wind > 10.0f) {
         puniBubbleNpcEnd(puni);
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_PrevMode = puni->m_Mode;
         puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                                           puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -497,8 +486,8 @@ void puniModeBubbleNpc(Puni* puni) {
     puni->m_SubMode = 0;
     puni->m_Rolling = false;
     puni->m_Roll = 0.0f;
-    puni->m_RollScale = 0.0f;
-    puni->m_RollSpeed = 0.0f;
+    puni->m_RollPivotY = 0.0f;
+    puni->m_OffsetY = 0.0f;
 }
 
 }  // namespace mri

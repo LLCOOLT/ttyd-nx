@@ -1,6 +1,6 @@
 #pragma once
 
-// The display of Art Attack's drawing (RTTI wld::btl::ui::UIScissor, vtable 0x7100ee42d8).
+// The display of Art Attack's drawing (RTTI wld::btl::ui::UIScissor, vtable).
 
 #include <stddef.h>
 
@@ -10,7 +10,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The cursor and the places behind it.
+/** The cursor and the places behind it. */
 const s32 SCISSOR_CURSOR_COUNT = 5;
 
 class UIScissor : public UIBase {
@@ -25,10 +25,10 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Shows the layouts with the stick on the base's Lct_Stick and starts the cursors' fades
-    // (0x710082e608). Called when the scissor game's star becomes the cursor.
+    // Shows the layouts with the stick on the base's Lct_Stick and starts the cursors' fades. Called when the
+    // scissor game's star becomes the cursor.
     void open();
 
     static const UIType* GetStaticType() {
@@ -46,7 +46,7 @@ static_assert(sizeof(UIScissor) == 0x230, "UIScissor layout");
 static_assert(offsetof(UIScissor, m_Base) == 0x1f0, "UIScissor layout");
 static_assert(offsetof(UIScissor, m_State) == 0x228, "UIScissor layout");
 
-// UIScissor::m_State: off, shown, closing.
+/** UIScissor::m_State: off, shown, closing. */
 const s32 SCISSOR_STATE_NONE = 0;
 const s32 SCISSOR_STATE_SHOWN = 1;
 const s32 SCISSOR_STATE_END = 2;

@@ -1,4 +1,4 @@
-// The ring of commands (unit wld/btl/ui/ui_ring_command, 0x71007cb49c).
+// The ring of commands (unit wld/btl/ui/ui_ring_command).
 
 #include <cstring>
 
@@ -24,26 +24,26 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The half axes of the ring's ellipse (RING_COMMAND_WIDTH, _HEIGHT of the battle data; entry reads
-// them; 0x7100ee2900, 0x7100ee2904).
+/** The half axes of the ring's ellipse (RING_COMMAND_WIDTH, _HEIGHT of the battle data; entry reads them). */
 static f32 s_RingWidth;
 static f32 s_RingHeight;
 
-// The angle of each place on the ring of 3, 4 and 5 buttons (degrees from the front, the front
-// last; 0x7100d35050).
+/** The angle of each place on the ring of 3, 4 and 5 buttons (degrees from the front, the front last). */
 static const f32 s_RingAngles[3][RING_COMMAND_BUTTON_MAX] = {
     {240.0f, 120.0f, 0.0f, 0.0f, 0.0f},
     {270.0f, 180.0f, 90.0f, 0.0f, 0.0f},
     {270.0f, 203.0f, 157.0f, 90.0f, 0.0f},
 };
 
-// The angle of place `slot` of a ring of `num` buttons in radians.
+/** The angle of place `slot` of a ring of `num` buttons in radians. */
 static inline f32 GetSlotAngle(s32 num, s32 slot) {
     return (s_RingAngles[num - 3][slot] * 3.1415927f) / 180.0f;
 }
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos;
@@ -54,13 +54,15 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     return pos;
 }
 
-// The frames a step of the ring takes (a sixth or a fifth of the status blink time).
+/** The frames a step of the ring takes (a sixth or a fifth of the status blink time). */
 static inline s32 GetStepFrames(s32 div) {
     return pouch::g_PouchData->statusBlinkTime / div;
 }
 
-// Places `button` at `angle` (radians, 0 at the front) on the ring around its center, and gives
-// its depth on the ring.
+/**
+ * Places `button` at `angle` (radians, 0 at the front) on the ring around its center, and gives its depth on
+ * the ring.
+ */
 // FAKE: always_inline, as the game has it inlined at each placement.
 __attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
     ring->getRingCenter(&button.m_Position);
@@ -71,8 +73,10 @@ __attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* rin
     button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
 }
 
-// Same as PlaceOnRing with m_Depth stored before m_Position, matching updateOpen's exact
-// instruction schedule (leaving PlaceOnRing untouched so updateClose stays O).
+/**
+ * Same as PlaceOnRing with m_Depth stored before m_Position, matching updateOpen's exact instruction schedule
+ * (leaving PlaceOnRing untouched so updateClose stays O).
+ */
 // FAKE: always_inline + separate copy with m_Depth before m_Position for updateOpen.
 __attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
     ring->getRingCenter(&button.m_Position);
@@ -83,7 +87,7 @@ __attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand*
     button.m_Position = math::Vec3(button.m_Position.get_x() + x, button.m_Position.get_y() + y, y);
 }
 
-// Stops one of the HP balloons' loops.
+/** Stops one of the HP balloons' loops. */
 static inline void StopLoop(snd::Handle& handle) {
     if (handle.isValid()) {
         snd::se::Stop(handle, snd::Fade(0.0f));
@@ -91,7 +95,7 @@ static inline void StopLoop(snd::Handle& handle) {
     }
 }
 
-// The icon of a ring entry's ICON_ID_* (the button's layer read in each arm).
+/** The icon of a ring entry's ICON_ID_* (the button's layer read in each arm). */
 static inline void SetIconAnime(UIRingCommand::Button& button, const char* icon) {
     if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP") == 0) {
         button.m_Layer->changeAnime("Btn_Main_Icon_Boots1", 2, 0, 0.0f);
@@ -126,14 +130,14 @@ static inline void SetIconAnime(UIRingCommand::Button& button, const char* icon)
     }
 }
 
-// Gives a button its default pose (channel 1) and stops its blend.
+/** Gives a button its default pose (channel 1) and stops its blend. */
 static inline void SetDefault(UILayer* layer) {
     layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
     layer->setAnimeFrame(0.0f, 1);
     layer->setAnimeSpeed(0.0f, 1);
 }
 
-// The same for a ring button, its layer read at each call.
+/** The same for a ring button, its layer read at each call. */
 static inline void SetDefault(UIRingCommand::Button& button) {
     button.m_Layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
     button.m_Layer->setAnimeFrame(0.0f, 1);
@@ -142,15 +146,16 @@ static inline void SetDefault(UIRingCommand::Button& button) {
 
 UIRingCommand::~UIRingCommand() {}
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIRingCommand::getType() {
     return GetStaticType();
 }
 
-// 0x71007cb4e0
+/** Makes the ring: its layout, buttons and HP warnings. */
 void UIRingCommand::entry() {
     m_State = RING_COMMAND_STATE_NONE;
-    // FIXME: main clears the 0x123 bytes from m_Cursor to m_Unused (the address is taken before
-    // m_Unused's store: main stores it after the memset's arguments).
+    // Clears everything from m_Cursor to m_Unused at once.
+    // FAKE: the address is taken before m_Unused's store: main stores it after the memset's arguments.
     void* cursor = &m_Cursor;
     m_Unused = 0;
     std::memset(cursor, 0, 0x123);
@@ -184,8 +189,8 @@ void UIRingCommand::entry() {
         button.m_Layer->load("base", "ui/battle", "Btn_Main");
     }
     // FAKE: the last button is written out, its position set before m_TextSet. The zero and (1, 1, 1)
-    // constants live across all the buttons; with the last zero store earlier, the zero's live range
-    // is the shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
+    // constants live across all the buttons; with the last zero store earlier, the zero's live range is the
+    // shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
     {
         Button& button = m_Buttons[RING_COMMAND_BUTTON_MAX - 1];
         button.m_Layer = nullptr;
@@ -210,7 +215,7 @@ void UIRingCommand::entry() {
     UIBase::entry();
 }
 
-// 0x71007cc228
+/** Frees the ring. */
 void UIRingCommand::release() {
     m_CenterShiftSet = false;
     UIBase::release();
@@ -223,7 +228,7 @@ void UIRingCommand::release() {
     m_PartyPinchPanel = nullptr;
 }
 
-// 0x71007cc2f8
+/** A frame of the ring as it opens, turns or closes. */
 void UIRingCommand::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -236,14 +241,14 @@ void UIRingCommand::update() {
     }
 }
 
-// FAKE: the gray scale component of a button's model, looked up through a file-local function so
-// SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search
-// (as in UICommandList::draw).
+// FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
+// keeps getCurrentObj's empty test and passes a null model into the component search (as in
+// UICommandList::draw).
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
 
-// The partner change button between Mario and the partner.
+/** The partner change button between Mario and the partner. */
 static void DrawChangeButton(UIRingCommand* ui) {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     unit::BTLUNIT* party = g_BattleWork->getParty();
@@ -286,9 +291,9 @@ static void DrawChangeButton(UIRingCommand* ui) {
     }
 }
 
-// The text (once) and the gray scale of a button's icon.
-// FAKE: left with external linkage, so it is inlined only at the link and the ring loop's early exit
-// keeps one tail before that. No copy in main.
+/** The text (once) and the gray scale of a button's icon. */
+// FAKE: left with external linkage, so it is inlined only at the link and the ring loop's early exit keeps
+// one tail before that. No copy in main.
 void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
     if (!button.m_TextSet) {
         button.m_TextSet = true;
@@ -305,9 +310,9 @@ void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) 
     }
 }
 
-// UIRingCommand::draw's body after its state test.
-// FAKE: left with external linkage, so it is inlined only at the link (the order of its loops'
-// counters needs that). No copy in main.
+/** UIRingCommand::draw's body after its state test. */
+// FAKE: left with external linkage, so it is inlined only at the link (the order of its loops' counters needs
+// that). No copy in main.
 void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
     CommandWork* command = g_BattleWork->m_Command;
@@ -360,7 +365,7 @@ void DrawRing(UIRingCommand* ui) {
         bool danger = false;
         bool pinch = false;
         unit::BTLUNIT* mario = g_BattleWork->getMario();
-        // FAKE: without it getMario()'s empty path gets its own copy of the test below.
+        // FAKE: without it getMario's empty path gets its own copy of the test below.
         __builtin_assume(mario != nullptr);
         s32 hp = mario->m_Hp;
         if (hp >= 1 && hp < mario->m_MaxHp && hp <= 5) {
@@ -461,7 +466,7 @@ void DrawRing(UIRingCommand* ui) {
     }
 }
 
-// 0x71007cc364
+/** Draws the ring while it opens, is open or closes. */
 void UIRingCommand::draw() {
     UIBase::draw();
     if (m_State != RING_COMMAND_STATE_OPEN && m_State != RING_COMMAND_STATE_CLOSE) {
@@ -471,13 +476,13 @@ void UIRingCommand::draw() {
     DrawRing(this);
 }
 
-// 0x71007cd27c
+/** Shows the ring's layout. */
 void UIRingCommand::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
-// 0x71007cd290
+/** Hides the ring with its buttons and HP warnings. */
 void UIRingCommand::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -492,7 +497,7 @@ void UIRingCommand::hide() {
     m_PartyPinchPanel->deleteAnime(0);
 }
 
-// 0x71007cd380
+/** Opens the ring of `items` with the cursor `cursor`. */
 void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode) {
     CommandWork* command = g_BattleWork->m_Command;
     bool back = mode & 1;
@@ -575,7 +580,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
     updateOpen();
 }
 
-// 0x71007ce3b4
+/** The frame of the ring while it opens and turns. */
 void UIRingCommand::updateOpen() {
     CommandCursor* cursor = m_Cursor;
     CommandWork* command = g_BattleWork->m_Command;
@@ -794,7 +799,7 @@ void UIRingCommand::updateOpen() {
     }
 }
 
-// 0x71007cec54
+/** The frame of the ring while it closes. */
 void UIRingCommand::updateClose() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Cursor;
@@ -872,7 +877,7 @@ void UIRingCommand::updateClose() {
     }
 }
 
-// 0x71007cf2d4
+/** Closes the ring at once (the command menu calls it when it closes the ring). */
 void UIRingCommand::close() {
     CommandCursor* cursor = m_Cursor;
     CommandWork* command = g_BattleWork->m_Command;
@@ -897,7 +902,7 @@ void UIRingCommand::close() {
     m_State = RING_COMMAND_STATE_CLOSE;
 }
 
-// 0x71007cf438
+/** Brings the buttons back in after a list of the ring closed. */
 void UIRingCommand::reopen() {
     CommandCursor* cursor = m_Cursor;
     s32 index = cursor->m_Index;
@@ -923,8 +928,7 @@ void UIRingCommand::reopen() {
     m_State = RING_COMMAND_STATE_CLOSE;
 }
 
-// The button of the cursor after the ring's turn: plays its out animation (its icon off when
-// `iconOff`).
+/** The button of the cursor after the ring's turn: plays its out animation (its icon off when `iconOff`). */
 static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
     CommandCursor* cursor = ring->m_Cursor;
     s32 num = cursor->m_Num;
@@ -936,14 +940,13 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
         index = index + 1 < num ? index + 1 : 0;
     }
     UILayer* layer = ring->m_Buttons[index].m_Layer;
-    // FAKE: branch weight and a barrier in one arm: main picks the name with a branch after the
-    // vtable load. The call through the member pointer loads the callee before the arguments are
-    // evaluated.
+    // FAKE: branch weight and a barrier in one arm: main picks the name with a branch after the vtable load.
+    // The call through the member pointer loads the callee before the arguments are evaluated.
     (layer->*&UILayer::changeAnime)(
         __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; }) : "Btn_Main_Out2", 0, 1, 0.0f);
 }
 
-// 0x71007cf59c
+/** Closes the ring. */
 void UIRingCommand::end(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
@@ -975,7 +978,7 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     m_State = RING_COMMAND_STATE_END;
 }
 
-// 0x71007cf7c0
+/** Closes the ring but leaves the warnings of low HP and their sounds. */
 void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
@@ -994,7 +997,7 @@ void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     m_State = RING_COMMAND_STATE_END;
 }
 
-// 0x71007cf914
+/** Hides the warnings of low HP and stops their sounds. */
 void UIRingCommand::hidePinch() {
     m_PinchPanel->hide();
     m_PinchPanel->deleteAnime(0);
@@ -1010,7 +1013,7 @@ void UIRingCommand::hidePinch() {
     }
 }
 
-// 0x71007cfa00
+/** Once the layouts are loaded, readies the object. */
 void UIRingCommand::setup() {
     if (!m_Layout->isReady()) {
         return;
@@ -1042,7 +1045,7 @@ void UIRingCommand::setup() {
     m_Ready = true;
 }
 
-// 0x71007cfcf0
+/** The centre of the ring on the screen, at Mario or the partner. */
 void UIRingCommand::getRingCenter(math::Vec3* center) {
     *center = m_Layout->getLocatorWorldPos("Lct_Btn_Main");
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {

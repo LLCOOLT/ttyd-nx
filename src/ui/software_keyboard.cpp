@@ -19,28 +19,28 @@
 
 namespace {
 
-// The character a name shows for one the message font lacks (□).
+/** The character a name shows for one the message font lacks (□). */
 const u16 MISSING_CHAR = 0x25a1;
 
-// Expands the dialog message `label` into `outDialogText` as UTF-8.
+/** Expands the dialog message `label` into `outDialogText` as UTF-8. */
 inline void CopyDialogText(char* outDialogText, const char* label) {
     msg::pm2::InsertValues values;
     values.set = true;
     char16_t dialog[0x80];
     size_t length = msg::pm2::ExpandText(values, dialog, 0x100, label);
     int utf8Length = 0;
-    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&utf8Length, reinterpret_cast<const u16*>(dialog),
+    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&utf8Length, msg::AsU16(dialog),
                                                           static_cast<int>(length));
     char dialogUtf8[0x100] = {};
-    nn::util::ConvertStringUtf16NativeToUtf8(dialogUtf8, 0x100, reinterpret_cast<const u16*>(dialog));
+    nn::util::ConvertStringUtf16NativeToUtf8(dialogUtf8, 0x100, msg::AsU16(dialog));
     strncpy(outDialogText, dialogUtf8, utf8Length);
     outDialogText[utf8Length] = '\0';
 }
 
-// The keyboard's text check: the characters the message font lacks become □, the name is
-// given to Yoshi, and the keyboard asks to confirm it (with a note when a character was
-// replaced).
-// 0x710093d000
+/**
+ * The keyboard's text check: the characters the message font lacks become □, the name is given to Yoshi, and
+ * the keyboard asks to confirm it (with a note when a character was replaced).
+ */
 nn::swkbd::TextCheckResult CheckName(void* outDialogText, size_t* outDialogTextLength, nn::swkbd::String* text) {
     u16 name[0x80];
     nn::util::ConvertStringUtf8ToUtf16Native(name, 0x80, text->ptr);
@@ -60,7 +60,7 @@ nn::swkbd::TextCheckResult CheckName(void* outDialogText, size_t* outDialogTextL
     return nn::swkbd::TextCheckResult_ShowConfirmDialog;
 }
 
-// The keyboard of a name typed in language `language` (s_KeyboardLanguage).
+/** The keyboard of a name typed in language `language` (s_KeyboardLanguage). */
 inline nn::swkbd::KeyboardMode GetKeyboardMode(s32 language) {
     switch (language) {
     case 0:
@@ -80,10 +80,10 @@ inline nn::swkbd::KeyboardMode GetKeyboardMode(s32 language) {
 
 }  // namespace
 
-// Shows the system keyboard for a name of `minLength` to `maxLength` characters: the text,
-// undecided when the keyboard was cancelled. The applets' volume is raised to full
-// while it shows.
-// 0x710093d280
+/**
+ * Shows the system keyboard for a name of `minLength` to `maxLength` characters: the text, undecided when the
+ * keyboard was cancelled. The applets' volume is raised to full while it shows.
+ */
 SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
     float applicationVolume = 0.0f;
     float appletVolume = 0.0f;
@@ -108,7 +108,7 @@ SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
     u8* checkWork = new u8[checkSize]();
     arg.textCheckWorkBuf = checkWork;
     arg.textCheckWorkBufSize = checkSize;
-    nn::swkbd::SetHeaderText(&arg.keyboardConfig, reinterpret_cast<const char16_t*>(msg::g_Manager->getText("msg_nameent_2")));
+    nn::swkbd::SetHeaderText(&arg.keyboardConfig, msg::AsChar16(msg::g_Manager->getText("msg_nameent_2")));
     nn::swkbd::SetTextCheckCallback(&arg, CheckName);
 
     size_t workSize = nn::swkbd::GetRequiredWorkBufferSize(false);

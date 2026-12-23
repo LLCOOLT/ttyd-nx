@@ -192,6 +192,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 base = from + riseTerm;
     f32 fromTerm = th * slopeFrom;
     FAKE_VALUE_FP(slopeTo);
+    // FAKE: an empty asm hides `fromTerm` from the optimiser.
     FAKE_VALUE_FP(fromTerm);
     f32 sum = fromTerm + base;
     f32 toTerm = h11 * slopeTo;

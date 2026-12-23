@@ -229,6 +229,7 @@ void DecalComponent::changePass(std::string_view pass) {
             break;
         case 6:
             if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
+                // FAKE: the annotation hides `Decal::PASS_DEFAULT` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;
@@ -251,6 +252,7 @@ void DecalComponent::changePass(std::string_view pass) {
             }
             break;
         default:
+            // FAKE: the annotation hides `Decal::PASS_DEFAULT` from the optimiser.
             value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
             break;
     }

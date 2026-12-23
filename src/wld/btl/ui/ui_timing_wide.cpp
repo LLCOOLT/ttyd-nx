@@ -1,5 +1,4 @@
-// The display of the wide timing action command: a key over each target, or the held stick
-// (0x710081ec6c).
+// The display of the wide timing action command: a key over each target, or the held stick.
 
 #include "wld/btl/ui/ui_timing_wide.h"
 
@@ -21,8 +20,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -31,17 +32,17 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     return math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// The number of targets the command shows keys for (ACWork::m_TargetPositionCount, at most
-// TIMING_WIDE_KEY_MAX).
+/**
+ * The number of targets the command shows keys for (ACWork::m_TargetPositionCount, at most
+ * TIMING_WIDE_KEY_MAX).
+ */
 static inline s32 GetKeyCount(const ACWork* ac) {
     return std::min(ac->m_TargetPositionCount, TIMING_WIDE_KEY_MAX);
 }
 
-// 0x710081ec6c
 UITimingWide::~UITimingWide() {}
 
-// Loads a button for each target, the hammer fire and the stick.
-// 0x710081ecb4
+/** Loads a button for each target, the hammer fire and the stick. */
 void UITimingWide::entry() {
     if (isEntried()) {
         return;
@@ -64,16 +65,14 @@ void UITimingWide::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
-// 0x710081f268
+/** Frees the display. */
 void UITimingWide::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display, and hides it once it has closed.
-// 0x710081f320
+/** Readies the display, and hides it once it has closed. */
 void UITimingWide::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -106,8 +105,7 @@ void UITimingWide::update() {
     }
 }
 
-// Draws the button over the target it is the turn of, or the stick to hold and let go.
-// 0x710081f45c
+/** Draws the button over the target it is the turn of, or the stick to hold and let go. */
 void UITimingWide::draw() {
     if (m_State == TIMING_WIDE_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -182,12 +180,10 @@ void UITimingWide::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
-// 0x710081f9c4
+/** Does nothing: start opens the display. */
 void UITimingWide::show() {}
 
-// Hides the display.
-// 0x710081f9c8
+/** Hides the display. */
 void UITimingWide::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     for (s32 i = 0; i < TIMING_WIDE_KEY_MAX; i++) {
@@ -198,7 +194,7 @@ void UITimingWide::hide() {
     m_Stick->hide();
 }
 
-// 0x710081fb4c
+/** Starts the display for a new command. */
 void UITimingWide::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -228,7 +224,7 @@ void UITimingWide::start() {
     m_State = TIMING_WIDE_STATE_SHOWN;
 }
 
-// 0x710081fd54
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UITimingWide::setup() {
     for (s32 i = 0; i < TIMING_WIDE_KEY_MAX; i++) {
         if (!m_Keys[i].m_Plate->isReady() || !m_Keys[i].m_Button->isReady()) {
@@ -249,7 +245,7 @@ void UITimingWide::setup() {
     m_Ready = true;
 }
 
-// 0x7100820178
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UITimingWide::getType() {
     return GetStaticType();
 }

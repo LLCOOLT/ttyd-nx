@@ -9,7 +9,7 @@
 namespace snd {
 namespace data {
 
-// One filter: which of the effect's filters, its type and the values of that type's filter object.
+/** One filter: which of the effect's filters, its type and the values of that type's filter object. */
 struct FilterBand {
     u32 pad_00;
     s32 index;
@@ -35,7 +35,7 @@ struct FinalMixData {
     s32 bandCount;
 };
 
-// The entry named `name`, or null (0x710001bfa0).
+/** The entry named `name`, or null. */
 const FinalMixData* FindFinalMixData(const char* name);
 
 }  // namespace data

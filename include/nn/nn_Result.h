@@ -12,7 +12,7 @@ public:
     bool IsFailure() const { return m_Value != 0; }
     unsigned int GetInnerValueForDebug() const { return m_Value; }
 
-    // True when the result is this one exactly, whatever the reserved bits hold.
+    /** True when the result is this one exactly, whatever the reserved bits hold. */
     bool Is(int module, int description) const {
         return (m_Value & 0x3fffff) == static_cast<unsigned int>(module | description << 9);
     }

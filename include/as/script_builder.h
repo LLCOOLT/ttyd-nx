@@ -1,9 +1,8 @@
 #pragma once
 
-// AngelScript's CScriptBuilder add-on (0x120 bytes, with AS_PROCESS_METADATA), as the game builds
-// it: its strings are as::string. as::Manager::compileScript builds a script's module with
-// one on its stack. The layout is read off the destructor (0x71002fd81c); the code is at
-// 0x71000bec8c onward, not decompiled yet.
+// AngelScript's CScriptBuilder add-on (0x120 bytes, with AS_PROCESS_METADATA), as the game builds it:
+// its strings are as::string. as::Manager::compileScript builds a script's module with one on its stack.
+// The layout is read off the destructor.
 
 #include <map>
 #include <set>
@@ -22,21 +21,21 @@ typedef int (*PRAGMACALLBACK_t)(const as::string& pragmaText, CScriptBuilder& bu
 
 class CScriptBuilder {
 public:
-    CScriptBuilder();  // 0x71000bec8c
+    CScriptBuilder();
 
-    // Starts a new module `moduleName` of `engine` (0x71000bed1c).
+    /** Starts a new module `moduleName` of `engine`. */
     int StartNewModule(asIScriptEngine* engine, const char* moduleName);
-    // The module being built (0x71000bee4c).
+    /** The module being built. */
     asIScriptModule* GetModule();
-    // Adds a script section from memory (0x71000bf2e0).
+    /** Adds a script section from memory. */
     int AddSectionFromMemory(const char* sectionName, const char* scriptCode,
                              unsigned int scriptLength = 0, int lineOffset = 0);
-    // Builds the module (0x71000c0fe8).
+    /** Builds the module. */
     int BuildModule();
-    // Defines a word for the #if directives (0x71000c3204).
+    /** Defines a word for the #if directives. */
     void DefineWord(const char* word);
 
-    // A declaration with metadata (0x80 bytes; its destructor is 0x71002fdcd4).
+    /** A declaration with metadata (0x80 bytes). */
     struct SMetadataDecl {
         std::vector<as::string> metadata;
         as::string name;
@@ -46,7 +45,7 @@ public:
         as::string nameSpace;
     };
 
-    // The metadata of a class's methods and properties (the map's destructor is 0x71002fdb68).
+    /** The metadata of a class's methods and properties. */
     struct SClassMetadata {
         as::string className;
         std::map<int, std::vector<as::string> > funcMetadataMap;

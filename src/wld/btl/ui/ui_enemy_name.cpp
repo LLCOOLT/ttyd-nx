@@ -1,4 +1,4 @@
-// The names of the units (unit wld/btl/ui/ui_enemy_name, 0x71007d5374).
+// The names of the units (unit wld/btl/ui/ui_enemy_name).
 
 #include <cstring>
 #include <string>
@@ -21,7 +21,7 @@
 
 namespace ui {
 namespace hud {
-// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
+/** The index of the icon called `name` in the HUD's icon archive. */
 s32 IconGetIndex(const char* name, bool is3d);
 }  // namespace hud
 }  // namespace ui
@@ -30,23 +30,21 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The battle's icon textures (defined in src/wld/btl/ui/ui_layer.cpp).
+/** The battle's icon textures (defined in src/wld/btl/ui/ui_layer.cpp). */
 extern fs::BntxFile* g_BattleIconFile;
 
-// 0x71007d4eec
 UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager), m_Names{} {}
 
 UIEnemyName::~UIEnemyName() {}
 
-// Loads the name plates and cursors.
-// 0x71007d53b8
+/** Loads the name plates and cursors. */
 void UIEnemyName::entry() {
     m_State = ENEMY_NAME_STATE_NONE;
     createLayouts();
     UIBase::entry();
 }
 
-// 0x71007d53ec
+/** Creates and loads the layouts. */
 void UIEnemyName::createLayouts() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
@@ -62,6 +60,7 @@ void UIEnemyName::createLayouts() {
         addChild(m_Names[i].m_Layer);
         m_Names[i].m_Layer->load("base", "ui/battle", "TargetName");
     }
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Cursors[i].m_Layer = new UILayer(m_Manager);
@@ -70,8 +69,7 @@ void UIEnemyName::createLayouts() {
     }
 }
 
-// Frees the name plates and cursors.
-// 0x71007d7d98
+/** Frees the name plates and cursors. */
 void UIEnemyName::release() {
     UIBase::release();
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
@@ -84,9 +82,10 @@ void UIEnemyName::release() {
     m_Button = nullptr;
 }
 
-// Brings in the chosen command once the command list has gone, and hides everything when the
-// closing animation is over.
-// 0x71007d7ec4
+/**
+ * Brings in the chosen command once the command list has gone, and hides everything when the closing
+ * animation is over.
+ */
 void UIEnemyName::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -106,8 +105,10 @@ void UIEnemyName::update() {
     }
 }
 
-// The cursor of the menu the command chosen came from, by CommandWork::m_ActKind; null for
-// the kinds without one.
+/**
+ * The cursor of the menu the command chosen came from, by CommandWork::m_ActKind; null for the kinds without
+ * one.
+ */
 static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT* actor) {
     switch (kind) {
     case ACTKIND_SELECT_ACT_CLASS:
@@ -141,7 +142,7 @@ static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT
     }
 }
 
-// The screen position of the world position `world`, zero when it is behind the camera.
+/** The screen position of the world position `world`, zero when it is behind the camera. */
 static math::Vec3 GetScreenPos(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
@@ -151,7 +152,7 @@ static math::Vec3 GetScreenPos(const math::Vec3& world) {
     return math::Vec3(pos.get_x(), pos.get_y(), 50.0f);
 }
 
-// The name shown for `unit`'s part `parts`: the Yoshi's own name for him.
+/** The name shown for `unit`'s part `parts`: the Yoshi's own name for him. */
 static const char* GetTargetName(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     if (unit->m_Kind == "UNITKIND_PARTY_YOSHI") {
         return pouch::g_PouchData->getYoshiName();
@@ -159,9 +160,10 @@ static const char* GetTargetName(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     return parts->m_Name;
 }
 
-// Draws the choice of a target: the finger over each target (or over the chosen one), the names
-// with their number, and the chosen command.
-// 0x71007d7fac
+/**
+ * Draws the choice of a target: the finger over each target (or over the chosen one), the names with their
+ * number, and the chosen command.
+ */
 void UIEnemyName::draw() {
     if (m_State == ENEMY_NAME_STATE_SHOWN) {
         CommandWork* command = g_BattleWork->m_Command;
@@ -173,8 +175,9 @@ void UIEnemyName::draw() {
             s32 num = 0;
             if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
                 // Every target gets a cursor; the names of targets of the same kind are counted.
-                // FAKE: the test repeats the loop's own; its probability (0.625 without it) decides
-                // which registers `unit` and `parts` get.
+        // FAKE: the
+                // test repeats the loop's own; its probability (0.625 without it) decides which registers
+                // `unit` and `parts` get.
                 if (__builtin_expect_with_probability(targets.m_TargetCount > 0, 1, 0.645)) {
                     for (s32 i = 0; i < targets.m_TargetCount; i++) {
                         const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
@@ -332,15 +335,13 @@ void UIEnemyName::draw() {
     UIBase::draw();
 }
 
-// Shows the window.
-// 0x71007d8c74
+/** Shows the window. */
 void UIEnemyName::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
-// Hides the names, cursors and the chosen command.
-// 0x71007d8c88
+/** Hides the names, cursors and the chosen command. */
 void UIEnemyName::hide() {
     m_Layout->hide();
     m_Button->hide();
@@ -352,7 +353,7 @@ void UIEnemyName::hide() {
     }
 }
 
-// 0x71007d8ec0
+/** Starts showing the names of the targets as the target selection starts. */
 void UIEnemyName::startSelect() {
     if (m_State == ENEMY_NAME_STATE_SHOWN) {
         return;
@@ -373,7 +374,7 @@ void UIEnemyName::startSelect() {
     m_FirstSelect = true;
 }
 
-// 0x71007d916c
+/** Hides the names (the command menu calls it when the input ends). */
 void UIEnemyName::end() {
     if (m_State != ENEMY_NAME_STATE_SHOWN) {
         return;
@@ -388,7 +389,7 @@ void UIEnemyName::end() {
     m_State = ENEMY_NAME_STATE_END;
 }
 
-// 0x71007d93c0
+/** Once the layouts are loaded, readies the object. */
 void UIEnemyName::setup() {
     if (!m_Layout->isReady() || !m_Button->isReady()) {
         return;
@@ -420,6 +421,7 @@ void UIEnemyName::setup() {
     m_Ready = true;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIEnemyName::getType() {
     return GetStaticType();
 }

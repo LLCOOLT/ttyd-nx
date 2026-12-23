@@ -15,12 +15,12 @@ public:
     DescriptorSlot() : m_Value(InvalidValue) {}
 
     bool IsValid() const { return m_Value != InvalidValue; }
-    // The descriptor index (NVN keeps the index in the slot; gfx::ExtraMaterials::update).
+    /** The descriptor index (NVN keeps the index in the slot; gfx::ExtraMaterials::update). */
     int GetIndex() const { return static_cast<int>(m_Value); }
     bool operator==(const DescriptorSlot& other) const { return m_Value == other.m_Value; }
     bool operator!=(const DescriptorSlot& other) const { return m_Value != other.m_Value; }
 
-    // The slot's data, as the SDK's ToData() gives it.
+    /** The slot's data, as the SDK's ToData() gives it. */
     struct DataType {
         u64 value;
     };

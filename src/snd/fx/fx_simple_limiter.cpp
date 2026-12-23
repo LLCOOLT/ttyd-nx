@@ -39,8 +39,10 @@ inline float FxSimpleLimiter::CalcLevel() const {
     return amplitude == 0.0f ? -100.0f : std::log10(amplitude) * 20.0f;
 }
 
-// Turns down one 5.1 block of sound as far as its recent level asks for, and measures the level. Other formats are
-// left alone.
+/**
+ * Turns down one 5.1 block of sound as far as its recent level asks for, and measures the level. Other formats are
+ * left alone.
+ */
 void FxSimpleLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

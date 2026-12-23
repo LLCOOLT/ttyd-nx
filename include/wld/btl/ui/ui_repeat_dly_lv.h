@@ -1,7 +1,7 @@
 #pragma once
 
 // The gauge display of the action commands that mash a button or the stick by levels (RTTI
-// wld::btl::ui::UIRepeatDlyLv, vtable 0x7100ee39f0).
+// wld::btl::ui::UIRepeatDlyLv, vtable).
 
 #include <stddef.h>
 
@@ -24,7 +24,7 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
     static const UIType* GetStaticType() {
@@ -34,7 +34,7 @@ public:
 
     // draw: the keys, the gauge and their sounds of the running command (inlined).
     void drawAC();
-    // Opens the display when the command starts (0x71008103b0).
+    // Opens the display when the command starts.
     void start();
 
     UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
@@ -46,7 +46,7 @@ public:
     UILayer* m_Check = nullptr;  // 0x220: AC_Parts_Check
     UILayer* m_Star = nullptr;  // 0x228: AC_Parts_Redstar
     u8 pad_230[0x240 - 0x230] = {};
-    math::Vec3 unk_240 = math::Vec3(1.0f, 1.0f, 1.0f);  // 0x240
+    math::Vec3 reserved_240 = math::Vec3(1.0f, 1.0f, 1.0f);  // 0x240
     // How long the first and the second key still glow after a press (12 frames).
     f32 m_KeyGlow = 0.0f;  // 0x250
     f32 m_Key2Glow = 0.0f;  // 0x254
@@ -61,9 +61,7 @@ public:
     // How long the charge voices have played.
     f32 m_ChargeVoiceTime;  // 0x2a8
     f32 m_ChargeVoiceTime2;  // 0x2ac
-    // The width of the percentage text.
-    f32 m_PercentWidth = 0.0f;  // 0x2b0
-    u8 pad_2b4[0x4b0 - 0x2b4] = {};
+    char16_t m_PercentText[0x100] = {};  // 0x2b0: the percentages are expanded here
     // REPEAT_DLY_LV_STATE_*
     s32 m_State = 0;  // 0x4b0
 };
@@ -72,7 +70,7 @@ static_assert(offsetof(UIRepeatDlyLv, m_Base) == 0x1f0, "UIRepeatDlyLv layout");
 static_assert(offsetof(UIRepeatDlyLv, m_Key2Glow) == 0x254, "UIRepeatDlyLv layout");
 static_assert(offsetof(UIRepeatDlyLv, m_State) == 0x4b0, "UIRepeatDlyLv layout");
 
-// UIRepeatDlyLv::m_State: off, shown, closing.
+/** UIRepeatDlyLv::m_State: off, shown, closing. */
 const s32 REPEAT_DLY_LV_STATE_NONE = 0;
 const s32 REPEAT_DLY_LV_STATE_SHOWN = 1;
 const s32 REPEAT_DLY_LV_STATE_END = 2;

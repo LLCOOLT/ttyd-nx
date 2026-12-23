@@ -1,4 +1,4 @@
-// The display of Bobbery's Bomb Squad throws (unit wld/btl/ui/ui_shot, 0x7100816e58).
+// The display of Bobbery's Bomb Squad throws (unit wld/btl/ui/ui_shot).
 
 #include "wld/btl/ui/ui_shot.h"
 
@@ -12,14 +12,14 @@
 namespace wld {
 namespace btl {
 
-// Whether an action's layout goes in front (wld/btl/sub.cpp).
+/** Whether an action's layout goes in front (wld/btl/sub.cpp). */
 bool IsLayoutFront();
 
 namespace ui {
 
 UIShot::~UIShot() {}
 
-// Loads the arrow and the three buttons.
+/** Loads the arrow and the three buttons. */
 void UIShot::entry() {
     if (isEntried()) {
         return;
@@ -46,14 +46,14 @@ void UIShot::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIShot::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIShot::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -68,7 +68,7 @@ void UIShot::update() {
     }
 }
 
-// Draws the arrow while a throw is aimed, and a button for each throw, lit if it was a good one.
+/** Draws the arrow while a throw is aimed, and a button for each throw, lit if it was a good one. */
 void UIShot::draw() {
     if (m_State == SHOT_STATE_SHOWN || m_State == SHOT_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -112,10 +112,10 @@ void UIShot::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIShot::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIShot::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -126,7 +126,7 @@ void UIShot::hide() {
     m_Buttons[2]->hide();
 }
 
-// 0x7100817b08
+/** Opens the display when the command starts. */
 void UIShot::start() {
     if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
@@ -163,6 +163,7 @@ void UIShot::start() {
     m_State = SHOT_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIShot::setup() {
     if (m_Base->isReady() && m_Arrow->isReady() && m_InputBase->isReady() && m_Buttons[0]->isReady() && m_Buttons[1]->isReady() && m_Buttons[2]->isReady()) {
         m_Base->createLocator("Lct_Arrow_Front");
@@ -188,6 +189,7 @@ void UIShot::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIShot::getType() {
     return GetStaticType();
 }

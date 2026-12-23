@@ -12,8 +12,10 @@
 
 namespace snd {
 
-// The interpolation between two values (0x7100096460): `curve` picks linear, the polynomial
-// eases and the sine eases; `time` runs from 0 to `duration`.
+/**
+ * The interpolation between two values: `curve` picks linear, the polynomial eases and the sine
+ * eases; `time` runs from 0 to `duration`.
+ */
 f32 Interpolate(u32 curve, f32 from, f32 to, f32 time, f32 duration);
 
 class Fade {
@@ -30,12 +32,12 @@ public:
         explicit CtrlBase(f32 value) : m_Value(value) {}
         virtual ~CtrlBase() {}
 
-        // Advances by `frames`; returns whether the value is still moving.
+        /** Advances by `frames`; returns whether the value is still moving. */
         virtual bool Update(f32 frames) = 0;
         virtual f32 GetValue() const { return m_Value; }
-        // Jumps to `value`.
+        /** Jumps to `value`. */
         virtual void SetValue(f32 value) = 0;
-        // Starts moving towards `target`.
+        /** Starts moving towards `target`. */
         virtual void Start(f32 target) = 0;
 
         f32 m_Value;
@@ -48,9 +50,9 @@ public:
               m_Duration(0.0f), m_CurrentCurve(0) {
             m_Value = 0.0f;
         }
-        // Takes the time and curve of the fade data, if any.
+        /** Takes the time and curve of the fade data, if any. */
         explicit CtrlTypeTime(const data::FadeData::Time* data);
-        // Starts at `start` and moves to `target` over `time` (0x7100098af8).
+        /** Starts at `start` and moves to `target` over `time`. */
         CtrlTypeTime(f32 start, f32 target, f32 time);
 
         bool Update(f32 frames) override;
@@ -60,9 +62,9 @@ public:
         }
         void Start(f32 target) override;
 
-        // Moves to `target` over `time` (0x710009815c).
+        /** Moves to `target` over `time`. */
         void Set(f32 target, f32 time);
-        // Restarts from `start` to `target` over `frames` (0x7100098cb8).
+        /** Restarts from `start` to `target` over `frames`. */
         void Reset(f32 start, f32 target, f32 frames);
 
         // The time and curve that Start uses when m_UseTime is set (from the fade data).
@@ -76,8 +78,10 @@ public:
         u32 m_CurrentCurve;
     };
 
-    // An attack-hold-decay-sustain-release envelope. The data part (times in milliseconds) is
-    // what the fade data gives; Start turns it into frames.
+    /**
+     * An attack-hold-decay-sustain-release envelope. The data part (times in milliseconds) is
+     * what the fade data gives; Start turns it into frames.
+     */
     class CtrlTypeAHDSR : public CtrlBase {
     public:
         enum State {
@@ -92,24 +96,24 @@ public:
             STATE_DONE,
         };
 
-        // (0x7100098cd0)
         CtrlTypeAHDSR();
-        // Takes the envelope of the fade data.
+        /** Takes the envelope of the fade data. */
         explicit CtrlTypeAHDSR(const data::FadeData::AHDSR* data);
 
         bool Update(f32 frames) override;
         void SetValue(f32 value) override {}
         void Start(f32 target) override;
 
-        // Sets the envelope in milliseconds (0x7100098f20) and the release time alone
-        // (0x7100098fe8).
+        /** Sets the envelope in milliseconds and the release time alone. */
         void Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release);
         void SetRelease(f32 release);
-        // Takes the release time and curve of `fade`'s time controller: always if `force`, else
-        // when it is longer than the envelope's (0x7100099030).
+        /**
+         * Takes the release time and curve of `fade`'s time controller: always if `force`, else
+         * when it is longer than the envelope's.
+         */
         void SetRelease(Fade fade, bool force);
 
-        // Back to the start of the envelope: the data's envelope if there is one, else none.
+        /** Back to the start of the envelope: the data's envelope if there is one, else none. */
         void Init() {
             if (m_UseData) {
                 Start(0.0f);
@@ -156,7 +160,7 @@ public:
         u32 m_ReleaseCurve;
     };
 
-    // Up to eight points, each reached from the one before over its time.
+    /** Up to eight points, each reached from the one before over its time. */
     class CtrlTypePoint : public CtrlBase {
     public:
         static const s32 POINT_COUNT = 8;
@@ -178,7 +182,7 @@ public:
             }
             m_UseData = false;
         }
-        // Takes the points of the fade data, if any, and heads for the first one.
+        /** Takes the points of the fade data, if any, and heads for the first one. */
         explicit CtrlTypePoint(const data::FadeData::Point* data);
 
         bool Update(f32 frames) override;
@@ -202,21 +206,22 @@ public:
     explicit Fade(f32 time);
     explicit Fade(s32 time);
     Fade(f32 value, f32 time);
-    // The fade of the fade data called `name` (snd::data::GetFadeData) (0x7100098450).
+    /** The fade of the fade data called `name` (snd::data::GetFadeData). */
     explicit Fade(const char* name);
-    // (0x7100098744)
     Fade(const Fade& fade);
     virtual ~Fade();
 
-    // Takes `fade`'s kind of controller and its settings (0x7100098780). The plain assignment
-    // copies the members as they are.
+    /**
+     * Takes `fade`'s kind of controller and its settings. The plain assignment copies the members
+     * as they are.
+     */
     void Assign(const Fade& fade);
 
     virtual void Update(f32 frames);
 
-    // The current value, 0 without a controller (0x7100098a50).
+    /** The current value, 0 without a controller. */
     f32 GetValue() const;
-    // Moves from the current value to `target` the way `fade` does (0x7100098a6c).
+    /** Moves from the current value to `target` the way `fade` does. */
     void Set(f32 target, const Fade& fade);
 
 private:
@@ -225,10 +230,10 @@ private:
         u64 align;
     };
 
-    // Builds the controller of the fade data called `name` (0x710009848c).
+    /** Builds the controller of the fade data called `name`. */
     void Load(const char* name);
 
-    // The controller as a `T`, if it is of kind `type`.
+    /** The controller as a `T`, if it is of kind `type`. */
     template <typename T>
     T* GetCtrl(Type type) const {
         return m_Type == type ? static_cast<T*>(m_Ctrl) : nullptr;

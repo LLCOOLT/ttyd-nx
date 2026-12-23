@@ -5,7 +5,7 @@
 namespace nn {
 namespace gfx {
 
-// A channel format (high byte) and a type (low byte).
+/** A channel format (high byte) and a type (low byte). */
 enum ImageFormat {
     ImageFormat_R8_Unorm = 0x0201,
     ImageFormat_R8_G8_Unorm = 0x0901,
@@ -19,14 +19,14 @@ enum ImageFormat {
     ImageFormat_R32_G32_Float = 0x1705,
 };
 
-// The formats of vertex attributes (only the float vectors the game's layouts use).
+/** The formats of vertex attributes (only the float vectors the game's layouts use). */
 enum AttributeFormat {
     AttributeFormat_32_32_Float = 0x1705,
     AttributeFormat_32_32_32_Float = 0x1805,
     AttributeFormat_32_32_32_32_Float = 0x1905,
 };
 
-// The SDK's primitive topologies and index formats (the values main passes).
+/** The SDK's primitive topologies and index formats (the values main passes). */
 enum PrimitiveTopology {
     PrimitiveTopology_TriangleList = 3,
     PrimitiveTopology_TriangleStrip = 4,

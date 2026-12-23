@@ -15,18 +15,16 @@ const f32 FRAME_MSEC = 16.666666f;
 
 }  // namespace
 
-// 0x7100093638
 Trigger::Trigger(TriggerManager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_TriggerSet(), m_Released(false),
       m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f),
       m_Pos(), m_MinY(0.0f), m_MaxY(0.0f), m_Range(0.0f), m_Inside(false), m_EnterFired(false),
       m_LeaveFired(true), m_Volume(1.0f), m_StringFired(false), m_FlagValue(0), m_LastFlagValue(0),
-      m_FlagFired(false), m_String(), m_VibVoice(), m_SeqVoice(), m_Actor() {
+      m_FlagFired(false), m_String(), m_Voice(), m_Slot(), m_Actor() {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
     m_String[0] = '\0';
 }
 
-// 0x710009375c
 Trigger::~Trigger() {
     FireOnRelease();
     ActionNode* node = m_Actions;
@@ -39,7 +37,6 @@ Trigger::~Trigger() {
     nn::os::FinalizeMutex(&m_Mutex);
 }
 
-// 0x7100093858
 void Trigger::FireOnRelease() {
     if (m_Data->fireOnRelease == 0 || m_ReleaseFired) {
         return;
@@ -54,7 +51,6 @@ void Trigger::FireOnRelease() {
     }
 }
 
-// 0x7100093930
 void Trigger::CleanActions() {
     if (m_Released) {
         return;
@@ -81,9 +77,11 @@ void Trigger::CleanActions() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
-// Runs the trigger's actions as its data asks: once when the condition becomes true (`fired` remembers it), or every
-// time.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Runs the trigger's actions as its data asks: once when the condition becomes true (`fired` remembers it), or every
+ * time.
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void FireConditionInline(Trigger* self, bool& fired) {
     if (self->m_Data->fireOnce != 0) {
         if (!fired) {
@@ -95,8 +93,8 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
     }
 }
 
-// The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1). */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inner, f32 range) {
     f32 over = distance - inner;
     f32 span = range - inner;
@@ -113,8 +111,8 @@ static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inne
     return volume;
 }
 
-// The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request). */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
     if (distance <= inner) {
         self->m_Volume = 1.0f;
@@ -129,7 +127,6 @@ static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 d
     }
 }
 
-// 0x71000939f8
 void Trigger::Update(f32 frames) {
     if (m_Released || m_Data == nullptr || m_Actions == nullptr) {
         return;
@@ -190,8 +187,7 @@ void Trigger::Update(f32 frames) {
                 m_Inside = true;
                 FireConditionInline(this, m_EnterFired);
             } else if (distance >= range + 1.0f) {
-                // TODO: as in the original, a trigger without fireOnce that fires always also fires
-                // here, outside the range.
+                // A trigger without fireOnce that fires always also fires here, outside the range.
                 if (m_Data->fireOnce != 0) {
                     m_Inside = false;
                     m_EnterFired = false;
@@ -224,7 +220,7 @@ void Trigger::Update(f32 frames) {
                     max_y = min_y + data->leaveBoxHeight;
                     m_MaxY = max_y;
                 }
-                // As in the original, the size comes from the enter box.
+                // The size comes from the enter box.
                 f32 size = data->enterBoxWidth <= data->enterBoxHeight ? data->enterBoxWidth : data->enterBoxHeight;
                 range = m_Range > 0.0f ? m_Range : size;
                 distance = m_Manager->GetNearestDistanceInBox(data->leaveBoxWidth, data->leaveBoxDepth, min_y, max_y,
@@ -240,7 +236,7 @@ void Trigger::Update(f32 frames) {
 
     if (m_Data->useString != 0 && m_String[0] != '\0') {
         if (strcmp(m_String, m_Data->string) == 0) {
-            // As in the original, the once test reads the timer's flag.
+            // The once test reads the timer's flag.
             if (m_Data->fireOnce != 0) {
                 if (!m_TimerFired) {
                     m_StringFired = true;
@@ -300,8 +296,7 @@ void Trigger::Update(f32 frames) {
     m_LastFlagValue = flag->m_Value;
 }
 
-// 0x7100093f40
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) void Trigger::Fire() {
     m_Fired = true;
     for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
@@ -312,12 +307,13 @@ __attribute__((noinline)) void Trigger::Fire() {
     }
 }
 
-// Hands the trigger back to its manager.
-// 0x7100093fb0
+/** Hands the trigger back to its manager. */
 void Trigger::Release() { m_Manager->ReleaseTrigger(this); }
 
-// Sets what the trigger waits for, and takes the present value of its event flag so that only a later change counts.
-// 0x7100093fbc
+/**
+ * Sets what the trigger waits for, and takes the present value of its event flag so that only a
+ * later change counts.
+ */
 void Trigger::SetData(const data::TriggerData* data) {
     m_Data = data;
     m_Timer = data->interval / FRAME_MSEC;
@@ -330,23 +326,18 @@ void Trigger::SetData(const data::TriggerData* data) {
     }
 }
 
-// Sets the set the trigger belongs to.
-// 0x7100094030
+/** Sets the set the trigger belongs to. */
 void Trigger::SetTriggerSet(const Handle& set) { m_TriggerSet = set; }
 
-// Sets the trigger's number; it runs the actions with the same one.
-// 0x7100094044
+/** Sets the trigger's number; it runs the actions with the same one. */
 void Trigger::SetId(s32 id) { m_Id = id; }
 
-// Sets the vibration voice that goes with the trigger.
-// 0x710009404c
-void Trigger::SetVibVoice(const Handle& voice) { m_VibVoice = voice; }
+/** Sets the vibration voice that goes with the trigger. */
+void Trigger::SetVoice(const Handle& voice) { m_Voice = voice; }
 
-// Sets the sequence voice that goes with the trigger.
-// 0x7100094060
-void Trigger::SetSeqVoice(const Handle& voice) { m_SeqVoice = voice; }
+/** Sets the sequence voice that goes with the trigger. */
+void Trigger::SetSlot(const Handle& slot) { m_Slot = slot; }
 
-// 0x7100094074
 void Trigger::AttachAction(Handle& handle) {
     Action* action = handle.Get<Action>();
     if (action == nullptr) {
@@ -384,23 +375,19 @@ void Trigger::AttachAction(Handle& handle) {
     }
 }
 
-// Moves the trigger.
-// 0x7100094348
+/** Moves the trigger. */
 void Trigger::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 
-// Sets the lowest and the highest height at which the trigger works.
-// 0x710009435c
+/** Sets the lowest and the highest height at which the trigger works. */
 void Trigger::SetHeight(f32 min, f32 max) {
     m_MinY = min;
     m_MaxY = max;
 }
 
-// Sets the distance at which the trigger works.
-// 0x7100094368
+/** Sets the distance at which the trigger works. */
 void Trigger::SetRange(f32 range) { m_Range = range; }
 
-// Sets the text that the trigger compares.
-// 0x7100094370
+/** Sets the text that the trigger compares. */
 void Trigger::SetString(const char* str) { strcpy(m_String, str); }
 
 }  // namespace evt

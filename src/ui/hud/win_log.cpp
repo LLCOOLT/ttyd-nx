@@ -1,4 +1,4 @@
-// The pause menu's log (journal) and badge menus (0x71004b5d30-0x71004bb5c0 in main).
+// The pause menu's log (journal) and badge menus.
 
 #include <algorithm>
 #include <cmath>
@@ -64,6 +64,10 @@
 namespace ui {
 namespace hud {
 
+/**
+ * Moves the log's cursor by `dx` columns and `dy` rows to the next button that can be chosen; a fresh press
+ * (`trigger`) wraps around and plays the refusal sound when nothing moves.
+ */
 void winLogCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     s32 old = wp->logCursor;
     s32 col = old % 2;
@@ -102,6 +106,7 @@ void winLogCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     }
 }
 
+/** The log's sort sound. */
 void winLogSortSe(WinWork* wp) {
     switch (wp->logMenu) {
     case WIN_LOG_BADGE:
@@ -116,6 +121,7 @@ void winLogSortSe(WinWork* wp) {
     }
 }
 
+/** Redraws the log's open list: the tattle log's, the badges' or the recipes'. */
 void winLogListUpdate(WinWork* wp) {
     switch (wp->logMenu) {
     case WIN_LOG_BADGE:
@@ -132,14 +138,14 @@ void winLogListUpdate(WinWork* wp) {
 
 namespace {
 
-// Where the story stands against the event called `name` (as src/ui/hud.cpp's CompareEvent).
+/** Where the story stands against the event called `name` (as src/ui/hud.cpp's CompareEvent). */
 inline s32 CompareLogEvent(const as::string& name) {
     // FAKE: CompareNo works on the global pouch and never reads its object.
     const pouch::GswEvent* event;
     return event->CompareNo(name.c_str());
 }
 
-// Makes the log's button for page `page`, titled by the message `label` (GC winLogAddMenu).
+/** Makes the log's button for page `page`, titled by the message `label` (GC winLogAddMenu). */
 inline void AddLogText(WinWork* wp, s32 page, const char* label, s32 enabled) {
     WinLogText& text = wp->logTexts[page];
     std::string name = "";
@@ -155,7 +161,7 @@ inline void AddLogText(WinWork* wp, s32 page, const char* label, s32 enabled) {
 
 }  // namespace
 
-// 0x71004b5d30
+/** Makes the log's pages as the pause menu opens. */
 void winLogListMake(WinWork* wp) {
     wp->logState = 0;
     wp->logCursor = 0;
@@ -172,7 +178,8 @@ void winLogListMake(WinWork* wp) {
     AddLogText(wp, WIN_LOG_PAGE_ART, "msg_menu_kiroku_artgallery", true);
     AddLogText(wp, WIN_LOG_PAGE_SOUND, "msg_menu_kiroku_soundgallery", true);
     // The map page opens on its map; the star stone, enemy and memo pages set themselves up.
-    wp->logSubState = 0;
+    wp->logMapPlateState = 0;
+    wp->logMapState = 0;
     wp->logMapOpen = true;
     wp->logMapScroll = wld::fld::item::SetupZeroPos();
     wp->logMapZoomFrom = wld::fld::item::SetupZeroPos();
@@ -208,18 +215,18 @@ void winLogListMake(WinWork* wp) {
     wp->soundTitleScroll = 0.0f;
 }
 
-// 0x71004b7060
+/** Hides the log's pages as the log closes. */
 void winLogExit(WinWork* wp) {
     WinModel& model = g_WinModel;
     for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
-        model.m_LogButtons[i].hide();
+        model.m_LogButtons[i].hideOutOfLine();
     }
     winLogMonosiriExit(wp);
     winArtViewExit(wp);
     winLogPagesHide(wp);
 }
 
-// 0x71004b64c0
+/** Shows the log's buttons, locked or not, as its tab opens. */
 void winLogInit(WinWork* wp) {
     WinModel& model = g_WinModel;
     // Each page's button: its title, and locked until the page opens.
@@ -274,9 +281,9 @@ void winLogInit(WinWork* wp) {
     winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
 }
 
-// The map page's state machine.
+/** The map page's state machine. */
 inline s32 winLogMapPageMain(WinWork* wp) {
-    s32 mapState = reinterpret_cast<const s32*>(&wp->logSubState)[1];
+    s32 mapState = wp->logMapState;
     if (mapState == 0) {
         return winLogMapMain(wp);
     } else if (mapState == 1) {
@@ -285,7 +292,7 @@ inline s32 winLogMapPageMain(WinWork* wp) {
     return 0;
 }
 
-// The log's page window closes over a thin black fade, from the sort menu.
+/** The log's page window closes over a thin black fade, from the sort menu. */
 inline void LogSortWindowOut() {
     g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
     snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -294,7 +301,7 @@ inline void LogSortWindowOut() {
     }
 }
 
-// 0x71004b7570
+/** One frame of the log: its buttons, or the page that is open. Returns -2 to close the menu. */
 s32 winLogMain(WinWork* wp) {
     switch (wp->logState) {
     case 0: {
@@ -469,7 +476,7 @@ s32 winLogMain(WinWork* wp) {
     return 0;
 }
 
-// 0x71004b7e70
+/** Scrolls and turns what moves on the log's open page. */
 void winLogMain2(WinWork* wp) {
     switch (wp->logCursor) {
     case WIN_LOG_PAGE_STONE: {
@@ -517,7 +524,7 @@ void winLogMain2(WinWork* wp) {
 
 namespace {
 
-// winBadgeListRefresh's body, which winBadgeInit repeats.
+/** winBadgeListRefresh's body, which winBadgeInit repeats. */
 inline void RefreshBadgeEntries(WinWork* wp) {
     s32 count = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -534,10 +541,12 @@ inline void RefreshBadgeEntries(WinWork* wp) {
 
 }  // namespace
 
+/** Rebuilds the badge menu's list from the pouch. */
 void winBadgeListRefresh(WinWork* wp) {
     RefreshBadgeEntries(wp);
 }
 
+/** Builds the badge menu's list and puts its cursors back at the top. */
 void winBadgeListMake(WinWork* wp) {
     wp->itemWindowOpen = false;
     wp->badgeState = WIN_BADGE_STATE_LIST;
@@ -550,7 +559,7 @@ void winBadgeListMake(WinWork* wp) {
     g_WinModel.m_Menus[WIN_MENU_BADGE].playPartAnim("Lct_Scroll", "Scroll_L_Type_Badge", 0, false, false, false);
 }
 
-// How many badges the pouch holds.
+/** How many badges the pouch holds. */
 inline s32 CountHaveBadges() {
     s32 count = 0;
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -562,7 +571,7 @@ inline s32 CountHaveBadges() {
     return count;
 }
 
-// 0x71004b99f0
+/** Shows button `to` of badge list `list` as chosen and button `from` as not. */
 void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
     bool fromDisabled = winBadgeIsDisabled(wp, list, from);
     s32 fromIdx = from % WIN_BADGE_UNIT_COUNT;
@@ -576,6 +585,7 @@ void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
     const char* toSelect = "Btn_Select_Badge_Select";
     const char* toDisableSelect = "Btn_Select_Badge_DisableSelect";
     FAKE_VALUE(toSelect);
+    // FAKE: an empty asm hides `toDisableSelect` from the optimiser.
     FAKE_VALUE(toDisableSelect);
     fromUnit->playAnim(fromDisabled ? fromDisable : fromDefault, 0, false, false, false);
     s32 toIdx = to % WIN_BADGE_UNIT_COUNT;
@@ -585,7 +595,7 @@ void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
 
 namespace {
 
-// winBadgeButtonsUpdate's body, which winBadgeInit repeats.
+/** winBadgeButtonsUpdate's body, which winBadgeInit repeats. */
 inline void UpdateBadgeButtons(WinWork* wp) {
     bool list = wp->badgeList != 0;
     s32 count = wp->badgeEntryCount;
@@ -606,7 +616,7 @@ inline void UpdateBadgeButtons(WinWork* wp) {
 
 }  // namespace
 
-// 0x71004b9d00
+/** Shows the badge menu's lists and explanation as its tab opens. */
 void winBadgeInit(WinWork* wp) {
     s32 badges = CountHaveBadges();
     Explain* explain = g_Manager->m_Explain;
@@ -626,7 +636,7 @@ void winBadgeInit(WinWork* wp) {
 
 namespace {
 
-// winBadgeButtonsUpdateList's body, which winBadgeListMain repeats.
+/** winBadgeButtonsUpdateList's body, which winBadgeListMain repeats. */
 inline void UpdateBadgeListButtons(WinWork* wp, bool list, s32 count) {
     s32 first = static_cast<s32>((wp->badgeScroll[list] - 36.0f) / 72.0f);
     s32 last = std::min(count, first + 10);
@@ -642,7 +652,7 @@ inline void UpdateBadgeListButtons(WinWork* wp, bool list, s32 count) {
 
 }  // namespace
 
-// 0x71004b9860
+/** Shows the visible buttons of badge list `list` as usable or not. */
 void winBadgeButtonsUpdateList(WinWork* wp, bool list) {
     s32 count = wp->badgeEntryCount;
     if (!list) {
@@ -651,15 +661,17 @@ void winBadgeButtonsUpdateList(WinWork* wp, bool list) {
     UpdateBadgeListButtons(wp, list, count);
 }
 
+/** Shows the visible buttons of the open badge list as usable or not. */
 void winBadgeButtonsUpdate(WinWork* wp) {
     UpdateBadgeButtons(wp);
 }
 
-// The badge menu's state while the worn badges' window closes.
+/** The badge menu's state while the worn badges' window closes. */
 const s32 WIN_BADGE_STATE_WINDOW_OUT = 2010;
 
 namespace {
 
+/** The index of badge `name` in the item table, or -1. */
 inline s32 FindBadgeItemIndex(const char* name) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
@@ -673,7 +685,7 @@ inline s32 FindBadgeItemIndex(const char* name) {
     return -1;
 }
 
-// How many badges `id` Mario has on.
+/** How many badges `id` Mario has on. */
 inline s32 CountEquippedBadges(const char* id) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = 0;
@@ -685,7 +697,7 @@ inline s32 CountEquippedBadges(const char* id) {
     return count;
 }
 
-// Presses the button of the badge at `index`; returns whether it is disabled.
+/** Presses the button of the badge at `index`; returns whether it is disabled. */
 inline bool PushBadgeButton(WinWork* wp, bool list, s32 index) {
     const char* anim = "Btn_Select_Badge_DisablePush";
     bool disabled = winBadgeIsDisabled(wp, list, index);
@@ -700,13 +712,13 @@ inline bool PushBadgeButton(WinWork* wp, bool list, s32 index) {
     return disabled;
 }
 
-// The badge at `index` has been looked at.
+/** The badge at `index` has been looked at. */
 inline void ClearNewBadge(pouch::PouchData* pouch, s32 index) {
     pouch->newBadge[index] = false;
 }
 
-// FAKE: called through a member pointer with a mismatched return type, the result kept by FAKE_VALUE
-// so ThinLTO keeps the out-of-line call that main has.
+// FAKE: called through a member pointer with a mismatched return type, the result kept by FAKE_VALUE so
+// ThinLTO keeps the out-of-line call that main has at +0x448 and +0x74c.
 inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
     auto fn = reinterpret_cast<s32 (pouch::PouchData::*)(s32)>(&pouch::PouchData::unequipBadgeIndex);
     s32 removed = (pouch->*fn)(index);
@@ -720,6 +732,7 @@ inline bool IsWEmblemEquipped(pouch::PouchData* pouch) {
     return ((pouch->*fn)() & 1) != 0;
 }
 
+/** Puts the cursor finger at (x, y). */
 inline void SetBadgeCursorPos(WinWork* wp, f32 x, f32 y) {
     if (wp->cursorX == x && wp->cursorY == y) {
         return;
@@ -729,7 +742,7 @@ inline void SetBadgeCursorPos(WinWork* wp, f32 x, f32 y) {
     }
     if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
         x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-        y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+        y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
     }
     wp->cursorX = x;
     wp->cursorY = y;
@@ -737,18 +750,17 @@ inline void SetBadgeCursorPos(WinWork* wp, f32 x, f32 y) {
 
 }  // namespace
 
-// 0x71004b8530
+/** The sound of putting a badge on. */
 void winBadgeOnSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_On");
 }
 
-// 0x71004b8590
 // FAKE: clang inlines winBadgeOffSe at compile time into winBadgeListMain; main keeps it out of line.
 __attribute__((noinline)) void winBadgeOffSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_Off");
 }
 
-// 0x71004b85f0
+/** The keys of badge list `list`: moves the cursor, puts badges on and takes them off. */
 s32 winBadgeListMain(WinWork* wp, bool list) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 index = list ? 1 : 0;
@@ -1049,8 +1061,10 @@ update_cursor:
 
 namespace {
 
-// The held badges' scroll bar (its type by whether they fill the page). The scroll bars' name
-// strings are built in these helpers, so they share one stack slot as in main.
+/**
+ * The held badges' scroll bar (its type by whether they fill the page). The scroll bars' name strings are
+ * built in these helpers, so they share one stack slot as in main.
+ */
 inline void BadgeScrollUpdate(WinWork* wp) {
     s32 top = wp->badgeTop[0];
     s32 badges = CountHaveBadges();
@@ -1059,7 +1073,7 @@ inline void BadgeScrollUpdate(WinWork* wp) {
     winMenuScrollBar(wp, WIN_MENU_BADGE, "Lct_Scroll", top, badges, 8, "Scroll_L");
 }
 
-// The worn badges' window scroll bar, when they do not fit in it.
+/** The worn badges' window scroll bar, when they do not fit in it. */
 inline void BadgeWindowScrollUpdate(WinWork* wp) {
     Layer* window = g_Manager->findBind("Wdw_Badge");
     if (window != nullptr && wp->badgeEntryCount > 7) {
@@ -1069,7 +1083,7 @@ inline void BadgeWindowScrollUpdate(WinWork* wp) {
 
 }  // namespace
 
-// 0x71004ba100
+/** One frame of the badge menu. Returns -2 to close the menu. */
 s32 winBadgeMain(WinWork* wp) {
     BadgeScrollUpdate(wp);
     switch (wp->badgeState) {
@@ -1128,7 +1142,7 @@ s32 winBadgeMain(WinWork* wp) {
     return 0;
 }
 
-// 0x71004ba7f0
+/** Draws the badge menu on sheet `sheet`: the BP and the two lists. */
 void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     SetMenuPos(WIN_MENU_BADGE, wp, sheet, sheet != 0 ? -50.0f : 0.0f);
@@ -1142,27 +1156,27 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     f32 firstY = pos.get_y();
     math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
     f32 rowHeight = firstY - second.get_y();
-    // FAKE: stack slot: main passes the zero offset in `second`'s slot (a plain 16-byte copy), and
-    // the second call's temporary gets a slot of its own.
+    // FAKE: stack slot: main passes the zero offset in `second`'s slot (a plain 16-byte copy), and the second
+    // call's temporary gets a slot of its own.
     static_cast<nn::util::Vector3f&>(second) = math::Vec3Static::Zero();
     winBadgeListDisp(wp, false, second, rowHeight);
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
     Layer* window = g_Manager->findBind("Wdw_Badge");
     gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
-    nn::util::Vector3f pos0 = lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
+    nn::util::Vector3f pos0 = lct0 != nullptr ? static_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
                                               : nn::util::Vector3f::ConstantZero;
-    // FAKE: dead store: main stores the window's first locator (W cleared) into the first locator's
-    // slot, which escaped through winGetLocatorPos's return slot.
+    // FAKE: dead store: main stores the window's first locator (W cleared) into the first locator's slot,
+    // which escaped through winGetLocatorPos's return slot.
     pos = math::Vec3(pos0);
     gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
-    nn::util::Vector3f pos1 = lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
+    nn::util::Vector3f pos1 = lct1 != nullptr ? static_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
                                               : nn::util::Vector3f::ConstantZero;
     winBadgeListDisp(wp, true, math::Vec3(math::Vec3Static::Zero()), pos0.GetY() - pos1.GetY());
 }
 
 namespace {
 
-// The index in the item table of the item called `name`, found by its name; -1 when it has none.
+/** The index in the item table of the item called `name`, found by its name; -1 when it has none. */
 inline s32 FindItemIndex(const char* name) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
@@ -1178,7 +1192,7 @@ inline s32 FindItemIndex(const char* name) {
 
 }  // namespace
 
-// 0x71004bae30
+/** Places the units of badge list `list` from `offset`, `rowHeight` apart. */
 void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowHeight) {
     s32 count;
     if (list) {
@@ -1249,6 +1263,7 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
     }
 }
 
+/** Whether badge `index` of badge list `list` shows as disabled, costing more BP than are left. */
 bool winBadgeIsDisabled(WinWork* wp, bool list, s32 index) {
     s32 id;
     bool worn;

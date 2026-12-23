@@ -1141,7 +1141,7 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
         return true;
     }
     f32 normalY = result.m_Hit.m_Normal.get_y();
-    if (g_CollisionParam.m_FloorNormalY >= normalY) {
+    if (collision::dbg::g_DebugFlag.m_FloorNormalY >= normalY) {
         return true;
     }
     // The map object the floor belongs to, by its name.

@@ -27,14 +27,14 @@ struct EffectSignalEntry;
 
 class EffectSignal : public Obj, public Param, public HandlePtr {
 public:
-    // One effect of a channel: its entry and the effect it started.
+    /** One effect of a channel: its entry and the effect it started. */
     struct Element {
         const data::EffectSignalEntry* m_Entry;
         EffectTarget* m_Effect;
         bool m_IsStarted;
     };
 
-    // One animation channel of the target (0x80 bytes).
+    /** One animation channel of the target (0x80 bytes). */
     struct Channel {
         const data::EffectSignalData* m_Data;
         Element* m_Elements;
@@ -50,9 +50,7 @@ public:
         Handle m_Action;
     };
 
-    // (0x710002a284)
     EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum);
-    // (0x710002a400)
     ~EffectSignal() override;
 
     void Release() override;
@@ -60,20 +58,23 @@ public:
 
     SND_RUNTIME_TYPEINFO_ROOT()
 
-    // Starts the effects of animation `name` of `target` on channel `index` (0x710002ab88), stops
-    // those of channel `index`, killing them if `kill` (0x710002ad88), and tells a channel its
-    // animation's frame (0x710002afd8). Static like SoundSignal's.
+    /**
+     * Starts the effects of animation `name` of `target` on channel `index`, stops those of channel
+     * `index`, killing them if `kill`, and tells a channel its animation's frame. Static like
+     * SoundSignal's.
+     */
     static void StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopAnime(EffectSignal* signal, s32 index, bool kill);
     static void SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index);
-    // Gives channel `index` animation data `data` of `target`: its elements made anew, the channel
-    // marked active (inlined into StartAnime, as SoundSignal::SetAnimeData).
+    /**
+     * Gives channel `index` animation data `data` of `target`: its elements made anew, the channel
+     * marked active (inlined into StartAnime, as SoundSignal::SetAnimeData).
+     */
     void SetAnimeData(SoundSignalTarget* target, const data::EffectSignalData* data, s32 index);
-    // Lets the frames start effects again (0x710002b0e8).
+    /** Lets the frames start effects again. */
     void EnableTrigger();
 
-    // The frame's work on every active channel (0x710002a5b0), and the start of one effect
-    // (0x710002b0f0).
+    /** The frame's work on every active channel, and the start of one effect. */
     void UpdateChannels();
     void CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry);
 

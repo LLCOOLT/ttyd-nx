@@ -1,7 +1,7 @@
 #pragma once
 
 // snd::fnd::LinkList<T>: an intrusive doubly linked list of T, whose links sit in each object at
-// the offset given to the list. The name is invented; the shape is from the trigger manager.
+// the offset given to the list. the shape is from the trigger manager.
 // The sound library's doubly linked list of objects, threaded through a
 // LinkNode<T> member of T whose byte offset the list is given when it is made. The list keeps
 // pointers to its own head and tail fields and reads them through those. The managers of
@@ -28,17 +28,17 @@ public:
     // The older name of the node type.
     using Link = LinkNode<T>;
 
-    // `offset` is the offset of the LinkNode<T> in T.
-    // The offset is stored after the head and tail pointers (snd::evt::Manager's constructor
-    // writes it last for each of its four lists).
+    /**
+     * `offset` is the offset of the LinkNode<T> in T.
+     * The offset is stored after the head and tail pointers (snd::evt::Manager's constructor
+     * writes it last for each of its four lists).
+     */
     explicit LinkList(size_t offset) : m_Head(nullptr), m_Tail(nullptr), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {
         m_Offset = offset;
     }
 
     T* Front() const { return *m_HeadRef; }
     T* Back() const { return *m_TailRef; }
-    // FIXME: GetFirst/GetNext are the trigger manager's names for Front and the node's next.
-    T* GetFirst() const { return Front(); }
     T* GetNext(T* obj) const { return NodeOf(obj).next; }
 
     void PushBack(T* obj) {
@@ -70,7 +70,7 @@ public:
     }
 
 private:
-    // The list only knows its node by offset, as the original does.
+    /** The list only knows its node by offset. */
     LinkNode<T>& NodeOf(T* obj) const {
         return *reinterpret_cast<LinkNode<T>*>(m_Offset + reinterpret_cast<uintptr_t>(obj));
     }

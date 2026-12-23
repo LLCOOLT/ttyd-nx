@@ -54,19 +54,20 @@ namespace ui {
 namespace hud {
 
 
-// ---- The msg::pm2 select core, the select window's helpers and the counter windows
-// (0x71009702a0-0x7100977870). Names after the GameCube winmgr and evt_window
-// (NAME_PROVENANCE.md).
+// ---- The msg::pm2 select core, the select window's helpers and the counter windows. Names after the
+// GameCube winmgr and evt_window (NAME_PROVENANCE.md).
 
 namespace {
 
-// The select window's work.
+/** The select window's work. */
 inline SelectWork* GetSelectWork() {
     return g_Manager->m_SelectWindow->m_Work;
 }
 
-// The index of the item called `name` in the item table, 0 for an empty name, -1 when the table
-// does not have it (wld::fld::data::GetItemIndex, inlined).
+/**
+ * The index of the item called `name` in the item table, 0 for an empty name, -1 when the table does not have
+ * it (wld::fld::data::GetItemIndex, inlined).
+ */
 inline s32 FindSelectItem(const std::string& name) {
     if (name.empty()) {
         return 0;
@@ -88,33 +89,32 @@ inline s32 FindSelectItem(const std::string& name) {
 
 }  // namespace
 
-// The counter windows' state (0x7102604880 tells whether g_CounterEntries is set up), the
-// counter the window natives open (0x7102604840), and the frames before the next coin sound
-// (0x7102604850; GC coinwin_se_wait).
-// Hidden: main defines them in this unit and reaches them directly.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * The counter windows' state (g_CounterReady tells whether g_CounterEntries is set up), the counter the window
+ * natives open, and the frames before the next coin sound (GC coinwin_se_wait). Hidden: main defines them in
+ * this unit and reaches them directly.
+ */
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 extern __attribute__((visibility("hidden"))) CounterWork g_CounterWork;
 extern __attribute__((visibility("hidden"))) s32 g_CounterSEWait;
-// What a counter window is (0x7100ef2d00).
+/** What a counter window is. */
 extern __attribute__((visibility("hidden"))) const CounterDesc s_CounterDesc;
 
 }  // namespace hud
 }  // namespace ui
 
-// The help text, as UTF-8 (0x7102604890).
+/** The help text, as UTF-8. */
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 
 namespace msg {
 namespace pm2 {
 
-// The window `*window` names, its index read first (main reads the index, then the manager).
+/** The window `*window` names, its index read first (main reads the index, then the manager). */
 static inline ui::hud::MessageWindow& WindowOf(s32* window) {
     s32 index = *window;
     return ui::hud::g_MessageWindowManager->m_Windows[index];
 }
 
-// 0x7100970c90
 // FAKE: noinline: keeps ThinLTO from inlining or inferring constant return.
 __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
                                            const char* label, s32 cursor, const WindowParam* param,
@@ -137,8 +137,8 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
             ownerLabel = "DIRECT";
         }
         WindowParam* mutableParam = const_cast<WindowParam*>(param);
-        // FAKE: the param stores inside the copy's initializer, after its lifetime starts, so the
-        // copy's load of the label is forwarded from the store (main stores the register, no reload).
+        // FAKE: the param stores inside the copy's initializer, after its lifetime starts, so the copy's load
+        // of the label is forwarded from the store (main stores the register, no reload).
         {
             WindowParam copy = (mutableParam->label = ownerLabel, mutableParam->reserved0 = 5,
                                 mutableParam->reserved1 = cursor, *param);
@@ -169,17 +169,17 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
     if ((WindowOf(window).m_Flags & ui::hud::MessageWindow::FLAG_BUSY) != 0) {
         return 0;
     }
-    // Without an owner the choice is not read, but the open flag is still tested (main tests the flags it read first).
+    // Without an owner the choice is not read, but the open flag is still tested (main tests the flags it
+    // read first).
     if (WindowOf(window).m_Owner != nullptr && *WindowOf(window).m_Owner != nullptr) {
         *result = WindowOf(window).m_Selector->getChoice();
     }
     if ((WindowOf(window).m_Flags & ui::hud::MessageWindow::FLAG_OPEN) != 0) {
         ui::hud::MessageWindow& win = WindowOf(window);
-        // FAKE: an owner slot is 0x10 bytes (the owner, then a u32 EntryMessage sets to 1).
         if (ui::hud::MessageWindowOwner** slot = win.m_Owner) {
             delete *slot;
             *slot = nullptr;
-            reinterpret_cast<u32*>(slot)[2] = 0;
+            ui::hud::WorkBlockOf(slot)->lifetime = wld::WORK_BLOCK_FREE;
         }
         win.m_Flags = 0;
         win.m_Owner = nullptr;
@@ -193,9 +193,8 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
 namespace ui {
 namespace hud {
 
-// 0x7100970770
-// FAKE: noinline: keeps ThinLTO from importing it, so ItemSelect_Create does not learn that it only
-// reads `addItem` and keeps the temporary's destructor as main does.
+// FAKE: noinline: keeps ThinLTO from importing it, so ItemSelect_Create does not learn that it only reads
+// `addItem` and keeps the temporary's destructor as main does.
 __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::string addItem) {
     s32 item = FindSelectItem(addItem);
     SelectValue kind;
@@ -204,7 +203,6 @@ __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::strin
     OpenSelectWindow(kind, item, 1, false, false);
 }
 
-// 0x7100970860
 // FAKE: noinline: main keeps it out of line from ItemSelectIndex_Create/CreateDiscard.
 __attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem) {
     s32 item = FindSelectItem(addItem);
@@ -220,8 +218,10 @@ __attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, 
     }
 }
 
-// Opens the select window of kind `type` (SELECT_VALUE_NULL or an int kind). Inlined into
-// SelectIndex_Create at link time, so it has no address of its own in main.
+/**
+ * Opens the select window of kind `type` (SELECT_VALUE_NULL or an int kind). Inlined into SelectIndex_Create
+ * at link time, so it has no address of its own in main.
+ */
 SelectWork* OpenSelectIndexWindow(s32 type, bool restoreCursor) {
     SelectValue kind;
     if (type == SELECT_VALUE_NULL) {
@@ -234,7 +234,10 @@ SelectWork* OpenSelectIndexWindow(s32 type, bool restoreCursor) {
     return OpenSelectWindow(kind, 0, 1, false, restoreCursor);
 }
 
-// 0x7100970980
+/**
+ * Opens the window that chooses one of `items` the first time, then tells whether a choice was made: `item`
+ * and `cursor` are the item and its row.
+ */
 s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title) {
     if (create) {
         s32 add = FindSelectItem(title);
@@ -263,11 +266,12 @@ s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s
     return 2;
 }
 
-// The label of the chosen row: the item's id for an item row, the string itself for kinds 20 and 21,
-// "" for none (kind 24 keeps the label as it is).
-// The window's kind for AssignSelectLabel: RunSelectWindow's own type argument (main does not read
-// the window back), or the open window's kind (RunOpenedSelectWindow). Read only when the row has a
-// value.
+/**
+ * The label of the chosen row: the item's id for an item row, the string itself for kinds 20 and 21, "" for
+ * none (kind 24 keeps the label as it is). The window's kind for AssignSelectLabel: RunSelectWindow's own
+ * type argument (main does not read the window back), or the open window's kind (RunOpenedSelectWindow). Read
+ * only when the row has a value.
+ */
 struct SelectKindOfType {
     s32 type;
     s32 operator()() const { return type; }
@@ -276,6 +280,7 @@ struct SelectKindOfWork {
     s32 operator()() const { return GetSelectWork()->getKindIndex(); }
 };
 
+/** Gives `label` the label of the item chosen, when the window has closed with a choice. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 template <typename GetKind>
 static inline __attribute__((always_inline)) void AssignSelectLabel(const SelectValue* results, s32 state,
@@ -315,7 +320,10 @@ static inline __attribute__((always_inline)) void AssignSelectLabel(const Select
     }
 }
 
-// 0x7100970b10
+/**
+ * Opens the selection window of kind `type` the first time, then tells whether a choice was made: `index` and
+ * `label` are the item chosen.
+ */
 s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor) {
     SelectWork* select;
     SelectValue kind;
@@ -353,7 +361,7 @@ s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string*
     return ret;
 }
 
-// 0x7100970de0
+/** The same for a window that is open already. */
 s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label) {
     if (create) {
         SelectWork* select = GetSelectWork();
@@ -382,7 +390,7 @@ s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* lab
     return ret;
 }
 
-// 0x71009710d0
+/** Opens a counter of coins, shine sprites or star pieces. */
 void OpenCounter(s32 kind, CounterWork** work) {
     g_CounterWork.kind = kind;
     s32 index;
@@ -395,6 +403,7 @@ void OpenCounter(s32 kind, CounterWork** work) {
             break;
         }
     }
+    // BUG: when no entry is free, the one after the last is written.
     entry->flags = COUNTER_ENTRY_ACTIVE;
     entry->state = 0;
     entry->timer = 0;
@@ -404,13 +413,13 @@ void OpenCounter(s32 kind, CounterWork** work) {
     entry->rect[2] = s_CounterDesc.rect[2];
     entry->rect[3] = s_CounterDesc.rect[3];
     entry->priority = 0;
-    entry->param0 = nullptr;
+    entry->work = nullptr;
     entry->param = 0;
     g_CounterWork.entry = index;
     g_CounterWork.frame = 0;
-    // FAKE: each branch keeps its own g_PouchData load and field address (main's per-case `add`, then
-    // one shared ldrsh); without the FAKE_VALUEs the three offsets become a table. The coin case comes
-    // first so it is the block after the tests.
+    // FAKE: each branch keeps its own g_PouchData load and field address (main's per-case `add`, then one
+    // shared ldrsh); without the FAKE_VALUEs the three offsets become a table. The coin case comes first so
+    // it is the block after the tests.
     {
         const s16* src;
         if (kind == COUNTER_COIN) {
@@ -431,7 +440,7 @@ void OpenCounter(s32 kind, CounterWork** work) {
 noValue:
     CounterEntry& counter = g_CounterEntries[index];
     if (counter.flags & COUNTER_ENTRY_ACTIVE) {
-        counter.param0 = &g_CounterWork;
+        counter.work = &g_CounterWork;
     }
     s32 openedIndex = g_CounterWork.entry;
     CounterEntry& opened = g_CounterEntries[openedIndex];
@@ -444,17 +453,18 @@ noValue:
     *work = &g_CounterWork;
 }
 
+/** An identity matrix kept in a variable. */
 inline const nn::util::MatrixRowMajor4x3f& CounterIdentityMtx() {
     static const nn::util::MatrixRowMajor4x3f s_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     return s_Mtx;
 }
 
-// 0x7100971260
+/** Moves the counter's number towards the pouch's and shows it. */
 void CounterDisp(CounterEntry* entry) {
     if (entry->flags & COUNTER_ENTRY_ANIMATING) {
         return;
     }
-    CounterWork* work = static_cast<CounterWork*>(entry->param0);
+    CounterWork* work = static_cast<CounterWork*>(entry->work);
     s32 target;
     if (work->kind == COUNTER_COIN) {
         target = pouch::g_PouchData->coin;
@@ -497,7 +507,7 @@ void CounterDisp(CounterEntry* entry) {
     }
 }
 
-// 0x71009715c0
+/** One frame of every open entry: its opening, its own frame function and its closing. */
 void CounterMain() {
     // FAKE: the flag read as a 1-bit integer (an `i1` load: see wld::fld::Manager::releaseMap).
     if (!*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_CounterReady)) {
@@ -615,7 +625,7 @@ void CounterMain() {
     }
 }
 
-// 0x71009719b0
+/** Shows the entry's text in the explanation window. */
 void HelpDraw(CounterEntry* entry) {
     const char* text = entry->text.c_str();
     if (strcmp(text, "msg_lottery_number") == 0) {
@@ -670,12 +680,12 @@ void SelectTitleDisp();
 
 namespace {
 
-// The seven partners in select-window row order (GC party_id).
+/** The seven partners in select-window row order (GC party_id). */
 const u16 s_PartyIds[7] = {1, 2, 5, 4, 6, 3, 7};
 
 }  // namespace
 
-// Pointers to Mario's max HP/FP/BP stored by OpenSelectWindow for GetSelectResult (0x7102604858).
+/** Pointers to Mario's max HP/FP/BP stored by OpenSelectWindow for GetSelectResult. */
 __attribute__((visibility("hidden"))) s16* s_MarioStats[3];
 
 namespace {
@@ -760,7 +770,7 @@ const SelectDesc s_SelectDescs[29] = {
     {3, s_ItemWindowDescs},
 };
 
-// Reads a SelectValue as an integer index/value (including SELECT_VALUE_LIST pointers).
+/** Reads a SelectValue as an integer index/value (including SELECT_VALUE_LIST pointers). */
 inline s32 GetKindValue(const SelectValue& val) {
     if (val.type == SELECT_VALUE_INT) {
         return static_cast<s32>(val.value.i);
@@ -773,7 +783,9 @@ inline s32 GetKindValue(const SelectValue& val) {
     }
 }
 
-// Checks whether a SelectValue equals `target` (comparing 64 bits for STRING/LIST, 32 bits for INT/FLOAT).
+/**
+ * Checks whether a SelectValue equals `target` (comparing 64 bits for STRING/LIST, 32 bits for INT/FLOAT).
+ */
 inline bool IsKindValue(const SelectValue& val, s32 target) {
     if (val.type == SELECT_VALUE_INT) {
         return static_cast<s32>(val.value.i) == target;
@@ -788,15 +800,17 @@ inline bool IsKindValue(const SelectValue& val, s32 target) {
     return val.value.string == reinterpret_cast<const char*>(static_cast<intptr_t>(target));
 }
 
-// Sorts the items after the first one by type if the window's kind is `sortKind`.
+/** Sorts the items after the first one by type if the window's kind is `sortKind`. */
 inline void SortItemsOfKind(SelectWork* work, const SelectValue& kind, s32 sortKind) {
     if (IsKindValue(kind, sortKind) && work->itemCount > 2) {
         qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
     }
 }
 
-// The two bits of badge `index` in `bits`, the form the badge shop's own unit uses (mask from a packed
-// 64-bit table, not badgeshop::GetKind's switch).
+/**
+ * The two bits of badge `index` in `bits`, the form the badge shop's own unit uses (mask from a packed 64-bit
+ * table, not badgeshop::GetKind's switch).
+ */
 inline s32 GetBadgeKind(const u8* bits, s32 index) {
     s32 slot = index & 3;
     s32 shift = slot * 2;
@@ -804,7 +818,7 @@ inline s32 GetBadgeKind(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
-// Allocates and initializes a free counter window entry for a select window component.
+/** Allocates and initializes a free counter window entry for a select window component. */
 inline s32 OpenWindowEntry(const CounterDesc* desc, CounterEntry* entries, unsigned _ExtInt(1) counterReady) {
     s32 index = 0;
     CounterEntry* entry = entries;
@@ -823,12 +837,12 @@ inline s32 OpenWindowEntry(const CounterDesc* desc, CounterEntry* entries, unsig
     entry->rect[2] = desc->rect[2];
     entry->rect[3] = desc->rect[3];
     entry->priority = 0;
-    entry->param0 = nullptr;
+    entry->work = nullptr;
     entry->param = 0;
     return index;
 }
 
-// Finds the first row of `shopName` in wld::fld::data::s_UIShopData (and optionally its row count).
+/** Finds the first row of `shopName` in wld::fld::data::s_UIShopData (and optionally its row count). */
 inline const wld::fld::data::UIShopData* FindShopStart(const char* shopName, s32* outCount = nullptr) {
     const wld::fld::data::UIShopData* table = nullptr;
     wld::res::ResElf* uiElf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
@@ -857,8 +871,11 @@ inline const wld::fld::data::UIShopData* FindShopStart(const char* shopName, s32
 
 }  // namespace
 
-// 0x7100971d10
-SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool arg3, bool restoreCursor) {
+/**
+ * Opens the selection window `kind`; `addItem` is put into the list as well unless it is 0, `restoreCursor`
+ * keeps the cursor and scroll of the last one.
+ */
+SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddItem, bool allowCancel, bool restoreCursor) {
     SelectWork* work = GetSelectWork();
     if (restoreCursor) {
         s32 savedCursor = work->cursor;
@@ -879,7 +896,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     if (g_Manager->m_SelectWindow->m_BuildStep == 1) {
         g_Manager->m_SelectWindow->m_BuildStep = 2;
     }
-    work->allowCancel = arg3;
+    work->allowCancel = allowCancel;
     u32 kindType = kind.type;
     s64 kindValue = kind.value.i;
     work->kind.type = kindType;
@@ -895,8 +912,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     } else {
         descIndex = 0;
     }
-    work->addItem = arg1;
-    if (arg2 != 0) {
+    work->addItem = addItem;
+    if (useAddItem != 0) {
         work->flags |= WORK_ADD_ITEM;
     }
     if (descIndex < 0) {
@@ -913,7 +930,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         s32 entryIdx = OpenWindowEntry(&descs[i], entries, counterReady);
         work->entries[i] = entryIdx;
         if (entries[entryIdx].flags & COUNTER_ENTRY_ACTIVE) {
-            entries[entryIdx].param0 = work;
+            entries[entryIdx].work = work;
         }
     }
 
@@ -923,8 +940,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     switch (GetKindValue(kind)) {
     case 0: {
         work->itemCount = 0;
-        if (arg1 != 0) {
-            work->items[work->itemCount++].itemId = arg1;
+        if (addItem != 0) {
+            work->items[work->itemCount++].itemId = addItem;
         }
         for (s32 i = 0; i < pouch::KEY_ITEM_COUNT; i++) {
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keyItems[i]).c_str());
@@ -946,8 +963,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 1:
     case 2: {
         work->itemCount = 0;
-        if (arg1 != 0) {
-            work->items[work->itemCount++].itemId = arg1;
+        if (addItem != 0) {
+            work->items[work->itemCount++].itemId = addItem;
         }
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
@@ -964,8 +981,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 3:
     case 28: {
         work->itemCount = 0;
-        if (arg1 != 0) {
-            work->items[work->itemCount++].itemId = arg1;
+        if (addItem != 0) {
+            work->items[work->itemCount++].itemId = addItem;
         }
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
@@ -1001,8 +1018,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     }
     case 6: {
         work->itemCount = 0;
-        if (arg1 != 0) {
-            work->items[work->itemCount++].itemId = arg1;
+        if (addItem != 0) {
+            work->items[work->itemCount++].itemId = addItem;
         }
         for (s32 i = 0; i < pouch::KEEP_ITEM_COUNT; i++) {
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keepItems[i]).c_str());
@@ -1356,8 +1373,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 p++;
             }
             work->itemCount = 0;
-            if (arg1 != 0) {
-                work->items[work->itemCount++].itemId = arg1;
+            if (addItem != 0) {
+                work->items[work->itemCount++].itemId = addItem;
             }
             while (*list != -1) {
                 work->items[work->itemCount++].itemId = *list++;
@@ -1369,14 +1386,14 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     return work;
 }
 
-// 0x7100974fe0
+/** The item table's entry of a row. */
 static inline const wld::fld::item::ItemData& GetSelectItemData(const SelectWork::Item* item) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return table[static_cast<u16>(item->itemId)];
 }
 
-// 0x7100974fe0
+/** Orders two rows by the kind of their items. */
 s32 SelectCompType(const void* a, const void* b) {
     const SelectWork::Item* itemA = static_cast<const SelectWork::Item*>(a);
     const SelectWork::Item* itemB = static_cast<const SelectWork::Item*>(b);
@@ -1389,7 +1406,7 @@ s32 SelectCompType(const void* a, const void* b) {
     return 0;
 }
 
-// 0x71009750f0
+/** Orders two rows by their price in star pieces, then by kind. */
 s32 SelectCompStarPiece(const void* a, const void* b) {
     const SelectWork::Item* itemA = static_cast<const SelectWork::Item*>(a);
     const SelectWork::Item* itemB = static_cast<const SelectWork::Item*>(b);
@@ -1408,7 +1425,7 @@ s32 SelectCompStarPiece(const void* a, const void* b) {
     return 0;
 }
 
-// 0x71009752d0
+/** Orders two rows by their price. */
 s32 SelectCompBteresa(const void* a, const void* b) {
     const SelectWork::Item* itemA = static_cast<const SelectWork::Item*>(a);
     const SelectWork::Item* itemB = static_cast<const SelectWork::Item*>(b);
@@ -1424,12 +1441,13 @@ s32 SelectCompBteresa(const void* a, const void* b) {
 
 namespace {
 
-// Store a value and its type tag into a result of GetSelectResult.
+/** Store a value and its type tag into a result of GetSelectResult. */
 inline void SetSelectInt(SelectValue& value, s64 i) {
     value.type = SELECT_VALUE_INT;
     value.value.i = i;
 }
 
+/** Makes `value` the text `string`. */
 inline void SetSelectString(SelectValue& value, const char* string) {
     value.type = SELECT_VALUE_STRING;
     value.value.string = string;
@@ -1437,11 +1455,9 @@ inline void SetSelectString(SelectValue& value, const char* string) {
 
 }  // namespace
 
-// 0x71009752f0
-// FAKE: weak: main does not inline it into RunSelectWindow or RunOpenedSelectWindow, and their calls
-// still load the ignored work argument (`ldr x0, [..]`), as for a function of another unit. A plain
-// definition here lets dead-argument elimination drop that load; a weak one is neither inlined nor
-// changed at its call sites.
+// FAKE: weak: main does not inline it into RunSelectWindow or RunOpenedSelectWindow, and their calls still
+// load the ignored work argument (`ldr x0, [..]`), as for a function of another unit. A plain definition here
+// lets dead-argument elimination drop that load; a weak one is neither inlined nor changed at its call sites.
 __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
     (void)work;
     SelectWork* select = GetSelectWork();
@@ -1452,9 +1468,9 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         return -1;
     }
     johoya::Flags* johoyaFlags = johoya::g_Data.m_ReadFlags;
-    // FAKE: __builtin_constant_p is false here and folds only at the link, which puts the uses of
-    // itemId in source order, as for a value from a getter inlined at the link. The order decides
-    // which case converts the index from its 32-bit copy (main's `mov w8, w21` in case 27).
+    // FAKE: __builtin_constant_p is false here and folds only at the link, which puts the uses of itemId in
+    // source order, as for a value from a getter inlined at the link. The order decides which case converts
+    // the index from its 32-bit copy (main's `mov w8, w21` in case 27).
     u16 item = static_cast<u16>(select->items[select->cursor].itemId);
     u16 itemId = __builtin_constant_p(item) ? 0 : item;
     s32 kind = select->getKindIndex();
@@ -1638,14 +1654,13 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
     return 1;
 }
 
-// 0x7100976fd0
 void PlaySelectDecideSE();
 
-// FAKE: u32-argument alias of SelectWork::updateCursorPos: the signature mismatch keeps ThinLTO
-// from inlining the call, so it stays out-of-line as in main.
+// FAKE: u32-argument alias of SelectWork::updateCursorPos: the signature mismatch keeps ThinLTO from inlining
+// the call, so it stays out-of-line as in main.
 void SelectWorkUpdateCursorPos(SelectWork* work, u32 immediate) asm("_ZN2ui3hud10SelectWork15updateCursorPosEb");
 
-// The positions of the window's first two rows, (0, 0, 0) while the window is not built.
+/** The positions of the window's first two rows, (0, 0, 0) while the window is not built. */
 inline void GetRowPos(SelectWindow* window, math::Vec3& base, math::Vec3& row) {
     if (!window->m_WindowLayer.m_Parts.empty()) {
         gfx::lct::Locator* first = window->m_WindowLayer.findLocator("Lct_Pos_01");
@@ -1657,7 +1672,7 @@ inline void GetRowPos(SelectWindow* window, math::Vec3& base, math::Vec3& row) {
     }
 }
 
-// 0x71009762e0
+/** One frame of the selection window's list: the cursor, the scroll and the decision. */
 void SelectMain() {
     SelectWork* work = g_Manager->m_SelectWindow->m_Work;
     u32 repeat = pouch::g_PouchData->buttonRepeat[0];
@@ -1728,7 +1743,7 @@ void SelectMain() {
         win->m_Layer.playAnim("Cursor_Finger1_Loop", 0, false, false, false);
         s32 kind = work->getKindIndex();
         const UISelectWindowData* data = g_Manager->m_SelectWindow->m_Work->getWindowData();
-        if (data->pad_58[0] != 0) {
+        if (data->showsExplain) {
             if (Explain* explain = g_Manager->m_Explain) {
                 explain->m_InRequested = true;
                 explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
@@ -1790,7 +1805,7 @@ void SelectMain() {
         win->m_Layer.show();
         win->m_Layer.update();
         const UISelectWindowData* data = g_Manager->m_SelectWindow->m_Work->getWindowData();
-        if (data->pad_58[0] != 0) {
+        if (data->showsExplain) {
             if (Explain* explain = g_Manager->m_Explain) {
                 explain->m_InRequested = true;
                 explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
@@ -1826,8 +1841,8 @@ void SelectMain() {
             }
         } else if (work->cursor < 0) {
             if (prev == 0) {
-                // FAKE: __builtin_expect_with_probability: keeps the wrap-to-bottom block inline at +0x690 without
-                // inlining getWindowData.
+                // FAKE: __builtin_expect_with_probability: keeps the wrap-to-bottom block inline at +0x690
+                // without inlining getWindowData.
                 if (__builtin_expect_with_probability((upTrig || (trig & 0x10)), 1, 0.55)) {
                     work->cursor = itemCount - 1;
                     if (itemCount >= work->getWindowData()->rowCount) {
@@ -1959,10 +1974,10 @@ void SelectMain() {
     }
 }
 
-// 0x7100976c30
+/** Does nothing: the window draws itself. */
 void SelectDisp() {}
 
-// 0x7100976c40
+/** Prints the window's title once its entry has come in. */
 void SelectHelpMain() {
     s32 entry = g_Manager->m_SelectWindow->m_Work->helpEntry;
     if (g_CounterEntries[entry].flags & COUNTER_ENTRY_ANIMATING) {
@@ -1972,7 +1987,7 @@ void SelectHelpMain() {
     g_Manager->m_SelectWindow->printTitle(title.c_str());
 }
 
-// 0x7100976cf0
+/** Scrolls the explanation's text with the stick. */
 void HelpMain(CounterEntry* entry) {
     if (entry->flags & COUNTER_ENTRY_ANIMATING) {
         return;
@@ -1996,7 +2011,7 @@ void HelpMain(CounterEntry* entry) {
     }
 }
 
-// 0x7100976d90
+/** Explains the item under the cursor. */
 void SetSelectItemHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
     const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(static_cast<u16>(work->items[work->cursor].itemId));
@@ -2032,7 +2047,7 @@ void SetSelectItemHelp(CounterEntry* entry) {
     }
 }
 
-// 0x7100976fd0
+/** Plays the decision sound of the window's kind. */
 void PlaySelectDecideSE() {
     s32 kind = GetSelectWork()->getKindIndex();
     // The partner, level and shop kinds decide with the middle sound.
@@ -2053,10 +2068,10 @@ void PlaySelectDecideSE() {
     }
 }
 
-// 0x71009770f0
+/** Does nothing: the list's own frame runs the window. */
 void SelectPartyMain(CounterEntry* entry) {}
 
-// 0x7100977100
+/** Explains the partner under the cursor when a partner's rank changes. */
 void SelectPartyHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
     const char* help = (work->items[work->cursor].flags & 2) ? "helperr" : "help";
@@ -2092,10 +2107,10 @@ void SelectPartyHelp(CounterEntry* entry) {
     HelpDraw(entry);
 }
 
-// 0x71009773d0
+/** Does nothing: the list's own frame runs the window. */
 void SelectMarioMain(CounterEntry* entry) {}
 
-// 0x71009773e0
+/** Explains the stat under the cursor when Mario's level changes. */
 void SelectMarioHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
     const SelectWork::Item& row = work->items[work->cursor];
@@ -2108,7 +2123,7 @@ void SelectMarioHelp(CounterEntry* entry) {
     HelpDraw(entry);
 }
 
-// 0x71009775a0
+/** Prints the title of the window's kind. */
 void SelectTitleDisp() {
     SelectWork* work = GetSelectWork();
     s32 entry = work->titleEntry;
@@ -2142,7 +2157,7 @@ void SelectTitleDisp() {
     }
 }
 
-// 0x7100970630
+/** Takes off the badge worn in place `index`; false when there is none. */
 inline bool ClearEquipBadge(pouch::PouchData* data, s32 index) {
     if (data->equipBadges[index] == pouch::ITEM_NULL) {
         return false;
@@ -2151,11 +2166,12 @@ inline bool ClearEquipBadge(pouch::PouchData* data, s32 index) {
     return true;
 }
 
-// Whether badge slot `index` holds a badge.
+/** Whether badge slot `index` holds a badge. */
 inline bool IsEquipBadge(pouch::PouchData* data, s32 index) {
     return data->equipBadges[index] != pouch::ITEM_NULL;
 }
 
+/** Sets Mario's level stats. */
 void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear) {
     pouch::PouchData* pouch = g_PouchData;
     pouch->maxHpBase = hp;
@@ -2180,6 +2196,7 @@ void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear) {
 
 MessageWindowManager* g_MessageWindowManager;
 
+/** Asks the window's selector to close and forgets it. */
 void MessageWindow::closeSelector() {
     m_Selector->close();
     m_Selector = nullptr;
@@ -2187,16 +2204,17 @@ void MessageWindow::closeSelector() {
 
 namespace {
 
-// The message of window `window`, or null.
+/** The message of window `window`, or null. */
 inline msg::Message* GetWindowMessage(s32 window) {
     return g_MessageWindowManager->m_Windows[window].m_Message.get();
 }
 
 }  // namespace
 
-// Puts the speaker of the message back in its stay pose: the battle unit's, or the partner or
-// NPC named as the speaker (0x7100977870; GameCube msgSetStayPose).
-// 0x7100977870
+/**
+ * Puts the speaker of the message back in its stay pose: the battle unit's, or the partner or NPC named as
+ * the speaker (GameCube msgSetStayPose).
+ */
 static void SetStayPose(MessageWindowOwner** owner) {
     // FAKE: keeps `owner` in its argument register at the entry.
     FAKE_VALUE(owner);
@@ -2218,18 +2236,18 @@ static void SetStayPose(MessageWindowOwner** owner) {
     chr->changeAnime(data->m_StayPose, 0, 0.0f, false, false);
 }
 
-// 0x71009779c0
+/** Gives message window `window` the voice `voice`. */
 void SetMessageVoice(s32 window, const char* voice) {
-    // FAKE: FAKE_VALUE(idx) after the handle checks keeps `sext(window)` in the entry block so ISel
-    // sinks `sxtw` and emits `madd` instead of `smaddl`; `__builtin_expect_with_probability` places
-    // the early-return block inline after the handle/voice check.
+    // FAKE: FAKE_VALUE(idx) after the handle checks keeps `sext(window)` in the entry block so ISel sinks
+    // `sxtw` and emits `madd` instead of `smaddl`; `__builtin_expect_with_probability` places the
+    // early-return block inline after the handle/voice check.
     s64 idx = window;
     MessageWindowManager* manager = g_MessageWindowManager;
     MessageWindow& slot = manager->m_Windows[idx];
     if (manager == nullptr) {
         return;
     }
-    // FAKE: branch weight: it decides the order of the blocks.
+    // FAKE: a branch weight, for main's block order.
     if (slot.m_Message.get() == nullptr || __builtin_expect_with_probability(voice == nullptr, 1, 0.6)) {
         return;
     }
@@ -2242,7 +2260,7 @@ void SetMessageVoice(s32 window, const char* voice) {
     }
 }
 
-// 0x7100977c20
+/** Sets the animations that the speaker of message window `window` plays while talking and while waiting. */
 void SetMessageTalkPose(s32 window, const char* talk, const char* stay) {
     MessageWindowManager* manager = g_MessageWindowManager;
     MessageWindow& slot = manager->m_Windows[window];
@@ -2261,7 +2279,7 @@ void SetMessageTalkPose(s32 window, const char* talk, const char* stay) {
     slot.m_Message.get()->setChrAnime(talk, stay);
 }
 
-// The windows' callbacks: a message's, a clearing message's, a selection's, and the release.
+/** The windows' callbacks: a message's, a clearing message's, a selection's, and the release. */
 static void MessageMain(MessageWindow* window);
 static void ClearMain(MessageWindow* window);
 static void SelectMain(MessageWindow* window);
@@ -2269,13 +2287,13 @@ static void MessageDelete(MessageWindow* window);
 
 namespace {
 
-// The milliseconds of `ticks` of the field clock.
+/** The milliseconds of `ticks` of the field clock. */
 inline u32 TicksToMsec(s64 ticks) {
     nn::os::Tick tick(ticks);
     return static_cast<u32>(nn::os::ConvertToTimeSpan(tick).GetMilliSeconds());
 }
 
-// Whether X counts as a key for the message, like A and B.
+/** Whether X counts as a key for the message, like A and B. */
 // FAKE: always_inline: MessageMain has it inlined at a cold call too.
 __attribute__((always_inline)) inline bool IsKeyX(MessageWindowOwner** owner) {
     if ((*owner)->m_Flags & MessageWindowOwner::FLAG_KEY_X) {
@@ -2286,12 +2304,12 @@ __attribute__((always_inline)) inline bool IsKeyX(MessageWindowOwner** owner) {
     return message != nullptr && message->m_KeyX;
 }
 
-// The buttons that move the text on: A and B, and X (PouchData's button bits).
+/** The buttons that move the text on: A and B, and X (PouchData's button bits). */
 const u32 KEY_A = 0x100;
 const u32 KEY_B = 0x200;
 const u32 KEY_X = 0x400;
 
-// The page before and the page after the one shown, as far as there is one.
+/** The page before and the page after the one shown, as far as there is one. */
 inline bool PrevStage(MessageWindowOwner** owner) {
     MessageWindowOwner* work = *owner;
     work->m_Stage--;
@@ -2301,6 +2319,7 @@ inline bool PrevStage(MessageWindowOwner** owner) {
     }
     return true;
 }
+/** Goes to the next page while paging back, at most to the last. */
 inline void NextStage(MessageWindowOwner** owner) {
     MessageWindowOwner* work = *owner;
     s32 stage = work->m_Stage;
@@ -2308,7 +2327,7 @@ inline void NextStage(MessageWindowOwner** owner) {
     work->m_Stage = stage >= last ? last : stage + 1;
 }
 
-// Keeps the scroll `scroll` as a page to go back to, unless it is the last one kept.
+/** Keeps the scroll `scroll` as a page to go back to, unless it is the last one kept. */
 inline void PushStage(MessageWindowOwner** owner, s32 scroll) {
     MessageWindowOwner* work = *owner;
     if (work->m_Flags & MessageWindowOwner::FLAG_NO_STAGE) {
@@ -2321,10 +2340,10 @@ inline void PushStage(MessageWindowOwner** owner, s32 scroll) {
     }
 }
 
-// Set once a character's sound has played in this frame (0x7102605290).
+// Set once a character's sound has played in this frame.
 bool s_ClearMsgSePlayed;
 
-// Plays the sound of a printed character, once a frame.
+/** Plays the sound of a printed character, once a frame. */
 inline void PlayCharSE(MessageWindowOwner** owner) {
     MessageWindowOwner* work = *owner;
     if (work->m_Window->m_Type != 1 && !s_ClearMsgSePlayed) {
@@ -2337,23 +2356,23 @@ inline void PlayCharSE(MessageWindowOwner** owner) {
 
 namespace {
 
-// The renderer's scene called `name`, or null.
+/** The renderer's scene called `name`, or null. */
 inline gfx::SceneObj* FindScene(const char* name) {
     return dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj(name));
 }
 
-// The description of a message `label`, everything else empty.
+/** The description of a message `label`, everything else empty. */
 inline msg::MessageParam MakeMessageParam(const char* label) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label;
     return param;
 }
 
-// Gives `to` the value `from`, copied on the way (by value: each call has its own copy on the stack).
+/** Gives `to` the value `from`, copied on the way (by value: each call has its own copy on the stack). */
 inline void CopyValue(msg::Value& to, msg::Value from) { to = from; }
 
-// Moves the selector's cells to `pos`.
+/** Moves the selector's cells to `pos`. */
 inline void SetSelectorPos(Selector* selector, const math::Vec3& pos) {
     selector->m_CellPos = pos;
     for (Selector::Cell* cell : selector->m_Cells) {
@@ -2362,8 +2381,10 @@ inline void SetSelectorPos(Selector* selector, const math::Vec3& pos) {
     }
 }
 
-// The frames the selector waits: `waitFrame` before it answers, `keyLock` before it can be decided (2 when
-// negative).
+/**
+ * The frames the selector waits: `waitFrame` before it answers, `keyLock` before it can be decided (2 when
+ * negative).
+ */
 inline void SetSelectorKeyWait(Selector* selector, s32 keyLock, s32 waitFrame) {
     selector->m_CellsActive = true;
     selector->m_StateActive = true;
@@ -2374,27 +2395,30 @@ inline void SetSelectorKeyWait(Selector* selector, s32 keyLock, s32 waitFrame) {
     selector->m_SkipOpenAnim = false;
 }
 
-// Puts the cursor on row `row`, kept inside the list.
+/** Puts the cursor on row `row`, kept inside the list. */
 inline void SetSelectorCursorRow(Selector* selector, s32 row) {
     if (!selector->m_Cells.empty()) {
         selector->m_CursorRow = std::min(std::max(row, 0), static_cast<s32>(selector->m_Cells.size()) - 1);
     }
 }
 
-// The list scrolls with more than six rows.
+/** The list scrolls with more than six rows. */
 inline void SetSelectorScrolls(Selector* selector) {
     selector->m_Scrolls = selector->m_RowCount > 6;
 }
 
 }  // namespace
 
-// 0x7100977d50
-// FIXME: `label` is only copied and freed; WindowParam::reserved0 is the window's type.
+/**
+ * Opens message `winParam->label` in a new window and returns the window. `label` is only copied and freed;
+ * WindowParam::reserved0 is the window's type.
+ */
 s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, const msg::pm2::WindowParam* winParam) {
     const char* messageLabel = winParam->label;
     s32 type = winParam->reserved0;
     msg::pm2::PrintValues values = winParam->values;
 
+    // BUG: -1, when all ten windows are in use, is not checked: the lines below then write before the table.
     s32 window = EntryMessageWindow(priority);
     MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
     slot.m_Main = MessageMain;
@@ -2427,8 +2451,8 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
     work->m_StayPose[0] = '\0';
     work->m_TalkPose[0] = '\0';
     work->m_Volume = 0x7f;
-    std::memset(work->m_Reserved25c, 0, sizeof(work->m_Reserved25c));
-    work->m_Reserved25c[3] = 25;
+    std::memset(work->reserved_f25c, 0, sizeof(work->reserved_f25c));
+    work->reserved_f25c[3] = 25;
     if (slot.m_Type == 1) {
         work->m_Flags = MessageWindowOwner::FLAG_NO_STAGE | 3;
     }
@@ -2437,7 +2461,7 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
     slot.m_Owner = owner;
     MessageWindowOwner* opened = *slot.m_Owner;
     opened->m_TailState = 0;
-    opened->m_Reserved28c = 0;
+    opened->reserved_f28c = 0;
 
     s32 windowType = slot.m_Type;
     switch (windowType) {
@@ -2511,13 +2535,13 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
     }
     msg::MessageParam msgParam = MakeMessageParam(messageLabel);
     if (wld::fld::g_Manager->isBattle()) {
-        msgParam.target = FindScene("btlScene2d");
+        msgParam.scene = FindScene("btlScene2d");
     } else {
-        msgParam.target = FindScene("fldScene2d");
+        msgParam.scene = FindScene("fldScene2d");
     }
     const msg::UIStyleData* style = msg::g_Manager->getStyleData(messageLabel);
     if (style != nullptr && std::strcmp(style->name, "tec") == 0) {
-        msgParam.target = FindScene("fade_scene");
+        msgParam.scene = FindScene("fade_scene");
     }
     for (s32 i = 0; i < 8; i++) {
         CopyValue(msgParam.values[i], values.values[i]);
@@ -2551,7 +2575,7 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
 
 namespace {
 
-// Moves a talk window to its tail (what the open animation would be is computed and dropped).
+/** Moves a talk window to its tail (what the open animation would be is computed and dropped). */
 // FAKE: always_inline: the FAKE_NEW_BLOCK in it keeps it out of line otherwise.
 __attribute__((always_inline)) inline void UpdateTail(MessageWindow* window) {
     s32 type = window->m_Type;
@@ -2616,7 +2640,7 @@ __attribute__((always_inline)) inline void UpdateTail(MessageWindow* window) {
 
 }  // namespace
 
-// 0x7100978c20
+/** The frame of a window with a message: runs its text, its callback and its requests. */
 static void MessageMain(MessageWindow* window) {
     MessageWindowOwner** owner = window->m_Owner;
     MessageWindowOwner* work = *owner;
@@ -2750,7 +2774,7 @@ static void MessageMain(MessageWindow* window) {
     case 8:
         if (window->m_Message.get() == nullptr && window->m_Selector == nullptr) {
             // Gives the work block back.
-            wld::WorkBlock* block = reinterpret_cast<wld::WorkBlock*>(window->m_Owner);
+            wld::WorkBlock* block = WorkBlockOf(window->m_Owner);
             mem::g_Manager->Free(block->ptr);
             block->ptr = nullptr;
             block->lifetime = wld::WORK_BLOCK_FREE;
@@ -2815,7 +2839,7 @@ static void MessageMain(MessageWindow* window) {
     UpdateTail(window);
 }
 
-// 0x71009797a0
+/** Closes the message and the selector of a slot that is released. */
 static void MessageDelete(MessageWindow* window) {
     if (window->m_Owner == nullptr) {
         return;
@@ -2830,7 +2854,7 @@ static void MessageDelete(MessageWindow* window) {
     }
 }
 
-// 0x7100979850
+/** The frame of a window whose text runs from its command list (the "clear" messages). */
 static void ClearMain(MessageWindow* window) {
     s_ClearMsgSePlayed = false;
 
@@ -3036,7 +3060,7 @@ request:
     cursor->m_CursorY += (targetY - cursor->m_CursorY) * 0.3f;
 }
 
-// 0x710097a210
+/** The frame of a window with a selector: done once the selector has closed. */
 static void SelectMain(MessageWindow* window) {
     if (window->m_Request == MessageWindow::REQUEST_CLOSED) {
         return;
@@ -3047,7 +3071,7 @@ static void SelectMain(MessageWindow* window) {
     }
 }
 
-// 0x710097a250
+/** Adds the text of `param` to the message of window `window`; `reserved` is not read. */
 void AddMessage(const void* reserved, s32 window, const void* param) {
     (void)reserved;
     MessageWindowManager* manager = g_MessageWindowManager;
@@ -3062,7 +3086,7 @@ void AddMessage(const void* reserved, s32 window, const void* param) {
     const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
     if (winParam->label != nullptr) {
         msg::MessageParam msgParam = {};
-        msgParam.flag = true;
+        msgParam.clipScroll = true;
         msgParam.label = winParam->label;
         // Each value is copied into a temporary, which is then assigned.
         for (s32 i = 0; i < 8; i++) {
@@ -3075,7 +3099,7 @@ void AddMessage(const void* reserved, s32 window, const void* param) {
     }
 }
 
-// 0x710097a730
+/** Lets the message of window `window` print on. */
 void ContinueMessage(s32 window) {
     MessageWindowManager* manager = g_MessageWindowManager;
     // The slot's address is formed before the manager's test (one `sxtw` of the index for every use).
@@ -3092,6 +3116,7 @@ void ContinueMessage(s32 window) {
     }
 }
 
+/** Asks window `window` to close when it shows a message. */
 void ForceCloseMessage(s32 window) {
     if (g_MessageWindowManager == nullptr) {
         return;
@@ -3103,7 +3128,7 @@ void ForceCloseMessage(s32 window) {
     }
 }
 
-// 0x710097a7f0
+/** Closes the open windows showing message `msg`, and tells whether none shows it any more. */
 void CloseMessage(const char* msg) {
     MessageWindow* slot = g_MessageWindowManager->m_Windows;
     for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++, slot = &g_MessageWindowManager->m_Windows[i]) {
@@ -3119,7 +3144,7 @@ void CloseMessage(const char* msg) {
     }
 }
 
-// 0x710097aae0
+/** Whether no open window shows message `msg`. */
 bool IsMessageClosed(const char* msg) {
     for (MessageWindow& slot : g_MessageWindowManager->m_Windows) {
         if (&slot == nullptr || slot.m_Flags == 0 || slot.m_Request == MessageWindow::REQUEST_NONE) {
@@ -3133,6 +3158,7 @@ bool IsMessageClosed(const char* msg) {
     return true;
 }
 
+/** InitMessageWindows, inlined into both callers. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void InitMessageWindowsImpl() {
     MessageWindowManager* manager =
@@ -3146,12 +3172,12 @@ __attribute__((always_inline)) static inline void InitMessageWindowsImpl() {
     }
 }
 
-// 0x710097ad00
+/** Makes the message windows. */
 void InitMessageWindows() {
     InitMessageWindowsImpl();
 }
 
-// 0x710097ae30
+/** Releases every window's work and empties the windows. */
 void ReInitMessageWindows() {
     if (g_MessageWindowManager == nullptr) {
         InitMessageWindowsImpl();
@@ -3159,7 +3185,7 @@ void ReInitMessageWindows() {
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (MessageWindow& window : g_MessageWindowManager->m_Windows) {
-        // clearAll's fields, with both handles reset() field by field (index, serial, type).
+        // clearAll's fields, with both handles reset field by field (index, serial, type).
         window.m_Request = MessageWindow::REQUEST_NONE;
         window.m_Flags = 0;
         window.m_Priority = 0;
@@ -3186,7 +3212,7 @@ void ReInitMessageWindows() {
     }
 }
 
-// 0x710097b3b0
+/** Takes a free window for a message of `priority`, -1 when none is free. */
 s32 EntryMessageWindow(s16 priority) {
     MessageWindow* window = g_MessageWindowManager->m_Windows;
     for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++, window++) {
@@ -3201,7 +3227,7 @@ s32 EntryMessageWindow(s16 priority) {
     return -1;
 }
 
-// 0x710097b500
+/** Runs the open windows for a frame. */
 void UpdateMessageWindows() {
     MessageWindowManager* manager = g_MessageWindowManager;
     for (MessageWindow& window : manager->m_Windows) {
@@ -3211,7 +3237,7 @@ void UpdateMessageWindows() {
     }
 }
 
-// 0x710097b620
+/** The message window whose speaker is called `speaker`, or -1. */
 s32 FindMessageWindow(const char* speaker) {
     for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++) {
         MessageWindow& window = g_MessageWindowManager->m_Windows[i];
@@ -3226,7 +3252,6 @@ s32 FindMessageWindow(const char* speaker) {
     return -1;
 }
 
-// 0x710097b848
 Selector::Cell::Cell(Selector* selector)
     : m_Node(nullptr),
       m_Index(-1),
@@ -3248,7 +3273,6 @@ Selector::Cell::~Cell() {
     }
 }
 
-// 0x710097bb50
 Selector::Selector(Manager* manager)
     : Item(manager),
       m_State(0),
@@ -3290,7 +3314,6 @@ Selector::Selector(Manager* manager)
     m_Window.attach("Lct_IO", &m_Layer, math::Vec3());
 }
 
-// 0x710097c054
 Selector::~Selector() {
     m_Window.finalize();
     m_Layer.finalize();
@@ -3304,15 +3327,16 @@ Selector::~Selector() {
     m_Cells.clear();
 }
 
+/** Nothing to wait for: update builds the layouts. */
 bool Selector::prepare() { return true; }
 
-// 0x710097c404
+/** Whether the animation of button `row` has ended. */
 bool Selector::isButtonAnimEnd(s32 row) {
     std::string lct = std::string("Lct_Btn") + std::to_string(row + 1);
     return m_Layer.isPartAnimEnd(lct.c_str(), 0);
 }
 
-// 0x710097c60c
+/** Plays animation `anim` on button `row`, its Disable form for a choice that is not offered. */
 void Selector::playButtonAnim(s32 row, const char* anim, s32 channel) {
     std::string lct = std::string("Lct_Btn") + std::to_string(row + 1);
     const char* name = anim;
@@ -3329,7 +3353,7 @@ void Selector::playButtonAnim(s32 row, const char* anim, s32 channel) {
     m_Layer.playPartAnim(lct.c_str(), name, channel, true, false, false);
 }
 
-// 0x710097c7f0
+/** The size of the buttons, "S", "M" or "L", by the widest row and the label's style. */
 std::string Selector::getButtonSize() {
     UI* ui = m_Layer.findUI("Lct_Btn1", "Txt_");
     s32 width = 0;
@@ -3340,7 +3364,7 @@ std::string Selector::getButtonSize() {
             const Row& row = m_Rows[i];
             msg::SetTextStyle(writer, m_Label.c_str());
             nn::font::Rectangle rect = {};
-            writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(row.m_Text), row.m_Length);
+            writer->CalcStringRect(&rect, msg::AsU16(row.m_Text), row.m_Length);
             s32 rowWidth = static_cast<s32>(rect.right - rect.left);
             // The default row has the cursor's room too.
             if (i == m_DefaultChoice) {
@@ -3382,17 +3406,18 @@ std::string Selector::getButtonSize() {
 
 namespace {
 
-// Prints the number `value` on the text locator `ui` of a button, in the style of the buttons'
-// numbers (0x710097caec; name invented).
-// 0x710097caec
-// Copies `writer` to advance a temporary cursor across `length` chars of `text` and syncs back.
+/**
+ * Prints the number `value` on the text locator `ui` of a button, in the style of the buttons' numbers.
+ * Copies `writer` to advance a temporary cursor across `length` chars of `text` and syncs back.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PrintTextWriter(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
+/** Prints the number `value` on a button's text. */
 void SetButtonNumber(UI* ui, s32 value) {
     char16_t text[0x80];
     msg::pm2::InsertValues values;
@@ -3409,7 +3434,7 @@ void SetButtonNumber(UI* ui, s32 value) {
 
 }  // namespace
 
-// Gives button `row` (on locator `parent`) of an exchange selection its Monte and coins.
+/** Gives button `row` (on locator `parent`) of an exchange selection its Monte and coins. */
 // FAKE: external linkage of this and the next: main inlines them at the link only (the row number is
 // sign-extended again inside them); a static function is inlined before the row loop's counter is widened.
 void SetupExchangeRow(Selector* selector, s32 row, std::string parent) {
@@ -3424,7 +3449,7 @@ void SetupExchangeRow(Selector* selector, s32 row, std::string parent) {
     }
 }
 
-// Prints the text of button `row` (on locator `parent`), and its cost if it has one.
+/** Prints the text of button `row` (on locator `parent`), and its cost if it has one. */
 void SetupTextRow(Selector* selector, s32 row, std::string parent) {
     bool hasCost = selector->m_Rows[row].m_Coins > 0 || selector->m_Rows[row].m_Monte > 0;
     std::string size = selector->getButtonSize();
@@ -3463,24 +3488,24 @@ void SetupTextRow(Selector* selector, s32 row, std::string parent) {
     }
 }
 
-// Whether `cell` takes the cursor.
+/** Whether `cell` takes the cursor. */
 inline bool IsCellActive(const Selector::Cell* cell) {
     return cell->m_Selector->m_CellsActive & cell->m_Enabled;
 }
 
-// 0x710097cca8
+/** One frame of the selector: opening, choosing, closing. */
 void Selector::update() {
     if (m_Window.m_Parts.empty() && m_Window.isLoaded()) {
         m_Window.build();
     }
     if (m_Layer.m_Parts.empty() && m_Layer.isLoaded()) {
         m_Layer.build();
-        m_Layer.hide();
+        m_Layer.hideOutOfLine();
     }
     if (m_CursorFinger.m_Parts.empty() && m_CursorFinger.isLoaded()) {
         m_CursorFinger.build();
         m_CursorFinger.playAnim("Cursor_Finger1_Loop", 0, false, false, false);
-        m_CursorFinger.hide();
+        m_CursorFinger.hideOutOfLine();
     }
 
     // The selector opens once every layer is built.
@@ -3623,7 +3648,7 @@ decided:
         switch (m_State) {
             case 0:
                 updateCursor();
-                if (msg::g_Manager->pad_53[0] != 0) {
+                if (msg::g_Manager->m_DebugDraw) {
                     dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.75f);
                     dbg::g_DrawManager->m_Style2D->m_Mode = 0;
                 }
@@ -3651,32 +3676,34 @@ decided:
     }
 }
 
-// FAKE: a file-local copy of Layer::show(). Inlined in this unit before its optimisation, the
-// "was it shown" test stays one branch after the loop, as in main; Layer::show() itself is only
-// inlined at link time, after jump threading has duplicated the call for the no-model path
-// (Selector::updateCursor).
+// FAKE: a file-local copy of Layer::show. Inlined in this unit before its optimisation, the "was it shown"
+// test stays one branch after the loop, as in main; Layer::show itself is only inlined at link time, after
+// jump threading has duplicated the call for the no-model path (Selector::updateCursor).
 static inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// Whether both pads of `pair` are held, and whether pad `pad` repeats this frame (read from the
-// pad manager on each use).
+/**
+ * Whether both pads of `pair` are held, and whether pad `pad` repeats this frame (read from the pad manager
+ * on each use).
+ */
 static inline bool IsPadPairHeld(u32 pair) {
     return (hid::g_Manager->m_PadHold & pair) == pair;
 }
+/** Whether one of the buttons `pad` is pressed or repeats. */
 static inline bool IsPadRepeated(u32 pad) {
     return (hid::g_Manager->m_PadRepeat & pad) != 0;
 }
 
-// 0x710097def4
+/** Moves the cursor with the pad, and decides or cancels. */
 void Selector::updateCursor() {
     if (m_Answered) {
         return;
@@ -3807,7 +3834,7 @@ void Selector::updateCursor() {
     }
 }
 
-// 0x710097e440
+/** Goes to the next state once the animations of all six buttons have ended. */
 void Selector::waitButtonsAnimEnd() {
     for (s32 row = 0; row < ROW_COUNT; row++) {
         if (!isButtonAnimEnd(row)) {
@@ -3817,7 +3844,7 @@ void Selector::waitButtonsAnimEnd() {
     m_State++;
 }
 
-// 0x710097e84c
+/** The choice the row `row` stands for, -1 for none. */
 s32 Selector::getRowChoice(s32 row) {
     s32 index = 0;
     for (s32 i = 0; i < 32; i++) {
@@ -3831,7 +3858,7 @@ s32 Selector::getRowChoice(s32 row) {
     return 0;
 }
 
-// 0x710097eb80
+/** Adds a row with the first `length` characters of `text` and its cell, null once there are six rows. */
 Selector::Cell* Selector::addRow(const char16_t* text, s32 length) {
     if (m_RowCount >= ROW_COUNT) {
         return nullptr;
@@ -3845,7 +3872,7 @@ Selector::Cell* Selector::addRow(const char16_t* text, s32 length) {
     Cell* cell = new Cell(this);
     cell->m_Node = g_SceneNodes->addNode("cell");
     nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
-    reader.Set(reinterpret_cast<const uint16_t*>(text));
+    reader.Set(msg::AsU16(text));
     bool done = false;
     while (!done) {
         s32 c = reader.Next();
@@ -3887,12 +3914,15 @@ end:
     return cell;
 }
 
-// 0x710097f79c
+/**
+ * Takes the choices of message `label` that `choices` offers, one row per line, with `values` inserted when
+ * given; returns the number of rows.
+ */
 void Selector::setup(const char* label, const msg::pm2::InsertValues* values, u32 choices) {
     m_Label = label;
     m_Choices = choices;
     char16_t buffer[0x400];
-    const char16_t* text = reinterpret_cast<const char16_t*>(msg::g_Manager->getText(label));
+    const char16_t* text = msg::AsChar16(msg::g_Manager->getText(label));
     s32 length = msg::g_Manager->getTextSize(label) >> 1;
     if (values != nullptr) {
         length = msg::pm2::ExpandText(*values, buffer, sizeof(buffer), label);
@@ -3914,10 +3944,10 @@ void Selector::setup(const char* label, const msg::pm2::InsertValues* values, u3
     readRow(text);
 }
 
-// 0x710097f8e8
+/** Reads one line of the choices; its cursor tag sets the default row. Returns the start of the next line. */
 const char16_t* Selector::readRow(const char16_t* text) {
     nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
-    reader.Set(reinterpret_cast<const uint16_t*>(text));
+    reader.Set(msg::AsU16(text));
     for (;;) {
         s32 c = reader.Next();
         switch (c) {
@@ -3962,6 +3992,7 @@ const char16_t* Selector::readRow(const char16_t* text) {
     }
 }
 
+/** Takes the explanation window away if the selector showed it, frees the cells and asks for destruction. */
 void Selector::close() {
     if (m_ShowsExplain && g_Manager->m_Explain != nullptr) {
         g_Manager->m_Explain->out(1);
@@ -3978,6 +4009,7 @@ void Selector::close() {
     m_Destroy = true;
 }
 
+/** The choice the cursor is on, the cursor itself when it is off the list. */
 s32 Selector::getChoice() {
     s32 cursor = m_Cursor;
     if (cursor >= 0) {
@@ -3994,6 +4026,7 @@ s32 Selector::getChoice() {
     return cursor;
 }
 
+/** The place of choice `choice` among those offered, -1 for none. */
 s32 Selector::getChoiceIndex(s32 choice) {
     if (choice == -1) {
         return -1;
@@ -4012,6 +4045,7 @@ s32 Selector::getChoiceIndex(s32 choice) {
     return m_Cells[index]->m_Index;
 }
 
+/** Shows the coins of the choices set in `mask` on the rows, in order. */
 void Selector::setRowCoins(const s32* coins, u32 mask) {
     s32 row = 0;
     for (s32 i = 0; i < 8; i++) {
@@ -4024,6 +4058,7 @@ void Selector::setRowCoins(const s32* coins, u32 mask) {
     }
 }
 
+/** Shows the Pianta tokens of the choices set in `mask` on the rows, in order. */
 void Selector::setRowMonte(const s32* monte, u32 mask) {
     s32 row = 0;
     for (s32 i = 0; i < 8; i++) {
@@ -4036,17 +4071,22 @@ void Selector::setRowMonte(const s32* monte, u32 mask) {
     }
 }
 
+/**
+ * Plays the closing sound, hides the cursor, plays the window's closing animation and empties the cells'
+ * second texts.
+ */
 void Selector::startOut() {
     if (!m_CloseSE.empty()) {
         snd::se::Play("", m_CloseSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    m_CursorFinger.hide();
+    m_CursorFinger.hideOutOfLine();
     m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
     for (Cell* cell : m_Cells) {
         cell->m_Texts[1] = "";
     }
 }
 
+/** Plays the decision sound, or the cancel sound when `cancel` and the selector has one. */
 void Selector::playDecideSE(bool cancel) {
     if (cancel) {
         if (!m_CancelSE.empty()) {
@@ -4063,6 +4103,7 @@ void Selector::playDecideSE(bool cancel) {
     }
 }
 
+/** Plays the selector's cancel sound, or the common one. */
 void Selector::playCancelSE() {
     if (!m_CancelSE.empty()) {
         snd::se::Play("CmdUI", m_CancelSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);

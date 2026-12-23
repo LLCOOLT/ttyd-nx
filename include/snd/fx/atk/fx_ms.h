@@ -23,18 +23,18 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Switches filter `index` off (0x71000ac86c).
+    /** Switches filter `index` off. */
     void ResetFilter(int index);
-    // Makes filter `index` a peaking equaliser (0x71000ac880).
+    /** Makes filter `index` a peaking equaliser. */
     void SetPeakingEQ(int index, uint16_t frequency, float q, float gain);
 
-    // The two filters and their state (class name from RTTI).
+    /** The two filters and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter and switches the filtered signal off.
+        /** Sets the sample rate of every filter and switches the filtered signal off. */
         void SetSampleRate(uint16_t rate) {
             for (int i = 0; i < FILTER_COUNT; i++) {
                 for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {

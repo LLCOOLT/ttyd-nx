@@ -1,7 +1,6 @@
 #pragma once
 
-// The display of an action command that answers signal lights (RTTI wld::btl::ui::UISignalTiming,
-// vtable 0x7100ee3b30).
+// The display of an action command that answers signal lights (RTTI wld::btl::ui::UISignalTiming, vtable).
 
 #include <stddef.h>
 
@@ -11,22 +10,22 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// A signal light of the display.
+/** A signal light of the display. */
 struct UISignalTimingSignal {
     UILayer* m_Layer = nullptr;  // AC_Parts_Smalllight
-    // Placement and scale (provisional names; set by the constructor).
+    // Placement and scale.
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 static_assert(sizeof(UISignalTimingSignal) == 0x30, "UISignalTimingSignal layout");
 static_assert(offsetof(UISignalTimingSignal, m_Scale) == 0x20, "UISignalTimingSignal layout");
 
-// The stick, the button and the check of one of the display's inputs.
+/** The stick, the button and the check of one of the display's inputs. */
 struct UISignalTimingKey {
     UILayer* m_Stick = nullptr;   // AC_Parts_Stick
     UILayer* m_Button = nullptr;  // AC_Parts_Key
     UILayer* m_Check = nullptr;   // AC_Parts_Check
-    // Placement and scale (provisional names; set by the constructor).
+    // Placement and scale.
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x30
 };
@@ -45,7 +44,7 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
     static const UIType* GetStaticType() {
@@ -53,7 +52,7 @@ public:
         return &s_Type;
     }
 
-    // Opens the display when the command starts (0x7100814a7c).
+    // Opens the display when the command starts.
     void start();
 
     UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
@@ -74,7 +73,7 @@ static_assert(offsetof(UISignalTiming, m_Base) == 0x1f0, "UISignalTiming layout"
 static_assert(offsetof(UISignalTiming, m_Keys) == 0x2a0, "UISignalTiming layout");
 static_assert(offsetof(UISignalTiming, m_State) == 0x374, "UISignalTiming layout");
 
-// UISignalTiming::m_State: off, shown, closing.
+/** UISignalTiming::m_State: off, shown, closing. */
 const s32 SIGNAL_TIMING_STATE_NONE = 0;
 const s32 SIGNAL_TIMING_STATE_SHOWN = 1;
 const s32 SIGNAL_TIMING_STATE_END = 2;

@@ -145,10 +145,10 @@ inline void ShowLayer(Layer& layer) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
@@ -678,6 +678,7 @@ __attribute__((always_inline)) inline f32 MemoLocatorY(const char* name) {
 }
 
 // The push animation of the button under the cursor, if the list has scrolled to it.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool starPiece) {
     s32 top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
     s32 row = starPiece ? wp->memoStarPieceRow : wp->memoShineRow;
@@ -1338,7 +1339,7 @@ void winArtUnitsSet(WinWork* wp, s32 row) {
         }
         s64 index = i + base;
         if (index < 0 || index >= count) {
-            unit.refresh();
+            unit.hide();
             continue;
         }
         ShowLayer(unit);

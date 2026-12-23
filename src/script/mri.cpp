@@ -100,7 +100,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
     leader.m_Pos = at;
-    leader.m_Side = leader.m_Random;
+    leader.m_Side = leader.m_Number;
     leader.m_Anim = 2;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
     if (ok) {
@@ -170,8 +170,8 @@ static void PuniWinInit() {
             }
             puni.m_Hp = puni.m_MaxHp;
             puni.m_Roll = 0.0f;
-            puni.m_RollScale = 0.0f;
-            puni.m_RollSpeed = 0.0f;
+            puni.m_RollPivotY = 0.0f;
+            puni.m_OffsetY = 0.0f;
             puni.m_Flags2 &= ~mri::PUNI_FLAG2_HPUP;
         }
         offset += sizeof(Puni);

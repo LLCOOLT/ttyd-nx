@@ -26,16 +26,16 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // The level of filter `index` on channel `channel`, in decibels (0x71000b4468).
+    /** The level of filter `index` on channel `channel`, in decibels. */
     float GetLevel(int index, int channel);
 
-    // The filters and their state (class name from RTTI).
+    /** The filters and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter and switches the filtered signal off (0x71000b40fc).
+        /** Sets the sample rate of every filter and switches the filtered signal off. */
         void SetSampleRate(uint16_t rate);
 
         // The history of each filter on each channel.
@@ -43,8 +43,10 @@ public:
         snd::fnd::UniquePtr<snd::coef::BiQuadCoef> m_Coefs[FILTER_COUNT];
     };
 
-    // The last filtered samples of one filter on one channel (scaled to -1 - 1, written round), and
-    // their level.
+    /**
+     * The last filtered samples of one filter on one channel (scaled to -1 - 1, written round), and
+     * their level.
+     */
     struct Meter {
         float samples[SAMPLE_COUNT];
         int position;

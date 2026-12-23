@@ -50,7 +50,7 @@ void FxMultiBridgeNX::Disable() {
 
 bool FxMultiBridgeNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
-// The back-end part of the effect a handle names.
+/** The back-end part of the effect a handle names. */
 static inline FxBase* GetTargetOf(Handle& handle) {
     return static_cast<FxBase*>(handle.Get<fx::FxBase>()->GetTarget());
 }

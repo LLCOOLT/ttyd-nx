@@ -94,7 +94,7 @@ void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tr
     u32 dimension = m_Tree->m_MeshData->m_Tree->m_Dimension;
     CCollisionSceneWiiU* scene = getScene();
     SetupGrid(grid, scene->m_Mesh.m_Max, scene->m_Mesh.m_Min, dimension, 4);
-    if (g_CollisionParam.m_DrawTree) {
+    if (collision::dbg::g_DebugFlag.m_UseMeshGrid) {
         // 0x710021c5b0: the scene's face lists for drawing (CCollisionScene, not named yet).
         getScene()->CreateFaceLists(dimension);
     }
@@ -348,7 +348,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             f32 ny = res.m_Hit.m_Normal.get_y();
-            if (res.m_Object == nullptr || g_CollisionParam.m_FloorNormalY >= ny) {
+            if (res.m_Object == nullptr || collision::dbg::g_DebugFlag.m_FloorNormalY >= ny) {
                 break;
             }
             if ((flags & 1) != 0) {
@@ -439,19 +439,22 @@ bool CollisionWorld::checkShapes(const void* a, const void* b, const void* dataA
     return (*test)(dataA, dataB);
 }
 
+using collision::dbg::DebugFlag;
+
+/** The debug setting at `offset` of g_DebugFlag. */
+// FAKE: the settings are read by their offsets: read as members, MoveOnCollision gets other registers.
 template <typename T>
-static inline T CollisionParamAt(size_t offset) {
-    return *reinterpret_cast<const T*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
+static inline T ReadDebugFlag(size_t offset) {
+    return *reinterpret_cast<const T*>(reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag) + offset);
 }
 
-// 0x71002142a4
 void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
     collision::hit::CollisionStep step;
     step.m_Objects = std::vector<collision::object::ObjRoot*>(reinterpret_cast<const std::vector<collision::object::ObjRoot*>&>(chrs));
     step.m_Grid = m_Scene->m_ObjTree.get();
     collision::hit::CheckCTree* tree = m_Scene->m_Tree.get();
     if (tree != nullptr) {
-        if (!g_CollisionParam.m_DrawTree) {
+        if (!collision::dbg::g_DebugFlag.m_UseMeshGrid) {
             if (tree->m_MeshData->m_Scene->m_FaceLists != nullptr) {
                 tree->m_MeshData->m_Scene->DeleteFaceLists();
             }
@@ -468,13 +471,13 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
     }
     step.updatePositions();
     step.run();
-    if (CollisionParamAt<u8>(0x0b) == 0) {
+    if (ReadDebugFlag<u8>(offsetof(DebugFlag, m_NoHitInfoUpdate)) == 0) {
         for (wld::chr::Chr* chr : chrs) {
             reinterpret_cast<collision::hit::HitInfoList*>(reinterpret_cast<u8*>(chr) + 0x38)->update();
         }
     }
     collision::hit::GetRelayTable().update();
-    if (!CollisionParamAt<bool>(0x0a)) {
+    if (!ReadDebugFlag<bool>(offsetof(DebugFlag, m_NoUpdatePosition))) {
         for (collision::object::ObjRoot* obj : step.m_Objects) {
             wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(obj->m_User);
             if (chr != nullptr) {
@@ -656,7 +659,7 @@ s32 SearchDownDokan(math::Vec3 pos) {
 
 // Whether the wall rays start under the ceiling above the old position (name invented; a function of
 // its own, as main has both tests in one block until instruction selection).
-static inline bool IsWallRayFromCeiling(bool enabled) { return enabled && (CollisionParamAt<u8>(0x166) & 1); }
+static inline bool IsWallRayFromCeiling(bool enabled) { return enabled && (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WallRayFromCeiling)) & 1); }
 
 // As in src/collision/hit/collision_step.cpp.
 static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
@@ -678,8 +681,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         return;
     }
 
-    bool flag8OrParam13c = flag8 || (CollisionParamAt<u8>(0x13c) & 1);
-    u8 param08 = CollisionParamAt<u8>(0x08);
+    bool wideFloorRays = flag8 || (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WideFloorRays)) & 1);
+    u8 noMapHit = ReadDebugFlag<u8>(offsetof(DebugFlag, m_NoMapHit));
     chr->m_HitResultFlags &= ~0x180000u;
     u32 hitCheckFlags = chr->m_HitCheckFlags;
 
@@ -715,19 +718,19 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     math::Vec3 curPos = footPos;
     math::Vec3 prevFootPos = chr->m_SetPos - footOffset;
 
-    bool param319 = CollisionParamAt<bool>(0x319);
+    bool partyFloat = ReadDebugFlag<bool>(offsetof(DebugFlag, m_PartyFloat));
     bool hitFloatGround = false;
-    bool canFloat = isParty && param319;
+    bool canFloat = isParty && partyFloat;
     if (!canFloat) {
         FAKE_BARRIER();  // FAKE: keeps this empty arm in front of the other one
     } else if (party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
         f32 groundY = 0.0f;
-        if (chr->m_GroundInfo != nullptr && CollisionParamAt<bool>(0x165) && chr->m_GroundInfo->moving) {
+        if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
             groundY = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) + 0.0f;
         }
         f32 topY = prevFootPos.get_y() + groundY + chr->m_RiseHeight;
         f32 maxY = (footPos.get_y() < topY ? topY : footPos.get_y()) + probeOffsetY;
-        f32 sideOffset = (flag8OrParam13c & !flag6) ? halfWidth : halfWidth * 0.5f;
+        f32 sideOffset = (wideFloorRays & !flag6) ? halfWidth : halfWidth * 0.5f;
         f32 sideOffsets[3] = {0.0f, sideOffset, -sideOffset};
 
         math::Vec3 start;
@@ -776,7 +779,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
-    if (param08 == 1) {
+    if (noMapHit == 1) {
         if (!checkLower) {
             return;
         }
@@ -792,7 +795,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     }
 
     bool movedXZ = (curPos.get_x() != prevFootPos.get_x()) || (curPos.get_z() != prevFootPos.get_z());
-    bool still = CollisionParamAt<bool>(0x318) && !movedXZ;
+    bool still = ReadDebugFlag<bool>(offsetof(DebugFlag, m_SkipStanding)) && !movedXZ;
     bool standing = still && grounded;
     if (standing && !flag5 && !flag6 && !flag7 &&
         (chr->m_HitResultFlags & 0x01000000u) != 0) {
@@ -836,7 +839,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         bool sideHit = false;
         bool notFlag5 = !flag5;
         f32 dy = curPos.get_y() - prevPos.get_y();
-        s32 wallRayCount = CollisionParamAt<s32>(0x108);
+        s32 wallRayCount = ReadDebugFlag<s32>(offsetof(DebugFlag, m_WallRayCount));
         f32 yRangeMin;
         if ((hitCheckFlags & 0x300000u) == 0) {
             if (notFlag5 || grounded != 0 || isKoops || isYoshi ||
@@ -851,7 +854,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
         f32 wallBottomY = yRangeMin;
-        f32 wallStepY = CollisionParamAt<f32>(0x10c);
+        f32 wallStepY = ReadDebugFlag<f32>(offsetof(DebugFlag, m_WallRayStepY));
         f32 remH = chrHeight - yRangeMin;
         if ((hitCheckFlags & 0x100000u) != 0) {
             wallBottomY = std::fmin(chrHeight * 0.5f, 0.2f);
@@ -1094,10 +1097,9 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             inDownDokan = SearchDownDokan(resultPos) != 2;
         }
 
-        // Second radial wall check (CollisionParam+0x104)
-        if (CollisionParamAt<bool>(0x104)) {
-            FAKE_BARRIER();  // FAKE: keeps the test of the two flags in a block of its own, as in
-            // main
+        // The second wall pass: rays all round the character.
+        if (ReadDebugFlag<bool>(offsetof(DebugFlag, m_WallRingTest))) {
+            FAKE_BARRIER();  // FAKE: keeps the test of the two flags in a block of its own, as in main
             if (!(notFlag6 & notFlag5) && !inDownDokan) {
                 math::Vec3 segStart = math::Vec3(rayEnd);
                 f32 totalH = chrHeight - wallBottomY;
@@ -1117,7 +1119,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                                               static_cast<f32>(sign);
                     f32 endX = segStart.get_x();
                     f32 endZ = segStart.get_z();
-                    math::MoveDir(endX, endZ, halfWidth + CollisionParamAt<f32>(0x110), angle);
+                    math::MoveDir(endX, endZ, halfWidth + ReadDebugFlag<f32>(offsetof(DebugFlag, m_WallRingMargin)), angle);
                     math::Vec3 segEnd(endX, segStart.get_y(), endZ);
                     math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
                     if (CheckSegmentFiltered(segStart, segEnd, &hitPos, &hNorm, &wallMask, IsNotWallFace)) {
@@ -1136,7 +1138,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             math::Vec3 nudgeEnd = segEnd;
                             f32 pushLen = pushVec.Length();
                             pushVec.Normalize();
-                            math::Vec3 cand = probeFrom + pushVec * (pushLen + CollisionParamAt<f32>(0x114));
+                            math::Vec3 cand = probeFrom + pushVec * (pushLen + ReadDebugFlag<f32>(offsetof(DebugFlag, m_WallPushMargin)));
                             f32 candX = cand.get_x();
                             f32 candZ = cand.get_z();
                             nudgeEnd.set_x(candX);
@@ -1194,7 +1196,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             chr->m_HitResultFlags = prevHitResultFlags | 0x01000000u;
         }
         f32 groundY = 0.0f;
-        if (chr->m_GroundInfo != nullptr && CollisionParamAt<bool>(0x165) && chr->m_GroundInfo->moving) {
+        if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
             groundY = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) + 0.0f;
         }
         f32 riseTopY = chr->m_RiseHeight + (prevPos.get_y() + groundY);
@@ -1254,7 +1256,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             rayEnd.set_y(lowY);
             rayEnd.set_z(probeZ);
             rayStart._v = probeStart._v;
-            f32 sideOff = (flag8OrParam13c && !flag6) ? halfWidth : halfSide;
+            f32 sideOff = (wideFloorRays && !flag6) ? halfWidth : halfSide;
             FaceFilter filter = flag5 ? IsNotFloorFace : nullptr;
             {
                 math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
@@ -1274,7 +1276,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
             f32 halfProbe = probeOffsetY * 0.5f;
-        bool mayStayInAir = CollisionParamAt<u8>(0x164) == 0 && notFlag6;
+        bool mayStayInAir = ReadDebugFlag<u8>(offsetof(DebugFlag, m_AlwaysTestFloor)) == 0 && notFlag6;
         const bool bit20 = (hitCheckFlags & 0x100000u) != 0;
         const bool bit21 = (hitCheckFlags & 0x200000u) != 0;
         if (!(mayStayInAir && !(riseTopY >= curY) &&
@@ -1315,7 +1317,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 f32 scale = checkUpper ? 0.5f : 0.95f;
                 rayStart.set_y(startY + scale * chrHeight);
             }
-            f32 sideW = (flag8OrParam13c && notFlag6) ? halfWidth : halfWidth * 0.5f;
+            f32 sideW = (wideFloorRays && notFlag6) ? halfWidth : halfWidth * 0.5f;
             struct GroundProbe {
                 f32 offsetX;
                 s32 tag;
@@ -1426,12 +1428,12 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 probes[i].hitY = truncHitY;
                 if (recordedCount >= 1) {
                     f32 normalY = hNorm.get_y();
-                    if (CollisionParamAt<f32>(0x84) >= normalY) {
+                    if (ReadDebugFlag<f32>(offsetof(DebugFlag, m_FloorNormalY)) >= normalY) {
                         groundHit = true;
                         continue;
                     }
                     // FAKE: the assume in the arm keeps it a branch, not three selects.
-                    if (CollisionParamAt<f32>(0x84) >= normals[0].get_y()) {
+                    if (ReadDebugFlag<f32>(offsetof(DebugFlag, m_FloorNormalY)) >= normals[0].get_y()) {
                         recordedCount = 0;
                         bestGroundPart = 0;
                         maxGroundY = -65536.0f;
@@ -1485,7 +1487,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     slope.set_x(1.0f);
                 }
                 bool keep;
-                if (std::fabs(std::fabs(slope.get_x()) - groundNormal.get_y()) < CollisionParamAt<f32>(0x160)) {
+                if (std::fabs(std::fabs(slope.get_x()) - groundNormal.get_y()) < ReadDebugFlag<f32>(offsetof(DebugFlag, m_FloorSlopeTolerance))) {
                     keep = isKoops;
                 } else {
                     keep = isKoops || maxGroundY - secondMaxGroundY >= halfProbe;

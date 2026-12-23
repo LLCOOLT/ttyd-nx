@@ -1,5 +1,4 @@
-// The pause menu's item menu (0x71004b0b30-0x71004b5d30 in main; its own __throw_length_error
-// copies at the end).
+// The pause menu's item menu.
 
 #include <algorithm>
 #include <cmath>
@@ -64,22 +63,26 @@ namespace ui {
 namespace hud {
 
 
+/** The item menu's cursor sound in list `list`. */
 void winItemCursorSe(s32 list) {
     PlayMenuSe(list == WIN_ITEM_LIST_KEY ? "SE_SYS_Menu_Item_Cursor_KeyItem"
                : list == WIN_ITEM_LIST_MAIL ? "SE_SYS_Menu_Item_Cursor_Mail"
                                              : "SE_SYS_Menu_Item_Cursor_Item");
 }
 
+/** The sound of the item menu's cursor leaving a list. */
 void winItemCursorOutSe() {
     PlayMenuSe("SE_SYS_Menu_Item_Cursor_Out");
 }
 
+/** Plays `se` when the item menu goes from list `from` to another. */
 void winItemSlideSe(s32 to, s32 from, const char* se) {
     if (to != from) {
         PlayMenuSe(se);
     }
 }
 
+/** Plays `se` as that move ends. */
 void winItemSlideStopSe(s32 to, s32 from, const char* se) {
     if (to != from) {
         PlayMenuSe(se);
@@ -90,7 +93,7 @@ void winItemSlideStopSe(s32 to, s32 from, const char* se) {
 
 namespace {
 
-// How many items the pouch holds.
+/** How many items the pouch holds. */
 inline s32 CountHaveItems() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = 0;
@@ -102,9 +105,9 @@ inline s32 CountHaveItems() {
     return count;
 }
 
-// winItemNumUpdate's body.
-// FAKE: always_inline: main has winItemNumUpdate inlined into winItemListMake (cost 540 over the
-// 325 threshold in ours).
+/** winItemNumUpdate's body. */
+// FAKE: always_inline: main has winItemNumUpdate inlined into winItemListMake (cost 540 over the 325
+// threshold in ours).
 __attribute__((always_inline)) inline void UpdateItemNum(WinWork* wp) {
     s32 items = CountHaveItems();
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -124,11 +127,12 @@ __attribute__((always_inline)) inline void UpdateItemNum(WinWork* wp) {
 
 }  // namespace
 
+/** Shows how many items the pouch holds and can hold. */
 void winItemNumUpdate(WinWork* wp) {
     UpdateItemNum(wp);
 }
 
-// 0x71004b0f00
+/** Shows the item menu's tabs (open or not) and its scroll bars. */
 void winItemScrollUpdate(WinWork* wp, bool item, bool key, bool mail) {
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_ITEM];
     menu.playAnim(item ? "MainMenu_Item_Sub_Item_In" : "MainMenu_Item_Sub_Item_Out", 6, false, false, false);
@@ -156,6 +160,7 @@ void winItemScrollUpdate(WinWork* wp, bool item, bool key, bool mail) {
                   false, false);
 }
 
+/** Redraws the item menu's list the sort window goes back to. */
 void winSortItemsDone(WinWork* wp) {
     switch (wp->sortReturnState) {
     case WIN_ITEM_STATE_MAIL:
@@ -174,6 +179,7 @@ void winSortItemsDone(WinWork* wp) {
     }
 }
 
+/** How many entries list `list` of the item menu has. */
 s32 winItemListCount(WinWork* wp, s32 list) {
     switch (list) {
     case WIN_ITEM_LIST_ITEM:
@@ -191,7 +197,7 @@ namespace {
 
 }  // namespace
 
-// The important things the item menu does not list.
+/** The important things the item menu does not list. */
 extern const char* g_HiddenKeyItems[19] = {
     "ITEM_KEY_HAMMER_LV1",   "ITEM_KEY_KAITEN_HAMMER", "ITEM_KEY_HAMMER_LV3",   "ITEM_KEY_BOOTS_LV1",
     "ITEM_KEY_BOOTS_LV2",    "ITEM_KEY_BELLOWS",       "ITEM_KEY_SHIP",         "ITEM_KEY_ROLL",
@@ -202,7 +208,7 @@ extern const char* g_HiddenKeyItems[19] = {
 
 namespace {
 
-// Whether the item menu leaves the important thing called `name` out.
+/** Whether the item menu leaves the important thing called `name` out. */
 inline bool IsHiddenKeyItem(const std::string& name) {
     for (const char* hidden : g_HiddenKeyItems) {
         if (name == hidden) {
@@ -214,6 +220,7 @@ inline bool IsHiddenKeyItem(const std::string& name) {
 
 }  // namespace
 
+/** Rebuilds the item menu's lists from the pouch. */
 void winItemListRefresh(WinWork* wp) {
     wp->keyCount = 0;
     for (s32 i = 0; i < pouch::KEY_ITEM_COUNT; i++) {
@@ -227,7 +234,7 @@ void winItemListRefresh(WinWork* wp) {
 
 namespace {
 
-// The index in the item table of the pouch's item in slot `slot`.
+/** The index in the item table of the pouch's item in slot `slot`. */
 inline s32 GetHaveItemId(s32 slot) {
     std::string name = winHaveItemName(slot);
     return GetItemIndex(name.c_str());
@@ -235,12 +242,13 @@ inline s32 GetHaveItemId(s32 slot) {
 
 }  // namespace
 
+/** The index in the item table of the pouch's item in slot `slot`. */
 s32 winItemGetId(s32 slot) {
     return GetHaveItemId(slot);
 }
 
-// FAKE: `weak` keeps ThinLTO from inlining this into winItemInit and from dropping the unused `wp`,
-// which main's callers still pass (`noinline` alone lets the argument go).
+// FAKE: `weak` keeps ThinLTO from inlining this into winItemInit and from dropping the unused `wp`, which
+// main's callers still pass (`noinline` alone lets the argument go).
 __attribute__((weak)) void winItemButtonsUpdate(WinWork* wp, s32 list) {
     if (list == WIN_ITEM_LIST_ITEM) {
         for (s32 i = 0; i < WIN_ITEM_UNIT_COUNT; i++) {
@@ -257,6 +265,7 @@ __attribute__((weak)) void winItemButtonsUpdate(WinWork* wp, s32 list) {
     }
 }
 
+/** Shows the item menu's lists and explanation as its tab opens. */
 void winItemInit(WinWork* wp) {
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;
@@ -318,7 +327,7 @@ void winItemInit(WinWork* wp) {
     wp->useItem = 0;
 }
 
-// 0x71004b2a60
+/** Shows button `to` of the open item list as chosen and button `from` as not; -1 for neither. */
 void winItemCursorMove(WinWork* wp, s32 from, s32 to) {
     if (from == to) {
         return;
@@ -343,6 +352,7 @@ void winItemCursorMove(WinWork* wp, s32 from, s32 to) {
     }
 }
 
+/** Pushes button `index` of the open item list, as usable or not. */
 void winItemPush(WinWork* wp, s32 index, bool usable) {
     s32 list = wp->itemList;
     std::string anim = "Btn_Select_Item_Push";
@@ -359,13 +369,12 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
 
 struct WinMgrEntry;
 
-// Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Hidden: main reaches it directly (adrp/ldrb), as from its own unit. */
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 
 namespace {
 
-// Opens or closes one of the HUD's counter windows, if it is in use.
+/** Opens or closes one of the HUD's counter windows, if it is in use. */
 inline void OpenCounterEntry(s32 index) {
     CounterEntry& entry = g_CounterEntries[index];
     if (entry.flags & COUNTER_ENTRY_ACTIVE) {
@@ -376,6 +385,7 @@ inline void OpenCounterEntry(s32 index) {
     }
 }
 
+/** Starts the closing of window entry `index`. */
 inline void CloseCounterEntry(s32 index) {
     CounterEntry& entry = g_CounterEntries[index];
     if (entry.flags & COUNTER_ENTRY_ACTIVE) {
@@ -384,6 +394,7 @@ inline void CloseCounterEntry(s32 index) {
     }
 }
 
+/** Sets the priority of window entry `index`. */
 inline void SetCounterPriority(s32 index, s32 priority) {
     CounterEntry& entry = g_CounterEntries[index];
     if (entry.flags & COUNTER_ENTRY_ACTIVE) {
@@ -391,12 +402,13 @@ inline void SetCounterPriority(s32 index, s32 priority) {
     }
 }
 
+/** Takes a free window entry for `desc` and returns its index. */
 inline s32 OpenItemUseWindow(const CounterDesc* desc) {
     // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
     s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
     CounterEntry* entry = g_CounterEntries;
     s32 index = 0;
-    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice.
+    // FAKE: loop pragma: main keeps this search a loop unrolled twice.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
         if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
@@ -412,7 +424,7 @@ inline s32 OpenItemUseWindow(const CounterDesc* desc) {
     entry->rect[2] = desc->rect[2];
     entry->rect[3] = desc->rect[3];
     entry->priority = 0;
-    entry->param0 = nullptr;
+    entry->work = nullptr;
     entry->param = 0;
     return index;
 }
@@ -422,13 +434,13 @@ inline s32 OpenItemUseWindow(const CounterDesc* desc) {
 static void itemUseDisp(WinMgrEntry* entry);
 static void itemUseDisp2(WinMgrEntry* entry);
 
-// The descriptors of the two item-use windows (one table: 0x7100ed1b28).
+/** The descriptors of the two item-use windows (one table). */
 static CounterDesc s_ItemUseDescs[2] = {
     {0, 0, 8, {-70, 150, 350, 264}, 0xfff0f0f0, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp)},
     {2, 0, 8, {-280, 145, 200, 50}, 0xff0099ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2)},
 };
 
-// 0x71004b2da0
+/** Opens the item-use window for the chosen item. */
 void winItemUseOpen(WinWork* wp) {
     OpenCounterEntry(wp->useWindows[0]);
     OpenCounterEntry(wp->useWindows[1]);
@@ -444,7 +456,7 @@ void winItemUseOpen(WinWork* wp) {
     g_Manager->m_UseItem->open(true);
 }
 
-// 0x71004b2f10
+/** Closes the item-use window. */
 void winItemUseClose(WinWork* wp) {
     CloseCounterEntry(wp->useWindows[0]);
     CloseCounterEntry(wp->useWindows[1]);
@@ -456,7 +468,7 @@ inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y);
 inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name);
 }  // namespace
 
-// 0x71004b14e0
+/** Makes the item menu's lists as the pause menu opens. */
 void winItemListMake(WinWork* wp) {
     wp->itemList = WIN_ITEM_LIST_ITEM;
     wp->itemState = CountHaveItems() > 0 ? WIN_ITEM_STATE_LIST : WIN_ITEM_STATE_TABS;
@@ -474,7 +486,7 @@ void winItemListMake(WinWork* wp) {
         }
     }
     wp->mailCount = mailCount;
-    wp->mailScroll = 0;
+    wp->mailScroll = 0.0f;
     wp->mailSelect = 0;
     wp->mailSelected = 0;
     wp->mailCursor = 0;
@@ -498,9 +510,9 @@ void winItemListMake(WinWork* wp) {
     SetCounterPriority(wp->useWindows[1], -100);
 
     // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
-    // 0x71004b23a0
-    // FAKE: used: main keeps the closure's `this` (the captured wp) though the body never reads it;
-    // `used` keeps dead-argument elimination and argument promotion off the lambda.
+    // FAKE: used: main keeps the
+    // closure's `this` (the captured wp) though the body never reads it; `used` keeps dead-argument
+    // elimination and argument promotion off the lambda.
     auto setTab = [&wp](const std::string& part, const std::string& label) __attribute__((used)) {
         const char* partShort = reinterpret_cast<const char*>(&part) + 1;
         FAKE_VALUE(partShort);
@@ -556,7 +568,7 @@ void winItemListMake(WinWork* wp) {
     }
 }
 
-// 0x71004b5810
+/** Places the units of list `list` with its first row at (x, y). */
 void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
     s32 count;
     switch (list) {
@@ -659,9 +671,9 @@ const char* const* const s_LugBookMessages[5] = {
     s_LugBook1Messages, s_LugBook2Messages, s_LugBook3Messages, s_LugBook4Messages, s_LugBook5Messages,
 };
 
-// FAKE: always_inline: main keeps these winItemMain helpers inlined even across cold switch paths
-// where clang -O3 would otherwise outline them.
-// Opens `id` in the pouch, recounts unread mail and updates the mail tab's badge.
+// FAKE: always_inline: main keeps these winItemMain helpers inlined even across cold switch paths where clang
+// -O3 would otherwise outline them. Opens `id` in the pouch, recounts unread mail and updates the mail tab's
+// badge.
 __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, const std::string& id) {
     pouch::g_PouchData->openMail(id);
     s32 unread = 0;
@@ -675,7 +687,7 @@ __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, 
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_Num_New", "MainMenuItem_Btn03_Unread", unread, 0);
 }
 
-// Sets the cursor finger target if moved and valid, clamping off-screen values.
+/** Sets the cursor finger target if moved and valid, clamping off-screen values. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y) {
     if (wp->cursorX != x || wp->cursorY != y) {
@@ -685,14 +697,14 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
             x = std::fmax(std::min(x, 1920.0f), -1920.0f);
             // Main (and winLogStoneCenterSet) clamps y against x here.
-            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
         }
         wp->cursorX = x;
         wp->cursorY = y;
     }
 }
 
-// Stops channel `channel` of `layer`.
+/** Stops channel `channel` of `layer`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channel) {
     if (!layer->m_Parts.empty()) {
@@ -702,8 +714,10 @@ __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channe
     }
 }
 
-// Displays spread `page` of the currently open Luigi book and sets the closing indicator.
-// `page` is a reference: main compares it as a local of the caller, not as a parameter.
+/**
+ * Displays spread `page` of the currently open Luigi book and sets the closing indicator. `page` is a
+ * reference: main compares it as a local of the caller, not as a parameter.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32& page, s32 pages) {
     s32 left = page * 2;
@@ -720,7 +734,7 @@ __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32
                   false, false);
 }
 
-// Whether channel `channel` of `layer`'s own model has ended (or there is none).
+/** Whether channel `channel` of `layer`'s own model has ended (or there is none). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
@@ -733,17 +747,20 @@ __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 chann
     return anim->isEnd();
 }
 
-// World position of locator `name` on `layer`, or ConstantZero if absent.
+/** World position of locator `name` on `layer`, or ConstantZero if absent. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
     return locator == nullptr ? nn::util::Vector3f::ConstantZero
-                              : reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
+                              : static_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
 }
 
 }  // namespace
 
-// 0x71004b3070
+/**
+ * One frame of the item menu: choosing a list, in a list, reading a letter, sorting. Returns -2 to close the
+ * menu.
+ */
 s32 winItemMain(WinWork* wp) {
     winItemScrollUpdate(wp, wp->itemList == WIN_ITEM_LIST_ITEM, wp->itemList == WIN_ITEM_LIST_KEY,
                         wp->itemList == WIN_ITEM_LIST_MAIL);
@@ -1359,11 +1376,12 @@ s32 winItemMain(WinWork* wp) {
     return 0;
 }
 
-// The draw callbacks of the two item-use windows' descriptors (0x7100ed1b28, 0x7100ed1b58: the
-// GC window_desc values). The Switch draws the windows with their layouts, so both are empty.
-// 0x71004b5cf0
+/**
+ * The draw callbacks of the two item-use windows' descriptors (the GC window_desc values). The Switch draws
+ * the windows with their layouts, so both are empty.
+ */
 static void itemUseDisp(WinMgrEntry* entry) {}
-// 0x71004b5d00
+/** Does nothing: the item-use window draws itself. */
 static void itemUseDisp2(WinMgrEntry* entry) {}
 
 

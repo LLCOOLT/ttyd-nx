@@ -59,7 +59,7 @@ bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, co
     if (!(CanHitEntry(a, b) | CanHitEntry(b, a))) {
         return false;
     }
-    f32 scale = pos != nullptr ? 0.0f : g_CollisionParam.m_ShapeMargin;
+    f32 scale = pos != nullptr ? 0.0f : collision::dbg::g_DebugFlag.m_ShapeMargin;
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
     if (a.m_Owner != nullptr) {
@@ -125,7 +125,7 @@ bool HitShape::Part::isHitting(Part* other, const math::Mtx43&, const math::Mtx4
     const ShapeObj& b = *reinterpret_cast<const ShapeObj*>(other);
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
-    f32 scale = g_CollisionParam.m_ShapeMargin;
+    f32 scale = collision::dbg::g_DebugFlag.m_ShapeMargin;
     static const ShapeVisitFn tableA[] = COLLISION_SHAPE_TABLE(PlacePartA);
     static const ShapeVisitFn tableB[] = COLLISION_SHAPE_TABLE(PlacePartB);
     if (a.m_Owner != nullptr) {

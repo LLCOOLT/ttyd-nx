@@ -1017,6 +1017,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_HAMMER:
         offset = offsetof(CommandWork, m_HammerCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1030,6 +1031,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_MULTI_ITEM:
         offset = offsetof(CommandWork, m_MultiItemCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1055,6 +1057,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_CHANGE_PARTY:
         offset = offsetof(CommandWork, m_ChangePartyCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;

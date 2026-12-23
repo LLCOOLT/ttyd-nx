@@ -22,27 +22,27 @@ namespace ui {
 namespace hud {
 namespace {
 
-// Plays a menu sound effect.
+/** Plays a menu sound effect. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// The item data of item `id` (an index into the item table), or null when the table is missing.
+/** The item data of item `id` (an index into the item table), or null when the table is missing. */
 inline const wld::fld::item::ItemData* GetItemData(s16 id) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return data != nullptr ? &data[id] : nullptr;
 }
 
-// The same from an index held as an int: the names' lookups widen the index in two steps.
+/** The same from an index held as an int: the names' lookups widen the index in two steps. */
 inline const wld::fld::item::ItemData* GetItemDataAt(s32 index) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return data != nullptr ? &data[index] : nullptr;
 }
 
-// Orders two items by their kind, first to last.
+/** Orders two items by their kind, first to last. */
 inline s32 CompareKind(s16 a, s16 b) {
     if (GetItemData(a)->kindOrder > GetItemData(b)->kindOrder) {
         return 1;
@@ -50,7 +50,7 @@ inline s32 CompareKind(s16 a, s16 b) {
     return -(GetItemData(a)->kindOrder < GetItemData(b)->kindOrder);
 }
 
-// Orders two items by their kind, last to first.
+/** Orders two items by their kind, last to first. */
 inline s32 CompareKindReverse(s16 a, s16 b) {
     if (GetItemData(a)->kindOrder < GetItemData(b)->kindOrder) {
         return 1;
@@ -59,9 +59,10 @@ inline s32 CompareKindReverse(s16 a, s16 b) {
 }
 
 
-// Puts menu `menu`'s layout at the place of a sheet, once it is built.
-// The same for the sheet at `index` of the stack (its address taken once the menu is known to
-// have a model).
+/**
+ * Puts menu `menu`'s layout at the place of a sheet, once it is built. The same for the sheet at `index` of
+ * the stack (its address taken once the menu is known to have a model).
+ */
 inline void SetMenuPos(s32 menu, const WinWork* wp, s32 index, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -71,7 +72,7 @@ inline void SetMenuPos(s32 menu, const WinWork* wp, s32 index, f32 z) {
     }
 }
 
-// The same at place (x, y).
+/** The same at place (x, y). */
 inline void SetMenuPos(s32 menu, f32 x, f32 y, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -88,7 +89,7 @@ inline void SetMenuPos(s32 menu, const WinSheet& sheet, f32 z) {
     }
 }
 
-// Prints message `label` on text node `node` of the part on locator `part` of `layer`.
+/** Prints message `label` on text node `node` of the part on locator `part` of `layer`. */
 inline void SetPartLabel(Layer* layer, const char* part, const char* node, const char* label) {
     UI* ui = layer->findUI(part, node);
     if (ui != nullptr) {
@@ -100,7 +101,7 @@ inline void SetPartLabel(Layer* layer, const char* part, const char* node, const
     }
 }
 
-// The data of the letter called `name`, or null.
+/** The data of the letter called `name`, or null. */
 inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
     if (name == nullptr) {
         return nullptr;
@@ -122,21 +123,23 @@ inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
     return nullptr;
 }
 
-// Layer::show written out: main has it inlined before the caller is optimised, so the model
-// pointer the caller tests afterwards is read again on every path.
+/**
+ * Layer::show written out: main has it inlined before the caller is optimised, so the model pointer the
+ * caller tests afterwards is read again on every path.
+ */
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// Shows the thin black fade just behind a window at depth `z` and fades it in.
+/** Shows the thin black fade just behind a window at depth `z` and fades it in. */
 inline void FadeInBehind(f32 z) {
     Layer& fade = g_WinModel.m_Fade;
     if (fade.m_Parts.empty()) {
@@ -151,10 +154,10 @@ inline void FadeInBehind(f32 z) {
     fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
 }
 
-// What GetItemIndex returns for a name the item table does not have: -1 once it is an int.
+/** What GetItemIndex returns for a name the item table does not have: -1 once it is an int. */
 const u32 ITEM_INDEX_NONE = 0xffffffff;
 
-// The index of the item called `name` in the item table, or ITEM_INDEX_NONE.
+/** The index of the item called `name` in the item table, or ITEM_INDEX_NONE. */
 inline size_t GetItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;

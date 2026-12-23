@@ -1,22 +1,21 @@
 #pragma once
 
-// How the game registers its script API. Every script declaration is a static object of one of
-// the classes below; its constructor (run by the unit's static initialiser) pushes it onto the
-// list of its kind. When as::Manager creates the engine (0x71002f37bc) it walks the eight lists:
-// SetDefaultNamespace(record's namespace), the engine call for the kind, SetDefaultNamespace("").
-// Global functions are registered with asCALL_CDECL.
+// How the game registers its script API. Every script declaration is a static object of one of the
+// classes below; its constructor (run by the unit's static initialiser) pushes it onto the list of its
+// kind. When as::Manager creates the engine it walks the eight lists: SetDefaultNamespace(record's
+// namespace), the engine call for the kind, SetDefaultNamespace(""). Global functions are registered
+// with asCALL_CDECL.
 //
-// The record layouts are read off that walker; the class names are invented. The list heads are
-// defined with as::Manager and reached through the GOT. The constructors link the record first
-// and fill it in afterwards: the static initialisers match only in that order
-// (script/pouch, 0x7100656ae0).
+// The record layouts are read off that walker; the class names are invented. The list heads are defined
+// with as::Manager and reached through the GOT. The constructors link the record first and fill it in
+// afterwards: the static initialisers match only in that order (script/pouch).
 
 #include "angelscript.h"
 #include "types.h"
 
 namespace as {
 
-// engine->SetDefaultNamespace(ns); nothing else (0x71025024c8).
+/** engine->SetDefaultNamespace(ns); nothing else. */
 class RegisterNamespace {
 public:
     explicit RegisterNamespace(const char* ns) {
@@ -31,7 +30,7 @@ public:
     static RegisterNamespace* s_Head;
 };
 
-// engine->RegisterObjectType(name, size, flags) (0x71025024a0).
+/** engine->RegisterObjectType(name, size, flags). */
 class RegisterObjectType {
 public:
     RegisterObjectType(const char* ns, const char* name, s32 size, asDWORD flags) {
@@ -52,7 +51,7 @@ public:
     static RegisterObjectType* s_Head;
 };
 
-// engine->RegisterFuncdef(decl) (0x7102502498).
+/** engine->RegisterFuncdef(decl). */
 class RegisterFuncdef {
 public:
     RegisterFuncdef(const char* ns, const char* decl) {
@@ -69,7 +68,7 @@ public:
     static RegisterFuncdef* s_Head;
 };
 
-// engine->RegisterObjectProperty(obj, decl, offset) (0x71025024a8).
+/** engine->RegisterObjectProperty(obj, decl, offset). */
 class RegisterObjectProperty {
 public:
     RegisterObjectProperty(const char* ns, const char* obj, const char* decl, s32 offset) {
@@ -90,7 +89,7 @@ public:
     static RegisterObjectProperty* s_Head;
 };
 
-// engine->RegisterObjectBehaviour(obj, behaviour, decl, func, callConv) (0x71025024b0).
+/** engine->RegisterObjectBehaviour(obj, behaviour, decl, func, callConv). */
 class RegisterObjectBehaviour {
 public:
     RegisterObjectBehaviour(const char* ns, const char* obj, const asSFuncPtr& func, const char* decl,
@@ -116,7 +115,7 @@ public:
     static RegisterObjectBehaviour* s_Head;
 };
 
-// engine->RegisterObjectMethod(obj, decl, func, callConv) (0x71025024b8).
+/** engine->RegisterObjectMethod(obj, decl, func, callConv). */
 class RegisterObjectMethod {
 public:
     RegisterObjectMethod(const char* ns, const char* obj, const asSFuncPtr& func, const char* decl,
@@ -140,7 +139,7 @@ public:
     static RegisterObjectMethod* s_Head;
 };
 
-// engine->RegisterGlobalFunction(decl, func, asCALL_CDECL) (0x7102502490).
+/** engine->RegisterGlobalFunction(decl, func, asCALL_CDECL). */
 class RegisterGlobalFunction {
 public:
     RegisterGlobalFunction(const char* ns, const asSFuncPtr& func, const char* decl) {
@@ -159,7 +158,7 @@ public:
     static RegisterGlobalFunction* s_Head;
 };
 
-// engine->RegisterGlobalProperty(decl, ptr) (0x71025024c0).
+/** engine->RegisterGlobalProperty(decl, ptr). */
 class RegisterGlobalProperty {
 public:
     RegisterGlobalProperty(const char* ns, const char* decl, const void* ptr) {
@@ -178,8 +177,10 @@ public:
     static RegisterGlobalProperty* s_Head;
 };
 
-// Registers the names the scripts use for the number types ("s32", "as_f32", "int32_t", ...);
-// the engine set-up calls it (0x71003012b0).
+/**
+ * Registers the names the scripts use for the number types ("s32", "as_f32", "int32_t", ...); the engine
+ * set-up calls it.
+ */
 void RegisterTypedefs(asIScriptEngine* engine);
 
 }  // namespace as

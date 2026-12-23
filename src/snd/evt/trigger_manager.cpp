@@ -15,7 +15,7 @@
 namespace snd {
 namespace fnd {
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class FastAlloc<evt::TriggerSet, 0>;
 template class FastAlloc<evt::Trigger, 0>;
 
@@ -27,36 +27,29 @@ namespace evt {
 
 TriggerManager* TriggerManager::s_Instance;
 
-// 0x7100094378
 TriggerManager::TriggerManager(snd::Manager* owner)
     : m_Owner(owner), m_Triggers(offsetof(Trigger, m_Link)), m_TriggerPool(),
       m_TriggerSets(offsetof(TriggerSet, m_Link)), m_TriggerSetPool() {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
-    // TODO: the pool sizes come from IProxyMem slots 18 and 19 (0x90, 0x98), which proxy.h does
-    // not declare yet.
     m_TriggerPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerCount()));
     m_TriggerSetPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerSetCount()));
 }
 
-// 0x71000946a0
 TriggerManager::~TriggerManager() {
     m_TriggerPool.Finalize();
     m_TriggerSetPool.Finalize();
     nn::os::FinalizeMutex(&m_Mutex);
 }
 
-// 0x7100094ab8
 TriggerManager* TriggerManager::Create(snd::Manager* owner) {
     TriggerManager* manager = new (snd::Alloc(sizeof(TriggerManager), ALLOC_ALIGNMENT)) TriggerManager(owner);
     s_Instance = manager;
     return manager;
 }
 
-// 0x7100094b0c
 void TriggerManager::Initialize() {}
 
-// Removes a trigger set and frees it.
-// 0x7100094b10
+/** Removes a trigger set and frees it. */
 void TriggerManager::DestroyTriggerSet(TriggerSet* set) {
     nn::os::LockMutex(&m_Mutex);
     m_TriggerSets.Erase(set);
@@ -64,8 +57,7 @@ void TriggerManager::DestroyTriggerSet(TriggerSet* set) {
     m_TriggerSetPool.FreeIndexFirst(set);
 }
 
-// Removes a trigger and frees it.
-// 0x7100094bf0
+/** Removes a trigger and frees it. */
 void TriggerManager::DestroyTrigger(Trigger* trigger) {
     nn::os::LockMutex(&m_Mutex);
     m_Triggers.Erase(trigger);
@@ -73,10 +65,9 @@ void TriggerManager::DestroyTrigger(Trigger* trigger) {
     m_TriggerPool.FreeIndexFirst(trigger);
 }
 
-// 0x7100094cd0
 void TriggerManager::Collect() {
     nn::os::LockMutex(&m_Mutex);
-    TriggerSet* set = m_TriggerSets.GetFirst();
+    TriggerSet* set = m_TriggerSets.Front();
     while (set != nullptr) {
         TriggerSet* next = set->m_Link.next;
         if (set->m_Released) {
@@ -87,7 +78,7 @@ void TriggerManager::Collect() {
     nn::os::UnlockMutex(&m_Mutex);
 
     nn::os::LockMutex(&m_Mutex);
-    Trigger* trigger = m_Triggers.GetFirst();
+    Trigger* trigger = m_Triggers.Front();
     while (trigger != nullptr) {
         Trigger* next = trigger->m_Link.next;
         if (trigger->m_Released) {
@@ -97,13 +88,13 @@ void TriggerManager::Collect() {
     }
     nn::os::UnlockMutex(&m_Mutex);
 
-    trigger = m_Triggers.GetFirst();
+    trigger = m_Triggers.Front();
     while (trigger != nullptr) {
         Trigger* next = trigger->m_Link.next;
         trigger->CleanActions();
         trigger = next;
     }
-    set = m_TriggerSets.GetFirst();
+    set = m_TriggerSets.Front();
     while (set != nullptr) {
         TriggerSet* next = set->m_Link.next;
         set->Collect();
@@ -111,16 +102,15 @@ void TriggerManager::Collect() {
     }
 }
 
-// The frame's work of all triggers and trigger sets.
-// 0x7100094da0
+/** The frame's work of all triggers and trigger sets. */
 void TriggerManager::Update(f32 frames) {
-    Trigger* trigger = m_Triggers.GetFirst();
+    Trigger* trigger = m_Triggers.Front();
     while (trigger != nullptr) {
         Trigger* next = trigger->m_Link.next;
         trigger->Update(frames);
         trigger = next;
     }
-    TriggerSet* set = m_TriggerSets.GetFirst();
+    TriggerSet* set = m_TriggerSets.Front();
     while (set != nullptr) {
         TriggerSet* next = set->m_Link.next;
         set->Update(frames);
@@ -128,12 +118,10 @@ void TriggerManager::Update(f32 frames) {
     }
 }
 
-// Makes the sound trigger called `name` in the sound data.
-// 0x7100094eb8
+/** Makes the sound trigger called `name` in the sound data. */
 Handle TriggerManager::CreateTrigger(const char* name) { return CreateTrigger(data::GetTriggerData(name)); }
 
-// Makes a sound trigger and tells the actions about it. An empty handle without data.
-// 0x7100094eec
+/** Makes a sound trigger and tells the actions about it. An empty handle without data. */
 Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     if (data == nullptr) {
         return Handle();
@@ -149,8 +137,7 @@ Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     return handle;
 }
 
-// Removes the trigger behind a handle, if it still exists.
-// 0x7100094ff8
+/** Removes the trigger behind a handle, if it still exists. */
 void TriggerManager::DestroyTrigger(Handle& handle) {
     Trigger* trigger = handle.Get<Trigger>();
     if (trigger != nullptr) {
@@ -158,10 +145,9 @@ void TriggerManager::DestroyTrigger(Handle& handle) {
     }
 }
 
-// Removes all triggers.
-// 0x7100095034
+/** Removes all triggers. */
 void TriggerManager::DestroyAllTriggers() {
-    Trigger* trigger = m_Triggers.GetFirst();
+    Trigger* trigger = m_Triggers.Front();
     while (trigger != nullptr) {
         Trigger* next = trigger->m_Link.next;
         DestroyTrigger(trigger);
@@ -169,14 +155,12 @@ void TriggerManager::DestroyAllTriggers() {
     }
 }
 
-// Makes the trigger set called `name` in the sound data.
-// 0x7100095070
+/** Makes the trigger set called `name` in the sound data. */
 Handle TriggerManager::CreateTriggerSet(const char* name, const char* set_name) {
     return CreateTriggerSet(data::GetTriggerSetData(name), set_name);
 }
 
-// Makes a trigger set called `set_name`. An empty handle without data.
-// 0x71000950b4
+/** Makes a trigger set called `set_name`. An empty handle without data. */
 Handle TriggerManager::CreateTriggerSet(const data::TriggerSetData* data, const char* set_name) {
     if (data == nullptr) {
         return Handle();
@@ -189,8 +173,7 @@ Handle TriggerManager::CreateTriggerSet(const data::TriggerSetData* data, const 
     return Handle(set);
 }
 
-// Removes the trigger set behind a handle, if it still exists.
-// 0x7100095244
+/** Removes the trigger set behind a handle, if it still exists. */
 void TriggerManager::DestroyTriggerSet(Handle& handle) {
     TriggerSet* set = handle.Get<TriggerSet>();
     if (set != nullptr) {
@@ -198,10 +181,9 @@ void TriggerManager::DestroyTriggerSet(Handle& handle) {
     }
 }
 
-// Removes all trigger sets.
-// 0x7100095280
+/** Removes all trigger sets. */
 void TriggerManager::DestroyAllTriggerSets() {
-    TriggerSet* set = m_TriggerSets.GetFirst();
+    TriggerSet* set = m_TriggerSets.Front();
     while (set != nullptr) {
         TriggerSet* next = set->m_Link.next;
         DestroyTriggerSet(set);
@@ -209,18 +191,16 @@ void TriggerManager::DestroyAllTriggerSets() {
     }
 }
 
-// 0x71000952bc
 void TriggerManager::AttachActionSet(Handle& handle) {
-    for (TriggerSet* set = m_TriggerSets.GetFirst(); set != nullptr; set = set->m_Link.next) {
+    for (TriggerSet* set = m_TriggerSets.Front(); set != nullptr; set = set->m_Link.next) {
         set->AttachActionSet(handle);
     }
 }
 
-// 0x71000952f8
 f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u32 mask, const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
     if (use_height) {
-        for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
+        for (Trigger* trigger = m_Triggers.Front(); trigger != nullptr; trigger = trigger->m_Link.next) {
             if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
                 continue;
             }
@@ -236,7 +216,7 @@ f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u3
             }
         }
     } else {
-        for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
+        for (Trigger* trigger = m_Triggers.Front(); trigger != nullptr; trigger = trigger->m_Link.next) {
             if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
                 continue;
             }
@@ -250,11 +230,10 @@ f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u3
     return nearest;
 }
 
-// 0x7100095440
 f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32 max_y, u32 mask,
                                             const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
-    for (Trigger* trigger = m_Triggers.GetFirst(); trigger != nullptr; trigger = trigger->m_Link.next) {
+    for (Trigger* trigger = m_Triggers.Front(); trigger != nullptr; trigger = trigger->m_Link.next) {
         if (trigger->m_Data->isTarget == 0 || (trigger->m_Data->mask & mask) == 0) {
             continue;
         }
@@ -262,7 +241,7 @@ f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32
         if (!(min_y <= target.y && target.y <= max_y)) {
             continue;
         }
-        // The original checks the box bounds with >= and <= inverted.
+        // BUG: the comparisons are the wrong way round, so no target ever counts as inside the box.
         if (!(pos.x - width >= target.x && pos.x + width <= target.x)) {
             continue;
         }
@@ -277,12 +256,10 @@ f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32
     return nearest;
 }
 
-// Removes a trigger that asked for it.
-// 0x7100095574
+/** Removes a trigger that asked for it. */
 void TriggerManager::ReleaseTrigger(Trigger* trigger) { DestroyTrigger(trigger); }
 
-// Removes a trigger set that asked for it.
-// 0x7100095578
+/** Removes a trigger set that asked for it. */
 void TriggerManager::ReleaseTriggerSet(TriggerSet* set) { DestroyTriggerSet(set); }
 
 }  // namespace evt

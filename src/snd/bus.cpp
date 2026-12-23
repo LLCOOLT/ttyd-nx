@@ -10,23 +10,18 @@ namespace snd {
 
 Bus* Bus::s_Instance;
 
-// 0x7100097adc
 Bus::Bus(Manager* owner) : m_Owner(owner) {}
 
-// 0x7100097dd0
 Bus::~Bus() {}
 
-// 0x7100097dd8
 Bus* Bus::Create(Manager* owner) {
     Bus* bus = new (snd::Alloc(sizeof(Bus), ALLOC_ALIGNMENT)) Bus(owner);
     s_Instance = bus;
     return bus;
 }
 
-// 0x7100097e2c
 void Bus::Initialize() {}
 
-// 0x7100097e30
 void Bus::Change(s32 mode, const data::BusData* data) {
     if (!m_Owner->IsDisabled()) {
         Mode& state = m_Modes[mode];
@@ -80,7 +75,6 @@ void Bus::Change(s32 mode, const data::BusData* data) {
     }
 }
 
-// 0x7100098128
 void Bus::Change(s32 mode, const char* id) { Change(mode, data::GetAuxBusData(id)); }
 
 }  // namespace snd

@@ -1,6 +1,6 @@
 #pragma once
 
-// nn::gfx samplers from the NintendoSDK (NVN build, statically linked into main).
+// nn::gfx samplers from the NintendoSDK (NVN build, linked into the game).
 
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_Variation.h"
@@ -20,7 +20,7 @@ enum TextureAddressMode {
     TextureAddressMode_ClampToBorder = 3,
 };
 
-// Minification, magnification and mip filters, two bits each (point 1, linear 2).
+/** Minification, magnification and mip filters, two bits each (point 1, linear 2). */
 enum FilterMode {
     FilterMode_MinPoint_MagPoint_MipPoint = 0x15,
     FilterMode_MinLinear_MagLinear_MipPoint = 0x29,
@@ -36,7 +36,7 @@ enum TextureBorderColorType {
 
 class SamplerInfo {
 public:
-    // Clamp to edge, linear filters, no comparison, LOD range [-1000, 1000] (0x71001fdcc8).
+    /** Clamp to edge, linear filters, no comparison, LOD range [-1000, 1000]. */
     void SetDefault();
 
     void SetAddressU(TextureAddressMode value) { m_AddressU = value; }
@@ -65,14 +65,16 @@ static_assert(sizeof(SamplerInfo) == 0x20, "SamplerInfo layout");
 template <class TTarget>
 class TSampler {
 public:
-    TSampler();   // 0x7100204abc
-    ~TSampler();  // 0x7100204ae0
+    TSampler();
+    ~TSampler();
 
-    void Initialize(TDevice<TTarget>* device, const SamplerInfo& info);  // 0x7100204ae4
-    void Finalize(TDevice<TTarget>* device);                             // 0x7100204b90
+    void Initialize(TDevice<TTarget>* device, const SamplerInfo& info);
+    void Finalize(TDevice<TTarget>* device);
 
-    // The sampler's data, as the SDK's ToData() gives it (NVN build; Initialize points
-    // pNvnSampler at the NVN sampler that follows it).
+    /**
+     * The sampler's data, as the SDK's ToData() gives it (NVN build; Initialize points
+     * pNvnSampler at the NVN sampler that follows it).
+     */
     struct Data {
         u8 state;
         u8 flag;

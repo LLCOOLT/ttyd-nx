@@ -15,12 +15,12 @@ enum ShaderStage {
     ShaderStage_Compute = 5,
 };
 
-// An address in GPU memory (the buffers' GetGpuAddress fills the first word and clears the second).
+/** An address in GPU memory (the buffers' GetGpuAddress fills the first word and clears the second). */
 class GpuAddress {
 public:
     GpuAddress() : m_Value(0), m_Reserved(0) {}
 
-    // The address's data, as the SDK's ToData() gives it.
+    /** The address's data, as the SDK's ToData() gives it. */
     struct DataType {
         u64 value;
         u64 reserved;

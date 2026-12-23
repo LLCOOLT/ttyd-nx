@@ -2,7 +2,7 @@
 
 // One running script thread (RTTI class as::Context, derived from as::HandlePtr): an AngelScript
 // context and the game's state around it. as::Manager allocates them from a pool of 0xa70-byte
-// slots and constructs them with 0x71002fee3c. The AngelScript context's custom pointer points
+// slots. The AngelScript context's custom pointer points
 // back here (as::Manager::getCurrentContext).
 //
 // A native that cannot finish at once (it waits for a window, a fade, ...) tells AngelScript
@@ -48,7 +48,7 @@ class Item;
 
 namespace as {
 
-// What a native reports through asIScriptContext::SetCustomInt.
+/** What a native reports through asIScriptContext::SetCustomInt. */
 enum NativeResult {
     NATIVE_WAIT = 0,     // not finished: call it again when the context resumes
     NATIVE_DONE = 1,     // finished: continue the script
@@ -65,46 +65,50 @@ const s32 TIMER_WORK_COUNT = 8;
 
 class Context : public HandlePtr {
 public:
-    // A context of `manager` with nothing to run yet (0x71002fee3c).
+    /** A context of `manager` with nothing to run yet. */
     explicit Context(Manager* manager);
     virtual ~Context();
 
-    // Names the context and gives it its AngelScript context and its list (0x71003bbae8).
+    /** Names the context and gives it its AngelScript context and its list. */
     void initialize(const char* name, asIScriptContext* scriptContext, s32 priority);
 
-    // Releases the AngelScript context and what the work variables own, before the context is
-    // destroyed (0x71003bbc54).
+    /**
+     * Releases the AngelScript context and what the work variables own, before the context is
+     * destroyed.
+     */
     void finalize();
 
-    // The context the calling thread is executing (null outside a script).
+    /** The context the calling thread is executing (null outside a script). */
     static Context* current() { return g_Manager->getCurrentContext(); }
-    // The same without null checks, for a native that knows it runs in a script.
+    /** The same without null checks, for a native that knows it runs in a script. */
     static Context* running() { return g_Manager->getRunningContext(); }
 
-    // True on the first call of a native, false when it is called again after NATIVE_WAIT
-    // (asCContext sets the custom flag when a system call finishes).
+    /**
+     * True on the first call of a native, false when it is called again after NATIVE_WAIT
+     * (asCContext sets the custom flag when a system call finishes).
+     */
     bool isFirstCall() { return m_ScriptContext->GetCustomFlag(); }
 
 
-    // Ends the native call: the script continues after it, and nothing is left to run on abort.
+    /** Ends the native call: the script continues after it, and nothing is left to run on abort. */
     void done() {
         m_ScriptContext->SetCustomInt(NATIVE_DONE);
         m_AbortHandler = nullptr;
     }
 
-    // Ends the native call and the script thread with it (the *_end natives of inline blocks).
+    /** Ends the native call and the script thread with it. */
     void abort() {
         m_ScriptContext->SetCustomInt(NATIVE_ABORT);
         m_AbortHandler = nullptr;
     }
 
-    // Ends the native call with `result` (NATIVE_DONE, NATIVE_SUSPEND or NATIVE_ABORT).
+    /** Ends the native call with `result` (NATIVE_DONE, NATIVE_SUSPEND or NATIVE_ABORT). */
     void end(NativeResult result) {
         m_ScriptContext->SetCustomInt(result);
         m_AbortHandler = nullptr;
     }
 
-    // The native is not finished: AngelScript calls it again when the context resumes.
+    /** The native is not finished: AngelScript calls it again when the context resumes. */
     void wait() { m_ScriptContext->SetCustomInt(NATIVE_WAIT); }
 
     enum Flag {
@@ -116,7 +120,7 @@ public:
         FLAG_STEP_ONCE = 0x10,
         FLAG_EXECUTED = 0x20,  // ran this frame (the manager's update clears it)
         FLAG_LATE = 0x40,      // runs in the manager's updateEnd instead of its update
-        FLAG_STOP_RESET = 0x80,  // cleared when the context is stopped (what sets it is not known)
+        FLAG_STOP_RESET = 0x80,  // cleared when the context is stopped. Unknown: what sets it
         FLAG_EXIT = 0x100,          // the exit function runs when the context is stopped
         FLAG_MULTI_THREAD = 0x200,  // enable_multi_thread
         FLAG_LINE_DEBUG = 0x400,    // enable_line_debug
@@ -126,7 +130,7 @@ public:
         FLAG_INHERITED = 0x4000,       // took over its parent's characters and work
     };
 
-    // What the context is doing (the script's wait() and busy() test STATE_RUNNING).
+    /** What the context is doing (the script's wait() and busy() test STATE_RUNNING). */
     enum State {
         STATE_NONE = 0,
         STATE_RUNNING = 1,
@@ -208,26 +212,22 @@ public:
     Context* m_Next;
     u8 pad_a28[0xa30 - 0xa28];
     std::function<void()> m_AbortHandler;
-    // An object the context owns, destroyed and given back to the pool (as::PoolFree) with it.
-    class Owned {
+    /** An object the context owns, destroyed and given back to the pool (as::PoolFree) with it. */
+    class WorkMemoryBase {
     public:
-        virtual ~Owned() {}
+        virtual ~WorkMemoryBase() {}
     };
-    // FIXME: RTTI names the owned object's class as::Context::WorkMemoryBase (the chr natives'
-    // VerticalJumpParam derives from it); Owned is kept for the code that uses it.
-    typedef Owned WorkMemoryBase;
-    Owned* m_Owned;
+    WorkMemoryBase* m_Owned;
     u8 pad_a68[0xa70 - 0xa68];
 };
 static_assert(sizeof(Context) == 0xa70, "Context layout");
 static_assert(offsetof(Context, m_Gmap) == 0x8d0, "Context layout");
 static_assert(offsetof(Context, m_Item) == 0x970, "Context layout");
 
-// Whether `context` is registered in the handle table and runs. main has no copy out of line: its
-// caller unit::IsRunningEvent inlines it at link time.
+/** Whether `context` is registered in the handle table and runs. */
 bool IsRunningContext(const Context* context);
 
-// Defined here: it reads the context's AngelScript context.
+/** Defined here: it reads the context's AngelScript context. */
 inline void Manager::pushContext(Context* context) {
     // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
     u32 thread = g_ProxyAS->GetThreadIndex();

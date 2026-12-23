@@ -9,7 +9,6 @@ namespace target {
 
 class FxCpuI3dl2ReverbNX : public fx::FxCpuI3dl2Reverb {
 public:
-    // (0x710009ab30)
     FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param,
                        s32 option);
     ~FxCpuI3dl2ReverbNX() override;
@@ -19,7 +18,6 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
-    // (0x710009b004)
     void SetParam(f32 rate, const fx::I3dl2ReverbParam* param) override;
 
     // The work buffer of the effect itself and its size.

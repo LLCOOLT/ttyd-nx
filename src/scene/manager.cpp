@@ -17,16 +17,18 @@ Manager::Manager()
       m_CurrentEntry(nullptr), m_PrevEntry(nullptr), m_Scene(nullptr), m_NextLabel(nullptr), m_LabelSet(false),
       m_Tick(0), m_Params(new Params) {}
 
-// 0x7100313d00
 Manager::~Manager() { m_Params.reset(); }
 
-// A label and the scene it names, as the menus pair them.
+/** A label and the scene it names, as the menus pair them. */
 struct MenuPair {
     const char* label;
     const char* scene;
 };
 
-// 0x7100313e64
+/**
+ * Replaces the scene when one asked (m_ChangeRequest, m_HasNextEntry) and keeps the tick count below a
+ * second.
+ */
 bool Manager::exec() {
     if (m_ChangeRequest) {
         m_Scene = nullptr;
@@ -89,7 +91,10 @@ bool Manager::exec() {
     return true;
 }
 
-// 0x710031404c
+/**
+ * The registered scene called `name` (`length` characters; all of it when 0), or the entry kept for
+ * "<restart>" (0x70) or "<prev>" (0x78); null if none.
+ */
 const SceneEntry* Manager::findEntry(const char* name, size_t length) {
     if (length == 0) {
         length = strlen(name);
@@ -113,7 +118,10 @@ const SceneEntry* Manager::findEntry(const char* name, size_t length) {
     return nullptr;
 }
 
-// 0x7100314114
+/**
+ * Sets the text named `name` (or the first empty record) from a printf format; with no record free,
+ * nothing happens.
+ */
 void Params::set(const char* name, const char* format, ...) {
     s32 i;
     for (i = 0; i < RECORD_COUNT; i++) {
@@ -140,7 +148,7 @@ void Params::set(const char* name, const char* format, ...) {
     record.value[sizeof(record.value) - 1] = '\0';
 }
 
-// 0x71003146dc
+/** The text named `name`, or "". */
 const char* Params::get(const char* name) {
     for (s32 i = 0; i < RECORD_COUNT; i++) {
         if (strcmp(name, m_Records[i].name) == 0) {

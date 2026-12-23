@@ -20,7 +20,7 @@ public:
     IntrusiveListNode* GetPrev() const { return m_Prev; }
     IntrusiveListNode* GetNext() const { return m_Next; }
 
-    // Splices the ring that holds `node` in before this node.
+    /** Splices the ring that holds `node` in before this node. */
     void LinkPrev(IntrusiveListNode* node) {
         IntrusiveListNode* last = node->m_Prev;
         node->m_Prev = m_Prev;
@@ -29,7 +29,7 @@ public:
         m_Prev = last;
     }
 
-    // Splices the ring that holds `node` in after this node.
+    /** Splices the ring that holds `node` in after this node. */
     void LinkNext(IntrusiveListNode* node) {
         IntrusiveListNode* last = node->m_Prev;
         node->m_Prev = this;
@@ -38,10 +38,10 @@ public:
         m_Next = node;
     }
 
-    // Takes this node out of its ring and leaves it linked to itself.
+    /** Takes this node out of its ring and leaves it linked to itself. */
     void Unlink() { Unlink(m_Next); }
 
-    // Takes the nodes from this one up to `last` (exclusive) out of the ring.
+    /** Takes the nodes from this one up to `last` (exclusive) out of the ring. */
     void Unlink(IntrusiveListNode* last) {
         IntrusiveListNode* lastPrev = last->m_Prev;
         m_Prev->m_Next = last;
@@ -67,7 +67,7 @@ public:
     }
 };
 
-// The traits of a list whose items hold their node in member `Member` (as in NintendoSDK).
+/** The traits of a list whose items hold their node in member `Member` (as in NintendoSDK). */
 template <class T, IntrusiveListNode T::*Member>
 class IntrusiveListMemberNodeTraits {
 public:
@@ -159,7 +159,7 @@ public:
     const_iterator end() const { return const_iterator(&m_Root); }
     bool empty() const { return !m_Root.IsLinked(); }
 
-    // The position of `item`, which must be in this list.
+    /** The position of `item`, which must be in this list. */
     iterator iterator_to(T& item) { return iterator(&NodeTraits::GetNode(item)); }
 
     T& front() { return NodeTraits::GetItem(*m_Root.GetNext()); }
@@ -184,7 +184,7 @@ public:
 
     void erase(T& item) { erase(iterator(&NodeTraits::GetNode(item))); }
 
-    // Counts the items (a walk of the ring).
+    /** Counts the items (a walk of the ring). */
     int size() const {
         int count = -1;
         const IntrusiveListNode* node = &m_Root;
@@ -196,7 +196,7 @@ public:
     }
     void pop_front() { erase(begin()); }
     void pop_back() { erase(iterator(m_Root.GetPrev())); }
-    // Unlinks every item, front first.
+    /** Unlinks every item, front first. */
     void clear() {
         while (!empty()) {
             pop_front();

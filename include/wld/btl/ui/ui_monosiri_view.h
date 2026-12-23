@@ -1,7 +1,6 @@
 #pragma once
 
-// The enemy's picture and notes that Tattle shows (RTTI wld::btl::ui::UIMonosiriView, vtable
-// 0x7100ee3258).
+// The enemy's picture and notes that Tattle shows (RTTI wld::btl::ui::UIMonosiriView, vtable).
 
 #include <stddef.h>
 
@@ -25,11 +24,11 @@ public:
     void update() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
     void draw() override;
-    // Opens the picture and notes of the unit kind `data` (0x71007ee8a0; the name invented after
-    // the Tattle natives that call it).
+    // Opens the picture and notes of the unit kind `data` (the name invented after the Tattle natives that
+    // call it).
     void open(const data::UNITDATA* data);
 
     static const UIType* GetStaticType() {
@@ -53,7 +52,7 @@ static_assert(sizeof(UIMonosiriView) == 0x820, "UIMonosiriView layout");
 static_assert(offsetof(UIMonosiriView, m_Base) == 0x1f0, "UIMonosiriView layout");
 static_assert(offsetof(UIMonosiriView, m_State) == 0x810, "UIMonosiriView layout");
 
-// UIMonosiriView::m_State: off, shown, closing.
+/** UIMonosiriView::m_State: off, shown, closing. */
 const s32 MONOSIRI_VIEW_STATE_NONE = 0;
 const s32 MONOSIRI_VIEW_STATE_SHOWN = 1;
 const s32 MONOSIRI_VIEW_STATE_END = 2;

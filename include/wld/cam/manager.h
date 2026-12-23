@@ -581,6 +581,7 @@ public:
     void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing);  // 0x71003d01cc
     __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003d02c4
     void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003d0388
+    // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003d0480
 
     gfx::CameraController* m_Controller;

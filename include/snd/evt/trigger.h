@@ -29,7 +29,7 @@ class TriggerSet;
 
 class Trigger : public Name, public HandlePtr {
 public:
-    // The flag comparisons of TriggerData::flagOp.
+    /** The flag comparisons of TriggerData::flagOp. */
     enum FlagOp {
         FLAG_OP_EQUAL,
         FLAG_OP_CHANGE,
@@ -37,7 +37,7 @@ public:
         FLAG_OP_DECREASE,
     };
 
-    // An attached action.
+    /** An attached action. */
     struct ActionNode {
         Handle m_Action;
         ActionNode* m_Next = nullptr;
@@ -48,27 +48,27 @@ public:
 
     void SetData(const data::TriggerData* data);
     void Release();
-    // Takes the action if its id is one of the data's actions.
+    /** Takes the action if its id is one of the data's actions. */
     void AttachAction(Handle& action);
-    // Drops the attached actions that no longer exist.
+    /** Drops the attached actions that no longer exist. */
     void CleanActions();
-    // Tests the conditions; `frames` is the time since the last update.
+    /** Tests the conditions; `frames` is the time since the last update. */
     void Update(f32 frames);
-    // Runs the attached actions that answer to the trigger's id at the trigger's volume.
+    /** Runs the attached actions that answer to the trigger's id at the trigger's volume. */
     void Fire();
-    // Fires once if the data asks for it on release.
+    /** Fires once if the data asks for it on release. */
     void FireOnRelease();
 
     void SetTriggerSet(const Handle& set);
     void SetId(s32 id);
-    void SetVibVoice(const Handle& voice);
-    void SetSeqVoice(const Handle& voice);
+    void SetVoice(const Handle& voice);
+    void SetSlot(const Handle& slot);
     void SetPos(const fnd::Vec3& pos);
     void SetHeight(f32 min, f32 max);
     void SetRange(f32 range);
     void SetString(const char* str);
 
-    // Fires as the data's fireOnce and fireAlways say; `fired` remembers a fireOnce firing.
+    /** Fires as the data's fireOnce and fireAlways say; `fired` remembers a fireOnce firing. */
     void FireCondition(bool& fired) {
         if (m_Data->fireOnce != 0) {
             if (!fired) {
@@ -109,8 +109,8 @@ public:
     s32 m_FlagValue;
     s32 m_LastFlagValue;
     bool m_FlagFired;
-    Handle m_VibVoice;
-    Handle m_SeqVoice;
+    Handle m_Voice;
+    Handle m_Slot;
     Handle m_Actor;
     nn::os::MutexType m_Mutex;
 };
@@ -120,22 +120,22 @@ public:
     TriggerSet(TriggerManager* manager, const char* name);
     ~TriggerSet() override;
 
-    // The set a handle points at (its HandlePtr base).
+    /** The set a handle points at (its HandlePtr base). */
     static TriggerSet* FromHandlePtr(HandlePtr* ptr) { return static_cast<TriggerSet*>(ptr); }
 
-    // Makes the data's triggers and hands each a handle to the set.
+    /** Makes the data's triggers and hands each a handle to the set. */
     void SetData(const data::TriggerSetData* data);
     void Release();
-    // Nothing to do for a set.
+    /** Nothing to do for a set. */
     void Collect();
     void Update(f32 frames);
     void AttachActionSet(Handle& set);
     void FireOnRelease();
 
-    // Passed on to every trigger of the set.
+    /** Passed on to every trigger of the set. */
     void SetId(s32 id);
-    void SetVibVoice(const Handle& voice);
-    void SetSeqVoice(const Handle& voice);
+    void SetVoice(const Handle& voice);
+    void SetSlot(const Handle& slot);
     void SetPos(f32 x, f32 y, f32 z);
     void SetPos(const fnd::Vec3& pos);
     void SetHeight(f32 min, f32 max);
@@ -156,11 +156,11 @@ public:
     explicit TriggerManager(snd::Manager* owner);
     virtual ~TriggerManager();
 
-    // Makes the manager and keeps it in s_Instance.
+    /** Makes the manager and keeps it in s_Instance. */
     static TriggerManager* Create(snd::Manager* owner);
     void Initialize();
 
-    // Destroys the released triggers and sets and drops the actions that are gone.
+    /** Destroys the released triggers and sets and drops the actions that are gone. */
     void Collect();
     void Update(f32 frames);
 
@@ -178,16 +178,17 @@ public:
     void ReleaseTriggerSet(TriggerSet* set);
     void DestroyAllTriggerSets();
 
-    // Offers the actions of `set` to every trigger set.
+    /** Offers the actions of `set` to every trigger set. */
     void AttachActionSet(Handle& set);
-    // The distance from `pos` to the nearest target trigger in `mask`, within the height band
-    // (on the ground plane) when `use_height` is set; 99999 if there is none.
+    /**
+     * The distance from `pos` to the nearest target trigger in `mask`, within the height band
+     * (on the ground plane) when `use_height` is set; 99999 if there is none.
+     */
     f32 GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u32 mask, const fnd::Vec3& pos);
-    // The same over the targets inside the box of half sizes `width`, `depth` around `pos`.
+    /** The same over the targets inside the box of half sizes `width`, `depth` around `pos`. */
     f32 GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32 max_y, u32 mask, const fnd::Vec3& pos);
 
-    // (0x71024f6d28)
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) TriggerManager* s_Instance;
 
     snd::Manager* m_Owner;

@@ -1,8 +1,7 @@
 #pragma once
 
 // snd::target::BaseNX: the sound library's NintendoWare Atk back end, with pools of voices,
-// 3D actors and listeners, sound handles and start infos. Only the parts decompiled so far are
-// declared.
+// 3D actors and listeners, sound handles and start infos.
 
 #include <string.h>
 
@@ -38,16 +37,19 @@ class StartInfo;
 class Sound3DActorNX;
 class SoundHandleNX;
 
-// A 3D listener of the back end (class names from RTTI; vtable 0x7100e97150), 0x60 bytes, from
-// BaseNX's pool: a toolkit listener (nn::atk::Sound3DListener) in one of an archive's two 3D
-// managers.
+/**
+ * A 3D listener of the back end (class names from RTTI), 0x60 bytes, from BaseNX's pool: a toolkit
+ * listener (nn::atk::Sound3DListener) in one of an archive's two 3D managers.
+ */
 class Sound3DListener {
 public:
     virtual ~Sound3DListener() {}
 
-    // The toolkit listener's parameters (slots 2-5, read back by 7-9), under the sound thread's
-    // lock; slot 6 sets the speed of sound of its 3D manager through the back end (per frame),
-    // slot 10 takes a snd::Listener's position and direction.
+    /**
+     * The toolkit listener's parameters (slots 2-5, read back by 7-9), under the sound thread's
+     * lock; slot 6 sets the speed of sound of its 3D manager through the back end (per frame),
+     * slot 10 takes a snd::Listener's position and direction.
+     */
     virtual void SetMaxBiquadFilterValue(f32 value) = 0;
     virtual void SetInteriorSize(f32 size) = 0;
     virtual void SetMaxVolumeDistance(f32 distance) = 0;
@@ -60,7 +62,7 @@ public:
 
 protected:
     // FAKE: the fields set by a base constructor, so they are stored before the vtable pointer as in
-    // main's Sound3DListenerNX ctor (stp of both, then the vptr).
+    // the original's Sound3DListenerNX ctor (stp of both, then the vptr).
     Sound3DListener(s32 archive, s32 index) : m_Index(index), m_Archive(archive) {}
 
 public:
@@ -73,12 +75,10 @@ static_assert(offsetof(Sound3DListener, m_Archive) == 0xc, "Sound3DListener layo
 
 class Sound3DListenerNX : public Sound3DListener {
 public:
-    // A listener in 3D manager `index` of archive `archive` (0x7100060d48).
+    /** A listener in 3D manager `index` of archive `archive`. */
     Sound3DListenerNX(s32 archive, s32 index);
-    // (0x7100060e58, 0x7100060f30)
     ~Sound3DListenerNX() override;
 
-    // (0x7100060f54-0x7100061168)
     void SetMaxBiquadFilterValue(f32 value) override;
     void SetInteriorSize(f32 size) override;
     void SetMaxVolumeDistance(f32 distance) override;
@@ -98,35 +98,37 @@ static_assert(sizeof(Sound3DListenerNX) == 0x60, "Sound3DListenerNX layout");
 static_assert(offsetof(Sound3DListenerNX, m_Listener) == 0x10, "Sound3DListenerNX layout");
 static_assert(offsetof(Sound3DListenerNX, m_Matrix) == 0x20, "Sound3DListenerNX layout");
 
-// A 3D actor of the back end (class names from RTTI; vtable 0x7100e971b8), 0x18 bytes, from
-// BaseNX's pool: the toolkit actor (nn::atk::Sound3DActor) a snd::Actor's voices play through.
+/**
+ * A 3D actor of the back end (class names from RTTI), 0x18 bytes, from BaseNX's pool: the toolkit
+ * actor (nn::atk::Sound3DActor) a snd::Actor's voices play through.
+ */
 class Sound3DActor {
 public:
     virtual ~Sound3DActor() {}
 
-    // Starts a voice's sound through the actor (slot 2); 0 or the toolkit's start result.
+    /** Starts a voice's sound through the actor (slot 2); 0 or the toolkit's start result. */
     virtual s32 StartSound(SoundHandle* handle, StartInfo* info, Voice* voice) = 0;
-    virtual fnd::Vec3 GetPosition() = 0;
-    virtual void SetPosition(const fnd::Vec3& pos) = 0;
-    virtual void SetVelocity(const fnd::Vec3& velocity) = 0;
+    /** How fast it moves, by hand; SetPosition also works it out from the last position. */
     virtual fnd::Vec3 GetVelocity() = 0;
+    virtual void SetVelocity(const fnd::Vec3& velocity) = 0;
+    /** Where it is. ResetPosition: the next position does not count as a movement. */
+    virtual void SetPosition(const fnd::Vec3& pos) = 0;
+    virtual fnd::Vec3 GetPosition() = 0;
     virtual void ResetPosition() = 0;
     virtual void SetUserParam(s32 param) = 0;
 };
 
 class Sound3DActorNX : public Sound3DActor {
 public:
-    // The actor of archive `archive`'s player, in its 3D manager `index` (0x71000613a0).
+    /** The actor of archive `archive`'s player, in its 3D manager `index`. */
     Sound3DActorNX(s32 archive, s32 index);
-    // (0x710006147c, 0x7100061528)
     ~Sound3DActorNX() override;
 
-    // (0x71000615c8-0x7100061954)
     s32 StartSound(SoundHandle* handle, StartInfo* info, Voice* voice) override;
-    fnd::Vec3 GetPosition() override;
-    void SetPosition(const fnd::Vec3& pos) override;
-    void SetVelocity(const fnd::Vec3& velocity) override;
     fnd::Vec3 GetVelocity() override;
+    void SetVelocity(const fnd::Vec3& velocity) override;
+    void SetPosition(const fnd::Vec3& pos) override;
+    fnd::Vec3 GetPosition() override;
     void ResetPosition() override;
     void SetUserParam(s32 param) override;
 
@@ -139,8 +141,10 @@ static_assert(sizeof(Sound3DActorNX) == 0x18, "Sound3DActorNX layout");
 static_assert(offsetof(Sound3DActorNX, m_Index) == 0x8, "Sound3DActorNX layout");
 static_assert(offsetof(Sound3DActorNX, m_Actor) == 0x10, "Sound3DActorNX layout");
 
-// The back end's 3D engine (class names from RTTI); snd::TargetSound3DEngine derives from the NX
-// version.
+/**
+ * The back end's 3D engine (class names from RTTI); snd::TargetSound3DEngine derives from the NX
+ * version.
+ */
 class Sound3DEngine {
 public:
     virtual ~Sound3DEngine() {}
@@ -148,9 +152,7 @@ public:
 
 class Sound3DEngineNX : public Sound3DEngine {
 public:
-    // (0x7100061990)
     Sound3DEngineNX(void* owner, s32 index, s32 archive);
-    // (0x71000619ac, 0x71000619b0)
     ~Sound3DEngineNX() override;
 
     void* m_Owner;
@@ -160,7 +162,7 @@ public:
     nn::atk::Sound3DEngine* m_Engine;
 };
 
-// The flags of StartInfo::AddFlags: which of its parts the back end applies.
+/** The flags of StartInfo::AddFlags: which of its parts the back end applies. */
 enum StartFlag {
     START_FLAG_START_OFFSET = 1 << 0,
     START_FLAG_SOUND_ID = 1 << 1,
@@ -171,8 +173,10 @@ enum StartFlag {
     START_FLAG_FADE = 1 << 17,
 };
 
-// How a sound is to be started (class names from RTTI): the interface the back end's
-// StartInfoNX fills in.
+/**
+ * How a sound is to be started (class names from RTTI): the interface the back end's
+ * StartInfoNX fills in.
+ */
 class StartInfo {
 public:
     virtual ~StartInfo() {}
@@ -195,8 +199,10 @@ public:
 
 class StartInfoNX : public StartInfo {
 public:
-    // The play parameters the start info carries (0x90 bytes at 0x80): a start offset, a rate, a
-    // volume and eight tracks of volume and pan.
+    /**
+     * The play parameters the start info carries (0x90 bytes at 0x80): a start offset, a rate, a
+     * volume and eight tracks of volume and pan.
+     */
     struct Params {
         struct Track {
             u8 m_Volume;
@@ -207,8 +213,7 @@ public:
             u8 m_Flags[4];
         };
 
-        // Inline, emitted out of line (0x710006de98): the pool's Alloc calls it without knowing
-        // what it writes.
+        /** Inline, emitted out of line: the pool's Alloc calls it without knowing what it writes. */
         Params() {
             m_StartOffset = 0.0f;
             m_Rate = 1.0f;
@@ -253,9 +258,8 @@ public:
         u64 m_UserData;
     };
 
-    // The pool's constructor clears the start info after building its parameters.
+    /** The pool's constructor clears the start info after building its parameters. */
     StartInfoNX() { memset(&m_Flags, 0, sizeof(StartInfoNX) - sizeof(void*)); }
-    // (0x710006ddf0, 0x710006ddf4)
     ~StartInfoNX() override;
 
     void SetFlags(u32 flags) override;
@@ -263,26 +267,30 @@ public:
     void SetPriority(s32 priority) override;
     void SetActorPlayerId(s32 id) override;
     s32 GetActorPlayerId() override;
-    // The id of the item called `name`; kept unchanged if there is none.
+    /** The id of the item called `name`; kept unchanged if there is none. */
     void SetSoundId(const char* name) override;
     s32 GetSoundId() override;
     void SetDelayTime(s32 time) override;
     s32 GetDelayTime() override;
     void ResetFade() override;
-    // Plays the sound for the back end's listener `index`.
+    /** Plays the sound for the back end's listener `index`. */
     void SetListener(s32 index) override;
-    // Reads the parameters of sound `id` of archive `archive` (or its add-on archive `addon`)
-    // into m_Params (0x710005fde4).
+    /**
+     * Reads the parameters of sound `id` of archive `archive` (or its add-on archive `addon`) into
+     * m_Params.
+     */
     void SetSoundName(s32 id, s32 archive, const char* addon, bool prepare) override;
-    // Hands the back end the voice's user parameter through GetUserParamCallback
-    // (0x710005ff0c), and the cached stream of a voice's sound (0x710005ffa8).
+    /**
+     * Hands the back end the voice's user parameter through StartInfoNX_GetUserParamCallback, and the cached
+     * stream of a voice's sound.
+     */
     void SetUserCallback(void* handle) override;
     void SetSoundInfo(void* handle) override;
-    // For a stream whose sound user parameter names a localized path ("stream/<a>_<b>..."), builds
-    // that path under the sound and stream directories into m_StreamPathBuffer (0x7100060030).
+    /**
+     * For a stream whose sound user parameter names a localized path ("stream/<a>_<b>..."), builds
+     * that path under the sound and stream directories into m_StreamPathBuffer.
+     */
     void SetParams(void* params) override;
-    // Hands the back end a voice's pending user parameter once (0x710005ff60).
-    static bool GetUserParamCallback(s32* param, void* voice);
 
     // The toolkit's start info starts here (Sound3DActor::StartSound takes &m_Flags).
     u32 m_Flags = 0;      // 0x08
@@ -291,8 +299,7 @@ public:
     s32 m_SoundId;        // 0x14
     u8 pad_18[0x1c - 0x18];
     s32 m_DelayTime;  // 0x1c
-    // The toolkit's defaults before the constructor clears it all (main's inlined constructor
-    // stores them first; meaning not traced).
+    /** The toolkit's defaults, before the constructor clears it all. */
     u64 m_ToolkitDefaults[2] = {};  // 0x20
     s64 m_ToolkitIds[2] = {-1, -1};  // 0x30
     // The external path of the stream (m_StreamPathBuffer once SetParams built one).
@@ -320,8 +327,10 @@ public:
 static_assert(sizeof(StartInfoNX::Params) == 0x90, "StartInfoNX::Params layout");
 static_assert(offsetof(StartInfoNX::Params, m_ReadMode) == 0x80, "StartInfoNX::Params layout");
 
-// A voice of the back end (class names from RTTI): a voice slot of the nn::audio renderer that
-// plays queued wave buffers. SoundVoiceNX calls the renderer under the AudioSystem's mutex.
+/**
+ * A voice of the back end (class names from RTTI): a voice slot of the nn::audio renderer that
+ * plays queued wave buffers. SoundVoiceNX calls the renderer under the AudioSystem's mutex.
+ */
 class SoundVoice {
 public:
     SoundVoice()
@@ -334,12 +343,12 @@ public:
           m_ChannelPan(),
           m_Acquired(false) {}
     virtual ~SoundVoice();
-    // Takes a slot of the renderer for `channelCount` channels of the format m_Format.
+    /** Takes a slot of the renderer for `channelCount` channels of the format m_Format. */
     virtual void Acquire(s32 id, s32 channelCount) {}
     virtual void Release() {}
     virtual bool IsAcquired() const { return m_Acquired; }
     virtual bool IsValid() { return false; }
-    // Memory for wave data, aligned to 0x1000 (0x7100061cb4), and giving it back (0x7100061cd0).
+    /** Memory for wave data, aligned to 0x1000, and giving it back. */
     virtual void* AllocBuffer(u32 size) { return nullptr; }
     virtual void FreeBuffer(void* buffer) {}
     virtual bool AppendWaveBuffer(void* waveBuffer) { return false; }
@@ -353,7 +362,7 @@ public:
     virtual void Stop() {}
     virtual bool IsPlaying() { return false; }
 
-    // The data formats of m_Format.
+    /** The data formats of m_Format. */
     enum Format {
         FORMAT_PCM8,
         FORMAT_PCM16,
@@ -374,7 +383,7 @@ public:
 class SoundVoiceNX : public SoundVoice {
 public:
     SoundVoiceNX() {
-        // FAKE: the addresses are taken in a loop of their own: main finds the slots' wave data a slot's size apart from the
+        // FAKE: the original finds the slots' wave data a slot's size apart from the
         // first one, all four addresses before any clearing, so the voice and the first wave data
         // are cleared with one memset and the other three after it.
         WaveData* data[4];
@@ -391,13 +400,12 @@ public:
         m_ChannelPan[2] = 0.0f;
         m_ChannelPan[3] = 0.0f;
     }
-    // (0x71000619b4, 0x7100061a24)
     ~SoundVoiceNX() override;
 
     void Acquire(s32 id, s32 channelCount) override;
     void Release() override;
     bool IsValid() override;
-    // Memory for wave data, aligned to 0x1000 (0x7100061cb4), and giving it back (0x7100061cd0).
+    /** Memory for wave data, aligned to 0x1000, and giving it back. */
     void* AllocBuffer(u32 size) override;
     void FreeBuffer(void* buffer) override;
     bool AppendWaveBuffer(void* waveBuffer) override;
@@ -411,12 +419,14 @@ public:
     void Stop() override;
     bool IsPlaying() override;
 
-    // Sets the voice's mix volumes from m_Pan (0x71000621ac).
+    /** Sets the voice's mix volumes from m_Pan. */
     void UpdateMixVolume();
 
 #pragma pack(push, 4)
-    // A wave buffer as its owner hands it to AppendWaveBuffer (0x40c bytes, 4-aligned): the
-    // samples and their size, and the renderer's wave buffer the voice queues for it.
+    /**
+     * A wave buffer as its owner hands it to AppendWaveBuffer (0x40c bytes, 4-aligned): the
+     * samples and their size, and the renderer's wave buffer the voice queues for it.
+     */
     struct WaveData {
         const void* m_Data;                  // 0x00
         u32 m_Size;                          // 0x08
@@ -424,7 +434,7 @@ public:
         u8 pad_4c[0x40c - 0x4c];
     };
 #pragma pack(pop)
-    // A queued wave buffer: the voice's copy of what it was handed.
+    /** A queued wave buffer: the voice's copy of what it was handed. */
     struct WaveSlot {
         WaveData m_Data;
         u8 pad_40c[0x410 - 0x40c];
@@ -441,57 +451,57 @@ static_assert(offsetof(SoundVoiceNX, m_Voice) == 0x38, "SoundVoiceNX::m_Voice");
 static_assert(offsetof(SoundVoiceNX, m_WaveSlots) == 0x40, "SoundVoiceNX::m_WaveSlots");
 static_assert(offsetof(StartInfoNX, m_Listener) == 0x160, "StartInfoNX::m_Listener");
 
-// The back end's sound handle (class names from RTTI), a weak reference to a sound whose
-// accessors lock the AudioSystem's mutex. Only the parts decompiled so far are declared; the
-// methods are slots of the vtable at 0x7100e970a8.
+/**
+ * The back end's sound handle (class names from RTTI), a weak reference to a sound whose
+ * accessors lock the AudioSystem's mutex.
+ */
 class SoundHandle {
 public:
     virtual ~SoundHandle() {}
 
-    // Lets the sound go (2); whether it has one (3), loaded (4), and starts a prepared one (5).
+    /** Lets the sound go (2); whether it has one (3), loaded (4), and starts a prepared one (5). */
     virtual void Detach() = 0;
     virtual bool IsAttached() = 0;
     virtual bool IsPrepared() = 0;
     virtual void StartPrepared() = 0;
-    // Mute, pause and stop over `frames` frames (6-8).
+    /** Mute, pause and stop over `frames` frames (6-8). */
     virtual void Mute(bool mute, s32 frames) = 0;
     virtual void Pause(bool pause, s32 frames) = 0;
     virtual void Stop(s32 frames) = 0;
-    // The volume of the tracks in `tracks` (9).
+    /** The volume of the tracks in `tracks` (9). */
     virtual void SetTrackVolume(u32 tracks, f32 volume, s32 frames) = 0;
-    // The play position in milliseconds, less `offset` frames (10).
+    /** The play position in milliseconds, less `offset` frames (10). */
     virtual f32 GetPlayPosition(s32 offset) = 0;
     virtual bool IsDurationKnown() = 0;
     virtual void ResetDuration() = 0;
     virtual bool IsLoop() = 0;
     virtual bool IsHandleAttached(SoundHandle* handle) = 0;
     virtual void ApplyPriority(s32 priority) = 0;
-    // Counts the play time from now (16), and adds this frame's (17).
+    /** Counts the play time from now (16), and adds this frame's (17). */
     virtual void StartTimer() = 0;
     virtual void Update() = 0;
     virtual f32 GetPlayTime() = 0;
 
-    SoundHandle() : m_Archive(0), m_GroupName(nullptr), m_SoundId(0xffffffff), m_StartInfo(nullptr) {}
+    SoundHandle() : m_Archive(0), m_GroupName(nullptr), m_SoundId(0xffffffff), m_Voice(nullptr) {}
 
     void SetArchive(s32 archive) { m_Archive = archive; }
     void SetGroupName(const char* name) { m_GroupName = name; }
     void SetSoundId(u32 id) { m_SoundId = id; }
 
     // The back end's item: the archive the sound is in, the add-on archive (group) it names, the
-    // item's id, and the start info it was started with.
+    // item's id, and the voice that plays it.
     s32 m_Archive;            // 0x08
     const char* m_GroupName;  // 0x10
     u32 m_SoundId;            // 0x18
-    StartInfo* m_StartInfo;   // 0x20
+    Voice* m_Voice;           // 0x20
 };
-static_assert(offsetof(SoundHandle, m_StartInfo) == 0x20, "SoundHandle layout");
+static_assert(offsetof(SoundHandle, m_Voice) == 0x20, "SoundHandle layout");
 
 class SoundHandleNX : public SoundHandle {
 public:
     SoundHandleNX()
         : m_Lpf(0.0f), m_Biquad(0.0f), m_BiquadType(0), m_Timing(false), m_LastTick(0),
           m_PlayTime(0.0f), m_Duration(0.0f), m_DurationKnown(false) {}
-    // (0x7100060440, 0x7100060454)
     ~SoundHandleNX() override;
 
     void Detach() override;
@@ -503,16 +513,16 @@ public:
     void Stop(s32 frames) override;
     void SetTrackVolume(u32 tracks, f32 volume, s32 frames) override;
     f32 GetPlayPosition(s32 offset) override;
-    // Whether m_Duration holds a value (slot 11, 0x71000608dc).
+    /** Whether m_Duration holds a value (slot 11). */
     bool IsDurationKnown() override;
-    // Forgets m_Duration (slot 12, 0x71000608e4).
+    /** Forgets m_Duration (slot 12). */
     void ResetDuration() override;
     bool IsLoop() override;
     bool IsHandleAttached(SoundHandle* handle) override;
     void ApplyPriority(s32 priority) override;
     void StartTimer() override;
     void Update() override;
-    // The milliseconds played so far (slot 18, 0x7100060d40).
+    /** The milliseconds played so far (slot 18). */
     f32 GetPlayTime() override;
 
     nn::atk::SoundHandle m_Handle;
@@ -532,9 +542,11 @@ static_assert(sizeof(SoundHandleNX) == 0x58, "SoundHandleNX layout");
 static_assert(offsetof(SoundHandleNX, m_Lpf) == 0x30, "SoundHandleNX layout");
 static_assert(offsetof(SoundHandleNX, m_BiquadType) == 0x38, "SoundHandleNX layout");
 
-// The archives' parameters hook (class names from RTTI; vtable 0x7100e979b0), 0x20 bytes. The
-// defaults leave every item's parameters alone; each archive record keeps one, set up with its
-// archive index and, for an add-on archive, that archive's name.
+/**
+ * The archives' parameters hook (class names from RTTI), 0x20 bytes. The defaults leave every
+ * item's parameters alone; each archive record keeps one, set up with its archive index and, for an
+ * add-on archive, that archive's name.
+ */
 class SoundArchiveParametersHook : public nn::atk::detail::SoundArchiveParametersHook {
 public:
     ~SoundArchiveParametersHook() override {}
@@ -550,7 +562,7 @@ public:
     u32 GetUserParam(const char* label) override;
     void SetUserParam(const char* label, u32 param) override;
     s32 GetPanMode(const char* label) override;
-    // The 3D parameters the hook holds, if any.
+    /** The 3D parameters the hook holds, if any. */
     bool ReadSound3DInfo(const char* label, void* info) override;
     s32 GetPanCurve(const char* label) override;
     bool GetFrontBypass(const char* label) override;
@@ -567,12 +579,16 @@ public:
 static_assert(sizeof(SoundArchiveParametersHook) == 0x20, "SoundArchiveParametersHook layout");
 static_assert(offsetof(SoundArchiveParametersHook, m_Archive) == 0xc, "SoundArchiveParametersHook layout");
 
-// The back end proper (class names from RTTI). Its methods are slots of the vtable at
-// 0x7100e972d0: slots 2-127 are Base's, the rest are declared here without virtual.
+/**
+ * The back end proper (class names from RTTI). Its first 126 virtual methods are Base's; the
+ * rest are declared here without virtual.
+ */
 class BaseNX : public Base {
 public:
-    // One sound archive (0x3d08 bytes): its file and memory versions, its player, data manager,
-    // loader and two 3D managers, the buffers of all of them and up to eight add-on archives.
+    /**
+     * One sound archive (0x3d08 bytes): its file and memory versions, its player, data manager,
+     * loader and two 3D managers, the buffers of all of them and up to eight add-on archives.
+     */
     struct Archive {
         struct Addon {
             char m_Name[0x40] = {};
@@ -584,7 +600,7 @@ public:
             bool m_IsOpen = false;                      // 0x5a0
         };
 
-        // The archive the items come from: the memory one once one is opened.
+        /** The archive the items come from: the memory one once one is opened. */
         nn::atk::SoundArchive* GetSoundArchive() {
             if (m_UseMemoryArchive) {
                 return &m_MemoryArchive;
@@ -592,8 +608,10 @@ public:
             return &m_FsArchive;
         }
 
-        // The buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are owned: the
-        // archive's destructor (0x7100066790, compiler-generated) frees them.
+        /**
+         * The buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are owned: the
+         * archive's destructor (compiler-generated) frees them.
+         */
         char m_Name[0x40] = {};
         s32 m_Index = 0;  // 0x40
         nn::atk::FsSoundArchive m_FsArchive;                // 0x48
@@ -615,14 +633,14 @@ public:
         bool m_IsOpen = false;                              // 0x3d01
     };
 
-    // Slot 6: the frame's work for the archives' players when the update thread does not do it.
+    /** Slot 6: the frame's work for the archives' players when the update thread does not do it. */
     void Update() override;
     void Sleep(s32 msec) override;
     void UpdateFrameTime() override;
     f32 GetFrameTime() const override;
     f32 GetFrameCount() const override;
-    const void* FindDataList(const char* name, const void* arg1, const void* arg2,
-                             const void* arg3) override;
+    const void* FindDataList(const char* name, const void* archive, const void* addon,
+                             const void* category) override;
     void AddArchive(const void* info, const char* path, bool content) override;
     void OpenArchive(s32* id, const char* name) override;
     void RemoveArchive(const char* name) override;
@@ -637,8 +655,8 @@ public:
     s32 GetHeapLevel() override;
     void LoadHeapLevel(s32 level) override;
     void LoadData(u32 id, s32 archive) override;
-    bool LoadDataTo(s32* id, void* heap, s32 archive) override;
-    void LoadDataTo(void* heap, void* data, s32 archive) override;
+    bool AddGroupFile(const void* data, size_t size, s32 archive) override;
+    void RemoveGroupFile(const void* data, size_t size, s32 archive) override;
     void* AllocFxBuffer(size_t size, size_t alignment) override;
     void* AllocFxBuffer(const void* data, size_t size, size_t alignment) override;
     void FreeFxBuffer(void* buffer) override;
@@ -649,9 +667,9 @@ public:
     void DestroyStartInfo(StartInfo* info) override;
     SoundHandle* CreateSoundHandle() override;
     void DestroySoundHandle(SoundHandle* handle) override;
-    Sound3DListener* CreateSound3DListener(s32 arg1, s32 arg2) override;
+    Sound3DListener* CreateSound3DListener(s32 archive, s32 index) override;
     void DestroySound3DListener(Sound3DListener* listener) override;
-    Sound3DActor* CreateSound3DActor(s32 arg1, s32 arg2) override;
+    Sound3DActor* CreateSound3DActor(s32 archive, s32 index) override;
     void DestroySound3DActor(Sound3DActor* actor) override;
     SoundVoice* CreateSoundVoice() override;
     void DestroySoundVoice(SoundVoice* voice) override;
@@ -752,9 +770,11 @@ public:
     s32 GetVoiceCountMax() override;
     s32 GetReleasedMemoryPoolCount() override;
 
-    // Slots 143-148: whether the archive `archive` is open, whether `name` is the second archive
-    // and not the first, the number of archives added, an archive's name, and an add-on archive's
-    // state and name.
+    /**
+     * Slots 143-148: whether the archive `archive` is open, whether `name` is the second archive
+     * and not the first, the number of archives added, an archive's name, and an add-on archive's
+     * state and name.
+     */
     bool IsArchiveOpen(s32 archive);
     s32 IsSubArchive(const char* name);
     s32 GetArchiveCount();
@@ -762,18 +782,19 @@ public:
     bool IsAddonArchiveOpen(s32 archive, s32 addon);
     const char* GetAddonArchiveName(s32 archive, s32 addon);
 
-    // Sets up an archive's player, data manager and 3D managers on `soundArchive`, and with the
-    // first archive the toolkit pools and the output volumes (0x710006830c).
+    /**
+     * Sets up an archive's player, data manager and 3D managers on `soundArchive`, and with the
+     * first archive the toolkit pools and the output volumes.
+     */
     void SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive);
-    // Puts a parameters hook on the archive or add-on archive it names, and takes it off
-    // (0x7100068898, 0x7100068fb4).
+    /** Puts a parameters hook on the archive or add-on archive it names, and takes it off. */
     void AttachParametersHook(SoundArchiveParametersHook* hook);
     void DetachParametersHook(SoundArchiveParametersHook* hook);
 
-    // The back end (0x710005fdd0).
+    /** The back end. */
     static BaseNX* GetInstance();
 
-    // Slots 128-142: set, get and address of each of the five switches.
+    /** Slots 128-142: set, get and address of each of the five switches. */
     void SetSwitch0(bool on);
     bool GetSwitch0();
     bool* GetSwitch0Address();
@@ -790,36 +811,40 @@ public:
     bool GetSwitch4();
     bool* GetSwitch4Address();
 
-    // Builds the back end of `owner` (0x7100063858) and takes it down (0x7100065b90,
-    // 0x7100066b10).
+    /** Builds the back end of `owner` and takes it down. */
     explicit BaseNX(Manager* owner);
     ~BaseNX() override;
 
-    // Slots 2-5: opens the audio output and sets up the sound system, the sound heap and the
-    // two audio memory pools (0x7100066bd8); starts the audio output and the load and update
-    // threads (0x7100067018); stops the threads (0x7100067444); takes the rest down again
-    // (0x7100067584).
+    /**
+     * Slots 2-5: opens the audio output and sets up the sound system, the sound heap and the two
+     * audio memory pools; starts the audio output and the load and update threads; stops the
+     * threads; takes the rest down again.
+     */
     void Initialize() override;
     void Start() override;
     void Stop() override;
     void Finalize() override;
 
-    // Makes the back end for `owner` (0x7100066b34) and takes it down (0x7100066b8c).
+    /** Makes the back end for `owner` and takes it down. */
     static BaseNX* Create(Manager* owner);
     static void Destroy();
 
-    // Sets up the toolkit's sound system and the sub mixes (0x710006240c).
+    /** Sets up the toolkit's sound system and the sub mixes. */
     void InitializeSoundSystem();
-    // Sizes and allocates sub mix `index`'s buffer, then initializes it to send to `receiver`.
+    /** Sizes and allocates sub mix `index`'s buffer, then initializes it to send to `receiver`. */
     void InitializeSubMix(s32 index, s32 busCount, s32 channelCount, nn::atk::OutputReceiver* receiver);
-    // The toolkit's sound frame callback while the back end drives the audio output itself:
-    // moves the rendered samples from the circular buffer sink to the audio output (0x7100062e3c).
+    /**
+     * The toolkit's sound frame callback while the back end drives the audio output itself: moves
+     * the rendered samples from the circular buffer sink to the audio output.
+     */
     static void OnSoundFrame(uintptr_t arg);
-    // The bodies of the load thread ("SND_Load", 0x71000634d8) and the update thread
-    // ("SND_Update", 0x7100063538); `arg` is the back end.
+    /**
+     * The bodies of the load thread ("SND_Load") and the update thread ("SND_Update"); `arg` is the
+     * back end.
+     */
     static void RunLoadThread(void* arg);
     static void RunUpdateThread(void* arg);
-    // Reports a wave file a player heap could not load (0x7100066fb0).
+    /** Reports a wave file a player heap could not load. */
     static void OnPlayerHeapLoadFailed(s32 error, u32* id);
 
     Archive m_Archives[2] = {};             // 0x18
@@ -873,8 +898,7 @@ public:
     fnd::FastAlloc<Sound3DListenerNX, 0> m_Sound3DListeners;  // 0x82b8
     fnd::FastAlloc<Sound3DActorNX, 0> m_Sound3DActors;        // 0x8308
     fnd::FastAlloc<SoundVoiceNX, 0> m_SoundVoices;            // 0x8358
-    // The toolkit's sound profiles, how many are filled, and the profile reader that fills them.
-    // Nothing decompiled so far reads them.
+    // The toolkit's sound profiles, how many are filled, and the profile reader that fills them. Nothing reads them.
     nn::atk::SoundProfile m_Profiles[32];  // 0x83a8
     s32 m_ProfileCount = 0;                // 0x278a8
     nn::atk::ProfileReader m_ProfileReader;  // 0x278b0

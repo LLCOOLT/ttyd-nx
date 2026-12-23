@@ -13,12 +13,12 @@ struct Layer;
 }
 namespace gfx {
 
-void Initialize();  // 0x71002072a0 (empty)
+void Initialize();  // empty
 
 class DeviceInfo {
 public:
     DeviceInfo() : m_Reserved0(), m_DebugMode(0), m_Reserved8() {}
-    void SetDefault();  // 0x71001fdc48
+    void SetDefault();
     void SetDebugMode(s32 mode) { m_DebugMode = mode; }
 
 private:
@@ -31,7 +31,7 @@ static_assert(sizeof(DeviceInfo) == 0x40, "DeviceInfo");
 class SwapChainInfo {
 public:
     SwapChainInfo() : m_BufferCount(0), m_Reserved1(), m_Format(0), m_Width(0), m_Height(0), m_Reserved10(), m_Layer(nullptr), m_Reserved20() {}
-    void SetDefault();  // 0x71001fde1c
+    void SetDefault();
     void SetBufferCount(s32 value) { m_BufferCount = static_cast<u8>(value); }
     void SetFormat(ImageFormat value) { m_Format = value; }
     void SetWidth(s32 value) { m_Width = value; }
@@ -53,7 +53,7 @@ static_assert(sizeof(SwapChainInfo) == 0x40, "SwapChainInfo");
 class FenceInfo {
 public:
     FenceInfo() : m_Reserved() {}
-    void SetDefault();  // 0x71001fde40
+    void SetDefault();
 
 private:
     u8 m_Reserved[0x10];
@@ -62,7 +62,7 @@ private:
 class SemaphoreInfo {
 public:
     SemaphoreInfo() : m_Reserved() {}
-    void SetDefault();  // 0x71001fde44
+    void SetDefault();
 
 private:
     u8 m_Reserved[0x10];
@@ -76,7 +76,7 @@ enum DescriptorPoolType {
 class DescriptorPoolInfo {
 public:
     DescriptorPoolInfo() : m_Type(0), m_Reserved1(), m_SlotCount(0), m_Reserved8() {}
-    void SetDefault();  // 0x71001fdc3c
+    void SetDefault();
     void SetDescriptorPoolType(DescriptorPoolType value) { m_Type = static_cast<u8>(value); }
     void SetSlotCount(s32 value) { m_SlotCount = value; }
 

@@ -5,7 +5,7 @@ namespace fnd {
 
 namespace {
 
-// The table for polynomial 0xedb88320 (0x7100ce95f4).
+/** The table for polynomial 0xedb88320. */
 const u32 s_Crc32Table[256] = {
     0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
     0xe963a535, 0x9e6495a3, 0x0edb8832, 0x79dcb8a4, 0xe0d5e91e, 0x97d2d988,
@@ -54,8 +54,7 @@ const u32 s_Crc32Table[256] = {
 
 }  // namespace
 
-// 0x7100025150
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 CalcCrc32(const char* str, u32 length) {
     if (str == nullptr || str[0] == '\0') {
         return 0;

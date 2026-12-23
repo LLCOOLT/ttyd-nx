@@ -1,4 +1,4 @@
-// The enemy's picture and notes that Tattle shows (unit wld/btl/ui/ui_monosiri_view, 0x71007eddbc).
+// The enemy's picture and notes that Tattle shows (unit wld/btl/ui/ui_monosiri_view).
 
 #include "wld/btl/ui/ui_monosiri_view.h"
 
@@ -17,7 +17,7 @@ namespace ui {
 
 UIMonosiriView::~UIMonosiriView() {}
 
-// Loads the picture and the notes.
+/** Loads the picture and the notes. */
 void UIMonosiriView::entry() {
     if (isEntried()) {
         return;
@@ -35,14 +35,14 @@ void UIMonosiriView::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIMonosiriView::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIMonosiriView::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -57,11 +57,11 @@ void UIMonosiriView::update() {
     }
 }
 
-// The values the tattle log shows as text instead of a number.
+/** The values the tattle log shows as text instead of a number. */
 static const s32 MONOSIRI_VALUE_NONE = 888;
 static const s32 MONOSIRI_VALUE_UNKNOWN = 999;
 
-// The message the place line uses: "etc" for the kinds met in more places than listed.
+/** The message the place line uses: "etc" for the kinds met in more places than listed. */
 static const char* GetPlaceFormat(const char* kind) {
     const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(kind);
     if (entry != nullptr && entry->placeEtc) {
@@ -70,8 +70,10 @@ static const char* GetPlaceFormat(const char* kind) {
     return "MainMenuLog_List_Enemy09";
 }
 
-// The label of the place where the kind `kind` was met: its fixed place, else the place of the
-// tattle log's place table, else its own place, else "menu_monosiri_nara".
+/**
+ * The label of the place where the kind `kind` was met: its fixed place, else the place of the tattle log's
+ * place table, else its own place, else "menu_monosiri_nara".
+ */
 static const char* GetPlace(const char* kind) {
     const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(kind);
     if (entry != nullptr &&
@@ -91,9 +93,9 @@ static const char* GetPlace(const char* kind) {
     return "menu_monosiri_nara";
 }
 
-// Draws the enemy's picture, name, home, HP, attack and defense; a value may be shown as unknown or
-// as none.
-// 0x71007ee36c
+/**
+ * Draws the enemy's picture, name, home, HP, attack and defense; a value may be shown as unknown or as none.
+ */
 void UIMonosiriView::draw() {
     if (m_State == MONOSIRI_VIEW_STATE_SHOWN) {
         const ::ui::hud::MonosiriData* monosiri = ::ui::hud::GetMonosiriData(m_Data->m_Name);
@@ -144,7 +146,7 @@ void UIMonosiriView::draw() {
     UIBase::draw();
 }
 
-// 0x71007ee8a0
+/** Opens the picture and notes of the unit kind `data`. */
 void UIMonosiriView::open(const data::UNITDATA* data) {
     // Every kind of Moamoa shares the first one's notes.
     if (std::strstr(data->m_Name, "MOAMOA") != nullptr) {
@@ -165,13 +167,13 @@ void UIMonosiriView::open(const data::UNITDATA* data) {
     m_State = MONOSIRI_VIEW_STATE_SHOWN;
 }
 
-// Shows the display.
+/** Shows the display. */
 void UIMonosiriView::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 80.0f);
     m_Base->show();
 }
 
-// Hides the display.
+/** Hides the display. */
 void UIMonosiriView::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -179,6 +181,7 @@ void UIMonosiriView::hide() {
     m_Memo->hide();
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIMonosiriView::setup() {
     if (m_Base->isReady() && m_Photo->isReady() && m_Memo->isReady()) {
         m_Base->createLocator("Lct_EnemyThumbnail");
@@ -188,6 +191,7 @@ void UIMonosiriView::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIMonosiriView::getType() {
     return GetStaticType();
 }

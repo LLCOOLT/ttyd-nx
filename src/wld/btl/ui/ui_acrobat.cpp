@@ -10,11 +10,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x71008331f4
 UIAcrobat::~UIAcrobat() {}
 
-// Loads the mark that shows when to press the button for a Stylish move.
-// 0x710083323c
+/** Loads the mark that shows when to press the button for a Stylish move. */
 void UIAcrobat::entry() {
     m_State = ACROBAT_UI_STATE_NONE;
     m_Icon = new UILayer(m_Manager);
@@ -23,15 +21,13 @@ void UIAcrobat::entry() {
     UIBase::entry();
 }
 
-// Frees the mark.
-// 0x71008333d4
+/** Frees the mark. */
 void UIAcrobat::release() {
     UIBase::release();
     m_Icon = nullptr;
 }
 
-// Readies the mark once it is loaded.
-// 0x7100833480
+/** Readies the mark once it is loaded. */
 void UIAcrobat::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -39,8 +35,10 @@ void UIAcrobat::update() {
     }
 }
 
-// The 1920x1080 layout position of the world point `world`, left in `pos` when the camera cannot
-// project it. Its screen vector sits above the caller's locals in the frame, as in main.
+/**
+ * The 1920x1080 layout position of the world point `world`, left in `pos` when the camera cannot project it.
+ * Its screen vector sits above the caller's locals in the frame, as in main.
+ */
 static inline void GetScreenPos(math::Vec3* pos, const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -48,9 +46,7 @@ static inline void GetScreenPos(math::Vec3* pos, const math::Vec3& world) {
     }
 }
 
-// Shows the mark on the frames BattleAcrobatMain asks for it, over m_MarkPosition on the
-// screen.
-// 0x71008334c0
+/** Shows the mark on the frames BattleAcrobatMain asks for it, over m_MarkPosition on the screen. */
 void UIAcrobat::draw() {
     if (m_State == ACROBAT_UI_STATE_OPEN) {
         if (m_Show) {
@@ -69,18 +65,16 @@ void UIAcrobat::draw() {
     UIBase::draw();
 }
 
-// Does nothing: draw() shows the mark on the frames it is asked for.
-// 0x71008336a0
+/** Does nothing: draw shows the mark on the frames it is asked for. */
 void UIAcrobat::show() {}
 
-// Hides the mark.
-// 0x71008336a4
+/** Hides the mark. */
 void UIAcrobat::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Icon->hide();
 }
 
-// 0x71008336c0
+/** Once the layout is loaded, hides it and opens the mark. */
 void UIAcrobat::setup() {
     if (m_Icon->isReady()) {
         m_Icon->hide();
@@ -90,7 +84,7 @@ void UIAcrobat::setup() {
     }
 }
 
-// 0x7100833710
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIAcrobat::getType() {
     return GetStaticType();
 }

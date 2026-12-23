@@ -17,9 +17,10 @@
 namespace wld {
 namespace col {
 
-// 0x710090d380
-// Places the seven points of the head's ring and the two of its edge at every pose, lowers the poses whose head
-// goes over 4.9, and takes the box around the whole path, turned about the character too.
+/**
+ * Places the seven points of the head's ring and the two of its edge at every pose, lowers the poses whose head
+ * goes over 4.9, and takes the box around the whole path, turned about the character too.
+ */
 void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
     math::Vec3 high(0.0f, 0.0f, 0.0f);
     m_Frames.clear();
@@ -123,10 +124,9 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
     FAKE_BARRIER();
 }
 
-// 0x710090d92c
 namespace {
 
-// Between two samples.
+/** Between two samples. */
 HammerSweepFrame LerpFrame(const HammerSweepFrame& a, const HammerSweepFrame& b, f32 t) {
     HammerSweepFrame out;
     out.m_Pos = math::Vec3(a.m_Pos) + (math::Vec3(b.m_Pos) - math::Vec3(a.m_Pos)) * t;
@@ -134,7 +134,8 @@ HammerSweepFrame LerpFrame(const HammerSweepFrame& a, const HammerSweepFrame& b,
     for (s32 k = 0; k < 2; k++) {
         out.m_Work[k] = math::Vec3(a.m_Work[k]) + (math::Vec3(b.m_Work[k]) - math::Vec3(a.m_Work[k])) * t;
     }
-    // FAKE: keep the m_Head/m_Edge loads after the m_Pos/m_Dir/m_Work stores (MI scheduler would otherwise hoist ldp q17, q18, [x8, #0x40] above the sret stores).
+    // FAKE: keep the m_Head/m_Edge loads after the m_Pos/m_Dir/m_Work stores (MI scheduler would otherwise
+    // hoist ldp q17, q18, [x8, #0x40] above the sret stores).
     FAKE_BARRIER();
     for (s32 k = 0; k < 5; k++) {
         out.m_Head[k] = math::Vec3(a.m_Head[k]) + (math::Vec3(b.m_Head[k]) - math::Vec3(a.m_Head[k])) * t;
@@ -160,6 +161,7 @@ HammerSweepFrame LerpFrame(const HammerSweepFrame& a, const HammerSweepFrame& b,
 
 }  // namespace
 
+/** The frame at `frame`, between two samples interpolated (the name is invented). */
 HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     f32 last = static_cast<f32>(m_Frames.size() - 1);
     f32 clamped = std::fmin(std::fmax(frame, 0.0f), last);
@@ -183,7 +185,7 @@ __attribute__((used)) static void BuildDebugPad(void* storage) {
     new (storage) DebugPad();
 }
 
-// 0x710090df08
+/** Clears the buttons and the sticks. */
 void DebugInput::read(u32* hold, f32 (*sticks)[4]) {
     *hold = 0;
     (*sticks)[0] = 0.0f;

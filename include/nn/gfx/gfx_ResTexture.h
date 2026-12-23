@@ -14,7 +14,7 @@
 namespace nn {
 namespace gfx {
 
-// A dictionary of named resources (only its size is read).
+/** A dictionary of named resources (only its size is read). */
 struct ResDicData {
     u32 signature;  // 0x00
     s32 count;      // 0x04

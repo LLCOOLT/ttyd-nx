@@ -1,7 +1,7 @@
 #pragma once
 
-// A compiled script file (RTTI class as::Script, derived from as::HandlePtr; constructed by
-// 0x71002fdf24). Contexts that run one of its functions refer to it through a ScriptHandle.
+// A compiled script file (RTTI class as::Script, derived from as::HandlePtr). Contexts that run one of its
+// functions refer to it through a ScriptHandle.
 
 #include "angelscript.h"
 #include "as/file.h"
@@ -21,13 +21,13 @@ const s32 MAX_IMPORTS = 96;
 
 class Script : public HandlePtr {
 public:
-    // A script of `manager` with nothing loaded (0x71002fdf24).
+    /** A script of `manager` with nothing loaded. */
     explicit Script(Manager* manager);
     virtual ~Script();
 
-    // Whether the script's file and the scripts it imports are loaded (0x7100208108).
+    /** Whether the script's file and the scripts it imports are loaded. */
     bool isLoaded();
-    // Releases what the script holds before it is destroyed (0x710020797c).
+    /** Releases what the script holds before it is destroyed. */
     void finalize();
 
     // The manager the script belongs to.
@@ -59,7 +59,7 @@ public:
     // Set once the imported functions are bound.
     bool m_Bound;
     // Only cleared, by the constructor and the script loaders.
-    bool m_Unk142;
+    bool reserved_142;
     // Loaded to stay: stopScripts(false) leaves its contexts running.
     bool m_Persistent;
     // Whether the script's functions can be found from every other script.
@@ -84,8 +84,10 @@ public:
     u8 pad_3cdc[0x3ce0 - 0x3cdc];
 };
 
-// The start of a script file: the offset and size of the byte code, and the names of the
-// scripts it imports.
+/**
+ * The start of a script file: the offset and size of the byte code, and the names of the
+ * scripts it imports.
+ */
 struct ScriptFileHeader {
     char magic[4];
     u8 codeOffset[4];

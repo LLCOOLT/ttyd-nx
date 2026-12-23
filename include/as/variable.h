@@ -3,9 +3,8 @@
 // A script value of any of the script's basic types (RTTI class as::Variable, registered to the
 // script as `as::Variable`, 0x28 bytes). It holds one value and its type; a string or an `any`
 // is owned through a pointer and freed when the value changes or the variable is destroyed.
-// The getters, the reference accessors and the type tests are defined in src/as/variable.cpp
-// (0x71002082f8 onward), and other units inline them at link time; clear() and the setters are
-// inline here (the script's setInt 0x7100314dec is a copy next to the registration).
+// The getters, the reference accessors and the type tests are defined in src/as/variable.cpp, and other units inline them at link time; clear() and the setters are
+// inline here.
 //
 // Natives that keep state across NATIVE_WAIT calls store it in the context's work variable
 // (as::Context::m_NativeWork) or in a Variable the script passes back to them.
@@ -23,7 +22,7 @@ extern asALLOCFUNC_t userAlloc;
 
 namespace as {
 
-// The script engine (0x7102502388), which a Variable's `any` values belong to.
+// The script engine, which a Variable's `any` values belong to.
 extern asIScriptEngine* g_Engine;
 
 // The heap of the strings a Variable owns.
@@ -47,10 +46,8 @@ public:
         m_Type = TYPE_NONE;
         m_Value.pointer = nullptr;
     }
-    // Defined in src/as/variable.cpp: users inline it at link time, and the vtable is emitted
-    // there too.
     explicit Variable(s32 value);
-    // A hex value (the script's constructors from u8, u16 and u32).
+    /** A hex value (the script's constructors from u8, u16 and u32). */
     explicit Variable(u32 value) {
         m_Value.pointer = nullptr;
         m_Type = TYPE_HEX;
@@ -66,19 +63,17 @@ public:
         m_Type = TYPE_BOOL;
         m_Value.boolean = value;
     }
-    // A pointer value (TYPE_POINTER): the work objects of natives that wait on something.
+    /** A pointer value (TYPE_POINTER): the work objects of natives that wait on something. */
     explicit Variable(void* pointer) {
         m_Type = TYPE_POINTER;
         m_Value.pointer = pointer;
     }
-    // Inline: the vtable is emitted by every unit that uses a Variable, and main reaches it
-    // through the GOT even from the destructors (0x71002081ac).
     virtual ~Variable();
 
-    // The value converted to the type asked for. The conversions test the other types in the
-    // order of their values; clang turns such a chain into a switch that it lowers in reverse
-    // source order, which gives the game's `cmp #5`, `cmp #3` and the dead `cmp #2` of the last
-    // case (getInt). Defined in src/as/variable.cpp: other units inline them at link time.
+    /**
+     * The value converted to the type asked for. The conversions test the other types in the order
+     * of their values.
+     */
     s32 getInt() const;
     u32 getHex() const;
     f32 getFloat() const;
@@ -86,11 +81,13 @@ public:
 
     void* getPointer() const { return m_Value.pointer; }
 
-    // A new handle to the context a TYPE_HANDLE value names (null if it is gone).
+    /** A new handle to the context a TYPE_HANDLE value names (null if it is gone). */
     ContextHandle getHandle() const;
 
-    // The owned string or `any` of a TYPE_STRING or TYPE_ANY value (the script's getString and
-    // getAny).
+    /**
+     * The owned string or `any` of a TYPE_STRING or TYPE_ANY value (the script's getString and
+     * getAny).
+     */
     string& getString() const;
     CScriptAny& getAny() const;
 
@@ -103,7 +100,7 @@ public:
 
     bool isPointer() const { return m_Type == TYPE_POINTER; }
 
-    // Frees an owned string or `any` and leaves the variable empty.
+    /** Frees an owned string or `any` and leaves the variable empty. */
     void clear() {
         if (m_Type == TYPE_STRING) {
             string* str = m_Value.str;
@@ -129,13 +126,15 @@ public:
         m_Value.i = value;
     }
 
-    // Copies another variable's value (an owned string or `any` is copied too; 0x71002a58c4).
+    /** Copies another variable's value (an owned string or `any` is copied too). */
     void setVariable(const Variable& variable);
-    // Holds a copy of `handle` (TYPE_HANDLE; setVariable's case, out of line at 0x71002a5bdc).
+    /** Holds a copy of `handle` (TYPE_HANDLE). */
     void setHandle(const ContextHandle& handle);
 
-    // Holds a copy of `any`, or of a value of any script type (the script's constructor from
-    // `?&in`).
+    /**
+     * Holds a copy of `any`, or of a value of any script type (the script's constructor from
+     * `?&in`).
+     */
     void setAny(const CScriptAny& any);
     void setRef(void* ref, s32 typeId);
 
@@ -191,9 +190,11 @@ public:
 
     void setPointer(void* pointer) { refPointer() = pointer; }
 
-    // The value as a reference of the given type, for the script to read and write (the
-    // global lw_* natives). An owned string or `any` is freed first; any other value keeps its
-    // bits. refInt, refFloat, refBool and refPointer are defined in src/as/variable.cpp.
+    /**
+     * The value as a reference of the given type, for the script to read and write (the
+     * global lw_* natives). An owned string or `any` is freed first; any other value keeps its
+     * bits. refInt, refFloat, refBool and refPointer are defined in src/as/variable.cpp.
+     */
     s32& refInt();
 
     u32& refHex() {
@@ -206,18 +207,20 @@ public:
     bool& refBool();
     void*& refPointer();
 
-    // The value as a context handle (btl::Drop keeps the event it waits for in one); an owned
-    // string or `any` is freed first and the other bits are kept.
+    /**
+     * The value as a context handle (btl::Drop keeps the event it waits for in one); an owned
+     * string or `any` is freed first and the other bits are kept.
+     */
     ContextHandle& refHandle() {
         clear();
         m_Type = TYPE_HANDLE;
         return m_Value.handle;
     }
 
-    // An owned string, made empty if the value was not one.
+    /** An owned string, made empty if the value was not one. */
     string& refString();
 
-    // An owned `any`, made empty if the value was not one.
+    /** An owned `any`, made empty if the value was not one. */
     CScriptAny* refAny() {
         if (m_Type != TYPE_ANY) {
             if (m_Type == TYPE_STRING) {
@@ -233,7 +236,7 @@ public:
         return m_Value.any;
     }
 
-    // The value; a handle fills the whole union, the other types only its first word.
+    /** The value; a handle fills the whole union, the other types only its first word. */
     union Value {
         Value() {}
         ~Value() {}

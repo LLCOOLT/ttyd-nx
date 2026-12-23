@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::MemoryResource from the NintendoSDK, the SDK's polymorphic allocator interface (the shape of
-// std::pmr::memory_resource). Its destructor (0x7100302f40) is an empty function of the SDK.
+// std::pmr::memory_resource). Its destructor is an empty function of the SDK.
 
 #include <stddef.h>
 

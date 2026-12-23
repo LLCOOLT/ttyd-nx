@@ -1,4 +1,4 @@
-// The numbers that rise from a unit (unit wld/btl/ui/ui_damage, 0x710083cafc).
+// The numbers that rise from a unit (unit wld/btl/ui/ui_damage).
 
 #include "wld/btl/ui/ui.h"
 
@@ -12,11 +12,13 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The battle flag of the action command master's lessons: the numbers show without their text.
+/** The battle flag of the action command master's lessons: the numbers show without their text. */
 static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
@@ -100,7 +102,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
         }                                                                                          \
     }
 
-// Writes `num` (or "max" from 999) in both text panes of `layer`.
+/** Writes `num` (or "max" from 999) in both text panes of `layer`. */
 static inline void SetNumberText(UILayer* layer, s32 num, char16_t* text) {
     if (num >= 999) {
         layer->setText("Eff_Damage_Recovery_Max", "Txt_Num", 0x10004, 1.0f);
@@ -115,8 +117,7 @@ UIDamage::UIDamage(Manager* manager) : UIBase(manager) {}
 
 UIDamage::~UIDamage() {}
 
-// Loads the numbers for damage and recovery.
-// 0x710083cb40
+/** Loads the numbers for damage and recovery. */
 void UIDamage::entry() {
     m_State = 0;
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
@@ -135,8 +136,10 @@ void UIDamage::entry() {
     UIBase::entry();
 }
 
-// A position with its depth replaced: x and y copied lane by lane into a zero vector.
-// (set_z would insert into the old vector instead.)
+/**
+ * A position with its depth replaced: x and y copied lane by lane into a zero vector. (set_z would insert
+ * into the old vector instead.)
+ */
 static inline void SetDepth(math::Vec3& position, f32 depth) {
     math::Vec3 moved;
     moved.SetX(position.get_x());
@@ -145,7 +148,7 @@ static inline void SetDepth(math::Vec3& position, f32 depth) {
     position._v = moved._v;
 }
 
-// A number whose animation is over: hidden and freed.
+/** A number whose animation is over: hidden and freed. */
 static inline void FinishNumber(UIDamage::Number& number, UILayer* layer) {
     layer->hide();
     number.m_Kind = DAMAGE_NUMBER_KIND_NONE;
@@ -153,8 +156,7 @@ static inline void FinishNumber(UIDamage::Number& number, UILayer* layer) {
     number.m_Value = 0;
 }
 
-// Keeps the numbers over the units they belong to, and frees each once its animation is over.
-// 0x710083d0ac
+/** Keeps the numbers over the units they belong to, and frees each once its animation is over. */
 void UIDamage::draw() {
     if (m_State == 1) {
         f32 upperLower = data::GetParamData("DAMAGE_UI_LIMIT_SCREEN_UPPER_LOWER", 0)->m_Value;
@@ -216,9 +218,10 @@ void UIDamage::draw() {
     UIBase::draw();
 }
 
-// Shows `num` HP lost at a place in the battle, with stars that burst from it; from 999 on it reads
-// "max". `isPlayer` sends the stars the other way.
-// 0x710083d5ec
+/**
+ * Shows `num` HP lost at a place in the battle, with stars that burst from it; from 999 on it reads "max".
+ * `isPlayer` sends the stars the other way.
+ */
 void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -243,8 +246,7 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
 }
 
 
-// A number that is not in use, or null, placed in front of those already shown.
-// 0x710083da34
+/** A number that is not in use, or null, placed in front of those already shown. */
 UIDamage::Number* UIDamage::getFreeNumber() {
     s32 shown = 0;
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
@@ -282,8 +284,7 @@ UIDamage::Number* UIDamage::getFreeNumber() {
     return nullptr;
 }
 
-// Shows `num` FP lost, like damageHP but with flowers.
-// 0x710083ded4
+/** Shows `num` FP lost, like damageHP but with flowers. */
 void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -307,7 +308,7 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     BURST_DAMAGE_EFFECTS("Eff_CMN_BTL_Damage_Flower", pos, num, isPlayer);
 }
 
-// 0x710083e31c
+/** Shows `num` HP healed at a place on the screen. */
 void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -336,7 +337,7 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     }
 }
 
-// 0x710083e54c
+/** The same with a scale. */
 void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -365,9 +366,7 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     }
 }
 
-// Shows `num` FP recovered with a flower. `mode` puts a minus sign before the number in place of a
-// plus.
-// 0x710083e784
+/** Shows `num` FP recovered with a flower. `mode` puts a minus sign before the number in place of a plus. */
 void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -396,7 +395,7 @@ void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     }
 }
 
-// Frees the numbers.
+/** Frees the numbers. */
 void UIDamage::release() {
     UIBase::release();
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
@@ -405,7 +404,7 @@ void UIDamage::release() {
     }
 }
 
-// Readies the numbers once they are loaded.
+/** Readies the numbers once they are loaded. */
 void UIDamage::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -413,12 +412,12 @@ void UIDamage::update() {
     }
 }
 
-// Lets the numbers be seen.
+/** Lets the numbers be seen. */
 void UIDamage::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Hides all numbers.
+/** Hides all numbers. */
 void UIDamage::hide() {
     m_Visible = false;
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -428,6 +427,7 @@ void UIDamage::hide() {
     }
 }
 
+/** Once the layouts are loaded, readies the object. */
 void UIDamage::setup() {
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
         if (!m_Numbers[i].m_Damage->isReady()) {
@@ -449,6 +449,7 @@ void UIDamage::setup() {
     m_State = 1;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIDamage::getType() {
     return GetStaticType();
 }

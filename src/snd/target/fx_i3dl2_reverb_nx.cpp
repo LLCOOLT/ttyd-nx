@@ -37,7 +37,6 @@ FxI3dl2ReverbNX::~FxI3dl2ReverbNX() {
     }
 }
 
-// 0x710009a608
 void FxI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     // The room gains are taken at the full rate.
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())

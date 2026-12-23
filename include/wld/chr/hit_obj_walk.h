@@ -21,7 +21,7 @@ struct HitObj;
 // The faces of HitObj::faces one pass of the walk looks at (0xc28 bytes on the stack).
 struct HitFaceSelection {
     // The faces that are not of `exclude`, not of a switched-off part, and stand upright
-    // enough to be walls (with `slopeCheck`, between CollisionParam's wall slopes; 0x71009022a4).
+    // enough to be walls (with `slopeCheck`, between the debug flags' wall slopes; 0x71009022a4).
     // FAKE: 5th bool arg (`unused`) is passed in w5 by main's callers (0 for wallFaces, 1 for all/CheckWallSegments)
     // and kept live against DAE via weak linkage while preserving the existing 4-arg mangled name.
     void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck, bool unused = false)
@@ -109,7 +109,7 @@ struct HitFaceHitList {
     // Adds `hit`, keeping the first (0x71009006a8).
     void add(const HitFaceHit& hit);
     // Sweeps the sphere (or the capsule) from `center` against the selected faces, those of
-    // `only` alone when it is not 0; on the ground the slopes are kept between CollisionParam's
+    // `only` alone when it is not 0; on the ground the slopes are kept between the debug flags'
     // slope angles, in the air only their lower bound counts (0x71008fec88).
     void sweepSphere(f32 radius, const math::Vec3& center, bool grounded, const HitFaceSelection* selection,
                      u64 only);
@@ -141,7 +141,7 @@ struct HitFaceHitList {
     math::Vec3 m_Push;    // 0x70
     bool m_Inside;        // 0x80: the shape starts inside a face (sortHits)
     // The object's size across (x and z) and the angle (degrees) of the ellipse it makes when
-    // CollisionParam's debug ellipse test is on (HitObj::size, slopeTime and slopeSet).
+    // the debug flags' debug ellipse test is on (HitObj::size, slopeTime and slopeSet).
     f32 m_SizeX;          // 0x84
     f32 m_SizeZ;          // 0x88
     f32 m_Angle;          // 0x8c
@@ -179,7 +179,7 @@ struct HitFaceBounds {
     // Whether the face of normal `normal` and kinds `attribute`, its box tested by testBox, is
     // left out of the face list (m_LeftOut): never the water kinds; outside the body's box
     // across with the box's centre behind it (`behind`), by its slope; above the move's box,
-    // facing up more than CollisionParam::m_UpperFaceNormalY; below it, too steep to stand on
+    // facing up more than DebugFlag::m_UpperFaceNormalY; below it, too steep to stand on
     // (0x710090717c).
     void checkFace(const math::Vec3& normal, u64 attribute, bool behind, bool grounded);
 
@@ -297,7 +297,7 @@ struct HitFaceCollect {
     bool m_UseBounds = false;  // 0x90: HitFaceBounds tests each face
     bool m_Reserved[2] = {};   // 0x91: cleared, not read
     bool m_NoBoxTest = false;  // 0x93: the triangle is not tested against the box
-    bool m_SlopeTest = false;  // 0x94: only slopes between CollisionParam's slope angles
+    bool m_SlopeTest = false;  // 0x94: only slopes between the debug flags' slope angles
     u8 pad_95[0x98 - 0x95];
     u32 m_Count;               // 0x98: the faces found (written while there is room)
     u32 m_LeftOut;             // 0x9c: the faces HitFaceBounds left out

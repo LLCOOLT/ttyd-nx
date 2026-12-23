@@ -1,4 +1,4 @@
-// The aiming display of Goombella's Tattle (unit wld/btl/ui/ui_monosiri_target, 0x71007e78dc).
+// The aiming display of Goombella's Tattle (unit wld/btl/ui/ui_monosiri_target).
 
 #include "wld/btl/ui/ui_monosiri_target.h"
 
@@ -18,8 +18,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos;
@@ -32,7 +34,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIMonosiriTarget::~UIMonosiriTarget() {}
 
-// Loads the button, the target mark, the cursor and the check mark.
+/** Loads the button, the target mark, the cursor and the check mark. */
 void UIMonosiriTarget::entry() {
     if (isEntried()) {
         return;
@@ -56,14 +58,14 @@ void UIMonosiriTarget::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIMonosiriTarget::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display, and hides it a moment after the aiming ends.
+/** Readies the display, and hides it a moment after the aiming ends. */
 void UIMonosiriTarget::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -82,6 +84,7 @@ void UIMonosiriTarget::update() {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIMonosiriTarget::drawAC() {
     if (m_State == MONOSIRI_TARGET_STATE_SHOWN || m_State == MONOSIRI_TARGET_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -173,16 +176,16 @@ void UIMonosiriTarget::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
+/** Draws the display as the action command stands. */
 void UIMonosiriTarget::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIMonosiriTarget::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIMonosiriTarget::hide() {
     m_Button->hide();
     m_ButtonBase->hide();
@@ -194,7 +197,7 @@ void UIMonosiriTarget::hide() {
     }
 }
 
-// 0x71007e8808
+/** Opens the display when the command starts. */
 void UIMonosiriTarget::start() {
     if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
@@ -217,6 +220,7 @@ void UIMonosiriTarget::start() {
     m_State = MONOSIRI_TARGET_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIMonosiriTarget::setup() {
     if (m_Button->isReady() && m_ButtonBase->isReady() && m_Aim->isReady() && m_Point->isReady() && m_Check->isReady()) {
         m_Aim->createLocator("Lct_Key");
@@ -230,6 +234,7 @@ void UIMonosiriTarget::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIMonosiriTarget::getType() {
     return GetStaticType();
 }

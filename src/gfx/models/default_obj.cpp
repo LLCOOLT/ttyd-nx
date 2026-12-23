@@ -2540,11 +2540,11 @@ void DefaultObj::replaceTexture(const char* base, const char* sub) {
     if (externalIndex == -1) {
         return;
     }
-    nn::g3d::ResFile::ExternalFile* external = m_G3dFile->GetExternalFile(externalIndex);
+    nn::g3d::ResExternalFile* external = m_G3dFile->GetExternalFile(externalIndex);
     if (external == nullptr) {
         return;
     }
-    nn::gfx::ResTextureFile* archive = nn::gfx::ResTextureFile::ResCast(external->data);
+    nn::gfx::ResTextureFile* archive = nn::gfx::ResTextureFile::ResCast(external->pData);
     size_t baseLength = strlen(base);
     s32 textureIndex = -1;
     if (sub != nullptr && sub[0] != '\0') {

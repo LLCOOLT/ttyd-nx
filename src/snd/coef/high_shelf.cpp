@@ -3,8 +3,8 @@
 namespace snd {
 namespace coef {
 
-// The estimated sine of an angle in radians.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The estimated sine of an angle in radians. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline, nodebug)) static inline f32 HighShelfSinEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);

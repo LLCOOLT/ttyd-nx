@@ -1,5 +1,4 @@
-// snd::EffectSignal (unit snd/effect_signal from 0x710002a400; its constructor is at the end of
-// unit snd/actor).
+// snd::EffectSignal: the effects that a model's animation starts.
 
 #include "snd/effect_signal.h"
 
@@ -17,7 +16,6 @@
 
 namespace snd {
 
-// 0x710002a284
 EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum)
     : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0), m_DebugName(), m_Suffix(),
       m_IsTriggerDisabled(false), m_IgnoresConsole(false), m_IsReleasing(false), m_ActiveChannels(0),
@@ -30,7 +28,7 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
     }
     size_t offset = 0;
     for (s64 i = 0; i < m_ChannelNum; i++) {
-        // FAKE: keep the byte offset IV starting at 0 instead of LSR biasing it by +0x50.
+        // FAKE: the annotation keeps the loop's offset from the start of the channels.
         Channel& channel = *reinterpret_cast<Channel*>(
             reinterpret_cast<u8*>(m_Channels) + __builtin_annotation(offset, "fake"));
         channel.m_Frame = -1.0f;
@@ -49,7 +47,6 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
     m_Suffix[0] = '\0';
 }
 
-// 0x710002a400 (the deleting destructor is 0x710002a4f8)
 EffectSignal::~EffectSignal() {
     for (s32 i = 0; i < m_ChannelNum; i++) {
         StopAnime(this, i, false);
@@ -68,16 +65,14 @@ EffectSignal::~EffectSignal() {
     }
 }
 
-// Gives the stopped signal back to its manager.
-// 0x710002a56c
+/** Gives the stopped signal back to its manager. */
 void EffectSignal::Release() {
     if (m_Owner != nullptr) {
         m_Owner->DestroyStoppedEffectSignal(this);
     }
 }
 
-// The frame's work: runs the active channels, or stops the signal once its release was asked for.
-// 0x710002a580
+/** The frame's work: runs the active channels, or stops the signal once its release was asked for. */
 void EffectSignal::Update() {
     if (m_IsReleasing) {
         m_Owner->StopEffectSignal(this);
@@ -90,7 +85,7 @@ void EffectSignal::Update() {
 
 namespace {
 
-// Destroys the effect of `element` through `factory`, fading it out first when `fade` (main: slot 0x18 in every UpdateChannels destroy).
+/** Destroys the effect of `element` through `factory`, fading it out first when `fade`. */
 inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element, bool fade) {
     if (element.m_Effect != nullptr) {
         if (fade) {
@@ -104,9 +99,8 @@ inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element
 
 }  // namespace
 
-// 0x710002a5b0
 void EffectSignal::UpdateChannels() {
-    bool isDisp = m_Target->isEnd();
+    bool isDisp = m_Target->isDisp();
     for (s32 i = 0; i < m_ChannelNum; i++) {
         Channel& channel = m_Channels[i];
         if (channel.m_Data == nullptr) {
@@ -146,7 +140,7 @@ void EffectSignal::UpdateChannels() {
         f32 frame;
         if (!m_Target->isEffect()) {
             f32 current = m_Target->getAnimeFrame(i);
-            f32 end = m_Target->getModelAnimeEndFrame(i);
+            f32 end = m_Target->getAnimeEndFrame(i);
             frame = current > end ? end : current;
             if (last > frame) {
                 if (last >= end - 2.0f) {
@@ -269,7 +263,7 @@ inline void EffectSignal::SetAnimeData(SoundSignalTarget* target, const data::Ef
     m_Target = target;
     Channel& channel = m_Channels[index];
     channel.m_Data = data;
-    channel.m_IsLooped = m_Target->isVisible(index);
+    channel.m_IsLooped = m_Target->isAnimeLooped(index);
     if (channel.m_Data != nullptr) {
         s32 num = channel.m_Data->entryNum;
         if (num > 0) {
@@ -284,16 +278,15 @@ inline void EffectSignal::SetAnimeData(SoundSignalTarget* target, const data::Ef
         }
     }
     m_ActiveChannels |= 1 << (index & 0x1f);
-    m_Owner->ActivateEffectSignal(this);
+    m_Owner->PlayEffectSignal(this);
 }
 
-// 0x710002ab88
 void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index) {
     if (index >= signal->m_ChannelNum) {
         return;
     }
     Channel* channel = &signal->m_Channels[index];
-    // FAKE: main forms the channel's address before StopAnime (ours after it); no code.
+    // FAKE: the original forms the channel's address before StopAnime (ours after it); no code.
     FAKE_VALUE(channel);
     StopAnime(signal, index, false);
     signal->m_Target = target;
@@ -313,20 +306,18 @@ void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, c
         StopAnime(signal, index, false);
         return;
     }
-    bool looped = signal->m_Target->isVisible(index);
+    bool looped = signal->m_Target->isAnimeLooped(index);
     channel->m_IsRestarted = true;
     channel->m_IsLooped = looped;
     signal->m_ActiveChannels |= 1 << (index & 0x1f);
-    signal->m_Owner->ActivateEffectSignal(signal);
+    signal->m_Owner->PlayEffectSignal(signal);
 }
 
-// 0x710002ad88
 void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_ChannelNum) {
         return;
     }
     Channel& channel = signal->m_Channels[index];
-    // The elements are read through a reference taken before the check (main forms its address apart from the count's).
     Element*& channelElements = channel.m_Elements;
     // Only while a channel plays.
     if (signal->m_ActiveChannels != 0) {
@@ -368,13 +359,12 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
         }
         signal->m_ActiveChannels &= ~(1u << (index & 0x1f));
         if (signal->m_ActiveChannels == 0) {
-            signal->m_Owner->ReleaseEffectSignal(signal);
+            signal->m_Owner->IdleEffectSignal(signal);
         }
     }
     signal->m_IsTriggerDisabled = false;
 }
 
-// 0x710002afd8
 void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
     if (index >= signal->m_ChannelNum) {
         return;
@@ -403,10 +393,9 @@ void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
     channel.m_IsRestarted = true;
 }
 
-// 0x710002b0e8
 void EffectSignal::EnableTrigger() { m_IsTriggerDisabled = false; }
 
-// 0x710002b0f0
+/** Creates the effect of an entry, at its bone or at its own place. */
 void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry) {
     char label[0x40];
     Sprintf(label, sizeof(label), "%s%s", entry->name, m_Suffix);
@@ -414,27 +403,25 @@ void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::
         return;
     }
     if (entry->atBone) {
-        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, entry->bone,
+        element->m_Effect = m_Factory->create(channel->m_Label, label, entry->bone,
                                               m_Target);
         return;
     }
     if (entry->isAbsolute) {
-        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
+        element->m_Effect = m_Factory->create(channel->m_Label, label,
                                               entry->offset[0], entry->offset[1], entry->offset[2]);
         return;
     }
     fnd::Vec3 pos = m_Target->getPosition();
     if (entry->offset[0] == 0.0f && entry->offset[1] == 0.0f && entry->offset[2] == 0.0f) {
         element->m_Effect =
-            m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label, pos.x, pos.y, pos.z);
+            m_Factory->create(channel->m_Label, label, pos.x, pos.y, pos.z);
     } else {
         f32 x = pos.x, y = pos.y, z = pos.z;
-        element->m_Effect = m_Factory->create(reinterpret_cast<SoundSignal*>(channel->m_Label), label,
+        element->m_Effect = m_Factory->create(channel->m_Label, label,
                                               x + entry->offset[0], y + entry->offset[1],
                                               z + entry->offset[2]);
     }
 }
-
-// 0x710002b238: GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in the class.
 
 }  // namespace snd

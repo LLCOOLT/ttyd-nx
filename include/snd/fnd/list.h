@@ -3,7 +3,7 @@
 // snd::fnd::List<T>: the sound library's intrusive list. Each T holds a ListNode<T> at a fixed
 // offset, which the list keeps (m_Offset); the manager keeps its slots, listeners, actors, voices
 // and signals in such lists, and the file manager its files. The list also keeps pointers to its
-// own head and tail, through which it reads them. The names are invented; the layout is from
+// own head and tail, through which it reads them. the layout is from
 // snd::Manager's and snd::FileManager's code.
 
 #include <stddef.h>
@@ -25,8 +25,10 @@ public:
     explicit List(size_t offset) : m_Head(nullptr), m_Tail(nullptr), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {
         m_Offset = offset;
     }
-    // The default node offset is 0x8a0, where every list of snd::Manager (the fx list array
-    // included) threads its objects; FileManager sets its own afterwards.
+    /**
+     * The default node offset is 0x8a0, where every list of snd::Manager (the fx list array
+     * included) threads its objects; FileManager sets its own afterwards.
+     */
     List() : List(0x8a0) {}
 
     ListNode<T>* GetNode(T* item) const {
@@ -37,7 +39,7 @@ public:
     T* Back() const { return *m_TailRef; }
     bool IsEmpty() const { return *m_TailRef == nullptr; }
 
-    // Appends `item`.
+    /** Appends `item`. */
     void PushBack(T* item) {
         GetNode(item)->prev = nullptr;
         GetNode(item)->next = nullptr;
@@ -51,7 +53,7 @@ public:
         }
     }
 
-    // Unlinks `item`.
+    /** Unlinks `item`. */
     void Erase(T* item) {
         ListNode<T>* node = GetNode(item);
         if (node->prev == nullptr) {
@@ -69,7 +71,7 @@ public:
         GetNode(item)->next = nullptr;
     }
 
-    // Whether `item` is in the list.
+    /** Whether `item` is in the list. */
     bool Contains(T* item) const {
         for (T* it = Front(); it != nullptr; it = GetNode(it)->next) {
             if (it == item) {

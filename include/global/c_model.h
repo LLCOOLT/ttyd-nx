@@ -1,10 +1,7 @@
 #pragma once
 
-// CModel (RTTI, no namespace; CModelWiiU derives from it): a model format kept from the Wii U
-// version, a set of meshes with their bounding box. Its code is at 0x7100207764-0x7100207978 (the
-// deleting destructor, 0x710020756c, is the abstract-class trap clang 13 cannot match);
-// CModelWiiU's is with the meshes (0x7100211b6c-0x7100211e4c). Slot and member names are invented
-// (NAME_PROVENANCE.md).
+// CModel (RTTI, no namespace; CModelWiiU derives from it): a model format kept from the Wii U version, a
+// set of meshes with their bounding box. Slot and member names are invented (NAME_PROVENANCE.md).
 
 #include <vector>
 
@@ -15,17 +12,17 @@
 class CModel {
 public:
     virtual ~CModel();
-    // Makes room for `count` meshes (slot 2; CModelWiiU's is 0x7100211b6c).
+    /** Makes room for `count` meshes (slot 2). */
     virtual void Allocate(u32 count);
-    // Reads the model from `stream` (slot 3; CModelWiiU's is 0x7100211c58).
+    /** Reads the model from `stream` (slot 3). */
     virtual void Load(void* stream) = 0;
-    // The bounding box of every mesh (slot 4, 0x710020783c).
+    /** The bounding box of every mesh (slot 4). */
     virtual void CalcBounds();
-    // The vertex and index totals of the meshes (slot 5, 0x7100207928).
+    /** The vertex and index totals of the meshes (slot 5). */
     virtual void CalcCounts();
-    // Mesh `index` (slot 6; CModelWiiU's is 0x7100211d20).
+    /** Mesh `index` (slot 6). */
     virtual CMeshT* GetMesh();
-    // Slot 7.
+    /** Slot 7. */
     virtual void Reserved();
 
     u32 m_MeshCount = 0;    // 0x08
@@ -41,8 +38,10 @@ public:
 };
 static_assert(sizeof(CModel) == 0x60, "CModel layout");
 
-// Deletes the meshes (0x7100207764). Inline: CModelWiiU's deleting destructor (0x7100211e4c)
-// inlines it at compile time, so the vector's first `end = begin` store dies before the delete.
+/**
+ * Deletes the meshes. Inline: CModelWiiU's deleting destructor inlines it at compile time, so the
+ * vector's first `end = begin` store dies before the delete.
+ */
 inline CModel::~CModel() {
     if (m_Meshes != nullptr) {
         delete[] m_Meshes;
@@ -55,8 +54,8 @@ inline CModel::~CModel() {
 class CModelWiiU : public CModel {
 public:
     virtual ~CModelWiiU() {}
-    virtual void Allocate(u32 count);     // 0x7100211b6c
-    virtual void Load(void* stream);      // 0x7100211c58
-    virtual CMeshT* GetMesh();   // 0x7100211d20: a function-local static mesh
-    virtual void Reserved();               // 0x7100211e48
+    virtual void Allocate(u32 count);
+    virtual void Load(void* stream);
+    virtual CMeshT* GetMesh();   // a function-local static mesh
+    virtual void Reserved();
 };

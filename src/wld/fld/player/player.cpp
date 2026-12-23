@@ -989,16 +989,6 @@ collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleB
     return static_cast<::collision::result::ResultMeshHit*>(results->Get(typeid(::collision::result::ResultMeshHit)));
 }
 
-// Reads an unmapped f32 field from `g_CollisionParam` at byte `offset`.
-static inline f32 ReadCollisionParamF32(size_t offset) {
-    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
-}
-
-// Reads an unmapped s32 field from `g_CollisionParam` at byte `offset`.
-static inline s32 ReadCollisionParamS32(size_t offset) {
-    return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
-}
-
 static inline f32 ReadActionParamF32(size_t offset) {
     return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_ActionParam) + offset);
 }
@@ -1703,7 +1693,7 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
         return true;
     }
     f32 normalY = result.m_Hit.m_Normal.get_y();
-    if (g_CollisionParam.m_FloorNormalY >= normalY) {
+    if (collision::dbg::g_DebugFlag.m_FloorNormalY >= normalY) {
         return true;
     }
     // The object hit is named by the name of the character it belongs to.
@@ -2442,7 +2432,7 @@ void Player::updateMove() {
         hitObj->noStepPass =
             (m_SystemCtrl->moveDiff.get_x() != 0.0f || m_SystemCtrl->moveDiff.get_z() != 0.0f);
     }
-    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll && m_Pera->m_Type != chr::PERA_ROLL &&
+    if (collision::dbg::g_DebugFlag.m_EllipseTest && m_Pera->m_Type != chr::PERA_ROLL &&
         !isState(STATE_ROLL_MODE_END)) {
         m_HitObj->slopeTime = -m_ModelLoads.m_Model->getCamAngle();
         m_HitObj->slopeSet = false;
@@ -3618,7 +3608,7 @@ blink_done:
                             found = true;
                         }
                     }
-                    if (collision::dbg::g_DebugFlag.m_2d0) {
+                    if (collision::dbg::g_DebugFlag.m_DrawWallEdge) {
                         dbg::g_DrawManager->m_Style->m_Width = 0.5f;
                         dbg::g_DrawManager->m_Style->m_Mode = 2;
                         dbg::g_DrawManager->m_Style->m_Enabled = true;
@@ -3680,7 +3670,7 @@ blink_done:
                 }
             }
         }
-        if (collision::dbg::g_DebugFlag.m_2d0) {
+        if (collision::dbg::g_DebugFlag.m_DrawWallEdge) {
             dbg::g_DrawManager->m_Style->m_Width = 0.5f;
             dbg::g_DrawManager->m_Style->m_Mode = 2;
             dbg::g_DrawManager->m_Style->m_Enabled = true;
@@ -3890,7 +3880,7 @@ blink_done:
         m_SlideHistory.push_back(math::Vec3(sx, 0.0f, sy));
         f32 dot = m_SlideHistory.front().Dot(m_SlideHistory.back());
         m_SlideWithStick = dot < 0.0f;
-        u64 maxHistory = static_cast<u64>(collision::dbg::g_DebugFlag.m_174);
+        u64 maxHistory = static_cast<u64>(collision::dbg::g_DebugFlag.m_SlideHistoryMax);
         while (m_SlideHistory.size() > maxHistory) {
             m_SlideHistory.pop_front();
         }
@@ -4211,7 +4201,7 @@ void Player::updateHit() {
             UpdateFloorOffset(this, m_HitObj->floors.begin(), static_cast<s32>(m_HitObj->floors.count));
         }
     }
-    if (collision::dbg::g_DebugFlag.m_0b4) {
+    if (collision::dbg::g_DebugFlag.m_NoFloorOffset) {
         FloorOffset(m_SystemCtrl.get()) = math::Vec3(0.0f, 0.0f, 0.0f);
     }
 
@@ -5427,13 +5417,13 @@ void Player::applyYoshiColor() {
         if (texIdx == -1) {
             continue;
         }
-        nn::g3d::ResFile::ExternalFile* external = resFile->GetExternalFile(texIdx);
+        nn::g3d::ResExternalFile* external = resFile->GetExternalFile(texIdx);
         if (external == nullptr) {
             continue;
         }
-        nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(external->data);
-        // FAKE: obj is read through a cast of the node, not `->obj`, so GVN's PRE after the loop
-        // carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
+        nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(external->pData);
+        // FAKE: obj is read through a cast of the node, not `->obj`, so GVN's PRE after
+        // the loop carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
         gfx::models::DefaultObj* obj = *reinterpret_cast<gfx::models::DefaultObj**>(model->m_Objs[i]);
         s32 materialCount = obj->m_G3dModel.GetMaterialCount();
         for (s32 j = 0; j < materialCount; j++) {

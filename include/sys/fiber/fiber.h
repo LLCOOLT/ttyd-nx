@@ -21,14 +21,14 @@ public:
 
     explicit Fiber(const Function& function);
     virtual ~Fiber();
-    // Called on the fiber after the function returns. Does nothing here.
+    /** Called on the fiber after the function returns. Does nothing here. */
     virtual void OnFinish();
 
-    // Switches to the fiber; it switches back when it waits or finishes.
+    /** Switches to the fiber; it switches back when it waits or finishes. */
     void Resume() { nn::os::SwitchToFiber(&m_Fiber); }
     bool IsAlive() const { return m_IsAlive; }
 
-    // Runs on the fiber: the function, then OnFinish.
+    /** Runs on the fiber: the function, then OnFinish. */
     void Run() {
         if (m_Function) {
             m_Function(this);
@@ -46,14 +46,16 @@ private:
 
 typedef std::list<std::unique_ptr<Fiber>> FiberList;
 
-// The running fibers (RTTI sys::fiber::Manager, of the frame loop's bind; member names invented).
+/** The running fibers (RTTI sys::fiber::Manager, of the frame loop's bind; member names invented). */
 class Manager {
 public:
-    // Resumes every live fiber in turn and deletes the ones that have finished.
+    /** Resumes every live fiber in turn and deletes the ones that have finished. */
     void main();
 
-    // Runs `function` on a new fiber until it first waits. The fiber is kept here while it is
-    // alive; one that has already finished is deleted, and the pointer returned is stale.
+    /**
+     * Runs `function` on a new fiber until it first waits. The fiber is kept here while it is
+     * alive; one that has already finished is deleted, and the pointer returned is stale.
+     */
     template <class F>
     Fiber* create(F function) {
         Fiber* fiber = new Fiber(function);
@@ -69,7 +71,7 @@ public:
     FiberList m_Fibers;
 };
 
-extern Manager* g_Manager;  // 0x7102525010
+extern Manager* g_Manager;
 
 }  // namespace fiber
 }  // namespace sys

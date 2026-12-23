@@ -12,7 +12,7 @@
 namespace nn {
 namespace util {
 
-// A length-prefixed name in a resource file: the characters follow the 16-bit length.
+/** A length-prefixed name in a resource file: the characters follow the 16-bit length. */
 struct BinString {
     u16 length;
     char chars[1];
@@ -20,16 +20,16 @@ struct BinString {
 
 class ResDic {
 public:
-    // The number of names.
+    /** The number of names. */
     int GetCount() const { return m_Count; }
-    // The i-th name (a length-prefixed string; the characters follow the 16-bit length).
+    /** The i-th name (a length-prefixed string; the characters follow the 16-bit length). */
     const char* GetKeyString(int index) const { return m_Entries[index + 1].pKey->chars; }
     std::string_view GetKey(int index) const {
         const BinString* pKey = m_Entries[index + 1].pKey;
         return std::string_view(pKey->chars, pKey->length);
     }
 
-    // The index of the name `key`, or -1.
+    /** The index of the name `key`, or -1. */
     int FindIndex(const std::string_view& key) const {
         const Entry* pEntry = FindImpl(key);
         const BinString* found = pEntry->pKey;
@@ -42,12 +42,14 @@ public:
         return -1;
     }
 
-    // The index of the name `pKey` (null for the empty name), or -1.
+    /** The index of the name `pKey` (null for the empty name), or -1. */
     int FindIndex(const char* pKey) const {
         return FindIndex(std::string_view(pKey, pKey != nullptr ? std::strlen(pKey) : 0));
     }
 
-    // The index of the entry the trie leads `pKey` to, for a name known to be there (no compare of the name).
+    /**
+     * The index of the entry the trie leads `pKey` to, for a name known to be there (no compare of the name).
+     */
     int FindIndexUnverified(const char* pKey) const {
         std::string_view key(pKey, pKey != nullptr ? std::strlen(pKey) : 0);
         return static_cast<int>(FindImpl(key) - &m_Entries[1]);
@@ -56,8 +58,10 @@ public:
 private:
     struct Entry;
 
-    // The entry the trie leads `key` to: each step down tests the bit `refBit` of the key, counted
-    // from its last character, until the bits stop increasing.
+    /**
+     * The entry the trie leads `key` to: each step down tests the bit `refBit` of the key, counted
+     * from its last character, until the bits stop increasing.
+     */
     const Entry* FindImpl(const std::string_view& key) const {
         const Entry* pParent = &m_Entries[0];
         const Entry* pChild = &m_Entries[pParent->children[0]];

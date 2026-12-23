@@ -1,6 +1,6 @@
 #pragma once
 
-// The user data of NintendoWare g3d resources (statically linked into main).
+// The user data of NintendoWare g3d resources (linked into the game).
 
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "types.h"
@@ -8,7 +8,7 @@
 namespace nn {
 namespace g3d {
 
-// A user data entry of a resource (0x40 bytes): a named array of values.
+/** A user data entry of a resource (0x40 bytes): a named array of values. */
 class ResUserData {
 public:
     enum Type {
@@ -21,7 +21,7 @@ public:
     Type GetType() const { return static_cast<Type>(m_Type); }
     const float* GetFloat() const { return static_cast<const float*>(m_pData); }
     const s32* GetInt() const { return static_cast<const s32*>(m_pData); }
-    // The strings of a string entry (type 2), each a length-prefixed name.
+    /** The strings of a string entry (type 2), each a length-prefixed name. */
     const nn::util::BinString* const* GetString() const {
         return static_cast<const nn::util::BinString* const*>(m_pData);
     }

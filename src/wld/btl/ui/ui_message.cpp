@@ -1,4 +1,4 @@
-// The battle's message windows (unit wld/btl/ui/ui_message, 0x7100789440).
+// The battle's message windows (unit wld/btl/ui/ui_message).
 
 #include <cstring>
 
@@ -19,19 +19,19 @@ UIMessage::~UIMessage() {}
 
 namespace {
 
-// The text pane of the explanations, its flags and the size of the text buffer.
+/** The text pane of the explanations, its flags and the size of the text buffer. */
 const char* const EXPLAIN_TEXT_PANE = "Txt_Explan";
 const u32 EXPLAIN_TEXT_FLAGS = 0x20010;
 const s32 EXPLAIN_TEXT_SIZE = 0x100;
-// The windows that stack (AnnounceMessageArgString's), and the ones that show a number.
+/** The windows that stack (AnnounceMessageArgString's), and the ones that show a number. */
 const s32 EXPLAIN_STACK_FIRST = 1;
 const s32 EXPLAIN_STACK_COUNT = 5;
 const s32 EXPLAIN_NUMBER_WINDOW = 6;
 const s32 EXPLAIN_NUMBER_WINDOW2 = 8;
-// The frame the windows' animations are put at to show them at once.
+/** The frame the windows' animations are put at to show them at once. */
 const f32 ANIME_END_FRAME = 999.0f;
 
-// The value of the battle parameter called `name` (the search has no end: the name must exist).
+/** The value of the battle parameter called `name` (the search has no end: the name must exist). */
 inline f32 FindParamValue(const char* name) {
     data::ParamData* param =
         static_cast<data::ParamData*>(data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -42,8 +42,10 @@ inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// A message argument as a pointer or 64-bit integer (0 for a float or none): unit::UnitWork::getPointer
-// with the types tested in another order.
+/**
+ * A message argument as a pointer or 64-bit integer (0 for a float or none): unit::UnitWork::getPointer with
+ * the types tested in another order.
+ */
 // FAKE: main tests UNITWORK_STRING, UNITWORK_INT and UNITWORK_POINTER in that order here; reordering
 // UnitWork::getPointer itself loses five battle unit functions.
 inline s64 ArgPointer(const unit::UnitWork& value) {
@@ -61,8 +63,7 @@ inline s64 ArgPointer(const unit::UnitWork& value) {
 
 }  // namespace
 
-// Creates the window layout and the explanation windows.
-// 0x7100789488
+/** Creates the window layout and the explanation windows. */
 void UIMessage::entry() {
     m_State = 0;
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
@@ -85,8 +86,7 @@ void UIMessage::entry() {
     }
 }
 
-// Frees the windows.
-// 0x710078a160
+/** Frees the windows. */
 void UIMessage::release() {
     UIBase::release();
     m_Layout = nullptr;
@@ -98,10 +98,11 @@ void UIMessage::release() {
     }
 }
 
-// Counts each open window's frames down and closes it when they run out (or, once it has been
-// up SYS_MSG_MIN_DISP_FRAME, when A or B is pressed); a window waiting for its delay starts its
-// opening when the delay runs out.
-// 0x710078a250
+/**
+ * Counts each open window's frames down and closes it when they run out (or, once it has been up
+ * SYS_MSG_MIN_DISP_FRAME, when A or B is pressed); a window waiting for its delay starts its opening when the
+ * delay runs out.
+ */
 void UIMessage::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -165,9 +166,10 @@ void UIMessage::update() {
     }
 }
 
-// Plays the closing of explanation window `index` (put at its end while the action command
-// help is shown, which shows again), or hides a window already closing. Inlined twice into
-// update in main.
+/**
+ * Plays the closing of explanation window `index` (put at its end while the action command help is shown,
+ * which shows again), or hides a window already closing. Inlined twice into update in main.
+ */
 void UIMessage::closeExplain(s32 index) {
     Explain& explain = m_Explains[index];
     if (explain.m_State == EXPLAIN_STATE_CLOSING) {
@@ -185,9 +187,10 @@ void UIMessage::closeExplain(s32 index) {
     }
 }
 
-// Writes each open window's message (with its argument) and shows the windows that are open
-// and not waiting, then draws the children.
-// 0x710078a668
+/**
+ * Writes each open window's message (with its argument) and shows the windows that are open and not waiting,
+ * then draws the children.
+ */
 void UIMessage::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
@@ -197,7 +200,7 @@ void UIMessage::draw() {
                 explain.m_Layer->hide();
                 continue;
             }
-            char16_t* buffer = reinterpret_cast<char16_t*>(work.m_Data2);
+            char16_t* buffer = work.m_ExpandBuffer;
             // The work value has the layout of a unit::UnitWork (the type, then the value at +0x8).
             const unit::UnitWork& arg = *reinterpret_cast<const unit::UnitWork*>(&work.m_Values[0]);
             s32 window = work.m_Place.m_Window;
@@ -231,10 +234,11 @@ void UIMessage::draw() {
     UIBase::draw();
 }
 
-// Opens the windows of the manager's announcements that have frames and are closed: the
-// window layout's audience number hides, and each window plays its opening (at its end while
-// the action command help is shown, which hides; paused while the announcement waits).
-// 0x710078aa38
+/**
+ * Opens the windows of the manager's announcements that have frames and are closed: the window layout's
+ * audience number hides, and each window plays its opening (at its end while the action command help is
+ * shown, which hides; paused while the announcement waits).
+ */
 void UIMessage::announce() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -265,8 +269,7 @@ void UIMessage::announce() {
     }
 }
 
-// Whether any of the windows is open.
-// 0x710078ac20
+/** Whether any of the windows is open. */
 bool UIMessage::isOpen() {
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         if (m_Explains[i].m_State != EXPLAIN_STATE_CLOSED) {
@@ -276,8 +279,7 @@ bool UIMessage::isOpen() {
     return false;
 }
 
-// Once the layouts are loaded, creates the window layout's locators and hides every window.
-// 0x710078ac78
+/** Once the layouts are loaded, creates the window layout's locators and hides every window. */
 void UIMessage::setup() {
     if (!m_Layout->isReady()) {
         return;
@@ -297,13 +299,13 @@ void UIMessage::setup() {
     m_Ready = true;
 }
 
-// Shows the display.
+/** Shows the display. */
 void UIMessage::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
-// Closes all windows at once.
+/** Closes all windows at once. */
 void UIMessage::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -313,6 +315,7 @@ void UIMessage::hide() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIMessage::getType() {
     return GetStaticType();
 }

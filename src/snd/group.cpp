@@ -16,15 +16,12 @@ namespace snd {
 
 Group* Group::s_Instance;
 
-// 0x710002b60c
 Group::Group(Manager* owner) : m_Owner(owner), m_LevelCount(0), m_Initialized(false), m_Updating(false) {}
 
-// 0x710002b840
 Group::~Group() {
     Clear();
 }
 
-// 0x710002b900
 void Group::Clear() {
     if (!m_Initialized) {
         return;
@@ -38,13 +35,11 @@ void Group::Clear() {
     m_Initialized = false;
 }
 
-// 0x710002baa8
 Group* Group::Create(Manager* owner) {
     s_Instance = new (Alloc(sizeof(Group), ALLOC_ALIGNMENT)) Group(owner);
     return s_Instance;
 }
 
-// 0x710002bafc
 void Group::Initialize() {
     if (m_Initialized) {
         return;
@@ -53,11 +48,9 @@ void Group::Initialize() {
     m_Initialized = true;
 }
 
-// Has nothing to take down.
-// 0x710002bb20
+/** Has nothing to take down. */
 void Group::Finalize() {}
 
-// 0x710002bb24
 void Group::Update() {
     if (m_Updating) {
         return;
@@ -102,11 +95,7 @@ void Group::Update() {
                         s32 offset = item->offset;
                         s32 size = item->size;
                         m_Owner->m_Mutex.Lock();
-                        // FIXME: slot 25 takes (data, size, archive) here; Base declares it
-                        // (s32* id, void* heap, s32 archive).
-                        target::g_Target->LoadDataTo(reinterpret_cast<s32*>(reinterpret_cast<u8*>(data) + offset),
-                                                     reinterpret_cast<void*>(static_cast<intptr_t>(size)),
-                                                     level.loadFlags[index]);
+                        target::g_Target->AddGroupFile(reinterpret_cast<u8*>(data) + offset, size, level.loadFlags[index]);
                         m_Owner->m_Mutex.Unlock();
                     }
                 } else {
@@ -134,10 +123,7 @@ void Group::Update() {
                     for (s32 i = 0; i < level->fileCount; i++) {
                         if (level->data[i] != nullptr) {
                             m_Owner->m_Mutex.Lock();
-                            // FIXME: slot 26 takes (data, size, archive) here; Base declares
-                            // it (void* heap, void* data, s32 archive).
-                            target::g_Target->LoadDataTo(static_cast<void*>(level->data[i]),
-                                                         reinterpret_cast<void*>(static_cast<intptr_t>(level->sizes[i])), 0);
+                            target::g_Target->RemoveGroupFile(level->data[i], level->sizes[i], 0);
                             target::g_Target->FreeDataBuffer(level->data[i]);
                             m_Owner->m_Mutex.Unlock();
                             level->data[i] = nullptr;
@@ -150,7 +136,7 @@ void Group::Update() {
                         target::g_Target->LoadHeapLevel(level->heapLevel);
                         m_Owner->m_Mutex.Unlock();
                         count = m_LevelCount - 1;
-                        // FAKE: main schedules the store and the compare apart from the count, in both arms.
+                        // FAKE: keeps the store apart from the count, in both arms.
                         FAKE_NEW_BLOCK();
                         m_LevelCount = count;
                         if (strcmp(level->name, command->name) == 0) {
@@ -181,7 +167,7 @@ void Group::Update() {
     m_Updating = false;
 }
 
-// 0x710002c040
+/** Whether no load or unload waits to be done. */
 bool Group::IsDone() {
     bool done = true;
     if (!static_cast<target::BaseNX*>(target::g_Target)->m_Finalized) {
@@ -195,12 +181,11 @@ bool Group::IsDone() {
     return done;
 }
 
-// 0x710002c0c4
 void Group::Push(const char* name) {
     PushLevel(name);
 }
 
-// 0x710002c0c8
+/** Asks for a new level of the sound heap named `name`, unless there is one. */
 void Group::PushLevel(const char* name) {
     m_Mutex.Lock();
     for (s32 i = 0; i < m_LevelCount; i++) {
@@ -219,12 +204,11 @@ void Group::PushLevel(const char* name) {
     m_Mutex.Unlock();
 }
 
-// 0x710002c1e0
 void Group::Pop(const char* name) {
     PopLevel(name);
 }
 
-// 0x710002c1e4
+/** Asks for the level `name` of the sound heap to be given back. */
 void Group::PopLevel(const char* name) {
     m_Mutex.Lock();
     for (s32 i = 0; i < m_LevelCount; i++) {
@@ -243,7 +227,6 @@ void Group::PopLevel(const char* name) {
     m_Mutex.Unlock();
 }
 
-// 0x710002c314
 void Group::LoadItem(const char* name) {
     s32 archive;
     void* data;
@@ -262,7 +245,7 @@ void Group::LoadItem(const char* name) {
     m_Mutex.Unlock();
 }
 
-// 0x710002c434
+/** Asks for the sound group `name` to be loaded. */
 void Group::LoadGroup(const char* name) {
     Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
     command->type = COMMAND_LOAD_GROUP;

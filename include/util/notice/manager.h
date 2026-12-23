@@ -24,9 +24,9 @@ const s32 PriorityLevel_Lowest = 4;
 
 class Manager {
 public:
-    // One registered callback. It holds a reference to the script function.
+    /** One registered callback. It holds a reference to the script function. */
     struct Entry {
-        // Takes over the caller's reference to `func`.
+        /** Takes over the caller's reference to `func`. */
         Entry(u32 id, s32 priority, asIScriptFunction* func) : id(id), priority(priority), func(func) {}
         Entry(const Entry& other);
         Entry& operator=(const Entry& other);
@@ -37,13 +37,13 @@ public:
         asIScriptFunction* func;
     };
 
-    // The order the callbacks of a level are called in.
+    /** The order the callbacks of a level are called in. */
     enum NoticeOrder {
         NoticeOrder_Ascending = 0,
         NoticeOrder_Descending = 1,
     };
 
-    // The callbacks of one notice type.
+    /** The callbacks of one notice type. */
     struct Type {
         Type() : counter(0) {}
         Type(const Type& other) = default;
@@ -57,16 +57,20 @@ public:
     Manager();
     virtual ~Manager();
 
-    // Script constructor and destructor (asCALL_CDECL_OBJLAST).
+    /** Script constructor and destructor (asCALL_CDECL_OBJLAST). */
     static void Construct(Manager* self);
     static void Destruct(Manager* self);
 
-    // Adds `func` to the callbacks of `type`, at `index` or at the end, and returns its id (0 on
-    // failure). Takes over the caller's reference to `func`.
+    /**
+     * Adds `func` to the callbacks of `type`, at `index` or at the end, and returns its id (0 on
+     * failure). Takes over the caller's reference to `func`.
+     */
     u32 AddFunc(s32 type, asIScriptFunction* func, s32 priority_level);
     u32 AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 priority_level);
-    // The `func` forms search the entries [begin_index, begin_index + num_index), all of them
-    // after begin_index when num_index is negative.
+    /**
+     * The `func` forms search the entries [begin_index, begin_index + num_index), all of them
+     * after begin_index when num_index is negative.
+     */
     bool RemoveFunc(s32 type, asIScriptFunction* func, s32 begin_index, s32 num_index);
     bool RemoveID(s32 type, u32 id);
     bool RemoveIndex(s32 type, s32 index);
@@ -87,9 +91,10 @@ public:
     bool NoticeAscending(s32 type, s32 begin_index, s32 num_index);
     bool NoticeDescending(s32 type, s32 begin_index, s32 num_index);
 
-    // Calls the callbacks of `type` level by level, each level in the given index order. A
-    // native that waits: each callback runs in its own context, and the next one starts once
-    // it has ended (0x710087ecd8).
+    /**
+     * Calls the callbacks of `type` level by level, each level in the given index order. A native
+     * that waits: each callback runs in its own context, and the next one starts once it has ended.
+     */
     bool NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 num_index);
 
     // Number of notice types, script property `TypeMax`.
@@ -97,7 +102,7 @@ public:
 
 private:
     bool HasType(s32 type) const { return type >= 0 && static_cast<u32>(type) < m_Types.size(); }
-    // Whether `id` was given out for `type`.
+    /** Whether `id` was given out for `type`. */
     bool IsTypeID(s32 type, u32 id) const { return id != 0 && (id & m_TypeMask) >> m_TypeShift == static_cast<u32>(type); }
 
     // An id is a counter and the type, each masked and shifted into place.

@@ -1,7 +1,7 @@
 #pragma once
 
 // The game's user-interface objects: a 0x120-byte object created at start-up; it holds the HUD's
-// items. Only the members the natives use are mapped.
+// items.
 
 #include <map>
 #include <string>
@@ -25,70 +25,70 @@ class Layer;
 
 namespace hud {
 
-// The index of icon `name` in the HUD icon archive (0x710096db60).
+/** The index of icon `name` in the HUD icon archive. */
 s32 IconGetIndex(const char* name, bool);
 
 class Balloon;
 class MonosiriBalloon;
 
-// The class is ui::hud::Manager: the std::function lambdas of its addBind are named
-// ui::hud::Manager::addBind(char const*)::$_0.
+/**
+ * The class is ui::hud::Manager: the std::function lambdas of its addBind are named
+ * ui::hud::Manager::addBind(char const*)::$_0.
+ */
 class Manager {
 public:
     typedef nn::util::IntrusiveList<Item, nn::util::IntrusiveListBaseNodeTraits<Item> > ItemList;
 
-    // Starts the process "hud->main" that runs main() every frame (0x71006a1cfc).
+    // Starts the process "hud->main" that runs main every frame.
     Manager();
 
-    // One frame of the HUD (0x71006a1e90): the status bar's timers, then the items.
+    // One frame of the HUD: the status bar's timers, then the items.
     void main();
 
-    // A layer the manager keeps under `name`, created on first use (0x71006a3a50).
+    // A layer the manager keeps under `name`, created on first use.
     Layer* addBind(const char* name);
-    // The layer kept under `name`, or null (0x71006a3f4c).
+    // The layer kept under `name`, or null.
     Layer* findBind(const char* name);
-    // Releases the layer kept under `name` and forgets it (0x71006a4060).
+    // Releases the layer kept under `name` and forgets it.
     void removeBind(const char* name);
-    // Releases and deletes every layer (0x71006a445c).
+    // Releases and deletes every layer.
     void clearBinds();
-    // Opens the pause menu on `page`, and on its item page at the item `item` (0x71006a345c,
-    // 0x71006a372c; names invented).
+    // Opens the pause menu on `page`, and on its item page at the item `item`.
     void openMenu(s32 page);
     void openItemMenu(const as::string& item);
-    // The party, item, badge and journal pages from the field's shortcuts (0x71006a3514,
-    // 0x71006a3674, 0x71006a37f0, 0x71006a3998; `this` is not read, names invented).
+    // The party, item, badge and journal pages from the field's shortcuts (`this` is not read, names
+    // invented).
     void openPartyMenu();
     void openItemMenu();
     void openBadgeMenu();
     void openJournalMenu();
-    // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called
-    // `sampler` of every material of `model` (0x71006a2740; not decompiled yet, name invented).
+    // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called `sampler` of
+    // every material of `model`.
     void setIconTexture(void* model, const char* sampler, const char* texture);
-    // The same for the material `material` only (0x71006a251c).
+    // The same for the material `material` only.
     void setIconTexture(void* model, const char* material, const char* sampler, const char* texture);
-    // Deletes the items and forgets the item pointers (0x71006a219c).
+    // Deletes the items and forgets the item pointers.
     void reset();
-    // Releases the files of m_FileLists and m_Files (0x71006a2300).
+    // Releases the files of m_FileLists and m_Files.
     void releaseFiles();
-    // Opens icon archive `index` (below 10) into m_FileLists (0x71006a2444).
+    // Opens icon archive `index` (below 10) into m_FileLists.
     void loadIconFile(u32 index);
-    // The texture called `name` of `file`, or null (0x71006a2968).
+    // The texture called `name` of `file`, or null.
     void* findTexture(void* file, const char* name);
-    // Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of
-    // `model` (0x71006a2a88).
+    // Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of `model`.
     void bindTexture(void* file, const char* material, const char* sampler, void* model);
-    // The name of the texture of icon `icon` in the icon archive, the large ring for the small
-    // one when `large` (0x71006a2c98).
+    // The name of the texture of icon `icon` in the icon archive, the large ring for the small one when
+    // `large`.
     const char* getIconTextureName(const char* icon, bool large);
-    // Opens the HUD's files: the icon archives and Info_Access.bfres (0x71006a2d08).
+    // Opens the HUD's files: the icon archives and Info_Access.bfres.
     void loadFiles();
 
     // Cleared by the constructor; no code seen so far reads it.
     u64 pad_0 = 0;
-    // Files the manager holds, released by 0x71006a2300.
+    // Files the manager holds.
     std::vector<fs::File*> m_FileLists[2];  // 0x08
     fs::File* m_Files[3] = {};              // 0x38
-    ItemList m_Items;                       // 0x50: the items main() runs
+    ItemList m_Items;                       // 0x50: the items main runs
     // The access balloon over Mario (player::EnableBalloonForceOff closes it).
     Balloon* m_Balloon = nullptr;                  // 0x60
     MonosiriBalloon* m_MonosiriBalloon = nullptr;  // 0x68
@@ -104,14 +104,14 @@ public:
     hud::SelectWindow* m_SelectWindow = nullptr;
     hud::Keyboard* m_Keyboard = nullptr;
     hud::TouRanking* m_TouRanking = nullptr;
-    u64 pad_d0 = 0;
+    PartySelect* m_PartySelect = nullptr;  // 0xd0
 
     hud::Incoming* m_MailNotice = nullptr;  // 0xd8
     u64 pad_e0 = 0;
-    // Set by main() once every item has prepared.
+    // Set by main once every item has prepared.
     bool m_ItemsPrepared = false;  // 0xe8
     s32 pad_ec = 0;
-    // The status bar's timers in frames (main()).
+    // The status bar's timers in frames (main).
     s32 m_StatusTimer = 0;     // 0xf0
     s32 m_MapChangeTimer = 0;  // 0xf4
     s32 m_MapId = 0;           // 0xf8
@@ -128,7 +128,7 @@ static_assert(offsetof(Manager, m_Binds) == 0x100, "Manager layout");
 
 }  // namespace hud
 
-// 0x7102525050. (ui::Manager is another class, the owner of the scene nodes: ui/ui.h.)
+/** The HUD's manager. (ui::Manager is another class, the owner of the scene nodes: ui/ui.h.) */
 extern hud::Manager* g_Manager;
 
 }  // namespace ui

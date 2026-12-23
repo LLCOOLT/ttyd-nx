@@ -5,7 +5,6 @@
 
 #include "nn/diag/diag_Abort.h"
 #include "nn/util/util_MathEst.h"
-#include "snd/fx/atk/fx_sample.h"
 #include "snd/handle_ptr.h"
 #include "snd/target/base_nx.h"
 #include "snd/target/fx_base.h"
@@ -13,7 +12,6 @@
 namespace snd {
 namespace fx {
 
-// 0x7100866ddc
 FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxSample), 0x20)) nn::atk::FxSample());
@@ -26,7 +24,6 @@ FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxB
     m_Target->m_Aux->SetEffectBuffer(m_Work, m_WorkSize);
 }
 
-// 0x7100866f44
 FxSample::~FxSample() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -37,32 +34,29 @@ FxSample::~FxSample() {
     }
 }
 
-// 0x7100867354
 void FxSample::Release() { FxBase::Release(); }
 
-// 0x7100867358
 void FxSample::Update() {}
 
-// 0x710086735c
 void FxSample::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
-// 0x71008673a0
 void FxSample::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
-// 0x71008673e4
 bool FxSample::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
-// The mono effect `handle` names, through a copy of the handle, or null when it names none (the
-// natives snd::effect::SetMonoEffectParam, src/script/snd/effect.cpp, which declares it; inlined
-// there after the link, so the copy's escape does not untail their closing done()).
+/**
+ * The mono effect `handle` names, through a copy of the handle, or null when it names none (the
+ * natives snd::effect::SetMonoEffectParam, src/script/snd/effect.cpp, which declares it; inlined
+ * there after the link, so the copy's escape does not untail their closing done()).
+ */
 FxSample* GetMonoEffect(Handle& handle) {
     Handle copy = handle;
     return copy.DynamicCast<FxSample>();
@@ -74,18 +68,16 @@ FxSample* GetMonoEffect(Handle& handle) {
 namespace nn {
 namespace atk {
 
-// 0x7100867a10
 FxSample::FxSample() : m_Work(nullptr) {
     m_BiQuad.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     m_BiQuad->m_Coef->SetType(snd::coef::FILTER_TYPE_NONE);
 }
 
-// 0x7100867ac0
 FxSample::~FxSample() {
     m_BiQuad.reset(nullptr);
 }
 
-// Runs one sample of the pair (`a`, `b`) through the history `history` of the filter.
+/** Runs one sample of the pair (`a`, `b`) through the history `history` of the filter. */
 static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::coef::BiQuadCoef* coef, float x, float wet) {
     float x1 = history.x1;
     float x2 = history.x2;
@@ -108,8 +100,7 @@ static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::c
     return out;
 }
 
-// Crossfeeds the channel pairs (0, 1) and (2, 3) and mixes in their filtered signal.
-// 0x7100867c30
+/** Crossfeeds the channel pairs (0, 1) and (2, 3) and mixes in their filtered signal. */
 void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameSize = arg.sampleCountPerAudioFrame * arg.channelCount;
     int frameCount = arg.readSampleCount / frameSize;
@@ -139,7 +130,6 @@ void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
-// 0x710086800c
 FxSample::BiQuad4::BiQuad4() {
     m_Coef.reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
     uint16_t rate = snd::g_Proxy->GetRendererSampleRate();

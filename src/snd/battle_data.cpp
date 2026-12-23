@@ -1,5 +1,4 @@
-// snd::data::GetBattleData and the battle sound data module it reads. Main reaches g_BattleElf
-// directly only from this unit (it defines it) and through the GOT from snd::Battle's unit.
+// snd::data::GetBattleData and the battle sound data module it reads.
 
 #include "snd/battle.h"
 
@@ -9,8 +8,10 @@
 
 namespace snd {
 
-// The sound data of the battle `name`, null when there is none or the battle data has none of that name.
-// 0x71007ea110
+/**
+ * The sound data of the battle `name`, null when there is none or the battle data has none of that
+ * name.
+ */
 const BattleData* data::GetBattleData(const char* name) {
     const DataList<BattleData>* list = static_cast<const DataList<BattleData>*>(
         g_BattleElf.DynamicCast<data::DataFile>()->FindFunction("snd::data::s_battleDataList"));

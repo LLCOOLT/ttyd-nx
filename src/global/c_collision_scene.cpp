@@ -1,4 +1,4 @@
-// CCollisionScene, the collision scene of a map (0x710021c044-0x710021c5b0).
+// CCollisionScene, the collision scene of a map.
 
 #include "global/c_collision_scene.h"
 
@@ -27,12 +27,13 @@ CCollisionScene::~CCollisionScene() {
     m_GroupNodeCount = 0;
 }
 
+/** Deletes m_FaceLists. */
 void CCollisionScene::DeleteFaceLists() {
     delete m_FaceLists;
     m_FaceLists = nullptr;
 }
 
-// 0x710021c5b0
+/** Replaces m_FaceLists with an empty grid over the mesh's bounds. */
 void CCollisionScene::CreateFaceLists(u32 dimension) {
     DeleteFaceLists();
     FaceLists* lists = new FaceLists;
@@ -69,6 +70,7 @@ s32 CBShapeData::FindAabb(const char* name) const {
     return -1;
 }
 
+/** The index of the turned box called `name`, -1 for none. */
 s32 CBShapeData::FindObb(const char* name) const {
     for (u32 i = 0; i < m_Obbs.m_Count; i++) {
         if (strcmp(m_NamePool + m_NameOffsets[m_Aabbs.m_Count + i], name) == 0) {
@@ -78,6 +80,7 @@ s32 CBShapeData::FindObb(const char* name) const {
     return -1;
 }
 
+/** The index of the hull called `name`, -1 for none. */
 s32 CBShapeData::FindHull(const char* name) const {
     for (u32 i = 0; i < m_Hulls.m_Count; i++) {
         if (strcmp(m_NamePool + m_NameOffsets[m_Obbs.m_Count + m_Aabbs.m_Count + i], name) == 0) {
@@ -87,6 +90,7 @@ s32 CBShapeData::FindHull(const char* name) const {
     return -1;
 }
 
+/** The first mesh of the model's array in collision group `group`, or -1. */
 s32 CCollisionScene::FindMeshGroup(u16 group) const {
     for (u32 i = 0; i < m_Model.m_MeshCount; i++) {
         if (m_Model.m_Meshes[i].m_Group == group) {

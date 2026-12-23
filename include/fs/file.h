@@ -23,12 +23,12 @@ namespace fs {
 
 class Manager;
 
-// The name of a file in the three forms the loader needs. A missing name is stored as "*".
+/** The name of a file in the three forms the loader needs. A missing name is stored as "*". */
 class FilePath {
 public:
     static const size_t LENGTH = 0x100;
 
-    // 0x7100234084. An `absolute` path is not put under the content root.
+    /** An `absolute` path is not put under the content root. */
     FilePath(const char* name, bool absolute);
 
     const char* getName() const { return m_Name[0] != '*' ? m_Name : nullptr; }
@@ -45,12 +45,9 @@ public:
     u64 m_Hash;
 };
 
-// Writes `<path>.zst` to `out`. Defined in the manager's unit (src/fs/manager.cpp) and inlined at
-// link time into File's loading task, as in main: there the copy of ".zst" is a load from the
-// other unit's string.
+/** Writes `<path>.zst` to `out`. */
 void MakeZstPath(char* out, const char* path);
-// Whether `<path>.zst` exists on disk, for CacheFile's loading task: main's frame there holds a path
-// buffer of FilePath::LENGTH bytes, File's holds a longer one.
+/** Whether `<path>.zst` exists on disk, for CacheFile's loading task. */
 bool CacheExistsZst(const char* path);
 
 // Data owned by a file, released through the deleter of whoever allocated it.
@@ -85,14 +82,14 @@ public:
         setFlags(flags);
     }
 
-    virtual ~File();                    // 0x7100301f60
-    // Reads the data, on a loading thread (0x7100302054).
+    virtual ~File();
+    /** Reads the data, on a loading thread. */
     virtual void _loadingTask();
-    // Finishes the file on the main thread once it is loaded (0x7100302834).
+    /** Finishes the file on the main thread once it is loaded. */
     virtual void _setupTask();
-    // Whether the data is in use by the GPU, so freeing it waits for the frame (0x7100233524).
+    /** Whether the data is in use by the GPU, so freeing it waits for the frame. */
     virtual bool _isGpuResource() { return false; }
-    // Whether the file is ready only after _setupTask (0x710023352c).
+    /** Whether the file is ready only after _setupTask. */
     virtual bool _needsSetup() { return false; }
 
     bool isFlag(u32 flag) const { return (m_Flags & flag) != 0; }
@@ -128,11 +125,11 @@ public:
     nn::os::ReaderWriterLock m_Lock;
 
 private:
-    // Reads a zstd file in chunks and waits until the decode threads have filled m_Data.
+    /** Reads a zstd file in chunks and waits until the decode threads have filled m_Data. */
     void _uncompZst(nn::fs::FileHandle& handle);
 
 protected:
-    // Deletes cache copies, least recently used first, until `size` bytes fit (0x71003028bc).
+    /** Deletes cache copies, least recently used first, until `size` bytes fit. */
     void _reserveCache(s64 size);
 };
 

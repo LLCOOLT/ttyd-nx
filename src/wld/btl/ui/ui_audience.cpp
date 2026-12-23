@@ -1,4 +1,4 @@
-// The audience window of the command menu (unit wld/btl/ui/ui_audience, 0x71007dbdf8).
+// The audience window of the command menu (unit wld/btl/ui/ui_audience).
 
 #include <algorithm>
 
@@ -14,8 +14,7 @@ namespace ui {
 
 UIAudience::~UIAudience() {}
 
-// Loads the window that counts the audience.
-// 0x71007dbe3c
+/** Loads the window that counts the audience. */
 void UIAudience::entry() {
     m_State = 0;
     m_WindowVisible = false;
@@ -29,14 +28,13 @@ void UIAudience::entry() {
     UIBase::entry();
 }
 
-// Frees the window.
+/** Frees the window. */
 void UIAudience::release() {
     UIBase::release();
     m_Glow = nullptr;
 }
 
-// Moves the count shown towards the real size of the audience, and slides the window with it.
-// 0x71007dc0e0
+/** Moves the count shown towards the real size of the audience, and slides the window with it. */
 void UIAudience::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -68,9 +66,7 @@ void UIAudience::update() {
                           0.0f);
 }
 
-// Draws the window with the size of the audience. It stays hidden until Mario has his first Crystal
-// Star.
-// 0x71007dc22c
+/** Draws the window with the size of the audience. It stays hidden until Mario has his first Crystal Star. */
 void UIAudience::draw() {
     UIBase::draw();
     if (m_State != 1) {
@@ -102,18 +98,19 @@ void UIAudience::draw() {
     m_Glow->show();
 }
 
-// Shows the window.
+/** Shows the window. */
 void UIAudience::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Glow->show();
 }
 
-// Hides the window.
+/** Hides the window. */
 void UIAudience::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Glow->hide();
 }
 
+/** Once the layouts are loaded, readies the object. */
 void UIAudience::setup() {
     if (m_Glow->isReady()) {
         m_Glow->createLocator("Num_Audience");
@@ -128,6 +125,7 @@ void UIAudience::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIAudience::getType() {
     return GetStaticType();
 }

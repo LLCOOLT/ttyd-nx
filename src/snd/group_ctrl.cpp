@@ -20,8 +20,10 @@ namespace {
 // The alignment the data files are made with.
 const s32 DATA_FILE_ALIGNMENT = 0x40;
 
-// Unloads the control `name`: pops its heap levels, waits until the groups have let go and
-// forgets the user groups loaded under it.
+/**
+ * Unloads the control `name`: pops its heap levels, waits until the groups have let go and
+ * forgets the user groups loaded under it.
+ */
 // FAKE: always_inline forces UnloadCtrl to inline into UnloadCommon, UnloadBoot, and Pop.
 __attribute__((always_inline)) inline void UnloadCtrl(GroupCtrl& ctrl, const char* name) {
     Manager::GetInstance()->m_Group->Pop(name);
@@ -38,7 +40,7 @@ __attribute__((always_inline)) inline void UnloadCtrl(GroupCtrl& ctrl, const cha
     }
 }
 
-// Queues the load of every group the group data `name` lists.
+/** Queues the load of every group the group data `name` lists. */
 void LoadGroups(const char* name) {
     const data::GroupData* groups = data::GetGroupData(name);
     if (groups == nullptr) {
@@ -64,13 +66,11 @@ inline GroupCtrl::GroupCtrl() {
     m_CommonLoaded = false;
 }
 
-// 0x7100088eac
 GroupCtrl::~GroupCtrl() {
     UnloadCommon();
     UnloadBoot();
 }
 
-// 0x7100088ee0
 void GroupCtrl::UnloadCommon() {
     if (!m_CommonLoaded) {
         return;
@@ -81,7 +81,6 @@ void GroupCtrl::UnloadCommon() {
     m_CommonLoaded = false;
 }
 
-// 0x7100088fd8
 void GroupCtrl::UnloadBoot() {
     if (!m_BootLoaded) {
         return;
@@ -92,14 +91,12 @@ void GroupCtrl::UnloadBoot() {
     m_Top = -1;
 }
 
-// 0x7100089110
 GroupCtrl* GroupCtrl::Create() {
     GroupCtrl* ctrl = new GroupCtrl();
     s_Instance = ctrl;
     return ctrl;
 }
 
-// 0x7100089180
 void GroupCtrl::Destroy() {
     if (s_Instance != nullptr) {
         delete s_Instance;
@@ -107,10 +104,8 @@ void GroupCtrl::Destroy() {
     s_Instance = nullptr;
 }
 
-// 0x71000891b4
 void GroupCtrl::Initialize() {}
 
-// 0x71000891b8
 void GroupCtrl::LoadBoot() {
     if (m_BootLoaded) {
         return;
@@ -136,7 +131,6 @@ void GroupCtrl::LoadBoot() {
     m_BootLoaded = true;
 }
 
-// 0x71000892b0
 void GroupCtrl::LoadUserGroup(const char* name) {
     const data::GroupData* groups = data::GetUserGroupData(name);
     if (groups == nullptr) {
@@ -162,7 +156,6 @@ void GroupCtrl::LoadUserGroup(const char* name) {
     }
 }
 
-// 0x71000893cc
 void GroupCtrl::LoadCommon() {
     if (m_CommonLoaded) {
         return;
@@ -187,9 +180,11 @@ void GroupCtrl::LoadCommon() {
     m_CommonLoaded = true;
 }
 
-// Loads the user groups and sound groups that the entry `group_name` of the disposition data asks for, under the top
-// control.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Loads the user groups and sound groups that the entry `group_name` of the disposition data asks for, under the top
+ * control.
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctrl, const char* group_name) {
     const data::DisposData* dispos = data::GetDisposData(group_name);
     if (dispos == nullptr) {
@@ -203,7 +198,6 @@ static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctr
     }
 }
 
-// 0x71000894fc
 void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
     if (m_Top < CTRL_COMMON) {
         m_Top = CTRL_COMMON + 1;
@@ -219,10 +213,8 @@ void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
     PushCurrentBody(*this, group_name);
 }
 
-// 0x71000895f4
 void GroupCtrl::PushCurrent(const char* group_name) { PushCurrentBody(*this, group_name); }
 
-// 0x7100089690
 void GroupCtrl::Pop(const char* ctrl_name) {
     if (m_Top <= CTRL_COMMON || strcmp(m_Ctrls[m_Top], ctrl_name) != 0) {
         return;
@@ -232,7 +224,6 @@ void GroupCtrl::Pop(const char* ctrl_name) {
     m_Top--;
 }
 
-// 0x71000897ac
 bool GroupCtrl::IsLoaded() {
     if (!g_Proxy->IsLoadThreadEnabled()) {
         Manager::GetInstance()->m_Group->Update();
@@ -243,7 +234,6 @@ bool GroupCtrl::IsLoaded() {
     return Manager::GetInstance()->m_VibrationGroup->IsLoaded();
 }
 
-// 0x7100089810
 bool IsGroupLoaded() {
     if (!g_Proxy->IsLoadThreadEnabled()) {
         Manager::GetInstance()->m_Group->Update();
@@ -254,20 +244,17 @@ bool IsGroupLoaded() {
     return Manager::GetInstance()->m_VibrationGroup->IsLoaded();
 }
 
-// 0x7100089870
 void GroupCtrlPush(const char* ctrl_name, const char* group_name) {
     GroupCtrl::s_Instance->Push(ctrl_name, group_name);
 }
 
-// 0x7100089890
 void GroupCtrlPushCurrent(const char* group_name) { GroupCtrl::s_Instance->PushCurrent(group_name); }
 
-// 0x71000898a0
 void GroupCtrlPop(const char* ctrl_name) { GroupCtrl::s_Instance->Pop(ctrl_name); }
 
 namespace data {
 
-// The data files of the tables (0x7100e982e8, 0x7100e982f8, 0x7100e98308, 0x7100e98318).
+// The data files of the tables.
 Handle s_CtrlBgmDataFile;
 Handle s_DisposDataFile;
 Handle s_EnvDataFile;
@@ -275,19 +262,19 @@ Handle s_GroupDataFile;
 
 namespace {
 
-// Makes the data file `name` in `file` and reads it at once.
+/** Makes the data file `name` in `file` and reads it at once. */
 void LoadDataFile(Handle& file, const char* name) {
     file = Manager::GetInstance()->m_FileManager->OpenElfFile(name, DATA_FILE_ALIGNMENT);
     file.Get<target::File>()->LoadNow();
 }
 
-// The table `symbol` of `file`, or null.
+/** The table `symbol` of `file`, or null. */
 template <typename T>
 const DataList<T>* GetDataList(Handle& file, const char* symbol) {
     return static_cast<const DataList<T>*>(file.DynamicCast<data::DataFile>()->FindFunction(symbol));
 }
 
-// The same for the group tables, which are searched until a match without a bound.
+/** The same for the group tables, which are searched until a match without a bound. */
 template <typename T>
 const T* FindDataUnbounded(Handle& file, const char* symbol, const char* name) {
     const DataList<T>* list = GetDataList<T>(file, symbol);
@@ -303,10 +290,8 @@ const T* FindDataUnbounded(Handle& file, const char* symbol, const char* name) {
 
 }  // namespace
 
-// 0x71000898b0
 void LoadCtrlBgmData(const char* name) { LoadDataFile(s_CtrlBgmDataFile, name); }
 
-// 0x7100089920
 const CtrlBgmData* GetCtrlBgmData(const char* name) {
     const DataList<CtrlBgmData>* list = GetDataList<CtrlBgmData>(s_CtrlBgmDataFile, "snd::data::s_ctrlBgmDataList");
     if (list == nullptr) {
@@ -320,11 +305,10 @@ const CtrlBgmData* GetCtrlBgmData(const char* name) {
     return nullptr;
 }
 
-// 0x71000899c0
 void LoadDisposData(const char* name) { LoadDataFile(s_DisposDataFile, name); }
 
-// 0x7100089a30
-// FAKE: noinline, so that it stays a call, as in main.
+/** The sound settings of the room `name`, null if there are none. */
+// FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
     const DataList<DisposData>* list = GetDataList<DisposData>(s_DisposDataFile, "snd::data::s_disposDataList");
     if (list == nullptr) {
@@ -338,11 +322,9 @@ __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
     return nullptr;
 }
 
-// 0x7100089ad0
 void LoadEnvData(const char* name) { LoadDataFile(s_EnvDataFile, name); }
 
-// The environment sounds called `name`, null when there are none.
-// 0x7100089b40
+/** The environment sounds called `name`, null when there are none. */
 const EnvData* GetEnvData(const char* name) {
     const DataList<EnvData>* list = GetDataList<EnvData>(s_EnvDataFile, "snd::data::s_envDataList");
     if (list == nullptr) {
@@ -356,8 +338,7 @@ const EnvData* GetEnvData(const char* name) {
     return nullptr;
 }
 
-// The environment music called `name`, null when there is none.
-// 0x7100089be0
+/** The environment music called `name`, null when there is none. */
 const EnvBGMData* GetEnvBGMData(const char* name) {
     const DataList<EnvBGMData>* list = GetDataList<EnvBGMData>(s_EnvDataFile, "snd::data::s_envBgmDataList");
     if (list == nullptr) {
@@ -371,8 +352,7 @@ const EnvBGMData* GetEnvBGMData(const char* name) {
     return nullptr;
 }
 
-// The wind sounds called `name`, null when there are none.
-// 0x7100089c80
+/** The wind sounds called `name`, null when there are none. */
 const WindData* GetWindData(const char* name) {
     const DataList<WindData>* list = GetDataList<WindData>(s_EnvDataFile, "snd::data::s_windDataList");
     if (list == nullptr) {
@@ -386,16 +366,13 @@ const WindData* GetWindData(const char* name) {
     return nullptr;
 }
 
-// 0x7100089d20
 void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
 
-// 0x7100089d90
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) const GroupData* GetGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_groupDataList", name);
 }
 
-// 0x7100089e10
 __attribute__((noinline)) const GroupData* GetUserGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_userGroupDataList", name);
 }
@@ -406,8 +383,10 @@ namespace evt {
 
 namespace {
 
-// Gives `pool` storage for `count` objects, every slot free (as in snd::evt::Manager's
-// constructor).
+/**
+ * Gives `pool` storage for `count` objects, every slot free (as in snd::evt::Manager's
+ * constructor).
+ */
 template <typename T>
 void InitPool(fnd::FastAlloc<T, 0>& pool, u16 count) {
     pool.m_List.Destroy();
@@ -423,10 +402,7 @@ void InitPool(fnd::FastAlloc<T, 0>& pool, u16 count) {
 
 }  // namespace
 
-// 0x7100089e88
-// TODO: the pool sizes come from two IProxyMem methods (vtable offsets 0xa0 and 0xa8) that
-// include/snd/proxy.h does not declare yet; the names below are placeholders for them, like the
-// ones of snd::evt::Manager's constructor.
+/** The game says how many actions and action sets there can be at once. */
 ActionManager::ActionManager(snd::Manager* owner)
     : m_Owner(owner), m_Actions(offsetof(Action, m_Link)), m_ActionSets(offsetof(ActionSet, m_Link)) {
     InitPool(m_ActionPool, g_ProxyMem->GetActionCount());

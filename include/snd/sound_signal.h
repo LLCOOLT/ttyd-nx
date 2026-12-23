@@ -3,7 +3,7 @@
 // snd::SoundSignal: a sound object that follows a target outside the library (an effect, a model,
 // a menu), playing the sounds its signal data names when the target's animation reaches them
 // (class name from RTTI). snd::Manager::CreateSoundSignal makes one; the target implements
-// snd::SoundSignalTarget. Only the parts decompiled so far are declared.
+// snd::SoundSignalTarget.
 
 #include "snd/fnd/unique_ptr.h"
 #include "snd/fnd/list.h"
@@ -27,7 +27,7 @@ public:
     // The most control names it keeps.
     static const s32 CTRL_NAME_COUNT = 4;
 
-    // What a channel plays for one entry of its data.
+    /** What a channel plays for one entry of its data. */
     struct Entry {
         Entry() {
             data = nullptr;
@@ -55,8 +55,10 @@ public:
         Handle effect;
     };
 
-    // One anime the signal follows: its data, the entries' state, the anime's name and frame, a
-    // voice played without data, and the trigger and action sets it started.
+    /**
+     * One anime the signal follows: its data, the entries' state, the anime's name and frame, a
+     * voice played without data, and the trigger and action sets it started.
+     */
     struct Channel {
         Channel() : frame(-1.0f) {
             voice.Invalidate();
@@ -88,80 +90,85 @@ public:
         Handle triggerSet;
         Handle actionSet;
 
-        // Takes `data` and makes an Entry per entry of it.
+        /** Takes `data` and makes an Entry per entry of it. */
         void SetData(const data::SoundSignalData* data);
     };
 
-    // (0x71000508b8)
     SoundSignal(Manager* owner, const char* name, s32 animeChannelCount, s32 lightChannelCount);
-    // (0x7100050b14)
     ~SoundSignal() override;
 
-    // Gives the signal back to the manager (0x7100050dd8); follows the target (0x7100050dec).
+    /** Gives the signal back to the manager; follows the target. */
     void Release() override;
     void Update() override;
-    // The data a signal without its own uses: none (0x7100055e70).
+    /** The data a signal without its own uses: none. */
     virtual const data::SoundSignalData* const* GetDefaultData() {
         static const data::SoundSignalData* s_DefaultData = DefaultData();
         return &s_DefaultData;
     }
     static const data::SoundSignalData* DefaultData() { return nullptr; }
 
-    // Takes the default actor, once (0x7100052e94). The game calls these three on the result of a
-    // handle's GetPtr() and keeps the cast's null test, so they are static: a member call would let
-    // the compiler assume `this` is not null.
+    /**
+     * Takes the default actor, once. The game calls these three on the result of a handle's
+     * GetPtr() and keeps the cast's null test, so they are static: a member call would let the
+     * compiler assume `this` is not null.
+     */
     static void Start(SoundSignal* signal);
-    // Follows `target` with the signal data called `name` (0x71000542c0).
+    /** Follows `target` with the signal data called `name`. */
     static void SetTarget(SoundSignal* signal, SoundSignalTarget* target, const char* name);
-    // Stops the sounds it plays (0x7100052cf8).
+    /** Stops the sounds it plays. */
     void Stop();
-    // Stops the signal and gives it back to the manager (0x7100052e64).
+    /** Stops the signal and gives it back to the manager. */
     static void Destroy(SoundSignal* signal);
-    // Plays the sounds of animation `name` of `target` on channel `index` (0x71000530e0), and
-    // stops those of channel `index`, killing them at once if `kill`, else over `fade` frames
-    // (0x71000533f4).
+    /**
+     * Plays the sounds of animation `name` of `target` on channel `index`, and stops those of
+     * channel `index`, killing them at once if `kill`, else over `fade` frames.
+     */
     static void StartAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade);
-    // The same for the light animes (0x7100053a18, 0x7100053d1c), the effect anime
-    // (0x710005465c) and the voice anime, which follows `voice` (0x7100054c30, 0x7100054ee8).
+    /** The same for the light animes, the effect anime and the voice anime, which follows `voice`. */
     static void StartLightAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopLightAnime(SoundSignal* signal, s32 index, bool kill);
     static void StopEffectAnime(SoundSignal* signal, s32 index, bool kill);
     static void SetVoiceAnime(SoundSignal* signal, Voice* voice, const char* name);
     static void StopVoiceAnime(SoundSignal* signal, s32 index, bool kill);
-    // Moves channel `index` to `frame`; a negative frame kills its sounds (0x710005537c).
+    /** Moves channel `index` to `frame`; a negative frame kills its sounds. */
     static void SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame);
-    // The name added to the signal data's (0x7100052f70); turns the control `name` on or off
-    // without playing it (0x71000556d0); stops the sounds it plays over `fade` (0x71000554cc).
+    /**
+     * The name added to the signal data's; turns the control `name` on or off without playing it;
+     * stops the sounds it plays over `fade`.
+     */
     static void SetAddName(SoundSignal* signal, const char* name);
     static void SetCtrlNameNoPlay(SoundSignal* signal, const char* name, bool on);
     static void Stop(SoundSignal* signal, f32 fade);
-    // Pause and resume the playing of new sounds (0x71000554b0, 0x71000554bc); keep the signal
-    // alive without a target (0x71000556c4).
+    /** Pause and resume the playing of new sounds; keep the signal alive without a target. */
     static void Pause(SoundSignal* signal);
     static void Resume(SoundSignal* signal);
     static void KeepAlive(SoundSignal* signal);
 
-    // Stops every anime (0x7100050c00).
+    /** Stops every anime. */
     void Clear();
-    // Stops the sounds of every anime channel (0x7100052c88). Static like StopAnime: the field's
-    // bellows fall calls it on a handle's GetPtr() and keeps the cast's null test.
+    /**
+     * Stops the sounds of every anime channel. Static like StopAnime: the field's bellows fall
+     * calls it on a handle's GetPtr() and keeps the cast's null test.
+     */
     static void StopAnimeAll(SoundSignal* signal, f32 fade, bool kill);
-    // Plays from `actor` (0x7100052f00).
+    /** Plays from `actor`. */
     void SetActor(const Handle& actor);
-    // Takes `data` for a channel (0x7100052f88, 0x71000538c0, 0x71000541b0, 0x7100054af0).
+    /** Takes `data` for a channel. */
     void SetAnimeData(SoundSignalTarget* target, const data::SoundSignalData* data, s32 index);
     void SetLightAnimeData(SoundSignalTarget* target, const data::SoundSignalData* data, s32 index);
     void SetEffectAnimeData(SoundSignalTarget* target, const data::SoundSignalData* data);
     void SetVoiceAnimeData(Voice* voice, const data::SoundSignalData* data);
-    // Lets new sounds play again (0x71000554c4).
+    /** Lets new sounds play again. */
     void ClearPause();
-    // A frame's work: the voices of the channels without data (0x710005101c), the anime channels
-    // (0x7100051480) and the light channels (0x7100052220).
+    /**
+     * A frame's work: the voices of the channels without data, the anime channels and the light
+     * channels.
+     */
     void UpdateRangeVoices();
     void UpdateAnime();
     void UpdateLightAnime();
-    // Plays the voice of `entry` (0x71000557c4).
+    /** Plays the voice of `entry`. */
     void PlayEntry(Channel* channel, Entry* entry, const data::SoundSignalEntryData* data);
 
     // Where it sits in the manager's lists (Manager::m_SoundSignals and the others).
@@ -180,7 +187,7 @@ public:
     char m_AddName[0x40];
     bool m_Paused;     // 0x9b0
     bool m_Destroyed;  // 0x9b1
-    // Set by KeepAlive, as the field is left (0x71000556c4).
+    // Set by KeepAlive, as the field is left.
     bool m_KeepAlive;  // 0x9b2
     // One bit per channel of each kind that plays.
     u32 m_AnimeMask;

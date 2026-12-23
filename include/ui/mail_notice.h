@@ -1,7 +1,6 @@
 #pragma once
 
-// The "new mail" notice (its show is ui::hud::Incoming's, 0x71009b1b1c unit; RTTI
-// ui::hud::Incoming).
+// The "new mail" notice (its show is ui::hud::Incoming's).
 
 #include "types.h"
 
@@ -9,7 +8,7 @@ namespace ui {
 
 class MailNotice {
 public:
-    // Shows the notice for mail `id` (0x71009b2b88).
+    // Shows the notice for mail `id`.
     void show(const char* id);
 
     u8 pad_0[0x1f4];

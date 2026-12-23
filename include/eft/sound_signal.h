@@ -50,11 +50,11 @@ public:
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~SoundSignalTarget() override;                // 0x71003bb104
     bool isAlive() override;                      // 0x71003bb190
-    bool isEnd() override;                        // 0x71003bb1a4
+    bool isDisp() override;                        // 0x71003bb1a4
     bool isEffect() override;                     // 0x71003bb40c
     f32 getAnimeFrame(s32 index) override;        // 0x71003bb414
-    f32 getAnimeSpeed(s32 index) override;        // 0x71003bb41c
-    bool isVisible(s32 index) override;           // 0x71003bb434
+    f32 getAnimeEndFrame(s32 index) override;        // 0x71003bb41c
+    bool isAnimeLooped(s32 index) override;           // 0x71003bb434
     const char* getName() override;               // 0x71003bb43c
     const char* getAnimeName() override;          // 0x71003bb448
     snd::fnd::Vec3 getPosition() override;        // 0x71003bb208
@@ -87,10 +87,10 @@ public:
 class EffectSignal : public snd::IEffectSignal {
 public:
     ~EffectSignal() override;
-    snd::EffectTarget* create(snd::SoundSignal* signal, const char* label, f32 x, f32 y,
+    snd::EffectTarget* create(const char* animeName, const char* label, f32 x, f32 y,
                               f32 z) override;  // 0x71003bb5c4
-    snd::EffectTarget* create(snd::SoundSignal* signal, const char* label, const char* bone,
-                              void* model) override;  // 0x71003bb684
+    snd::EffectTarget* create(const char* animeName, const char* label, const char* bone,
+                              snd::SoundSignalTarget* owner) override;  // 0x71003bb684
     void destroy(snd::EffectTarget* target) override;  // 0x71003bb7c0
 
     Manager* m_Manager;

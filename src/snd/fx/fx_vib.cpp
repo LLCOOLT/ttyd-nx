@@ -30,7 +30,7 @@ FxVib::FxVib()
 
 FxVib::~FxVib() { m_Filters.reset(nullptr); }
 
-// Moves `value` half way to `target`, or onto it once the step is below 0.1.
+/** Moves `value` half way to `target`, or onto it once the step is below 0.1. */
 static inline void Approach(float& value, float target) {
     float step = (target - value) * 0.5f;
     if (std::fabs(step) < 0.1f) {
@@ -45,12 +45,8 @@ static const float LEVEL_LOG_FULL = 4.516f;
 
 // Runs `count` samples (`first`, plus `second` when MIX_SECOND) through filter `index` of
 // `channel` and moves `level` half way to the band's level, from 0 (silent) to 1 (full scale).
-// The body is spelled out at each use: as a function, even an always_inline one, it is
-// simplified on its own before inlining and the -100 percent and zero average fold differently.
-// FAKE: `sampleCount` and the `last*` history references only add five single-store locals per
-// use. mem2reg refills the slot of each promoted single-store local with the last local in its
-// list, so their count decides which uses get their phis in reverse order; with them the stereo
-// branch's second use gets main's phi order (and register assignment), the others keep theirs.
+// FAKE: a macro and not a function, and `sampleCount` and the `last*` locals: both only keep the order of the
+// original's code.
 #define FX_VIB_MEASURE_LEVEL(MIX_SECOND, channel, index, first, second, count, level)                 \
     do {                                                                                              \
         snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];                     \
@@ -97,7 +93,7 @@ static const float LEVEL_LOG_FULL = 4.516f;
         lastY2 = y2;                                                                                  \
     } while (0)
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
                                                              const int32_t* second, int count, float& level) {
     if (second != nullptr) {
@@ -107,9 +103,10 @@ __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int 
     }
 }
 
-// Measures the low and high band of the left (FL + RL) and right (FR + RR) mix, or of the two
-// channels of a stereo mix, then calls the callback. The samples pass through unchanged.
-// 0x71000aeaf0
+/**
+ * Measures the low and high band of the left (FL + RL) and right (FR + RR) mix, or of the two
+ * channels of a stereo mix, then calls the callback. The samples pass through unchanged.
+ */
 void FxVib::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2) {
         return;

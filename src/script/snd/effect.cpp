@@ -43,8 +43,8 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     gogo->m_Mono.m_Target = rate;
     gogo->m_Mono.m_Step = 0.0f;
     if (snd::fx::FxSample* fx = snd::fx::GetMonoEffect(gogo->m_FxMono)) {
-        fx->GetMonoTarget()->m_Param->m_Rate = rate;
-        fx->GetMonoTarget()->m_Param->m_LpfMax = lpf_max;
+        fx->GetMonoAux()->m_Crossfeed = rate;
+        fx->GetMonoAux()->m_Wet = lpf_max;
     }
     as::Context::current()->done();
 }
@@ -59,7 +59,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
         gogo->m_Mono.m_Step = 0.0f;
         fx = snd::fx::GetMonoEffect(gogo->m_FxMono);
         if (fx != nullptr) {
-            fx->GetMonoTarget()->m_Param->m_Rate = rate;
+            fx->GetMonoAux()->m_Crossfeed = rate;
         }
     } else {
         // The rate moves there in GogoS::Update.
@@ -68,7 +68,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
         fx = snd::fx::GetMonoEffect(gogo->m_FxMono);
     }
     if (fx != nullptr) {
-        fx->GetMonoTarget()->m_Param->m_LpfMax = lpf_max;
+        fx->GetMonoAux()->m_Wet = lpf_max;
     }
     as::Context::current()->done();
 }

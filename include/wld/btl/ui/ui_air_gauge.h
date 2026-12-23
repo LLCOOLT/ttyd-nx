@@ -1,7 +1,6 @@
 #pragma once
 
-// The gauge display of an action command that mashes a button (RTTI wld::btl::ui::UIAirGauge,
-// vtable 0x7100ee3a90).
+// The gauge display of an action command that mashes a button (RTTI wld::btl::ui::UIAirGauge, vtable).
 
 #include <stddef.h>
 
@@ -24,12 +23,12 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of draw() that follows the action command.
+    // The part of draw that follows the action command.
     void drawAC();
-    // Opens the display when the command starts (0x7100811b30).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -41,7 +40,7 @@ public:
     UILayer* m_Gauge = nullptr;  // 0x1f8: AC_Gauge_Meter
     UILayer* m_Key = nullptr;  // 0x200: AC_Parts_Key
     UILayer* m_Check = nullptr;  // 0x208: AC_Parts_Check
-    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210 (provisional names; set by the constructor)
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210
     math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x220
     // Cleared by draw.
     s32 m_Step = 0;  // 0x230
@@ -60,7 +59,7 @@ static_assert(offsetof(UIAirGauge, m_Base) == 0x1f0, "UIAirGauge layout");
 static_assert(offsetof(UIAirGauge, m_CheckScale) == 0x220, "UIAirGauge layout");
 static_assert(offsetof(UIAirGauge, m_State) == 0x250, "UIAirGauge layout");
 
-// UIAirGauge::m_State: off, shown, closing.
+/** UIAirGauge::m_State: off, shown, closing. */
 const s32 AIR_GAUGE_STATE_NONE = 0;
 const s32 AIR_GAUGE_STATE_SHOWN = 1;
 const s32 AIR_GAUGE_STATE_END = 2;

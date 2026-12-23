@@ -1,7 +1,7 @@
 #pragma once
 
-// The button display of the guard and the counter while their lecture or practice shows the
-// input (RTTI wld::btl::ui::UIGuard, vtable 0x7100f07a70).
+// The button display of the guard and the counter while their lecture or practice shows the input (RTTI
+// wld::btl::ui::UIGuard, vtable).
 
 #include <stddef.h>
 
@@ -24,11 +24,10 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14 (0x7100abdd08): once the layouts are loaded, hides them, creates their locators
-    // and reads the display offset.
+    // Once the layouts are loaded, hides them, creates their locators and reads the display offset.
     virtual void setup();
 
-    // Shows the display (0x7100abdb08).
+    // Shows the display.
     void start();
 
     // Places the button beside the player and shows whether it is pressed.
@@ -42,7 +41,7 @@ public:
     UILayer* m_Base = nullptr;        // 0x1f0: AC_Layout
     UILayer* m_Button = nullptr;      // 0x1f8: AC_Parts_Key
     UILayer* m_ButtonBase = nullptr;  // 0x200: AC_Key_Base
-    // Where the key base is placed and its scale (provisional names; set by the constructor).
+    // Where the key base is placed and its scale.
     math::Vec3 m_ButtonBasePosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210
     math::Vec3 m_ButtonBaseScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x220
     // Frames the button keeps glowing after a press.
@@ -55,7 +54,7 @@ static_assert(sizeof(UIGuard) == 0x240, "UIGuard layout");
 static_assert(offsetof(UIGuard, m_Base) == 0x1f0, "UIGuard layout");
 static_assert(offsetof(UIGuard, m_State) == 0x238, "UIGuard layout");
 
-// UIGuard::m_State: off, shown, closing (hidden once the layout's animation ends).
+/** UIGuard::m_State: off, shown, closing (hidden once the layout's animation ends). */
 const s32 UIGUARD_STATE_NONE = 0;
 const s32 UIGUARD_STATE_SHOWN = 1;
 const s32 UIGUARD_STATE_END = 2;

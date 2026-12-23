@@ -1,7 +1,6 @@
 #pragma once
 
-// The display of Sweet Treat (RTTI wld::btl::ui::UIGenki, vtable 0x7100ee3398;
-// src/wld/btl/ui/ui_genki.cpp).
+// The display of Sweet Treat (RTTI wld::btl::ui::UIGenki; src/wld/btl/ui/ui_genki.cpp).
 
 #include <stddef.h>
 
@@ -23,9 +22,9 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Opens the display at the start of the game (0x71007f4334).
+    // Opens the display at the start of the game.
     void open();
 
     static const UIType* GetStaticType() {
@@ -72,8 +71,7 @@ static_assert(offsetof(UIGenki, m_State) == 0xa14, "UIGenki layout");
 static_assert(sizeof(UIGenki::Target) == 0x30, "UIGenki::Target layout");
 static_assert(offsetof(UIGenki::Target, m_Scale) == 0x20, "UIGenki::Target layout");
 
-// UIGenki::m_State: off, shown, closing (GenkiEnd plays the icons' "AC_SpSkill1_6_HealIcon_Out"),
-// closed.
+/** UIGenki::m_State: off, shown, closing (GenkiEnd plays the icons' "AC_SpSkill1_6_HealIcon_Out"), closed. */
 const s32 GENKI_STATE_NONE = 0;
 const s32 GENKI_STATE_SHOWN = 1;
 const s32 GENKI_STATE_END = 2;

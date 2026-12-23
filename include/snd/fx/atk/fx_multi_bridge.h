@@ -17,9 +17,9 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Puts `effect` in the first free place; false if there is none (0x71000b4d30).
+    /** Puts `effect` in the first free place; false if there is none. */
     bool Add(EffectAux* effect);
-    // Takes `effect` out, moving the ones after it up; false if it is not there (0x71000b4dd0).
+    /** Takes `effect` out, moving the ones after it up; false if it is not there. */
     bool Remove(EffectAux* effect);
 
     // The places, and the effects in them (null for a free place).

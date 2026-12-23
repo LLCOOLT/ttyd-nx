@@ -19,7 +19,7 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // Sets the bands from `data`, or from the entry named `name`.
+    /** Sets the bands from `data`, or from the entry named `name`. */
     virtual void SetData(const data::FinalMixData* data) {}
     virtual void SetData(const char* name) {}
 };

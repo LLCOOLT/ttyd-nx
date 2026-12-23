@@ -20,7 +20,6 @@ static const f32 LISTENER_OFF_Y = -100000.0f;
 
 CustomBGM::CustomBGM() {}
 
-// 0x7100849b24
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) CustomBGM::~CustomBGM() {
     while (PendingVoice* voice = m_PendingVoices.front()) {
@@ -29,7 +28,6 @@ __attribute__((noinline)) CustomBGM::~CustomBGM() {
     }
 }
 
-// 0x7100849c78
 void CustomBGM::Update() {
     BGM::Update();
     // Each voice that is heard and has played half a second sets its music's flag, once.
@@ -59,12 +57,10 @@ void CustomBGM::Update() {
     }
 }
 
-// 0x710084a48c
 void CustomBGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     g_GogoS->SetTrackVolume(ch, vol, fade);
 }
 
-// 0x710084a038
 void CustomBGM::UpdateTrain(Entry& entry) {
     Listener* listener = g_Manager->GetListener(-1);
     if (listener == nullptr) {
@@ -74,7 +70,7 @@ void CustomBGM::UpdateTrain(Entry& entry) {
     if (pos.y <= LISTENER_OFF_Y) {
         return;
     }
-    // FIXME: main subtracts the listener's z from itself, not the train's.
+    // BUG: subtracts the listener's z from itself, not from the train's, so only the distance in x counts.
     f32 dz = pos.z - pos.z;
     f32 dx = m_TrainPos.get_x() - pos.x;
     f32 dxx = dx * dx;
@@ -98,7 +94,7 @@ void CustomBGM::UpdateTrain(Entry& entry) {
     }
 }
 
-// The same for a voice with a flag name only.
+/** The same for a voice with a flag name only. */
 static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
                                    const char* flag_name) {
     if (flag_name == nullptr || flag_name[0] == '\0') {
@@ -107,17 +103,14 @@ static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Vo
     PushPendingVoice(list, voice, flag_name);
 }
 
-// 0x710084a2bc
 void CustomBGM::OnPrepare(Voice* voice, const char* flag_name) {
     AddPendingVoice(m_PendingVoices, voice, flag_name);
 }
 
-// 0x710084a3a4
 void CustomBGM::OnPlay(Voice* voice, const char* flag_name) {
     AddPendingVoice(m_PendingVoices, voice, flag_name);
 }
 
-// 0x710084a49c
 void CustomBGM::PauseForMusicBox(f32 fade) {
     if (m_Stack.size() == 0) {
         return;
@@ -137,7 +130,6 @@ void CustomBGM::PauseForMusicBox(f32 fade) {
     entry.m_Keep = true;
 }
 
-// 0x710084a8b4
 void CustomBGM::ResumeForMusicBox(f32 fade) {
     if (m_Stack.size() == 0) {
         return;
@@ -177,7 +169,6 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
     entry.m_StartOnPrepared = true;
 }
 
-// 0x710084abf0
 void CustomBGM::PlayMusicBox(const char* id, f32 fade) {
     if (m_MusicBox.isValid()) {
         m_MusicBox.Get<Voice>()->Stop(Fade(0.0f), false);

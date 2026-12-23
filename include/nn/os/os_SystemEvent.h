@@ -21,7 +21,7 @@ bool TryWaitSystemEvent(SystemEventType* event);
 bool TimedWaitSystemEvent(SystemEventType* event, TimeSpan timeout);
 void ClearSystemEvent(SystemEventType* event);
 
-// The SDK's wrapper class: OpenDefaultAudioOut sets it up, its destructor takes it down.
+/** The SDK's wrapper class: OpenDefaultAudioOut sets it up, its destructor takes it down. */
 class SystemEvent {
 public:
     SystemEvent() : m_IsInitialized(false) {}

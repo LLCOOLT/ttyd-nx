@@ -50,6 +50,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
             FAKE_VALUE_FP_DEP(cz, pz2);
             f32 dz = cz - pz2;
             asm volatile("" : "+r"(sphere) : "w"(dz));
+            // FAKE: the annotation hides `sphere` from the optimiser.
             const AreaSphere* sphere2 =
                 reinterpret_cast<const AreaSphere*>(__builtin_annotation(
                     reinterpret_cast<uintptr_t>(sphere), "fake"));
@@ -78,6 +79,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
             f32 r = sphere->m_Radius;
             FAKE_VALUE_FP_DEP(r, cz);
             f32 dy = cy - py;
+            // FAKE: an empty asm hides `dy` from the optimiser and reads `r`, which fixes their order.
             FAKE_VALUE_FP_DEP(dy, r);
             f32 cz2 = cz;
             // FAKE: an empty asm hides `cz2` from the optimiser and reads `dy`, which fixes their order.

@@ -1,8 +1,9 @@
 #pragma once
 
-// nn::vfx::Emitter, nn::vfx::EmitterSet and nn::vfx::Handle from NintendoWare's effect runtime
-// (statically linked into main). Only the members the game reads are laid out; the rest of each
-// object is padding. The member names are not in main (docs/NAME_PROVENANCE.md). Vectors are the runtime's 16-byte NEON vectors.
+// nn::vfx::Emitter, nn::vfx::EmitterSet and nn::vfx::Handle from NintendoWare's effect runtime (linked
+// into the game). Only the members the game reads are laid out; the rest of each object is padding. The
+// member names are not in main (docs/NAME_PROVENANCE.md). Vectors are the runtime's 16-byte NEON
+// vectors.
 
 #include <arm_neon.h>
 
@@ -13,7 +14,9 @@
 namespace nn {
 namespace util {
 namespace neon {
-// The type under the name the SDK's functions take it by; elsewhere this project uses nn::util::Vector4fType.
+/**
+ * The type under the name the SDK's functions take it by; elsewhere this project uses nn::util::Vector4fType.
+ */
 struct Vector4fType {
     float32x4_t _v;
 };
@@ -28,7 +31,7 @@ class EmitterSet;
 
 namespace detail {
 
-// The binary data of an emitter set.
+/** The binary data of an emitter set. */
 struct ResEmitterSet {
     u8 pad_00[0x54];
     // Bit 0: the set is drawn as a billboard, bit 1: as a Y billboard (eft::EffectEmitter's
@@ -41,7 +44,7 @@ struct ResEmitterSet {
 static_assert(sizeof(ResEmitterSet) == 0x5c, "ResEmitterSet layout");
 static_assert(offsetof(ResEmitterSet, m_CalcSpeed) == 0x58, "ResEmitterSet layout");
 
-// The resource an emitter set was built from.
+/** The resource an emitter set was built from. */
 struct EmitterSetResource {
     s32 m_EmitterCount;  // 0x0
     u8 pad_04[0x10 - 0x4];
@@ -50,7 +53,7 @@ struct EmitterSetResource {
 static_assert(sizeof(EmitterSetResource) == 0x18, "EmitterSetResource layout");
 static_assert(offsetof(EmitterSetResource, m_pResEmitterSet) == 0x10, "EmitterSetResource layout");
 
-// The binary data of an emitter.
+/** The binary data of an emitter. */
 struct ResEmitter {
     u8 pad_000[0x755];
     // Whether an effect light's brightness takes the emitter's scale value A (0x70), and (at 0x75b)
@@ -65,7 +68,7 @@ struct ResEmitter {
 static_assert(sizeof(ResEmitter) == 0x928, "ResEmitter layout");
 static_assert(offsetof(ResEmitter, m_CalcType) == 0x924, "ResEmitter layout");
 
-// The resource an emitter was built from. Its name is stored inline.
+/** The resource an emitter was built from. Its name is stored inline. */
 struct EmitterResource {
     u8 pad_00[0x10];
     char name[1];
@@ -84,7 +87,7 @@ struct EmitterResource {
 static_assert(sizeof(EmitterResource) == 0x89c, "EmitterResource layout");
 static_assert(offsetof(EmitterResource, m_UsesDrawObjBlend) == 0x898, "EmitterResource layout");
 
-// What the system set up for one emitter's binary data.
+/** What the system set up for one emitter's binary data. */
 struct EmitterRuntimeResource {
     u8 pad_000[0x10];
     ResEmitter* m_pResEmitter;  // 0x10
@@ -93,21 +96,21 @@ struct EmitterRuntimeResource {
     // that has them.
     void* m_pCustomShaderParam;  // 0x300
     u8 pad_308[0x310 - 0x308];
-    // Not null for an emitter that eft::EffectEmitter keeps calculating while it is hidden.
-    // FIXME: eft's light callbacks read it as the custom action parameters (EmitterLightParam).
-    void* m_pCustomShader;  // 0x310
+    // The parameters of the emitter's custom action (eft's light callbacks take an
+    // EmitterLightParam). An emitter that has them is calculated even while it is hidden.
+    void* m_pCustomActionParam;  // 0x310
 };
 static_assert(sizeof(EmitterRuntimeResource) == 0x318, "EmitterRuntimeResource layout");
-static_assert(offsetof(EmitterRuntimeResource, m_pCustomShader) == 0x310, "EmitterRuntimeResource layout");
+static_assert(offsetof(EmitterRuntimeResource, m_pCustomActionParam) == 0x310, "EmitterRuntimeResource layout");
 
 }  // namespace detail
 
 class Emitter {
 public:
-    // Number of live particles (0x71001c1e38).
+    /** Number of live particles. */
     s32 GetParticleCount() const;
-    // Draws the emitter in view `flag` (0x71001c1dcc).
-    void SetDrawViewFlag(s32 flag);  // 0x71001c1dcc
+    /** Draws the emitter in view `flag`. */
+    void SetDrawViewFlag(s32 flag);
 
     u8 pad_000[0x70];
     // Two scale values of the emitter (its fade and the like) that eft's lights follow.
@@ -116,14 +119,16 @@ public:
     EmitterSet* m_pEmitterSet;  // 0x78
     Emitter* m_pNextEmitter;  // 0x80
     u8 pad_088[0x98 - 0x88];
-    void* m_Unk098;  // 0x98
+    // The first argument of the particle calculations below. Unknown: what it points to.
+    void* m_pCalcWork;  // 0x98
     detail::EmitterResource* m_pEmitterResource;  // 0xa0
     u8 pad_0a8[0x1d0 - 0xa8];
     nn::util::Float4* m_pParticlePos;     // 0x1d0
     u8 pad_1d8[0x1e8 - 0x1d8];
-    float32x4_t* m_pParticleVec1e8;       // 0x1e8
-    float32x4_t* m_pParticleVec1f0;       // 0x1f0
-    float32x4_t* m_pParticleVec1f8;       // 0x1f8
+    // One vector per particle, as CalcParticleScale, CalcParticleColor and CalcParticleRotate take them.
+    float32x4_t* m_pParticleScale;   // 0x1e8
+    float32x4_t* m_pParticleRandom;  // 0x1f0: taken by all three. Guess: its random values
+    float32x4_t* m_pParticleRotate;  // 0x1f8
     u8 pad_200[0x210 - 0x200];
     nn::util::Float4* m_pParticleMatX;    // 0x210
     nn::util::Float4* m_pParticleMatY;    // 0x218
@@ -143,12 +148,12 @@ public:
     u8 pad_404[0x410 - 0x404];
     void* m_pUserData;  // 0x410: freed by the game when it destroys the set
     u8 pad_418[0x420 - 0x418];
-    u8 m_Unk420[0x440 - 0x420];  // 0x420
+    u8 m_ColorWork[0x440 - 0x420];  // 0x420: for CalcParticleColor
     Emitter* m_pChildHead;  // 0x440
     u8 pad_448[0x624 - 0x448];
-    nn::util::Float3 m_Unk624;  // 0x624
+    nn::util::Float3 m_Color;  // 0x624: for CalcParticleColor. Guess: the emitter's colour
     u8 pad_630[0x654 - 0x630];
-    f32 m_Unk654;  // 0x654
+    f32 m_Alpha;  // 0x654: for CalcParticleColor. Guess: the emitter's alpha
 };
 static_assert(sizeof(Emitter) == 0x660, "Emitter layout");
 static_assert(offsetof(Emitter, m_pParticleMatX) == 0x210, "Emitter layout");
@@ -156,26 +161,26 @@ static_assert(offsetof(Emitter, m_pChildHead) == 0x440, "Emitter layout");
 
 class EmitterSet {
 public:
-    // The emitter at `index` in the set's list of live emitters (0x71001c3a1c).
+    /** The emitter at `index` in the set's list of live emitters. */
     Emitter* GetAliveEmitter(s32 index);
-    // Whether the set's resource loops (0x71001c3a10).
+    /** Whether the set's resource loops. */
     bool IsLoop() const;
-    // Stops emitting and lets the particles die out (0x71001c387c).
+    /** Stops emitting and lets the particles die out. */
     void Fade();
-    // Removes the set through its system (0x71001c39fc).
+    /** Removes the set through its system. */
     void Kill(bool immediate);
-    void SetEmissionRatioScale(f32 scale);     // 0x71001c3888, at most 1
-    void SetEmissionIntervalScale(f32 scale);  // 0x71001c3898, at least 1
-    void SetParticleLifeScale(f32 scale);      // 0x71001c38a8, at most 1
-    void SetEmitterColor0(const nn::util::neon::Vector4fType& color);  // 0x71001c3aa0
-    void SetEmitterColor1(const nn::util::neon::Vector4fType& color);  // 0x71001c3ac4
-    // Shows or hides the set's emitters called `name` (0x71001c3a48).
+    void SetEmissionRatioScale(f32 scale);     // at most 1
+    void SetEmissionIntervalScale(f32 scale);  // at least 1
+    void SetParticleLifeScale(f32 scale);      // at most 1
+    void SetEmitterColor0(const nn::util::neon::Vector4fType& color);
+    void SetEmitterColor1(const nn::util::neon::Vector4fType& color);
+    /** Shows or hides the set's emitters called `name`. */
     void SetEmitterVisible(const char* name, bool visible);
-    // Sets the matrix the set is placed with (0x71001c38b8).
+    /** Sets the matrix the set is placed with. */
     void SetMatrix(const nn::util::MatrixRowMajor4x3fType& matrix);
-    // Calculates the set `numLoop` frames ahead (0x71001c2cd8).
+    /** Calculates the set `numLoop` frames ahead. */
     void ForceCalc(s32 numLoop);
-    // Accessors that main inlines.
+    /** Accessors that main inlines. */
     bool IsAlive() const { return m_EmitterCount > 0 && m_IsReady; }
     void SetCalcEnable(bool flag) { m_IsCalc = flag; }
     void SetVisible(bool flag) { m_IsDraw = flag; }
@@ -221,7 +226,7 @@ public:
     bool IsValid() const {
         return m_pEmitterSet != nullptr && m_EmitterSetCreateId == m_pEmitterSet->m_CreateId;
     }
-    // The emitter set, or null once it has been destroyed (0x71001c3ae8, const 0x71001c3b0c).
+    /** The emitter set, or null once it has been destroyed. */
     EmitterSet* GetEmitterSet();
     const EmitterSet* GetEmitterSet() const;
 
@@ -229,14 +234,14 @@ public:
     s32 m_EmitterSetCreateId = -1;
 };
 
-// Runtime particle attribute evaluation routines (nn::vfx library code).
-void CalcParticleScale(void* unk, float32x4_t* outScale, const detail::EmitterRuntimeResource* res,
-                       const float32x4_t* arg3, const float32x4_t* arg4, f32 life, f32 frame);  // 0x71001cf9d8
-void CalcParticleColor(void* unk, float32x4_t* outColor, const detail::EmitterRuntimeResource* res,
-                       const float32x4_t* arg3, const void* arg4, const float32x4_t* arg5,
-                       f32 argS0, f32 life, f32 frame);  // 0x71001cffa4
-void CalcParticleRotate(void* unk, float32x4_t* outRotate, const detail::EmitterRuntimeResource* res,
-                        const float32x4_t* arg3, const float32x4_t* arg4, f32 frame);  // 0x71001d16b4
+/** Runtime particle attribute evaluation routines (nn::vfx library code). */
+void CalcParticleScale(void* work, float32x4_t* outScale, const detail::EmitterRuntimeResource* res,
+                       const float32x4_t* scale, const float32x4_t* random, f32 life, f32 frame);
+void CalcParticleColor(void* work, float32x4_t* outColor, const detail::EmitterRuntimeResource* res,
+                       const float32x4_t* random, const void* colorWork, const float32x4_t* emitterColor,
+                       f32 emitterAlpha, f32 life, f32 frame);
+void CalcParticleRotate(void* work, float32x4_t* outRotate, const detail::EmitterRuntimeResource* res,
+                        const float32x4_t* rotate, const float32x4_t* random, f32 frame);
 
 }  // namespace vfx
 }  // namespace nn

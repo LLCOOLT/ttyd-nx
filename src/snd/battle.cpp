@@ -23,11 +23,10 @@ Battle::Battle()
     : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(),
       m_Fanfare2(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
       m_LpfTarget(0.0f), m_CrossFadeTime(1000.0f), m_StateTime(0), m_RequestCommand(false),
-      m_RequestMain(false), m_Unknown2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f),
+      m_RequestMain(false), reserved_2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f),
       m_SavedMonoBgmRate(0.0f), m_SavedMonoBgmLpf(0.0f), m_SavedMonoPeraRate(0.0f), m_SavedMonoPeraLpf(0.0f),
       m_SavedAmbLpf(0.0f) {}
 
-// 0x71007ea2a0
 Battle::~Battle() {
     StopAll();
 }
@@ -41,7 +40,7 @@ void Battle::StopAll() {
     }
 }
 
-// Marks a prepared track as battle music and keeps it out of the field's pauses.
+/** Marks a prepared track as battle music and keeps it out of the field's pauses. */
 static void SetupTrack(Handle& handle) {
     if (handle.isValid()) {
         handle.Get<Voice>()->m_Switches[2].m_On = true;
@@ -49,7 +48,7 @@ static void SetupTrack(Handle& handle) {
     }
 }
 
-// Starts the tracks: the intro, the command music silent and the main music at full volume.
+/** Starts the tracks: the intro, the command music silent and the main music at full volume. */
 void Battle::StartTracks() {
     if (m_IntroVoice.isValid()) {
         m_IntroVoice.Get<Voice>()->Start();
@@ -65,7 +64,7 @@ void Battle::StartTracks() {
     }
 }
 
-// Fades the command music out, and the main music in.
+/** Fades the command music out, and the main music in. */
 void Battle::CrossFadeToMain() {
     if (!m_Voice.isValid()) {
         m_SubVoice.isValid();
@@ -77,7 +76,7 @@ void Battle::CrossFadeToMain() {
     }
 }
 
-// Fades the command music in, and the main music out if both are playing.
+/** Fades the command music in, and the main music out if both are playing. */
 void Battle::CrossFadeToCommand() {
     bool main = m_SubVoice.isValid();
     bool command = m_Voice.isValid();
@@ -95,7 +94,7 @@ void Battle::CrossFadeToCommand() {
     }
 }
 
-// Runs the steps of the battle music from `state` on, until a step does not set another one.
+/** Runs the steps of the battle music from `state` on, until a step does not set another one. */
 void Battle::UpdateState(s32 state) {
     while (true) {
         switch (state) {
@@ -171,7 +170,6 @@ void Battle::UpdateState(s32 state) {
     }
 }
 
-// 0x71007ea3e8
 // FAKE: noinline keeps the link from importing it into GogoS::Update's unit.
 __attribute__((noinline)) void Battle::Update() {
     UpdateState(m_State);
@@ -199,7 +197,6 @@ __attribute__((noinline)) void Battle::Update() {
     }
 }
 
-// 0x71007eaaf8
 void Battle::Stop(f32 fade) {
     if (m_IntroVoice.isValid()) {
         m_IntroVoice.Get<Voice>()->Stop(Fade(fade), false);
@@ -217,12 +214,11 @@ void Battle::Stop(f32 fade) {
     m_State = STATE_NONE;
 }
 
-// 0x71007eb634
 void Battle::Play(const char* flag_name, s32 start) {
     m_FanfareWin[0] = '\0';
     m_RequestCommand = false;
     m_RequestMain = false;
-    m_Unknown2ae = false;
+    reserved_2ae = false;
     m_NormalBGM = true;
     m_Data = nullptr;
     m_Fanfare2[0] = '\0';
@@ -242,19 +238,20 @@ void Battle::Play(const char* flag_name, s32 start) {
     if (list->num <= 0) {
         return;
     }
-    // FAKE: __builtin_annotation: keeps fanfare2Buf hoisted before the loop (so it spills to [sp, #8]
-    // instead of start) and keeps data30 as data + 0x30 across the loop. Taken before count: its live
-    // range then outranks start's by one instruction, so greedy gives it x24 first and start x25, and
-    // the loop count evicts it into x24 as in main.
-    char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + 0x40, "fake"));
+    // FAKE: __builtin_annotation keeps the two addresses in locals across the loop. `fanfare2Buf` is taken
+    // before `count` for the order of the registers.
+    char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + sizeof(m_FanfareWin), "fake"));
     s64 count = list->num;
     const BattleData* data = list->data;
-    const u8* data30 = reinterpret_cast<const u8*>(__builtin_annotation(reinterpret_cast<uintptr_t>(data) + 0x30, "fake"));
+    const u8* command = reinterpret_cast<const u8*>(__builtin_annotation(reinterpret_cast<uintptr_t>(data) + offsetof(BattleData, command), "fake"));
+    // A field of the current entry, reached from the address of its command member.
+#define ENTRY_FIELD(type, member) \
+    (*reinterpret_cast<type const*>(command + static_cast<s64>(offsetof(BattleData, member) - offsetof(BattleData, command))))
     do {
-        if (strcmp(*reinterpret_cast<const char* const*>(data30 - 0x30), flag_name) != 0) {
+        if (strcmp(ENTRY_FIELD(const char*, name), flag_name) != 0) {
             ++data;
             --count;
-            data30 += sizeof(BattleData);
+            command += sizeof(BattleData);
             continue;
         }
         if (strncmp(flag_name, "BGM_BTL_Normal", 14) != 0) {
@@ -262,60 +259,60 @@ void Battle::Play(const char* flag_name, s32 start) {
         }
         m_Data = data;
         m_Start = start;
-        m_Volume = *reinterpret_cast<const f32*>(data30 - 0x28);
+        m_Volume = ENTRY_FIELD(f32, volume);
         if (start == 0) {
-            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x20);
+            const char* intro = ENTRY_FIELD(const char*, intro);
             if (intro != nullptr) {
                 strcpy(m_Intro, intro);
             }
         } else if (start == 1) {
-            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x18);
+            const char* intro = ENTRY_FIELD(const char*, introFirstAttack);
             if (intro != nullptr) {
                 strcpy(m_Intro, intro);
             }
         } else {
-            const char* intro = *reinterpret_cast<const char* const*>(data30 - 0x10);
+            const char* intro = ENTRY_FIELD(const char*, introEnemyFirstAttack);
             if (intro != nullptr) {
                 strcpy(m_Intro, intro);
             }
         }
-        const char* mainName = *reinterpret_cast<const char* const*>(data30 - 0x08);
+        const char* mainName = ENTRY_FIELD(const char*, main);
         if (mainName != nullptr) {
             strcpy(m_Main, mainName);
         }
-        const char* cmdName = *reinterpret_cast<const char* const*>(data30 + 0x00);
+        const char* cmdName = ENTRY_FIELD(const char*, command);
         if (cmdName != nullptr) {
             strcpy(m_Command, cmdName);
         }
         m_FanfareWin[0] = '\0';
-        const char* fanfare = *reinterpret_cast<const char* const*>(data30 + 0x08);
+        const char* fanfare = ENTRY_FIELD(const char*, fanfare);
         if (fanfare != nullptr) {
             strcpy(m_FanfareWin, fanfare);
         }
         fanfare2Buf[0] = '\0';
-        const char* fanfare2 = *reinterpret_cast<const char* const*>(data30 + 0x10);
+        const char* fanfare2 = ENTRY_FIELD(const char*, fanfare2);
         if (fanfare2 != nullptr) {
             strcpy(fanfare2Buf, fanfare2);
         }
-        const char* suffix0 = *reinterpret_cast<const char* const*>(data30 + 0x18);
+        const char* suffix0 = ENTRY_FIELD(const char*, stageSuffix[0]);
         if (suffix0 != nullptr) {
             strcpy(m_StageSuffix[0], suffix0);
         } else {
             strcpy(m_StageSuffix[0], "_S");
         }
-        const char* suffix1 = *reinterpret_cast<const char* const*>(data30 + 0x20);
+        const char* suffix1 = ENTRY_FIELD(const char*, stageSuffix[1]);
         if (suffix1 != nullptr) {
             strcpy(m_StageSuffix[1], suffix1);
         } else {
             strcpy(m_StageSuffix[1], "_M");
         }
-        const char* suffix2 = *reinterpret_cast<const char* const*>(data30 + 0x28);
+        const char* suffix2 = ENTRY_FIELD(const char*, stageSuffix[2]);
         if (suffix2 != nullptr) {
             strcpy(m_StageSuffix[2], suffix2);
         } else {
             strcpy(m_StageSuffix[2], "_L");
         }
-        const char* suffix3 = *reinterpret_cast<const char* const*>(data30 + 0x30);
+        const char* suffix3 = ENTRY_FIELD(const char*, stageSuffix[3]);
         if (suffix3 != nullptr) {
             strcpy(m_StageSuffix[3], suffix3);
         } else {
@@ -333,9 +330,9 @@ void Battle::Play(const char* flag_name, s32 start) {
         m_CrossFadeTime = cross_fade;
         return;
     } while (count != 0);
+#undef ENTRY_FIELD
 }
 
-// 0x71007eaee0
 void Battle::SetVolume(f32 vol, f32 fade) {
     if (m_Voice.isValid()) {
         m_Voice.Get<Voice>()->ApplySilent(vol, Fade(fade));
@@ -345,7 +342,6 @@ void Battle::SetVolume(f32 vol, f32 fade) {
     }
 }
 
-// 0x71007eafac
 Handle Battle::PlayVariant(const char* slot, const char* name) {
     char variant[0x40];
     switch (static_cast<u16>(pouch::g_PouchData->batStageSet)) {
@@ -371,7 +367,10 @@ Handle Battle::PlayVariant(const char* slot, const char* name) {
     return voice;
 }
 
-// 0x71007eb0e8
+/**
+ * Prepares the music `name` for the stage set the battle is on, or the plain one if that set has none,
+ * and marks it as heard for the sound test.
+ */
 Handle Battle::PrepareVariant(const char* slot, const char* name) {
     char variant[0x40];
     const char* suffix;
@@ -412,7 +411,6 @@ Handle Battle::PrepareVariant(const char* slot, const char* name) {
     return handle;
 }
 
-// 0x71007eb280
 void Battle::PlayFanfare(const char* name) {
     Battle* battle = g_Battle;
     battle->m_Fanfare = battle->PlayVariant("btlFF", name);
@@ -422,7 +420,7 @@ void Battle::PlayFanfare(const char* name) {
     }
 }
 
-// 0x71007eb310
+/** Stops the battle music and plays the fanfare of a won battle, if one is set. */
 void Battle::PlayWinFanfare() {
     Battle* battle = g_Battle;
     if (battle->m_FanfareWin[0] != '\0') {
@@ -435,7 +433,7 @@ void Battle::PlayWinFanfare() {
     }
 }
 
-// 0x71007eb3c0
+/** Stops the battle music and plays the second fanfare, if one is set. */
 void Battle::PlayFanfare2() {
     Battle* battle = g_Battle;
     if (battle->m_Fanfare2[0] != '\0') {
@@ -448,7 +446,6 @@ void Battle::PlayFanfare2() {
     }
 }
 
-// 0x71007eb470
 void Battle::EnterBattle(f32 fade) {
     Battle* battle = g_Battle;
     f32 bgm_rate = g_GogoS->m_MonoBGM.m_BgmTarget;

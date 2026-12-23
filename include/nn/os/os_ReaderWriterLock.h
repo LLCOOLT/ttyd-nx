@@ -17,8 +17,10 @@ void ReleaseReadLock(ReaderWriterLockType* lock);
 void AcquireWriteLock(ReaderWriterLockType* lock);
 void ReleaseWriteLock(ReaderWriterLockType* lock);
 
-// The SDK's wrapper class. lock()/unlock() take the write side, lock_shared()/unlock_shared()
-// the read side, as std::unique_lock and std::shared_lock expect.
+/**
+ * The SDK's wrapper class. lock()/unlock() take the write side, lock_shared()/unlock_shared()
+ * the read side, as std::unique_lock and std::shared_lock expect.
+ */
 class ReaderWriterLock {
 public:
     ReaderWriterLock() { InitializeReaderWriterLock(&m_Lock); }

@@ -9,22 +9,18 @@
 namespace snd {
 namespace evt {
 
-// FIXME: the parsers go into the list of script steps (Manager::AddScriptFunc), so
-// IScriptParser is likely a ScriptFuncBase.
-// 0x7100093340
+/** Gives the event manager the parsers of the print steps, which the scripts' own parser does not know. */
 void RegisterScriptParsers() {
-    snd::Manager::s_Instance->m_EvtManager->AddScriptFunc(reinterpret_cast<ScriptFuncBase*>(
-        new (snd::Alloc(sizeof(ScriptParserPrintMsg), ALLOC_ALIGNMENT)) ScriptParserPrintMsg()));
-    snd::Manager::s_Instance->m_EvtManager->AddScriptFunc(reinterpret_cast<ScriptFuncBase*>(
-        new (snd::Alloc(sizeof(ScriptParserPrintVal), ALLOC_ALIGNMENT)) ScriptParserPrintVal()));
+    snd::Manager::s_Instance->m_EvtManager->AddScriptParser(
+        new (snd::Alloc(sizeof(ScriptParserPrintMsg), ALLOC_ALIGNMENT)) ScriptParserPrintMsg());
+    snd::Manager::s_Instance->m_EvtManager->AddScriptParser(
+        new (snd::Alloc(sizeof(ScriptParserPrintVal), ALLOC_ALIGNMENT)) ScriptParserPrintVal());
 }
 
-// The command's name in the sound scripts.
-// 0x7100093404
+/** The command's name in the sound scripts. */
 std::string ScriptParserPrintMsg::GetName() const { return "print_msg"; }
 
-// Reads a "print_msg" command: makes its step, then takes the message.
-// 0x7100093428
+/** Reads a "print_msg" command: makes its step, then takes the message. */
 IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase, const std::string& arg) {
     switch (phase) {
     case 0:
@@ -38,16 +34,13 @@ IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase
     }
 }
 
-// Prints nothing in this version.
-// 0x7100093548
+/** Prints nothing in this version. */
 ScriptFuncBase::Result ScriptFuncPrintMsg::Execute(bool first) { return RESULT_NEXT; }
 
-// The command's name in the sound scripts.
-// 0x7100093554
+/** The command's name in the sound scripts. */
 std::string ScriptParserPrintVal::GetName() const { return "print_val"; }
 
-// Reads a "print_val" command: makes its step, then takes the value to print.
-// 0x7100093578
+/** Reads a "print_val" command: makes its step, then takes the value to print. */
 IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase, const std::string& arg) {
     switch (phase) {
     case 0:
@@ -63,8 +56,7 @@ IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase
     }
 }
 
-// Prints nothing in this version.
-// 0x7100093630
+/** Prints nothing in this version. */
 ScriptFuncBase::Result ScriptFuncPrintVal::Execute(bool first) { return RESULT_NEXT; }
 
 }  // namespace evt

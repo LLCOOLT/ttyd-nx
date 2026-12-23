@@ -15,6 +15,10 @@ Variable::Variable(s32 value) {
     m_Value.i = value;
 }
 
+/**
+ * The value converted to the type asked for. The conversions test the other types in the order of their
+ * values.
+ */
 s32 Variable::getInt() const {
     if (m_Type == TYPE_HEX) {
         return static_cast<s32>(m_Value.hex);
@@ -28,6 +32,7 @@ s32 Variable::getInt() const {
     return m_Value.i;
 }
 
+/** The value as a number, from text in hexadecimal. */
 u32 Variable::getHex() const {
     if (m_Type == TYPE_INT) {
         return static_cast<u32>(m_Value.i);
@@ -41,7 +46,7 @@ u32 Variable::getHex() const {
     return m_Value.hex;
 }
 
-// 0x7100208360
+/** The value as a number with a fraction. */
 f32 Variable::getFloat() const {
     if (m_Type == TYPE_INT) {
         return static_cast<f32>(m_Value.i);
@@ -55,10 +60,12 @@ f32 Variable::getFloat() const {
     return m_Value.f;
 }
 
+/** The owned string or `any` of a TYPE_STRING or TYPE_ANY value (the script's getString and getAny). */
 string& Variable::getString() const {
     return *m_Value.str;
 }
 
+/** The value as true or false. */
 bool Variable::getBool() const {
     if (m_Type == TYPE_INT) {
         return m_Value.i != 0;
@@ -81,18 +88,25 @@ __attribute__((noinline)) ContextHandle Variable::getHandle() const {
     return ContextHandle(m_Value.handle.get());
 }
 
+/**
+ * The value as a reference of the given type, for the script to read and write (the global lw_*
+ * natives). An owned string or `any` is freed first; any other value keeps its bits. refInt, refFloat,
+ * refBool and refPointer are defined in src/as/variable.cpp.
+ */
 s32& Variable::refInt() {
     clear();
     m_Type = TYPE_INT;
     return m_Value.i;
 }
 
+/** The value itself, to change it. Only for a variable of this type; the same for the two below. */
 f32& Variable::refFloat() {
     clear();
     m_Type = TYPE_FLOAT;
     return m_Value.f;
 }
 
+/** An owned string, made empty if the value was not one. */
 string& Variable::refString() {
     if (m_Type != TYPE_STRING) {
         if (m_Type == TYPE_ANY) {

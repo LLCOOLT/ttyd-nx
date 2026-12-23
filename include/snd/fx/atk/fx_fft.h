@@ -24,12 +24,14 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit.
+    /** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
     void AddSamples(const int32_t* samples, size_t count);
-    // Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
-    // sum divided by the blocks taken; the hold keeps every maximum (0x71000a9b30).
+    /**
+     * Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
+     * sum divided by the blocks taken; the hold keeps every maximum.
+     */
     void Analyze(int mode);
-    // `value` in decibels, no lower than the floor (0x71000a9ce8).
+    /** `value` in decibels, no lower than the floor. */
     float ToDecibels(float value);
 
     snd::fnd::UniquePtr<int32_t> m_Samples;

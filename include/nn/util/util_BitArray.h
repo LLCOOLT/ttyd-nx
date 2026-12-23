@@ -1,7 +1,7 @@
 #pragma once
 
-// nn::util::BitArray from the NintendoSDK (imported by main). gfx::Manager's descriptor slot
-// bits are one (a word pointer and a bit count).
+// nn::util::BitArray from the NintendoSDK (imported). gfx::Manager's descriptor slot bits are one (a
+// word pointer and a bit count).
 
 #include "types.h"
 

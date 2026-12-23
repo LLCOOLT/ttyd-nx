@@ -179,9 +179,9 @@ static wld::chr::Chr* SpeakerOf(const wld::chr::ChrHandle& chr) {
 // 0x7100611430
 void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label.c_str();
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     if (chr.get() != nullptr) {
         param.speaker.assign(chr.get());
     }
@@ -377,9 +377,9 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
 // 0x7100612290
 static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::string& label) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label.c_str();
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     wld::chr::Chr* speaker = SpeakerOf(chr);
     if (speaker != nullptr) {
         param.speaker.assign(speaker);
@@ -396,9 +396,9 @@ static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::strin
 // 0x7100612620
 static msg::Handle<msg::Message> Create(const as::string& label) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label.c_str();
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     msg::Handle<msg::Message> handle = OpenMessage(param);
     SetLabelVoice(handle.get());
     as::Context::current()->done();
@@ -409,9 +409,9 @@ static msg::Handle<msg::Message> Create(const as::string& label) {
 // 0x7100612960
 static msg::Handle<msg::Message> CreateFade(const as::string& label) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label.c_str();
-    param.target = fade::g_Manager->m_Scene;
+    param.scene = fade::g_Manager->m_Scene;
     msg::Handle<msg::Message> handle = OpenMessage(param);
     SetLabelVoice(handle.get());
     as::Context::current()->done();
@@ -422,9 +422,9 @@ static msg::Handle<msg::Message> CreateFade(const as::string& label) {
 // 0x7100612c90
 static msg::Handle<msg::Message> Create3D(const as::string& label) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = label.c_str();
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
+    param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
     msg::Handle<msg::Message> handle = OpenMessage(param);
     SetLabelVoice(handle.get());
     as::Context::current()->done();
@@ -436,7 +436,7 @@ static msg::Handle<msg::Message> Create3D(const as::string& label) {
 static void Add(msg::Handle<msg::Message> handle, const as::string& label) {
     if (handle.get() != nullptr) {
         msg::MessageParam param = {};
-        param.flag = true;
+        param.clipScroll = true;
         param.label = label.c_str();
         handle.get()->addText(param);
     }
@@ -1383,7 +1383,7 @@ void WaitNotification() {
              item->m_State == ui::hud::NOTIFICATION_STATE_SHOWN) &&
             pressed) {
             for (ui::hud::Item& hudItem : ui::g_Manager->m_Items) {
-                if (hudItem.isBusy()) {
+                if (hudItem.getNotificationKind()) {
                     hudItem.close();
                 }
             }

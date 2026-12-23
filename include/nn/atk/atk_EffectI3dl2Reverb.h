@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::atk::EffectI3dl2Reverb from the NintendoSDK's audio toolkit: the audio renderer's I3DL2 reverb
-// (statically linked into main). Only the parts the game's code uses are declared.
+// (linked into the game). Only the parts the game's code uses are declared.
 
 #include "nn/atk/atk_EffectBase.h"
 #include "nn/os/os_Tick.h"
@@ -13,12 +13,11 @@ class EffectI3dl2Reverb : public EffectBase {
 public:
     EffectI3dl2Reverb();
 
-    // Fails (false) while the effect is on a bus.
+    /** Fails (false) while the effect is on a bus. */
     bool SetChannelMode(ChannelMode mode);
     bool IsEnabled() const;
     bool SetEnabled(bool enabled);
 
-    // (0x71001b0070 - 0x71001b0538)
     void SetRoomGain(float gain);
     void SetRoomHfGain(float gain);
     void SetLateReverbDecayTime(TimeSpan time);
@@ -32,7 +31,7 @@ public:
     void SetHfReference(float reference);
     void SetDryGain(float gain);
 
-    // The gain ranges, in millibels (0x7100cf3f80 - 0x7100cf3f90).
+    // The gain ranges, in millibels.
     static const float RoomGainMin;
     static const float RoomGainMax;
     static const float RoomHfGainMin;

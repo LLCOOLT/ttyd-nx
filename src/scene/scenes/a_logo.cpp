@@ -44,19 +44,18 @@ SceneRegistrar s_Registrar(&s_Entry);
 // The frames each logo stays up.
 const f32 LOGO_FRAMES = 70.0f;
 
-// Fades channel `ch` with `name` unless a fade was queued for it.
+/** Fades channel `ch` with `name` unless a fade was queued for it. */
 inline void RunFade(s32 ch, const char* name, s32 msec) {
     fade::g_Manager->runOrNext(ch, name, msec, math::Vec3());
 }
 
-// Whether the fade of channel `ch` has ended (no fade counts as ended).
+/** Whether the fade of channel `ch` has ended (no fade counts as ended). */
 inline bool IsFadeEnd(u32 ch) {
     fade::Fade* fade = fade::g_Manager->getFade(ch);
     return fade == nullptr || fade->isEnd();
 }
 
-// Shows the logo model `name` of `file` in the logo scene, built from `arg` (the caller's: main keeps it
-// in its own stack slot, live up to the fade after the logo).
+/** Shows the logo model `name` of `file` in the logo scene, built from `arg`. */
 gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx::SceneObj* scene, const char* name,
                                     const fs::File* file) {
     arg.m_MemoryPoolSet = nullptr;
@@ -69,12 +68,14 @@ gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx
     return logo;
 }
 
-// Turns the script manager's threaded build off once its current build is done; false while it
-// is still building.
+/**
+ * Turns the script manager's threaded build off once its current build is done; false while it
+ * is still building.
+ */
 inline bool EndThreadBuild() {
     // Kept (possibly original): __builtin_expect: main lays the skip step out cold (it calls
-    // fade::Manager::clear and runOrNext out of line there) and places the shared "to the title" tail
-    // after it; unhinted both fades inline and the blocks are ordered differently.
+    // fade::Manager::clear and runOrNext out of line there) and places the shared "to the title" tail after
+    // it; unhinted both fades inline and the blocks are ordered differently.
     if (__builtin_expect(as::g_Manager->m_ThreadBuild, 1)) {
         if (__builtin_expect(as::g_Manager->m_Building, 1)) {
             return false;
@@ -84,7 +85,7 @@ inline bool EndThreadBuild() {
     return true;
 }
 
-// The frame step and the clock of the game timer.
+/** The frame step and the clock of the game timer. */
 inline f32 FrameRate() {
     return sys::time::g_TimeManager->m_Timers[1].m_Rate;
 }
@@ -100,8 +101,6 @@ A_Logo::A_Logo(Manager* manager)
     // The camera the logos are drawn with, 200 in front of the origin.
     {
         gfx::Camera::InitArg cameraArg;
-        // The fields are filled in the order main stores them (paired stores: Unk2c/Scale before Near/Far,
-        // the memory before the ortho flag); in field order the merged stores come out swapped.
         cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
         cameraArg.m_Aspect = 16.0f / 9.0f;
         cameraArg.m_Right = 960.0f;
@@ -159,12 +158,12 @@ A_Logo::A_Logo(Manager* manager)
     RunFade(1, "black_out", 0);
 }
 
-// 0x71003fc464
+/** Creates the scene under the scene manager. */
 Scene* A_Logo::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<A_Logo>(name, 0x32, manager);
 }
 
-// 0x71003fbb80
+/** Steps the logos. */
 bool A_Logo::exec() {
     // Once the save system's tasks are idle, preload the first map's files: the title demo's
     // when the save's event is not the start ("STG0_00").
@@ -181,7 +180,6 @@ bool A_Logo::exec() {
     switch (m_Step) {
     case STEP_NINTENDO_LOGO:
         {
-            // Main prints the path into a 128-byte buffer on the stack, live up to the fade.
             char path[128];
             std::snprintf(path, sizeof(path), "contents:/ui/demo/Nin_Logo.bfres");
             m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
@@ -230,7 +228,6 @@ bool A_Logo::exec() {
         }
         m_Logos[0]->m_HideFlags |= 1;
         {
-            // Main prints the path into a 128-byte buffer on the stack, live up to the fade.
             char path[128];
             std::snprintf(path, sizeof(path), "contents:/ui/demo/IS_Logo.bfres");
             m_LogoFiles[1] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
@@ -313,7 +310,6 @@ bool A_Logo::exec() {
         m_Manager->m_ChangeRequest = true;
         pouch::g_PouchData->titleSeq = 0;
     }
-    // Main returns false once the change of scene is requested.
     return false;
 }
 

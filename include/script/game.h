@@ -183,8 +183,8 @@ public:
     u32 m_PadRelease = 0;
     // maps: the left stick's x and y, then the right stick's.
     float32x4_t m_Sticks = {};
-    u8 m_410 = 0;  // not traced
-    u8 m_411 = 1;  // not traced
+    u8 m_ReadStartSelect = 0;  // 0x410: + and - count as buttons too (JoyPad::read); nothing here sets it
+    u8 reserved_411 = 1;
     u8 pad_412[0x418 - 0x412];
     // The lock of m_ResumeCount (the notification thread counts a resume under it).
     nn::os::ReaderWriterLock m_ResumeLock;  // 0x418
@@ -1159,7 +1159,7 @@ struct CounterEntry {
     f32 offset;     // 0x14: the slide of the opening and closing
     s32 rect[4];    // 0x18: x, y, width and height (from the desc)
     const CounterDesc* desc;  // 0x28
-    void* param0;   // 0x30: the window's work (CounterWork for a counter)
+    void* work;     // 0x30: the window's work (CounterWork for a counter)
     s32 priority;   // 0x38: draw priority
     u8 pad_3c[0x40 - 0x3c];
     std::string text;  // 0x40: cleared when the window opens; the help text of a help window
@@ -1205,7 +1205,7 @@ void OpenCounter(s32 kind, CounterWork** work);
 // list), creating it first when `create`; true once an item is chosen, given in `item` and `cursor`
 // (0x7100970980).
 s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
-SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool arg3, bool restoreCursor);
+SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddItem, bool allowCancel, bool restoreCursor);
 // Opens the item select window over `items` (indices into the item table, -1 ends the list),
 // with `addItem` listed first when not empty (0x7100970770).
 void OpenItemSelectWindow(const s32* items, std::string addItem);

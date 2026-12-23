@@ -1,8 +1,7 @@
 #pragma once
 
-// Parts of NintendoWare g3d's shape runtime (statically linked into main): a shape's resource and
-// the shape object of a model. Only what game code uses is here; the offsets are read off the
-// inlined accessors.
+// Parts of NintendoWare g3d's shape runtime (linked into the game): a shape's resource and the shape
+// object of a model. Only what game code uses is here; the offsets are read off the inlined accessors.
 
 #include "nn/g3d/g3d_Bounding.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -12,20 +11,23 @@
 namespace nn {
 namespace g3d {
 
-// A mesh resource of a shape: one level of detail (only the first is used here; the size is not
-// known).
+/**
+ * A mesh resource of a shape: one level of detail (only the first is used here; the size is not
+ * known).
+ */
 class ResMesh {
 public:
     int GetSubMeshCount() const { return m_SubMeshCount; }
-    // Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times
-    // (0x71001f0b20).
+    /** Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times. */
     void Draw(nn::gfx::CommandBuffer* commandBuffer, int submeshIndex, int submeshCount, int instanceCount) const;
-    // Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times starting
-    // at `baseInstance` (0x71001f0bc4).
+    /**
+     * Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times starting
+     * at `baseInstance`.
+     */
     void Draw(nn::gfx::CommandBuffer* commandBuffer, int submeshIndex, int submeshCount, int instanceCount,
               int baseInstance) const;
 
-    // The number of indices of the mesh.
+    /** The number of indices of the mesh. */
     u32 GetIndexCount() const { return m_IndexCount; }
 
 private:
@@ -35,12 +37,12 @@ private:
     u16 m_SubMeshCount;  // 0x34
 };
 
-// A vertex attribute of a vertex resource (0x10 bytes).
+/** A vertex attribute of a vertex resource (0x10 bytes). */
 class ResVertexAttr {
 public:
     const char* GetName() const { return m_pName->chars; }
     nn::gfx::AttributeFormat GetFormat() const { return static_cast<nn::gfx::AttributeFormat>(m_Format); }
-    // The attribute's place in an element of its buffer.
+    /** The attribute's place in an element of its buffer. */
     int GetOffset() const { return m_Offset; }
     int GetBufferIndex() const { return m_BufferIndex; }
 
@@ -53,10 +55,10 @@ private:
 };
 static_assert(sizeof(ResVertexAttr) == 0x10, "ResVertexAttr layout");
 
-// A vertex resource: the attributes and buffers of a shape's vertices.
+/** A vertex resource: the attributes and buffers of a shape's vertices. */
 class ResVertex {
 public:
-    // The index of the attribute called `name`, or -1.
+    /** The index of the attribute called `name`, or -1. */
     int FindVertexAttrIndex(const char* name) const {
         return m_pVertexAttrDic != nullptr
                    ? m_pVertexAttrDic->FindIndex(std::string_view(name, name != nullptr ? std::strlen(name) : 0))
@@ -68,7 +70,7 @@ public:
     ptrdiff_t GetVertexBufferStride(int bufferIndex) const { return m_pVertexBufferStateArray[bufferIndex].m_Stride; }
 
 private:
-    // The size and the stride of a buffer, 0x10 bytes each.
+    /** The size and the stride of a buffer, 0x10 bytes each. */
     struct BufferInfo {
         u32 m_Size;
         u8 pad_4[0x10 - 0x4];
@@ -88,22 +90,22 @@ private:
 };
 static_assert(sizeof(ResVertex) == 0x40, "ResVertex layout");
 
-// A shape resource (0x60 bytes).
+/** A shape resource (0x60 bytes). */
 class ResShape {
 public:
     const ResVertex* GetVertex() const { return m_pVertex; }
     const char* GetName() const { return m_pName->chars; }
     int GetMaterialIndex() const { return m_MaterialIndex; }
-    // The bone the shape follows.
+    /** The bone the shape follows. */
     int GetBoneIndex() const { return m_BoneIndex; }
 
-    // The number of submeshes of the first mesh (each has a bounding box).
+    /** The number of submeshes of the first mesh (each has a bounding box). */
     int GetSubMeshCount() const { return m_pMeshArray->GetSubMeshCount(); }
-    // Level of detail `meshIndex` (0x38 bytes each).
+    /** Level of detail `meshIndex` (0x38 bytes each). */
     const ResMesh* GetMesh(int meshIndex) const { return &m_pMeshArray[meshIndex]; }
-    // The number of bones that skin each vertex; 0 for a rigid shape.
+    /** The number of bones that skin each vertex; 0 for a rigid shape. */
     int GetVtxSkinCount() const { return m_VtxSkinCount; }
-    // The number of meshes (levels of detail).
+    /** The number of meshes (levels of detail). */
     int GetMeshCount() const { return m_MeshCount; }
 
 private:
@@ -123,47 +125,52 @@ static_assert(sizeof(ResShape) == 0x60, "ResShape layout");
 
 class ViewVolume;
 
-// A run of submeshes of a shape (0x14 bytes), as ShapeObj::MakeSubMeshRange walks them. Its first
-// value is 0 and its second -1 when a walk starts.
+/**
+ * A run of submeshes of a shape (0x14 bytes), as ShapeObj::MakeSubMeshRange walks them. Its first
+ * value is 0 and its second -1 when a walk starts.
+ */
 struct SubMeshRange {
     s32 m_Next = 0;   // 0x00: the submesh the next step starts at
-    s32 m_Unk4 = -1;  // 0x04
+    s32 reserved_04 = -1;  // 0x04
     s32 m_Start = 0;  // 0x08: the first submesh of the run
     s32 m_Count = 0;  // 0x0c: the submeshes of the run
-    s32 m_Unk10 = 0;  // 0x10
+    s32 reserved_10 = 0;  // 0x10
 };
 static_assert(sizeof(SubMeshRange) == 0x14, "SubMeshRange layout");
 static_assert(offsetof(SubMeshRange, m_Count) == 0xc, "SubMeshRange layout");
 
-// A shape instance of a model (0x70 bytes).
+/** A shape instance of a model (0x70 bytes). */
 class ShapeObj {
 public:
     const ResShape* GetResource() const { return m_pRes; }
 
-    // A rigid shape has no skinning.
+    /** A rigid shape has no skinning. */
     bool IsRigidBody() const { return m_pRes->GetVtxSkinCount() == 0; }
-    // The bounding sphere of the shape.
+    /** The bounding sphere of the shape. */
     const Sphere* GetBounding() const { return m_pBounding; }
-    // The bounding boxes of the submeshes of the first mesh.
+    /** The bounding boxes of the submeshes of the first mesh. */
     const Aabb* GetSubMeshBoundingArray() const { return m_pSubMeshBounding; }
-    // The submesh count of the shape's first mesh.
+    /** The submesh count of the shape's first mesh. */
     int GetSubMeshCount() const { return m_pRes->GetSubMeshCount(); }
     static const u8 BLOCK_BUFFER_VALID = 0x1;
     bool IsBlockBufferValid() const { return (m_Flag & BLOCK_BUFFER_VALID) != 0; }
-    // The shape block of calculation buffer `bufferIndex`, or null without one.
+    /** The shape block of calculation buffer `bufferIndex`, or null without one. */
     const nn::gfx::Buffer* GetShapeBlock(int bufferIndex) const {
         return m_pShapeBlockArray != nullptr ? &m_pShapeBlockArray[bufferIndex] : nullptr;
     }
-    // The alignment of the shape blocks (0x71001f46fc).
+    /** The alignment of the shape blocks. */
     size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
-    // Moves `range` to the next run of submeshes of level `lodLevel` that `volume` sees; false at
-    // the end (0x71001f5d88; the SDK's name is not known, this one is provisional).
+    /**
+     * Moves `range` to the next run of submeshes of level `lodLevel` that `volume` sees; false at
+     * the end (the SDK's name is not known, this one is provisional).
+     */
     bool MakeSubMeshRange(SubMeshRange* range, const ViewVolume& volume, int lodLevel) const;
-    // Works out the bounding sphere of the shape from the skeleton's world matrices (0x71001f54e0;
-    // the SDK's name is not known, this one is provisional).
+    /**
+     * Works out the bounding sphere of the shape from the skeleton's world matrices (the SDK's name is not
+     * known, this one is provisional).
+     */
     void CalculateBounding(const SkeletonObj* skeleton, int lodLevel);
-    // The same for the bounding boxes of the submeshes of level `lodLevel` (0x71001f5aec; provisional
-    // name).
+    /** The same for the bounding boxes of the submeshes of level `lodLevel` (name invented). */
     void CalculateSubMeshBounding(const SkeletonObj* skeleton, int lodLevel);
     void ClearBlendWeights();
 

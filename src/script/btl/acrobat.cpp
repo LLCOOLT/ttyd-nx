@@ -620,7 +620,7 @@ void BattleBreakSlot_PointInc() {
         for (s32 i = 0; i < wld::btl::ui::UIBreakSlot::MINISLOT_NUM; i++) {
             slotUI->m_MiniSlots[i].m_Layer->hide();
         }
-        slotUI->m_SetupDone = true;
+        slotUI->m_ShowMinislot = true;
         slotUI->m_State = 1;
         reel->m_Index = 0;
         f32 init[5];
@@ -852,7 +852,7 @@ UIBreakSlot::UIBreakSlot(Manager* manager)
     }
     m_Key = nullptr;
     m_KeyBase = nullptr;
-    m_SetupDone = false;
+    m_ShowMinislot = false;
     m_State = 0;
 }
 
@@ -877,6 +877,7 @@ void UIBreakSlot::entry() {
         addChild(m_MiniSlots[i].m_Layer);
         m_MiniSlots[i].m_Layer->load("minislot", "ui/battle", "MiniSlot");
     }
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < UIBreakSlot::ICON_NUM; i++) {
         m_Icons[i].m_Layer = new UILayer(m_Manager);
@@ -1321,7 +1322,7 @@ void UIBreakSlot::draw() {
             m_MiniSlots[i].m_Layer->hide();
         }
         if ((g_BattleWork->m_BattleFlags & 0x200000) == 0) {
-            if (m_SetupDone) {
+            if (m_ShowMinislot) {
                 m_Layout->showLocator("Minislot");
                 math::Vec3 mini1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
                 math::Vec3 mini2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
@@ -1461,7 +1462,7 @@ void UIBreakSlot::setup() {
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_MiniSlots[i].m_Layer->hide();
     }
-    m_SetupDone = true;
+    m_ShowMinislot = true;
     m_State = 1;
     m_Ready = true;
 }

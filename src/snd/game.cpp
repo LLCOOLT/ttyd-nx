@@ -14,8 +14,8 @@
 #include "snd/file_stream_manager.h"
 #include "snd/fx/fx_base.h"
 #include "snd/fx/final_mix_data.h"
-// FAKE: FxFinalMix hidden in this unit only: main's Handle::DynamicCast<FxFinalMix> reaches
-// FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
+// FAKE: FxFinalMix hidden in this unit only: the original's Handle::DynamicCast<FxFinalMix>
+// reaches FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
 // fx_final_mix.cpp reaches the same object through the GOT.
 #pragma GCC visibility push(hidden)
 #include "snd/fx/fx_final_mix.h"
@@ -68,7 +68,7 @@ void WaitGroupLoaded(const Game* game) {
     }
 }
 
-// Calls `func` for every voice of every slot, the slots' three voice lists in turn.
+/** Calls `func` for every voice of every slot, the slots' three voice lists in turn. */
 template <typename Func>
 void ForEachVoice(Func func) {
     for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
@@ -84,7 +84,7 @@ void ForEachVoice(Func func) {
     }
 }
 
-// Stops every voice of every slot that `pred` accepts, list by list.
+/** Stops every voice of every slot that `pred` accepts, list by list. */
 template <typename Pred>
 void StopVoicesIf(f32 fade, bool force, Pred pred) {
     for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
@@ -106,24 +106,21 @@ void StopVoicesIf(f32 fade, bool force, Pred pred) {
     }
 }
 
-// The listener the game moves.
+/** The listener the game moves. */
 Listener* GetListener() {
     return Manager::s_Instance->GetListenerHandle().Get<Listener>();
 }
 
 }  // namespace
 
-// 0x7100085cd0
 Game::~Game() {
     Finalize();
 }
 
-// 0x7100085d7c
 void Game::SetInstance(Game* game) {
     s_Instance = game;
 }
 
-// 0x7100085d8c
 void Game::Initialize() {
     if (m_Initialized) {
         return;
@@ -138,7 +135,6 @@ void Game::Initialize() {
     m_Initialized = true;
 }
 
-// 0x7100085dfc
 void Game::Finalize() {
     if (m_Initialized) {
         Reset();
@@ -158,7 +154,6 @@ void Game::Finalize() {
     }
 }
 
-// 0x7100085e58
 void Game::Reset() {
     if (m_Initialized) {
         Manager::s_Instance->KillAllSE();
@@ -177,7 +172,6 @@ void Game::Reset() {
     }
 }
 
-// 0x7100085f38
 void Game::Update() {
     if (!m_Initialized) {
         return;
@@ -208,7 +202,6 @@ void Game::Update() {
     }
 }
 
-// 0x7100086074
 void Game::UpdateMasterSlots() {
     Slot* bgm = Manager::s_Instance->GetSlotHandle(GetBGMSlotName()).Get<Slot>();
     Slot* se = Manager::s_Instance->GetSlotHandle(GetSESlotName()).Get<Slot>();
@@ -246,8 +239,7 @@ void Game::UpdateMasterSlots() {
         }
     }
 
-    // TODO: slot 61 of snd::IProxy (ProxySnd: 0x71003c039c, returns 1.0f); snd/proxy.h does not
-    // declare the slots after 32 yet.
+    // The game always answers 1, so the pitch never follows a speed here.
     f32 speed = g_Proxy->GetDefaultVolume();
     if (speed < 1.0f) {
         f32 pitch = -log2f(1.0f / speed);
@@ -284,7 +276,6 @@ void Game::UpdateMasterSlots() {
     }
 }
 
-// 0x7100086494
 void Game::UpdateEnv() {
     if (m_Initialized) {
         m_EnvBGM->Update();
@@ -293,7 +284,6 @@ void Game::UpdateEnv() {
     }
 }
 
-// 0x71000864d8
 void Game::ExitField(f32 fade) {
     if (m_BGM->IsActiveTimer()) {
         m_BGM->StopTimer(500.0f);
@@ -303,7 +293,6 @@ void Game::ExitField(f32 fade) {
     }
 }
 
-// 0x710008653c
 void Game::ExitFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -316,13 +305,12 @@ void Game::ExitFieldSE(f32 fade) {
     StopVoicesIf(fade, true, [](Voice* voice) {
         return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsOption(VOICE_DATA_FLAG_KEEP_ON_EXIT);
     });
-    for (SoundSignal* signal = Manager::s_Instance->m_ReleasedSignals.Front(); signal != nullptr;
+    for (SoundSignal* signal = Manager::s_Instance->m_PlayingSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
         SoundSignal::KeepAlive(signal);
     }
 }
 
-// 0x7100086760
 void Game::KillFieldSounds() {
     if (!m_Initialized) {
         return;
@@ -338,7 +326,6 @@ void Game::KillFieldSounds() {
     });
 }
 
-// 0x71000868c4
 void Game::StopAllBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -346,7 +333,6 @@ void Game::StopAllBattleSE(f32 fade) {
     StopVoicesIf(fade, false, [](Voice* voice) { return voice->IsFlags(VOICE_FLAG_BATTLE); });
 }
 
-// 0x7100086a3c
 void Game::StopAll(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -359,7 +345,6 @@ void Game::StopAll(f32 fade) {
     StopVoicesIf(fade, false, [](Voice*) { return true; });
 }
 
-// 0x7100086ba0
 void Game::PauseFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -371,7 +356,6 @@ void Game::PauseFieldSE(f32 fade) {
     });
 }
 
-// 0x7100086d14
 void Game::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -381,7 +365,6 @@ void Game::StopFieldSE(f32 fade) {
     });
 }
 
-// 0x7100086f10
 void Game::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -391,7 +374,6 @@ void Game::StopBattleSE(f32 fade) {
     });
 }
 
-// 0x710008710c
 void Game::ResumeFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -403,7 +385,6 @@ void Game::ResumeFieldSE(f32 fade) {
     });
 }
 
-// 0x7100087274
 void Game::ResetField() {
     if (!m_Initialized) {
         return;
@@ -456,7 +437,6 @@ void Game::ResetField() {
     UpdateMasterSlots();
 }
 
-// 0x710008763c
 void Game::Setup() {
     if (Manager::s_Instance->IsDisabled()) {
         return;
@@ -470,7 +450,6 @@ void Game::Setup() {
     SetupEffect("None");
 }
 
-// 0x7100087730
 void Game::SetupEffect(const char* id) {
     WaitGroupLoaded(this);
     if (m_Effect != nullptr && std::strcmp(m_Effect->name, id) == 0) {
@@ -481,7 +460,6 @@ void Game::SetupEffect(const char* id) {
     Manager::s_Instance->m_Effect->SetData(0, m_Effect);
 }
 
-// 0x71000877d0
 void Game::ChangeSurround(const char* surround, const char* vibration) {
     m_PrevSurround = m_Surround;
     m_PrevVibrationSurround = m_VibrationSurround;
@@ -495,7 +473,6 @@ void Game::ChangeSurround(const char* surround, const char* vibration) {
     }
 }
 
-// 0x7100087858
 void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     if (!m_CutScene || m_DisableCutSceneChangeVolCtrl) {
         SetListenerPos(x, y, z);
@@ -523,7 +500,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
         }
         if (!m_Jumping) {
             f32 dist = fnd::Distance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-            // Kept (possibly original): branch weight: main lays the jump arm out as the fall-through.
+            // Kept (possibly original): branch weight: the original lays the jump arm out as the fall-through.
             if (dist < JUMP_DIST_MAX && __builtin_expect(dist >= m_JumpDist, 1)) {
                 amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
                 m_Jumping = true;
@@ -539,12 +516,10 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     SetListenerAngle(m_ListenerDir);
 }
 
-// 0x7100087a28
-void Game::SetSubListener(f32 x, f32 y, f32 z, f32 dir) {
+void Game::SetSurroundCenter(f32 x, f32 y, f32 z, f32 dir) {
     snd::SetSurroundCenter(x, y, z, 360.0f - dir);
 }
 
-// 0x7100087a38
 void Game::PlayBGM(const char* name, f32 fade) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos == nullptr || dispos->bgm[0] == nullptr) {
@@ -579,7 +554,7 @@ void Game::PlayBGM(const char* name, f32 fade) {
     }
 }
 
-// 0x7100087c2c
+/** Goes back to the effect set before the current one. */
 void Game::RestoreEffect() {
     if (m_PrevEffect != nullptr) {
         SetupEffect(m_PrevEffect->name);
@@ -588,7 +563,7 @@ void Game::RestoreEffect() {
     SetupEffect("None");
 }
 
-// 0x7100087c48
+/** Sets the effect bus up as the room `name` asks for. */
 void Game::SetupAuxBus(const char* name) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos != nullptr && dispos->effect != nullptr) {
@@ -618,7 +593,7 @@ void Game::SetupAuxBus(const char* name) {
     }
 }
 
-// 0x7100087d78
+/** Sets how the sounds and the vibrations of the room `name` fade with the distance. */
 void Game::SetupSurround(const char* name) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos != nullptr) {
@@ -655,7 +630,7 @@ void Game::SetupSurround(const char* name) {
     }
 }
 
-// 0x7100087ed4
+/** Goes back to the distance settings before the current ones. */
 void Game::RestoreSurround() {
     m_Surround = m_PrevSurround;
     m_VibrationSurround = m_PrevVibrationSurround;
@@ -667,7 +642,7 @@ void Game::RestoreSurround() {
     }
 }
 
-// 0x7100087f44
+/** Starts the events, triggers and actions of the room `name`; without such a room, ends the old ones. */
 void Game::SetupEvent(const char* name) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos == nullptr) {
@@ -708,9 +683,7 @@ void Game::SetupEvent(const char* name) {
     }
 }
 
-// 0x710008847c
-// Each list's test is written out with a Stop per arm: main keeps a fade temporary per call
-// (six frame slots), where the shared ForEachVoice lambda lets the slots be merged.
+/** Stops the sounds that started while the player could skip the scene, over `fade` milliseconds. */
 void Game::DoneSkip(f32 fade) {
     if (m_SkipStart == 0) {
         return;
@@ -753,7 +726,6 @@ void Game::DoneSkip(f32 fade) {
     m_SkipStart = 0;
 }
 
-// 0x71000886a0
 void LoadData(const char* name) {
     s32 id = g_Target->GetItemId(name);
     if (id != -1) {
@@ -763,12 +735,11 @@ void LoadData(const char* name) {
 
 namespace dispos {
 
-// 0x7100088700
 bool IsReadyGroup() {
     return Game::s_Instance->m_GroupCtrl->IsLoaded();
 }
 
-// 0x7100088720
+/** Loads the sound groups of the room `name`. */
 void SetupGroup(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -785,12 +756,11 @@ void SetupGroup(const char* name) {
     game->m_GroupCtrl->Push(FIELD_CTRL, name);
 }
 
-// 0x7100088790
 void PlayBGM(const char* name, f32 fade) {
     Game::s_Instance->PlayBGM(name, fade);
 }
 
-// 0x71000887b0
+/** Plays the environment music of the room `name`. */
 void PlayEnvBGM(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -805,7 +775,7 @@ void PlayEnvBGM(const char* name) {
     game->m_EnvBGM->Play(envBgmData);
 }
 
-// 0x7100088820
+/** Plays the environment sounds of the room `name`. */
 void PlayEnv(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -820,7 +790,7 @@ void PlayEnv(const char* name) {
     game->m_Env->Play(FIELD_CTRL, envData, 0.0f);
 }
 
-// 0x71000888a0
+/** Plays the wind of the room `name`. */
 void PlayWind(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -835,7 +805,6 @@ void PlayWind(const char* name) {
     game->m_Wind->Play(windData);
 }
 
-// 0x7100088910
 void SetupEffect(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -851,57 +820,46 @@ void SetupEffect(const char* name) {
     game->SetupEffect("None");
 }
 
-// 0x71000889b0
 void SetupAuxBus(const char* name) {
     Game::s_Instance->SetupAuxBus(name);
 }
 
-// 0x71000889d0
 void SetupSurround(const char* name) {
     Game::s_Instance->SetupSurround(name);
 }
 
-// 0x71000889f0
 void SetupEvent(const char* name) {
     Game::s_Instance->SetupEvent(name);
 }
 
 }  // namespace dispos
 
-// 0x7100088a10
 void ExitFieldSE(f32 fade) {
     Game::s_Instance->ExitFieldSE(fade);
 }
 
-// 0x7100088a30
 void ExitField(f32 fade) {
     Game::s_Instance->ExitField(fade);
 }
 
-// 0x7100088a50
 void DisableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = false;
 }
 
-// 0x7100088a70
 void EnableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = true;
 }
 
-// 0x7100088a90
 void PauseFieldSE(f32 fade) {
     Game::s_Instance->PauseFieldSE(fade);
 }
 
-// 0x7100088ab0
 void ResumeFieldSE(f32 fade) {
     Game::s_Instance->ResumeFieldSE(fade);
 }
 
-// 0x7100088ad0
 void EnterField() {}
 
-// 0x7100088ae0
 void PrepareField() {
     Game* game = Game::s_Instance;
     game->m_Env->AddGroup(FIELD_CTRL);
@@ -911,17 +869,14 @@ void PrepareField() {
     game->m_DisableCutSceneChangeVolCtrl = false;
 }
 
-// 0x7100088b50
 void ResetField() {
     Game::s_Instance->ResetField();
 }
 
-// 0x7100088b60
 void Reset() {
     Game::s_Instance->Reset();
 }
 
-// 0x7100088b70
 void StartSkipPoint() {
     Game* game = Game::s_Instance;
     game->m_SkipStart = g_VoicePlayCount;
@@ -929,7 +884,7 @@ void StartSkipPoint() {
     game->m_SkipResume = 0;
 }
 
-// 0x7100088ba0
+/** From here on, sounds that start are not stopped by skipping the scene. */
 void PauseSkipPoint() {
     Game* game = Game::s_Instance;
     if (game->m_SkipStart != 0) {
@@ -937,7 +892,7 @@ void PauseSkipPoint() {
     }
 }
 
-// 0x7100088bd0
+/** From here on, sounds that start are stopped by skipping the scene again. */
 void ResumeSkipPoint() {
     Game* game = Game::s_Instance;
     if (game->m_SkipStart != 0) {
@@ -945,100 +900,87 @@ void ResumeSkipPoint() {
     }
 }
 
-// 0x7100088c00
 void DoneSkip(f32 fade) {
     Game::s_Instance->DoneSkip(fade);
 }
 
-// 0x7100088c10
 void EnablePitchCtrlBGM() {
     Game::s_Instance->m_PitchCtrlBGM = true;
 }
 
-// 0x7100088c30
 void DisablePitchCtrlBGM() {
     Game::s_Instance->m_PitchCtrlBGM = false;
 }
 
-// 0x7100088c50
 void EnablePitchCtrlSE() {
     Game::s_Instance->m_PitchCtrlSE = true;
 }
 
-// 0x7100088c70
 void DisablePitchCtrlSE() {
     Game::s_Instance->m_PitchCtrlSE = false;
 }
 
-// 0x7100088c90
 void EnablePitchCtrlFF() {
     Game::s_Instance->m_PitchCtrlFF = true;
 }
 
-// 0x7100088cb0
 void DisablePitchCtrlFF() {
     Game::s_Instance->m_PitchCtrlFF = false;
 }
 
-// 0x7100088cd0
 void EnableCutSceneChangeVolCtrl() {
     Game::s_Instance->m_DisableCutSceneChangeVolCtrl = false;
 }
 
-// 0x7100088cf0
 void DisableCutSceneChangeVolCtrl() {
     Game::s_Instance->m_DisableCutSceneChangeVolCtrl = true;
 }
 
-// 0x7100088d10
+/** Reads the stream of the sound `label` into the cache that is always kept. */
 void CacheLoadCommon(const char* label) {
     data::VoiceInfo* info;
     const data::VoiceData* voice = data::FindVoiceData(label, &info);
-    if (voice != nullptr && voice->m_StreamType == 0) {
-        Manager::s_Instance->m_FileStreamManager->CacheLoadCommon(voice->m_File);
+    if (voice != nullptr && voice->isAlias == 0) {
+        Manager::s_Instance->m_FileStreamManager->CacheLoadCommon(voice->soundLabel);
     }
 }
 
-// 0x7100088d70
 void CacheUnloadCommonFull() {
     Manager::s_Instance->m_FileStreamManager->CacheUnloadCommonFull();
 }
 
-// 0x7100088d90
+/** Reads the stream of the sound `label` into the cache of the field. */
 void CacheLoadField(const char* label) {
     data::VoiceInfo* info;
     const data::VoiceData* voice = data::FindVoiceData(label, &info);
-    if (voice != nullptr && voice->m_StreamType == 0) {
-        Manager::s_Instance->m_FileStreamManager->CacheLoadField(voice->m_File);
+    if (voice != nullptr && voice->isAlias == 0) {
+        Manager::s_Instance->m_FileStreamManager->CacheLoadField(voice->soundLabel);
     }
 }
 
-// 0x7100088df0
-// The original empties the common cache here, not the field's (it calls 0x71000406b4).
+/** Should empty the cache of the field's streams. */
 void CacheUnloadFieldFull() {
+    // BUG: this empties the common cache, not the one of the field.
     Manager::s_Instance->m_FileStreamManager->CacheUnloadCommonFull();
 }
 
-// 0x7100088e10
+/** Reads the stream of the sound `label` into the cache of the battle. */
 void CacheLoadBattle(const char* label) {
     data::VoiceInfo* info;
     const data::VoiceData* voice = data::FindVoiceData(label, &info);
-    if (voice != nullptr && voice->m_StreamType == 0) {
-        Manager::s_Instance->m_FileStreamManager->CacheLoadBattle(voice->m_File);
+    if (voice != nullptr && voice->isAlias == 0) {
+        Manager::s_Instance->m_FileStreamManager->CacheLoadBattle(voice->soundLabel);
     }
 }
 
-// 0x7100088e70
 void CacheUnloadBattleFull() {
     Manager::s_Instance->m_FileStreamManager->CacheUnloadBattleFull();
 }
 
-// 0x7100088e90
 bool IsReadyCache() {
     return Manager::s_Instance->m_FileStreamManager->IsReadyCache();
 }
 
-// 0x7100088ea4
 f32 Game::GetPlaySpeed() {
     return 1.0f;
 }

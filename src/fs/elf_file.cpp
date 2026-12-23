@@ -6,10 +6,11 @@
 
 namespace fs {
 
-// 0x7100301db0
+/**
+ * The address of the global object named `name`. A name with "::" is compared with the demangled symbol
+ * names.
+ */
 void* Elf::getSymbol(const char* name) const {
-    // The demangled match returns through a label at the end: main places that return block last,
-    // after the plain-name loop, so tail merging shares its last two instructions with the plain return.
     const Elf64_Sym* found;
     if (strstr(name, "::") != nullptr) {
         if (m_GlobalEnd != 0) {
@@ -46,7 +47,7 @@ match:
     return reinterpret_cast<u8*>(m_Base + found->st_value) + m_Sections[found->st_shndx].sh_offset;
 }
 
-// Applies the relocations of `relaSection` to `section` (the slots already filled are kept).
+/** Applies the relocations of `relaSection` to `section` (the slots already filled are kept). */
 static void Relocate(const Elf& elf, const Elf64_Shdr* section, const Elf64_Shdr* relaSection) {
     if (section == nullptr || relaSection == nullptr) {
         return;
@@ -77,7 +78,7 @@ static void Relocate(const Elf& elf, const Elf64_Shdr* section, const Elf64_Shdr
     }
 }
 
-// 0x7100301798
+/** Finds the sections of `image` and applies the relocations of .rodata and .data. */
 void Elf::load(u8* image) {
     m_Base = reinterpret_cast<uintptr_t>(image);
     m_Sections = nullptr;
@@ -141,9 +142,9 @@ void Elf::load(u8* image) {
     Relocate(*this, m_DataSection, m_RelaDataSection);
 }
 
-// 0x7100301ba0
 ElfFile::~ElfFile() {}
 
+/** Loads the file and reads the program out of it (loading thread). */
 void ElfFile::_loadingTask() {
     File::_loadingTask();
     if (m_Data) {

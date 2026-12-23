@@ -333,7 +333,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     u64 exclude = chr->getCollisionMask();
     wld::chr::HitObj* hitObj = chr->m_HitObj;
-    if (g_CollisionParam.m_DisablePlayerMapHit && player != nullptr) {
+    if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit && player != nullptr) {
         ResetHitObj(hitObj, chr->m_Position);
         return;
     }
@@ -352,7 +352,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     math::Vec3 move(nn::util::neon::VectorMaskW((chr->m_Position - hitObj->pos)._v));
     f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     hitObj->begin(hitObj->pos + move, m_MeshData->m_Scene.get(), 0, rate);
-    g_CollisionParam.m_NearFaceLimit = g_CollisionParam.m_NearFaceLimitBase;
+    collision::dbg::g_DebugFlag.m_NearFaceLimit = collision::dbg::g_DebugFlag.m_NearFaceLimitBase;
     hitObj->walk(m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), exclude);
     hitObj->pos.set_y(math::TruncateToPow2(hitObj->pos.get_y(), -16));
     hitObj = chr->m_HitObj;
@@ -514,11 +514,11 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         }
     };
     wld::chr::HitObj* obj = chr->m_HitObj;
-    updateTimer(obj->stuckInWalls, g_CollisionParam.m_StuckInWallsTimer);
-    updateTimer(obj->stuckWater, g_CollisionParam.m_StuckWaterTimer);
-    updateTimer(obj->stuckKind15, g_CollisionParam.m_StuckKind15Timer);
-    updateTimer(obj->wallWater, g_CollisionParam.m_WallWaterTimer);
-    updateTimer(obj->wallKind15, g_CollisionParam.m_WallKind15Timer);
+    updateTimer(obj->stuckInWalls, collision::dbg::g_DebugFlag.m_StuckInWallsTimer);
+    updateTimer(obj->stuckWater, collision::dbg::g_DebugFlag.m_StuckWaterTimer);
+    updateTimer(obj->stuckKind15, collision::dbg::g_DebugFlag.m_StuckKind15Timer);
+    updateTimer(obj->wallWater, collision::dbg::g_DebugFlag.m_WallWaterTimer);
+    updateTimer(obj->wallKind15, collision::dbg::g_DebugFlag.m_WallKind15Timer);
 }
 
 }  // namespace hit

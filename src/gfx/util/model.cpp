@@ -182,6 +182,7 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
             return i;
         }
         valid = (i + 1 < shapeCount);
+        // FAKE: an empty asm hides `valid` from the optimiser.
         FAKE_VALUE(valid);
     }
     return -1;

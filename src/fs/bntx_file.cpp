@@ -10,7 +10,6 @@ namespace fs {
 BntxFile::BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory) {}
 
-// 0x7100233e94 (deleting: 0x7100233f7c)
 BntxFile::~BntxFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
         nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(getData());
@@ -21,7 +20,7 @@ BntxFile::~BntxFile() {
     }
 }
 
-// 0x7100233fc0
+/** Registers the textures with the graphics code. */
 void BntxFile::_setupTask() {
     if (getData() != nullptr && !isFlag(FLAG_REGISTERED)) {
         gfx::util::InitializeTextureFile(nn::gfx::ResTextureFile::ResCast(getData()));

@@ -1,9 +1,9 @@
 #pragma once
 
-// nn::atk::EffectBase and nn::atk::EffectAux from the NintendoSDK's audio toolkit (statically
-// linked into main): the device effects (reverb, delay, ...) and the user (AUX) effects that the
-// sound library's back end puts on a bus. Only the parts the game's code uses are declared; the
-// virtual functions after the destructor follow the SDK's order as far as the game needs it.
+// nn::atk::EffectBase and nn::atk::EffectAux from the NintendoSDK's audio toolkit (statically linked
+// into the game): the device effects (reverb, delay, ...) and the user (AUX) effects that the sound
+// library's back end puts on a bus. Only the parts the game's code uses are declared; the virtual
+// functions after the destructor follow the SDK's order as far as the game needs it.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -29,15 +29,14 @@ public:
 
     EffectBase();
     virtual ~EffectBase();
-    // The memory the effect needs on its bus.
+    /** The memory the effect needs on its bus. */
     virtual size_t GetRequiredMemSize() const;
     virtual bool AddEffect(void* config, void* mixer);
     virtual void SetEffectInputOutput(const int8_t* input, const int8_t* output, int input_count, int output_count);
     virtual void RemoveEffect(void* config, void* mixer);
-    // Whether the effect has finished and can be taken off the bus.
+    /** Whether the effect has finished and can be taken off the bus. */
     virtual bool IsRemovable() const;
-    // Slots 7-11 (0x71001af138, 0x71001af168, 0x71001af16c, 0x71001af104, 0x71001af108). The names of 8 and 9 are
-    // invented: the bus channels of the effect, and its kind.
+    /** Slots 7-11. The names of 8 and 9 are invented: the bus channels of the effect, and its kind. */
     virtual void UpdateBuffer(int channelCount, void** buffer, unsigned long bufferSize, SampleFormat format,
                               int sampleRate, OutputMode outputMode);
     virtual void GetChannelIndices(int* out) const;
@@ -45,9 +44,9 @@ public:
     virtual void OnChangeOutputMode();
     virtual void SetEffectBuffer(void* buffer, unsigned long size);
 
-    // Fails (false) while the effect is on a bus (0x71001af144).
+    /** Fails (false) while the effect is on a bus. */
     bool SetSampleRate(SampleRate rate);
-    // The channel count of `mode` (0x71001af110).
+    /** The channel count of `mode`. */
     static int ConvertChannelModeToInt(ChannelMode mode);
 
     void* pad_08[2];
@@ -57,7 +56,7 @@ public:
 
 class EffectAux {
 public:
-    // What UpdateSamples is told about the samples it gets.
+    /** What UpdateSamples is told about the samples it gets. */
     struct UpdateSamplesArg {
         int sampleCountPerAudioFrame;
         int sampleRate;
@@ -66,20 +65,18 @@ public:
         int readSampleCount;
     };
 
-    // (0x71001ae8e0)
     EffectAux();
-    // (0x71001ae934)
     virtual ~EffectAux();
     virtual bool Initialize();
     virtual void Finalize();
     virtual void OnChangeOutputMode();
-    // Processes `arg.readSampleCount` interleaved samples in place.
+    /** Processes `arg.readSampleCount` interleaved samples in place. */
     virtual void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) = 0;
 
-    // Fail (false) while the effect is on a bus (0x71001aec24, 0x71001aebb0).
+    /** Fail (false) while the effect is on a bus. */
     bool SetAudioFrameCount(int count);
     bool SetChannelCount(int count);
-    // The memory the effect needs on its bus (0x7100184860).
+    /** The memory the effect needs on its bus. */
     size_t GetRequiredMemSize() const;
     bool IsRemovable() const;
     bool IsEnabled() const;

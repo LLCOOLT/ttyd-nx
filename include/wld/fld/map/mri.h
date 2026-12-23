@@ -1,10 +1,9 @@
 #pragma once
 
-// The Great Tree (mri) and its puni minigames. Every unit that includes this header gets its own
-// copy of the data below (internal linkage), which its static initialiser builds: the maze origin
-// of each mri map and the names of the field characters the puni system spawns. The puni system
-// itself (the units at 0x7100a8d3b8 onward and wld::fld::sentai::puni) is not decompiled yet.
-// Names are invented (docs/NAME_PROVENANCE.md).
+// The Great Tree (mri) and its puni minigames. Every unit that includes this header gets its own copy of the
+// data below (internal linkage), which its static initialiser builds: the maze origin of each mri map and the
+// names of the field characters the puni system spawns. The puni system itself is declared here too. Names
+// are invented (docs/NAME_PROVENANCE.md).
 
 #include <cmath>
 #include <cstdlib>
@@ -41,9 +40,11 @@ class ExtObj;
 
 namespace mri {
 
-// Positions of the puni system's map scripts. Position4 and Position5 bound the area the punis
-// are placed in (Setup); SetMaze takes the floor height of a maze from Position4, Position5,
-// Position8 or Position9. The two areas are quadrilaterals on the XZ plane.
+/**
+ * Positions of the puni system's map scripts. Position4 and Position5 bound the area the punis
+ * are placed in (Setup); SetMaze takes the floor height of a maze from Position4, Position5,
+ * Position8 or Position9. The two areas are quadrilaterals on the XZ plane.
+ */
 // FAKE: `used` keeps each of them in the units that never read them, as every unit of the game
 // does.
 __attribute__((used)) static math::Vec3 s_Position1(24.6f, 0.0f, 2.5f);
@@ -218,10 +219,12 @@ const s32 POSE_RUN2_NUM = 5;
 const s32 POSE_DMG_NUM = 6;
 const s32 POSE_DWN_NUM = 7;
 const s32 POSE_ROL_NUM = 8;
+const s32 POSE_END_NUM = 9;  // dizzy; no script constant has this pose or the bubble one
 const s32 POSE_HAG_NUM = 10;
 const s32 POSE_JPU_NUM = 11;
 const s32 POSE_JPD_NUM = 12;
 const s32 POSE_WON_NUM = 13;
+const s32 POSE_BUB_NUM = 14;  // in a bubble
 const s32 POSE_MAX_NUM = 15;
 const s32 POSE_XXX_NUM = 1000;
 const s32 PUNI_YMODE_NORMAL = 0;
@@ -412,17 +415,33 @@ const s32 TOGE_PARA_ESCAPEHIT = 70;
 const s32 PUNI_DANGER_RATE = 30;
 const s32 PUNI_SAFE_RATE = 80;
 
-// The display of a puni system character. Only the members the natives use are mapped.
+/** How a character of the puni system is drawn: one instance of its crowd model. */
 struct PuniModel {
-    u32 m_Flags;  // PUNI_MODEL_FLAG_*
-    u8 pad_4[0x34 - 0x4];
-    bool m_Visible;  // 0x34: set from Puni::m_Chr->isVisible()
+    u32 m_Flags;            // 0x00: PUNI_MODEL_FLAG_*
+    f32 m_Dir;              // 0x04: the way it faces, negated
+    f32 m_RotZ;             // 0x08: its roll, around the point m_PivotY above its feet
+    f32 m_PivotY;           // 0x0c
+    f32 m_Alpha;            // 0x10
+    f32 m_Scale;            // 0x14
+    math::Mtx43* m_Matrix;  // 0x18: its translation is where the character is drawn
+    s32 m_Frame;            // 0x20: the picture it shows, an index into g_PuniMotionFrames
+    s32 m_Attach;           // 0x24: set to -1. Unknown: its use, nothing reads it
+    f32 m_DispDir;          // 0x28: the way it is drawn, following m_TargetDir
+    f32 m_DispTurn;         // 0x2c: set to 0. Unknown: its use, nothing reads it
+    f32 m_TargetDir;        // 0x30: towards the camera, on the side of m_Dir
+    bool m_SnapDir;         // 0x34: turns at once, not smoothly (while its bubble is shown)
+    u8 pad_35[0x38 - 0x35];
 };
-static_assert(offsetof(PuniModel, m_Visible) == 0x34, "PuniModel layout");
+static_assert(sizeof(PuniModel) == 0x38, "PuniModel layout");
+static_assert(offsetof(PuniModel, m_Matrix) == 0x18, "PuniModel layout");
+static_assert(offsetof(PuniModel, m_SnapDir) == 0x34, "PuniModel layout");
 
-// m_Flags of a PuniModel.
-const u32 PUNI_MODEL_FLAG_PERA = 2;  // drawn flat (PeraOn, PeraOff)
-const u32 PUNI_MODEL_FLAG_HIDE = 4;  // not drawn (inside a pipe, gone)
+// PuniModel::m_Flags.
+const u32 PUNI_MODEL_FLAG_DISP = 0x1;    // drawn
+const u32 PUNI_MODEL_FLAG_PERA = 0x2;    // turns round smoothly, as a sheet of paper (PeraOn, PeraOff)
+const u32 PUNI_MODEL_FLAG_HIDE = 0x4;    // set inside a pipe and while a bubble's character is shown for it
+const u32 PUNI_MODEL_FLAG_BACK = 0x20;   // its back is to the camera: drawn mirrored
+const u32 PUNI_MODEL_FLAG_KEEP = 0x400;  // ExtDispOff leaves it an instance
 
 // Puni::m_HitKind: what the character's move or fall touched.
 const s32 PUNI_HIT_NONE = 0;
@@ -436,21 +455,21 @@ const s32 PUNI_MODE_HOP = 30;
 const s32 PUNI_MODE_JUMP = 31;
 const s32 PUNI_MODE_HIGH_JUMP = 32;
 
-// One character of the puni system (punis, jabbis and the others): 0x290 bytes. Only the members
-// the natives use are mapped.
+/**
+ * One character of the puni system (punis, jabbis and the others): 0x290 bytes. Only the members
+ * the natives use are mapped.
+ */
 struct Puni {
-    // main sets the members one by one and leaves the rest (the gaps and the places marked
-    // below) as they are.
     Puni()
-        : m_Model(nullptr), m_Flags(0), m_Flags2(0), m_Mode(0), m_PrevMode(0), m_SubMode(0), m_Random(0), m_Side(0),
-          m_LinkIndex(-1), m_Order(0), m_Anim(0), m_AnimTime(0), m_AnimHold(0), m_HpUpTime(0), m_JumpFrame(0),
-          m_ModeWait(0), m_Pos(), m_PrevPos(), m_Sway(0), m_RollSpeed(0), pad_78(), m_SafePos(), m_Velocity(),
-          m_LastVelocity(), m_Speed(0), m_YSpeed(0), pad_b8(), m_Dir(0), pad_c0(), m_Roll(0), m_RollScale(0),
-          m_Scale(0), m_Radius(0), m_Height(0), m_Weight(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0),
+        : m_Model(nullptr), m_Flags(0), m_Flags2(0), m_Mode(0), m_PrevMode(0), m_SubMode(0), m_Number(0), m_Side(0),
+          m_LinkIndex(-1), m_Order(0), m_Anim(0), m_PrevAnim(0), m_AnimHold(0), m_HpUpTime(0), m_JumpFrame(0),
+          m_ModeWait(0), m_Pos(), m_PrevPos(), m_OffsetX(0), m_OffsetY(0), m_OffsetZ(0), reserved_7c(0), m_SafePos(), m_Velocity(),
+          m_LastVelocity(), m_Speed(0), m_YSpeed(0), reserved_b8(0), m_Dir(0), m_TurnWait(0), m_Roll(0), m_RollPivotY(0),
+          m_Scale(0), m_Radius(0), m_Territory(0), m_ParentTerritory(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0),
           m_MarioDistance(0), m_LeaderDistance(0), m_MoveDistance(0), m_PrevLeaderDistance(0), m_MassTarget(0),
           m_MassTargetDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr),
           m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr),
-          m_SavedTarget(nullptr), m_Floor(nullptr), m_RouteIndex(0), m_RouteEnd(0), pad_158(), m_JumpBaseY(0),
+          m_SavedTarget(nullptr), m_Opponent(nullptr), m_RouteIndex(0), m_RouteEnd(0), reserved_158(0), m_JumpBaseY(0),
           m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind() {
         // FAKE: the two handles are never constructed (they sit in unions): main sets their fields
         // but stores no vtable pointer, and leaves the effect's id unset.
@@ -494,12 +513,12 @@ struct Puni {
     s32 m_Mode;      // PUNI_MODE_*: GetMode, SetMode
     s32 m_PrevMode;  // the mode it had before the script changed it
     s32 m_SubMode;   // GetSubMode: the step of the mode
-    s32 m_Random;    // a per-character random number
+    s32 m_Number;    // its index in g_Punis
     s32 m_Side;      // the line or side the character belongs to
     s32 m_LinkIndex;  // a pipe's map link (the dummies DUMMY_NUM to DUMMY_END)
     s32 m_Order;     // the place in its line
     s32 m_Anim;      // POSE_*_NUM: GetAnim, SetAnim
-    s32 m_AnimTime;  // SetAnim sets 1000
+    s32 m_PrevAnim;  // the pose of the last frame; POSE_XXX_NUM makes puniAnimation start the pose again
     f32 m_AnimHold;  // how long a changed motion is held off (puniModeParent)
     s32 m_HpUpTime;  // the frames the HP-up mark has been shown (DrawPuniCallback ends it at 30)
     s32 m_JumpFrame;
@@ -507,29 +526,32 @@ struct Puni {
         // A mode's countdown or wait: the dizzy time (PUNI_PIYORI_TIME), the wait before an entry
         // (PUNI_ENTER_BASEWAIT), the rise of an updraft.
         f32 m_ModeWait;
-        f32 m_StrayTime;  // puniModeParent: the time out of reach of the leader (0x40 in main)
+        f32 m_StrayTime;  // puniModeParent: the time out of reach of the leader
     };
     u8 pad_44[0x50 - 0x44];
     math::Vec3 m_Pos;
     math::Vec3 m_PrevPos;
-    f32 m_Sway;  // puniModeUpdraft: the side-to-side drift, also the frame's x offset
-    f32 m_RollSpeed;
-    u8 pad_78[0x80 - 0x78];
+    // Where it is drawn from m_Pos: the sway in an updraft, the lift of a roll and of a bubble.
+    f32 m_OffsetX;
+    f32 m_OffsetY;
+    f32 m_OffsetZ;
+    u32 reserved_7c;  // the fourth lane of the offset
     math::Vec3 m_SafePos;  // puniModeWind_sub: where it stood before the wind moved it
     math::Vec3 m_Velocity;
     // The way it last moved: puniModeAway keeps it to step off an edge, the wind its push.
     math::Vec3 m_LastVelocity;
     f32 m_Speed;
     f32 m_YSpeed;  // the rise of a rebound or a wind jump, less PUNI_DAMAGE_ADD_YSPEED a frame
-    u8 pad_b8[0xbc - 0xb8];
+    s32 reserved_b8;
     f32 m_Dir;  // GetDir, SetDir
-    u8 pad_c0[0xc4 - 0xc0];
+    f32 m_TurnWait;  // the time until it turns the way Mario faces (puniMoveMain)
     f32 m_Roll;
-    f32 m_RollScale;
+    f32 m_RollPivotY;  // how high above its feet the roll turns
     f32 m_Scale;  // the exit through a side link shrinks it to 0
     f32 m_Radius;
-    f32 m_Height;
-    f32 m_Weight;
+    // The free room it keeps around itself, and more of it in a line (PUNI_TERRITORY, _PARENT).
+    f32 m_Territory;
+    f32 m_ParentTerritory;
     f32 m_AttackRange;  // a character this near its attacker is hit (puniModeAttack)
     f32 m_Wind;  // DummySetKaze
     f32 m_SearchDistance;  // set to PUNI_NONE_PARAM as a jump ends (puniModeJump)
@@ -546,7 +568,7 @@ struct Puni {
     bool m_Rolling;  // cleared with the roll speed and scale (AllDamagePose)
     u8 pad_109[0x110 - 0x109];
     u64 m_StartTime;  // pouch::PouchData::fieldTime when a timed move started
-    // The character it follows in a line, and the one following it.
+    // The character it follows in a line, and the two that can follow it: the lines branch.
     Puni* m_Leader;
     Puni* m_Follower;
     Puni* m_Target;
@@ -554,21 +576,23 @@ struct Puni {
     Puni* m_SavedLeader;
     Puni* m_SavedFollower;
     Puni* m_SavedTarget;
-    union {
-        void* m_Floor;  // the floor that turns it (KururinFloorHop, KururinFloorJump)
-        Puni* m_Opponent;  // the character it attacks or was hit by
-    };
-    // The point of a route the character walks to, and the last one (see mri_03); a jump uses
-    // m_RouteEnd as its landed flag.
+    // The character it attacks, was hit by or was blown away by.
+    Puni* m_Opponent;
+    /**
+     * The point of a route the character walks to, and the last one (see mri_03); a jump uses
+     * m_RouteEnd as its landed flag.
+     */
     union {
         s32 m_RouteIndex;
         s32 m_NextMode;   // puniModeFall: the mode it takes once down
         u32 m_WindRight;  // puniModeWind: the wind blows it to +x
     };
     s32 m_RouteEnd;
-    u8 pad_158[0x15c - 0x158];
-    // A jump: y = m_JumpBaseY + t * (t * m_JumpA + m_JumpB).
-    // The modes' timers share them (puniModeExit, puniModeMass).
+    s32 reserved_158;
+    /**
+     * A jump: y = m_JumpBaseY + t * (t * m_JumpA + m_JumpB).
+     * The modes' timers share them (puniModeExit, puniModeMass).
+     */
     union {
         f32 m_JumpBaseY;
         f32 m_ModeTimer;
@@ -591,20 +615,20 @@ struct Puni {
         wld::Handle<wld::chr::Chr> m_Chr;  // the character drawn for it
     };
     snd::Handle m_BalloonSe;  // puniModePreupdraft: SE_EVT_mri_Bubble_Move1 at the balloon
-    // The effect over it (the balloon before an updraft; StartPuniMode kills it).
+    /** The effect over it (the balloon before an updraft; StartPuniMode kills it). */
     union {
         eft::Handle m_Effect;  // 0x1c8
         eft::Effect* m_EffectPtr;
     };
-    // What the character does each frame, and how it moves.
+    /** What the character does each frame, and how it moves. */
     void (*m_StateFunc)(Puni* puni);
     void (*m_MoveFunc)(Puni* puni);
     // The voice played when the wind takes it (SE_EVT_mri_Bubble_Voice1) and when it falls
     // (SE_EVT_mri_Bubble_FallDown).
     snd::Handle m_WindSe;
-    // On the first character only (puniSound; provisional names): the pipe sounds out of and
-    // into a pipe, the surprise jump's, and how many punis the pipe sounds were last played for.
-    // Its m_WindSe is the follow loop.
+    // On the first character only (puniSound; name invented): the pipe sounds out of and into a
+    // pipe, the surprise jump's, and how many punis the pipe sounds were last played for. Its
+    // m_WindSe is the follow loop.
     snd::Handle m_DokanOutSe;  // 0x200
     snd::Handle m_DokanInSe;   // 0x210
     snd::Handle m_FallSe;
@@ -630,78 +654,85 @@ struct Puni {
     bool m_DokanEnabled;  // index 0 only: SetDokanOn, SetDokanOff
     bool m_ExitShrink;  // set when the map has pipes as it starts its exit
     u8 pad_28f;
+
+    /** m_OffsetX to m_OffsetZ as one vector. */
+    math::Vec3& offset() { return reinterpret_cast<math::Vec3&>(m_OffsetX); }
 };
 static_assert(sizeof(Puni) == 0x290, "Puni layout");
 
-// The default m_MoveFunc (0x710083f150): the puni squad manager turns the character.
+/** The default m_MoveFunc: the puni squad manager turns the character. */
 void MovePuniDefault(Puni* puni);
-// Takes the character out of its line, the ones behind it moving up (0x710083ec60).
+/** Takes the character out of its line, the ones behind it moving up. */
 void ResetPuni(Puni* puni);
-// The lines of the punis: the followers stray (0x710083ebf0); the ones behind move up a place
-// (0x7100843240).
+/** The lines of the punis: the followers stray; the ones behind move up a place. */
 void puniHagureFollows(Puni* puni);
 void puniShiftOrderAfter(Puni* puni);
-// Whether the character is near enough to Mario to join his line (0x710083ed80).
+/** Whether the character is near enough to Mario to join his line. */
 bool puniCheckJoin(Puni* puni);
-// Puts the character back at PuniSystem::m_HamariPos (0x710083f040).
+/** Puts the character back at PuniSystem::m_HamariPos. */
 void puniReturnHamari(Puni* puni);
-// The character's mode, its move and the floors of the map (0x710083f170, 0x710083f7b0,
-// 0x710083fcb0).
+/** The character's mode, its move and the floors of the map. */
 void puniModeMain(Puni* puni);
 void puniMoveMain(Puni* puni);
 void puniMapCheck(Puni* puni);
-// Whether (x, z) is in the turning cross of half-size `size` around (35, 0) (0x7100843430).
+/** Whether (x, z) is in the turning cross of half-size `size` around (35, 0). */
 s32 IsInCrossArea(f32 size, f32 x, f32 z);
-// The HUD's puni counter (0x71008432a0).
+/** The HUD's puni counter. */
 void DispPuniNum(s32 kind, u64 numbers);
-// The puni system's memory and the callbacks CreatePunis takes (0x7100842850, 0x7100842a50,
-// 0x7100840b30, 0x7100842fc0).
+/** The puni system's memory and the callbacks CreatePunis takes. */
 void InitPuniMemory();
-void InitPuniCallback(Puni* puni);
-void UpdatePuniCallback(Puni* puni);
-void DrawPuniCallback(Puni* puni);
-// Clears what the last mode left over a character as a new mode starts: kills its effect, hides
-// its character and stops the balloon's sound (0x71008060f0; the GameCube game's
-// puniDeleteEffect, which SetMode calls after the reset).
+// Kept (possibly original): hidden visibility on two of the three: main reaches those directly.
+__attribute__((visibility("hidden"))) void InitPuniCallback();
+void UpdatePuniCallback();
+__attribute__((visibility("hidden"))) void DrawPuniCallback();
+/**
+ * Clears what the last mode left over a character as a new mode starts: kills its effect, hides its
+ * character and stops the balloon's sound (the GameCube game's puniDeleteEffect, which SetMode calls
+ * after the reset).
+ */
 void StartPuniMode(Puni* puni);
 
-// The characters of the puni system (0x71025e1f68; the system's unit allocates them).
+// The characters of the puni system (the system's unit allocates them).
 extern Puni* g_Punis;
 
-// The character `offset` bytes into g_Punis.
+/** The character `offset` bytes into g_Punis. */
 // FAKE: main walks the characters by a byte offset from g_Punis beside a 64-bit count (the loop
 // steps the offset first); indexing g_Punis[i] gives the same loop with the count first.
 inline Puni& PuniAt(size_t offset) {
     return *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(g_Punis) + offset);
 }
 
-// Character `no` of g_Punis.
+/** Character `no` of g_Punis. */
 // FAKE: the byte offset is computed from the index before the address (main's unrolled pipe
 // searches keep the offsets as constants); g_Punis[no] keeps the index and multiplies after.
 inline Puni& PuniNo(s32 no) { return PuniAt(no * sizeof(Puni)); }
 
-// A target the punis go for (PUNI_TAR_NUM of them).
+/** A target the punis go for (PUNI_TAR_NUM of them). */
 struct PuniTarget {
     u32 m_Flags;  // PUNI_TARFLAG_*
     u8 pad_4[0x10 - 0x4];
     math::Vec3 m_Pos;
 };
 
-// The state of the puni system (0x71025e1f98). Only the members the natives use are mapped.
+/** The state of the puni system. Only the members the natives use are mapped. */
 struct PuniSystem {
-    static const s32 PATH_TABLE_COUNT = 15;
+    static const s32 MOTION_COUNT = 15;
+    static const u32 MOTION_END_LOOP = 0xffffffff;  // starts again
+    static const u32 MOTION_END_HOLD = 0xfffffffe;  // keeps the last picture
 
     s32 m_SystemMode;  // PUNI_SYSTEMMODE_*
     u8 pad_4[0x8 - 0x4];
-    // A set of point lists of the punis' paths, by pose (Init copies g_PuniPathsA and
-    // g_PuniPathsB): each list, the number of its points and the end marker (0xfffffffe or
-    // 0xffffffff) that closes it.
-    struct PathTable {
-        const u32* m_Paths[PATH_TABLE_COUNT];  // 0x00
-        s32 m_Lengths[PATH_TABLE_COUNT];       // 0x78
-        u32 m_Ends[PATH_TABLE_COUNT];          // 0xb4
+    /**
+     * The motions of a kind of character, by pose (POSE_*_NUM): the pictures of each as indices into
+     * g_PuniMotionFrames, how many they are, and the marker that closes the list: MOTION_END_LOOP or
+     * MOTION_END_HOLD.
+     */
+    struct MotionTable {
+        const u32* m_Frames[MOTION_COUNT];  // 0x00
+        s32 m_Counts[MOTION_COUNT];       // 0x78
+        u32 m_Ends[MOTION_COUNT];          // 0xb4
     };
-    PathTable m_PathTables[2];  // 0x008: without and with PUNI_FLAG_Toge
+    MotionTable m_Motions[2];  // 0x008: of the punis and of the jabbies (PUNI_FLAG_Toge)
     // The animation names of the special characters (the guide, its sister, the little jabbi
     // and the rival), by pose; InitPuniSystem copies them in (the GameCube game's animNames).
     static const s32 ANIM_SET_COUNT = 4;
@@ -720,7 +751,7 @@ struct PuniSystem {
     f32 m_Layer00Down;
     f32 m_Layer01Up;
     f32 m_Layer01Down;
-    void* m_KururinFloor;
+    Puni* m_Mario;  // the first character, which stands for the player
     // The special characters, once placed.
     Puni* m_Guide;
     Puni* m_GuideSis;
@@ -729,7 +760,7 @@ struct PuniSystem {
     u8 pad_618[0x620 - 0x618];
     PuniTarget m_Targets[PUNI_TAR_NUM];
     s32 m_Attack;  // AttackOn, AttackOff
-    u8 pad_764[0x768 - 0x764];
+    s32 m_PrevAttack;  // m_Attack of the last frame
     s32 m_PuniNumDisp;   // PuniNumOn, PuniNumOff
     s32 m_PuniNumMode;   // 1 while the counter blinks (punis missing), else 0
     s32 m_PuniNumAlpha;  // PuiNumAlpha
@@ -747,7 +778,7 @@ struct PuniSystem {
     s32 m_WinState;
     u8 pad_7d4[0x7e0 - 0x7d4];
     // Where the winning punis come from and go (PuniWinAttack), and how fast.
-    nn::util::Vector3f m_WinStart;  // main leaves them to the clearing of the whole system
+    nn::util::Vector3f m_WinStart;
     nn::util::Vector3f m_WinEnd;
     u8 pad_800[0x820 - 0x800];
     f32 m_WinStartSpeed;
@@ -759,9 +790,9 @@ struct PuniSystem {
     s32 m_FightSeCount2;
     u8 pad_838[0x83c - 0x838];
     s32 m_WindDisp;  // WindDispOn, WindDispOff
-    u8 pad_840[0x844 - 0x840];
+    f32 m_HammerTime;  // how long Mario has swung the hammer; from 10 on it dizzies a jabbi in front of him
     f32 m_FollowSeWait;  // puniModeMass sets 4 when a puni joins a line
-    u8 pad_848[0x84c - 0x848];
+    s32 m_PuniNumShown;  // the number the puni counter shows
     bool m_TalkPattern;
     u8 pad_84d[0x850 - 0x84d];
     // The talks the punis run when they run away (puni_talk1, puni_talk2 of evt_puni).
@@ -771,7 +802,7 @@ struct PuniSystem {
     as::ContextHandle m_Talk2Event;
     s32 m_Talk2Id;
 
-    // The floor height nearest to `y`.
+    /** The floor height nearest to `y`. */
     f32 nearestFloor(f32 y) const {
         f32 distance = std::fabs(y - m_FloorY[0]);
         f32 floor = m_FloorY[0];
@@ -785,25 +816,26 @@ struct PuniSystem {
         return floor;
     }
 
-    // Steps the generator and returns its new value (src/script/mri_puni.cpp).
+    /** Steps the generator and returns its new value (src/script/mri_puni.cpp). */
     s32 Next();
-    // The next random number of the system, from 0 up.
+    /** The next random number of the system, from 0 up. */
     s32 Random() { return std::abs(Next()); }
 };
 static_assert(offsetof(PuniSystem, m_AnimNames) == 0x1e8, "PuniSystem layout");
-static_assert(sizeof(PuniSystem::PathTable) == 0xf0, "PuniSystem::PathTable layout");
-static_assert(offsetof(PuniSystem::PathTable, m_Ends) == 0xb4, "PuniSystem::PathTable layout");
+static_assert(sizeof(PuniSystem::MotionTable) == 0xf0, "PuniSystem::MotionTable layout");
+static_assert(offsetof(PuniSystem::MotionTable, m_Ends) == 0xb4, "PuniSystem::MotionTable layout");
 
 extern PuniSystem* g_PuniSystem;
-// The point lists Init gives the system (0x7100ee3578, 0x7100ee35f0). Hidden: main reaches
-// them directly.
+// The motions Init gives the system: the punis' and the jabbies'.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) const u32* const g_PuniPathsA[PuniSystem::PATH_TABLE_COUNT];
-extern __attribute__((visibility("hidden"))) const u32* const g_PuniPathsB[PuniSystem::PATH_TABLE_COUNT];
+extern __attribute__((visibility("hidden"))) const u32* const g_PuniMotions[PuniSystem::MOTION_COUNT];
+extern __attribute__((visibility("hidden"))) const u32* const g_TogeMotions[PuniSystem::MOTION_COUNT];
 
-// The modes of the punis (the switch of the mode update, 0x710083f170, calls them), the attack of
-// one character on another, the system-wide changes PuniSystem::m_Attack asks for, and the
-// return of the stray punis near `puni` to the line. Names from the GameCube game's symbols.
+/**
+ * The modes of the punis (the mode update calls them), the attack of
+ * one character on another, the system-wide changes PuniSystem::m_Attack asks for, and the
+ * return of the stray punis near `puni` to the line. Names from the GameCube game's symbols.
+ */
 void puniModeNormal(Puni* puni);
 void puniModeParent(Puni* puni);
 void puniModeSearch(Puni* puni);
@@ -826,7 +858,7 @@ void puniModeEscape(Puni* puni);
 void puniModeRecover(Puni* puni);
 void puniModeDead(Puni* puni);
 void puniModeWind(Puni* puni);
-// The wind's move of `puni`: 0 while it is blown, 1 as it lands, 2 as it hits a wall.
+/** The wind's move of `puni`: 0 while it is blown, 1 as it lands, 2 as it hits a wall. */
 s32 puniModeWind_sub(Puni* puni);
 void puniModeEnter(Puni* puni);
 void puniModeFall(Puni* puni);
@@ -838,11 +870,13 @@ void puniModeBubbleFloat(Puni* puni);
 void puniModeBubbleDrift(Puni* puni);
 void puniModeBubble(Puni* puni);
 void puniModeBubbleNpc(Puni* puni);
-// Whether the player is near enough for `puni` to join it (0x710083ed80).
+/** Whether the player is near enough for `puni` to join it. */
 bool searchMario(Puni* puni);
 
-// The maze of the puni maps: a grid of cells, each the distance to the exit (low byte, 0 for
-// none), the way out (bits 8-11) and the layer (bits 12-15) (0x71025de7d0).
+/**
+ * The maze of the puni maps: a grid of cells, each the distance to the exit (low byte, 0 for none), the
+ * way out (bits 8-11) and the layer (bits 12-15).
+ */
 struct PuniMaze {
     // The heights between which a character searches the maze.
     f32 m_MaxY;  // 0x0
@@ -857,7 +891,7 @@ struct PuniMaze {
     u8 pad_24[0x28 - 0x24];
     u16* m_Cells;
 
-    // The cell at (`x`, `z`), 0xffff for none.
+    /** The cell at (`x`, `z`), 0xffff for none. */
     u16 cell(s32 x, s32 z) const {
         u16 info = m_Cells[x + m_Width * z];
         return (info & 0xff) == 0 ? 0xffff : info;
@@ -865,265 +899,138 @@ struct PuniMaze {
 };
 static_assert(sizeof(PuniMaze) == 0x30, "PuniMaze layout");
 static_assert(offsetof(PuniMaze, m_Source) == 0x18, "PuniMaze layout");
-// Defined with the maze code (wld/btl/ui/ui_caption.cpp); main reaches it through the GOT from
-// every other unit.
+// The maze of the current map.
 extern PuniMaze* g_PuniMaze;
-// The cell of the maze under (`x`, `z`) and the centre of a cell (0x71008013d0, 0x7100801a40).
+/** The cell of the maze under (`x`, `z`) and the centre of a cell. */
 void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz);
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z);
-// Fills the maze with the walking distances from the cell under `pos` (0x7100801e10).
+/** Fills the maze with the walking distances from the cell under `pos`. */
 void puniMapFindbuff(const math::Vec3& pos);
 
-// The local word data of a puni saved by area (the LSW_MRI_GUIDE_HAGURE words): the area it was
-// left in and its position in tenths of a unit. Two words of the group "COURCE" hold it.
-struct __attribute__((packed)) LswData {
-    u8 m_Area;
-    s16 m_X;
-    s16 m_Y;
-    s16 m_Z;
+/**
+ * The local word data of a puni saved by area (the LSW_MRI_GUIDE_HAGURE words): the area it was
+ * left in and its position in tenths of a unit. Two words of the group "COURCE" hold it.
+ */
+union __attribute__((packed)) LswData {
+    struct __attribute__((packed)) {
+        u8 m_Area;
+        s16 m_X;
+        s16 m_Y;
+        s16 m_Z;
+    };
+    u8 m_Bytes[7];  // the same, as the two words hold it
 };
-// The name of word `part` of the data `index` of `base` (0x7100803350), and the data itself
-// (0x7100803620, 0x7100803780; the GameCube game's puniswGetindex and puniswSetindex).
+static_assert(sizeof(LswData) == 7, "LswData layout");
+/**
+ * The name of word `part` of the data `index` of `base`, and the data itself (the GameCube game's
+ * puniswGetindex and puniswSetindex).
+ */
 std::string MakeLswName(const std::string& base, s32 index, s32 part);
 void GetLswData(const std::string& base, s32 index, LswData* data);
 void SetLswData(const std::string& base, s32 index, const LswData* data);
-// How strongly the cloud wind pushes at `pos`, 0 to 100, from the angle between Mario's facing
-// and `pos`; 0 outside the wind (0x71008038d0).
+/**
+ * How strongly the cloud wind pushes at `pos`, 0 to 100, from the angle between Mario's facing and
+ * `pos`; 0 outside the wind.
+ */
 f32 GetCloudWindRate(const math::Vec3& pos);
-// The number of the map's links before the debug and save ones (0x71008061c0).
+/** The number of the map's links before the debug and save ones. */
 s32 CountMapLinks();
-// What a puni's drawn character shows (only what puniAnimation writes is mapped; provisional
-// names after the GameCube game's PunidrvPose).
-struct PuniPose {
-    u8 pad_00[0x04];
-    f32 m_Dir;    // 0x04: the negated facing
-    f32 m_ScaleX;  // 0x08
-    f32 m_ScaleY;  // 0x0c
-    u8 pad_10[0x14 - 0x10];
-    f32 m_Spin;   // 0x14
-    math::Mtx43* m_Mtx;  // 0x18: its translation is where the character is drawn
-    s32 m_TexId;  // 0x20: the frame of its animation
-};
-static_assert(offsetof(PuniPose, m_TexId) == 0x20, "PuniPose layout");
 
-// An entry of the puni counter's texture table (0x44 bytes; MakePuniTexBuf; provisional names).
-struct PuniTexEntry {
-    char m_Name[0x20];
-    char m_Texture[0x20];  // 0x20
-    f32 m_Index;           // 0x40
+/** One picture of the puni system: a model, one of its motions and the frame of it. */
+struct PuniMotionFrame {
+    char m_Model[0x20];  // the character data's name (xxxGROUP); an empty one ends the table
+    char m_Anim[0x20];
+    f32 m_Frame;
 };
-static_assert(sizeof(PuniTexEntry) == 0x44, "PuniTexEntry layout");
-static_assert(offsetof(PuniTexEntry, m_Index) == 0x40, "PuniTexEntry layout");
-// The table (0x71025e1f40) and the names it is filled from: separate std::string globals from
-// 0x71025de908 to 0x71025deb30, 0x18 apart (MakePuniTexBuf reaches each by its own address), set
-// up by a static initializer not traced; provisional names, numbered in address order.
-// FIXME: src/script/mri_puni.cpp declares the same global as g_PuniGroupName (const char*);
-// MakePuniTexBuf writes 0x44-byte entries through it, so one of the two is wrong.
-extern __attribute__((visibility("hidden"))) PuniTexEntry* g_PuniTexEntries;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName00;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName01;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName02;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName03;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName04;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName05;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName06;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName07;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName08;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName09;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName10;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName11;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName12;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName13;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName14;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName15;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName16;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName17;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName18;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName19;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName20;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName21;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName22;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName23;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName24;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexName25;
-// The pose of `puni` for this frame (0x7100803b90) and the sounds of the punis (0x71008062d0);
-// the GameCube game's puniAnimation and puniSound.
-void puniAnimation(Puni* puni, PuniPose* pose);
+static_assert(sizeof(PuniMotionFrame) == 0x44, "PuniMotionFrame layout");
+// The pictures the punis and the jabbies of the map are drawn with (MakePuniTexBuf fills it).
+extern __attribute__((visibility("hidden"))) PuniMotionFrame* g_PuniMotionFrames;
+/**
+ * The pose of `puni` for this frame and the sounds of the punis; the GameCube game's puniAnimation and
+ * puniSound.
+ */
+void puniAnimation(Puni* puni, PuniModel* model);
 void puniSound();
-// Copies the animation names into the puni system (0x71008042d0).
+/** Copies the animation names into the puni system. */
 void InitPuniSystem();
-// Allocates the texture buffer of the puni counter (0x7100804a60).
+/** Fills g_PuniMotionFrames with the pictures the map needs. */
 void MakePuniTexBuf();
-// The animation names of the puni characters: 63 separate std::string globals from 0x71025debc0,
-// 0x18 apart (each reached at its own address), set up by a static initializer not traced;
-// provisional names, numbered in address order.
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName00;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName01;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName02;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName03;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName04;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName05;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName06;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName07;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName08;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName09;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName10;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName11;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName12;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName13;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName14;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName15;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName16;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName17;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName18;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName19;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName20;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName21;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName22;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName23;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName24;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName25;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName26;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName27;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName28;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName29;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName30;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName31;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName32;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName33;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName34;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName35;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName36;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName37;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName38;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName39;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName40;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName41;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName42;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName43;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName44;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName45;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName46;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName47;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName48;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName49;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName50;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName51;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName52;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName53;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName54;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName55;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName56;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName57;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName58;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName59;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName60;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName61;
-extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName62;
 
-// The map state of the puni system the modes test (0x71025e1f70-0x71025e1fa8).
-// Set by map in UpdatePuniCallback; the names follow how the modes use them. The plain externs are defined
-// in 710083ebf0.cpp, and other units reach them through the GOT.
-extern bool g_PuniLongReach;  // 0x71025e1f70: a line holds to 30
-extern bool g_PuniSpotMap;    // 0x71025e1f74
-extern u32 g_PuniFrame;  // 0x71025e1f78 (defined in 710083ebf0.cpp; other units reach it through the GOT)
-extern bool g_PuniFallCheckB;  // 0x71025e1f88 (defined in 710083ebf0.cpp; other units reach it through the GOT)
-extern bool g_PuniFallCheckA;  // 0x71025e1fa8 (the same)
-extern bool g_PuniFallCheckC;  // 0x71025e1f30: the wind holds at an edge (the same)
-extern __attribute__((visibility("hidden"))) f32 g_PuniRetraceCount;  // 0x71025e1f48
-// The puni squad manager's tests: whether the characters turn by the camera when Mario plays his
-// "puni_win" motion (0x71025e1fa0, 0x71025e1fa4); the map areas of move (0x71025e1f8c,
-// 0x71025e1f90).
-extern bool g_PuniTurnByCameraA;  // 0x71025e1fa0
-extern bool g_PuniTurnByCameraB;  // 0x71025e1fa4
-extern bool g_PuniMoveAreaA;     // 0x71025e1f8c
-extern bool g_PuniMoveAreaB;     // 0x71025e1f90
+// Which map of the Great Tree this is, set each frame by UpdatePuniCallback: the modes and the squad
+// manager have rules of their own for some maps.
+extern bool g_IsMri01;
+extern bool g_IsMri05;
+extern bool g_IsMri06;
+extern bool g_IsMri08;
+extern bool g_IsMri11;
+extern bool g_IsMri12;
+extern bool g_IsMri14;
+extern bool g_IsMri16;
+extern bool g_IsMri17;
+// The frames the system has run, and the same as a float that starts again at 99999.
+extern u32 g_PuniFrame;
+extern __attribute__((visibility("hidden"))) f32 g_PuniRetraceCount;
 // Puni::m_HitKind: a hit that is no floor, updraft or water (the squad manager's hit tests).
 const s32 PUNI_HIT_OTHER = 4;
 
-// The work of the puni scripts (0x7102611f40; Init clears it). Only the members the natives use
-// are mapped. Hidden: main reaches it directly from the natives.
+/** The crowd models of the puni system (Init clears it). */
+// Kept (possibly original): hidden visibility.
 struct PuniScriptWork {
-    // One drawn character of the system (0x38 bytes).
-    struct Entry {
-        u32 m_Flags;            // 0x00: bit 0 visible, bit 1 smooth turn, bit 5 flipped, bit 10 ExtDispOff keep
-        f32 m_Dir;              // 0x04
-        f32 m_RotZ;             // 0x08
-        f32 m_RotY;             // 0x0c
-        f32 m_Alpha;            // 0x10
-        f32 m_Scale;            // 0x14
-        math::Mtx43* m_Matrix;  // 0x18
-        s32 m_Model;            // 0x20: the index of its model's name in m_ModelNames
-        s32 m_Attach;           // 0x24: -1 (none) from CreatePunis; UNKNOWN: its reader
-        f32 m_DispDir;          // 0x28
-        f32 m_DispTurn;         // 0x2c: 0 from CreatePunis; UNKNOWN: its reader
-        f32 m_TargetDir;        // 0x30
-        bool m_SnapDir;         // 0x34
-        u8 pad_35[0x38 - 0x35];
+    /** One element of m_Objects. */
+    struct Object {
+        s32 m_Number;  // the character's index
+        u8 pad_4[4];
     };
 
-    // FIXME: one member under two names (CreatePunis counts the characters in it).
-    union {
-        s32 m_InitState;  // 0x00
-        s32 m_EntryCount;
-    };
-    s32 m_EntryUsed;  // 0x04: 0 from CreatePunis; UNKNOWN: its reader
-    // FIXME: one member under two names (CreatePunis allocates the characters' entries in it).
-    union {
-        void* m_KururinFloor;  // 0x08: the turning floor of the map, if it has one
-        Entry* m_Entries;
-    };
-    void* m_Matrices;  // 0x10: 0x40 bytes per character
-    // CreatePunis points it at g_PuniPattern; UNKNOWN: its reader.
-    const u16* m_Pattern;  // 0x18
-    void** m_Objects;  // 0x20: one per character
-    // The callbacks CreatePunis was given; UpdatePuniSystem calls the first while the game runs
-    // and the second every frame.
+    s32 m_EntryCount;  // 0x00: the characters
+    s32 m_EntryUsed;   // 0x04: set to 0. Unknown: its use, nothing reads it
+    PuniModel* m_Entries;     // 0x08: null while the map has no punis
+    math::Mtx43* m_Matrices;  // 0x10: one per character
+    const u16* m_Pattern;     // 0x18: g_PuniPattern. Unknown: its use, nothing reads it
+    Object* m_Objects;        // 0x20: one per character. Unknown: its use, nothing reads it
+    /**
+     * The callbacks CreatePunis was given; UpdatePuniSystem calls the first while the game runs
+     * and the second every frame.
+     */
     void (*m_Update)();  // 0x28
     void (*m_Draw)();    // 0x30
-    s32 m_Unk38;         // 0x38: UpdatePuniSystem sets it to -1 at its end; UNKNOWN: its reader
+    s32 reserved_38;     // UpdatePuniSystem sets it to -1 at its end
     s32 m_FadeDisabled;  // 0x3c: FadeOn, FadeOff
-    // The characters' model names, 0x44 bytes each (CreatePunis's table).
-    const char (*m_ModelNames)[0x44];  // 0x40
+    const PuniMotionFrame* m_Frames;  // 0x40: the table CreatePunis was given
     std::vector<fs::File*> m_Files;     // 0x48: the models' resource files
     // The crowd model of each name.
     std::map<std::string, gfx::models::ExtObj*> m_Models;  // 0x60
     // The animation set of the last "N_Light_WaitA1" character CreatePunis posed (puniAnimation
-    // reads the frame of its channel 1); CreatePunis clears both first. UNKNOWN: m_LightWork's use.
+    // reads the frame of its channel 1); CreatePunis clears both first. Unknown: m_LightWork's use.
     gfx::ModelAnimSet* m_LightAnimSet;  // 0x78
     void* m_LightWork;                  // 0x80
 };
 static_assert(offsetof(PuniScriptWork, m_Draw) == 0x30, "PuniScriptWork layout");
 static_assert(offsetof(PuniScriptWork, m_LightWork) == 0x80, "PuniScriptWork layout");
-static_assert(sizeof(PuniScriptWork::Entry) == 0x38, "PuniScriptWork::Entry layout");
-static_assert(offsetof(PuniScriptWork::Entry, m_Matrix) == 0x18, "PuniScriptWork::Entry layout");
-static_assert(offsetof(PuniScriptWork::Entry, m_SnapDir) == 0x34, "PuniScriptWork::Entry layout");
 
 extern __attribute__((visibility("hidden"))) PuniScriptWork g_PuniScriptWork;
 
-// The puni system's crowd models (src/unknown/7100a8eadc.cpp): creates `count` characters of the
-// model names in `nameTable` (0x44 bytes each, ending with an empty one; 0x7100a8eb40), releases
-// them with the map (0x7100a8f6f0), shows and hides them (0x7100a8f840, 0x7100a8fa80) and updates
-// them each frame (0x7100a8fcc0).
-void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*update)(Puni*), void (*draw)(Puni*));
+/**
+ * The puni system's crowd models: creates `count` characters that show the pictures of `frames` (an
+ * empty one ends them), releases them with the map, shows and hides them and updates them each frame.
+ */
+void CreatePunis(s32 count, const PuniMotionFrame* frames, void (*init)(), void (*update)(), void (*draw)());
 void ReleasePuniSystem();
 void ExtDispOn();
 void ExtDispOff();
 void UpdatePuniSystem();
-// Set by SetDispInfoUpdate(false): the puni counter keeps the saved numbers (0x7102616540).
+// Set by SetDispInfoUpdate(false): the puni counter keeps the saved numbers.
 extern __attribute__((visibility("hidden"))) bool g_PuniDispInfoFreeze;
 
-// The milliseconds since `start` on the field clock.
+/** The milliseconds since `start` on the field clock. */
 inline s32 FieldMsecSince(u64 start) {
     nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - start)};
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// A random number from `min` to `max`, in steps of 1/32767. Out of line in the puni system's unit
-// (710083ebf0.cpp): main's callers get it inlined only at the link, so their own closing call
-// stays a tail call and their loads are not narrowed around it.
+/** A random number from `min` to `max`, in steps of 1/32767. */
 f32 RandRange(f32 min, f32 max);
-// The floor switch that sinks under the punis' weight (mri_02, mri_14).
+/** The floor switch that sinks under the punis' weight (mri_02, mri_14). */
 struct SwitchWork {
     s32 m_State;   // cleared with the others when the script starts the switch
     f32 m_Weight;  // setPuniWeight: the number of punis on it
@@ -1132,7 +1039,6 @@ struct SwitchWork {
     f32 m_BaseY;   // the switch object's height at rest
 };
 
-// 0x71025e1f38. Hidden: main reaches it directly from the natives.
 extern __attribute__((visibility("hidden"))) SwitchWork* g_SwitchWork;
 
 }  // namespace mri

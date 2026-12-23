@@ -166,7 +166,7 @@ void EndSlitMode::postCollision(Player* player) {
 void EndSlitMode::exit(Player* player) {
     player->setDirFromCamera(true);
     player->getStateManager()->endSlitModeImmediate();
-    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
+    if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeSet = false;
     }
 }

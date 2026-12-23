@@ -10,8 +10,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
 
-// The cursor of the collision file loaders (CCollisionSceneWiiU::Load passes its address to the
-// mesh, model and shape loaders). Values are little endian and unaligned.
+/**
+ * The cursor of the collision file loaders (CCollisionSceneWiiU::Load passes its address to the
+ * mesh, model and shape loaders). Values are little endian and unaligned.
+ */
 struct CCollisionReader {
     u32 ReadU32() {
         u32 value = m_Cursor[0] | m_Cursor[1] << 8 | m_Cursor[2] << 16 | (u32)m_Cursor[3] << 24;
@@ -19,8 +21,7 @@ struct CCollisionReader {
         return value;
     }
     void Skip(u32 size) { m_Cursor += size; }
-    // Copies the next sizeof(T) bytes into `dst`, a byte at a time (each byte is read before the
-    // cursor moves on: main stores the cursor after every load, the skip before it included).
+    /** Copies the next sizeof(T) bytes into `dst`, a byte at a time. */
     template <typename T>
     void Read(T* dst) {
         u8* out = reinterpret_cast<u8*>(dst);
@@ -29,8 +30,7 @@ struct CCollisionReader {
             m_Cursor++;
         }
     }
-    // Three floats, as a vector with 0 in its w lane: x and y loaded as a pair, z as the low word
-    // of the high half (main keeps x and y on the stack and builds z | 0 << 32 in a register).
+    /** Three floats, as a vector with 0 in its w lane. */
     nn::util::Vector3fType ReadVec3() {
         nn::util::Float3 value;
         Read(&value);
@@ -47,7 +47,7 @@ class CMeshT {
 public:
     static const u32 NAME_SIZE = 0x40;
 
-    // 16 bytes per vertex (x, y, z, w), 32 per face: three vertex indices and the face normal.
+    /** 16 bytes per vertex (x, y, z, w), 32 per face: three vertex indices and the face normal. */
     struct Vertex {
         f32 m_Pos[4];
     };
@@ -58,18 +58,17 @@ public:
     };
 
     virtual ~CMeshT();
-    // Reads the mesh from collision data (CMeshWiiU: 0x710021012c).
+    /** Reads the mesh from collision data. */
     virtual void Load(const void* data) = 0;
-    // Sets up the vertex and face arrays (slot 3; CMeshWiiU: 0x7100211900).
+    /** Sets up the vertex and face arrays (slot 3). */
     virtual void Allocate(u32 vertexCount, u32 faceCount) {}
-    // Frees the vertex and face arrays (CMeshWiiU: 0x7100211ad4).
+    /** Frees the vertex and face arrays. */
     virtual void Free() {}
-    virtual void SetName(const char* name);  // 0x710020f62c
+    virtual void SetName(const char* name);
     virtual const char* GetName() { return m_Name; }
     virtual void* GetWork() { return nullptr; }
 
-    // Every member but the matrices starts cleared (the constructor main inlines into
-    // CModelWiiU::Allocate, CollisionMap::createYLimit and the scene's).
+    // Every member but the matrices starts cleared.
     char m_Name[NAME_SIZE] = {};
     // The collision kinds of the mesh (tested against the queries' exclude and include masks).
     u64 m_Attribute = 0;  // 0x48
@@ -81,9 +80,7 @@ public:
     u32 m_FaceCount = 0;
     u32 m_FaceMax = 0;
     Face* m_Faces = nullptr;
-    // The bounds, matrices and flags below are CMeshT's too: main zeroes them in the same pass as the
-    // members above (one MemCpyOpt scan, memsets placed before CMeshWiiU's vtable store), and only
-    // m_Work and m_Str after it.
+    // The bounds, matrices and flags below are CMeshT's too.
     u8 pad_78[0x80 - 0x78];
     // The bounding box of the vertices (read by CModel::CalcBounds).
     math::Vec3 m_Min;  // 0x80
@@ -112,7 +109,7 @@ public:
     // The collision group the mesh belongs to (CCollisionScene's group table).
     u16 m_Group = 0;  // 0x198
     u8 pad_19a[0x19c - 0x19a];
-    // Set while the mesh's collision is switched off (the default mesh starts with it set).
+    /** Set while the mesh's collision is switched off (the default mesh starts with it set). */
     // FAKE: union reads the full 32-bit word while writes update bit 0 (matches
     // HitObj::checkMeshPassThrough, SetDisableMeshCollision, and CollisionMap::createYLimit).
     struct DisabledFlag {
@@ -145,8 +142,6 @@ static_assert(offsetof(CMeshT::Face, m_Normal) == 0x10, "CMeshT::Face layout");
 
 class CMeshWiiU : public CMeshT {
 public:
-    // Inlined. The body's second clear of the two arrays is main's: m_Faces cuts the base's memset of
-    // [0x60,0x78) to 16 bytes and m_Vertices stays as its own store after it.
     CMeshWiiU() {
         m_Vertices = nullptr;
         m_Faces = nullptr;
@@ -157,15 +152,15 @@ public:
     virtual void Free();
     virtual void* GetWork() { return m_Work; }
 
-    // Sets m_Matrix and the flags and inverse made from it (0x710020f654).
+    /** Sets m_Matrix and the flags and inverse made from it. */
     void SetMatrix(const math::Mtx43& mtx);
-    // The matrix that takes the faces' normals to the world (0x710020fd10).
+    /** The matrix that takes the faces' normals to the world. */
     void GetNormalMatrix(math::Mtx43* out) const;
-    // Sets the bounding box and what is made from it (0x710020feb0).
+    /** Sets the bounding box and what is made from it. */
     void SetBounds(const math::Vec3& min, const math::Vec3& max);
-    // Moves the vertices and bounds by m_Translate and clears it (0x710020ffc8).
+    /** Moves the vertices and bounds by m_Translate and clears it. */
     void ApplyTranslate();
-    // m_Center, m_WorldCenter, m_HalfSize and m_Radius from the box (inlined in the two above).
+    /** m_Center, m_WorldCenter, m_HalfSize and m_Radius from the box. */
     void UpdateBounds();
 
     void* m_Work = nullptr;

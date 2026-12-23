@@ -1,6 +1,6 @@
 #pragma once
 
-// nn::vi from the NintendoSDK (imported by main): the display and its layer.
+// nn::vi from the NintendoSDK (imported): the display and its layer.
 
 #include "nn/nn_Result.h"
 

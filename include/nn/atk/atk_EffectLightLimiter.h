@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::atk::EffectLightLimiter from the NintendoSDK's audio toolkit: the audio renderer's light limiter
-// (statically linked into main). Only the parts the game's code uses are declared.
+// (linked into the game). Only the parts the game's code uses are declared.
 
 #include "nn/atk/atk_EffectBase.h"
 #include "nn/os/os_Tick.h"
@@ -13,7 +13,7 @@ class EffectLightLimiter : public EffectBase {
 public:
     EffectLightLimiter();
 
-    // Fails (false) while the effect is on a bus.
+    /** Fails (false) while the effect is on a bus. */
     bool SetChannelMode(ChannelMode mode);
     void SetAttackTime(TimeSpan time);
     void SetReleaseTime(TimeSpan time);

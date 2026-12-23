@@ -32,9 +32,7 @@
 
 namespace wld {
 namespace fld {
-// Set while the field enters a battle and cleared by the field, the map loader and Setup
-// (0x7102545650 is defined here: the sound back end reaches it directly, the field through the
-// GOT). While it is set the sound back end reports four channels and output mode 2 and drops
+// Set while the field enters a battle and cleared by the field, the map loader and Setup. While it is set the sound back end reports four channels and output mode 2 and drops
 // voice occlusion.
 bool g_BattleEntryPending;
 }  // namespace fld
@@ -43,23 +41,21 @@ bool g_BattleEntryPending;
 namespace snd {
 namespace fnd {
 
-// The pools of s_FilePool and s_VibrationPool: their destructors open this unit in main
-// (0x71003be890, 0x71003be960).
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// The pools of s_FilePool and s_VibrationPool: their destructors open this unit in the original.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class FastAlloc<TargetFile, 32>;
 template class FastAlloc<TargetVibration, 0>;
 
 }  // namespace fnd
 }  // namespace snd
 
-// Set once SetupThread has loaded the sound data (0x7102545654; the boot scene waits for it).
+// Set once SetupThread has loaded the sound data (the boot scene waits for it).
 bool g_IsStartupDone;
 
 namespace snd {
 
-// The proxies (0x7102545548, 0x7102545550) and the setup thread with its stack (0x7102545388,
-// 0x7102545380).
-// FAKE: a pointer built by a call, so its global is set by the unit's static initialiser (main
+/** The proxies and the setup thread with its stack. */
+// FAKE: a pointer built by a call, so its global is set by the unit's static initialiser (the original
 // stores null into s_SetupThreadStack and both s_Sound3DEngines there; a plain or `= nullptr`
 // global is constant-initialised).
 template <typename T>
@@ -71,10 +67,11 @@ static ProxyMemSnd* s_ProxyMem;
 static ProxySnd* s_Proxy;
 static void* s_SetupThreadStack = NoPointer<void>();  // FAKE: null through a call (see NoPointer)
 static nn::os::ThreadType s_SetupThread;
-// The sound data modules: the sound data, the system data, the events and the vibrations
-// (0x7102545558 onward), and the voice data of each category (0x7102545598). The static
-// initialiser of this unit is 0x71003c0a50.
-// FAKE: built by the non-constexpr Handle constructor, so main's initialiser stores {0, 0x2000}
+/**
+ * The sound data modules: the sound data, the system data, the events and the vibrations
+, and the voice data of each category.
+ */
+// FAKE: built by the non-constexpr Handle constructor, so the original's initialiser stores {0, 0x2000}
 // into each.
 static Handle s_DataElf(static_cast<const HandlePtr*>(nullptr));
 static Handle s_SystemElf(static_cast<const HandlePtr*>(nullptr));
@@ -82,28 +79,25 @@ static Handle s_EventElf(static_cast<const HandlePtr*>(nullptr));
 static Handle s_VibrationElf(static_cast<const HandlePtr*>(nullptr));
 static std::vector<VoiceDataElf> s_VoiceElfs;
 
-// Adds a category's voice data to s_VoiceElfs.
-// FAKE: weak keeps push_back out of SetupThread until the link, as in main: its growth path is
-// optimised with the builtin operator new (the vector's begin and end stay in registers across
-// the allocation), and once inlined the allocation is a plain call, so the category is read
-// back from `elf` (`ldr x9, [sp, #0x20]`).
+/** Adds a category's voice data to s_VoiceElfs. */
+// FAKE: weak keeps push_back out of SetupThread until the link.
 __attribute__((weak)) void AddVoiceElf(const VoiceDataElf& elf) {
     s_VoiceElfs.push_back(elf);
 }
-// The pools of the back end's files (0x71025455b0) and vibrations (0x7102545600).
+// The pools of the back end's files and vibrations.
 static fnd::FastAlloc<TargetFile, 32> s_FilePool;
 static fnd::FastAlloc<TargetVibration, 0> s_VibrationPool;
-// The 3D engines of the two archives (0x7102545660, 0x7102545668).
+/** The 3D engines of the two archives. */
 static TargetSound3DEngine* s_Sound3DEngines[2] = {NoPointer<TargetSound3DEngine>(),
                                                    NoPointer<TargetSound3DEngine>()};  // FAKE: null through a call (see NoPointer)
-// The player silhouette's fade GetVoiceOcclusion last read (0x7102545670).
+// The player silhouette's fade GetVoiceOcclusion last read.
 static f32 s_PlayerSilhouetteFade;
 
-// The game's sound manager (0x7102546140; snd::g_GogoS holds it too).
+// The game's sound manager (snd::g_GogoS holds it too).
 static GogoS* s_GogoS;
 
-// The fade lengths in milliseconds and the volumes SetupThread takes from the define data
-// (0x7100eca818-0x7100eca84c); these are their values until it does.
+// The fade lengths in milliseconds and the volumes SetupThread takes from the define data; these
+// are their values until it does.
 s32 SND_FADE_ULTRA_SLOW = 5000;
 s32 SND_FADE_SUPER_SLOW = 4000;
 s32 SND_FADE_VERY_SLOW = 3000;
@@ -119,7 +113,6 @@ s32 SND_FADE_BATTLE_OUT = 500;
 f32 SND_VOLUME_UROURO_FOOTSTEP = 1.0f;
 f32 SND_SILHOUETTE_LPF_RATE = 0.5f;
 
-// 0x71003bf1e0
 void Setup() {
     // Advances the random sequence by the low byte of the time in nanoseconds.
     u64 count = nn::os::ConvertToTimeSpan(nn::os::GetSystemTick()).GetNanoSeconds() & 0xff;
@@ -146,9 +139,7 @@ void Setup() {
     wld::fld::g_BattleEntryPending = false;
 }
 
-// 0x71003bf170
-// FAKE: weak keeps the definition inexact, so per-unit dead-argument elimination leaves the
-// unused `size` at SetupThread's call (main passes `mov w1, #0x100`).
+// FAKE: weak keeps the unused `size` at SetupThread's call.
 __attribute__((weak)) s32 Sprintf(char* buffer, size_t size, const char* format, ...) {
     va_list args;
     va_start(args, format);
@@ -157,7 +148,7 @@ __attribute__((weak)) s32 Sprintf(char* buffer, size_t size, const char* format,
     return length;
 }
 
-// Sets `value` to the define data `name`, if there is one (inlined into SetupThread).
+/** Sets `value` to the define data `name`, if there is one (inlined into SetupThread). */
 static void SetDefineInt(s32* value, const char* name) {
     if (const data::DefineData* data = data::GetDefineData(name)) {
         *value = static_cast<s32>(data->value.f);
@@ -170,14 +161,13 @@ static void SetDefineFloat(f32* value, const char* name) {
     }
 }
 
-// Opens the sound data module `path` and starts loading it.
+/** Opens the sound data module `path` and starts loading it. */
 static Handle OpenElf(const char* path) {
     Handle file = g_Manager->m_FileManager->OpenElfFile(path, 0x40);
     file.Get<target::File>()->LoadNow();
     return file;
 }
 
-// 0x71003bea30
 void SetupThread(void* argument) {
     s_DataElf = g_Manager->m_FileManager->OpenElfFile("data/data_snd.elf", 0x40);
     s_DataElf.Get<target::File>()->LoadNow();
@@ -224,7 +214,6 @@ void SetupThread(void* argument) {
     evt::RegisterScriptParsers();
     // A 3D engine for each of the two archives.
     for (s32 archive = 0; archive < 2; archive++) {
-        // Read before the allocation (main loads g_Manager ahead of each Alloc call).
         Manager* manager = g_Manager;
         TargetSound3DEngine* engine =
             new (g_ProxyMem->Alloc(sizeof(TargetSound3DEngine), 0x20)) TargetSound3DEngine(manager, 0, archive);
@@ -232,7 +221,7 @@ void SetupThread(void* argument) {
         s_Sound3DEngines[archive] = engine;
     }
     g_Manager->SetSound3DEngine(s_Sound3DEngines[0], 0, 0);
-    // Main passes the first engine for both slots (`ldr x1, [x25]` again).
+    // The game passes the first engine for both slots.
     g_Manager->SetSound3DEngine(s_Sound3DEngines[0], 0, 1);
     g_Manager->LoadArchive("sound.bfsar", "sound", Game::s_Instance->m_ContentArchive);
     g_GogoS->Initialize();
@@ -240,260 +229,188 @@ void SetupThread(void* argument) {
     ::g_IsStartupDone = true;
 }
 
-// 0x71003c0274
 void* ProxyMemSnd::Alloc(size_t size, s32 alignment) { return mem::g_Manager->Alloc(size, alignment, 2); }
 
-// 0x71003c028c
 void ProxyMemSnd::Free(void* ptr) {
     if (ptr != nullptr) {
         mem::g_Manager->GetAllocator(2)->Free(ptr);
     }
 }
 
-// 0x71003c0248
 ProxyMemSnd::~ProxyMemSnd() {}
 
-// 0x71003c02e8
 ProxySnd::~ProxySnd() {}
 
-// 0x71003bf4fc
 s32 ProxyMemSnd::GetPlayListCount() { return 0x400; }
 
-// 0x71003bf4c4
 s32 ProxyMemSnd::GetSlotCount() { return 0x40; }
 
-// 0x71003c02b8
 s32 ProxyMemSnd::GetListenerCount() { return 2; }
 
-// 0x71003bf4e4
 s32 ProxyMemSnd::GetActorCount() { return 0x800; }
 
-// 0x71003bf4cc
 s32 ProxyMemSnd::GetVoiceCount() { return 0x100; }
 
-// 0x71003bf4d4
 s32 ProxyMemSnd::GetSeqVoiceCount() { return 0x100; }
 
-// 0x71003bf4dc
 s32 ProxyMemSnd::GetVibVoiceCount() { return 0x100; }
 
-// 0x71003bf4ec
 s32 ProxyMemSnd::GetSoundSignalCount() { return 0x800; }
 
-// 0x71003bf4f4
 s32 ProxyMemSnd::GetEffectSignalCount() { return 0x800; }
 
-// 0x71003c02d0
 s32 ProxyMemSnd::GetEventCount() { return 0x40; }
 
-// 0x71003c02d8
 s32 ProxyMemSnd::GetEventFlagCount() { return 0x20; }
 
-// 0x71003c02e0
 s32 ProxyMemSnd::GetScriptCount() { return 0x20; }
 
-// 0x71003bf504
 s32 ProxyMemSnd::GetTriggerCount() { return 0x100; }
 
-// 0x71003bf50c
 s32 ProxyMemSnd::GetTriggerSetCount() { return 0x80; }
 
-// 0x71003bf514
 s32 ProxyMemSnd::GetActionCount() { return 0x80; }
 
-// 0x71003bf51c
 s32 ProxyMemSnd::GetActionSetCount() { return 0x40; }
 
-// 0x71003bf86c
 size_t ProxySnd::GetSoundHeapSize() { return 0x400000; }
 
-// 0x71003bf874
 size_t ProxySnd::GetMemoryPoolSize() { return 0x800000; }
 
-// 0x71003bf87c
 size_t ProxySnd::GetDataHeapSize() { return 0xb000000; }
 
-// 0x71003bf524
 s32 ProxySnd::GetFrameMicroSeconds() { return 5000; }
 
-// 0x71003bf52c
 f32 ProxySnd::GetFrameMilliSeconds() { return 5.0f; }
 
-// 0x71003c0314
 bool ProxySnd::IsAudioOutEnabled() { return false; }
 
-// 0x71003c031c
 s32 ProxySnd::UnusedFlag1() { return 1; }
 
-// 0x71003c0324
 s32 ProxySnd::UnusedFlag2() { return 0; }
 
-// 0x71003bf5d8
 s32 ProxySnd::GetSoundThreadCoreNumber() { return 1; }
 
-// 0x71003bf5e0
 s32 ProxySnd::GetTaskThreadCoreNumber() { return 2; }
 
-// 0x71003bf5e8
 s32 ProxySnd::GetSoundThreadPriority() { return 0; }
 
-// 0x71003bf5f0
 s32 ProxySnd::GetTaskThreadPriority() { return 0; }
 
-// 0x71003bf5f8
 s32 ProxySnd::GetSoundThreadCommandQueueCount() { return 0x20; }
 
-// 0x71003bf600
 s32 ProxySnd::GetTaskThreadCommandQueueCount() { return 0x50; }
 
-// 0x71003bf608
 s32 ProxySnd::GetTaskThreadFsPriority() { return 0; }
 
-// 0x71003bf614
 s32 ProxySnd::GetLoadThreadPriority() { return 30; }
 
-// 0x71003bf61c
 s32 ProxySnd::GetUpdateThreadCoreNumber() { return 1; }
 
-// 0x71003bf624
 s32 ProxySnd::GetUpdateThreadPriority() { return 10; }
 
-// 0x71003bf62c
 s32 ProxySnd::GetUnusedThreadCoreNumber() { return 1; }
 
-// 0x71003bf634
 s32 ProxySnd::GetUnusedThreadPriority() { return 10; }
 
-// 0x71003bf534
 bool ProxySnd::IsLoadThreadEnabled() { return true; }
 
-// 0x71003bf53c
 bool ProxySnd::IsUpdateThreadEnabled() { return true; }
 
-// 0x71003bf544
 bool ProxySnd::IsObjectUpdateOnThread() { return true; }
 
-// 0x71003bf54c
 bool ProxySnd::IsSlotUpdateOnThread() { return true; }
 
-// 0x71003bf554
 bool ProxySnd::IsApplyOnThread() { return true; }
 
-// 0x71003c035c
 s32 ProxySnd::GetRendererSampleRate() { return 48000; }
 
-// 0x71003bf64c
 bool ProxySnd::IsAuxBusEnabled() { return true; }
 
-// 0x71003bf65c
 s32 ProxySnd::GetFxChannelCount() { return 1; }
 
-// 0x71003c03b4
 bool ProxySnd::IsPlayHistoryEnabled() { return true; }
 
-// 0x71003bf610
 s32 ProxySnd::GetLoadThreadCoreNumber() { return nn::os::GetCurrentCoreNumber(); }
 
-// 0x71003c032c
 const char* ProxySnd::GetSoundDirectory() { return "contents:/sound/"; }
 
-// 0x71003c0338
 const char* ProxySnd::GetStreamDirectory() { return ""; }
 
-// 0x71003c0344
 const char* ProxySnd::GetGroupDirectory() { return "userManagementFiles/"; }
 
-// 0x71003c0350
 const char* ProxySnd::GetVibrationDirectory() { return "vibration/"; }
 
-// 0x71003bf81c
 void ProxySnd::Print(const char* format, ...) {}
 
-// 0x71003bf844
 void ProxySnd::PrintError(const char* format, ...) {}
 
-// 0x71003bfac0
 const void* ProxySnd::GetSlotDataList() {
     return s_DataElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_slotDataList");
 }
 
-// 0x71003bfcbc
 const void* ProxySnd::GetSettingData() {
     return s_DataElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_settingData");
 }
 
-// 0x71003bfce8
 const void* ProxySnd::GetCategoryData() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_categoryData");
 }
 
-// 0x71003bfc0c
 const void* ProxySnd::GetFinalMixDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_finalMixDataList");
 }
 
-// 0x71003bfc38
 const void* ProxySnd::GetSurroundDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_surroundDataList");
 }
 
-// 0x71003bfc64
 const void* ProxySnd::GetEffectDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_effectDataList");
 }
 
-// 0x71003bfc90
 const void* ProxySnd::GetFadeDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_fadeDataList");
 }
 
-// 0x71003bfd14
 const void* ProxySnd::GetVibrationDataList() {
     return s_VibrationElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_vibrationDataList");
 }
 
-// 0x71003bfd40
 const void* ProxySnd::GetReplaceFlagDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_replaceFlagDataList");
 }
 
-// 0x71003bfd6c
 const void* ProxySnd::GetDefineDataList() {
     return s_SystemElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_defineDataList");
 }
 
-// 0x71003bfd98
 const void* ProxySnd::GetEventFlagDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_eventFlagDataList");
 }
 
-// 0x71003bfdc4
 const void* ProxySnd::GetEventDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_eventDataList");
 }
 
-// 0x71003bfdf0
 const void* ProxySnd::GetTriggerDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_triggerDataList");
 }
 
-// 0x71003bfe1c
 const void* ProxySnd::GetTriggerSetDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_triggerSetDataList");
 }
 
-// 0x71003bfe48
 const void* ProxySnd::GetActionDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_actionDataList");
 }
 
-// 0x71003bfe74
 const void* ProxySnd::GetActionSetDataList() {
     return s_EventElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_actionSetDataList");
 }
 
-// 0x71003bfaec
-const void* ProxySnd::GetVoiceDataList(const void* data, const void* end, const char* category) {
+/** The list of voices of a category, from an archive or one added to it. */
+const void* ProxySnd::GetVoiceDataList(const void* archive, const void* addon, const char* category) {
     const void* list = nullptr;
     for (size_t i = 0; i < s_VoiceElfs.size(); i++) {
         if (strcmp(s_VoiceElfs[i].m_Category, category) == 0) {
@@ -502,13 +419,13 @@ const void* ProxySnd::GetVoiceDataList(const void* data, const void* end, const 
             break;
         }
     }
-    // FAKE: empty asm barrier: main does not tail-call FindFunction.
+    // FAKE: empty asm barrier: the original does not tail-call FindFunction.
     FAKE_BARRIER();
     return list;
 }
 
-// 0x71003bfb7c
-const void* ProxySnd::GetSeqVoiceDataList(const void* data, const void* end, const char* category) {
+/** The list of sequences of a category, from an archive or one added to it. */
+const void* ProxySnd::GetSeqVoiceDataList(const void* archive, const void* addon, const char* category) {
     const void* list = nullptr;
     for (size_t i = 0; i < s_VoiceElfs.size(); i++) {
         if (strcmp(s_VoiceElfs[i].m_Category, category) == 0) {
@@ -517,18 +434,16 @@ const void* ProxySnd::GetSeqVoiceDataList(const void* data, const void* end, con
             break;
         }
     }
-    // FAKE: empty asm barrier: main does not tail-call FindFunction.
+    // FAKE: empty asm barrier: the original does not tail-call FindFunction.
     FAKE_BARRIER();
     return list;
 }
 
-// 0x71003c03a4
 const void* ProxySnd::GetAuxBusDataList() { return nullptr; }
 
-// 0x71003c03ac
 const void* ProxySnd::GetVibrationGroupDataList() { return nullptr; }
 
-// Takes a slot of the file pool; aborts when the pool is full.
+/** Takes a slot of the file pool; aborts when the pool is full. */
 static void* TakeFileSlot() {
     fnd::FastAlloc<TargetFile, 32>::List& list = s_FilePool.m_List;
     nn::os::LockMutex(&list.m_Mutex);
@@ -542,81 +457,65 @@ static void* TakeFileSlot() {
     }
     u16 index = list.m_Indices[list.m_Used];
     list.m_Indices[list.m_Used++] = 0xffff;
-    void* slot = reinterpret_cast<u8*>(list.m_Buffer) + static_cast<size_t>(index) * (sizeof(TargetFile) + 32);
+    void* slot = list.At(index);
     nn::os::UnlockMutex(&list.m_Mutex);
     return slot;
 }
 
-// 0x71003bfea0
 target::File* ProxySnd::CreateFile(Manager* owner, const char* path, s32 flags) {
     return new (TakeFileSlot()) TargetFile(owner, path, flags);
 }
 
-// The ELF file is built in a slot of the same pool (its slots are 0xe0 bytes, room for either
-// class).
-// 0x71003bff8c
+/**
+ * The ELF file is built in a slot of the same pool (its slots are 0xe0 bytes, room for either
+ * class).
+ */
 target::File* ProxySnd::CreateElfFile(Manager* owner, const char* path, s32 flags) {
     return new (TakeFileSlot()) TargetElfFile(owner, path, flags);
 }
 
-// 0x71003c007c
+/** Destroys a file the proxy made. */
 void ProxySnd::DestroyFile(target::File* file) {
     file->~File();
     fnd::FastAlloc<TargetFile, 32>::List& list = s_FilePool.m_List;
     nn::os::LockMutex(&list.m_Mutex);
     list.m_Used--;
-    list.m_Indices[list.m_Used] = static_cast<u16>((reinterpret_cast<uintptr_t>(file) - reinterpret_cast<uintptr_t>(list.m_Buffer)) / (sizeof(TargetFile) + 32));
+    list.m_Indices[list.m_Used] = list.IndexOf(static_cast<TargetFile*>(file));
     nn::os::UnlockMutex(&list.m_Mutex);
 }
 
-// 0x71003c00fc
 TargetVibration* ProxySnd::CreateVibration(Manager* owner, s32 npad) {
     return s_VibrationPool.Create(owner, npad);
 }
 
-// 0x71003c01c0
 void ProxySnd::DestroyVibration(TargetVibration* vibration) { s_VibrationPool.FreeIndexFirst(vibration); }
 
-// 0x71003c02c0
 s32 ProxyMemSnd::GetFxCount() { return 0x40; }
 
-// 0x71003c02c8
 s32 ProxyMemSnd::GetFxListCount() { return 0x40; }
 
-// 0x71003bf63c
 s32 ProxySnd::GetVoiceCountMax() { return 0x60; }
 
-// 0x71003bf644
 s32 ProxySnd::GetPlayLimit() { return 0x60; }
 
-// 0x71003c0364
 bool ProxySnd::IsVoiceDropEnabled() { return true; }
 
-// 0x71003bf654
 s32 ProxySnd::GetSubMixBusCount() { return 9; }
 
-// 0x71003bf664
 s32 ProxySnd::GetSubMixChannelCount() { return 6; }
 
-// 0x71003bf66c
 s32 ProxySnd::GetEffectCountMax() { return 0x18; }
 
-// 0x71003c036c
 s32 ProxySnd::GetListenerNameCount() { return 0; }
 
-// 0x71003c0374
 bool ProxySnd::IsStreamEnabled() { return true; }
 
-// 0x71003c037c
 bool ProxySnd::IsDebugEnabled() { return false; }
 
-// 0x71003c0384
 bool ProxySnd::IsVirtualVoiceEnabled() { return true; }
 
-// 0x71003c038c
 bool ProxySnd::IsCaptureEnabled() { return false; }
 
-// 0x71003bf5b0
 bool ProxySnd::IsHeadphoneOutput() {
     if (Game::s_Instance == nullptr) {
         return false;
@@ -624,7 +523,6 @@ bool ProxySnd::IsHeadphoneOutput() {
     return Game::s_Instance->m_Headphone;
 }
 
-// 0x71003bf55c
 s32 ProxySnd::GetTvOutputMode() {
     if (Game::s_Instance == nullptr) {
         return 1;
@@ -632,49 +530,34 @@ s32 ProxySnd::GetTvOutputMode() {
     return Game::s_Instance->m_FinalMixEnabled ? 2 : 1;
 }
 
-// 0x71003bf580
 s32 ProxySnd::GetOutputMode() { return wld::fld::g_BattleEntryPending ? 2 : 1; }
 
-// 0x71003bf598
 s32 ProxySnd::GetOutputChannelCount() { return wld::fld::g_BattleEntryPending << 2; }
 
-// 0x71003bf5a8
 bool ProxySnd::IsMonoOutput() { return false; }
 
-// 0x71003bf884
 s32 ProxySnd::GetStreamCountMin() { return 2; }
 
-// 0x71003bf88c
 s32 ProxySnd::GetStreamBufferKiloBytes() { return 0x40; }
 
-// 0x71003bf894
 s32 ProxySnd::GetWaveSoundCount() { return 9; }
 
-// 0x71003bf89c
 s32 ProxySnd::GetOutputLineCount() { return 0; }
 
-// 0x71003c0394
 s32 ProxySnd::IsLimiterEnabled() { return true; }
 
-// 0x71003bf814
 s32 ProxySnd::GetLimiterMode() { return 2; }
 
-// 0x71003bf8a4
 bool ProxySnd::IsPositionVolumeEnabled() { return true; }
 
-// 0x71003bf8ac
 f32 ProxySnd::GetPositionVolumeRange() { return 0.3f; }
 
-// 0x71003c039c
 f32 ProxySnd::GetDefaultVolume() { return 1.0f; }
 
-// 0x71003bf9f0
 void ProxySnd::OnVoiceStart(Voice* voice) {}
 
-// 0x71003c0240
 bool ProxySnd::IsVibrationEnabled() { return true; }
 
-// 0x71003bf9f4
 f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     if (wld::fld::g_BattleEntryPending || voice->m_IsSeqVoice || !voice->IsOption(0x11)) {
         return 0.0f;
@@ -683,8 +566,7 @@ f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     if (::g_Wld != nullptr && ::g_Wld->m_GfxObj != nullptr) {
         gfx::filters::Silhouette* silhouette = ::g_Wld->m_GfxObj->m_PlayerSilhouette;
         f32 fade = silhouette != nullptr ? silhouette->m_FadeElapsed : 0.0f;
-        // Fading in (past the last fade) or out: both clamp alike. Main still compares the fade
-        // with the last one; the compare is left with no use once the two branches merge.
+        // Fading in (past the last fade) or out: both clamp alike.
         if (fade > s_PlayerSilhouetteFade) {
             occlusion = fade < 0.0f ? 0.0f : fade;
             if (occlusion > 1.0f) {
@@ -701,7 +583,6 @@ f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     return occlusion > 0.0f ? occlusion * SND_SILHOUETTE_LPF_RATE + 0.0f : 0.0f;
 }
 
-// 0x71003bf8bc
 bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
     if (::g_Wld == nullptr || ::g_Wld->m_GfxObj == nullptr) {
         return false;
@@ -716,8 +597,7 @@ bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
         camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world)
             ? math::Vec3(static_cast<math::Vec3&>(screen).get_x() * 960.0f + 960.0f,
                          540.0f - static_cast<math::Vec3&>(screen).get_y() * 540.0f, 0.0f)
-            // A position the camera cannot see goes past the screen's corner, with a depth of 1 (a
-            // constant at 0x7100c36b50, not a global: no store in the unit's initialiser).
+            // A position the camera cannot see goes past the screen's corner, with a depth of 1.
             : math::Vec3(1920.0f, 1080.0f, 1.0f);
     if (pixel.get_z() == 1.0f) {
         return false;
@@ -731,7 +611,6 @@ bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
     return !isnan(*x) && !isnan(*y);
 }
 
-// 0x71003bf674
 void ProxySnd::SetupSubMix() {
     target::BaseNX* target = static_cast<target::BaseNX*>(g_Target);
     nn::atk::OutputReceiver* finalMix = target::AudioSystem::GetInstance()->GetFinalMix();
@@ -754,7 +633,6 @@ namespace target {
 
 namespace fnd {
 
-// 0x71003c03bc
 void AbortFull(nn::os::MutexType* mutex) {
     nn::os::UnlockMutex(mutex);
 }

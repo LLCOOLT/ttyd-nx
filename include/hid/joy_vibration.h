@@ -1,11 +1,10 @@
 #pragma once
 
-// hid::JoyVibration: the vibration of the Joy-Con pair (or controller) of one npad, built from
-// the SDK's vibration nodes. hid::JoyPad creates it (constructor 0x71003116d0) and points it at
-// the npad it reads (0x71003117dc). Each motor mixes the players and writers connected to it
-// into its target, the device handle of the left or right motor. A thread ("HID_VibrationNode")
-// updates the SDK's node graph at the sample interval. The class and member names are invented
-// (NAME_PROVENANCE.md).
+// hid::JoyVibration: the vibration of the Joy-Con pair (or controller) of one npad, built from the SDK's
+// vibration nodes. hid::JoyPad creates it (constructor) and points it at the npad it reads. Each motor mixes
+// the players and writers connected to it into its target, the device handle of the left or right motor. A
+// thread ("HID_VibrationNode") updates the SDK's node graph at the sample interval. The class and member
+// names are invented (NAME_PROVENANCE.md).
 
 #include <list>
 #include <memory>
@@ -24,7 +23,7 @@ public:
 
     // A vibration file played into a motor.
     struct Player {
-        // Disconnects the player, takes it off its motor and deletes it (0x710027681c).
+        // Disconnects the player, takes it off its motor and deletes it.
         void destroy();
 
         Motor* m_Owner;                                  // 0x00
@@ -42,7 +41,7 @@ public:
     // One motor: the mixer of its sources, connected to the device's target.
     struct Motor {
         Motor() : m_Handle() { m_Connection.Connect(&m_Mixer, &m_Target); }
-        // Destroys the players and writers still connected (0x71002768b4).
+        // Destroys the players and writers still connected.
         ~Motor();
 
         nn::hid::VibrationDeviceHandle m_Handle;      // 0x00
@@ -53,19 +52,19 @@ public:
         std::list<Writer*> m_Writers;                 // 0xf0
     };
 
-    // Starts on npad 0 with the style 2 (0x7100276ea4).
+    // Starts on npad 0 with the style 2.
     JoyVibration();
 
-    // Starts the thread that updates the vibration nodes (0x7100277178).
+    // Starts the thread that updates the vibration nodes.
     static void initialize();
-    // The thread: updates the nodes at each tick of the timer until s_Stop is set (0x710027725c).
+    // The thread: updates the nodes at each tick of the timer until s_Stop is set.
     static void updateThread(void* argument);
 
-    // Reads the device handles of the npad and connects each motor to its device
-    // (0x7100276f88); nothing when the npad and style are the ones already set.
+    // Reads the device handles of the npad and connects each motor to its device; nothing when the npad and
+    // style are the ones already set.
     void setNpad(s32 npadId, nn::hid::NpadStyleSet style);
-    // Sets both gains of the modulation from STRENGTH_GAINS[level + 2] (level -2 to 1; other
-    // levels keep the gains) and applies it to both motors (0x71002770dc).
+    // Sets both gains of the modulation from STRENGTH_GAINS[level + 2] (level -2 to 1; other levels keep the
+    // gains) and applies it to both motors.
     void setStrength(s32 level);
     // setStrength(index - 2) of the vibration `vibration` refers to.
     // FAKE: always_inline, so that it is inlined at every use, as in main.
@@ -79,7 +78,7 @@ public:
     Motor m_Right;                                 // 0x120
     nn::hid::VibrationModulation m_Modulation;     // 0x228
 
-    // The update thread and what it uses (0x7102504f00 ... 0x7102505110).
+    // The update thread and what it uses.
     static nn::os::TimerEventType s_Timer;
     static nn::os::ThreadType s_Thread;
     static std::unique_ptr<u8[]> s_ThreadStack;

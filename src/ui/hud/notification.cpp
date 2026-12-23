@@ -1,5 +1,4 @@
-// The HUD's notifications (0x71006b00fc onward, inside the code the unit list calls
-// wld/btl/ui/ui_layer).
+// The HUD's notifications (inside the code the unit list calls wld/btl/ui/ui_layer).
 
 #include "ui/hud/notification.h"
 
@@ -32,9 +31,10 @@
 namespace ui {
 namespace hud {
 
-// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
+/** The index of the icon called `name` in the HUD's icon archive. */
 s32 IconGetIndex(const char* name, bool is3d);
 
+/** Plays "Get_Out" and closes. */
 void NotificationNews::close() {
     m_Layer.playAnim("Get_Out", 0, false, false, false);
     m_State = NEWS_STATE_CLOSING;
@@ -43,22 +43,22 @@ void NotificationNews::close() {
 
 namespace {
 
-// The music's volume once a jingle is over, and the fade back to it in milliseconds.
+/** The music's volume once a jingle is over, and the fade back to it in milliseconds. */
 const f32 MUTE_VOLUME_OFF = 1.0f;
 const f32 MUTE_FADE_BACK = 1000.0f;
-// The fade of the music down for a jingle, in milliseconds.
+/** The fade of the music down for a jingle, in milliseconds. */
 const f32 MUTE_FADE_DOWN = 125.0f;
-// A frame in milliseconds.
+/** A frame in milliseconds. */
 const f32 FRAME_MSEC = 16.666666f;
 
-// Turns the field music, the music and the timer's music to `volume` over `fade` milliseconds.
+/** Turns the field music, the music and the timer's music to `volume` over `fade` milliseconds. */
 inline void SetMusicMute(const f32& volume, f32 fade) {
     snd::envbgm::SetMuteVolume(volume, fade);
     snd::bgm::SetMuteVolume(volume, fade);
     snd::bgm::SetVolumeExTimer(volume, fade);
 }
 
-// The frames a jingle's define data `name` waits (72 without it).
+/** The frames a jingle's define data `name` waits (72 without it). */
 inline s32 GetJingleWait(const char* name) {
     const snd::data::DefineData* data = snd::data::GetDefineData(name);
     if (data == nullptr) {
@@ -67,7 +67,7 @@ inline s32 GetJingleWait(const char* name) {
     return static_cast<s32>(data->value.f * 0.06f);
 }
 
-// The model the layout put on locator `name`, or null. The locator must be in the layout.
+/** The model the layout put on locator `name`, or null. The locator must be in the layout. */
 inline BindModel* FindPartModel(Layer& layer, const char* name) {
     std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer.m_PartModels.begin();
     while (std::strcmp(name, it->first->m_Name) != 0) {
@@ -76,7 +76,7 @@ inline BindModel* FindPartModel(Layer& layer, const char* name) {
     return it->second;
 }
 
-// The same, or null when the layout has no locator `name`.
+/** The same, or null when the layout has no locator `name`. */
 inline BindModel* FindPartModelOrNull(Layer& layer, const char* name) {
     for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer.m_PartModels.begin();
          it != layer.m_PartModels.end(); ++it) {
@@ -87,31 +87,35 @@ inline BindModel* FindPartModelOrNull(Layer& layer, const char* name) {
     return nullptr;
 }
 
-// Whether the animation on channel 0 of `obj` is running.
+/** Whether the animation on channel 0 of `obj` is running. */
 inline bool IsObjAnimPlaying(gfx::models::DefaultObj* obj) {
     gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0].get();
     return anim != nullptr && !anim->isEnd();
 }
 
-// Whether the layout's own animation on channel 0 is running.
+/** Whether the layout's own animation on channel 0 is running. */
 inline bool IsAnimPlaying(Layer& layer) {
     return !layer.m_Parts.empty() && IsObjAnimPlaying(layer.m_Model->m_Obj);
 }
 
-// Whether the animation on channel 0 of the model on locator `part` is running.
+/** Whether the animation on channel 0 of the model on locator `part` is running. */
 inline bool IsPartAnimPlaying(Layer& layer, const char* part) {
     BindModel* model = FindPartModelOrNull(layer, part);
     return model != nullptr && IsObjAnimPlaying(model->m_Obj);
 }
 
-// The look of the key star the item `item` gets (null: none found).
-// The costume key items (their icons keep the key item's scale).
+/**
+ * The look of the key star the item `item` gets (null: none found). The costume key items (their icons keep
+ * the key item's scale).
+ */
 inline bool IsCostume(const std::string& id) {
     return id == "X_COSTUME_KUR" || id == "X_COSTUME_SAM" || id == "X_COSTUME_DON";
 }
 
-// Which look the star behind a received item has: 2 for key items, 5 for the kind after the immediate ones,
-// otherwise by where the item can be used. 1 without an item.
+/**
+ * Which look the star behind a received item has: 2 for key items, 5 for the kind after the immediate ones,
+ * otherwise by where the item can be used. 1 without an item.
+ */
 inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     if (item == nullptr) {
         return 1;
@@ -131,20 +135,22 @@ inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     return item->fieldUse != 0 ? 1 : 6;
 }
 
-// The writer of the text locator `node` of the layout's own model; it must exist.
+/** The writer of the text locator `node` of the layout's own model; it must exist. */
 inline msg::TextWriter* GetWriter(Layer& layer, const char* node) {
     return layer.findUI(layer.m_Model, node)->m_TextPane.get()->m_Writer.get();
 }
 
-// Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
-// cursor the writer takes after.
+/**
+ * Prints `length` units of `text` from the writer's cursor through a copy of its base, whose cursor the
+ * writer takes after.
+ */
 inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// The colour of the project's label `label`.
+/** The colour of the project's label `label`. */
 inline nn::util::Color4u8 GetProjectColor(const char* label) {
     msg::Manager* manager = msg::g_Manager;
     LMS_Color color;
@@ -157,7 +163,7 @@ inline nn::util::Color4u8 GetProjectColor(const char* label) {
     return result;
 }
 
-// Enables the locator `locator` and shows or hides it.
+/** Enables the locator `locator` and shows or hides it. */
 inline void SetLocatorVisible(gfx::lct::Locator* locator, bool visible) {
     if (!locator->m_IsEnabled) {
         locator->m_IsEnabled = true;
@@ -165,7 +171,7 @@ inline void SetLocatorVisible(gfx::lct::Locator* locator, bool visible) {
     locator->m_IsVisible = visible;
 }
 
-// Sets the "opacity" parameter of every material of `obj` to `alpha`.
+/** Sets the "opacity" parameter of every material of `obj` to `alpha`. */
 inline void SetOpacity(gfx::models::DefaultObj* obj, f32 alpha) {
     nn::g3d::ModelObj& model = obj->m_G3dModel;
     nn::util::Vector3fType value = {nn::util::neon::VectorSet(alpha, 0.0f, 0.0f)};
@@ -184,7 +190,7 @@ inline void SetOpacity(gfx::models::DefaultObj* obj, f32 alpha) {
     }
 }
 
-// The name of the icon texture of `item` in `file`: its icon's, or a stand-in by kind and name.
+/** The name of the icon texture of `item` in `file`: its icon's, or a stand-in by kind and name. */
 inline const char* GetIconTextureName(nn::gfx::ResTextureFile* file, const wld::fld::item::ItemData* item) {
     if (item->icon != nullptr) {
         return file->GetTextureName(IconGetIndex(item->icon, false));
@@ -201,8 +207,7 @@ inline const char* GetIconTextureName(nn::gfx::ResTextureFile* file, const wld::
     return std::strstr(item->id, "HAMMER") != nullptr ? "Hicon_HAMMER" : "Iicon_KINOKO";
 }
 
-// Binds texture `index` of `file` to every sampler of `obj` that shows the stand-in icon
-// "Bicon_BOOTS".
+/** Binds texture `index` of `file` to every sampler of `obj` that shows the stand-in icon "Bicon_BOOTS". */
 inline void SetIconTexture(nn::g3d::ModelObj* model, nn::gfx::ResTextureFile* file, s32 index) {
     if (index == -1 || model->GetMaterialCount() == 0) {
         return;
@@ -225,7 +230,6 @@ inline void SetIconTexture(nn::g3d::ModelObj* model, nn::gfx::ResTextureFile* fi
 
 }  // namespace
 
-// 0x71006b00fc
 NotificationItem::NotificationItem(Manager* manager, gfx::SceneObj* scene)
     : Item(manager),
       m_IconFile(nullptr),
@@ -252,7 +256,7 @@ NotificationItem::NotificationItem(Manager* manager, gfx::SceneObj* scene)
     m_Chr = player;
 }
 
-// 0x71006b0504
+/** Sets the message `label` about item `itemId`, whose name the message inserts. */
 void NotificationItem::setMessage(const char* label, const char* itemId) {
     m_Label = label;
     m_ItemId = itemId;
@@ -266,7 +270,7 @@ void NotificationItem::setMessage(const char* label, const char* itemId) {
     }
 }
 
-// 0x71006b0608
+/** Plays the key star's exit and the sound of moving on, and lets the music back up early. */
 void NotificationItem::close() {
     m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Out", 0, false, false, false);
     m_State = NOTIFICATION_STATE_CLOSE;
@@ -278,9 +282,11 @@ void NotificationItem::close() {
     }
 }
 
-// Opens the window of `self`: the sound, the message, the look by the item's kind and the waits.
-// External, so that it is inlined only at the link and update keeps its closing tail call (the
-// stack temporaries of the sound and the text are not update's own before the link).
+/**
+ * Opens the window of `self`: the sound, the message, the look by the item's kind and the waits. External, so
+ * that it is inlined only at the link and update keeps its closing tail call (the stack temporaries of the
+ * sound and the text are not update's own before the link).
+ */
 void ShowItem(NotificationItem* self) {
     if (!self->m_SE.empty()) {
         snd::se::Play("", self->m_SE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -350,7 +356,7 @@ void ShowItem(NotificationItem* self) {
     self->m_State = NOTIFICATION_STATE_OPEN;
 }
 
-// 0x71006b0758
+/** Loads the window, shows the message, waits and closes. */
 void NotificationItem::update() {
     if (m_MuteTimer > 0) {
         m_MuteTimer -= static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
@@ -381,7 +387,7 @@ void NotificationItem::update() {
         if (BindModel* icon = FindPartModelOrNull(m_Layer, "l_KeyIcon")) {
             icon->m_Translate = (float32x4_t){-100.0f, 0.0f, 0.0f, 0.0f};
         }
-        m_Layer.refresh();
+        m_Layer.hide();
         m_State = NOTIFICATION_STATE_SHOW;
         break;
     }
@@ -429,7 +435,6 @@ void NotificationItem::update() {
     m_Layer.update();
 }
 
-// 0x71006b1224
 NotificationNews::NotificationNews(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("NotificationNews");
     m_Layer.setup("Info_GetKeyItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
@@ -438,16 +443,16 @@ NotificationNews::NotificationNews(Manager* manager) : Item(manager) {
     m_CurPos = math::Vec3(1200.0f, -222.0f, 0.0f);
     m_Timer = 60;
     // The notices already open move up a row.
-    isBusy();
+    getNotificationKind();
     for (Manager::ItemList::iterator it = manager->m_Items.begin(); it != manager->m_Items.end(); ++it) {
-        if (it->isBusy() != 0) {
-            it->draw();
+        if (it->getNotificationKind() != 0) {
+            it->onNoticeOpened();
         }
     }
 }
 
-// 0x71006b15c4
-void NotificationNews::draw() {
+/** A newer notice opened below: moves up a row and closes sooner. */
+void NotificationNews::onNoticeOpened() {
     s32 row = m_Row++;
     if (row > 1) {
         m_Timer = 0;
@@ -456,7 +461,10 @@ void NotificationNews::draw() {
     m_TargetPos.set_z(m_TargetPos.get_z() - (1.0f));
 }
 
-// 0x71006b1610
+/**
+ * Sets the message `label` about item `itemId`, whose name the message inserts; with `flag` the text takes
+ * the message's colour and the full-pouch note shows, without it the text is red.
+ */
 void NotificationNews::setMessage(const char* label, const char* itemId, bool flag) {
     m_Label = label;
     m_ItemId = itemId;
@@ -471,7 +479,6 @@ void NotificationNews::setMessage(const char* label, const char* itemId, bool fl
     }
 }
 
-// 0x71006b1760
 NotificationNews::~NotificationNews() {
     m_Layer.finalize();
     if (m_Node != nullptr) {
@@ -480,9 +487,10 @@ NotificationNews::~NotificationNews() {
     m_IconFile->m_Manager->release(m_IconFile);
 }
 
-// Moves the notice a quarter of the way to its target and fades it to shown, or to hidden while
-// the menu is open.
-// Starts a fade of the opacity to `to` unless it is already headed there.
+/**
+ * Moves the notice a quarter of the way to its target and fades it to shown, or to hidden while the menu is
+ * open. Starts a fade of the opacity to `to` unless it is already headed there.
+ */
 static inline void FadeTo(NotificationNews::Fade& fade, f32 to) {
     if (fade.to != to) {
         fade.frame = 0.0f;
@@ -493,6 +501,7 @@ static inline void FadeTo(NotificationNews::Fade& fade, f32 to) {
     }
 }
 
+/** Moves the notice a quarter of the way to its place, and fades it out while the menu is open. */
 void NotificationNews::step() {
     m_CurPos += (m_TargetPos - m_CurPos) / 4.0f;
     // FAKE: the translation is assigned through a nn::util::Vector3f& (see winItemWindowOpen).
@@ -505,7 +514,7 @@ void NotificationNews::step() {
     }
 }
 
-// 0x71006b19c4
+/** One frame of the notice: loads it, slides it in, keeps it for its time and takes it away. */
 void NotificationNews::update() {
     switch (m_State) {
     case 0: {
@@ -516,7 +525,7 @@ void NotificationNews::update() {
         if (BindModel* icon = FindPartModelOrNull(m_Layer, "l_KeyIcon")) {
             icon->m_Translate = (float32x4_t){-100.0f, 0.0f, 0.0f, 0.0f};
         }
-        m_Layer.refresh();
+        m_Layer.hide();
         m_State = 1;
         break;
     }
@@ -643,12 +652,11 @@ void NotificationNews::update() {
     }
 }
 
-// 0x71006b2d54
-s32 NotificationItem::isBusy() {
+/** The kind of the notice. */
+s32 NotificationItem::getNotificationKind() {
     return 1;
 }
 
-// 0x71006b2d5c
 NotificationItem::~NotificationItem() {
     m_Layer.finalize();
     if (m_Node != nullptr) {
@@ -659,8 +667,8 @@ NotificationItem::~NotificationItem() {
     }
 }
 
-// 0x71006b2fa4
-s32 NotificationNews::isBusy() {
+/** The kind of the notice. */
+s32 NotificationNews::getNotificationKind() {
     return 2;
 }
 

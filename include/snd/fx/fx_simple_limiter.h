@@ -18,12 +18,12 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // Starts and stops the limiting; the level is measured either way.
+    /** Starts and stops the limiting; the level is measured either way. */
     virtual void Start() {}
     virtual void Stop() {}
-    // The level of the mix in decibels.
+    /** The level of the mix in decibels. */
     virtual f32 GetLevel() { return 0.0f; }
-    // The reduction in percent.
+    /** The reduction in percent. */
     virtual s32 GetReduction() { return 0; }
 };
 

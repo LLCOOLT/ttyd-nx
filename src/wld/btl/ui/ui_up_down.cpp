@@ -9,14 +9,11 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x710086c094
 UIUpDown::UIUpDown(Manager* manager) : UIBase(manager) {}
 
-// 0x710086c51c
 UIUpDown::~UIUpDown() {}
 
-// Loads a layer for each mark: the first MARK_UP_NUM up marks, the rest down marks.
-// 0x710086c564
+/** Loads a layer for each mark: the first MARK_UP_NUM up marks, the rest down marks. */
 void UIUpDown::entry() {
     m_Mode = 0;
     for (s32 i = 0; i < MARK_NUM; i++) {
@@ -38,8 +35,7 @@ void UIUpDown::entry() {
     UIBase::entry();
 }
 
-// Frees the marks.
-// 0x710086c788
+/** Frees the marks. */
 void UIUpDown::release() {
     UIBase::release();
 // Kept (possibly original): the loop is unrolled as in main.
@@ -49,11 +45,11 @@ void UIUpDown::release() {
     }
 }
 
-// Sets the number of each shown mark, then draws the layers.
-// 0x710086ca00
+/** Sets the number of each shown mark, then draws the layers. */
+// FAKE: branch weights on the tests of the kind, for the order of main's blocks.
 void UIUpDown::draw() {
     if (m_Mode == 1) {
-            for (s32 i = 0; i < MARK_NUM; i++) {
+        for (s32 i = 0; i < MARK_NUM; i++) {
             Mark& mark = m_Marks[i];
             if (mark.m_State == 0) {
                 continue;
@@ -80,8 +76,7 @@ void UIUpDown::draw() {
     UIBase::draw();
 }
 
-// Kinds 0 and 1 take a free up mark, 2 and 3 a free down mark (attack, defence).
-// 0x710086cc28
+/** Kinds 0 and 1 take a free up mark, 2 and 3 a free down mark (attack, defence). */
 void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     s32 amount = value < 0 ? -value : value;
     f32 scale = g_DispScale;
@@ -168,15 +163,14 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, mark->m_Pos)) {
         at = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
-    // The layer stands at depth 20, as the marks update() moves.
+    // The layer stands at depth 20, as the marks update moves.
     at.set_z(20.0f);
     mark->m_Layer->m_Position = at;
     mark->m_Layer->show();
     mark->m_State = 1;
 }
 
-// Once every mark's layer is loaded, hides them and starts following the units.
-// 0x710086d314
+/** Once every mark's layer is loaded, hides them and starts following the units. */
 void UIUpDown::setup() {
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
@@ -185,6 +179,7 @@ void UIUpDown::setup() {
             return;
         }
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer->hide();
@@ -194,8 +189,7 @@ void UIUpDown::setup() {
     m_Mode = 1;
 }
 
-// Keeps the marks over their units, and hides each once its animation is over.
-// 0x710086c8a8
+/** Keeps the marks over their units, and hides each once its animation is over. */
 void UIUpDown::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -227,19 +221,17 @@ void UIUpDown::update() {
     }
 }
 
-// Shows the display.
-// 0x710086cc10
+/** Shows the display. */
 void UIUpDown::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Hides the display.
-// 0x710086cc18
+/** Hides the display. */
 void UIUpDown::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
-// 0x710086d778
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIUpDown::getType() {
     return GetStaticType();
 }
@@ -250,13 +242,11 @@ const UIType* UIUpDown::getType() {
 namespace fld {
 namespace player {
 
-// UNKNOWN: the source file. The function follows UIUpDown's code and g_MoveWork (0x7100ee5180)
-// follows UIUpDown's vtable, so both are kept here; wld::fld::Manager::disposMap calls it.
-// 0x7100ee5180
+// UNKNOWN: the source file. The function follows UIUpDown's code and g_MoveWork follows UIUpDown's vtable, so
+// both are kept here; wld::fld::Manager::disposMap calls it.
 MoveWork g_MoveWork;
 
-// Puts back the defaults of the movement values.
-// 0x710086d810
+/** Puts back the defaults of the movement values. */
 void InitMoveWork() {
     g_MoveWork = MoveWork();
 }

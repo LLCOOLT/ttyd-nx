@@ -168,7 +168,7 @@ bool Skip::prepare() {
         float32x4_t pos = {0.0f, 0.0f, 190.0f, 0.0f};
         m_Layer.m_Model->m_Translate = pos;
     }
-    m_Layer.refresh();
+    m_Layer.hide();
     m_Prepared = true;
     return true;
 }
@@ -631,7 +631,7 @@ static inline void DecScriptKind(u8* bits, s32 index) {
 static inline bool IsFlagSet(const char* name) { return pouch::g_Switch->getGswf(name); }
 
 // Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
-__attribute__((always_inline)) /* FAKE: main inlines every call, docs/FAKES.md */ static inline void OfferUnlessCollected(const char* id) {
+__attribute__((always_inline)) /* FAKE: main inlines every call */ static inline void OfferUnlessCollected(const char* id) {
     s32 index = GetItemIndex(id);
     if (IsFlagSet(wld::fld::item::GetCollectedFlag(id).c_str())) {
         return;

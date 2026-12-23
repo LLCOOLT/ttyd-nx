@@ -4,8 +4,7 @@
 // or a flag being set to a value or changing) and runs a Script of ScriptFunc steps when it holds.
 // Flags (EventFlag) are named integers. Actions (Action) play or stop a voice, move the
 // parameters of the ActionSet they belong to and run an event; the ActionManager keeps them and
-// the triggers (TriggerManager) execute them. The class names are from RTTI; only the parts
-// decompiled so far are declared.
+// the triggers (TriggerManager) execute them. The class names are from RTTI.
 
 #include <string>
 
@@ -45,10 +44,10 @@ class TriggerSet;
 
 namespace evt {
 
-// One step of a script.
+/** One step of a script. */
 class ScriptFuncBase {
 public:
-    // What Execute asks the script to do next.
+    /** What Execute asks the script to do next. */
     enum Result {
         RESULT_WAIT,
         RESULT_NEXT,
@@ -59,17 +58,14 @@ public:
     explicit ScriptFuncBase(Script* owner = nullptr)
         : m_Owner(owner), m_Next(nullptr), m_Jump(nullptr), m_Return(nullptr), m_Script(nullptr) {}
     virtual ~ScriptFuncBase() {}
-    // Runs the step; `first` is set on the first call after the script reached it.
+    /** Runs the step; `first` is set on the first call after the script reached it. */
     virtual Result Execute(bool first) = 0;
-    // Whether the step opens a block that its branches end (If, Loop).
+    /** Whether the step opens a block that its branches end (If, Loop). */
     virtual bool IsBlock() const { return false; }
-    // Whether the step ends the script (Return).
+    /** Whether the step ends the script (Return). */
     virtual bool IsReturn() const { return false; }
 
     // The script that parsed the step (the factories store it at 0x08).
-    // TODO: the manager's list of steps (Manager::m_ScriptFuncs) also takes node offset 8, so
-    // this and m_Next would be its link; a union of the two here keeps the vtable store in the
-    // destructor (0x710009280c), so the list is given m_Owner's offset.
     Script* m_Owner;  // 0x08
     // The steps that RESULT_NEXT, RESULT_JUMP (the other branch of If and Loop) and RESULT_RETURN
     // continue with.
@@ -79,20 +75,20 @@ public:
     Script* m_Script;
 };
 
-// Runs the steps up to the matching end m_Count times (the count is read from m_Arg on entry).
+/** Runs the steps up to the matching end m_Count times (the count is read from m_Arg on entry). */
 class ScriptFuncLoop : public ScriptFuncBase {
 public:
     explicit ScriptFuncLoop(Script* owner) : ScriptFuncBase(owner), m_Count(0), m_Arg(0) {}
     Result Execute(bool first) override;
     bool IsBlock() const override { return true; }
-    // Takes the count argument and reads it once (0x7100092eac).
+    /** Takes the count argument and reads it once. */
     void SetCount(s32 arg);
 
     s32 m_Count;
     s32 m_Arg;
 };
 
-// Runs the steps up to the matching end when m_Lhs compares with m_Rhs as m_Op says.
+/** Runs the steps up to the matching end when m_Lhs compares with m_Rhs as m_Op says. */
 class ScriptFuncIf : public ScriptFuncBase {
 public:
     enum Op {
@@ -107,11 +103,10 @@ public:
     explicit ScriptFuncIf(Script* owner) : ScriptFuncBase(owner), m_Lhs(0), m_Rhs(0), m_Op(OP_EQ) {}
     Result Execute(bool first) override;
     bool IsBlock() const override { return true; }
-    // The two operands (0x7100093070, 0x7100093078).
+    /** The two operands. */
     void SetLhs(s32 lhs);
     void SetRhs(s32 rhs);
-    // Takes the operator from its script spelling ("==", "!=", ">=", "<=", ">", "<")
-    // (0x7100093080).
+    /** Takes the operator from its script spelling ("==", "!=", ">=", "<=", ">", "<"). */
     void SetOp(const char* op);
 
     s32 m_Lhs;
@@ -126,7 +121,7 @@ public:
     bool IsReturn() const override { return true; }
 };
 
-// Variable `m_Var` = value of `m_Value`.
+/** Variable `m_Var` = value of `m_Value`. */
 class ScriptFuncSet : public ScriptFuncBase {
 public:
     explicit ScriptFuncSet(Script* owner) : ScriptFuncBase(owner), m_Var(0), m_Value(0) {}
@@ -170,8 +165,10 @@ static_assert(offsetof(ScriptFuncSet, m_Var) == 0x30, "ScriptFuncSet::m_Var");
 // The steps below take their arguments as floats; one at or below Script::LOCAL_BASE names a local
 // variable of the script.
 
-// "play name vol fade": plays the sound effect `name` (on the script's actor if it has one) at
-// m_Volume percent and keeps its handle in the script.
+/**
+ * "play name vol fade": plays the sound effect `name` (on the script's actor if it has one) at
+ * m_Volume percent and keeps its handle in the script.
+ */
 class ScriptFuncPlay : public ScriptFuncBase {
 public:
     explicit ScriptFuncPlay(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
@@ -183,7 +180,7 @@ public:
     f32 m_Fade;
 };
 
-// "bgm_play name vol fade".
+/** "bgm_play name vol fade". */
 class ScriptFuncBgmPlay : public ScriptFuncBase {
 public:
     explicit ScriptFuncBgmPlay(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
@@ -195,7 +192,7 @@ public:
     f32 m_Fade;
 };
 
-// "bgm_stop fade", "bgm_pause fade", "bgm_resume fade".
+/** "bgm_stop fade", "bgm_pause fade", "bgm_resume fade". */
 class ScriptFuncBgmStop : public ScriptFuncBase {
 public:
     explicit ScriptFuncBgmStop(Script* owner) : ScriptFuncBase(owner), m_Fade(0.0f) {}
@@ -220,7 +217,7 @@ public:
     f32 m_Fade;
 };
 
-// "bgm_silent rate fade": m_Rate percent.
+/** "bgm_silent rate fade": m_Rate percent. */
 class ScriptFuncBgmSilent : public ScriptFuncBase {
 public:
     explicit ScriptFuncBgmSilent(Script* owner) : ScriptFuncBase(owner), m_Rate(1.0f), m_Fade(0.0f) {}
@@ -230,7 +227,7 @@ public:
     f32 m_Fade;
 };
 
-// "slot_vol name vol fade" and "slot_lpf name rate fade" (percent).
+/** "slot_vol name vol fade" and "slot_lpf name rate fade" (percent). */
 class ScriptFuncSlotVol : public ScriptFuncBase {
 public:
     explicit ScriptFuncSlotVol(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
@@ -253,7 +250,7 @@ public:
     f32 m_Fade;
 };
 
-// "event name": starts the event `name`.
+/** "event name": starts the event `name`. */
 class ScriptFuncEvent : public ScriptFuncBase {
 public:
     explicit ScriptFuncEvent(Script* owner) : ScriptFuncBase(owner), m_Name() {}
@@ -263,7 +260,7 @@ public:
     char m_Name[0x80];
 };
 
-// "wait time": waits m_Time frames (read again from m_Arg each time the script reaches it).
+/** "wait time": waits m_Time frames (read again from m_Arg each time the script reaches it). */
 class ScriptFuncWait : public ScriptFuncBase {
 public:
     explicit ScriptFuncWait(Script* owner) : ScriptFuncBase(owner), m_Time(0.0f), m_Arg(0) {}
@@ -274,56 +271,58 @@ public:
     s32 m_Arg;
 };
 
-// The script of an event: a chain of ScriptFunc steps.
+/** The script of an event: a chain of ScriptFunc steps. */
 class Script : public Name, private HandlePtr {
 public:
-    // (0x710008f57c)
     Script(Manager* manager = nullptr, const char* name = nullptr);
-    // (0x710008f620)
     ~Script() override;
 
-    // Parses the script text into steps, line by line (0x710008f814).
+    /** Parses the script text into steps, line by line. */
     void Parse(const char* text);
-    // Parses one statement at `*cursor` and moves past it; false at the end or on an error
-    // (0x710008fc58).
+    /** Parses one statement at `*cursor` and moves past it; false at the end or on an error. */
     bool ParseLine(const char** cursor);
-    // The next word at `*cursor` (a brace is a word of its own); with `raw` set, bytes from 0x80
-    // up are taken one by one (0x7100092464).
+    /**
+     * The next word at `*cursor` (a brace is a word of its own); with `raw` set, bytes from 0x80 up
+     * are taken one by one.
+     */
     std::string ReadToken(const char** cursor, bool raw);
-    // An argument as the steps store it: "#flag" (an event flag), "$n" (local n) or a number
-    // (0x710008f9f4, and the same code again at 0x710008fa8c).
+    /**
+     * An argument as the steps store it: "#flag" (an event flag), "$n" (local n) or a number.
+     */
     s32 ParseArg(const char* arg);
     s32 ReadArg(const char* arg);
-    // Appends a step, linking the block ends (0x710008fb24).
+    /** Appends a step, linking the block ends. */
     void AddFunc(ScriptFuncBase* func);
-    // Frees a chain of steps and the blocks inside it (0x710008fbdc).
+    /** Frees a chain of steps and the blocks inside it. */
     void DestroyFuncs(ScriptFuncBase* func);
 
-    // The handles an action gives the event's script (0x710008f9b8, 0x710008f9cc, 0x710008f9e0;
-    // m_SeqVoice, m_VibVoice, m_Actor). FIXME: Event::SetVoice and Event::SetSlot pass on to the
-    // first two, so they may be the voice and the mixer slot.
-    void SetSeqVoice(const Handle& voice);
-    void SetVibVoice(const Handle& voice);
+    /**
+     * The handles an action gives the event's script (m_Voice, m_Slot, m_Actor).
+     */
+    void SetVoice(const Handle& voice);
+    void SetSlot(const Handle& slot);
     void SetActor(const Handle& actor);
 
-    // Runs the steps from m_Current until one waits or the script ends (0x710008f740).
+    /** Runs the steps from m_Current until one waits or the script ends. */
     void Update();
-    // Takes the steps of `script` (0x710008f858).
+    /** Takes the steps of `script`. */
     void Assign(const Script& script);
-    // Starts from the first step (0x710008f870).
+    /** Starts from the first step. */
     void Start();
-    // Whether a step is still to run (0x710008f8a8).
+    /** Whether a step is still to run. */
     bool IsRunning() const;
     const HandlePtr* GetHandlePtr() const { return this; }
-    // The script a handle names, or null.
+    /** The script a handle names, or null. */
     static Script* FromHandlePtr(HandlePtr* ptr) { return static_cast<Script*>(ptr); }
 
-    // A script argument: a literal, or -10000 - i for local variable i, or -20000 - i for event
-    // flag i of the manager. Reads the value (0x710008f8c4).
+    /**
+     * A script argument: a literal, or -10000 - i for local variable i, or -20000 - i for event
+     * flag i of the manager. Reads the value.
+     */
     s32 GetVar(s32 arg);
-    // Writes `value`, limited to 16 bits, to the variable or flag `arg` names (0x710008f930).
+    /** Writes `value`, limited to 16 bits, to the variable or flag `arg` names. */
     void SetVar(s32 arg, s32 value);
-    // Local variable `index` (0x710008f8b8).
+    /** Local variable `index`. */
     s32 GetLocal(s32 index) const;
 
     static const s32 LOCAL_BASE = -10000;
@@ -331,12 +330,12 @@ public:
     static const s32 LOCAL_COUNT = 4;
     static const s32 LOOP_DEPTH = 4;
 
-    // Enters a loop (Loop steps nest up to LOOP_DEPTH deep).
+    /** Enters a loop (Loop steps nest up to LOOP_DEPTH deep). */
     void PushLoop() {
         m_Loops[m_LoopDepth] = true;
         m_LoopDepth++;
     }
-    // Leaves the innermost loop; false if none is open.
+    /** Leaves the innermost loop; false if none is open. */
     bool PopLoop() {
         if (m_LoopDepth - 1 < 0 || !m_Loops[m_LoopDepth - 1]) {
             return false;
@@ -354,7 +353,7 @@ public:
     ScriptFuncBase* m_Current;
     s32 m_Locals[LOCAL_COUNT];
     // The last sound effect a Play step started.
-    Handle m_Voice;
+    Handle m_PlayedVoice;
     bool m_Loops[LOOP_DEPTH];
     s32 m_LoopDepth;
     bool m_Running;
@@ -362,16 +361,18 @@ public:
     // Set when a statement could not be parsed.
     bool m_Error;
     bool m_FirstStep;
-    Handle m_SeqVoice;
+    Handle m_Voice;
     Handle m_Actor;
-    Handle m_VibVoice;
+    Handle m_Slot;
 };
 
-// A parser for script statements the base parser does not know (print_msg, print_val).
-// Parse is called with the words after the keyword, phase 0 first, until it returns PARSE_DONE.
+/**
+ * A parser for script statements the base parser does not know (print_msg, print_val).
+ * Parse is called with the words after the keyword, phase 0 first, until it returns PARSE_DONE.
+ */
 class IScriptParser {
 public:
-    // FAKE: the empty statement keeps the vtable store (clang skips it for an empty body).
+    // FAKE: the empty statement keeps the vtable store.
     virtual ~IScriptParser() { ; }
     virtual std::string GetName() const = 0;
     enum ParseResult {
@@ -397,7 +398,7 @@ public:
     ParseResult Parse(Script* script, s32 phase, const std::string& arg) override;
 };
 
-// "print_msg text" and "print_val arg": debug output, empty in the game.
+/** "print_msg text" and "print_val arg": debug output, empty in the game. */
 class ScriptFuncPrintMsg : public ScriptFuncBase {
 public:
     explicit ScriptFuncPrintMsg(Script* owner) : ScriptFuncBase(owner) { m_Message = ""; }
@@ -414,17 +415,17 @@ public:
     s32 m_Arg;
 };
 
-// Adds the print parsers to the event manager (0x7100093340).
+/** Adds the print parsers to the event manager. */
 void RegisterScriptParsers();
 
-// The condition of an event.
+/** The condition of an event. */
 class IEvent : public HandlePtr {
 public:
     IEvent() : m_Script(nullptr), m_Data(nullptr) {}
 
-    // Whether the condition holds now.
+    /** Whether the condition holds now. */
     virtual bool Check() = 0;
-    // Starts the script, or reports whether it is still running.
+    /** Starts the script, or reports whether it is still running. */
     virtual bool Execute(bool start);
     virtual bool IsRepeat() const;
 
@@ -437,7 +438,7 @@ public:
     bool Check() override;
 };
 
-// Holds when the flag takes a value other than the last one seen.
+/** Holds when the flag takes a value other than the last one seen. */
 class IEventFlagChange : public IEvent {
 public:
     IEventFlagChange() : m_LastValue(0) {}
@@ -447,7 +448,7 @@ public:
     s32 m_LastValue;
 };
 
-// Holds when the flag changes to m_Value.
+/** Holds when the flag changes to m_Value. */
 class IEventFlagSet : public IEvent {
 public:
     IEventFlagSet() : m_LastValue(0), m_Value(0) {}
@@ -458,47 +459,38 @@ public:
     s32 m_Value;
 };
 
-// An event: runs its script while its condition holds.
+/** An event: runs its script while its condition holds. */
 class Event : public Name, public HandlePtr {
 public:
     // The channels an event hands parameters to a voice's children on.
     static const s32 CHANNEL_COUNT = 4;
 
-    // (0x710008cd94)
     Event(Manager* manager = nullptr, const char* name = nullptr);
     ~Event() override;
 
-    // Follows a voice's position (0x710008c72c).
+    /** Follows a voice's position. */
     void SetPos(const fnd::Vec3& pos);
-    // The child voice of `channel` (-1: none) and its volume, filter and send (0x710008c924,
-    // 0x710008ca98-0x710008cb44).
-    s32 GetChannelVoice(s32 channel);
-    f32 GetChannelVolume(s32 channel);
-    f32 GetChannelLpf(s32 channel);
-    f32 GetChannelSendAuxA(s32 channel);
-    // What it adds to its voice (0x710008c93c-0x710008ca40).
+    /** What it adds to its voice. */
     f32 GetVolume();
     f32 GetLpf();
     f32 GetBiquad();
     f32 GetSendAuxA();
 
-    // Polls the running script; stops for good when it ends unless the event repeats (0x710008cf54).
+    /** Polls the running script; stops for good when it ends unless the event repeats. */
     void Update();
-    // Hands the event back to the manager (0x710008cfd0).
+    /** Hands the event back to the manager. */
     void Release();
-    // Makes the event's script (a copy of the one parsed for the data's name) and its condition
-    // (0x710008cfdc).
+    /** Makes the event's script (a copy of the one parsed for the data's name) and its condition. */
     void SetData(const data::EventData* data);
-    // Passes the voice, the mixer slot and the actor on to the script (0x710008d2a8, 0x710008d2b8,
-    // 0x710008d2c8).
+    /** Passes the voice, the mixer slot and the actor on to the script. */
     void SetVoice(const Handle& voice);
     void SetSlot(const Handle& slot);
     void SetActor(const Handle& actor);
-    // Starts the script when the condition holds and the event is idle (0x710008d2d8).
+    /** Starts the script when the condition holds and the event is idle. */
     void CheckStart();
 
     const HandlePtr* GetHandlePtr() const { return this; }
-    // The event a handle names, or null.
+    /** The event a handle names, or null. */
     static Event* FromHandlePtr(HandlePtr* ptr) { return static_cast<Event*>(ptr); }
 
     Manager* m_Manager;
@@ -517,7 +509,7 @@ public:
     ~EventFlag() override;
 
     virtual const char* GetName() const { return m_Name.get(); }
-    // Copies `name` (an empty name for null) (0x710008e668).
+    /** Copies `name` (an empty name for null). */
     void SetName(const char* name);
 
     // The link of Manager::m_Flags.
@@ -526,20 +518,22 @@ public:
     s32 m_Value;
 };
 
-// A set of actions that move a slot's values (the mixer slots read them).
-// The parameters an ActionSet's actions move. There are GROUP_COUNT groups of four, each
-// claimed by the owner of the last action that moved it (-1: no owner).
+/**
+ * A set of actions that move a slot's values (the mixer slots read them).
+ * The parameters an ActionSet's actions move. There are GROUP_COUNT groups of four, each
+ * claimed by the owner of the last action that moved it (-1: no owner).
+ */
 class ActionSet : public Name, public HandlePtr {
 public:
     static const s32 GROUP_COUNT = 4;
 
-    // A value moving towards a target by `step` per 60th of a second.
+    /** A value moving towards a target by `step` per 60th of a second. */
     struct Ramp {
-        // Left unset: ActionSet's constructor sets the groups' ramps.
+        /** Left unset: ActionSet's constructor sets the groups' ramps. */
         Ramp() {}
         Ramp(f32 initial) : value(initial), target(initial), step(0.0f) {}
 
-        // Moves `value` by `rate` steps, stopping at the target.
+        /** Moves `value` by `rate` steps, stopping at the target. */
         void Update(f32 rate) {
             if (step == 0.0f) {
                 return;
@@ -550,7 +544,7 @@ public:
                 step = 0.0f;
             }
         }
-        // Heads for `goal`, reaching it in `time` milliseconds (at once for 0).
+        /** Heads for `goal`, reaching it in `time` milliseconds (at once for 0). */
         void MoveTo(f32 goal, f32 time) {
             target = goal;
             if (time == 0.0f) {
@@ -573,39 +567,40 @@ public:
         Ramp sendAuxA;
     };
 
-    // (0x710008bbf4)
     ActionSet(ActionManager* manager = nullptr, const char* name = nullptr);
-    // Destroys its actions (0x710008bdc0).
+    /** Destroys its actions. */
     ~ActionSet() override;
 
-    // Called once a frame (0x710008c010) and with the time passed (0x710008c014).
+    /** Called once a frame and with the time passed. */
     void Update();
     void UpdateTime(f32 ms);
-    // Hands the set back to the manager (0x710008c1a4).
+    /** Hands the set back to the manager. */
     void Release();
-    // Makes the actions the data names (0x710008c1b0).
+    /** Makes the actions the data names. */
     void SetData(const data::ActionSetData* data);
-    // Pass the voice, the mixer slot, the actor, the tag and the position on to the actions
-    // (0x710008c4a0, 0x710008c518, 0x710008c590, 0x710008c618, 0x710008c690, 0x710008c72c).
+    /** Pass the voice, the mixer slot, the actor, the tag and the position on to the actions. */
     void SetVoice(const Handle& voice);
     void SetSlot(const Handle& slot);
     void SetActor(const Handle& actor);
     void SetTag(s32 tag);
     void SetPos(f32 x, f32 y, f32 z);
     void SetPos(const fnd::Vec3& pos);
-    // Plays the set's own voice, at the set's position or not, and stops it (0x710008c7ac,
-    // 0x710008c824, 0x710008c8b0); whether it still plays (0x710008c90c).
+    /**
+     * Plays the set's own voice, at the set's position or not, and stops it; whether it still
+     * plays.
+     */
     void PlayVoice(const char* name, f32 fade);
     void PlayVoicePos(const char* name, const fnd::Vec3& pos, f32 fade);
     void StopVoice(f32 fade);
     bool IsVoiceValid() const;
-    // Group `index`, and its owner (0x710008c914, 0x710008c924, 0x710008c930).
+    /** Group `index`, and its owner. */
     Group* GetGroup(s32 index);
     s32 GetGroupOwner(s32 index) const;
     void SetGroupOwner(s32 index, s32 owner);
-    // The parameters of the unowned groups combined: the product of the volumes, the sums of the
-    // rest (0x710008c93c, 0x710008c990, 0x710008c9e8, 0x710008ca40); and of the groups `owner`
-    // owns (0x710008ca98, 0x710008caec, 0x710008cb44).
+    /**
+     * The parameters of the unowned groups combined: the product of the volumes, the sums of the
+     * rest; and of the groups `owner` owns.
+     */
     f32 GetVolume() const;
     f32 GetLpf() const;
     f32 GetBiquad() const;
@@ -613,12 +608,11 @@ public:
     f32 GetVolume(s32 owner) const;
     f32 GetLpf(s32 owner) const;
     f32 GetSendAuxA(s32 owner) const;
-    // Moves every parameter back to its default over `fade` milliseconds and frees the groups
-    // (0x710008cb9c).
+    /** Moves every parameter back to its default over `fade` milliseconds and frees the groups. */
     void ResetParams(f32 fade);
 
     const HandlePtr* GetHandlePtr() const { return this; }
-    // The set a handle names, or null.
+    /** The set a handle names, or null. */
     static ActionSet* FromHandlePtr(HandlePtr* ptr) { return static_cast<ActionSet*>(ptr); }
 
     ActionManager* m_Manager;
@@ -627,7 +621,7 @@ public:
     const data::ActionSetData* m_Data;
     // Set to have the manager release the set on its next Update.
     bool m_ReleaseRequested;
-    u32 unk_44;
+    u32 reserved_44;
     Handle m_Actions[data::ActionSetData::ACTION_COUNT];
     s32 m_ActionCount;
     Handle m_Actor;
@@ -639,21 +633,18 @@ public:
     s32 m_GroupOwners[GROUP_COUNT];
 };
 
-// An action of an ActionSet.
+/** An action of an ActionSet. */
 class Action : public Name, public HandlePtr {
 public:
-    // (0x710008b24c)
     Action(ActionManager* manager = nullptr, const char* name = nullptr);
-    // Ends its event (0x710008b320).
+    /** Ends its event. */
     ~Action() override;
 
-    // Called once a frame (0x710008b548) and with the time passed (0x710008b54c); both empty.
+    /** Called once a frame and with the time passed; both empty. */
     void Update();
     void UpdateTime(f32 ms);
-    // Hands the action back to the manager (0x710008b550).
+    /** Hands the action back to the manager. */
     void Release();
-    // (0x710008b55c, 0x710008b564, 0x710008b578, 0x710008b58c, 0x710008b5a0, 0x710008b5b4,
-    // 0x710008b5d4)
     void SetData(const data::ActionData* data);
     void SetVoice(const Handle& voice);
     void SetSlot(const Handle& slot);
@@ -661,14 +652,13 @@ public:
     void SetActionSet(const Handle& set);
     void SetTag(s32 tag);
     void SetPos(const fnd::Vec3& pos);
-    // The data's id, 0 without data (0x710008b5bc).
+    /** The data's id, 0 without data. */
     s32 GetId() const;
-    // Does what the data says, scaling the parameter values by `volume` if it asks to
-    // (0x710008b5e8).
+    /** Does what the data says, scaling the parameter values by `volume` if it asks to. */
     void Execute(f32 volume);
 
     const HandlePtr* GetHandlePtr() const { return this; }
-    // The action a handle names, or null.
+    /** The action a handle names, or null. */
     static Action* FromHandlePtr(HandlePtr* ptr) { return static_cast<Action*>(ptr); }
 
     ActionManager* m_Manager;
@@ -694,48 +684,47 @@ public:
     Handle m_Event;
 };
 
-// The actions and action sets of the library: two pools and two lists, one lock for the lists.
+/** The actions and action sets of the library: two pools and two lists, one lock for the lists. */
 class ActionManager {
 public:
-    // (0x7100089e88)
     explicit ActionManager(snd::Manager* owner);
     virtual ~ActionManager();
 
-    // Makes the library's action manager (0x710008a5c4); does nothing more (0x710008a618).
+    /** Makes the library's action manager; does nothing more. */
     static ActionManager* Create(snd::Manager* owner);
     void Initialize();
 
-    // Releases the actions and sets whose release was requested and updates the rest
-    // (0x710008a7dc); passes the time on (0x710008a8ac).
+    /**
+     * Releases the actions and sets whose release was requested and updates the rest; passes the
+     * time on.
+     */
     void Update();
     void UpdateTime(f32 ms);
-    // Makes an action from the data called `name` or from `data` (0x710008a914, 0x710008a948).
+    /** Makes an action from the data called `name` or from `data`. */
     Handle CreateAction(const char* name);
     Handle CreateAction(const data::ActionData* data);
-    // Destroys an action (0x710008a6f4, 0x710008aaac, 0x710008ae84) or all of them
-    // (0x710008aae8).
+    /** Destroys an action or all of them. */
     void DestroyAction(Action* action);
     void DestroyAction(const Handle& action);
     void ReleaseAction(Action* action);
     void DestroyAllActions();
-    // Makes the set `name` from the data called `data_name` or from `data`, and tells the triggers
-    // (0x710008ab24, 0x710008ab68).
+    /** Makes the set `name` from the data called `data_name` or from `data`, and tells the triggers. */
     Handle CreateActionSet(const char* data_name, const char* name);
     Handle CreateActionSet(const data::ActionSetData* data, const char* name);
-    // Destroys a set (0x710008a61c, 0x710008ad24, 0x710008ae88) or all of them (0x710008ad60).
+    /** Destroys a set or all of them. */
     void DestroyActionSet(ActionSet* set);
     void DestroyActionSet(const Handle& set);
     void ReleaseActionSet(ActionSet* set);
     void DestroyAllActionSets();
-    // Offers every action of every set to the trigger `trigger` (0x710008ad9c).
+    /** Offers every action of every set to the trigger `trigger`. */
     void RegisterTrigger(const Handle& trigger);
-    // Moves the parameters of every set back to their defaults (0x710008ae24).
+    /** Moves the parameters of every set back to their defaults. */
     void ResetParams(f32 fade);
-    // Clears the executed mark of every action (0x710008ae68).
+    /** Clears the executed mark of every action. */
     void ResetExecuted();
 
-    // The library's action manager (0x71024f4d18).
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // The library's action manager.
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) ActionManager* s_Instance;
 
     snd::Manager* m_Owner;
@@ -746,53 +735,52 @@ public:
     fnd::Mutex m_Mutex;
 };
 
-// The event manager: pools and lists of events, flags and scripts, and the list of every script
-// step.
+/**
+ * The event manager: pools and lists of events, flags and scripts, and the list of every script
+ * step.
+ */
 class Manager {
 public:
-    // (0x710008d50c)
     explicit Manager(snd::Manager* owner);
     virtual ~Manager();
 
-    // Makes the library's event manager (0x710008df00); reads it (0x710008df54); does nothing
-    // more (0x710008df60).
+    /** Makes the library's event manager; reads it; does nothing more. */
     static Manager* Create(snd::Manager* owner);
     static Manager* GetInstance();
     void Initialize();
 
-    // Releases the finished events, starts and polls the rest and runs the scripts (0x710008e154).
+    /** Releases the finished events, starts and polls the rest and runs the scripts. */
     void Update();
-    // Destroy every flag, script and event (0x710008df64, 0x710008e058, 0x710008e460).
+    /** Destroy every flag, script and event. */
     void DestroyAllFlags();
     void DestroyAllScripts();
     void DestroyAllEvents();
 
-    // Makes a flag (0x710008e748); a handle to the flag `name`, or its index or -1
-    // (0x710008e820, 0x710008e8ac).
+    /** Makes a flag; a handle to the flag `name`, or its index or -1. */
     Handle CreateFlag(const data::EventFlagData* data);
     Handle GetFlag(const char* name);
     s32 GetFlagIndex(const char* name);
-    // A handle to event flag `index` (0x710008e930).
+    /** A handle to event flag `index`. */
     Handle GetFlag(s32 index);
-    // The event flag `flag_name` (0x710008e978, 0x710008ea20).
+    /** The event flag `flag_name`. */
     void SetEventValue(const char* flag_name, s32 val);
     s32 GetEventValue(const char* flag_name);
 
-    // Makes a script, or finds the one called `name` (0x710008eabc, 0x710008ed1c).
+    /** Makes a script, or finds the one called `name`. */
     Handle CreateScript(const char* name);
     Handle FindScript(const char* name);
-    // Returns a script to its pool (0x710008ec24).
+    /** Returns a script to its pool. */
     void DestroyScript(const Handle& script);
-    // Keeps a script step (0x710008ee74).
-    void AddScriptFunc(ScriptFuncBase* func);
+    /** Keeps a script step. */
+    void AddScriptParser(IScriptParser* parser);
 
-    // Starts the event `event` (0x710008e2a0).
+    /** Starts the event `event`. */
     EventHandle Run(const char* event);
-    // Returns an event to its pool (0x710008eda8, 0x710008e370).
+    /** Returns an event to its pool. */
     void DestroyEvent(Event* event);
     void DestroyEvent(const Handle& event);
 
-    // The library's event manager (0x71024f4d20).
+    // The library's event manager.
     static __attribute__((visibility("hidden"))) Manager* s_Instance;
 
     snd::Manager* m_Owner;
@@ -802,7 +790,7 @@ public:
     fnd::FastAlloc<EventFlag, 0> m_FlagPool;
     fnd::LinkList<Script> m_Scripts;
     fnd::FastAlloc<Script, 0> m_ScriptPool;
-    fnd::LinkList<ScriptFuncBase> m_ScriptFuncs;
+    fnd::LinkList<IScriptParser> m_ScriptParsers;
 };
 
 }  // namespace evt

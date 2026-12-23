@@ -25,8 +25,8 @@ struct AudioOutBuffer {
 
 struct AudioOut {
     uint8_t storage[0x115] = {};
-    uint64_t m_Unk118 = 0;
-    uint64_t m_Unk120[9] = {};
+    uint64_t reserved_118 = 0;
+    uint64_t reserved_120[9] = {};
 };
 
 void InitializeAudioOutParameter(AudioOutParameter* parameter);
@@ -53,8 +53,10 @@ bool RequestAttachMemoryPool(MemoryPoolType* pool);
 bool RequestDetachMemoryPool(MemoryPoolType* pool);
 bool IsMemoryPoolAttached(const MemoryPoolType* pool);
 
-// The audio output without its buffer event, and what the movie player's audio output reads of
-// it (imports).
+/**
+ * The audio output without its buffer event, and what the movie player's audio output reads of
+ * it (imports).
+ */
 Result OpenDefaultAudioOut(AudioOut* audioOut, const AudioOutParameter& parameter);
 int GetAudioOutChannelCount(const AudioOut* audioOut);
 int GetAudioOutSampleRate(const AudioOut* audioOut);
@@ -63,7 +65,7 @@ void SetAudioOutVolume(AudioOut* audioOut, float volume);
 size_t GetAudioOutBufferDataSize(const AudioOutBuffer* buffer);
 size_t GetSampleByteSize(SampleFormat format);
 
-// The sample rate converter (imports).
+/** The sample rate converter (imports). */
 struct ResamplerType {
     uint8_t storage[0x20];
 };

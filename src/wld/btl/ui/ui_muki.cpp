@@ -1,4 +1,4 @@
-// The display of Power Lift (unit wld/btl/ui/ui_muki, 0x710082afb4).
+// The display of Power Lift (unit wld/btl/ui/ui_muki).
 
 #include "wld/btl/ui/ui_muki.h"
 
@@ -17,7 +17,7 @@ namespace ui {
 
 UIMuki::~UIMuki() {}
 
-// Loads the two gauges, the nine squares, the cursor and the button.
+/** Loads the two gauges, the nine squares, the cursor and the button. */
 void UIMuki::entry() {
     if (isEntried()) {
         return;
@@ -62,14 +62,14 @@ void UIMuki::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIMuki::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIMuki::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -84,10 +84,10 @@ void UIMuki::update() {
     }
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIMuki::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIMuki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -104,6 +104,7 @@ void UIMuki::hide() {
     m_Button->hide();
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIMuki::setup() {
     if (m_Base->isReady() && m_Panels[0]->isReady() && m_Panels[1]->isReady() && m_Panels[2]->isReady() && m_Panels[3]->isReady() && m_Panels[4]->isReady() && m_Panels[5]->isReady() && m_Panels[6]->isReady() && m_Panels[7]->isReady() && m_Panels[8]->isReady() && m_Cursor->isReady() && m_Button->isReady()) {
         m_Base->createLocator("Lct_TargetPoint_1");
@@ -132,13 +133,15 @@ void UIMuki::setup() {
     }
 }
 
-// 0x710082c06c
-// Plays a sound effect. Main's call comes from an inlined function: the inliner gives the fade
-// temporary lifetime markers, so it shares its stack slot with the locator temporary.
+/**
+ * Plays a sound effect. Main's call comes from an inlined function: the inliner gives the fade temporary
+ * lifetime markers, so it shares its stack slot with the locator temporary.
+ */
 inline void PlaySe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
+/** Draws the counts of the two gauges, the panels on their target points and the cursor. */
 void UIMuki::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -297,7 +300,7 @@ void UIMuki::draw() {
     UIBase::draw();
 }
 
-// 0x710082cc14
+/** Opens the display when the game starts, and sends the panels out when it ends. */
 void UIMuki::start() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -329,8 +332,7 @@ void UIMuki::start() {
     m_State = MUKI_STATE_SHOWN;
 }
 
-// Ends the game: the squares close (except one that was just hit) and the cursor disappears.
-// 0x710082d1fc
+/** Ends the game: the squares close (except one that was just hit) and the cursor disappears. */
 void UIMuki::end() {
     m_Base->changeAnime("AC_SpSkill4_Layout_Point_Out", 2, 0, 0.0f);
     for (s32 i = 0; i < MUKI_TARGET_POINT_MAX; i++) {
@@ -342,6 +344,7 @@ void UIMuki::end() {
     m_State = MUKI_STATE_END;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIMuki::getType() {
     return GetStaticType();
 }

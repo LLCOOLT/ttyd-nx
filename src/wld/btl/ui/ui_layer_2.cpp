@@ -1,5 +1,5 @@
-// UILayer: a UIModel with a layout. In main its code sits in a unit of its own after UIModel's:
-// ~UILayer reaches UIModel's vtable through the GOT (0x71006ad970).
+// UILayer: a UIModel with a layout. In main its code sits in a unit of its own after UIModel's: ~UILayer
+// reaches UIModel's vtable through the GOT.
 #include "wld/btl/ui/ui.h"
 
 #include "gfx/model_obj.h"
@@ -74,7 +74,7 @@
 
 namespace ui {
 namespace hud {
-// The index of the icon called `name` in the HUD's icon archive (0x710096db60).
+/** The index of the icon called `name` in the HUD's icon archive. */
 s32 IconGetIndex(const char* name, bool is3d);
 }  // namespace hud
 }  // namespace ui
@@ -83,35 +83,37 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** Forgets the animations and faces the layout forward. */
 void UILayer::entry() {
     UIModel::entry();
 }
 
-// A frame of the layer.
+/** A frame of the layer. */
 void UILayer::update() {
     UIModel::update();
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UILayer::getType() {
     return GetStaticType();
 }
 
 
-// The icon archive the battle UI shows item icons from (0x7102604830; the command list and the
-// enemy names read it too). Name invented.
+/**
+ * The icon archive the battle UI shows item icons from (the command list and the enemy names read it too).
+ */
 extern fs::BntxFile* g_BattleIconFile;
 
 namespace {
 
-// UILayer::setText's `flags`: how the text is aligned (none: centred), and black instead of
-// white.
+/** UILayer::setText's `flags`: how the text is aligned (none: centred), and black instead of white. */
 const u32 TEXT_FLAG_LEFT = 1 << 0;
 const u32 TEXT_FLAG_RIGHT = 1 << 1;
 const u32 TEXT_FLAG_TOP_LEFT = 1 << 4;
 const u32 TEXT_FLAG_TOP = 1 << 5;
 const u32 TEXT_FLAG_BLACK = 1 << 17;
 
-// The writer of the text locator `pane` of `layout`; it must exist.
+/** The writer of the text locator `pane` of `layout`; it must exist. */
 inline msg::TextWriter* GetPaneWriter(::ui::SceneNode* layout, const char* pane) {
     ::ui::UI* ui = layout->m_UIs;
     while (std::strcmp(ui->m_Name, pane) != 0) {
@@ -120,7 +122,7 @@ inline msg::TextWriter* GetPaneWriter(::ui::SceneNode* layout, const char* pane)
     return ui->m_TextPane.get()->m_Writer.get();
 }
 
-// Aligns the writer's text as `flags` ask and puts its cursor at the origin.
+/** Aligns the writer's text as `flags` ask and puts its cursor at the origin. */
 inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     if (flags & TEXT_FLAG_LEFT) {
         writer->SetDrawFlag(0x100);
@@ -133,19 +135,19 @@ inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     } else {
         writer->SetDrawFlag(0x111);
     }
-    // FAKE: cursor through the writer: main stores the cursor off the writer itself, not off its
-    // font base (whose address it forms only for StartPrint).
+    // FAKE: cursor through the writer: main stores the cursor off the writer itself, not off its font base
+    // (whose address it forms only for StartPrint).
     f32* cursor = reinterpret_cast<f32*>(reinterpret_cast<u8*>(writer) + 0x1c);
     cursor[0] = writer->m_OriginX;
     cursor[1] = writer->m_OriginY;
 }
 
-// The colour `flags` ask for.
+/** The colour `flags` ask for. */
 inline nn::util::Color4u8 GetTextColor(u32 flags) {
     return msg::GetBlackOrWhite((flags & TEXT_FLAG_BLACK) != 0);
 }
 
-// Scales the writer's font by `scale` (y flipped) and colours it.
+/** Scales the writer's font by `scale` (y flipped) and colours it. */
 inline void SetTextScale(msg::TextWriter* writer, nn::util::Color4u8 color, f32 scale) {
     writer->m_BaseScaleX = scale;
     writer->m_BaseScaleY = -scale;
@@ -153,15 +155,17 @@ inline void SetTextScale(msg::TextWriter* writer, nn::util::Color4u8 color, f32 
     writer->SetScale(writer->GetFontSize() * (writer->m_WidthRatio * scale), writer->GetFontSize() * -scale);
 }
 
-// Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
-// cursor the writer takes after.
+/**
+ * Prints `length` units of `text` from the writer's cursor through a copy of its base, whose cursor the
+ * writer takes after.
+ */
 inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`.
+/** Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`. */
 // FAKE: always_inline forces inlining into all four UILayer::setText overloads, matching main.
 __attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const char* label,
                                                            const msg::pm2::InsertValues& values, char16_t* buffer,
@@ -178,12 +182,11 @@ __attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const
 
 }  // namespace
 
-// 0x71006ad090
 UILayer::~UILayer() {
     release();
 }
 
-// 0x71006ad430
+/** Frees the layout and what follows it. */
 void UILayer::release() {
     while (!m_LocatorModels.empty()) {
         std::unique_ptr<LocatorModel>& entry = m_LocatorModels.front();
@@ -218,7 +221,7 @@ void UILayer::release() {
     UIModel::release();
 }
 
-// 0x71006addbc
+/** Places the followers, then draws. */
 void UILayer::draw() {
     UIModel::draw();
     if (!m_ModelCreated) {
@@ -285,7 +288,7 @@ void UILayer::draw() {
     }
 }
 
-// 0x71006ae0bc
+/** Loads layout `layout` of folder `folder` as the layer called `name`. */
 void UILayer::load(const char* name, const char* folder, const char* layout) {
     UIModel::loadLayout(name, folder, layout);
     if (!m_ModelCreated) {
@@ -295,7 +298,7 @@ void UILayer::load(const char* name, const char* folder, const char* layout) {
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
-// 0x71006ae2cc
+/** Loads the layout like load, in scene 3 or as a model in scene 5 with its light. */
 void UILayer::loadFront(const char* name, const char* folder, const char* layout) {
     UIModel::loadFront(name, folder, layout);
     if (!m_ModelCreated) {
@@ -305,8 +308,7 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
-// Loads the layout like load(), and makes its text nodes at once if the model is ready.
-// 0x71006ae4dc
+/** Loads the layout like load, and makes its text nodes at once if the model is ready. */
 void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
     UIModel::load(name, folder, layout);
     if (!m_ModelCreated) {
@@ -316,7 +318,10 @@ void UILayer::loadModel(const char* name, const char* folder, const char* layout
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
-// 0x71006ae6ec
+/**
+ * Makes `target` follow the locator `name` of the layout (only its position if `posOnly`;
+ * btl::ui::SetFollowUI).
+ */
 void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
     for (std::list<std::unique_ptr<Follow> >::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
         if ((*it)->m_Target == target) {
@@ -333,7 +338,7 @@ void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
     m_Follows.push_back(std::unique_ptr<Follow>(follow));
 }
 
-// 0x71006ae82c
+/** The same in the second list of followers, placed in draw before the first. */
 void UILayer::setFollowLocator(const char* name, UIBase* target) {
     for (std::list<std::unique_ptr<LocatorText> >::iterator it = m_LocatorTexts.begin();
          it != m_LocatorTexts.end(); ++it) {
@@ -352,7 +357,7 @@ void UILayer::setFollowLocator(const char* name, UIBase* target) {
     m_LocatorTexts.push_back(std::unique_ptr<LocatorText>(entry));
 }
 
-// 0x71006ae930
+/** Stops following every object. */
 void UILayer::clearFollowAll() {
     while (!m_LocatorTexts.empty()) {
         std::unique_ptr<LocatorText>& entry = m_LocatorTexts.front();
@@ -368,7 +373,9 @@ void UILayer::clearFollowAll() {
     }
 }
 
-// 0x71006aea70
+/**
+ * Writes message `label` in the text pane `pane` at `scale` (`flags` choose the alignment and the colour).
+ */
 void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale) {
     msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
@@ -378,7 +385,7 @@ void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale)
     writer->EndPrint();
 }
 
-// 0x71006aebf0
+/** Writes a message over two lines. */
 void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 scale) {
     msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
@@ -388,7 +395,7 @@ void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 s
     writer->EndPrint();
 }
 
-// 0x71006aed84
+/** The same with one number inserted; the message is expanded into `buffer`, `size` units long. */
 void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
                       f32 scale) {
     msg::pm2::InsertValues values;
@@ -396,7 +403,7 @@ void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, 
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
-// 0x71006af030
+/** The same with two numbers. */
 void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
@@ -405,19 +412,19 @@ void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffe
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
-// FAKE: inline helper: main allocates the temporary text Value below the insert values on the
-// stack, which the assignment only gets when it is inlined from a helper.
+// FAKE: inline helper: main allocates the temporary text Value below the insert values on the stack, which
+// the assignment only gets when it is inlined from a helper.
 static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
     values.values[index] = text;
 }
 
-// FAKE: inline helper: with the slot as a parameter, the zeroed text of the temporary is cleared
-// through a pointer to the slot, as in main, and not through the insert values.
+// FAKE: inline helper: with the slot as a parameter, the zeroed text of the temporary is cleared through a
+// pointer to the slot, as in main, and not through the insert values.
 static inline void SetIntValue(msg::Value& slot, s32 value) {
     slot = value;
 }
 
-// 0x71006af2f0
+/** The same with a text. */
 void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
@@ -425,7 +432,7 @@ void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
-// 0x71006af624
+/** The same with a text and a number. */
 void UILayer::setText(const char* label, const char* text, s32 value, char16_t* buffer, s32 size,
                       const char* pane, u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
@@ -434,7 +441,9 @@ void UILayer::setText(const char* label, const char* text, s32 value, char16_t* 
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
-// 0x71006af9b4
+/**
+ * Writes the message `label` up to character `count` in the text pane `pane` (the message types itself out).
+ */
 void UILayer::setTextUpTo(const char* label, s32 count, const char* pane, u32 flags, f32 scale) {
     msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
@@ -442,13 +451,12 @@ void UILayer::setTextUpTo(const char* label, s32 count, const char* pane, u32 fl
     writer->resetCursor();
     writer->StartPrint();
     msg::SetTextStyle(writer, label);
-    // FIXME: msg/text_writer.h calls 0x71002a55bc a width; here it prints the first `count`
-    // characters.
+    // Measuring the character moves the cursor over the characters before it, printing them.
     msg::CalcCharWidth(writer, label, count, 0);
     writer->EndPrint();
 }
 
-// 0x71006afb5c
+/** Creates the scissor that clips it. */
 void UILayer::createScissor() {
     gfx::SceneObj* scene = m_Scene;
     if (scene == nullptr || m_Scissor != nullptr) {
@@ -484,7 +492,7 @@ void UILayer::createScissor() {
     }
 }
 
-// 0x71006afc6c
+/** Replaces the item icon with `itemId`'s on material `mtName`. */
 void UILayer::changeItemIcon(const char* itemId, const char* mtName) {
     if (!m_ModelCreated) {
         return;
@@ -513,7 +521,7 @@ void UILayer::changeItemIcon(const char* itemId, const char* mtName) {
     }
 }
 
-// 0x71006afdd8
+/** Builds the layout once its resources are loaded. */
 void UILayer::createModel() {
     UIModel::createModel();
     if (!m_ModelCreated) {

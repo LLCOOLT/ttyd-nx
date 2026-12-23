@@ -25,7 +25,7 @@ const s32 ROUTE_LAST = 6;
 inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* puni) {
     math::Vec3 pos;
     math::Vec3 offset;
-    offset.set_x(s_Route[index * 2] + puni->m_Random % 21 - 10);
+    offset.set_x(s_Route[index * 2] + puni->m_Number % 21 - 10);
     offset.set_z(s_Route[index * 2 + 1]);
     pos = base + offset * 0.1f;
     return pos;
@@ -52,7 +52,7 @@ static void WalkRoute(mri::Puni* puni) {
             }
         }
         puni->m_RouteIndex = nearest;
-        puni->m_AnimTime = 4;
+        puni->m_PrevAnim = 4;
         puni->m_SubMode = 1;
     }
         [[fallthrough]];
@@ -81,7 +81,7 @@ static void WalkRoute(mri::Puni* puni) {
         break;
     }
     case 2:
-        puni->m_AnimTime = 0;
+        puni->m_PrevAnim = 0;
         puni->m_SubMode = 3;
         break;
     case 5: {
@@ -138,7 +138,7 @@ static void puni_parent(s32 num) {
     puni.m_SubMode = 0;
     puni.m_Flags |= mri::PUNI_FLAG_Option;
     puni.m_Mode = 0x21;
-    puni.m_AnimTime = 1000;
+    puni.m_PrevAnim = 1000;
     puni.m_StateFunc = WalkRoute;
     puni.m_MoveFunc = mri::MovePuniDefault;
     as::Context::current()->done();

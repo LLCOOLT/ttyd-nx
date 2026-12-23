@@ -13,7 +13,7 @@ SoundSignalTarget::~SoundSignalTarget() {}
 bool SoundSignalTarget::isAlive() { return true; }
 
 // 0x7100868e18
-bool SoundSignalTarget::isEnd() { return (m_Model->m_HideFlags & 7) == 0; }
+bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & 7) == 0; }
 
 bool SoundSignalTarget::isEffect() { return false; }
 
@@ -27,7 +27,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
 }
 
 // 0x7100868e54
-f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
+f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
@@ -36,13 +36,13 @@ f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
 }
 
 // 0x7100868e7c
-f32 SoundSignalTarget::getAnimeStartFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getLightAnimeFrame(s32 index) { return 0.0f; }
 
 // 0x7100868e84
-f32 SoundSignalTarget::getAnimeEndFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) { return 0.0f; }
 
 // 0x7100868e8c
-bool SoundSignalTarget::isVisible(s32 index) { return true; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
 
 // 0x7100868e94
 const char* SoundSignalTarget::getName() { return m_Model->m_Name; }

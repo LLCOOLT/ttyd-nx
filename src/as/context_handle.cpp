@@ -1,4 +1,4 @@
-// as::ContextHandle: the script's access to a context's local work variables (0x71003bcdf4).
+// as::ContextHandle: the script's access to a context's local work variables.
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -6,6 +6,7 @@
 
 namespace as {
 
+/** The context's local work variable `no` (the script's lw). */
 Variable& ContextHandle::getLW_Var(s32 no) const {
     return get()->m_LocalWork[no];
 }

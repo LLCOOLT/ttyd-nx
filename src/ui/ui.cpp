@@ -1,4 +1,4 @@
-// The 2D scene's node list (RTTI ui::Manager, 0x7102520578; its process code is in
+// The 2D scene's node list (RTTI ui::Manager; its process code is in
 // src/ui/manager.cpp) and the ui::UI text locators its nodes keep. addNode and removeNode exist
 // only inlined into their callers.
 
@@ -18,31 +18,33 @@ namespace ui {
 
 namespace {
 
-// A callback of this file nothing sets or calls (0x710251c760): the file's static initialiser
-// only clears it and registers its destructor.
+/**
+ * A callback of this file nothing sets or calls: the file's static initialiser only clears it and registers
+ * its destructor.
+ */
 std::function<void()> s_Callback;
 
 const s32 DEFAULT_FONT_SIZE = 0x80;
 const s32 DATA_DEFAULT_FONT_SIZE = 0x20;
 
-// The name of bone `index` of `model`'s skeleton, or null.
+/** The name of bone `index` of `model`'s skeleton, or null. */
 inline const char* GetBoneName(gfx::models::DefaultObj* model, s32 index) {
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
     const nn::g3d::ResDic* dic = g3d->GetSkeleton()->GetResource()->GetBoneDic();
     return dic != nullptr ? dic->GetKeyString(index) : nullptr;
 }
 
-// The number of bones of a model.
+/** The number of bones of a model. */
 inline s32 GetBoneCount(gfx::models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetBoneCount();
 }
 
-// Whether `name` starts with the four letters of `prefix`.
+/** Whether `name` starts with the four letters of `prefix`. */
 inline bool HasPrefix(const char* name, const char* prefix) {
     return name[0] == prefix[0] && name[1] == prefix[1] && name[2] == prefix[2] && name[3] == prefix[3];
 }
 
-// Releases one hold on `locator`, deleting it at the last.
+/** Releases one hold on `locator`, deleting it at the last. */
 inline void ReleaseLocator(gfx::lct::Locator* locator) {
     gfx::lct::Manager* manager = locator->m_Manager;
     if (--locator->m_RefCount <= 0) {
@@ -54,7 +56,7 @@ inline void ReleaseLocator(gfx::lct::Locator* locator) {
     }
 }
 
-// The text size `data` gives the locator called `name`.
+/** The text size `data` gives the locator called `name`. */
 s32 FontSizeOf(const UIModelData* data, const char* name) {
     for (s32 i = 0; i < data->m_PartCount; i++) {
         const UIModelData::Part& part = data->m_Parts[i];
@@ -73,28 +75,27 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
 
 }  // namespace
 
-// 0x71002e83b8
 // FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
       m_Callbacks(),
-      m_Unknown208(),
+      reserved_208(),
       m_Owner(static_cast<gfx::models::DefaultObj*>(m_Manager->m_Model)),
       m_TextPane(),
-      m_Unknown248(0),
+      reserved_248(0),
       m_HasCursor(0),
       m_Cursor(nullptr),
       m_BoneEntry(&m_Skeleton->GetWorldMtxArray()[m_BoneIndex]),
       m_Priority(priority),
       m_Node(node),
-      m_Unknown290(0) {}
+      reserved_290(0) {}
 
-// The callbacks and the locator base are released by the compiler.
-// 0x71002e856c (complete-object destructor)
-// 0x71002e8658 (deleting destructor)
+/**
+ * The callbacks and the locator base are released by the compiler. (complete-object destructor) (deleting
+ * destructor)
+ */
 UI::~UI() {}
 
-// 0x71002e8468
 // FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::Shape* shape = nullptr;
@@ -105,8 +106,8 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
         shape = m_Owner->m_Shapes[index];
     }
     gfx::models::DefaultObj* owner = m_Owner;
-    // FAKE: placement new in the memory manager's storage: main reloads the pane's handle fields
-    // after the stores into m_TextPane.
+    // FAKE: placement new in the memory manager's storage: main reloads the pane's handle fields after the
+    // stores into m_TextPane.
     gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
         gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
@@ -115,8 +116,10 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     m_TextPane.assign(pane);
 }
 
-// The three addUIs differ only in the text size of a "Txt_" bone: walks the bones, makes a text
-// locator for each "Txt_" one and hands each "Csr_" locator to the text locator before it.
+/**
+ * The three addUIs differ only in the text size of a "Txt_" bone: walks the bones, makes a text locator for
+ * each "Txt_" one and hands each "Csr_" locator to the text locator before it.
+ */
 template <class FontSize>
 static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fontSize) {
     const nn::g3d::SkeletonObj* skeleton = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton();
@@ -161,21 +164,31 @@ static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fon
     }
 }
 
-// 0x71002e772c
+/**
+ * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
+ * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
+ */
 void SceneNode::addUIs(gfx::models::DefaultObj* model) {
     AddUIs(this, model, [](const char*) { return DEFAULT_FONT_SIZE; });
 }
 
-// 0x71002e7a40
+/**
+ * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
+ * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
+ */
 void SceneNode::addUIs(gfx::models::DefaultObj* model, s32 fontSize) {
     AddUIs(this, model, [fontSize](const char*) { return fontSize; });
 }
 
-// 0x71002e7d60
+/**
+ * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
+ * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
+ */
 void SceneNode::addUIs(gfx::models::DefaultObj* model, const UIModelData* data) {
     AddUIs(this, model, [data](const char* name) { return FontSizeOf(data, name); });
 }
 
+/** Adds a node named `name` ahead of the nodes of the same or a lower priority. */
 SceneNode* Manager::addNode(const char* name, u8 priority) {
     SceneNode* node = new SceneNode;
     node->m_Priority = priority;
@@ -196,10 +209,12 @@ SceneNode* Manager::addNode(const char* name, u8 priority) {
     return node;
 }
 
+/** Adds the node "root" to a new list (main has it inlined in StartGame: ui::Manager's constructor there). */
 void InitSceneNodes(Manager* nodes) {
     nodes->addNode("root");
 }
 
+/** Takes `node` off the list and destroys it. */
 void Manager::removeNode(SceneNode* node) {
     SceneNode* cur = m_First;
     SceneNode* prev = nullptr;
@@ -214,8 +229,10 @@ void Manager::removeNode(SceneNode* node) {
     delete node;
 }
 
-// ui::Layer::playPartAnim's `sync` step (declared in src/ui/layer.cpp). No copy in main: it is
-// inlined at link time into playPartAnim, its only caller.
+/**
+ * ui::Layer::playPartAnim's `sync` step (declared in src/ui/layer.cpp). No copy in main: it is inlined at
+ * link time into playPartAnim, its only caller.
+ */
 void SetPartAnimToEnd(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -223,9 +240,12 @@ void SetPartAnimToEnd(BindModel* model, s32 channel) {
     }
 }
 
-// ui::Layer::getPartAnimName's name step (declared in src/ui/layer.cpp; name invented). No copy in main: it is
-// inlined at link time. Its "" is this unit's string, so main's getPartAnimName holds two "" globals (one per
-// unit; the linker merges them): MachineCSE does not reuse the null-model arm's "" address for this select.
+/**
+ * ui::Layer::getPartAnimName's name step (declared in src/ui/layer.cpp). No copy in main: it
+ * is inlined at link time. Its "" is this unit's string, so main's getPartAnimName holds two "" globals (one
+ * per unit; the linker merges them): MachineCSE does not reuse the null-model arm's "" address for this
+ * select.
+ */
 const char* GetPartAnimNameOf(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr ? anim->m_Name : "";

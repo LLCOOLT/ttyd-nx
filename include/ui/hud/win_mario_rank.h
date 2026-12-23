@@ -7,7 +7,7 @@
 namespace ui {
 namespace hud {
 
-// A rank of Mario's: from level `level` on.
+/** A rank of Mario's: from level `level` on. */
 struct WinMarioRank {
     s32 level;              // 0x00: negative ends the table
     s32 rank;               // 0x04
@@ -17,7 +17,7 @@ struct WinMarioRank {
 static_assert(sizeof(WinMarioRank) == 0x18, "WinMarioRank layout");
 static_assert(offsetof(WinMarioRank, rankUpMsg) == 0x10, "WinMarioRank layout");
 
-// The table (0x7100edcb70, src/wld/btl/seq_phase.cpp).
+/** The table (src/wld/btl/seq_phase.cpp). */
 extern const WinMarioRank g_WinMarioRanks[];
 
 }  // namespace hud

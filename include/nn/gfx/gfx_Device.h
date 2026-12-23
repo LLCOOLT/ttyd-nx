@@ -22,10 +22,10 @@ class DeviceImpl;
 template <class TTarget>
 class TDevice {
 public:
-    TDevice();  // 0x71002072a4 (clears the storage)
-    // Opens the NVN device (0x71002072c0).
+    TDevice();  // clears the storage
+    /** Opens the NVN device. */
     void Initialize(const DeviceInfo& info);
-    // The NVN device, as the game reads it: the first word of the device (gfx::ExtraMaterials::update).
+    /** The NVN device, as the game reads it: the first word of the device (gfx::ExtraMaterials::update). */
     NVNdevice* ToNvnDevice() const { return m_pNvnDevice; }
 
 private:

@@ -1,4 +1,4 @@
-// The pause menu's Mario menu (0x71004abb80-0x71004b0b30 in main, after src/ui/hud_3.cpp's unit):
+// The pause menu's Mario menu, a unit after src/ui/hud_3.cpp's:
 // winMarioMain's lambdas are $_0 and $_1 in main's RTTI, so the unit starts here.
 
 #include <algorithm>
@@ -64,7 +64,6 @@ namespace ui {
 namespace hud {
 
 
-// 0x71004af180
 // FAKE: weak: main passes `wp` though the body never reads it.
 __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
@@ -73,12 +72,12 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     }
 }
 
-// The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows
-// are set up in; out of line here, unlike the lookups of src/ui/hud.cpp.
-// 0x71004af280
-// It returns the scene in a one-pointer class: the value goes back in x0 as an integer, so the
-// __dynamic_cast is a plain call (bl, then the shared epilogue) and not a tail call, and the null
-// object leaves with the pointer just loaded.
+/**
+ * The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows are set up
+ * in; out of line here, unlike the lookups of src/ui/hud.cpp. It returns the scene in a one-pointer class:
+ * the value goes back in x0 as an integer, so the __dynamic_cast is a plain call (bl, then the shared
+ * epilogue) and not a tail call, and the null object leaves with the pointer just loaded.
+ */
 struct ScenePtr {
     gfx::SceneObj* m_Scene;
 };
@@ -95,7 +94,7 @@ __attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
     return ScenePtr{nullptr};
 }
 
-// 0x71004ac520
+/** Moves the Mario menu's cursor from place `from` to `to`. */
 void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
     if (from != to) {
         Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
@@ -124,11 +123,11 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
     }
 }
 
-// 0x71004acb10
+/** Hides Mario and puts his model back to normal as the menu closes. */
 void winMarioExit(WinWork* wp) {
     WinModel& model = g_WinModel;
     Layer& chr = model.m_MarioChr;
-    chr.hide();
+    chr.hideOutOfLine();
     gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
     // Each material takes the textures of its resource again.
@@ -163,12 +162,12 @@ void winMarioExit(WinWork* wp) {
 
 namespace {
 
-// The number of special moves Mario holds (the cursor places that show a name).
+/** The number of special moves Mario holds (the cursor places that show a name). */
 inline s32 WinMarioSkillCount(const WinWork* wp) {
     return wp->marioSkillCount;
 }
 
-// The weapon of Mario's special move `index`.
+/** The weapon of Mario's special move `index`. */
 inline const wld::btl::data::WEAPON* FindMarioSkillWeapon(s32 index) {
     const char* name = g_MarioSkillWeapons[index];
     snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
@@ -176,7 +175,7 @@ inline const wld::btl::data::WEAPON* FindMarioSkillWeapon(s32 index) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-// SetMenuPos at `pos`, which is made before the menu is tested.
+/** SetMenuPos at `pos`, which is made before the menu is tested. */
 inline void SetMenuPosVec(s32 menu, math::Vec3 pos) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -186,7 +185,7 @@ inline void SetMenuPosVec(s32 menu, math::Vec3 pos) {
 
 }  // namespace
 
-// 0x71004af310
+/** Draws the Mario menu on sheet `sheet`: level, rank, equipment and special moves. */
 void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
@@ -259,8 +258,10 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
 
 namespace {
 
-// Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup,
-// inlined here with the scene of FindScene2d).
+/**
+ * Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup, inlined here
+ * with the scene of FindScene2d).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
     SceneNode* root = g_SceneNodes->findRoot();
@@ -275,7 +276,7 @@ __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const cha
     layer->load();
 }
 
-// Holds the animation on channel 1 of `layer` at `frame`.
+/** Holds the animation on channel 1 of `layer` at `frame`. */
 inline void HoldAnimFrame(Layer* layer, f32 frame) {
     if (!layer->m_Parts.empty()) {
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
@@ -285,7 +286,7 @@ inline void HoldAnimFrame(Layer* layer, f32 frame) {
     }
 }
 
-// Shows the part on locator `name` of `layer` and hides its locator node.
+/** Shows the part on locator `name` of `layer` and hides its locator node. */
 inline void EnableLocator(Layer* layer, const char* name) {
     gfx::lct::Locator* locator = layer->findLocator(name);
     if (!locator->m_IsEnabled) {
@@ -294,25 +295,25 @@ inline void EnableLocator(Layer* layer, const char* name) {
     locator->m_IsVisible = false;
 }
 
-// Prints `length` units of `text` from the writer's origin in the style of `style`.
+/** Prints `length` units of `text` from the writer's origin in the style of `style`. */
 inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 length, const char* style) {
     writer->StartPrint();
     writer->resetCursor();
     msg::SetTextStyle(writer, style);
     {
         nn::font::TextWriterBase<u16> printer(*writer);
-        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
         writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
     }
     writer->EndPrint();
 }
 
-// The text writer of node `node` of the layer's own model; the node must exist.
+/** The text writer of node `node` of the layer's own model; the node must exist. */
 inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
     return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer.get();
 }
 
-// The partners that have joined and are not away.
+/** The partners that have joined and are not away. */
 inline s32 CountPresentPartners() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = 0;
@@ -326,22 +327,22 @@ inline s32 CountPresentPartners() {
 
 }  // namespace
 
-// g_MarioSkillWeapons (0x7100ecc288, hud_3.h) is defined in another file, next to the battle
-// weapon names of seq_command.h (0x7100ecc258-0x7100ecc280): main reaches it through the GOT
-// Its entries, by WIN_MARIO_CURSOR_SKILL order:
-// "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME", "MARIO_WEAPON_MUKI",
-// "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI", "MARIO_WEAPON_ZUBASTAR".
+// g_MarioSkillWeapons (hud_3.h) is defined in another file, next to the battle weapon names of seq_command.h:
+// main reaches it through the GOT. Its entries, by
+// WIN_MARIO_CURSOR_SKILL order: "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME",
+// "MARIO_WEAPON_MUKI", "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI",
+// "MARIO_WEAPON_ZUBASTAR".
 
 namespace {
 
-// Puts the button of special move `number` (from 1) back to its unselected look.
+/** Puts the button of special move `number` (from 1) back to its unselected look. */
 inline void ResetSkillButton(s32 number) {
     g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(
         std::string(std::move(std::to_string(number).insert(0, "Lct_Sp_Skill"))).c_str(), "Btn_Select_Skill_Default",
         0, false, false, false);
 }
 
-// How many badges `id` Mario has on.
+/** How many badges `id` Mario has on. */
 inline s32 CountEquippedBadges(const char* id) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = 0;
@@ -355,7 +356,7 @@ inline s32 CountEquippedBadges(const char* id) {
 
 }  // namespace
 
-// 0x71004abb80
+/** Shows the Mario menu's cursor and explanation as its tab opens. */
 void winMarioInit(WinWork* wp) {
     // The cursor finger points at the part of the cursor's place.
     math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].part, nullptr);
@@ -368,7 +369,7 @@ void winMarioInit(WinWork* wp) {
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
             // As winLogStoneCenterSet: main clamps y from the clamped x.
             x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-            y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+            y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
         }
         wp->cursorX = x;
         wp->cursorY = y;
@@ -493,7 +494,7 @@ void winMarioInit(WinWork* wp) {
 
 namespace {
 
-// The Mario menu's states (WinWork + 0x234).
+/** The Mario menu's states (WinWork + 0x234). */
 enum WinMarioState {
     WIN_MARIO_STATE_IDLE = 0,
     WIN_MARIO_STATE_SKILL_IN = 1,
@@ -504,7 +505,7 @@ enum WinMarioState {
     WIN_MARIO_STATE_CTRL_OUT = 6,
 };
 
-// The buttons winMarioMain handles (matching WinWork::trigger, repeat, stickRepeat).
+/** The buttons winMarioMain handles (matching WinWork::trigger, repeat, stickRepeat). */
 const u32 WIN_MARIO_PAD_CLOSE = 0x1;
 const u32 WIN_MARIO_PAD_DECIDE = 0x100;
 const u32 WIN_MARIO_PAD_CANCEL = 0x200;
@@ -515,20 +516,22 @@ const u32 WIN_MARIO_PAD_DOWN = 0x20000;
 const u32 WIN_MARIO_PAD_LEFT = 0x40000;
 const u32 WIN_MARIO_PAD_RIGHT = 0x80000;
 
-// The item place `index` needs, its explanation, and the place next to it in direction `dir`.
+/** The item place `index` needs, its explanation, and the place next to it in direction `dir`. */
 inline const char* MarioCursorReqItem(s32 index) {
     return g_WinMarioCursors[index].reqItem;
 }
 
+/** The explanation of cursor place `index`. */
 inline const char* MarioCursorExplain(s32 index) {
     return g_WinMarioCursors[index].explain;
 }
 
+/** The cursor place next to `index` in direction `dir`. */
 inline u8 MarioCursorDir(s32 index, s32 dir) {
     return g_WinMarioCursors[index].next[dir];
 }
 
-// Whether `layer`'s channel-0 animation has ended (or is absent / unbuilt).
+/** Whether `layer`'s channel-0 animation has ended (or is absent / unbuilt). */
 inline bool IsLayerAnimEnded(Layer* layer) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -537,7 +540,7 @@ inline bool IsLayerAnimEnded(Layer* layer) {
     return anim == nullptr || anim->isEnd();
 }
 
-// Whether `part`'s channel-0 animation in `layer->m_PartModels` has ended (or `part` is missing).
+/** Whether `part`'s channel-0 animation in `layer->m_PartModels` has ended (or `part` is missing). */
 inline bool IsPartAnimEnded(Layer* layer, const char* part) {
     for (std::map<gfx::lct::Locator*, BindModel*>::const_iterator it = layer->m_PartModels.begin();
          it != layer->m_PartModels.end(); ++it) {
@@ -553,7 +556,7 @@ inline bool IsPartAnimEnded(Layer* layer, const char* part) {
     return true;
 }
 
-// Makes locator `name` visible, enabling it first when hidden.
+/** Makes locator `name` visible, enabling it first when hidden. */
 inline void ShowLocatorNode(Layer* layer, const char* name) {
     gfx::lct::Locator* locator = layer->findLocator(name);
     if (!locator->m_IsVisible) {
@@ -564,7 +567,7 @@ inline void ShowLocatorNode(Layer* layer, const char* name) {
     }
 }
 
-// Switches a controller demo character from `fromPart` to `toPart` and starts `anim`.
+/** Switches a controller demo character from `fromPart` to `toPart` and starts `anim`. */
 inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char* toPart, const char* anim) {
     layer->removeAnime(fromPart, 0);
     EnableLocator(layer, fromPart);
@@ -572,8 +575,10 @@ inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char*
     layer->playPartAnim(toPart, anim, 0, false, false, false);
 }
 
-// Resolves the current boots or hammer explanation label when `cursor` is on those rows; on the
-// other rows the own label of `place` (the place the frame started on).
+/**
+ * Resolves the current boots or hammer explanation label when `cursor` is on those rows; on the other rows
+ * the own label of `place` (the place the frame started on).
+ */
 inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor, s32 place) {
     const char* explainLabel;
     if (cursor == 2) {
@@ -608,21 +613,25 @@ inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor, s32 place) {
     return explainLabel;
 }
 
-// The place a sideways step lands on in the special-move row: `place`, or the last move's place when
-// `skillIdx` is past the `count` moves.
+/**
+ * The place a sideways step lands on in the special-move row: `place`, or the last move's place when
+ * `skillIdx` is past the `count` moves.
+ */
 inline s32 SkillRowPlace(s32 place, s32 count, s32 skillIdx) {
     return count > skillIdx ? place : count + WIN_MARIO_CURSOR_SKILL - 1;
 }
 
-// Walks `g_WinMarioCursors` in direction `kDir` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
-// False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
+/**
+ * Walks `g_WinMarioCursors` in direction `DIR` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
+ * False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
-template <s32 kDir>
+template <s32 DIR>
 __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padMask) {
     s64 next = wp->marioCursor;
     bool freshPress = (wp->repeat & padMask) != 0;
-    bool horizontal = kDir >= 2;
-    u32 raw = MarioCursorDir(static_cast<s32>(next), kDir);
+    bool horizontal = DIR >= 2;
+    u32 raw = MarioCursorDir(static_cast<s32>(next), DIR);
     if ((raw & 0x80) != 0 && !freshPress) {
         return false;
     }
@@ -652,7 +661,7 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
                 }
             }
         }
-        raw = MarioCursorDir(static_cast<s32>(next), kDir);
+        raw = MarioCursorDir(static_cast<s32>(next), DIR);
         if ((raw & 0x80) != 0 && !freshPress) {
             return true;
         }
@@ -661,7 +670,7 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
     return true;
 }
 
-// Updates the three animated Mario demonstrations inside `MainMenu_MAR_Controller`.
+/** Updates the three animated Mario demonstrations inside `MainMenu_MAR_Controller`. */
 inline void UpdateControllerDemos(WinWork* wp) {
     Layer* controller = g_Manager->findBind("MainMenu_MAR_Controller");
     if (controller->m_Parts.empty()) {
@@ -813,9 +822,10 @@ inline void UpdateControllerDemos(WinWork* wp) {
 
 }  // namespace
 
-// main has it in another unit (its closures are $_0 and $_1 there). Defined last, so that
-// its closures come after the sorts' ($_0-$_5) in this one.
-// 0x71004acef0
+/**
+ * main has it in another unit (its closures are $_0 and $_1 there). Defined last, so that its closures come
+ * after the sorts' ($_0-$_5) in this one.
+ */
 s32 winMarioMain(WinWork* wp) {
     s32& state = wp->marioState;
     switch (state) {
@@ -841,7 +851,6 @@ s32 winMarioMain(WinWork* wp) {
                     SetupWinLayer(controller, "MainMenu_MAR_Controller", false);
                     f32 z = 210.0f;
                     // $_0, once the controller window has loaded.
-                    // 0x71004afb2c
                     controller->setOnLoaded([controller, z] {
                         FadeInBehind(z);
                         controller->setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
@@ -912,7 +921,7 @@ s32 winMarioMain(WinWork* wp) {
                         controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
                         controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
                         EnableLocator(controller, "Lct_MAR_3_1");
-                        controller->refresh();
+                        controller->hide();
                     });
                 } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
                     winMarioSkillPush(wp, cursor);
@@ -924,7 +933,6 @@ s32 winMarioMain(WinWork* wp) {
                     SetupWinLayer(picture, "Wdw_AcImg", false);
                     f32 z = 210.0f;
                     // $_1, once the move picture's window has loaded.
-                    // 0x71004b034c
                     picture->setOnLoaded([picture, skill, z] {
                         FadeInBehind(z);
                         picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
@@ -998,7 +1006,7 @@ s32 winMarioMain(WinWork* wp) {
         } else if (wp->cursorX != x || wp->cursorY != y) {
             if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
                 x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+                y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
             }
             wp->cursorX = x;
             wp->cursorY = y;

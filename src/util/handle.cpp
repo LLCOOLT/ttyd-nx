@@ -7,7 +7,7 @@ namespace util {
 
 HandleBase::~HandleBase() {}
 
-// FAKE: main has HandleBase::set at 0x71002f0ae8 and keeps the intermediate Handle<T> vtable store
+// FAKE: main has HandleBase::set and keeps the intermediate Handle<T> vtable store
 // before set() in wld::fld::*::GetHandle; defining setLink here defers inlining until ThinLTO.
 void HandleBase::setLink(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
@@ -28,15 +28,16 @@ void HandleBase::setLink(HandlePtr* object) {
     }
 }
 
-// FAKE: main has it among the cases natives (0x710057b494), inline in some header, but reaches it
-// through the GOT from every registration (cases, chr): defined in this file, it is outside
-// every registration's unit.
+// FAKE: main has it among the cases natives, inline in some header, but reaches it through the GOT from
+// every registration (cases, chr): defined in this file, it is outside every registration's unit.
 bool HandleBase::isValid() const {
     return get() != nullptr;
 }
 
-// Takes a free slot of the table `type` for `object`, searching from the slot taken last and then from the start;
-// `object` keeps no slot when the table is full.
+/**
+ * Takes a free slot of the table `type` for `object`, searching from the slot taken last and then from the
+ * start; `object` keeps no slot when the table is full.
+ */
 static inline void RegisterHandle(HandlePtr* object, u32 type) {
     u32 start = g_HandleNext[type];
     HandleSlot* slots = g_HandleSlots[type];
@@ -54,8 +55,9 @@ static inline void RegisterHandle(HandlePtr* object, u32 type) {
     if (object == nullptr) {
         goto done;
     }
-    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own: where the
-    // constructor is inlined in a loop, main's register allocation takes `start` before the search's index.
+    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own:
+    // where the constructor is inlined in a loop, main's register allocation takes `start` before the
+    // search's index.
     FAKE_VALUE(start);
     slot = slots;
     for (index = 0; index < start; index++, slot++) {
@@ -74,10 +76,12 @@ done:
 
 HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) { RegisterHandle(this, type); }
 
-// FAKE: the constructor above for an object that is not known not to be null: Chr's constructor makes the handle parts
-// of the character and of its camera target with it, before the objects themselves; main tests the
-// target for null between the two searches. Here, because a unit that constructs a HandlePtr inline takes the
-// vtable's GOT load into the destructor below.
+/**
+ * The constructor above for an object that may be null: Chr's constructor makes the handle parts of the
+ * character and of its camera target with it, before the objects themselves.
+ */
+// FAKE: main tests the target for null between the two searches. The function is here, because a unit that constructs a HandlePtr inline takes
+// the vtable's GOT load into the destructor below.
 void ConstructHandlePtr(void* storage, u32 type) {
     HandlePtr* object = new (storage) HandlePtr;
     object->m_Type = type;
@@ -99,9 +103,7 @@ HandlePtr::~HandlePtr() {
     g_HandleCounts[type]--;
 }
 
-// The object `handle` names, or null: HandleBase::get out of line, so that ThinLTO inlines it only at
-// the link and the callers keep the lookup's null path in front of their first access (main's
-// npc natives PushActionPrev, PeriodActionPrevAnim). Probably the game's handle accessor of this unit.
+/** The object `handle` names, or null. Probably the game's handle accessor of this unit. */
 HandlePtr* GetHandleObject(const HandleBase& handle) {
     return handle.get();
 }

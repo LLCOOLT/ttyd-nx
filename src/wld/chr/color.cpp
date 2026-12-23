@@ -153,10 +153,10 @@ void SetGoldTexture(ChrHandle handle) {
                         if (externalDic != nullptr) {
                             s32 extIdx = externalDic->FindIndex(archive);
                             if (extIdx != -1) {
-                                nn::g3d::ResFile::ExternalFile* external = file->GetExternalFile(extIdx);
+                                nn::g3d::ResExternalFile* external = file->GetExternalFile(extIdx);
                                 if (external != nullptr) {
                                     nn::gfx::ResTextureFile* textures =
-                                        nn::gfx::ResTextureFile::ResCast(external->data);
+                                        nn::gfx::ResTextureFile::ResCast(external->pData);
                                     s32 index = textures->GetTextureDic()->FindIndex(texture.c_str());
                                     if (index != -1) {
                                         nn::gfx::ResTexture* res = textures->GetResTexture(index);

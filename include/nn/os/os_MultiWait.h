@@ -35,7 +35,7 @@ public:
     explicit AutoMultiWaitHolder(EventType* event) { InitializeMultiWaitHolder(&m_Holder, event); }
     ~AutoMultiWaitHolder() { FinalizeMultiWaitHolder(&m_Holder); }
 
-    // `result`, or `index` and no holder when it is this one's.
+    /** `result`, or `index` and no holder when it is this one's. */
     std::pair<MultiWaitHolderType*, int> ConvertResult(const std::pair<MultiWaitHolderType*, int> result,
                                                        int index) {
         if (result.first == &m_Holder) {
@@ -47,7 +47,7 @@ public:
     MultiWaitHolderType m_Holder;
 };
 
-// The holder is in `multiWait` while this lives.
+/** The holder is in `multiWait` while this lives. */
 class AutoMultiWaitLink {
 public:
     AutoMultiWaitLink(MultiWaitType* multiWait, MultiWaitHolderType* holder) : m_Holder(holder) {

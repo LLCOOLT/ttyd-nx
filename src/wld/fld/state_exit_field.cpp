@@ -999,7 +999,7 @@ void StateFieldMain::update() {
         return;
     }
     if (player->isEnableQuickMenu() && canOpenFieldMenu()) {
-        reinterpret_cast<ui::hud::PartySelect*>(ui::g_Manager->pad_d0)->open();
+        ui::g_Manager->m_PartySelect->open();
         return;
     }
     if (player->isEnableMenu() && canOpenFieldMenu()) {
@@ -1031,7 +1031,7 @@ void StateFieldMain::update() {
         return;
     }
     if (player->isEnableStatusShow()) {
-        ui::hud::g_StatusWork.pad_98 = 1;
+        ui::hud::g_StatusWork.checkClosed = true;
         return;
     }
     if (!player->m_SpareSwitchF3E[1] && player->m_SystemCtrl->type == player::SYSTEM_CTRL_NONE) {

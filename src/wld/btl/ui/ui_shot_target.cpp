@@ -1,4 +1,4 @@
-// The aiming display of Koops's and Bobbery's shots (unit wld/btl/ui/ui_shot_target, 0x710080c810).
+// The aiming display of Koops's and Bobbery's shots (unit wld/btl/ui/ui_shot_target).
 
 #include "wld/btl/ui/ui_shot_target.h"
 
@@ -18,8 +18,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos;
@@ -32,7 +34,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIShotTarget::~UIShotTarget() {}
 
-// Loads the aim, the target mark, the stick and the check mark.
+/** Loads the aim, the target mark, the stick and the check mark. */
 void UIShotTarget::entry() {
     if (isEntried()) {
         return;
@@ -56,14 +58,14 @@ void UIShotTarget::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIShotTarget::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Notes whether the stick is being pushed, and hides the display a moment after the aiming ends.
+/** Notes whether the stick is being pushed, and hides the display a moment after the aiming ends. */
 void UIShotTarget::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -97,6 +99,7 @@ void UIShotTarget::update() {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIShotTarget::drawAC() {
     if (m_State == SHOT_TARGET_STATE_SHOWN || m_State == SHOT_TARGET_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -158,16 +161,16 @@ void UIShotTarget::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
+/** Draws the display as the action command stands. */
 void UIShotTarget::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIShotTarget::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIShotTarget::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Aim->hide();
@@ -180,7 +183,7 @@ void UIShotTarget::hide() {
     }
 }
 
-// 0x710080d5d4
+/** Opens the display when the command starts. */
 void UIShotTarget::start() {
     if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
@@ -200,6 +203,7 @@ void UIShotTarget::start() {
     m_State = SHOT_TARGET_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIShotTarget::setup() {
     if (m_Aim->isReady() && m_Target->isReady() && m_Check->isReady() && m_Base->isReady() && m_Stick->isReady()) {
         m_Aim->createLocator("Export");
@@ -213,6 +217,7 @@ void UIShotTarget::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIShotTarget::getType() {
     return GetStaticType();
 }

@@ -9,7 +9,7 @@
 namespace nn {
 namespace time {
 
-// Seconds since 1970-01-01 00:00 UTC.
+/** Seconds since 1970-01-01 00:00 UTC. */
 struct PosixTime {
     int64_t value;
 };
@@ -52,7 +52,7 @@ public:
 
 Result ToCalendarTime(CalendarTime* outCalendar, CalendarAdditionalInfo* outAdditionalInfo,
                       const PosixTime& posixTime);
-// Days since 0001-01-01, and back.
+/** Days since 0001-01-01, and back. */
 int32_t DateToDays(int year, int month, int day);
 void DaysToDate(int* outYear, int* outMonth, int* outDay, int32_t days);
 

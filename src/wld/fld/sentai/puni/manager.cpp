@@ -107,13 +107,13 @@ void Manager::buildLines() {
 
 // Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there
 // is none (0x7100a2ece4; provisional name). A character without a leader on a map with
-// g_PuniFallCheckB first takes the nearest one it can see, then one of the trees it touches.
+// g_IsMri06 first takes the nearest one it can see, then one of the trees it touches.
 // 0x7100a2ece4
 mri::Puni* Manager::takeNearest(mri::Puni* puni) {
     s32 order = puni->m_Order;
     f32 nearest = 10000.0f;
     mri::Puni* found = nullptr;
-    if (puni->m_Leader == nullptr && mri::g_PuniFallCheckB) {
+    if (puni->m_Leader == nullptr && mri::g_IsMri06) {
         for (std::list<mri::Puni*>::iterator it = m_Leaders.begin(); it != m_Leaders.end(); ++it) {
             mri::Puni* leader = *it;
             f32 distance = Distance(puni->m_Pos, leader->m_Pos);
@@ -267,14 +267,14 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         puni->m_Pos = velocity + puni->m_Pos;
         return;
     }
-    if (mri::g_PuniMoveAreaA && puni->m_Mode == mri::PUNI_MODE_MASS) {
+    if (mri::g_IsMri14 && puni->m_Mode == mri::PUNI_MODE_MASS) {
         // FAKE: CompareNo never reads its object and main passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG2_22").c_str()) == 0 && puni->m_Pos.get_z() > 17.0f) {
             puni->m_Pos = velocity + puni->m_Pos;
             return;
         }
-    } else if (mri::g_PuniMoveAreaB && puni->m_Mode == mri::PUNI_MODE_MASS) {
+    } else if (mri::g_IsMri17 && puni->m_Mode == mri::PUNI_MODE_MASS) {
         // FAKE: CompareNo never reads its object and main passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG2_20").c_str()) == 0) {
@@ -283,7 +283,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         }
     }
     s32 side = g_FrameCount & 1;
-    s32 checkBoth = mri::g_PuniMoveAreaB || puni->m_Mode == mri::PUNI_MODE_ESCAPE;
+    s32 checkBoth = mri::g_IsMri17 || puni->m_Mode == mri::PUNI_MODE_ESCAPE;
     s32 checkLeft = side | checkBoth;
     s32 checkRight = (side ^ 1) | checkBoth;
     math::Vec3 step = velocity;
@@ -293,9 +293,9 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     if ((mri::g_PuniSystem->m_MapFlags & mri::PUNIGP_FLAG_BATTLEAREA) &&
         mri::g_PuniSystem->m_Attack == 3) {
         bool outside = false;
-        if (mri::g_PuniTurnByCameraA) {
+        if (mri::g_IsMri08) {
             outside = isOutsideQuad(puni->m_Pos, velocity, mri::s_AreaA);
-        } else if (mri::g_PuniTurnByCameraB) {
+        } else if (mri::g_IsMri11) {
             outside = isOutsideQuad(puni->m_Pos, velocity, mri::s_AreaB);
         }
         if (!outside && puni->m_HitCount < 1) {
@@ -546,7 +546,7 @@ void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distanc
             }
         }
         if (landed == mri::PUNI_HIT_UPDRAFT) {
-            if (!mri::g_PuniFallCheckA || !(puni->m_Pos.get_y() >= -10.0f)) {
+            if (!mri::g_IsMri05 || !(puni->m_Pos.get_y() >= -10.0f)) {
                 break;
             }
             if (right) {
@@ -565,7 +565,7 @@ void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distanc
                 step = 0.6f;
             }
         } else if (!right) {
-            if (mri::g_PuniFallCheckA) {
+            if (mri::g_IsMri05) {
                 step = 0.6f;
             } else {
                 if (CheckFall(pos, pos + puni->m_Velocity, result)) {
@@ -590,13 +590,13 @@ void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distanc
     if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE || puni->m_HitKind[1] != mri::PUNI_HIT_NONE) {
         puni->m_Pos.set_y(result.m_Hit.m_Pos.get_y());
     }
-    if (mri::g_PuniFallCheckB && puni->m_Pos.get_z() < -1.8) {
+    if (mri::g_IsMri06 && puni->m_Pos.get_z() < -1.8) {
         puni->m_Pos.set_z(-1.8f);
     }
 }
 
 // Turns `puni` to face the way it moves, slows it to its speed and moves it (0x7100a3003c). On a
-// map with g_PuniTurnByCameraA or B, while Mario plays "puni_win", it faces by the camera.
+// map with g_IsMri08 or B, while Mario plays "puni_win", it faces by the camera.
 // 0x7100a3003c
 void Manager::turn(mri::Puni* puni) {
     f32 speed = Distance(math::Vec3::Zero(), puni->m_Velocity);
@@ -604,7 +604,7 @@ void Manager::turn(mri::Puni* puni) {
         return;
     }
     if (speed > 0.1f) {
-        if (!mri::g_PuniTurnByCameraA && !mri::g_PuniTurnByCameraB) {
+        if (!mri::g_IsMri08 && !mri::g_IsMri11) {
             puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
         } else {
             player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");

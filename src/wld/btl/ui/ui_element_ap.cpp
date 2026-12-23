@@ -1,4 +1,4 @@
-// The elements' AP display (unit wld/btl/ui/ui_element_ap, 0x71007f06ec).
+// The elements' AP display (unit wld/btl/ui/ui_element_ap).
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +28,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The states of a star (UIElementAP::Star::m_State).
+/** The states of a star (UIElementAP::Star::m_State). */
 enum {
     ELEMENT_AP_STAR_APPEAR,
     ELEMENT_AP_STAR_POP,
@@ -38,12 +38,12 @@ enum {
     ELEMENT_AP_STAR_END,
 };
 
-// The star power the stars have added since the recovery started (0x71025dc1f0).
+/** The star power the stars have added since the recovery started. */
 static s32 s_GainedAp;
 
 UIElementAP::~UIElementAP() {}
 
-// Clears `star`.
+/** Clears `star`. */
 static inline void ResetStar(UIElementAP::Star* star) {
     star->m_Active = 0;
     star->m_State = ELEMENT_AP_STAR_APPEAR;
@@ -62,8 +62,7 @@ static inline void ResetStar(UIElementAP::Star* star) {
     star->m_Alpha = 0;
 }
 
-// Clears the hundred stars that carry star power to the gauge.
-// 0x71007f0734
+/** Clears the hundred stars that carry star power to the gauge. */
 void UIElementAP::entry() {
     m_State = 0;
     for (s32 i = 0; i < 100; i++) {
@@ -75,10 +74,10 @@ void UIElementAP::entry() {
     }
 }
 
-// Ends the display.
+/** Ends the display. */
 void UIElementAP::release() { UIBase::release(); }
 
-// Stops the voice of `se` at once, if it plays.
+/** Stops the voice of `se` at once, if it plays. */
 static inline void StopSe(snd::VoiceHandle& se) {
     if (se.isValid()) {
         se.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
@@ -86,8 +85,10 @@ static inline void StopSe(snd::VoiceHandle& se) {
     }
 }
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -96,10 +97,12 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     return math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Lets one more star leave a member of the audience; the star power it carries (0 when every star
-// is in use, 1 when nobody is seated).
-// FAKE: left with external linkage, so it is inlined into update only at the link, after
-// UpdateStars, which decides the order of update's stack slots.
+/**
+ * Lets one more star leave a member of the audience; the star power it carries (0 when every star is in use,
+ * 1 when nobody is seated).
+ */
+// FAKE: left with external linkage, so it is inlined into update only at the link, after UpdateStars, which
+// decides the order of update's stack slots.
 s32 AppearStar(UIElementAP* ui) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     UIElementAP::Star* star = ui->m_Stars;
@@ -155,8 +158,10 @@ s32 AppearStar(UIElementAP* ui) {
     return ap;
 }
 
-// Moves the stars on their way to the star power gauge. A function of its own: its temporaries share
-// the slots of the ones in update.
+/**
+ * Moves the stars on their way to the star power gauge. A function of its own: its temporaries share the
+ * slots of the ones in update.
+ */
 static void UpdateStars(UIElementAP* ui) {
     const math::Vec3 gauge(94.0f, 493.0f, 0.0f);
     for (s32 i = 0; i < 100; i++) {
@@ -293,9 +298,10 @@ static void UpdateStars(UIElementAP* ui) {
     }
 }
 
-// Lets out the stars for the star power the audience gives and flies them to the gauge. When the
-// last one is in, the gauge flashes and the recovery is over.
-// 0x71007f1364
+/**
+ * Lets out the stars for the star power the audience gives and flies them to the gauge. When the last one is
+ * in, the gauge flashes and the recovery is over.
+ */
 void UIElementAP::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -303,8 +309,7 @@ void UIElementAP::update() {
     }
     if (m_State == 1) {
         AudienceWork* audience = g_BattleWork->m_Audience;
-        // The star power gauge, where the stars fly to (the constant at 0x7100c36960; the vortex
-        // takes its distances from (98, 493)).
+        // The star power gauge, where the stars fly to (the vortex takes its distances from (98, 493)).
         const math::Vec3 gauge(94.0f, 493.0f, 0.0f);
         m_Target = gauge;
         if ((audience->m_BaseFlags & 0x100002) == 2) {
@@ -363,8 +368,7 @@ void UIElementAP::update() {
     }
 }
 
-// Each flying star's effect follows the star.
-// 0x71007f1d70
+/** Each flying star's effect follows the star. */
 void UIElementAP::draw() {
     if (m_State == 1) {
         // The counter and the pointer advance together at the top of the body (main's loop keeps a
@@ -386,26 +390,24 @@ void UIElementAP::draw() {
     UIBase::draw();
 }
 
-// Lets the stars be seen.
-// 0x71007f1ed4
+/** Lets the stars be seen. */
 void UIElementAP::show() {
     m_Position = math::Vec3();
 }
 
-// Moves the display out of sight.
-// 0x71007f1edc
+/** Moves the display out of sight. */
 void UIElementAP::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
-// 0x71007f1eec
+/** Once the layouts are loaded, readies the object. */
 void UIElementAP::setup() {
     m_Position = math::Vec3();
     m_State = 1;
     m_Ready = true;
 }
 
-// 0x71007f1f04
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIElementAP::getType() {
     return GetStaticType();
 }

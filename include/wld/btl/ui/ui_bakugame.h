@@ -1,6 +1,6 @@
 #pragma once
 
-// The display of Power Lift (RTTI wld::btl::ui::UIBakugame, vtable 0x7100ee4198).
+// The display of Clock Out (RTTI wld::btl::ui::UIBakugame, vtable).
 
 #include <stddef.h>
 
@@ -11,7 +11,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// A button of the display and the layer that goes with it.
+/** A button of the display and the layer that goes with it. */
 struct UIBakugameKey {
     UILayer* m_Button;  // AC_Parts_Key
     UILayer* m_Mash;  // AC_Parts_Mash
@@ -27,13 +27,13 @@ public:
     void release() override;
     void update() override;
     void draw() override;
-    // The body of draw() (inlined into it).
+    // The body of draw (inlined into it).
     void drawAC();
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Opens the display when the game starts (0x710082a6bc).
+    // Opens the display when the game starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -60,7 +60,7 @@ static_assert(sizeof(UIBakugame) == 0x260, "UIBakugame layout");
 static_assert(offsetof(UIBakugame, m_Base) == 0x1f0, "UIBakugame layout");
 static_assert(offsetof(UIBakugame, m_State) == 0x254, "UIBakugame layout");
 
-// UIBakugame::m_State: off, shown, closing, closed.
+/** UIBakugame::m_State: off, shown, closing, closed. */
 const s32 BAKUGAME_STATE_NONE = 0;
 const s32 BAKUGAME_STATE_SHOWN = 1;
 const s32 BAKUGAME_STATE_END = 2;

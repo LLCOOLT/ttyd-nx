@@ -464,7 +464,7 @@ inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
     f32 height = axis.get_y() < 0.0f ? delta.Length() : 0.0f;
     math::Vec3 up = axis.get_y() < 0.0f ? axis * -1.0f : axis;
     // The debug flag 0x27c turns the capsule the other way.
-    math::Vec3 dir = collision::dbg::g_DebugFlag.pad_27c != 0 ? up * -1.0f : up;
+    math::Vec3 dir = collision::dbg::g_DebugFlag.m_HammerCapsuleFlip != 0 ? up * -1.0f : up;
     math::Quat rot(nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f)._v, dir._v));
     rot.Normalize();
     math::Mtx43 mtx = math::Mtx43::MakeRotation(rot);

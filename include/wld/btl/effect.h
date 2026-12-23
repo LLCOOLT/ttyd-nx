@@ -138,7 +138,7 @@ public:
     virtual void hideBone(const char* name);                        // 0x71007acbb4
     virtual bool isBoneVisible(const char* name);                   // 0x71007acbb8: false
     virtual math::Vec3 getLocatorWorldPos(const char* name);        // 0x71007acbc0: zero
-    virtual math::Vec3 getLocatorWorldRotate(const char* name);     // 0x71007acc44: zero
+    virtual math::Vec3 getLocatorLocalPos(const char* name);        // 0x71007acc44: zero
     virtual void setLocatorScale(const char* name, const math::Vec3& scale);    // 0x71007accc8
     virtual void setLocatorScale(const char* name, f32 x, f32 y, f32 z);        // 0x71007acccc
     virtual math::Vec3 getLocatorScale(const char* name);                       // 0x71007accd0: zero

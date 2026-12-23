@@ -1,4 +1,4 @@
-// The display of the timed press on a swinging gauge (unit wld/btl/ui/ui_pendulum_crane_timing, 0x7100818240).
+// The display of the timed press on a swinging gauge (unit wld/btl/ui/ui_pendulum_crane_timing).
 
 #include "wld/btl/ui/ui_pendulum_crane_timing.h"
 
@@ -13,7 +13,7 @@ namespace ui {
 
 UIPendulumCraneTiming::~UIPendulumCraneTiming() {}
 
-// Loads the gauge, the button and the check mark.
+/** Loads the gauge, the button and the check mark. */
 void UIPendulumCraneTiming::entry() {
     if (isEntried()) {
         return;
@@ -34,14 +34,14 @@ void UIPendulumCraneTiming::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIPendulumCraneTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIPendulumCraneTiming::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -56,7 +56,7 @@ void UIPendulumCraneTiming::update() {
     }
 }
 
-// Draws the pendulum on the gauge; the button goes down while it is in one of the two marks.
+/** Draws the pendulum on the gauge; the button goes down while it is in one of the two marks. */
 void UIPendulumCraneTiming::draw() {
     if (m_State == PENDULUM_CRANE_TIMING_STATE_SHOWN || m_State == PENDULUM_CRANE_TIMING_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -85,10 +85,10 @@ void UIPendulumCraneTiming::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIPendulumCraneTiming::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIPendulumCraneTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -97,7 +97,7 @@ void UIPendulumCraneTiming::hide() {
     m_Check->hide();
 }
 
-// 0x7100818be4
+/** Opens the display when the command starts. */
 void UIPendulumCraneTiming::start() {
     if (!(g_BattleWork->m_AC->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
@@ -145,6 +145,7 @@ void UIPendulumCraneTiming::start() {
     m_State = PENDULUM_CRANE_TIMING_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIPendulumCraneTiming::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Button->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_NOKT3_Front");
@@ -159,6 +160,7 @@ void UIPendulumCraneTiming::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIPendulumCraneTiming::getType() {
     return GetStaticType();
 }

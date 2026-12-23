@@ -28,19 +28,19 @@
 
 namespace mri {
 
-// A fallen puni that landed on a floor, or on what is neither an updraft nor water.
+/** A fallen puni that landed on a floor, or on what is neither an updraft nor water. */
 // FAKE: always_inline, so the landing written in both arms is tail-merged into one block as in main.
 static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::Vec3& pos) {
         puni->m_NextMode = PUNI_MODE_PREHAGURE;
         // In the area 18 a puni fallen below the trap floor is caught in its trap.
         if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
-            s32 no = puni->m_Random;
+            s32 no = puni->m_Number;
             pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
             if (no < DUMMY_NUM) {
                 char name[64];
                 sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
-                // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the
-                // cleared bit's mask above getGsw's result and keeps it first in the `and`.
+                // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the cleared
+                // bit's mask above getGsw's result and keeps it first in the `and`.
                 FAKE_VALUE(no);
                 u8 bits = pouch::g_Switch->getGsw(name);
                 // The trap's bit is cleared.
@@ -52,7 +52,7 @@ static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// 0x7100862450
+/** One frame of falling: lands on a floor, or goes on in an updraft or in water. */
 void puniModeFall(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
@@ -97,8 +97,8 @@ void puniModeFall(Puni* puni) {
         puni->m_SubMode = 0;
         puni->m_Rolling = false;
         puni->m_Roll = 0.0f;
-        puni->m_RollScale = 0.0f;
-        puni->m_RollSpeed = 0.0f;
+        puni->m_RollPivotY = 0.0f;
+        puni->m_OffsetY = 0.0f;
         puni->m_Mode = puni->m_NextMode;
         return;
     default:
@@ -106,7 +106,7 @@ void puniModeFall(Puni* puni) {
     }
 }
 
-// Keeps `puni` 1.5 units off the walls on either side.
+/** Keeps `puni` 1.5 units off the walls on either side. */
 static inline void KeepOffWalls(Puni* puni) {
     const math::Vec3 up(0.0f, 0.1f, 0.0f);
     {
@@ -133,7 +133,7 @@ static inline void KeepOffWalls(Puni* puni) {
     }
 }
 
-// 0x7100862750
+/** One frame of floating in the bubble before it rises. */
 void puniModePreupdraft(Puni* puni) {
     if (puni->m_SubMode != 1) {
         if (puni->m_SubMode != 0) {
@@ -151,13 +151,13 @@ void puniModePreupdraft(Puni* puni) {
         }
         std::uniform_int_distribution<s32> wait(0, 0x7fff);
         puni->m_ModeWait = static_cast<f32>(wait(math::g_RandomEngine) % 201 + 30);
-        puni->m_Anim = 14;  // FIXME: the bubble motion has no POSE_*_NUM name
+        puni->m_Anim = POSE_BUB_NUM;
         puni->m_SubMode = 1;
     }
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     math::Vec3 pos;
     pos = puni->m_Pos;
-    pos.set_x(pos.get_x() + step * puni->m_Sway);
+    pos.set_x(pos.get_x() + step * puni->m_OffsetX);
     const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
     math::Vec3 dir = math::Vec3(view->m_Eye) - pos;
     dir.Normalize();
@@ -179,12 +179,12 @@ void puniModePreupdraft(Puni* puni) {
     }
 }
 
-// 0x7100862b50
+/** One frame of rising in the bubble; wind pushes it aside. */
 void puniModeUpdraft(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     s32 sub = puni->m_SubMode;
     // Each character sways on its own phase of the frame count.
-    s32 random = puni->m_Random;
+    s32 random = puni->m_Number;
     if (sub == 0) {
         puni->m_Velocity = math::Vec3(0.0f, PUNI_UPDRAFT_YSPEED, 0.0f);
     } else {
@@ -192,14 +192,14 @@ void puniModeUpdraft(Puni* puni) {
     }
     u32 count = static_cast<u32>(g_PuniRetraceCount);
     u32 phase = (random * 360 / 101 + count) % 360;
-    puni->m_Sway = nn::util::SinEst(nn::util::DegreeToRadian(static_cast<f32>(phase))) * PUNI_YURE_SCALE;
+    puni->m_OffsetX = nn::util::SinEst(nn::util::DegreeToRadian(static_cast<f32>(phase))) * PUNI_YURE_SCALE;
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
 
     // A wind blows the bubble sideways: the push grows to m_JumpB, then dies down.
     switch (sub) {
     case 0: {
         if (puni->m_Wind > 10.0f) {
-            puni->m_Floor = g_PuniSystem->m_KururinFloor;
+            puni->m_Opponent = g_PuniSystem->m_Mario;
             math::Vec3 away;
             math::Vec3 marioPos = mario->m_Position;
             away = puni->m_Pos - marioPos;
@@ -210,8 +210,8 @@ void puniModeUpdraft(Puni* puni) {
             away.set_y(0.0f);
             math::Vec3 dir;
             dir = away.XY();
-            // FAKE: the assume (true: dir's z and w are 0) is a second reader of `dir`, and w is cleared through
-            // the integer view of the lanes, so InstCombine keeps the w = 0 main writes again.
+            // FAKE: the assume (true: dir's z and w are 0) is a second reader of `dir`, and w is cleared
+            // through the integer view of the lanes, so InstCombine keeps the w = 0 main writes again.
             __builtin_assume((unsigned __int128)dir._v != ((unsigned __int128)1 << 127));
             puni->m_MoveStart._v = nn::util::neon::VectorZeroW(dir._v);
             puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
@@ -260,7 +260,7 @@ void puniModeUpdraft(Puni* puni) {
     wld::fld::g_Manager->m_PuniManager->move(puni, 0);
     math::Vec3 bubblePos;
     bubblePos = puni->m_Pos;
-    bubblePos.set_x(bubblePos.get_x() + step * puni->m_Sway);
+    bubblePos.set_x(bubblePos.get_x() + step * puni->m_OffsetX);
     const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
     math::Vec3 dir = math::Vec3(view->m_Eye) - bubblePos;
     dir.Normalize();
@@ -282,14 +282,14 @@ void puniModeUpdraft(Puni* puni) {
             puni->m_Pos = puni->m_Velocity + from;
         } else {
             puni->m_SubMode = 0;
-            puni->m_Sway = 0.0f;
+            puni->m_OffsetX = 0.0f;
             puni->m_Mode = PUNI_MODE_WONDER;
         }
     }
     // At the top of the tree it is out.
     if (puni->m_Pos.get_y() >= s_Position3.get_y() + 0.0f) {
         puni->m_SubMode = 0;
-        puni->m_Sway = 0.0f;
+        puni->m_OffsetX = 0.0f;
         puni->m_Mode = PUNI_MODE_WONDER;
     }
 }

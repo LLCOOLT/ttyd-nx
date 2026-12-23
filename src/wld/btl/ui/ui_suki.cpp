@@ -1,4 +1,4 @@
-// The display of Showstopper (layouts AC_SpSkill7) (unit wld/btl/ui/ui_suki, 0x710082ea08).
+// The display of Showstopper (layouts AC_SpSkill7) (unit wld/btl/ui/ui_suki).
 
 #include "wld/btl/ui/ui_suki.h"
 
@@ -14,7 +14,7 @@ namespace ui {
 
 UISuki::~UISuki() {}
 
-// Loads the two rows of buttons with their check marks.
+/** Loads the two rows of buttons with their check marks. */
 void UISuki::entry() {
     if (isEntried()) {
         return;
@@ -40,14 +40,14 @@ void UISuki::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UISuki::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded.
+/** Readies the display once it is loaded. */
 void UISuki::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -55,10 +55,10 @@ void UISuki::update() {
     }
 }
 
-// Does nothing: the game opens the display itself.
+/** Does nothing: the game opens the display itself. */
 void UISuki::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UISuki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -70,6 +70,7 @@ void UISuki::hide() {
     }
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UISuki::setup() {
     if (!m_Base->isReady() || !m_Plates[0].m_Layer->isReady() || !m_Plates[1].m_Layer->isReady()) {
         return;
@@ -100,12 +101,12 @@ void UISuki::setup() {
 
 namespace {
 
-// The locators of a plate's buttons (0x7100d35584).
+/** The locators of a plate's buttons. */
 const char* const s_KeyLocators[SUKI_PLATE_LOCATOR_COUNT] = {
     "Lct_Key_1", "Lct_Key_2", "Lct_Key_3", "Lct_Key_4", "Lct_Key_5", "Lct_Key_6", "Lct_Key_7",
 };
 
-// Stops `target` following a locator of `base` (UILayer::clearFollow).
+/** Stops `target` following a locator of `base` (UILayer::clearFollow). */
 // FAKE: always_inline, as the game has it inlined at its calls.
 __attribute__((always_inline)) inline void ClearFollow(UILayer* base, UIBase* target) {
     base->clearFollow(target);
@@ -113,7 +114,7 @@ __attribute__((always_inline)) inline void ClearFollow(UILayer* base, UIBase* ta
 
 }  // namespace
 
-// 0x710082f208
+/** Brings each round's plate in and out, and shows each button of the round as the player presses it. */
 void UISuki::draw() {
     if (m_State == SUKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -226,6 +227,7 @@ void UISuki::draw() {
     UIBase::draw();
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UISuki::getType() {
     return GetStaticType();
 }

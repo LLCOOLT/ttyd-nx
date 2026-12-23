@@ -20,20 +20,20 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Switches filter `index` off (0x71000b29b8).
+    /** Switches filter `index` off. */
     void ResetFilter(int index);
-    // Sets the frequency, Q and bandwidth of filter `index` (0x71000b29cc).
+    /** Sets the frequency, Q and bandwidth of filter `index`. */
     void SetFilterParam(int index, uint16_t frequency, float q, float bandwidth, bool use_bandwidth);
 
     static const int FILTER_COUNT = 1;
 
-    // The filter and its state (class name from RTTI).
+    /** The filter and its state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter.
+        /** Sets the sample rate of every filter. */
         void SetSampleRate(uint16_t rate) {
             for (int i = 0; i < FILTER_COUNT; i++) {
                 for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {

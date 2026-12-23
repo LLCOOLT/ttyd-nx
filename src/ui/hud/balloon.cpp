@@ -1,5 +1,4 @@
-// The HUD's access balloon (0x71006a0658 onward, inside the code the unit list calls
-// wld/btl/ui/ui_layer).
+// The HUD's access balloon (inside the code the unit list calls wld/btl/ui/ui_layer).
 
 #include "ui/hud/balloon.h"
 
@@ -32,9 +31,10 @@
 namespace ui {
 namespace hud {
 
-// 0x71006a0e60
-// The balloon animation of the button `name` shows: A and Y as they are, X pointing at the side
-// of the screen the partner is not on.
+/**
+ * The balloon animation of the button `name` shows: A and Y as they are, X pointing at the side of the screen
+ * the partner is not on.
+ */
 // FAKE: noinline: main calls it out of line from Balloon::open.
 __attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
     if (strcmp(name, "Balloon_A") == 0) {
@@ -67,7 +67,7 @@ __attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
     return "Info_Access_Type_X_L";
 }
 
-// Finds the UI locator named `name` on `node` for `model`, or null.
+/** Finds the UI locator named `name` on `node` for `model`, or null. */
 inline UI* FindBalloonUI(SceneNode* node, gfx::models::DefaultObj* model, const char* name) {
     UI* ui = node->m_UIs;
     if (model == nullptr) {
@@ -88,10 +88,10 @@ inline UI* FindBalloonUI(SceneNode* node, gfx::models::DefaultObj* model, const 
     return nullptr;
 }
 
-// FindBalloonUI for the second search in build().
-// FAKE: memory clobber in the owner loop: main reloads m_ActionUI after this search (ldr before the
-// m_KeyUI store), as if the loop could write memory; without it the stored m_ActionUI is forwarded
-// and the reload/store order differs (127 lines, 744 bytes).
+/** FindBalloonUI for the second search in build. */
+// FAKE: memory clobber in the owner loop: main reloads m_ActionUI after this search (ldr before the m_KeyUI
+// store), as if the loop could write memory; without it the stored m_ActionUI is forwarded and the
+// reload/store order differs (127 lines, 744 bytes).
 inline UI* FindBalloonUIClobber(SceneNode* node, gfx::models::DefaultObj* model, const char* name) {
     UI* ui = node->m_UIs;
     if (model == nullptr) {
@@ -114,7 +114,7 @@ inline UI* FindBalloonUIClobber(SceneNode* node, gfx::models::DefaultObj* model,
     return nullptr;
 }
 
-// 0x71006a0660
+/** Builds the balloon's model and its two texts. */
 void Balloon::build() {
     if (m_Prepared || !m_File->isFlag(fs::File::FLAG_READY)) {
         return;
@@ -141,7 +141,7 @@ void Balloon::build() {
     m_Prepared = true;
 }
 
-// Prints message `label` once on the text of `ui` to measure it, in the message's colour.
+/** Prints message `label` once on the text of `ui` to measure it, in the message's colour. */
 inline void MeasureLabel(UI* ui, const char* label) {
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->SetDrawFlag(0x111);
@@ -152,10 +152,11 @@ inline void MeasureLabel(UI* ui, const char* label) {
     writer->EndPrint();
 }
 
-// 0x71006a094c
-// Shows the balloon of `button` with the message `label`; the size animation (Info_Access_Size_Default
-// or _Far) follows the player's mode. A balloon already showing the same texts stays as it is,
-// else it waits to show anew.
+/**
+ * Shows the balloon of `button` with the message `label`; the size animation (Info_Access_Size_Default or
+ * _Far) follows the player's mode. A balloon already showing the same texts stays as it is, else it waits to
+ * show anew.
+ */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Balloon::open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1) {
     m_Pos0 = *pos0;
@@ -189,12 +190,15 @@ __attribute__((noinline)) void Balloon::open(const char* button, const char* lab
         if (prepare()) {
             m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         }
-        m_Unk910 = 4;
+        m_OpenDelay = 4;
         m_State = BALLOON_STATE_WAITING;
     }
 }
 
-// Takes the balloon's text object off its scene node and deletes it. Does nothing without a node or an object.
+/**
+ * Takes the balloon's text object off its scene node and deletes it. Does nothing without a node or an
+ * object.
+ */
 inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
     if (node != nullptr) {
         if (ui != nullptr) {
@@ -203,7 +207,7 @@ inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
     }
 }
 
-// The constructor (inlined into Manager::loadFiles).
+/** The constructor (inlined into Manager::loadFiles). */
 Balloon::Balloon(Manager* manager)
     : Item(manager),
       m_File(nullptr),
@@ -215,10 +219,9 @@ Balloon::Balloon(Manager* manager)
       m_ActionUI(nullptr),
       m_KeyUI(nullptr),
       m_TagProcessor(),
-      m_Unk8f4(0.0f),
-      m_Unk900(0),
-      m_Unk908(0),
-      m_Unk910(0),
+      m_ScreenZ(0.0f),
+      m_ScreenPos(0.0f, 0.0f, 0.0f),
+      m_OpenDelay(0),
       m_State(0) {
     m_FirstY = 0.0f;
     m_FirstX = 0.0f;
@@ -226,7 +229,6 @@ Balloon::Balloon(Manager* manager)
     m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
 }
 
-// 0x71006a10a4
 Balloon::~Balloon() {
     if (ui::SceneNode* node = m_Node) {
         if (m_ActionUI != nullptr) {
@@ -251,14 +253,13 @@ Balloon::~Balloon() {
     }
 }
 
-// 0x71006a1420
 // FAKE: noinline: main calls it out of line, and clang would inline it.
-__attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player* player, math::Vec3 offset, f32 top, f32 bottom) {
+__attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math::Vec3 offset, f32 top, f32 bottom) {
     if (wld::fld::g_Manager->isBattle()) {
         m_Model->setTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
         return;
     }
-    if (player == nullptr) {
+    if (chr == nullptr) {
         return;
     }
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
@@ -266,8 +267,8 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
     nn::util::Vector3fType screen;
     math::Vec3 worldPos = s_Pos;
     if (!m_Flag90) {
-        worldPos = player->m_Position;
-        worldPos.set_y(worldPos.get_y() + *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(player) + 0x124));
+        worldPos = chr->m_Position;
+        worldPos.set_y(worldPos.get_y() + chr->m_HitHeight);
     }
     worldPos = worldPos + m_Pos1;
     worldPos += offset;
@@ -284,11 +285,11 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
         m_FirstY = y;
         m_KeepFirstPos = false;
     }
-    f32 z = m_Unk8f4;
+    f32 z = m_ScreenZ;
     m_Model->m_AnimSet->play(ButtonAnimeName(m_ActionText.c_str()), 1, 0);
     if (m_State == BALLOON_STATE_WAITING) {
-        if (m_Unk910 > 0) {
-            m_Unk910--;
+        if (m_OpenDelay > 0) {
+            m_OpenDelay--;
         } else {
             m_State = BALLOON_STATE_OPEN;
             if (prepare()) {
@@ -296,13 +297,13 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
             }
         }
     }
-    f32 scale = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x80);
+    f32 scale = msg::g_Manager->m_BalloonScale;
     math::Mtx43 mtx = math::Mtx43::MakeScale(math::Vec3(scale, scale, 1.0f));
     math::Vec3 pos(x, y, z);
     if (top != bottom && y > top && y < bottom) {
         pos.set_y(std::fabs(top - y) < std::fabs(bottom - y) ? top : bottom);
     }
-    *reinterpret_cast<nn::util::Vector3fType*>(reinterpret_cast<u8*>(this) + 0x900) = pos;
+    static_cast<nn::util::Vector3fType&>(m_ScreenPos) = pos;
     mtx.SetTranslate(pos);
     gfx::models::DefaultObj* model = m_Model;
     auto* matrix = model->m_Matrix;
@@ -317,8 +318,10 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
     model->m_Srt->m_IsDirty |= wasDirty;
 }
 
-// A follower's or Mario's position on the 1920x1080 screen, (1920, 1080, 1) when off camera. Inlined twice into
-// MonosiriBalloon::update: its locals give main's two merged 16-byte slots (screen, world position).
+/**
+ * A follower's or Mario's position on the 1920x1080 screen, (1920, 1080, 1) when off camera. Inlined twice
+ * into MonosiriBalloon::update: its locals give main's two merged 16-byte slots (screen, world position).
+ */
 static math::Vec3 GetBalloonScreenPos(gfx::Camera* camera, const math::Vec3& pos) {
     nn::util::Vector3fType screen;
     math::Vec3 screenPos(1920.0f, 1080.0f, 1.0f);
@@ -329,9 +332,7 @@ static math::Vec3 GetBalloonScreenPos(gfx::Camera* camera, const math::Vec3& pos
     return screenPos;
 }
 
-// 0x71006a1994
-// updatePosition takes the offset by value: the two argument copies have no lifetime markers in clang 13, so they keep
-// their own slots (main's frame 0xd0); the balloon arm comes first so its copy is allocated before the zero one's.
+/** Follows the partner, beside it on the side away from Mario while the tattle balloon is out. */
 void MonosiriBalloon::update() {
     if (!prepare()) {
         build();
@@ -343,7 +344,7 @@ void MonosiriBalloon::update() {
     }
     Balloon* balloon = ui::g_Manager->m_Balloon;
     if (balloon != nullptr) {
-        math::Vec3 targetPos = balloon->m_TargetPos;
+        math::Vec3 targetPos = balloon->m_ScreenPos;
         f32 offsetX = msg::g_Manager->m_MonosiriBalloonOffsetX;
         f32 offsetZ = msg::g_Manager->m_MonosiriBalloonOffsetZ;
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -369,16 +370,18 @@ void MonosiriBalloon::update() {
             top = 0.0f;
             bottom = 0.0f;
         }
-        updatePosition(reinterpret_cast<wld::fld::player::Player*>(party), offset, top, bottom);
+        updatePosition(party, offset, top, bottom);
     } else {
-        updatePosition(reinterpret_cast<wld::fld::player::Player*>(party), math::Vec3(0.0f, 0.0f, 0.0f), 0.0f, 0.0f);
+        updatePosition(party, math::Vec3(0.0f, 0.0f, 0.0f), 0.0f, 0.0f);
     }
 }
 
+/** Whether the model is built. */
 bool Balloon::prepare() {
     return m_Prepared;
 }
 
+/** Plays the closing animation, or hides the model while it closes. */
 void Balloon::close() {
     if (prepare()) {
         if (m_State == BALLOON_STATE_WAITING || m_State == BALLOON_STATE_OPEN) {
@@ -390,6 +393,7 @@ void Balloon::close() {
     }
 }
 
+/** Follows Mario once built, builds the model until then. */
 void Balloon::update() {
     if (prepare()) {
         updatePosition(wld::fld::g_Manager->m_PlayerManager->find("mario"), math::Vec3(), 0.0f, 0.0f);
@@ -398,18 +402,18 @@ void Balloon::update() {
     build();
 }
 
-// Item's out-of-line members, after the balloon's in main's unit: ~Balloon stores Item's vtable
-// directly (adrp/add), so the vtable is defined here.
-// 0x71006a2574
-s32 Item::isBusy() { return 0; }
+/**
+ * Item's out-of-line members, after the balloon's in main's unit: ~Balloon stores Item's vtable directly
+ * (adrp/add), so the vtable is defined here.
+ */
+s32 Item::getNotificationKind() { return 0; }
 
-// 0x71006a257c
-void Item::draw() {}
+/** Does nothing; the notices use it to learn of a newer one. */
+void Item::onNoticeOpened() {}
 
-// 0x71006a2580
 Item::~Item() {}
 
-// 0x71006a25c8
+/** Nothing to set up: the element is ready. */
 bool Item::prepare() { return true; }
 
 }  // namespace hud

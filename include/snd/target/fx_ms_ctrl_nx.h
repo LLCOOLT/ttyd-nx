@@ -17,8 +17,10 @@ public:
 
     void Update() override;
     SND_RUNTIME_TYPEINFO(fx::FxMSCtrl)
-    // Sets the split's rate to 1 while the level is above the threshold and to 0 otherwise, and
-    // reads its current rate back.
+    /**
+     * Sets the split's rate to 1 while the level is above the threshold and to 0 otherwise, and
+     * reads its current rate back.
+     */
     void UpdateTime(f32 time) override;
 
     void Enable() override;

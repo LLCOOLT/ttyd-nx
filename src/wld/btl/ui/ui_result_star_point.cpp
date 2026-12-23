@@ -1,4 +1,4 @@
-// The star points shown at the battle's end (unit wld/btl/ui/ui_result_star_point, 0x71007dde28).
+// The star points shown at the battle's end (unit wld/btl/ui/ui_result_star_point).
 
 #include <cstring>
 
@@ -21,13 +21,11 @@ namespace ui {
 // inlined at the link).
 void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
 
-// 0x71007dd8a8
 UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyStars{}, m_State(0) {}
 
 UIResultStarPoint::~UIResultStarPoint() {}
 
-// Loads the window and its stars.
-// 0x71007dde6c
+/** Loads the window and its stars. */
 void UIResultStarPoint::entry() {
     m_State = 0;
     m_Layout = new UILayer(m_Manager);
@@ -41,7 +39,7 @@ void UIResultStarPoint::entry() {
     UIBase::entry();
 }
 
-// Frees the window and its stars.
+/** Frees the window and its stars. */
 void UIResultStarPoint::release() {
     UIBase::release();
     m_Layout = nullptr;
@@ -50,8 +48,7 @@ void UIResultStarPoint::release() {
     }
 }
 
-// A frame of the window's stage: the result, the bonus, or closing.
-// 0x71007de250
+/** A frame of the window's stage: the result, the bonus, or closing. */
 void UIResultStarPoint::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -60,7 +57,7 @@ void UIResultStarPoint::update() {
     updateState();
 }
 
-// 0x71007de28c
+/** The frame of m_State: the stars of the result and the wait for the closing. */
 void UIResultStarPoint::updateState() {
     switch (m_State) {
     case RESULT_STAR_POINT_STATE_RESULT:
@@ -80,8 +77,7 @@ void UIResultStarPoint::updateState() {
     }
 }
 
-// Writes the number of Star Points won, or the coins of the boss bonus.
-// 0x71007de3ac
+/** Writes the number of Star Points won, or the coins of the boss bonus. */
 void UIResultStarPoint::draw() {
     UIBase::draw();
     if (m_State != RESULT_STAR_POINT_STATE_RESULT && m_State != RESULT_STAR_POINT_STATE_BONUS) {
@@ -104,14 +100,13 @@ void UIResultStarPoint::draw() {
     }
 }
 
-// Shows the window.
+/** Shows the window. */
 void UIResultStarPoint::show() {
     m_Position = math::Vec3();
     m_Layout->show();
 }
 
-// Hides the window and its stars.
-// 0x71007de60c
+/** Hides the window and its stars. */
 void UIResultStarPoint::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -121,7 +116,7 @@ void UIResultStarPoint::hide() {
     m_State = RESULT_STAR_POINT_STATE_RESULT;
 }
 
-// 0x71007de77c
+/** Opens the window with the Star Points gained. */
 void UIResultStarPoint::startResult() {
     CommandWork* command = g_BattleWork->m_Command;
     m_Position = math::Vec3();
@@ -167,8 +162,7 @@ void UIResultStarPoint::startResult() {
     updateState();
 }
 
-// Opens the window with the bonus in coins for a boss; nothing happens without one.
-// 0x71007def30
+/** Opens the window with the bonus in coins for a boss; nothing happens without one. */
 void UIResultStarPoint::startBonus() {
     m_Bonus = g_BattleWork->m_Command->m_ResultBonus;
     if (m_Bonus <= 0) {
@@ -183,16 +177,14 @@ void UIResultStarPoint::startBonus() {
     updateState();
 }
 
-// Closes the window with the Star Points.
-// 0x71007df00c
+/** Closes the window with the Star Points. */
 void UIResultStarPoint::endResult() {
     m_Layout->changeAnime("Result_Out", 0, 0, 0.0f);
     m_Layout->deleteAnime(1);
     m_State = RESULT_STAR_POINT_STATE_OUT;
 }
 
-// Closes the window with the bonus, if it was open.
-// 0x71007df068
+/** Closes the window with the bonus, if it was open. */
 void UIResultStarPoint::endBonus() {
     if (m_Bonus > 0) {
         m_Layout->changeAnime("Bonus_Out", 0, 0, 0.0f);
@@ -200,9 +192,10 @@ void UIResultStarPoint::endBonus() {
     }
 }
 
-// Lays out the Star Points won, a large star for every ten and a small one for the rest. Each star
-// that is counted flies to the counter and adds its point there.
-// 0x71007df0d0
+/**
+ * Lays out the Star Points won, a large star for every ten and a small one for the rest. Each star that is
+ * counted flies to the counter and adds its point there.
+ */
 void UIResultStarPoint::updateStars() {
     s32 points = g_BattleWork->m_Command->m_ResultStarPoint;
     pouch::PouchData* pouchData = pouch::g_PouchData;
@@ -380,8 +373,7 @@ void UIResultStarPoint::updateStars() {
     m_Moving = moving;
 }
 
-// Hides the window once it has slid out.
-// 0x71007dfe4c
+/** Hides the window once it has slid out. */
 void UIResultStarPoint::updateEnd() {
     if (!m_Layout->isAnimeLooped(0)) {
         return;
@@ -394,7 +386,7 @@ void UIResultStarPoint::updateEnd() {
     m_State = RESULT_STAR_POINT_STATE_END;
 }
 
-// 0x71007dffd4
+/** Once the layouts are loaded, readies the object. */
 void UIResultStarPoint::setup() {
     if (!m_Layout->isReady()) {
         return;
@@ -415,6 +407,7 @@ void UIResultStarPoint::setup() {
     m_Ready = true;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIResultStarPoint::getType() {
     return GetStaticType();
 }

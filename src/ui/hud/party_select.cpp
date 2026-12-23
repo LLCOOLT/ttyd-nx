@@ -1,5 +1,4 @@
-// ui::hud::PartySelect, the window that changes the partner (unit ui/hud/party_select,
-// 0x71009afb04).
+// ui::hud::PartySelect, the window that changes the partner (unit ui/hud/party_select).
 
 #include "ui/hud/items.h"
 #include "math/math.h"
@@ -34,13 +33,12 @@
 namespace ui {
 namespace hud {
 
-// 0x71009afb04
 PartySelect::PartySelect(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("PartySelect");
     m_Layer.setup("Info_PartyChange", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Layer.setOnLoaded([this] {
         m_Layer.playAnim("Info_PartyChange_In", 0, false, false, false);
-        m_Layer.hide();
+        m_Layer.hideOutOfLine();
         m_Layer.findLocator("Lct_Top");
         m_Layer.findLocator("Lct_Bottom");
         m_Layer.findLocator("Lct_Left");
@@ -54,22 +52,20 @@ PartySelect::PartySelect(Manager* manager) : Item(manager) {
         m_Layer.findLocator("Lct_TYUR")->m_IsEnabled = true;
     });
     m_Fade.setup("Fade", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
-    m_Fade.setOnLoaded([this] { m_Fade.hide(); });
+    m_Fade.setOnLoaded([this] { m_Fade.hideOutOfLine(); });
     memset(m_Party, 0, sizeof(m_Party));
 }
 
-// 0x71009afee8
-// 0x71009b0078: the deleting destructor
 PartySelect::~PartySelect() {
     m_Fade.finalize();
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x71009b0214
+/** Asks the HUD manager to delete the window. */
 void PartySelect::close() { m_Destroy = true; }
 
-// 0x71009b0220
+/** Opens the window when two partners or more can be chosen, stopping Mario for it. */
 void PartySelect::open() {
     collectParty();
     if (m_Count < 2) {
@@ -93,10 +89,10 @@ void PartySelect::open() {
     mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true, true);
 }
 
-// Whether the partner has joined Mario and is not away at the moment.
+/** Whether the partner has joined Mario and is not away at the moment. */
 static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
 
-// 0x71009b0320
+/** Lists the partners that joined and are not away, in the window's order. */
 void PartySelect::collectParty() {
     // The wheel's order of the partners.
     static const s32 ORDER[] = {1, 2, 5, 4, 6, 3, 7};
@@ -111,7 +107,7 @@ void PartySelect::collectParty() {
     }
 }
 
-// 0x71009b0460
+/** Whether the wheel and the fade have been built. */
 bool PartySelect::prepare() {
     if (m_Prepared) {
         return true;
@@ -125,12 +121,12 @@ bool PartySelect::prepare() {
 
 namespace {
 
-// The wheel's locator of each party id.
+/** The wheel's locator of each party id. */
 const char* const PARTY_LOCATORS[pouch::PARTY_COUNT] = {
     "Lct_KURS", "Lct_KURS", "Lct_NOKT", "Lct_BOMB", "Lct_YOSB", "Lct_CLDA", "Lct_VVA", "Lct_TYUR",
 };
 
-// Whether the animation on channel `channel` of `layer` (or of its part on `part`) is still playing.
+/** Whether the animation on channel `channel` of `layer` (or of its part on `part`) is still playing. */
 inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return false;
@@ -139,7 +135,7 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     return anim != nullptr && !anim->isEnd();
 }
 
-// The place of locator `name` of `layer`, zero when there is none.
+/** The place of locator `name` of `layer`, zero when there is none. */
 inline const nn::util::Vector3f& LocatorPlace(Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
     return locator != nullptr ? locator->m_WorldPos
@@ -151,7 +147,7 @@ inline const nn::util::Vector3f& LocatorPlace(Layer& layer, const char* name) {
 void TurnLeft(PartySelect& p);
 void TurnRight(PartySelect& p);
 
-// Moves the cursor to the partner before and turns the wheel to it.
+/** Moves the cursor to the partner before and turns the wheel to it. */
 void TurnLeft(PartySelect& p) {
     s32 prev = p.m_Cursor;
     s32 next = (prev < 1 ? p.m_Count : prev) - 1;
@@ -186,7 +182,7 @@ void TurnLeft(PartySelect& p) {
     }
 }
 
-// Moves the cursor to the partner after and turns the wheel to it.
+/** Moves the cursor to the partner after and turns the wheel to it. */
 void TurnRight(PartySelect& p) {
     s32 prev = p.m_Cursor;
     s32 next = prev + 1 >= p.m_Count ? 0 : prev + 1;
@@ -222,7 +218,7 @@ void TurnRight(PartySelect& p) {
 }
 
 
-// Moves the cursor with the sticks or the buttons while L is held, or closes the wheel.
+/** Moves the cursor with the sticks or the buttons while L is held, or closes the wheel. */
 void UpdateCursor(PartySelect& p) {
     if ((hid::g_Manager->m_PadHold & hid::PAD_L) == 0) {
         if (p.m_Party[p.m_Cursor] == pouch::g_PouchData->followingParty) {
@@ -273,7 +269,7 @@ void UpdateCursor(PartySelect& p) {
 }
 
 
-// Opens the wheel around Mario.
+/** Opens the wheel around Mario. */
 void OpenWheel(PartySelect& p) {
     // Opens the wheel around Mario.
     f32 volume = snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f;
@@ -354,7 +350,7 @@ void OpenWheel(PartySelect& p) {
 }
 
 
-// Plays the decision of the partner chosen.
+/** Plays the decision of the partner chosen. */
 void DecidePartner(PartySelect& p) {
     p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[p.m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false, false);
     snd::se::Play("", "SE_SYS_PartyChange_Deside", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -362,7 +358,7 @@ void DecidePartner(PartySelect& p) {
 }
 
 
-// Closes the wheel.
+/** Closes the wheel. */
 void CloseWheel(PartySelect& p) {
     for (s32 i = 0; i < p.m_Count; i++) {
         p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[i]], "Info_PartyChange_Icon_Out", 2, false, false, false);
@@ -374,8 +370,10 @@ void CloseWheel(PartySelect& p) {
 }
 
 
-// The place at angle `deg` of the wheel, `w` by `h` and `h` below the middle, in whole units: the cosine's part, then
-// the sine's.
+/**
+ * The place at angle `deg` of the wheel, `w` by `h` and `h` below the middle, in whole units: the cosine's
+ * part, then the sine's.
+ */
 static math::Vec2 WheelPos(f32 deg, s32 w, s32 h) {
     f32 rad = nn::util::DegreeToRadian(deg);
     f32 fw = w;
@@ -387,7 +385,7 @@ static math::Vec2 WheelPos(f32 deg, s32 w, s32 h) {
     return math::Vec2(x, y);
 }
 
-// Turns the wheel and places the icons around it.
+/** Turns the wheel and places the icons around it. */
 void UpdateWheel(PartySelect& p) {
     // The wheel turns towards p.m_TurnTo.
     if (p.m_TurnFrame < p.m_TurnFrames) {
@@ -428,7 +426,7 @@ void UpdateWheel(PartySelect& p) {
 }
 
 
-// Swaps the partner in a script context.
+/** Swaps the partner in a script context. */
 void ChangeParty(u32 id) {
     as::ContextHandle context = as::g_Manager->createNamedContext(
         "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
@@ -440,7 +438,7 @@ void ChangeParty(u32 id) {
 }
 
 
-// Runs the step the wheel is at.
+/** Runs the step the wheel is at. */
 void UpdateStep(PartySelect& p) {
     switch (p.m_State) {
     case 0:
@@ -488,8 +486,8 @@ void UpdateStep(PartySelect& p) {
         }
         f32 fade = snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f;
         snd::g_GogoS->ResumeMenuOut(fade);
-        p.m_Fade.hide();
-        p.m_Layer.hide();
+        p.m_Fade.hideOutOfLine();
+        p.m_Layer.hideOutOfLine();
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
         if (mario != nullptr) {
             mario->m_StopWait->restart(mario, "Menu", true);
@@ -503,7 +501,7 @@ void UpdateStep(PartySelect& p) {
     }
 }
 
-// 0x71009b04a4
+/** One frame of the window: its step, then the wheel's turn. */
 void PartySelect::update() {
     UpdateStep(*this);
     UpdateWheel(*this);

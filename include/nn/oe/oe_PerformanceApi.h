@@ -12,7 +12,7 @@ enum CpuBoostMode {
 
 void SetCpuBoostMode(CpuBoostMode mode);
 
-// How long the program has been running in the foreground (import).
+/** How long the program has been running in the foreground (import). */
 TimeSpan GetProgramTotalActiveTime();
 
 }  // namespace oe

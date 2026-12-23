@@ -1,8 +1,7 @@
 #pragma once
 
 // nn::atk::EffectCompressor: the sound library's compressor for the audio renderer (class name
-// from RTTI; the library puts it in the audio toolkit's namespace). Only the parts decompiled so
-// far are declared.
+// from RTTI; the library puts it in the audio toolkit's namespace).
 
 #include <atomic>
 
@@ -28,17 +27,18 @@ public:
     void GetChannelIndices(int* out) const override;
     int GetEffectType() const override;
 
-    // Fails (false) while the effect is on a bus.
+    /** Fails (false) while the effect is on a bus. */
     bool SetChannelMode(ChannelMode mode);
-    // Each setter clamps its value, keeps it, and passes it to the renderer if the effect is on
-    // a bus (0x71000a8f28 - 0x71000a9138).
+    /**
+     * Each setter clamps its value, keeps it, and passes it to the renderer if the effect is on a
+     * bus.
+     */
     void SetAttackTime(TimeSpan time);
     void SetReleaseTime(TimeSpan time);
     void SetThreshold(float threshold);
     void SetRatio(float ratio);
     void SetOutGain(float gain);
     void SetMakeupGainEnabled(bool enabled);
-    // (0x71000a9188, 0x71000a9190)
     bool IsEnabled() const;
     void SetEnabled(bool enabled);
 

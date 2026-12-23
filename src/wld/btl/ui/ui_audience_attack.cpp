@@ -1,4 +1,4 @@
-// The button the audience attack shows (unit wld/btl/ui/ui_audience_attack, 0x710086b8c8).
+// The button the audience attack shows (unit wld/btl/ui/ui_audience_attack).
 
 #include <string.h>
 
@@ -20,7 +20,7 @@ namespace ui {
 
 UIAudienceAttack::~UIAudienceAttack() {}
 
-// Loads the button that tells Mario can attack the audience.
+/** Loads the button that tells Mario can attack the audience. */
 void UIAudienceAttack::entry() {
     m_State = 0;
     m_Button = new UILayer(m_Manager);
@@ -29,12 +29,12 @@ void UIAudienceAttack::entry() {
     UIBase::entry();
 }
 
-// Frees the button.
+/** Frees the button. */
 void UIAudienceAttack::release() {
     UIBase::release();
 }
 
-// Readies the button once it is loaded.
+/** Readies the button once it is loaded. */
 void UIAudienceAttack::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -42,7 +42,7 @@ void UIAudienceAttack::update() {
     }
 }
 
-// Sets `pos` to the place of the world position `at` on the screen, if it is in view.
+/** Sets `pos` to the place of the world position `at` on the screen, if it is in view. */
 static inline void SetScreenPos(math::Vec3* pos, const math::Vec3& at) {
     math::Vec3 screen;
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, at)) {
@@ -50,8 +50,10 @@ static inline void SetScreenPos(math::Vec3* pos, const math::Vec3& at) {
     }
 }
 
-// Shows the button over the first audience member about to throw something, and sounds the
-// caution as the button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
+/**
+ * Shows the button over the first audience member about to throw something, and sounds the caution as the
+ * button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
+ */
 static inline void DrawButton(UIAudienceAttack* self) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     bool found = false;
@@ -63,6 +65,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
         if ((member->m_Flags & 0x103) == 1 && member->m_ItemOnIndex != -1) {
             const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
             if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & 2)) {
+                // FAKE: the coordinates are read as plain floats: main loads each apart.
                 const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
                 audience->m_AttackAudienceNo = i;
                 f32 x = p[0];
@@ -109,8 +112,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
     self->m_Button->show();
 }
 
-// Draws the button over an audience member about to throw something, while the display is on.
-// 0x710086bb8c
+/** Draws the button over an audience member about to throw something, while the display is on. */
 void UIAudienceAttack::draw() {
     UIBase::draw();
     if (m_State != 1) {
@@ -119,19 +121,20 @@ void UIAudienceAttack::draw() {
     DrawButton(this);
 }
 
-// Brings the display back, with the button hidden until it is needed.
+/** Brings the display back, with the button hidden until it is needed. */
 void UIAudienceAttack::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Button->hide();
 }
 
-// Hides the button.
+/** Hides the button. */
 void UIAudienceAttack::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Button->hide();
     m_Button->deleteAnime(0);
 }
 
+/** Once the layouts are loaded, readies the object. */
 void UIAudienceAttack::setup() {
     if (m_Button->isReady()) {
         m_Button->hide();
@@ -139,6 +142,7 @@ void UIAudienceAttack::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIAudienceAttack::getType() {
     return GetStaticType();
 }

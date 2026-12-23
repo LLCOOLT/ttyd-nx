@@ -1,8 +1,7 @@
 #pragma once
 
-// scene::Manager (RTTI name; derived from sys::proc::Proc, destructors 0x7100313d00,
-// 0x7100313da4): runs the top-level scenes. Only the parameters the scenes read are mapped; the
-// names are invented (NAME_PROVENANCE.md).
+// scene::Manager (RTTI name; derived from sys::proc::Proc): runs the top-level scenes. Only the parameters
+// the scenes read are mapped; the names are invented (NAME_PROVENANCE.md).
 
 #include <memory>
 
@@ -11,8 +10,10 @@
 
 namespace scene {
 
-// The parameters a scene is started with: named texts in records of 0xc0 bytes (the name first).
-// The manager empties them whenever it changes scenes.
+/**
+ * The parameters a scene is started with: named texts in records of 0xc0 bytes (the name first).
+ * The manager empties them whenever it changes scenes.
+ */
 class Params {
 public:
     static const s32 RECORD_COUNT = 32;
@@ -28,10 +29,12 @@ public:
         char value[0x80];
     };
 
-    // The text named `name`, or "" (0x71003146dc).
+    /** The text named `name`, or "". */
     const char* get(const char* name);
-    // Sets the text named `name` (or the first empty record) from a printf format; with no record
-    // free, nothing happens (0x7100314114).
+    /**
+     * Sets the text named `name` (or the first empty record) from a printf format; with no record
+     * free, nothing happens.
+     */
     void set(const char* name, const char* format, ...);
 
     Record m_Records[RECORD_COUNT];
@@ -42,18 +45,20 @@ class Scene;
 
 class Manager : public sys::proc::Proc {
 public:
-    // Defined in manager.cpp (inlined in StartGame at the link): an inline one would make ~Manager reach
-    // its vtable through the GOT.
     Manager();
-    // Frees the parameters (0x7100313d00).
+    /** Frees the parameters. */
     ~Manager() override;
 
-    // Replaces the scene when one asked (m_ChangeRequest, m_HasNextEntry) and keeps the tick
-    // count below a second (0x7100313e64).
+    /**
+     * Replaces the scene when one asked (m_ChangeRequest, m_HasNextEntry) and keeps the tick count
+     * below a second.
+     */
     bool exec() override;
 
-    // The registered scene called `name` (`length` characters; all of it when 0), or the entry
-    // kept for "<restart>" (0x70) or "<prev>" (0x78); null if none (0x710031404c).
+    /**
+     * The registered scene called `name` (`length` characters; all of it when 0), or the entry kept
+     * for "<restart>" (0x70) or "<prev>" (0x78); null if none.
+     */
     const SceneEntry* findEntry(const char* name, size_t length);
 
     // The registered scenes, null-terminated (g_SceneEntries).
@@ -82,7 +87,7 @@ static_assert(offsetof(Manager, m_Entries) == 0x58, "Manager layout");
 static_assert(offsetof(Manager, m_PrevEntry) == 0x78, "Manager layout");
 static_assert(offsetof(Manager, m_Params) == 0xa0, "Manager layout");
 
-// The scene manager (reached through the GOT slot 0x7100f0cec0; wld::GetSeq reads it).
+// The scene manager.
 extern Manager* g_Manager;
 
 }  // namespace scene

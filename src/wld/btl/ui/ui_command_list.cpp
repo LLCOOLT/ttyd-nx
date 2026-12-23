@@ -1,5 +1,4 @@
-// The list of commands that opens from a ring entry (unit wld/btl/ui/ui_command_list,
-// 0x71007d00ac).
+// The list of commands that opens from a ring entry (unit wld/btl/ui/ui_command_list).
 
 #include <cstring>
 
@@ -30,25 +29,29 @@ s32 IconGetIndex(const char* name, bool is3d);
 namespace wld {
 namespace btl {
 
-// The weapon of the Cooking item (0x7100ecc210; see seq_command.cpp).
+/** The weapon of the Cooking item (see seq_command.cpp). */
 extern const char* g_ItemWeaponCookingItem;
 
 namespace ui {
 
 extern fs::BntxFile* g_BattleIconFile;
 
-// The delays the buttons come in with (frames, one button after the other). Not const and not
-// static, as main's StartList shows: a table that may alias the list keeps loop idiom from turning
-// the loop's flag stores into a memset before the link.
+/**
+ * The delays the buttons come in with (frames, one button after the other).
+ */
+// FAKE: neither const nor static: a table that may alias the list keeps the optimiser from turning StartList's
+// flag stores into a memset before the link.
 f32 s_InDelays[COMMAND_LIST_BUTTON_MAX] = {-2.0f, -4.0f, -6.0f, -8.0f, -10.0f, -12.0f, -14.0f};
 
-// The frames a step of the list takes (a fifth of the status blink time).
+/** The frames a step of the list takes (a fifth of the status blink time). */
 static inline s32 GetStepFrames() {
     return pouch::g_PouchData->statusBlinkTime / 5;
 }
 
-// The list's work as it opens on `cursor`'s entries: the scroll reset and every button coming in
-// after its delay.
+/**
+ * The list's work as it opens on `cursor`'s entries: the scroll reset and every button coming in after its
+ * delay.
+ */
 static inline void StartList(UICommandList* list, CommandWork* command, CommandCursor* cursor) {
     list->m_Entries = cursor;
     list->m_ScrollState = COMMAND_LIST_SCROLL_NONE;
@@ -64,9 +67,11 @@ static inline void StartList(UICommandList* list, CommandWork* command, CommandC
     }
 }
 
-// The ring behind the list: shown and its buttons brought back (`back` clear), or its buttons put
-// back at once (a list that returns to the ring). Main looks the ring up in each branch, the first
-// through the caller's `wp` (UICommandList::open keeps both calls).
+/**
+ * The ring behind the list: shown and its buttons brought back (`back` clear), or its buttons put back at
+ * once (a list that returns to the ring). Main looks the ring up in each branch, the first through the
+ * caller's `wp` (UICommandList::open keeps both calls).
+ */
 static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
     if (!back) {
         UIRingCommand* ring = wp->m_UIManager->getUI<UIRingCommand>();
@@ -142,7 +147,6 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
         (list)->m_Visible = true;                                               \
     } while (0)
 
-// 0x71007d00ac
 UICommandList::UICommandList(Manager* manager)
     : UIBase(manager) {
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -150,7 +154,7 @@ UICommandList::UICommandList(Manager* manager)
             new (&m_Buttons[0].m_Position) math::Vec3(0.0f, 0.0f, 0.0f);
             m_Layout = nullptr;
             m_Cursor = nullptr;
-            // FAKE: the annotation hides `0` from the optimiser.
+            // FAKE: annotation: keeps this null out of the memset that clears the members around it.
             m_Buttons[0].m_Layout = reinterpret_cast<UILayer*>(__builtin_annotation(0, "fake"));
         }
         new (&m_Buttons[i].m_Scale) math::Vec3(1.0f, 1.0f, 1.0f);
@@ -169,13 +173,12 @@ UICommandList::UICommandList(Manager* manager)
     }
     reinterpret_cast<u8*>(&m_SelectName)[1] = 0;
     new (&m_SelectIcon) std::string("");
-    m_Reserved = 0;
+    reserved_680c = 0;
     m_Help = nullptr;
-    // FIXME: main clears 0x133 bytes from 0x66d8 (the selection's cost to the buttons' alpha).
+    // Clears everything from the selection's cost to the buttons' alpha at once.
     std::memset(&m_SelectCostType, 0, 0x133);
 }
 
-// 0x71007d02ec
 UICommandList::~UICommandList() {
     using Str = std::string;
     m_SelectIcon.~Str();
@@ -185,13 +188,12 @@ UICommandList::~UICommandList() {
     }
 }
 
-// 0x71007d4e54
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UICommandList::getType() {
     return GetStaticType();
 }
 
-// Loads the list's window, finger cursor, scroll arrows and buttons.
-// 0x71007d0584
+/** Loads the list's window, finger cursor, scroll arrows and buttons. */
 void UICommandList::entry() {
     m_State = 0;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -230,8 +232,7 @@ void UICommandList::entry() {
     UIBase::entry();
 }
 
-// Frees the list.
-// 0x71007d0bc0
+/** Frees the list. */
 void UICommandList::release() {
     UIBase::release();
     m_ScrollArrow = nullptr;
@@ -243,8 +244,7 @@ void UICommandList::release() {
     m_Cursor = nullptr;
 }
 
-// A frame of the list that is open. A closing list disappears once its animations are over.
-// 0x71007d0c8c
+/** A frame of the list that is open. A closing list disappears once its animations are over. */
 void UICommandList::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -299,14 +299,13 @@ void UICommandList::update() {
     }
 }
 
-// FAKE: the gray scale component of a button's model, looked up through a file-local function so
-// SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
+// keeps getCurrentObj's empty test and passes a null model into the component search.
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
 
-// Draws the open list: its buttons with icon, name and cost, the cursor and the scroll arrows.
-// 0x71007d0ed0
+/** Draws the open list: its buttons with icon, name and cost, the cursor and the scroll arrows. */
 void UICommandList::draw() {
     CommandCursor* cursor;
     // FAKE: m_Kind's address, set in each case (main reads the kind in the loop through a merge of the cases'
@@ -394,7 +393,7 @@ void UICommandList::draw() {
             pos.set_x(pos1.get_x());
             pos.set_y(pos1.get_y() - stepY * static_cast<f32>(i) + scrollOffset);
             if (static_cast<s32>(m_Scroll) + i == cursor->m_Index) {
-                math::Vec3 cPos = btn.m_Layout->getLocatorWorldRotate("Lct_C_");
+                math::Vec3 cPos = btn.m_Layout->getLocatorLocalPos("Lct_C_");
                 math::Vec3 cursorPos = pos;
                 cursorPos.set_x(cursorPos.get_x() + cPos.get_x());
                 cursorPos.set_z(-45.0f);
@@ -589,8 +588,7 @@ base_draw:
     UIBase::draw();
 }
 
-// Hides the list at once.
-// 0x71007d1ca4
+/** Hides the list at once. */
 void UICommandList::hide() {
     m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -601,7 +599,6 @@ void UICommandList::hide() {
     }
 }
 
-// 0x71007d1d6c
 // FAKE: noinline: main calls it out of line from CommandWork::openWeaponList.
 __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
     BattleWork* wp = g_BattleWork;
@@ -614,7 +611,7 @@ __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, Comman
     updateWeapon();
 }
 
-// 0x71007d2160
+/** Opens the list of the operation menu, Mario's or the partner's. */
 void UICommandList::openOperation(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -628,7 +625,7 @@ void UICommandList::openOperation(s32 back) {
     updateOperation();
 }
 
-// 0x71007d2484
+/** Opens the list that changes the partner. */
 void UICommandList::openChangeParty(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -640,7 +637,7 @@ void UICommandList::openChangeParty(s32 back) {
     updateChangeParty();
 }
 
-// 0x71007d27ac
+/** The same, always with the list's opening animation. */
 void UICommandList::openChangePartyKeep(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -652,7 +649,7 @@ void UICommandList::openChangePartyKeep(s32 back) {
     updateChangeParty();
 }
 
-// 0x71007d2ab0
+/** Opens the list of items to use two or three at a time. */
 void UICommandList::openMultiItem(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -664,7 +661,7 @@ void UICommandList::openMultiItem(s32 back) {
     updateMultiItem();
 }
 
-// 0x71007d2db4
+/** Opens the list of the tattle command. */
 void UICommandList::openMonosiri(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -676,8 +673,10 @@ void UICommandList::openMonosiri(s32 back) {
     updateMonosiri();
 }
 
-// Takes an entry into `button`: its texts are written again when the name changed, its numbers
-// when the cost or the count changed. Gives whether the button's enable changed.
+/**
+ * Takes an entry into `button`: its texts are written again when the name changed, its numbers when the cost
+ * or the count changed. Gives whether the button's enable changed.
+ */
 static inline bool SetButtonEntry(UICommandListButton& button, bool enable, const char* icon, const char* name,
                                   s32 cost, s32 count) {
     std::string prev(button.m_Name);
@@ -699,12 +698,12 @@ static inline bool SetButtonEntry(UICommandListButton& button, bool enable, cons
     return prevEnable != enable;
 }
 
-// The icon a button shows: the coin for an entry without one.
+/** The icon a button shows: the coin for an entry without one. */
 static inline const char* GetButtonIcon(const char* icon) {
     return std::strcmp(icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN" : icon;
 }
 
-// 0x71007d30b8
+/** The frame of a list of moves: scrolls it and gives the buttons their entries. */
 void UICommandList::updateWeapon() {
     BattleWork* wp = g_BattleWork;
     CommandCursor* cursor = m_Entries;
@@ -781,7 +780,7 @@ void UICommandList::updateWeapon() {
     m_Help = item->contentsLabel;
 }
 
-// 0x71007d35b0
+/** The same for the operation menu's list. */
 void UICommandList::updateOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -818,7 +817,7 @@ void UICommandList::updateOperation() {
     m_Help = command->m_Operations[cursor->m_Index].m_Help;
 }
 
-// 0x71007d3864
+/** The same for the list of partners. */
 void UICommandList::updateChangeParty() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -877,7 +876,7 @@ void UICommandList::updateChangeParty() {
     m_Help = command->m_ChangeParty[cursor->m_Index].m_Help;
 }
 
-// 0x71007d3bfc
+/** The same for the list of items to use together. */
 void UICommandList::updateMultiItem() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -925,7 +924,7 @@ void UICommandList::updateMultiItem() {
     }
 }
 
-// 0x71007d3f00
+/** The same for the tattle command's list. */
 void UICommandList::updateMonosiri() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -960,7 +959,7 @@ void UICommandList::updateMonosiri() {
     m_Help = command->m_MonosiriList[cursor->m_Index].m_Help;
 }
 
-// 0x71007d418c
+/** Closes the list. */
 void UICommandList::end(s32 mode) {
     if (static_cast<u32>(m_State) <= 7 && ((1 << m_State) & 0xc1)) {
         return;  // off, closing or closed
@@ -1018,7 +1017,7 @@ void UICommandList::end(s32 mode) {
     m_State = COMMAND_LIST_STATE_OUT;
 }
 
-// 0x71007d43ac
+/** Once the layouts are loaded, readies the object. */
 void UICommandList::setup() {
     if (!m_Layout->isReady() || !m_Cursor->isReady() || !m_ScrollArrow->isReady()) {
         return;
@@ -1048,7 +1047,7 @@ void UICommandList::setup() {
     m_Ready = true;
 }
 
-// The buttons all in the state `state` count as settled.
+/** The buttons all in the state `state` count as settled. */
 static inline bool AllButtonsIn(const UICommandList* list, s32 state) {
     s32 n = 0;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -1059,7 +1058,7 @@ static inline bool AllButtonsIn(const UICommandList* list, s32 state) {
     return n == COMMAND_LIST_BUTTON_MAX;
 }
 
-// 0x71007d4698
+/** Scrolls the list after its cursor. */
 void UICommandList::updateScroll() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -1173,7 +1172,7 @@ start_scroll:
     updateButtons();
 }
 
-// 0x71007d4a0c
+/** Moves and fades each button as its state says. */
 void UICommandList::updateButtons() {
     CommandCursor* cursor = m_Entries;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {

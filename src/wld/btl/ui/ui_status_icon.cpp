@@ -1,4 +1,4 @@
-// The balloons of the units' statuses (unit wld/btl/ui/ui_status_icon, 0x710078aed4).
+// The balloons of the units' statuses (unit wld/btl/ui/ui_status_icon).
 
 #include <cstdio>
 #include <cstdlib>
@@ -29,16 +29,17 @@ using wld::btl::unit::BTLUNIT;
 
 namespace {
 
-// BattleWork::m_BattleFlags2: the status icons and the shown-status icons are drawn (bits 0 and
-// 1, BATTLE_FLAG2_STATUS_EFFECT) or forced on for this frame (bits 16 and 17, cleared by
-// DispMain).
+/**
+ * BattleWork::m_BattleFlags2: the status icons and the shown-status icons are drawn (bits 0 and 1,
+ * BATTLE_FLAG2_STATUS_EFFECT) or forced on for this frame (bits 16 and 17, cleared by DispMain).
+ */
 const u32 STATUS_ICON_FLAG_FORCE = 0x10000;
 const u32 STATUS_ICON_FLAG_STATUS = 0x10001;
 const u32 STATUS_ICON_FLAG_DISP_STATUS = 0x10002;
-// The unit kinds (KIND_ID_*) that show the sleep icon while the icons are forced on.
+/** The unit kinds (KIND_ID_*) that show the sleep icon while the icons are forced on. */
 const u32 STATUS_ICON_FORCE_KINDS = 0x72;
 
-// The value of the battle parameter called `name` (the search has no end: the name must exist).
+/** The value of the battle parameter called `name` (the search has no end: the name must exist). */
 inline f32 FindParamValue(const char* name) {
     wld::btl::data::ParamData* param = static_cast<wld::btl::data::ParamData*>(
         wld::btl::data::g_ParamDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -49,7 +50,7 @@ inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// Whether the unit has the status of `def` (an electrified badge counts for STATUS_BIRIBIRI).
+/** Whether the unit has the status of `def` (an electrified badge counts for STATUS_BIRIBIRI). */
 inline bool HasStatus(BTLUNIT* unit, s32 type) {
     s32 turn;
     s32 power;
@@ -57,8 +58,10 @@ inline bool HasStatus(BTLUNIT* unit, s32 type) {
     return turn != 0 || (type == wld::btl::STATUS_BIRIBIRI && unit->m_BadgeBiribiri != 0);
 }
 
-// Fills in `disp` for the status of `def`: its turns and power, a white icon at rest.
-// `rotateZ` is read after the other fields are set (CheckGuruguruIcon's spin).
+/**
+ * Fills in `disp` for the status of `def`: its turns and power, a white icon at rest. `rotateZ` is read after
+ * the other fields are set (CheckGuruguruIcon's spin).
+ */
 inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp, s32 type,
                           const f32& rotateZ = 0.0f) {
     s32 turn;
@@ -76,7 +79,7 @@ inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDis
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Fills in `disp` for a command the unit cannot use: `turn` turns, the icon at rest.
+/** Fills in `disp` for a command the unit cannot use: `turn` turns, the icon at rest. */
 inline void SetDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, const s32& turn, const f32& frame) {
     disp->m_Type = def->m_Type;
     disp->m_Turn = turn;
@@ -88,7 +91,7 @@ inline void SetDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, const
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Fills in `disp` for a charm's raise: the power is the parameter `param`, for one turn.
+/** Fills in `disp` for a charm's raise: the power is the parameter `param`, for one turn. */
 inline void SetCharmDisp(const StatusIconDef* def, StatusIconDisp* disp, const char* param) {
     disp->m_Type = def->m_Type;
     disp->m_Power = static_cast<s32>(FindParamValue(param));
@@ -101,15 +104,19 @@ inline void SetCharmDisp(const StatusIconDef* def, StatusIconDisp* disp, const c
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// The hammer level as an unsigned byte, like getBootsLv: main converts the byte phi once after the
-// three tests; the header's s32 always_inline getHammerLv folds the conversion into each path.
+/**
+ * The hammer level as an unsigned byte, like getBootsLv: main converts the byte phi once after the three
+ * tests; the header's s32 always_inline getHammerLv folds the conversion into each path.
+ */
 static u8 GetHammerLv(pouch::PouchData* pouch) {
     pouch->getHammerLv();
     return pouch->hammerLv;
 }
 
-// Fills in `disp` for Mario's disabled jump (`boots`) or hammer: the turns left and the icon of the
-// equipment's level.
+/**
+ * Fills in `disp` for Mario's disabled jump (`boots`) or hammer: the turns left and the icon of the
+ * equipment's level.
+ */
 inline void SetEquipDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, bool boots) {
     disp->m_Type = def->m_Type;
     disp->m_Turn = boots ? g_BattleWork->m_MarioJumpDisableTurn : g_BattleWork->m_MarioHammerDisableTurn;
@@ -124,8 +131,7 @@ inline void SetEquipDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, 
 
 }  // namespace
 
-// The statuses the turns and the power of the unit's status give.
-// 0x710078d200
+/** The statuses the turns and the power of the unit's status give. */
 static bool CheckStatusIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     if (!(g_BattleWork->m_BattleFlags2 & STATUS_ICON_FLAG_FORCE)) {
@@ -150,8 +156,7 @@ static bool CheckStatusIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
     return true;
 }
 
-// The dizzy icon spins.
-// 0x710078d350
+/** The dizzy icon spins. */
 static bool CheckGuruguruIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     wld::btl::ui::StatusIconWork* work = unit->m_StatusIconWork;
@@ -165,7 +170,7 @@ static bool CheckGuruguruIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
     return true;
 }
 
-// 0x710078d460
+/** The electrified icon, while the unit has the status. */
 static bool CheckBiribiriIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     if (!HasStatus(unit, type)) {
@@ -175,7 +180,7 @@ static bool CheckBiribiriIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
     return true;
 }
 
-// 0x710078d530
+/** The allergic icon, while the unit has the status. */
 static bool CheckAllergyIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     if (!HasStatus(unit, type)) {
@@ -185,8 +190,7 @@ static bool CheckAllergyIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIcon
     return true;
 }
 
-// The regeneration icons pulse between two colours, a round trip every 60 frames.
-// 0x710078d600
+/** The regeneration icons pulse between two colours, a round trip every 60 frames. */
 static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     s32 type = def->m_Type;
     s32* frame;
@@ -247,8 +251,7 @@ static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, Statu
     return true;
 }
 
-// Mario's jump is disabled: the icon of his boots' level.
-// 0x710078d820
+/** Mario's jump is disabled: the icon of his boots' level. */
 static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioJumpDisableTurn <= 0) {
         return false;
@@ -257,8 +260,7 @@ static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
     return true;
 }
 
-// Mario's hammer is disabled: the icon of his hammer's level.
-// 0x710078d930
+/** Mario's hammer is disabled: the icon of his hammer's level. */
 static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioHammerDisableTurn <= 0) {
         return false;
@@ -267,8 +269,7 @@ static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
     return true;
 }
 
-// The partner's skills are disabled.
-// 0x710078da40
+/** The partner's skills are disabled. */
 static bool CheckNoWazaIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     if (unit->m_KindId != wld::btl::unit::KIND_ID_PARTY || unit->m_SkillDisableTurn == 0) {
         return false;
@@ -277,8 +278,7 @@ static bool CheckNoWazaIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
     return true;
 }
 
-// The charm raised Mario's attack (MAJINAI_UP_POWER), outside the action command lessons.
-// 0x710078daa0
+/** The charm raised Mario's attack (MAJINAI_UP_POWER), outside the action command lessons. */
 static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 1 ||
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
@@ -288,8 +288,7 @@ static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, Sta
     return true;
 }
 
-// The charm raised Mario's defence (MAJINAI_UP_DEFENCE).
-// 0x710078dbb0
+/** The charm raised Mario's defence (MAJINAI_UP_DEFENCE). */
 static bool CheckMajinaiDefenseUpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp) {
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MajinaiDone != 2 ||
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
@@ -306,8 +305,10 @@ namespace ui {
 
 namespace {
 
-// The status icons in the order they stack, with the frame of each one's icon (0x7100ee0320).
-// Not const: main's reset loops keep testing each entry's type against -1 (a const table folds the tests away).
+/**
+ * The status icons in the order they stack, with the frame of each one's icon. Not const: main's reset loops
+ * keep testing each entry's type against -1 (a const table folds the tests away).
+ */
 StatusIconDef s_StatusIconDefs[] = {
     {STATUS_SLEEP, CheckStatusIcon, 6.0f, 1},
     {STATUS_POISON, CheckStatusIcon, 15.0f, 1},
@@ -339,13 +340,13 @@ StatusIconDef s_StatusIconDefs[] = {
     {STATUS_BOMB_COUNTER, CheckStatusIcon, 31.0f, 1},
     {-1, nullptr, 0.0f, 0},
 };
-// The entries the loops walk at most (the table and its end).
+/** The entries the loops walk at most (the table and its end). */
 const s32 STATUS_ICON_DEF_MAX = sizeof(s_StatusIconDefs) / sizeof(s_StatusIconDefs[0]);
 
-// The last balloon is never given to an icon: draw reads the locators of its layout.
+/** The last balloon is never given to an icon: draw reads the locators of its layout. */
 const s32 STATUS_ICON_BALLOON_TEMPLATE = STATUS_ICON_BALLOON_MAX - 1;
 
-// Gives the balloon of `disp` back, hidden.
+/** Gives the balloon of `disp` back, hidden. */
 inline void ReleaseBalloon(UIStatusIcon* ui, StatusIconDisp* disp) {
     if (disp->m_Balloon >= 0) {
         ui->m_Balloons[disp->m_Balloon].m_Unit = nullptr;
@@ -353,7 +354,7 @@ inline void ReleaseBalloon(UIStatusIcon* ui, StatusIconDisp* disp) {
     }
 }
 
-// The first free balloon, or -1.
+/** The first free balloon, or -1. */
 inline s32 FindFreeBalloon(UIStatusIcon* ui) {
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
         if (ui->m_Balloons[i].m_Unit == nullptr) {
@@ -363,7 +364,7 @@ inline s32 FindFreeBalloon(UIStatusIcon* ui) {
     return -1;
 }
 
-// The place of `world` on the screen (0, 0 when it is off it).
+/** The place of `world` on the screen (0, 0 when it is off it). */
 inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
@@ -372,7 +373,7 @@ inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     return math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// A tilt for a new balloon: -10 to 10 degrees, never 0.
+/** A tilt for a new balloon: -10 to 10 degrees, never 0. */
 inline void DrawTilt(StatusIconDisp* disp) {
     if (disp->m_Tilt == 0.0f) {
         disp->m_Tilt = math::Randf(-10.0f, 10.0f);
@@ -386,7 +387,7 @@ inline void DrawTilt(StatusIconDisp* disp) {
 
 namespace {
 
-// `v` assigned to a new vector (Vec3::operator=: one vector load, the fourth lane cleared).
+/** `v` assigned to a new vector (Vec3::operator=: one vector load, the fourth lane cleared). */
 inline math::Vec3 CopyLanes(const math::Vec3& v) {
     math::Vec3 r;
     r = v;
@@ -395,8 +396,7 @@ inline math::Vec3 CopyLanes(const math::Vec3& v) {
 
 }  // namespace
 
-// 0x710078cfdc
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
     : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())),
       m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())),
@@ -405,14 +405,12 @@ __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
       m_Unit(nullptr), m_Index(-1), m_PrevIndex(-1), m_Tilt(0.0f), m_Balloon(-1), m_Serial(0),
       m_TurnBounce(0.0f) {}
 
-// 0x710078c004
 StatusIconWork::StatusIconWork()
     : m_Position(CopyLanes(math::Vec3::Zero())), m_Offset(CopyLanes(math::Vec3::Zero())), m_Flags(0),
       m_GuruguruAngle(0.0f), pad_31b4(),  // main clears the four bytes after the angle too
       m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
 
-// Makes the balloons.
-// 0x710078af18
+/** Makes the balloons. */
 void UIStatusIcon::entry() {
     m_State = 0;
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
@@ -425,17 +423,18 @@ void UIStatusIcon::entry() {
     }
 }
 
-// Places the balloons of every unit's icons over it: the statuses first, then the shown
-// statuses, each in the order its balloon was taken; a shown status's balloon spins away.
-// FAKE: left with external linkage, so it is inlined into draw only at the link (both counting
-// loops step the pointer first there). No copy in main.
+/**
+ * Places the balloons of every unit's icons over it: the statuses first, then the shown statuses, each in the
+ * order its balloon was taken; a shown status's balloon spins away.
+ */
+// FAKE: left with external linkage, so it is inlined into draw only at the link (both counting loops step the
+// pointer first there). No copy in main.
 void DrawBalloons(UIStatusIcon* ui) {
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->show();
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->m_Position = math::Vec3(0.0f, 10000.0f, 0.0f);
-    // FIXME: slot 35 by the vtable (named getLocatorWorldRotate); the locators' places are meant.
-    math::Vec3 add = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorWorldRotate("Lct_Add");
-    math::Vec3 front = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorWorldRotate("Lct_Front");
-    math::Vec3 back = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorWorldRotate("Lct_Back");
+    math::Vec3 add = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorLocalPos("Lct_Add");
+    math::Vec3 front = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorLocalPos("Lct_Front");
+    math::Vec3 back = ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->getLocatorLocalPos("Lct_Back");
     u32 flags = g_BattleWork->m_BattleFlags2;
     u32 showDisp = flags & STATUS_ICON_FLAG_DISP_STATUS;
     u32 showStatus = flags & STATUS_ICON_FLAG_STATUS;
@@ -639,7 +638,7 @@ void DrawBalloons(UIStatusIcon* ui) {
     }
 }
 
-// 0x710078b1e8
+/** Draws the balloons while the display is on. */
 void UIStatusIcon::draw() {
     UIBase::draw();
     if (m_State != 1) {
@@ -648,9 +647,10 @@ void UIStatusIcon::draw() {
     DrawBalloons(this);
 }
 
-// Builds the icons of `unit` from its statuses: frees the balloons of the icons that went away
-// and takes balloons for the new ones.
-// 0x710078c3b0
+/**
+ * Builds the icons of `unit` from its statuses: frees the balloons of the icons that went away and takes
+ * balloons for the new ones.
+ */
 void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
     if (!isReady()) {
         return;
@@ -780,7 +780,6 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
     }
 }
 
-// 0x710078cbcc
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
     if (!isReady()) {
@@ -806,9 +805,10 @@ __attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
     work->m_NoIcons = true;
 }
 
-// Once every balloon's layout is loaded: makes their locators, hides them and stops their
-// animations at their first frames.
-// 0x710078ccfc
+/**
+ * Once every balloon's layout is loaded: makes their locators, hides them and stops their animations at their
+ * first frames.
+ */
 void UIStatusIcon::setup() {
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
         if (!m_Balloons[i].m_Layer->isReady()) {
@@ -842,6 +842,7 @@ void UIStatusIcon::setup() {
 
 UIStatusIcon::~UIStatusIcon() {}
 
+/** Frees the balloons. */
 void UIStatusIcon::release() {
     UIBase::release();
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
@@ -853,6 +854,7 @@ void UIStatusIcon::release() {
     }
 }
 
+/** Readies the balloons once they are loaded. */
 void UIStatusIcon::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -860,8 +862,10 @@ void UIStatusIcon::update() {
     }
 }
 
+/** Does nothing: each unit shows its own balloon. */
 void UIStatusIcon::show() {}
 
+/** Hides the balloons. */
 void UIStatusIcon::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
@@ -869,6 +873,7 @@ void UIStatusIcon::hide() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIStatusIcon::getType() {
     return GetStaticType();
 }
@@ -882,18 +887,21 @@ namespace hud {
 
 namespace {
 
-// The tattle data of the enemies (s_Data, s_DataNum of the enemy data module).
+/** The tattle data of the enemies (s_Data, s_DataNum of the enemy data module). */
 inline const MonosiriData* MonosiriTable() {
     return static_cast<const MonosiriData*>(
         wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
 }
+/** The number of enemies in the tattle data. */
 inline s32 MonosiriCount() {
     return *static_cast<s32*>(
         wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
 }
 
-// Whether `data` (with a tattle) is the unit kind called `kind` ("ENEMY_<kind>_BASIC_PARAM" or
-// "UNITKIND_ENEMY_<kind>").
+/**
+ * Whether `data` (with a tattle) is the unit kind called `kind` ("ENEMY_<kind>_BASIC_PARAM" or
+ * "UNITKIND_ENEMY_<kind>").
+ */
 inline bool IsMonosiriKind(const MonosiriData* data, const char* kind) {
     char name[0x100];
     sprintf(name, "ENEMY_%s_BASIC_PARAM", data->kind);
@@ -904,7 +912,7 @@ inline bool IsMonosiriKind(const MonosiriData* data, const char* kind) {
     return strcmp(name, kind) == 0;
 }
 
-// The Moamoas' kinds all share the basic Moamoa's tattle.
+/** The Moamoas' kinds all share the basic Moamoa's tattle. */
 inline const char* MonosiriKind(const char* kind) {
     if (strstr(kind, "MOAMOA") != nullptr) {
         return "ENEMY_MOAMOA_BASIC_PARAM";
@@ -912,22 +920,27 @@ inline const char* MonosiriKind(const char* kind) {
     return kind;
 }
 
-// The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1
-// (main compares them one by one).
+/**
+ * The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1 (main compares
+ * them one by one).
+ */
 const char* const s_MonosiriAreas[] = {
     "gor", "tik", "gon", "hei", "nok", "stn", "stnroad", "win", "hou", "mri", "uro", "tou", "usu", "gra",
     "jin", "muj", "dou", "rsh", "hom", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las", "jon",
 };
 
-// The maps whose enemies count for another area than their own (main compares them one by one),
-// and the area each counts for (0x7100ee0670: the code of each entry).
+/**
+ * The maps whose enemies count for another area than their own (main compares them one by one), and the area
+ * each counts for (the code of each entry).
+ */
 const char* const s_MonosiriMaps[] = {
     "tou_01", "hei_02", "hei_03", "hei_04", "hei_05", "hei_06", "hei_07", "hei_08", "hei_09",
     "hei_10", "hei_11", "hei_12", "pik_02", "pik_03", "bom_00", "bom_03", "bom_04",
 };
 
-// The unit kinds that are tattled together (each list ends with UNITKIND_NULL; built by the
-// unit's static initializer, the lists at 0x71025d6ac8 on).
+/**
+ * The unit kinds that are tattled together (each list ends with UNITKIND_NULL).
+ */
 std::string s_MonosiriGroup0[] = {
     "UNITKIND_ENEMY_GESSO",
     "UNITKIND_ENEMY_GESSO_LEFT_ARM",
@@ -1034,7 +1047,6 @@ std::string s_MonosiriGroup16[] = {
     "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN",
     "UNITKIND_NULL",
 };
-// 0x7100ee05d8.
 std::string* const s_MonosiriGroups[] = {
     s_MonosiriGroup0,
     s_MonosiriGroup1,
@@ -1056,10 +1068,11 @@ std::string* const s_MonosiriGroups[] = {
     nullptr,
 };
 
-// Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in
-// the battle's tattles. `name` is the caller's 0x100-byte buffer for the GSWF name: main's buffers
-// are SetMonosiriFlag's own locals, laid out below the copied kind (an inlined local would be
-// placed first, above it).
+/**
+ * Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in the battle's
+ * tattles. `name` is the caller's 0x100-byte buffer for the GSWF name: main's buffers are SetMonosiriFlag's
+ * own locals, laid out below the copied kind (an inlined local would be placed first, above it).
+ */
 inline void MarkMonosiri(char* name, const std::string& kind) {
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
     pouch::g_Switch->setGswf(name, true);
@@ -1075,7 +1088,7 @@ inline void MarkMonosiri(char* name, const std::string& kind) {
 
 }  // namespace
 
-// 0x7100790090
+/** The tattle data of the unit kind called `kind` ("UNITKIND_ENEMY_..."), or null. */
 const MonosiriData* GetMonosiriData(const char* kind) {
     if (kind == nullptr) {
         return nullptr;
@@ -1091,9 +1104,8 @@ const MonosiriData* GetMonosiriData(const char* kind) {
     return nullptr;
 }
 
-// The index of the tattle data of unit kind `kind`, or 0.
-// 0x71007901b0
-// FAKE: noinline, so that it stays a call, as in main.
+/** The index of the tattle data of unit kind `kind`, or 0. */
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 GetMonosiriDataIndex(const char* kind) {
     if (kind == nullptr) {
         return 0;
@@ -1109,9 +1121,10 @@ __attribute__((noinline)) s32 GetMonosiriDataIndex(const char* kind) {
     return 0;
 }
 
-// The area that map `map` counts for in the tattle log: `area` (the map's own) unless the map
-// is one of s_MonosiriMaps; null for a null map or area.
-// 0x7100790940
+/**
+ * The area that map `map` counts for in the tattle log: `area` (the map's own) unless the map is one of
+ * s_MonosiriMaps; null for a null map or area.
+ */
 const char* GetMonosiriMapArea(const char* map, const char* area) {
     if (map == nullptr || area == nullptr) {
         return nullptr;
@@ -1124,8 +1137,7 @@ const char* GetMonosiriMapArea(const char* map, const char* area) {
     return area;
 }
 
-// The index in g_MonosiriPlaces of area code `area`, or 0.
-// 0x7100790b60
+/** The index in g_MonosiriPlaces of area code `area`, or 0. */
 s32 GetMonosiriAreaIndex(const char* area) {
     if (area == nullptr) {
         return 0;
@@ -1138,9 +1150,10 @@ s32 GetMonosiriAreaIndex(const char* area) {
     return 0;
 }
 
-// Whether the unit's kind has been tattled: in this battle, or before (its GSWF). The Shadow
-// Queen's first form in her last battle counts as the Shadow Queen.
-// 0x71007902e0
+/**
+ * Whether the unit's kind has been tattled: in this battle, or before (its GSWF). The Shadow Queen's first
+ * form in her last battle counts as the Shadow Queen.
+ */
 bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
     std::string kind = unit->m_Kind;
     const auto* setData = wld::btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
@@ -1155,8 +1168,7 @@ bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
     return ((wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] & (1 << (index % 32))) | static_cast<u32>(done)) != 0;
 }
 
-// Marks the unit kind `kind` as tattled, with every kind tattled together with it.
-// 0x7100790560
+/** Marks the unit kind `kind` as tattled, with every kind tattled together with it. */
 void SetMonosiriFlag(const std::string& kind) {
     std::string* group;
     for (s32 i = 0; (group = s_MonosiriGroups[i]) != nullptr; i++) {
@@ -1175,14 +1187,15 @@ void SetMonosiriFlag(const std::string& kind) {
     MarkMonosiri(buf, kind);
 }
 
-// 0x7100790e90
-// FAKE: noinline, so that it stays a call, as in main.
+/** The index in g_MonosiriPlaces of the place the unit kind was met in, or 0. */
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 GetMonosiriPlaceIndex(const char* kind) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     return pouch::g_Switch->getGsw(key.c_str());
 }
 
-// 0x7100791000
+/** Stores the place index the unit kind was met in (its GSW). */
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void SetMonosiriPlaceIndex(const char* kind, s32 index) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     pouch::g_Switch->setGsw(key.c_str(), index);

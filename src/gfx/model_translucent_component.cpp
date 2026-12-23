@@ -141,10 +141,10 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
             info.SetHeight(0x200);
             info.SetDepth(1);
             info.SetArrayLength(1);
-            info.SetTileMode(2);
+            info.SetImageStorageDimension(2);
             info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
             info.SetGpuAccessFlags(0xa0);
-            info.SetMultisampleCount(1);
+            info.SetMipCount(1);
             size = nn::gfx::Texture::CalculateMipDataSize(device, info);
             nn::gfx::Texture::CalculateMipDataAlignment(device, info);
         }

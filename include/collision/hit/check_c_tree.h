@@ -1,7 +1,7 @@
 #pragma once
 
 // The collision checks of characters against a map's octree (RTTI: collision::hit::CheckCTree),
-// shared through std::shared_ptr. Only the members the code decompiled so far uses are mapped.
+// shared through std::shared_ptr. Only the members the game code here uses are named.
 
 #include <functional>
 #include <memory>
@@ -158,11 +158,11 @@ public:
     // Tests `segment` against the mesh data's scene (with `filter` null) or the faces of `*filter`,
     // and keeps the hit in `result` when it is nearer than what `result` holds (0x710021f3d8).
     bool checkSegmentScene(const CollisionSegment& segment, CollisionResult* result, const u64* filter,
-                           const void* ignore, u64 mask, u64 exclude) const;
-    // The faces of kinds `mask` the segment from `start` to `end` meets, at most `max`; null when
-    // there are none (0x710021f664).
-    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
-                                                                   u64 mask, u32 max) const;
+                           const void* ignore, u64 exclude, u64 mask) const;
+    // The faces that touch the box around `center` with the half size `half`, without those of the
+    // kinds in `exclude`: at most `max`, and null when there are none.
+    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& center, const math::Vec3& half,
+                                                                   u64 exclude, u32 max) const;
 
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };

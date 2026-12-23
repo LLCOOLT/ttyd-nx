@@ -1,4 +1,4 @@
-// The display of an action command that mashes a button to escape (unit wld/btl/ui/ui_repeat_dly, 0x71007eb540).
+// The display of an action command that mashes a button to escape (unit wld/btl/ui/ui_repeat_dly).
 
 #include "wld/btl/ui/ui_repeat_dly.h"
 
@@ -19,7 +19,7 @@ namespace ui {
 
 UIRepeatDly::~UIRepeatDly() {}
 
-// Loads the meter and the buttons to mash.
+/** Loads the meter and the buttons to mash. */
 void UIRepeatDly::entry() {
     if (isEntried()) {
         return;
@@ -52,15 +52,17 @@ void UIRepeatDly::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIRepeatDly::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Keeps the button lit for a moment after each press, with a sound, and hides the display when its
-// closing animation is over.
+/**
+ * Keeps the button lit for a moment after each press, with a sound, and hides the display when its closing
+ * animation is over.
+ */
 void UIRepeatDly::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -91,7 +93,7 @@ void UIRepeatDly::update() {
     }
 }
 
-// Lights the key while it is being pressed (the two-button game's keys).
+/** Lights the key while it is being pressed (the two-button game's keys). */
 static inline void ChangeKeyType(UILayer* key, f32 timer) {
     if (timer > 0.0f) {
         key->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
@@ -100,6 +102,7 @@ static inline void ChangeKeyType(UILayer* key, f32 timer) {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIRepeatDly::drawAC() {
     if (m_State == REPEAT_DLY_STATE_SHOWN || m_State == REPEAT_DLY_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -251,17 +254,16 @@ void UIRepeatDly::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
-// 0x71007ec1e0
+/** Draws the display as the action command stands. */
 void UIRepeatDly::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIRepeatDly::show() {}
 
-// 0x71007ecc84
+/** Opens the display when the command starts (ac::RepeatDlyMain). */
 void UIRepeatDly::start() {
     ACWork* ac = g_BattleWork->m_AC;
     // The two-button game shows even when the unit is confused.
@@ -325,7 +327,7 @@ void UIRepeatDly::start() {
     m_State = REPEAT_DLY_STATE_SHOWN;
 }
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIRepeatDly::hide() {
     m_Base->hide();
     m_Escape->hide();
@@ -340,6 +342,7 @@ void UIRepeatDly::hide() {
     }
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIRepeatDly::setup() {
     if (m_Base->isReady() && m_Escape->isReady() && m_Escape2->isReady() && m_Key->isReady() && m_Mash->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -361,6 +364,7 @@ void UIRepeatDly::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIRepeatDly::getType() {
     return GetStaticType();
 }

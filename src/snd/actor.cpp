@@ -1,5 +1,4 @@
-// snd::Actor (unit snd/actor from 0x7100027834; the unit also holds snd::Effect and the
-// constructor of snd::EffectSignal, in src/snd/effect.cpp and src/snd/effect_signal.cpp).
+// snd::Actor: a named position in the world that voices play at and follow.
 
 #include "snd/actor.h"
 
@@ -9,23 +8,20 @@
 #include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/proxy.h"
-#include "snd/target/base.h"
+#include "snd/target/base_nx.h"
 
 namespace snd {
 
-// 0x7100027834
 Actor::Actor(Manager* owner, const char* name, s32 type, s32 option)
     : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false), m_MovePos(),
-      m_TargetPos(), m_IsActive(false), pad_901(), m_IsTargetPosChanged(false), m_IsPosReset(false),
+      m_TargetPos(), m_IsActive(false), reserved_901(), m_IsTargetPosChanged(false), m_IsPosReset(false),
       m_IsWarp(false), m_ScaleXZ(1.0f), m_ScaleY(1.0f), m_Flags(0) {
-    // ActorTarget is target::Sound3DActor seen from the actor (actor.h).
-    m_Target = reinterpret_cast<target::ActorTarget*>(g_Target->CreateSound3DActor(type, option));
+    m_Target = static_cast<target::Sound3DActorNX*>(g_Target->CreateSound3DActor(type, option));
     SetFlags(g_Proxy->GetOutputChannelCount());
 }
 
-// 0x7100027970 (the deleting destructor is 0x7100027a70)
 Actor::~Actor() {
-    g_Target->DestroySound3DActor(reinterpret_cast<target::Sound3DActor*>(m_Target));
+    g_Target->DestroySound3DActor(m_Target);
     m_Target = nullptr;
     if (m_TriggerSet.isValid()) {
         m_Owner->m_TriggerManager->DestroyTriggerSet(m_TriggerSet);
@@ -37,13 +33,10 @@ Actor::~Actor() {
     }
 }
 
-// 0x7100027ae4
 void Actor::Release() { m_Owner->DestroyReleasedActor(this); }
 
-// 0x7100027af0
 void Actor::Update() {}
 
-// 0x7100027af4
 void Actor::UpdateActor(f32 frames) {
     if (!m_IsActive) {
         return;
@@ -107,34 +100,30 @@ void Actor::UpdateActor(f32 frames) {
     }
 }
 
-// 0x71000284e8
 void Actor::ApplyScale(f32& x, f32& y, f32& z) {
     Listener* listener = m_Owner->GetListener(m_Target->m_Index);
     if (listener == nullptr) {
         return;
     }
-    f32 scaleXZ = m_ScaleXZ * listener->GetScaleXZ();
+    f32 scaleXZ = m_ScaleXZ * listener->GetDepthScale();
     if (scaleXZ != 1.0f) {
-        fnd::Vec3 center = listener->GetListenerPos();
-        f32 angle = static_cast<Param*>(listener)->GetStartTime();
+        fnd::Vec3 center = listener->GetPos();
+        f32 angle = listener->GetAngle();
         f32 dx = x - center.x;
         f32 dz = z - center.z;
-        // FIXME: Param slot 34 of the listener gives the angle; GetStartTime is the slot's name in
-        // Param, which the listener must override.
         fnd::Rotate(angle, &dx, &dz);
         dz = scaleXZ * dz;
         fnd::Rotate(fnd::NormalizeAngle(-angle), &dx, &dz);
         x = dx + center.x;
         z = dz + center.z;
     }
-    f32 scaleY = m_ScaleY * listener->GetScaleY();
+    f32 scaleY = m_ScaleY * listener->GetHeightScale();
     if (scaleY != 1.0f) {
-        fnd::Vec3 center = listener->GetListenerPos();
+        fnd::Vec3 center = listener->GetPos();
         y = scaleY * (y - center.y) + center.y;
     }
 }
 
-// 0x7100028640
 void Actor::UpdateTarget() {
     if (!m_IsActive || !m_IsTargetPosChanged) {
         return;
@@ -142,16 +131,14 @@ void Actor::UpdateTarget() {
     m_IsTargetPosChanged = false;
     if (m_IsPosReset) {
         m_IsPosReset = false;
-        m_Target->ResetPos();
+        m_Target->ResetPosition();
     }
     fnd::Vec3 pos = m_TargetPos;
-    m_Target->SetPos(pos);
+    m_Target->SetPosition(pos);
 }
 
-// 0x71000286c4
 void Actor::Detach() { m_Owner->ReleaseActor(this); }
 
-// 0x71000286d0
 void Actor::SetPos(f32 x, f32 y, f32 z) {
     if (m_Pos.x != x || m_Pos.y != y || m_Pos.z != z) {
         m_Pos.x = x;
@@ -170,10 +157,8 @@ void Actor::SetPos(f32 x, f32 y, f32 z) {
     m_IsActive = true;
 }
 
-// 0x7100028818
 void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
 
-// 0x7100028840
 void Actor::MovePos(const fnd::Vec3& pos) {
     f32 x = pos.x;
     f32 y = pos.y;
@@ -186,7 +171,7 @@ void Actor::MovePos(const fnd::Vec3& pos) {
     m_IsActive = true;
 }
 
-// 0x7100028864
+/** Asks for the actor to be put at `pos` at the next update, without moving there. */
 void Actor::WarpPos(const fnd::Vec3& pos) {
     f32 x = pos.x;
     f32 y = pos.y;
@@ -199,7 +184,6 @@ void Actor::WarpPos(const fnd::Vec3& pos) {
     m_IsActive = true;
 }
 
-// 0x7100028888
 void Actor::GetPos(f32& x, f32& y, f32& z) const {
     if (Actor* parent = m_Parent.Get<Actor>()) {
         parent->GetPos(x, y, z);
@@ -210,7 +194,6 @@ void Actor::GetPos(f32& x, f32& y, f32& z) const {
     z = m_Pos.z;
 }
 
-// 0x710002899c
 fnd::Vec3 Actor::GetPos() const {
     f32 x;
     f32 y;
@@ -219,10 +202,9 @@ fnd::Vec3 Actor::GetPos() const {
     return fnd::Vec3(x, y, z);
 }
 
-// 0x7100028a54
-void Actor::GetVelocity(f32& x, f32& y, f32& z) const {
+void Actor::GetSurroundPos(f32& x, f32& y, f32& z) const {
     if (Actor* parent = m_Parent.Get<Actor>()) {
-        parent->GetVelocity(x, y, z);
+        parent->GetSurroundPos(x, y, z);
         return;
     }
     x = m_TargetPos.x;
@@ -230,20 +212,17 @@ void Actor::GetVelocity(f32& x, f32& y, f32& z) const {
     z = m_TargetPos.z;
 }
 
-// 0x7100028b68
-fnd::Vec3 Actor::GetVelocity() const {
+fnd::Vec3 Actor::GetSurroundPos() const {
     f32 x;
     f32 y;
     f32 z;
-    GetVelocity(x, y, z);
+    GetSurroundPos(x, y, z);
     return fnd::Vec3(x, y, z);
 }
 
-// Sets a free number on the actor's sound in the back end.
-// 0x7100028c20
+/** Sets a free number on the actor's sound in the back end. */
 void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
 
-// 0x7100028c30
 f32 Actor::CalcVolume() const {
     f32 volume = Param::CalcVolume();
     if (m_Action.isValid()) {
@@ -252,7 +231,7 @@ f32 Actor::CalcVolume() const {
     return volume;
 }
 
-// 0x7100028cec
+/** The low-pass value of the actor: its two own values, that of its distance and that of its action set. */
 f32 Actor::CalcLpf() const {
     f32 lpf = m_Lpf.GetValue() + m_LpfEx.GetValue() + m_DistanceLpf;
     if (m_Action.isValid()) {
@@ -261,25 +240,18 @@ f32 Actor::CalcLpf() const {
     return lpf;
 }
 
-// 0x7100028db4: GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in the class.
-
-// Sets all flags of the actor. They start out as the number of output channels.
-// 0x7100028e14
+/** Sets all flags of the actor. They start out as the number of output channels. */
 void Actor::SetFlags(u32 flags) { m_Flags = flags; }
 
-// 0x7100028e1c
 u32 Actor::GetFlags() const { return m_Flags; }
 
-// Sets the given flags of the actor and leaves the others.
-// 0x7100028e24
+/** Sets the given flags of the actor and leaves the others. */
 void Actor::OnFlags(u32 flags) { m_Flags |= flags; }
 
-// Clears the given flags of the actor.
-// 0x7100028e34
+/** Clears the given flags of the actor. */
 void Actor::OffFlags(u32 flags) { m_Flags &= ~flags; }
 
-// Whether any of the given flags is set.
-// 0x7100028e44
+/** Whether any of the given flags is set. */
 bool Actor::IsFlags(u32 flags) const { return (m_Flags & flags) != 0; }
 
 }  // namespace snd

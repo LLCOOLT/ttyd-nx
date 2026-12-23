@@ -39,26 +39,6 @@ s32 PuniSystem::Next() {
     return m_RandB;
 }
 
-// The puni system's memory (0x7100842850), its update (0x7100a8fcc0), its start (0x71008042d0)
-// and the creation of `count` characters of the group `name` (0x7100a8eb40).
-void InitPuniMemory();
-void UpdatePuniSystem();
-void InitPuniSystem();
-void CreatePunis(s32 count, const char* name, void (*init)(Puni*), void (*update)(Puni*), void (*draw)(Puni*));
-// The callbacks CreatePunis takes (0x7100842a50, 0x7100840b30, 0x7100842fc0).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) void InitPuniCallback(Puni* puni);
-void UpdatePuniCallback(Puni* puni);
-__attribute__((visibility("hidden"))) void DrawPuniCallback(Puni* puni);
-// The local word `index` of the group `base` as LswData (0x7100803620, 0x7100803780).
-void GetLswData(const std::string& base, s32 index, LswData* data);
-void SetLswData(const std::string& base, s32 index, const LswData* data);
-// Allocates the texture buffer of the puni counter (0x7100804a60).
-void MakePuniTexBuf();
-
-// The name of the puni group the system creates (0x71025e1f40). Hidden: main reaches it directly.
-extern __attribute__((visibility("hidden"))) const char* g_PuniGroupName;
-
 // The mazes SetMaze gives the maps (0x7100f07244, 0x7100f072c6, 0x7100f0731a, 0x7100f0736e,
 // 0x7100f07434): mri_06's, mri_09's with and without its wall, mri_16's and mri_17's. Hidden:
 // main reaches them directly.
@@ -70,45 +50,45 @@ extern __attribute__((visibility("hidden"))) const u16 g_PuniMaze17[];
 
 }  // namespace mri
 
-// The number of points of `path` and the end marker that closes it.
-static inline void CountPath(const u32* path, s32* lengthOut, u32* endOut) {
-    u64 length = 0;
+// The number of pictures of a motion and the marker that closes it.
+static inline void CountMotion(const u32* frames, s32* countOut, u32* endOut) {
+    u64 count = 0;
     u32 end;
 again:
-    end = path[length];
-    if (end < 0xfffffffe) {
-        length++;
-        // FAKE: main's loop keeps its test at the top.
+    end = frames[count];
+    if (end < mri::PuniSystem::MOTION_END_HOLD) {
+        count++;
+        // FAKE: main's loop keeps its test at the top (docs/FAKES.md).
         FAKE_GOTO(again);
     }
     *endOut = end;
-    *lengthOut = static_cast<s32>(length);
+    *countOut = static_cast<s32>(count);
 }
 
-// Gives the system the punis' paths, starts it and creates the characters of the puni group.
+// Gives the system the motions, starts it and creates the characters of the puni group.
 // The first call only resets the script work and waits a frame.
 // 0x7100a91a50
 static void Init() {
-    const char* name = mri::g_PuniGroupName;
+    const mri::PuniMotionFrame* frames = mri::g_PuniMotionFrames;
     if (as::Context::running()->isFirstCall()) {
         mri::PuniScriptWork& work = mri::g_PuniScriptWork;
-        work.m_InitState = 0;
-        work.m_KururinFloor = nullptr;
+        work.m_EntryCount = 0;
+        work.m_Entries = nullptr;
         work.m_FadeDisabled = 1;
         as::Context::running()->wait();
         return;
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
-    for (s32 i = 0; i < mri::PuniSystem::PATH_TABLE_COUNT; i++) {
-        const u32* path = mri::g_PuniPathsA[i];
-        system->m_PathTables[0].m_Paths[i] = path;
-        CountPath(path, &system->m_PathTables[0].m_Lengths[i], &system->m_PathTables[0].m_Ends[i]);
-        path = mri::g_PuniPathsB[i];
-        system->m_PathTables[1].m_Paths[i] = path;
-        CountPath(path, &system->m_PathTables[1].m_Lengths[i], &system->m_PathTables[1].m_Ends[i]);
+    for (s32 i = 0; i < mri::PuniSystem::MOTION_COUNT; i++) {
+        const u32* motion = mri::g_PuniMotions[i];
+        system->m_Motions[0].m_Frames[i] = motion;
+        CountMotion(motion, &system->m_Motions[0].m_Counts[i], &system->m_Motions[0].m_Ends[i]);
+        motion = mri::g_TogeMotions[i];
+        system->m_Motions[1].m_Frames[i] = motion;
+        CountMotion(motion, &system->m_Motions[1].m_Counts[i], &system->m_Motions[1].m_Ends[i]);
     }
     mri::InitPuniSystem();
-    mri::CreatePunis(0xd2, name, mri::InitPuniCallback, mri::UpdatePuniCallback,
+    mri::CreatePunis(mri::PUNI_MAX, frames, mri::InitPuniCallback, mri::UpdatePuniCallback,
                      mri::DrawPuniCallback);
     as::Context::current()->done();
 }
@@ -357,7 +337,7 @@ static void PidersCheck() {
 // Writes `pos` into the data in tenths, a byte at a time (the data is not aligned), and gives the
 // data back for SetLswData: main fills it after the call's name and index.
 static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos) {
-    u8* bytes = reinterpret_cast<u8*>(data);
+    u8* bytes = data->m_Bytes;
     s16 x = pos.get_x() / 0.1f;
     s16 y = pos.get_y() / 0.1f;
     bytes[1] = x;
@@ -395,7 +375,7 @@ static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
 // offset 3 before offset 0 (a 7-byte memset is emitted the other way round).
 static inline const mri::LswData* ZeroLswData(mri::LswData* data) {
     const u32 zero = 0;
-    std::memcpy(reinterpret_cast<u8*>(data) + 3, &zero, sizeof(zero));
+    std::memcpy(data->m_Bytes + 3, &zero, sizeof(zero));
     std::memcpy(data, &zero, sizeof(zero));
     return data;
 }
@@ -500,7 +480,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         }
         if ((puni.m_Flags & mri::PUNI_FLAG_Hagure) == 0) {
             data = {};
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Number - 1, &data);
             mri::ResetPuni(&puni);
             bool toEntrance = std::strcmp(areaname.c_str(), "mri_00") == 0;
             puni.m_Mode = toEntrance ? mri::PUNI_MODE_STOP : mri::PUNI_MODE_EXIT;
@@ -511,7 +491,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         } else {
             math::Vec3 pos = puni.m_Pos;
             data.m_Area = mri::g_PuniSystem->m_AreaCode;
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, PackLswData(&data, pos));
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Number - 1, PackLswData(&data, pos));
         }
     }
     if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
@@ -604,7 +584,7 @@ static s32 GetHagureData(s32 index, s32& outX, s32& outY, s32& outZ) {
     std::string group("LSW_MRI_GUIDE_HAGURE");
     mri::LswData data;
     mri::GetLswData(group, index, &data);
-    const u8* bytes = reinterpret_cast<const u8*>(&data);
+    const u8* bytes = data.m_Bytes;
     s32 area = data.m_Area;
     s32 x = bytes[1] | (bytes[2] << 8);
     if (bytes[2] & 0x80) x |= 0xffff0000;
@@ -761,13 +741,13 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
             // order of the constants before the loop and with it the registers.
             __builtin_assume(stray || mri::g_PuniSystem != nullptr);
             puni->m_Anim = 0;
-            puni->m_AnimTime = 1000;
+            puni->m_PrevAnim = 1000;
             puni->m_SubMode = 0;
             puni->m_Pos = math::Vec3(x, y, z);
             puni->m_PrevPos = math::Vec3(x, y, z);
             puni->m_Radius = 0.6f;
-            puni->m_Height = 0.2f;
-            puni->m_Weight = 0.3f;
+            puni->m_Territory = 0.2f;
+            puni->m_ParentTerritory = 0.3f;
             puni->m_Hp = mri::PUNI_PARA_HP;
             puni->m_MaxHp = mri::PUNI_PARA_HP;
             puni->m_HpAdd = mri::PUNI_PARA_HPADD;
@@ -821,15 +801,15 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
         f32 z = zMin + zOffset;
         u32 flags = puni.m_Flags;
         puni.m_Mode = 0;
-        puni.m_Random = num;
+        puni.m_Number = num;
         puni.m_Anim = 0;
-        puni.m_AnimTime = 1000;
+        puni.m_PrevAnim = 1000;
         puni.m_SubMode = 0;
         puni.m_Pos = math::Vec3(x, sy, z);
         puni.m_PrevPos = math::Vec3(x, sy, z);
         puni.m_Radius = 0.6f;
-        puni.m_Height = 0.2f;
-        puni.m_Weight = 0.3f;
+        puni.m_Territory = 0.2f;
+        puni.m_ParentTerritory = 0.3f;
         puni.m_Hp = mri::TOGE_PARA_HP;
         puni.m_MaxHp = mri::TOGE_PARA_HP;
         puni.m_HpAdd = mri::TOGE_PARA_HPADD;
@@ -892,19 +872,19 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     Puni& puni = mri::g_Punis[num];
     math::Vec3 pos(x, y, z);
     puni.m_Anim = 0;
-    puni.m_AnimTime = 1000;
+    puni.m_PrevAnim = 1000;
     puni.m_SubMode = 0;
     puni.m_Damage = 0;
     puni.m_DamageCount = 0;
     puni.m_HitCount = 0;
     puni.m_Radius = 0.6f;
-    puni.m_Height = 0.2f;
+    puni.m_Territory = 0.2f;
     u32 flags = puni.m_Flags;
     u32 m = static_cast<u16>(mode);
     // FAKE: an empty asm hides `m` from the optimiser.
     FAKE_VALUE(m);
     puni.m_Mode = m;
-    puni.m_Weight = 0.3f;
+    puni.m_ParentTerritory = 0.3f;
     puni.m_Hp = mri::TOGE_PARA_HP;
     puni.m_MaxHp = mri::TOGE_PARA_HP;
     puni.m_HpAdd = mri::TOGE_PARA_HPADD;
@@ -972,13 +952,13 @@ static void InitPuniSub(s32 num, u16 mode, s32 check, f32 x, f32 y, f32 z) {
     }
     // FAKE: the character is addressed again by a byte offset from the same base.
     Puni& p = *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(punis) + num * sizeof(Puni));
-    p.m_AnimTime = 1000;
+    p.m_PrevAnim = 1000;
     p.m_Mode = mode;
     p.m_Anim = 0;
     p.m_Radius = 0.6f;
-    p.m_Height = 0.2f;
+    p.m_Territory = 0.2f;
     p.m_SubMode = 0;
-    p.m_Weight = 0.3f;
+    p.m_ParentTerritory = 0.3f;
     p.m_Hp = mri::PUNI_PARA_HP;
     p.m_MaxHp = mri::PUNI_PARA_HP;
     p.m_HpAdd = mri::PUNI_PARA_HPADD;
@@ -1046,7 +1026,7 @@ static u16 GetAnim(s32 num) {
 static void SetAnim(s32 num, u16 pose) {
     Puni& puni = mri::g_Punis[num];
     puni.m_Anim = pose;
-    puni.m_AnimTime = 1000;
+    puni.m_PrevAnim = 1000;
     as::Context::current()->done();
 }
 
@@ -1058,9 +1038,9 @@ static void Korokoro(s32 num, f32 setturn, f32 setend) {
     if (punis[num].m_Anim == mri::POSE_ROL_NUM) {
         if (as::Context::running()->isFirstCall()) {
             if (!(punis[num].m_Flags & mri::PUNI_FLAG_Puni)) {
-                punis[num].m_RollSpeed = 0.8f;
+                punis[num].m_OffsetY = 0.8f;
             } else {
-                punis[num].m_RollScale = 0.8f;
+                punis[num].m_RollPivotY = 0.8f;
             }
         }
         punis[num].m_Roll += setturn;
@@ -1068,9 +1048,9 @@ static void Korokoro(s32 num, f32 setturn, f32 setend) {
         return;
     }
     if (!(punis[num].m_Flags & mri::PUNI_FLAG_Puni)) {
-        punis[num].m_RollSpeed = 0.0f;
+        punis[num].m_OffsetY = 0.0f;
     } else {
-        punis[num].m_RollScale = 0.0f;
+        punis[num].m_RollPivotY = 0.0f;
     }
     punis[num].m_Roll = setend;
     as::Context::current()->done();
@@ -1149,7 +1129,7 @@ static void SetMode(s32 num, u16 mode) {
     puni.m_Mode = mode;
     puni.m_PrevMode = mode;
     puni.m_SubMode = 0;
-    puni.m_AnimTime = 1000;
+    puni.m_PrevAnim = 1000;
     mri::ResetPuni(&puni);
     mri::StartPuniMode(&puni);
     as::Context::current()->done();
@@ -1287,7 +1267,7 @@ static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3
         std::string group(base.c_str());
         mri::LswData data;
         mri::GetLswData(group, index, &data);
-        const u8* bytes = reinterpret_cast<const u8*>(&data);
+        const u8* bytes = data.m_Bytes;
         s32 x = bytes[1] | (bytes[2] << 8);
         if (bytes[2] & 0x80) x |= 0xffff0000;
         s32 y = bytes[3] | (bytes[4] << 8);
@@ -1309,7 +1289,7 @@ static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 
     {
         std::string group(base.c_str());
         mri::LswData data;
-        u8* bytes = reinterpret_cast<u8*>(&data);
+        u8* bytes = data.m_Bytes;
         const f32* xyz = reinterpret_cast<const f32*>(&pos);
         s16 x = xyz[0] / 0.1f;
         s16 y = xyz[1] / 0.1f;
@@ -1443,7 +1423,7 @@ static s32 CountArea(math::Vec3 center, f32 size) {
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     while (i < mri::MIKATA_KAZU) {
         Puni& puni = mri::PuniAt(offset);
-        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Random != 3 &&
+        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Number != 3 &&
             puni.m_Mode != mri::PUNI_MODE_HAGURE) {
             math::Vec3 d = center - puni.m_Pos;
             if (!(std::fabs(d.get_y()) > 1.0f) && !(std::fabs(d.get_x()) > size) &&
@@ -1467,8 +1447,8 @@ static void AllDamagePose() {
             puni->m_SubMode = 0;
             puni->m_Rolling = false;
             puni->m_Roll = 0.0f;
-            puni->m_RollScale = 0.0f;
-            puni->m_RollSpeed = 0.0f;
+            puni->m_RollPivotY = 0.0f;
+            puni->m_OffsetY = 0.0f;
         }
     }
     as::Context::current()->done();
@@ -1652,10 +1632,10 @@ static void AllSave() {
             math::Vec3 pos = puni.m_Pos;
             mri::LswData data;
             data.m_Area = mri::g_PuniSystem->m_AreaCode;
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, PackLswData(&data, pos));
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Number - 1, PackLswData(&data, pos));
         } else {
             mri::LswData data = {};
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Number - 1, &data);
         }
     }
     as::Context::current()->done();
@@ -1708,7 +1688,7 @@ static s32 GetTalk2Id() {
 
 // The punis within 3 of `cpos` hop on the turning floor.
 static void KururinFloorHop(const math::Vec3& cpos) {
-    if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
+    if (mri::g_PuniScriptWork.m_Entries != nullptr) {
         Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
         for (s32 i = 0; i < mri::MIKATA_KAZU; i++) {
             if ((puni->m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
@@ -1716,8 +1696,8 @@ static void KururinFloorHop(const math::Vec3& cpos) {
                 !(std::fabs(puni->m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
                 puni->m_PrevMode = puni->m_Mode;
                 mri::ResetPuni(puni);
-                puni->m_Floor = mri::g_PuniSystem->m_KururinFloor;
-                puni->m_Mode = 0x1f;
+                puni->m_Opponent = mri::g_PuniSystem->m_Mario;
+                puni->m_Mode = mri::PUNI_MODE_JUMP;
                 puni->m_SubMode = 0;
                 puni->m_Anim = mri::POSE_WON_NUM;
             }
@@ -1729,7 +1709,7 @@ static void KururinFloorHop(const math::Vec3& cpos) {
 
 // The punis within 3 of `cpos` jump on the turning floor.
 static void KururinFloorJump(const math::Vec3& cpos) {
-    if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
+    if (mri::g_PuniScriptWork.m_Entries != nullptr) {
         Puni* puni = &mri::g_Punis[mri::MIKATA_NUM];
         for (s32 i = 0; i < mri::MIKATA_KAZU; i++) {
             if ((puni->m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) == mri::PUNI_FLAG_Active &&
@@ -1737,8 +1717,8 @@ static void KururinFloorJump(const math::Vec3& cpos) {
                 !(std::fabs(puni->m_Pos.get_z() - cpos.get_z()) > 3.0f)) {
                 puni->m_PrevMode = puni->m_Mode;
                 mri::ResetPuni(puni);
-                puni->m_Floor = mri::g_PuniSystem->m_KururinFloor;
-                puni->m_Mode = 0x20;
+                puni->m_Opponent = mri::g_PuniSystem->m_Mario;
+                puni->m_Mode = mri::PUNI_MODE_HIGH_JUMP;
                 puni->m_SubMode = 0;
                 puni->m_Anim = mri::POSE_WON_NUM;
             }
@@ -1751,7 +1731,7 @@ static void KururinFloorJump(const math::Vec3& cpos) {
 // True when a puni is within 3 of `cpos` on the turning floor.
 static bool KururinFloorCheckOnPuni(const math::Vec3& cpos) {
     bool on = false;
-    if (mri::g_PuniScriptWork.m_KururinFloor != nullptr) {
+    if (mri::g_PuniScriptWork.m_Entries != nullptr) {
         Puni* punis = &mri::g_Punis[mri::MIKATA_NUM];
         for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++, punis++) {
             Puni& puni = *punis;

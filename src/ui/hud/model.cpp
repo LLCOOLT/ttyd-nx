@@ -1,6 +1,6 @@
 // ui::hud::Model, the HUD layouts the ui::model natives drive (RTTI ui::hud::Model). Its members are a unit
-// of their own in main, before the natives (0x710097fb58-0x7100981a9c: after the previous unit's throw
-// stubs, and the natives call them out of line).
+// of their own in main, before the natives (after the previous unit's throw stubs, and the natives call them
+// out of line).
 
 #include <algorithm>
 #include <cstring>
@@ -44,19 +44,21 @@
 namespace ui {
 namespace hud {
 
-// The numbers the status bar would show now (0x710096c9c0, src/ui/hud_4.cpp).
+/** The numbers the status bar would show now (src/ui/hud_4.cpp). */
 void GetStatusValues(StatusValues* values);
 
-// The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp).
+/** The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp). */
 s32 IconGetIndex(const char* name, bool is3d);
 
-// The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp: inlined only at
-// the link, so the member addresses computed before the call stay before its loop).
+/**
+ * The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp: inlined only at the link,
+ * so the member addresses computed before the call stay before its loop).
+ */
 gfx::SceneObj* FindScene(const char* name);
 
 namespace {
 
-// The text locator called `node` of `model` in `root`; it must exist.
+/** The text locator called `node` of `model` in `root`; it must exist. */
 inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
     gfx::models::DefaultObj* obj = model->m_Obj;
     UI* ui = root->m_UIs;
@@ -72,32 +74,32 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
     return ui;
 }
 
+/** The text writer of a text locator. */
 inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer.get(); }
 
-// The size of the buffer a message is expanded into.
+/** The size of the buffer a message is expanded into. */
 const s32 TEXT_SIZE = 0x100;
 
-// Prints `length` units of `text` on `writer` from its origin, in the style of `msgLabel`.
+/** Prints `length` units of `text` on `writer` from its origin, in the style of `msgLabel`. */
 inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char16_t* text, s32 length) {
     writer->resetCursor();
     writer->StartPrint();
     msg::SetTextStyle(writer, msgLabel);
     {
         nn::font::TextWriterBase<u16> printer(*writer);
-        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
         writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
     }
     writer->EndPrint();
 }
 
-// The locators of the coin counter's digits, the highest first.
+/** The locators of the coin counter's digits, the highest first. */
 // FAKE: used keeps the absolute pointers.
 __attribute__((used)) static const char* s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03", "Lct_04", "Lct_05", "Lct_06"};
 const s32 COIN_DIGIT_COUNT = 6;
 
 }  // namespace
 
-// 0x710097fb58
 Model::Model(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Loading = false;
     m_Visible = false;
@@ -106,13 +108,12 @@ Model::Model(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_CloseOnMapChange = true;
 }
 
-// 0x710097fcc4
 Model::~Model() {
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x710097ffb4
+/** Starts loading layout `name`, into the fade scene when `priority`, else into the field's 2D scene. */
 void Model::setup(const char* name, bool priority) {
     m_Name = name;
     SceneNode* root = m_Node;
@@ -121,20 +122,20 @@ void Model::setup(const char* name, bool priority) {
     m_Loading = true;
 }
 
-// 0x71009800b8
+/** Starts loading layout `name` into the fade scene. */
 void Model::setupToFadeScene(const char* name) {
     m_Name = name;
     m_Layer.setup(name, m_Node, FindScene("fade_scene"), true);
     m_Loading = true;
 }
 
-// 0x71009801a4
+/** Asks the HUD manager to delete the layout. */
 void Model::close() {
     m_Loading = false;
     m_Destroy = true;
 }
 
-// 0x71009801b4
+/** Builds the layout once it has loaded; true when that is done. */
 bool Model::prepare() {
     if (m_LayoutReady) {
         return true;
@@ -143,12 +144,12 @@ bool Model::prepare() {
         return false;
     }
     m_Layer.build();
-    m_Layer.refresh();
+    m_Layer.hide();
     m_LayoutReady = true;
     return true;
 }
 
-// 0x7100980258
+/** Shows the icon of item `itemId` on the layout. */
 void Model::itemTextureReplace(const char* itemId) {
     Manager* manager = g_Manager;
     void* g3dModel = m_Layer.m_Model->m_Obj->getG3dModel();
@@ -166,12 +167,12 @@ void Model::itemTextureReplace(const char* itemId) {
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
-// 0x7100980318
+/** Makes a locator on bone `lctNode` of the model on locator `node`. */
 void Model::createLocator(const char* node, const char* lctNode) {
     m_Layer.getPartModel(node)->createLocator(lctNode);
 }
 
-// 0x71009803c8
+/** The world position of locator `node` of the model on locator `lct`, zero when there is none. */
 math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
     BindModel* part = m_Layer.getPartModel(lct);
     gfx::lct::Locator* locator = part->m_Obj->m_Locators->findLocator(node);
@@ -181,18 +182,18 @@ math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
     return math::Vec3Static::Zero();
 }
 
-// 0x710098050c
+/** Sets where text node `node` starts to print. */
 void Model::setTextCursor(const char* node, f32 x, f32 y) {
     GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->setOrigin(x, y);
 }
 
-// 0x71009805c4
+/** Aligns text node `node` to the left. */
 void Model::setTextDrawFlagLeft(const char* node) {
     // nn::font's vertical-middle flag with the lines left-aligned.
     GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->SetDrawFlag(0x100);
 }
 
-// 0x710098066c
+/** Sets the height of a line of text node `node`. */
 void Model::setTextLineHeight(const char* node, s32 height) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node));
     const nn::font::Font* font = writer->GetFont();
@@ -200,7 +201,7 @@ void Model::setTextLineHeight(const char* node, s32 height) {
     writer->SetLineSpace(static_cast<f32>(height) - lineFeed * writer->GetScaleY());
 }
 
-// 0x7100980744
+/** The width of message `msgLabel` on text node `node`. */
 s32 Model::calcTextWidth(const char* node, const char* msgLabel) {
     const u16* text = msg::g_Manager->getText(msgLabel);
     s32 size = msg::g_Manager->getTextSize(msgLabel);
@@ -211,7 +212,7 @@ s32 Model::calcTextWidth(const char* node, const char* msgLabel) {
     return static_cast<s32>(rect.right - rect.left);
 }
 
-// 0x7100980884
+/** Prints message `msgLabel` on text node `node`. */
 void Model::setText(const char* node, const char* msgLabel) {
     msg::pm2::InsertValues values;
     char16_t text[TEXT_SIZE];
@@ -219,7 +220,7 @@ void Model::setText(const char* node, const char* msgLabel) {
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-// 0x7100980aac
+/** The same with one number inserted. */
 void Model::setText(const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value);
@@ -228,7 +229,7 @@ void Model::setText(const char* node, const char* msgLabel, s32 value) {
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-// 0x7100980ce0
+/** The same with two numbers. */
 void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
@@ -238,7 +239,7 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-// 0x7100980f20
+/** The same with three numbers. */
 void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2, s32 value3) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
@@ -249,10 +250,12 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-// 0x7100981168
+/** The same with a text and a number. */
 void Model::setText(const char* node, const char* msgLabel, const char* value1, s32 value2) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
+    // FAKE: the move assignment of a Value written out byte by byte: main clears the slot's string as the older
+    // libc++ does (its flag, then 23 bytes), and the type's address lives on past the delete.
     bool hasHeap = (reinterpret_cast<u8*>(&values.values[1])[0x10] & 1) != 0;
     const std::type_info* ti = &typeid(s32);
     values.values[1].type = ti;
@@ -272,7 +275,7 @@ void Model::setText(const char* node, const char* msgLabel, const char* value1, 
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-// 0x7100981478
+/** Prints message `msgLabel` with three numbers on node `node` of the model on locator `lct`. */
 void Model::setBindText(const char* lct, const char* node, const char* msgLabel, s32 value, s32 value1,
                         s32 value2) {
     msg::pm2::InsertValues values;
@@ -284,7 +287,10 @@ void Model::setBindText(const char* lct, const char* node, const char* msgLabel,
     PrintText(GetWriter(m_Layer.findUI(lct, node)), msgLabel, text, length);
 }
 
-// 0x7100981694
+/**
+ * Shows digit `digit` (0 the highest) of the coin counter as `value`, or moves it out of sight for a negative
+ * value.
+ */
 void Model::setCoinDigit(s32 digit, s32 value) {
     const char* lct = s_CoinDigitLocators[digit];
     for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
@@ -324,7 +330,7 @@ void Model::setCoinDigit(s32 digit, s32 value) {
     }
 }
 
-// 0x7100981850
+/** Shows `num` coins on the layout's digits, at most 999999. */
 void Model::setupCoin(s32 num) {
     s32 coins = num < 0 ? 0 : num;
     if (coins > 999998) {
@@ -364,7 +370,7 @@ put_digits:
     }
 }
 
-// 0x71009819c0
+/** One frame of the layout, shown or hidden as m_Visible says. */
 void Model::update() {
     if (!prepare()) {
         return;
@@ -372,7 +378,7 @@ void Model::update() {
     if (m_Visible) {
         m_Layer.show();
     } else {
-        m_Layer.hide();
+        m_Layer.hideOutOfLine();
     }
     m_Layer.update();
 }

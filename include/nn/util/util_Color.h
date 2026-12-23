@@ -10,7 +10,7 @@
 namespace nn {
 namespace util {
 
-// An 8-bit RGBA colour.
+/** An 8-bit RGBA colour. */
 class Color4u8 {
 public:
     static const Color4u8 ConstantBlack;
@@ -33,7 +33,7 @@ public:
     uint8_t a;
 };
 
-// A floating-point RGBA colour held in one NEON register, channels nominally in [0, 1].
+/** A floating-point RGBA colour held in one NEON register, channels nominally in [0, 1]. */
 class Color4f {
 public:
     static const Color4f ConstantBlack;

@@ -8,7 +8,7 @@
 namespace snd {
 namespace fx {
 
-// The reverb's parameters in the sound data: times in milliseconds.
+/** The reverb's parameters in the sound data: times in milliseconds. */
 struct ReverbParam {
     s32 earlyMode;
     f32 earlyGain;
@@ -31,7 +31,7 @@ public:
     void Update() override {}
     SND_RUNTIME_TYPEINFO(FxBase)
 
-    // Sets the effect's parameters from its data, scaled by `rate`.
+    /** Sets the effect's parameters from its data, scaled by `rate`. */
     virtual void SetParam(f32 rate, const ReverbParam* param) {}
 };
 

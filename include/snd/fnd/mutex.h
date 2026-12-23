@@ -20,7 +20,7 @@ private:
     nn::os::MutexType m_Mutex;
 };
 
-// Holds a Mutex for its scope.
+/** Holds a Mutex for its scope. */
 class ScopedLock {
 public:
     explicit ScopedLock(Mutex& mutex) : m_Mutex(mutex) { m_Mutex.Lock(); }

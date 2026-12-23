@@ -2,7 +2,7 @@
 
 // nn::atk::FxSample: the toolkit user effect of snd::fx::FxSample (class name from RTTI; the
 // library puts it in the audio toolkit's namespace). It filters the samples through a set of
-// biquad filters (BiQuad4) under a mutex. Only the constructor and destructor are mapped.
+// biquad filters (BiQuad4) under a mutex.
 
 #include <stddef.h>
 
@@ -16,12 +16,11 @@ namespace atk {
 
 class FxSample : public FxBase {
 public:
-    // The filter (0x50 bytes).
+    /** The filter (0x50 bytes). */
     class BiQuad4 {
     public:
         static const int CHANNEL_COUNT = 4;
 
-        // (0x710086800c)
         BiQuad4();
         virtual ~BiQuad4() { m_Coef.reset(nullptr); }
 
@@ -32,14 +31,13 @@ public:
     FxSample();
     ~FxSample() override;
 
-    // (0x7100867c30, not decompiled yet)
+    /** Mixes the channel pairs into each other and their filtered signal in (the mono effect). */
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
     snd::fnd::UniquePtr<BiQuad4> m_BiQuad;  // 0x68
     snd::fnd::Mutex m_Mutex;               // 0x70
-    // 0x90: cleared by the constructor. UpdateSamples reads it as two floats: how much of each
-    // channel of a pair goes into the other, and how much of the filtered signal is mixed in
-    // (scaled by the first). Names invented.
+    // How much of each channel of a pair goes into the other, and how much of the filtered signal is
+    // mixed in (scaled by the first). The constructor clears both as one pointer.
     union {
         void* m_Work;
         struct {

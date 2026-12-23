@@ -98,7 +98,7 @@ void BeginSlitMode::enter(Player* player) {
     // FIXME: bit 0 of m_ModeMask is set while the slit mode starts (not named).
     player->m_ModeMask |= 1;
     m_Finished = false;
-    if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
+    if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeSet = false;
     }
 }

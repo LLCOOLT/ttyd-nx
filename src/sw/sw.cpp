@@ -22,9 +22,10 @@ namespace sw {
 
 const as::string& SwitchName::GetName() const { return m_Name; }
 
-// The name is `base` with "_A<ia>" if `ia` is not negative, then "B<ib>" if `ib` is not either,
-// then "C<ic>" if `ic` is not.
-// 0x710086ddd8
+/**
+ * The name is `base` with "_A<ia>" if `ia` is not negative, then "B<ib>" if `ib` is not either,
+ * then "C<ic>" if `ic` is not.
+ */
 void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
     if (ia < 0) {
         m_Name = base;
@@ -47,6 +48,7 @@ gswf::gswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(
     pouch::g_Switch->setGswf(m_Name.c_str(), v);
 }
 
+/** The flag's value, false without a name. */
 bool gswf::get_v() {
     if (!IsValid()) {
         return false;
@@ -54,6 +56,7 @@ bool gswf::get_v() {
     return pouch::g_Switch->getGswf(m_Name.c_str());
 }
 
+/** Sets the flag, if it has a name. */
 void gswf::set_v(bool v) {
     if (IsValid()) {
         pouch::g_Switch->setGswf(m_Name.c_str(), v);
@@ -64,6 +67,7 @@ gsw::gsw(s32 v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(bas
     pouch::g_Switch->setGsw(m_Name.c_str(), v);
 }
 
+/** The word's value, 0 without a name. */
 s32 gsw::get_v() {
     if (!IsValid()) {
         return 0;
@@ -71,6 +75,7 @@ s32 gsw::get_v() {
     return pouch::g_Switch->getGsw(m_Name.c_str());
 }
 
+/** Sets the word, if it has a name. */
 void gsw::set_v(s32 v) {
     if (IsValid()) {
         pouch::g_Switch->setGsw(m_Name.c_str(), v);
@@ -81,6 +86,7 @@ lswf::lswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(
     pouch::g_Switch->setLswf(LOCAL_GROUP, m_Name.c_str(), v);
 }
 
+/** The flag's value on this map, false without a name. */
 bool lswf::get_v() {
     if (!IsValid()) {
         return false;
@@ -88,6 +94,7 @@ bool lswf::get_v() {
     return pouch::g_Switch->getLswf(LOCAL_GROUP, m_Name.c_str());
 }
 
+/** Sets the map's flag, if it has a name. */
 void lswf::set_v(bool v) {
     if (IsValid()) {
         pouch::g_Switch->setLswf(LOCAL_GROUP, m_Name.c_str(), v);
@@ -98,6 +105,7 @@ lsw::lsw(s32 v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(bas
     pouch::g_Switch->setLsw(LOCAL_GROUP, m_Name.c_str(), v);
 }
 
+/** The word's value on this map, 0 without a name. */
 s32 lsw::get_v() {
     if (!IsValid()) {
         return 0;
@@ -105,6 +113,7 @@ s32 lsw::get_v() {
     return pouch::g_Switch->getLsw(LOCAL_GROUP, m_Name.c_str());
 }
 
+/** Sets the map's word, if it has a name. */
 void lsw::set_v(s32 v) {
     if (IsValid()) {
         pouch::g_Switch->setLsw(LOCAL_GROUP, m_Name.c_str(), v);
@@ -145,7 +154,6 @@ static void ClearGroup(const as::string& group) {
     pouch::g_Switch->clearGroup(group.c_str());
 }
 
-// 0x710086ee30
 static void ConstructGswEvent(pouch::GswEvent* self) {
     new (self) pouch::GswEvent();
 }
@@ -154,8 +162,7 @@ static void DestructGswEvent(pouch::GswEvent* self) {
     self->~GswEvent();
 }
 
-// The number of the story event called `v`, which must exist.
-// 0x710086ee60
+/** The number of the story event called `v`, which must exist. */
 static s32 ConvertNo(const as::string& v) {
     const char* name = v.c_str();
     u32 hash = snd::fnd::CalcCrc32(name, 0);
@@ -164,8 +171,7 @@ static s32 ConvertNo(const as::string& v) {
                 ->m_Data;
 }
 
-// The number of the story event called `v`, plus `offset`.
-// 0x710086eec0
+/** The number of the story event called `v`, plus `offset`. */
 static s32 ConvertNo(const as::string& v, s32 offset) {
     const char* name = v.c_str();
     u32 hash = snd::fnd::CalcCrc32(name, 0);
@@ -175,7 +181,7 @@ static s32 ConvertNo(const as::string& v, s32 offset) {
            offset;
 }
 
-// The script API of namespace `sw`.
+/** The script API of namespace `sw`. */
 static as::RegisterNamespace s_Namespace("sw");
 static as::RegisterObjectType s_gswf("sw", "gswf", sizeof(sw::gswf), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
 static as::RegisterObjectBehaviour s_gswf_construct("sw", "gswf", asFUNCTION(Construct<sw::gswf>), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);

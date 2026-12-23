@@ -23,17 +23,17 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Passes the signal through untouched.
+    /** Passes the signal through untouched. */
     void SetBypass(bool bypass);
     bool IsBypassed() const;
 
-    // The bands and their state (class name from RTTI).
+    /** The bands and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every band and switches the bands off.
+        /** Sets the sample rate of every band and switches the bands off. */
         void SetSampleRate(uint16_t rate) {
             for (int i = 0; i < BAND_COUNT; i++) {
                 for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {

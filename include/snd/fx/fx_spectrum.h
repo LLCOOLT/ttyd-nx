@@ -29,17 +29,19 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // Copies the band levels (BAND_COUNT values, in decibels) to `levels`.
+    /** Copies the band levels (BAND_COUNT values, in decibels) to `levels`. */
     virtual void GetLevels(s32* levels) {}
-    // Empty in the front end and the back end.
+    /** Empty in the front end and the back end. */
     virtual void Reset() {}
 
-    // Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit (0x71000adf7c).
+    /** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
     void AddSamples(const s32* samples, size_t count);
-    // Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
-    // sum divided by the blocks taken; the hold keeps every maximum (0x71000adfe4).
+    /**
+     * Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
+     * sum divided by the blocks taken; the hold keeps every maximum.
+     */
     void Analyze(s32 mode);
-    // The level of each band: the spectrum's peak between its edges (0x71000ae1a8).
+    /** The level of each band: the spectrum's peak between its edges. */
     void CalcLevels();
 
     // The frequency of the lowest edge (C1), and each edge as an index into the spectrum.

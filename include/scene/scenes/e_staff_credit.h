@@ -11,18 +11,20 @@ namespace scenes {
 
 class E_StaffCredit : public Scene {
 public:
-    // Frees the common resources and stops the console from dimming the screen while the
-    // credits roll.
+    /**
+     * Frees the common resources and stops the console from dimming the screen while the
+     * credits roll.
+     */
     explicit E_StaffCredit(Manager* manager) : Scene(manager) {
         wld::res::g_ResManager->unloadCommon();
         nn::oe::SetUserInactivityDetectionTimeExtended(true);
     }
-    // Deletes the message windows and gives back the scene's resources (0x71008c5204).
+    /** Deletes the message windows and gives back the scene's resources. */
     ~E_StaffCredit() override;
-    // Loads end_00 and runs the credits from its script, then goes to the title (0x71008c55d8).
+    /** Loads end_00 and runs the credits from its script, then goes to the title. */
     bool exec() override;
 
-    // Creates the scene under the scene manager (0x71008c5f44).
+    /** Creates the scene under the scene manager. */
     static Scene* Create(Manager* manager, const char* name);
 
     u64 pad_68;

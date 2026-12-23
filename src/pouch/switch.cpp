@@ -13,6 +13,7 @@ namespace detail {
 std::unique_ptr<u8[]> g_HeapBuffer;
 nn::mem::StandardAllocator g_Heap;
 
+/** The allocator, set up on first use. */
 nn::mem::StandardAllocator& GetHeap() {
     if (!g_HeapBuffer) {
         g_HeapBuffer.reset(new u8[HEAP_SIZE]());
@@ -23,19 +24,20 @@ nn::mem::StandardAllocator& GetHeap() {
 
 }  // namespace detail
 
-// The standard maps under Switch's local word and flag maps.
+/** The standard maps under Switch's local word and flag maps. */
 template <class V>
 using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
                                         detail::scoped_allocator<std::pair<const detail::string, V> > >;
 
 
-// 0x71002b025c
+/** Empties the global words and flags and the read-message hashes. */
 void Switch::clearGlobal() {
     m_Gsw.clear();
     m_Gswf.clear();
     m_MessageFlagHashes.clear();
 }
 
+/** The global word `name`, 0 while it has never been set. */
 s32 Switch::getGsw(const char* name) {
     WordMap::iterator it = m_Gsw.find(name);
     if (it == m_Gsw.end()) {
@@ -44,6 +46,7 @@ s32 Switch::getGsw(const char* name) {
     return it->second;
 }
 
+/** Sets the global word `name`. */
 void Switch::setGsw(const char* name, s32 value) {
     WordMap::iterator it = m_Gsw.find(name);
     if (it != m_Gsw.end()) {
@@ -53,6 +56,7 @@ void Switch::setGsw(const char* name, s32 value) {
     }
 }
 
+/** The global flag `name`, false while it has never been set. */
 bool Switch::getGswf(const char* name) {
     FlagMap::iterator it = m_Gswf.find(name);
     if (it == m_Gswf.end()) {
@@ -61,6 +65,7 @@ bool Switch::getGswf(const char* name) {
     return it->second;
 }
 
+/** Sets the global flag `name`. */
 void Switch::setGswf(const char* name, bool value) {
     FlagMap::iterator it = m_Gswf.find(name);
     if (it != m_Gswf.end()) {
@@ -70,6 +75,7 @@ void Switch::setGswf(const char* name, bool value) {
     }
 }
 
+/** The word `name` of `group`, 0 while it has never been set. */
 s32 Switch::getLsw(const char* group, const char* name) {
     detail::unordered_map<detail::string, ST>::iterator g = m_Lsw.find(group);
     if (g == m_Lsw.end()) {
@@ -82,7 +88,7 @@ s32 Switch::getLsw(const char* group, const char* name) {
     return it->second;
 }
 
-// 0x71002b11d0
+/** Sets the word `name` of `group`. */
 void Switch::setLsw(const char* group, const char* name, s32 value) {
     detail::unordered_map<detail::string, ST>::iterator g = m_Lsw.find(group);
     if (g == m_Lsw.end()) {
@@ -99,7 +105,7 @@ void Switch::setLsw(const char* group, const char* name, s32 value) {
     }
 }
 
-// 0x71002b2334
+/** Sets the flag `name` of `group`. */
 void Switch::setLswf(const char* group, const char* name, bool value) {
     detail::unordered_map<detail::string, FT>::iterator g = m_Lswf.find(group);
     if (g == m_Lswf.end()) {
@@ -116,6 +122,7 @@ void Switch::setLswf(const char* group, const char* name, bool value) {
     }
 }
 
+/** Keeps the hash of the "GF_MSG_..." flag `name`, once. */
 void Switch::addMessageFlag(const char* name) {
     u32 hash = crc32(0, name, strlen(name));
     if (std::find(m_MessageFlagHashes.begin(), m_MessageFlagHashes.end(), hash) == m_MessageFlagHashes.end()) {
@@ -123,6 +130,7 @@ void Switch::addMessageFlag(const char* name) {
     }
 }
 
+/** Forgets all words and flags of `group`. */
 void Switch::clearGroup(const char* group) {
     detail::unordered_map<detail::string, ST>::iterator g = m_Lsw.find(group);
     if (g != m_Lsw.end()) {
@@ -134,6 +142,7 @@ void Switch::clearGroup(const char* group) {
     }
 }
 
+/** The flag `name` of `group`, false while it has never been set. */
 bool Switch::getLswf(const char* group, const char* name) {
     detail::unordered_map<detail::string, FT>::iterator g = m_Lswf.find(group);
     if (g == m_Lswf.end()) {
@@ -148,7 +157,11 @@ bool Switch::getLswf(const char* group, const char* name) {
 
 bool Switch::hasGsw(const char* name) { return m_Gsw.find(name) != m_Gsw.end(); }
 
-// 0x71002b34e0
+/**
+ * Copies the global words named in `words` and the flags named in `flags` into m_SavedGsw and
+ * m_SavedGswf; restoreGlobal sets them back and empties the copies. SaveByGameover keeps them over the
+ * game-over save.
+ */
 void Switch::keepGlobal(const CScriptArray& words, const CScriptArray& flags) {
     m_SavedGsw.clear();
     s32 wordCount = words.GetSize();
@@ -170,7 +183,7 @@ void Switch::keepGlobal(const CScriptArray& words, const CScriptArray& flags) {
     }
 }
 
-// 0x71002b3b20
+/** Sets the words and flags keepGlobal saved, and forgets the copies. */
 void Switch::restoreGlobal() {
     for (std::pair<detail::string, s32> entry : m_SavedGsw) {
         setGsw(entry.first.c_str(), entry.second);
@@ -184,27 +197,25 @@ void Switch::restoreGlobal() {
 
 }  // namespace pouch
 
-// Kept (possibly original): explicit instantiations: main places the node release of the local
-// switch maps in this file, next to the heap it frees to (reached directly); src/pouch/pouch.cpp,
-// which calls them first, declares them extern.
+// Kept (possibly original): explicit instantiations: main places the node release of the local switch maps in this file,
+// next to the heap it frees to (reached directly); src/pouch/pouch.cpp, which calls them first, declares
+// them extern.
 template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
-// Kept (possibly original): explicit instantiations: main places the copy of a local word or flag
-// map in this file too; the save data's reader (src/save/data/pouch.cpp) calls it out of line.
+// Kept (possibly original): explicit instantiations: main places the copy of a local word or flag map in this file too; the
+// save data's reader (src/save/data/pouch.cpp) calls it out of line.
 template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
 template void pouch::SwitchStdMap<bool>::__table::__assign_multi<pouch::SwitchStdMap<bool>::__table::const_iterator>(pouch::SwitchStdMap<bool>::__table::const_iterator, pouch::SwitchStdMap<bool>::__table::const_iterator);
-// Kept (possibly original): explicit instantiation: main emits pouch::detail::vector<u32>'s destructors
-// (0x71002b6974 D2, 0x71002b6994 D0) here.
+// Kept (possibly original): explicit instantiation: main emits pouch::detail::vector<u32>'s destructors here.
 template class pouch::detail::vector<u32>;
-// Kept (possibly original): explicit instantiations: main keeps the local maps' vtables and
-// destructors in this file (0x71002b681c..0x71002b6974), from Switch's constructor.
+// Kept (possibly original): explicit instantiations: main keeps the local maps' vtables and destructors in this file.
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::ST>;
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::FT>;
 
 namespace {
 
-// FAKE: a used member pointer keeps vector<u32>::push_back(u32&&) out of line (0x71002b3474), as
-// main has it: with addMessageFlag as its only caller clang inlines it.
+// FAKE: a used member pointer keeps vector<u32>::push_back(u32&&) out of line, as main has it: with
+// addMessageFlag as its only caller clang inlines it.
 typedef std::vector<u32, pouch::detail::scoped_allocator<u32> > FlagHashVector;
 __attribute__((used)) void (FlagHashVector::*const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
 

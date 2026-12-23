@@ -1,4 +1,4 @@
-// The action command texts (unit wld/btl/ui/uiac, 0x71007fe49c).
+// The action command texts (unit wld/btl/ui/uiac).
 
 #include <algorithm>
 #include <cstring>
@@ -16,10 +16,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The order the texts are taken in (Text::m_Serial; entry() restarts it).
-static u32 g_ACTextSerial;  // 0x71025dddb8
+/** The order the texts are taken in (Text::m_Serial; entry restarts it). */
+static u32 g_ACTextSerial;
 
-// The value of the battle parameter `name`, which is taken to exist.
+/** The value of the battle parameter `name`, which is taken to exist. */
 static inline f32 FindParamValue(const char* name) {
     data::ParamData* param = static_cast<data::ParamData*>(
         data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -30,7 +30,7 @@ static inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// Where (x, y, z) lies on the 1920x1080 screen from its centre, zero behind the camera.
+/** Where (x, y, z) lies on the 1920x1080 screen from its centre, zero behind the camera. */
 static inline math::Vec3 GetScreenPos(const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     math::Vec3 result(0.0f, 0.0f, 0.0f);
@@ -40,7 +40,7 @@ static inline math::Vec3 GetScreenPos(const math::Vec3& world) {
     return result;
 }
 
-// The first free text of `count` from `first`, null when all are in use.
+/** The first free text of `count` from `first`, null when all are in use. */
 static inline UIAC::Text* FindFreeText(UIAC* ui, s32 first, s32 count) {
     for (s32 i = first; i < first + count; i++) {
         if (ui->m_Texts[i].m_Kind == UIAC::AC_TEXT_NONE) {
@@ -51,7 +51,7 @@ static inline UIAC::Text* FindFreeText(UIAC* ui, s32 first, s32 count) {
     return nullptr;
 }
 
-// The index of the first free text of `count` from `first`, -1 when all are in use.
+/** The index of the first free text of `count` from `first`, -1 when all are in use. */
 static inline s32 FindFreeTextIndex(UIAC* ui, s32 first, s32 count) {
     for (s32 i = first; i < first + count; i++) {
         if (ui->m_Texts[i].m_Kind == UIAC::AC_TEXT_NONE) {
@@ -61,7 +61,7 @@ static inline s32 FindFreeTextIndex(UIAC* ui, s32 first, s32 count) {
     return -1;
 }
 
-// The attack grades: the frame of Txt_AttackJudge_Type, the pane drawn, the message and the sound.
+/** The attack grades: the frame of Txt_AttackJudge_Type, the pane drawn, the message and the sound. */
 static const f32 s_AttackTypeFrames[7] = {6.0f, 5.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f};
 static const char* const s_AttackPanes[7] = {
     "Txt_AttackJudge_7", "Txt_AttackJudge_6", "Txt_AttackJudge_1", "Txt_AttackJudge_2",
@@ -76,14 +76,13 @@ static const char* const s_AttackSounds[7] = {
     "SE_BTL_SYS_Great", "SE_BTL_SYS_Wonderful", "SE_BTL_SYS_Excellent",
 };
 
-// 0x71007fe49c
 UIAC::UIAC(Manager* manager) : UIBase(manager) {}
 
 UIAC::~UIAC() {}
 
-// Loads the texts: judgements of attacks and guards, "Stylish" and "Lucky", and the mark for a
-// Stylish move.
-// 0x71007fe8e8
+/**
+ * Loads the texts: judgements of attacks and guards, "Stylish" and "Lucky", and the mark for a Stylish move.
+ */
 void UIAC::entry() {
     m_State = 0;
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
@@ -113,8 +112,7 @@ void UIAC::entry() {
     UIBase::entry();
 }
 
-// Frees the texts.
-// 0x71007fec7c
+/** Frees the texts. */
 void UIAC::release() {
     UIBase::release();
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
@@ -123,8 +121,7 @@ void UIAC::release() {
     m_AcrobatHint = nullptr;
 }
 
-// Slides each text in, holds it for its time and slides it out, always inside the screen.
-// 0x71007fedb0
+/** Slides each text in, holds it for its time and slides it out, always inside the screen. */
 void UIAC::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -208,8 +205,7 @@ void UIAC::update() {
 #undef UPDATE_TEXT_STEP
 }
 
-// Writes the texts that are shown.
-// 0x71007ff18c
+/** Writes the texts that are shown. */
 void UIAC::draw() {
     if (m_State == 1) {
         for (s32 i = 0; i < AC_TEXT_MAX; i++) {
@@ -269,8 +265,7 @@ void UIAC::draw() {
     UIBase::draw();
 }
 
-// Shows the judgement `type` of an action command at a place in the battle, with its sound.
-// 0x71007ff454
+/** Shows the judgement `type` of an action command at a place in the battle, with its sound. */
 void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     f32 scale = g_DispScale;
     x *= scale;
@@ -508,9 +503,9 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     text->m_Step = AC_TEXT_STEP_IN;
 }
 
-// A text for judging an attack that is not in use, or the oldest one shown. It goes in front of the
-// others.
-// 0x7100800340
+/**
+ * A text for judging an attack that is not in use, or the oldest one shown. It goes in front of the others.
+ */
 UIAC::Text* UIAC::getAttackText() {
     s32 used = 0;
     for (s32 i = 0; i < AC_ATTACK_TEXT_NUM; i++) {
@@ -560,8 +555,7 @@ UIAC::Text* UIAC::getAttackText() {
     return oldest;
 }
 
-// Hides the texts once all of them are loaded.
-// 0x71008007b0
+/** Hides the texts once all of them are loaded. */
 void UIAC::setup() {
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
         if (!m_Texts[i].m_Layer->isReady()) {
@@ -580,16 +574,17 @@ void UIAC::setup() {
     m_State = 1;
 }
 
-// Lets the texts be seen.
+/** Lets the texts be seen. */
 void UIAC::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-// Moves the texts out of sight.
+/** Moves the texts out of sight. */
 void UIAC::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIAC::getType() {
     return GetStaticType();
 }

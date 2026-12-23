@@ -226,8 +226,7 @@ static void StatusWindowOn() {
     if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
         g_BattleWork->m_UIManager->getUI<btlui::UIArena>()->m_Visible = true;
     }
-    // FIXME: UIBreakSlot::m_SetupDone (0x570) is set with the status window here; the name may be wrong.
-    g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_SetupDone = true;
+    g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_ShowMinislot = true;
     if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_GUARD_HELD) {
         g_BattleWork->m_BattleFlags = (g_BattleWork->m_BattleFlags & ~(BATTLE_FLAG_GUARD_HELD | BATTLE_FLAG_GUARD)) |
                                       BATTLE_FLAG_GUARD;
@@ -254,7 +253,7 @@ static void StatusWindowOff() {
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
             g_BattleWork->m_UIManager->getUI<btlui::UIArena>()->m_Visible = false;
         }
-        g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_SetupDone = false;
+        g_BattleWork->m_UIManager->getUI<btlui::UIBreakSlot>()->m_ShowMinislot = false;
         u32 flags = g_BattleWork->m_BattleFlags;
         if (flags & BATTLE_FLAG_GUARD) {
             flags |= BATTLE_FLAG_GUARD_HELD;

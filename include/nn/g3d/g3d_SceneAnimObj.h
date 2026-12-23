@@ -15,13 +15,13 @@
 namespace nn {
 namespace g3d {
 
-// The camera, light and fog animations (no members of its own; no vtable in main).
+/** The camera, light and fog animations (no members of its own; no vtable in main). */
 class SceneAnimObj : public AnimObj {};
 
-// A light animation bound to its resource (0x68 bytes).
+/** A light animation bound to its resource (0x68 bytes). */
 class LightAnimObj : public SceneAnimObj {
 public:
-    // Sizes the work memory of an animation object (inlined into gfx::LightAnimSet::bindAnim).
+    /** Sizes the work memory of an animation object (inlined into gfx::LightAnimSet::bindAnim). */
     class Builder {
     public:
         struct MemoryBlock {
@@ -36,10 +36,9 @@ public:
             m_CurveCount = pRes->m_CurveCount;
             m_IsBuilt = (~pRes->m_Flag & 1) != 0;
         }
-        // 0x71001f18e0
         void CalculateMemorySize();
         size_t GetWorkMemorySize() const { return m_WorkMemorySize; }
-        // Initialises `pObj` over `buffer` (0x71001f1944).
+        /** Initialises `pObj` over `buffer`. */
         static bool Build(LightAnimObj* pObj, const Builder& builder, void* buffer, size_t size);
 
     private:
@@ -52,13 +51,13 @@ public:
     };
 
     LightAnimObj() : pad_58(), m_pRes(nullptr) {}
-    // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d3c).
+    /** Slots 0 and 1: the complete and the deleting destructor. */
     ~LightAnimObj() override {}
     void Reserved1() override;
-    // Evaluates the animation at its frame (slot 3).
+    /** Evaluates the animation at its frame (slot 3). */
     void Calculate() override;
 
-    // Binds the animation to `pRes` (0x71001f1a04).
+    /** Binds the animation to `pRes`. */
     void SetResource(const ResLightAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
 
@@ -71,10 +70,10 @@ static_assert(sizeof(LightAnimObj::Builder::MemoryBlock) == 0x20, "LightAnimObj:
 static_assert(offsetof(LightAnimObj::Builder::MemoryBlock, m_Offset) == 0x18,
               "LightAnimObj::Builder::MemoryBlock layout");
 
-// A camera animation (0x68 bytes).
+/** A camera animation (0x68 bytes). */
 class CameraAnimObj : public SceneAnimObj {
 public:
-    // Sizes the work memory of an animation object.
+    /** Sizes the work memory of an animation object. */
     class Builder {
     public:
         struct MemoryBlock {
@@ -89,10 +88,9 @@ public:
             m_CurveCount = pRes->m_CurveCount;
             m_IsBuilt = (~pRes->m_Flag & 1) != 0;
         }
-        // 0x71001f16b4
         void CalculateMemorySize();
         size_t GetWorkMemorySize() const { return m_WorkMemorySize; }
-        // Initialises `pObj` over `buffer` (0x71001f1718).
+        /** Initialises `pObj` over `buffer`. */
         static bool Build(CameraAnimObj* pObj, const Builder& builder, void* buffer, size_t size);
 
     private:
@@ -105,13 +103,13 @@ public:
     };
 
     CameraAnimObj() : pad_58(), m_pRes(nullptr) {}
-    // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d38).
+    /** Slots 0 and 1: the complete and the deleting destructor. */
     ~CameraAnimObj() override {}
     void Reserved1() override;
-    // Evaluates the animation at its frame (slot 3).
+    /** Evaluates the animation at its frame (slot 3). */
     void Calculate() override;
 
-    // Binds the animation to `pRes` (0x71001f17d8).
+    /** Binds the animation to `pRes`. */
     void SetResource(const ResCameraAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
 
@@ -124,10 +122,10 @@ static_assert(sizeof(CameraAnimObj::Builder::MemoryBlock) == 0x20, "CameraAnimOb
 static_assert(offsetof(CameraAnimObj::Builder::MemoryBlock, m_Offset) == 0x18,
               "CameraAnimObj::Builder::MemoryBlock layout");
 
-// A fog animation (0x68 bytes).
+/** A fog animation (0x68 bytes). */
 class FogAnimObj : public SceneAnimObj {
 public:
-    // Sizes the work memory of an animation object.
+    /** Sizes the work memory of an animation object. */
     class Builder {
     public:
         struct MemoryBlock {
@@ -142,10 +140,9 @@ public:
             m_CurveCount = pRes->m_CurveCount;
             m_IsBuilt = (~pRes->m_Flag & 1) != 0;
         }
-        // 0x71001f1b0c
         void CalculateMemorySize();
         size_t GetWorkMemorySize() const { return m_WorkMemorySize; }
-        // Initialises `pObj` over `buffer` (0x71001f1b70).
+        /** Initialises `pObj` over `buffer`. */
         static bool Build(FogAnimObj* pObj, const Builder& builder, void* buffer, size_t size);
 
     private:
@@ -158,13 +155,13 @@ public:
     };
 
     FogAnimObj() : pad_58(), m_pRes(nullptr) {}
-    // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d40).
+    /** Slots 0 and 1: the complete and the deleting destructor. */
     ~FogAnimObj() override {}
     void Reserved1() override;
-    // Evaluates the animation at its frame (slot 3).
+    /** Evaluates the animation at its frame (slot 3). */
     void Calculate() override;
 
-    // Binds the animation to `pRes` (0x71001f1c30).
+    /** Binds the animation to `pRes`. */
     void SetResource(const ResFogAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
 

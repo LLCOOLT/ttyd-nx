@@ -13,7 +13,6 @@
 namespace snd {
 namespace target {
 
-// 0x710009ab30
 FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param,
                                        s32 option)
     : fx::FxCpuI3dl2Reverb(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
@@ -35,7 +34,6 @@ FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 typ
     m_Target->m_Aux->SetEnabled(true);
 }
 
-// 0x710009b004
 void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
     aux->m_Param.roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
@@ -46,7 +44,6 @@ void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     aux->m_Param.lateReverbHfDecayRatio = param->lateReverbHfDecayRatio;
     aux->m_Param.reflectionsGain = param->reflectionsGain;
     aux->m_Param.reflectionsDelayTime = static_cast<f32>(param->reflectionDelayTime) / 1000.0f;
-    // TODO: which gain range the original scales the reverb gain with (0x7100f09b68, 0x7100f09b70).
     aux->m_Param.reverbGain = fx::ScaleGain(param->reverbGain, nn::atk::EffectI3dl2Reverb::ReverbGainMin,
                                             nn::atk::EffectI3dl2Reverb::ReverbGainMax, rate);
     aux->m_Param.reverbDelayTime = static_cast<f32>(param->lateReverbDelayTime) / 1000.0f;

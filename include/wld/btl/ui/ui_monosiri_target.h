@@ -1,7 +1,6 @@
 #pragma once
 
-// The aiming display of Goombella's Tattle (RTTI wld::btl::ui::UIMonosiriTarget, vtable
-// 0x7100ee2f98).
+// The aiming display of Goombella's Tattle (RTTI wld::btl::ui::UIMonosiriTarget, vtable).
 
 #include <stddef.h>
 
@@ -24,12 +23,12 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of draw() that follows the action command.
+    // The part of draw that follows the action command.
     void drawAC();
-    // Opens the display when the command starts (0x71007e8808).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -42,7 +41,7 @@ public:
     UILayer* m_Aim = nullptr;  // 0x200: AC_KURS2_Aimicon
     UILayer* m_Point = nullptr;  // 0x208: AC_KURS2_Cursor
     UILayer* m_Check = nullptr;  // 0x210: AC_Parts_Check
-    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x220 (provisional names; set by the constructor)
+    math::Vec3 m_CheckPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x220
     math::Vec3 m_CheckScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x230
     // Frames left before the closing display goes away.
     f32 m_EndTimer = 0.0f;  // 0x240
@@ -64,7 +63,7 @@ static_assert(offsetof(UIMonosiriTarget, m_Button) == 0x1f0, "UIMonosiriTarget l
 static_assert(offsetof(UIMonosiriTarget, m_CheckScale) == 0x230, "UIMonosiriTarget layout");
 static_assert(offsetof(UIMonosiriTarget, m_State) == 0x25c, "UIMonosiriTarget layout");
 
-// UIMonosiriTarget::m_State: off, shown, closing.
+/** UIMonosiriTarget::m_State: off, shown, closing. */
 const s32 MONOSIRI_TARGET_STATE_NONE = 0;
 const s32 MONOSIRI_TARGET_STATE_SHOWN = 1;
 const s32 MONOSIRI_TARGET_STATE_END = 2;

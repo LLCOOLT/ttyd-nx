@@ -183,6 +183,7 @@ HIDDEN f32 GetFieldDeltaMsec();
 }  // namespace time
 }  // namespace sys
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 StepMovePosTime() {
     // FAKE: defined in sys/time/manager.cpp so ThinLTO inlines `fmul` after -O3 IR sinking,
     // keeping `fmul` above Context::current()'s null checks without disabling ldrb jump tables.
@@ -2455,7 +2456,7 @@ static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHan
     }
     as::Context* context = as::Context::current();
     if (context->m_Owned != nullptr) {
-        context->m_Owned->~Owned();
+        context->m_Owned->~WorkMemoryBase();
         as::PoolFree(context->m_Owned);
         context->m_Owned = nullptr;
     }

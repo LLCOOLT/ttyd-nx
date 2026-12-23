@@ -14,7 +14,7 @@
 namespace snd {
 namespace coef {
 
-// The filter types, in the order of BiQuadCoef's filter table.
+/** The filter types, in the order of BiQuadCoef's filter table. */
 enum FilterType {
     FILTER_TYPE_NONE,
     FILTER_TYPE_LPF,
@@ -28,7 +28,7 @@ enum FilterType {
     FILTER_TYPE_COUNT,
 };
 
-// One biquad section, normalised so that a0 is 1. It starts out passing the signal through.
+/** One biquad section, normalised so that a0 is 1. It starts out passing the signal through. */
 struct Coefficients {
     f32 a1 = 0.0f;
     f32 a2 = 0.0f;
@@ -52,14 +52,13 @@ public:
     }
     virtual ~BiQuadFilter() { nn::os::FinalizeMutex(&m_Mutex); }
 
-    // Computes the coefficients from the filter's parameters.
+    /** Computes the coefficients from the filter's parameters. */
     virtual void Calc() = 0;
 
-    // Stores the coefficients divided by a0 (0x71000168f4). A result that is not a number
-    // clears all five.
+    /** Stores the coefficients divided by a0. A result that is not a number clears all five. */
     void SetCoef(f32 a0, f32 a1, f32 a2, f32 b0, f32 b1, f32 b2);
 
-    // The angular frequency of `frequency`, in radians per sample.
+    /** The angular frequency of `frequency`, in radians per sample. */
     f32 GetOmega(u16 frequency) const { return TWO_PI * frequency / m_SampleRate; }
 
     u16 m_SampleRate;
@@ -190,7 +189,7 @@ public:
     BiQuadCoef();
     virtual ~BiQuadCoef();
 
-    // Selects the filter and computes its coefficients (0x7100016fac).
+    /** Selects the filter and computes its coefficients. */
     void SetType(FilterType type);
 
     BiQuadFilter* GetFilter() { return m_Filters[m_Type]; }
@@ -221,7 +220,7 @@ public:
     f32 m_UserValue;
 };
 
-// The history of one channel through a biquad section: the last two inputs and outputs.
+/** The history of one channel through a biquad section: the last two inputs and outputs. */
 struct BiQuadHistory {
     f32 x1 = 0.0f;
     f32 x2 = 0.0f;

@@ -33,6 +33,7 @@ namespace scenes {
 
 namespace {
 
+/** Whether the script of the game-over screen still runs. */
 bool IsRunning(const ScriptThread& thread) {
     // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
     // after the slot tests, as main.
@@ -40,7 +41,7 @@ bool IsRunning(const ScriptThread& thread) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// Puts camera state `state` on the road or off it (as the cam natives' UseRoad).
+/** Puts camera state `state` on the road or off it (as the cam natives' UseRoad). */
 void UseRoad(wld::cam::MainCamera* state, bool use) {
     if (state->m_UseRoad != use) {
         state->m_UseRoad = use;
@@ -50,7 +51,7 @@ void UseRoad(wld::cam::MainCamera* state, bool use) {
     }
 }
 
-// The cell of offered choice `choice`: one per offered choice before it.
+/** The cell of offered choice `choice`: one per offered choice before it. */
 u32 CellOf(u32 choices, s32 choice) {
     u32 cell = 0;
     for (s32 i = 0; i < choice; i++) {
@@ -59,8 +60,10 @@ u32 CellOf(u32 choices, s32 choice) {
     return cell;
 }
 
-// Opens the game over's choices (with their explanation window) when there is a save to go back
-// to; false when there is none.
+/**
+ * Opens the game over's choices (with their explanation window) when there is a save to go back
+ * to; false when there is none.
+ */
 bool OpenSelector(void*& object) {
     msg::pm2::InsertValues values;
     u64 hasTemp = save::g_Manager->m_Pouch->m_HasTemp;
@@ -124,6 +127,7 @@ bool OpenSelector(void*& object) {
 
 }  // namespace
 
+/** Creates the scene under the scene manager. */
 Scene* F_GameOver::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<F_GameOver>(name, 0x32, manager);
 }
@@ -144,7 +148,7 @@ F_GameOver::~F_GameOver() {
     snd::g_GogoS->m_BGM->Clear(500.0f);
 }
 
-// 0x710045ab00
+/** The game over's steps: its scripts, the choice, and the change of scene. */
 bool F_GameOver::exec() {
     switch (m_Step) {
     case 0: {

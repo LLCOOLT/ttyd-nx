@@ -19,11 +19,11 @@ class Proc : public nn::util::IntrusiveListBaseNode<Proc> {
 public:
     virtual ~Proc();
 
-    // Processes are allocated by the process manager (0x71002e6a14) and freed here.
+    /** Processes are allocated by the process manager and freed here. */
     // FAKE: possibly real; it keeps the destructor's stores in the deleting destructors.
     static void operator delete(void* ptr) { ::operator delete(ptr); }
 
-    // One frame of the process; false ends it. 0x710023060c.
+    /** One frame of the process; false ends it. */
     virtual bool exec() { return true; }
 
     const char* m_Name;
@@ -45,7 +45,7 @@ public:
     Proc* m_LastChild;
 };
 
-// Runs a function that returns whether to go on.
+/** Runs a function that returns whether to go on. */
 class TProc : public Proc {
 public:
     explicit TProc(const std::function<bool()>& function) : m_Function(function) {}
@@ -55,7 +55,7 @@ public:
     std::function<bool()> m_Function;
 };
 
-// Runs a function every frame until killed.
+/** Runs a function every frame until killed. */
 class TProc2 : public Proc {
 public:
     explicit TProc2(const std::function<void()>& function) : m_Function(function) {}
@@ -72,30 +72,36 @@ public:
 
 typedef nn::util::IntrusiveList<Proc, nn::util::IntrusiveListBaseNodeTraits<Proc> > ProcList;
 
-// The process manager: two run lists of processes.
-// The process manager: owns every Proc, keeps them in a tree and in two run lists, and runs them
-// once a frame. New processes become children (or siblings) of m_Current.
+/**
+ * The process manager: two run lists of processes.
+ * The process manager: owns every Proc, keeps them in a tree and in two run lists, and runs them
+ * once a frame. New processes become children (or siblings) of m_Current.
+ */
 class Manager {
 public:
     // How Alloc links the new process to m_Current.
     static const u32 LINK_SIBLING = 0x62726F73;  // 'bros'
     static const u32 LINK_CHILD = 0x63686C64;    // 'chld'
 
-    // Allocates `size` bytes for a process and fills in its manager fields (name, priority,
-    // tree links); the new process becomes m_Current (0x71002e6a14).
+    /**
+     * Allocates `size` bytes for a process and fills in its manager fields (name, priority, tree
+     * links); the new process becomes m_Current.
+     */
     void* Alloc(size_t size, u32 link);
 
-    // One frame: moves the processes created since the last frame into the first run list by
-    // priority, then runs every live one; those whose exec() returns false are released
-    // (0x71002e6b4c).
+    /**
+     * One frame: moves the processes created since the last frame into the first run list by
+     * priority, then runs every live one; those whose exec() returns false are released.
+     */
     void exec();
 
-    // Creates a TProc2 that calls `function` every frame, as a child of the current process
-    // (0x71002e6ca4).
+    /** Creates a TProc2 that calls `function` every frame, as a child of the current process. */
     TProc2* CreateFunctionChild(const char* name, u16 priority, void (*function)());
 
-    // Creates a T(arg) as a child of the current process, named `name`, and adds it to the
-    // second run list.
+    /**
+     * Creates a T(arg) as a child of the current process, named `name`, and adds it to the
+     * second run list.
+     */
     template <class T, class Arg>
     T* CreateChild(const char* name, u16 priority, Arg arg) {
         Proc* parent = m_Current;
@@ -107,11 +113,7 @@ public:
         return proc;
     }
 
-    // Creates a TProc2 that calls `object->*method()` every frame (the std::function holds a
-    // std::__bind of the two lvalues, as main's RTTI names it).
-    // Written out rather than through CreateChild: passing the bind by value lets the copy into
-    // the std::function share the temporary, and the bound members are then stored before the
-    // __func vtable (main stores the vtable first, ui::hud::Manager::Manager).
+    /** Creates a TProc2 that calls `object->*method()` every frame. */
     template <class T>
     TProc2* CreateMethodChild(const char* name, u16 priority, void (T::*method)(), T* object) {
         Proc* parent = m_Current;
@@ -123,7 +125,7 @@ public:
         return proc;
     }
 
-    // The same for a method that tells whether to go on (a TProc).
+    /** The same for a method that tells whether to go on (a TProc). */
     template <class T>
     TProc* CreateMethodChild(const char* name, u16 priority, bool (T::*method)(), T* object) {
         Proc* parent = m_Current;
@@ -135,16 +137,18 @@ public:
         return proc;
     }
 
-    // Marks `proc` killed when its priority masked by `mask` equals `value` (0, 0: always), and
-    // does the same to every process in the run lists whose parent it is (0x71002e6f38).
+    /**
+     * Marks `proc` killed when its priority masked by `mask` equals `value` (0, 0: always), and does
+     * the same to every process in the run lists whose parent it is.
+     */
     bool kill(Proc* proc, u16 mask, u16 value);
-    // Releases the children of `proc`, takes it off its run list and out of the tree, and
-    // deletes it (0x71002e6e38).
+    /**
+     * Releases the children of `proc`, takes it off its run list and out of the tree, and deletes
+     * it.
+     */
     bool release(Proc* proc);
 
-    // The process with this name in either run list, or null. Defined in proc.cpp and inlined
-    // into every caller at link time (no copy in main): its "" is the process unit's, a symbol
-    // apart from the caller's own "" (main loads the address again next to a caller's).
+    /** The process with this name in either run list, or null. */
     Proc* find(const char* name);
 
     // The process new ones are linked under.
@@ -160,7 +164,7 @@ public:
 static_assert(sizeof(Manager) == 0x48, "Manager layout");
 static_assert(offsetof(Manager, m_Lists) == 0x10, "Manager layout");
 
-// The manager in use (0x7102525018).
+// The manager in use.
 extern Manager* g_Manager;
 
 }  // namespace proc

@@ -21,8 +21,10 @@ public:
     // The number of levels in the level table.
     static const s32 LEVEL_COUNT = 32;
 
-    // A random variation that moves to a new random target between `min` and `max`, over a
-    // random time between `timeMin` and `timeMax`, each time it gets there.
+    /**
+     * A random variation that moves to a new random target between `min` and `max`, over a
+     * random time between `timeMin` and `timeMax`, each time it gets there.
+     */
     struct Swing {
         f32 min;
         f32 max;
@@ -30,18 +32,16 @@ public:
         f32 timeMax;
     };
 
-    // (0x7100040a64)
     Param();
     virtual ~Param();
 
-    // Counts the start delay down by `time` milliseconds (0x7100041548).
+    /** Counts the start delay down by `time` milliseconds. */
     virtual void UpdateDelay(f32 time);
-    // Moves every value by `frames` (0x71000415a8).
+    /** Moves every value by `frames`. */
     virtual void Update(f32 frames);
-    // Counts the start delay down, then moves the values: by nothing while the delay runs
-    // (0x71000417c0).
+    /** Counts the start delay down, then moves the values: by nothing while the delay runs. */
     virtual void UpdateAfterDelay(f32 time);
-    // Moves the volume alone by `time` milliseconds (0x710004182c).
+    /** Moves the volume alone by `time` milliseconds. */
     virtual void UpdateVolume(f32 time);
 
     virtual void SetBaseVolume(f32 vol) { m_BaseVolume = vol; }
@@ -72,20 +72,20 @@ public:
     virtual void SetMuteVolume(f32 vol, f32 fade);
     virtual f32 GetPauseVolume() const { return m_PauseVolume.GetValue(); }
     virtual void SetPauseVolume(f32 vol, f32 fade);
-    virtual f32 GetStartTime() const { return m_StartTime; }
-    virtual void SetStartTime(f32 time) { m_StartTime = time; }
-    // The start delay, in frames; set in milliseconds.
+    virtual f32 GetAngle() const { return m_Angle; }
+    virtual void SetAngle(f32 angle) { m_Angle = angle; }
+    /** The start delay, in frames; set in milliseconds. */
     virtual f32 GetDelay() const { return m_Delay; }
     virtual void SetDelay(f32 time);
     virtual s32 GetPriority() const { return m_Priority; }
     virtual void SetPriority(s32 priority) { m_Priority = priority; }
-    // Pick the random variations between `min` and `max`.
+    /** Pick the random variations between `min` and `max`. */
     virtual void SetRandomVolume(f32 min, f32 max);
     virtual void SetRandomPan(f32 min, f32 max);
     virtual void SetRandomSpan(f32 min, f32 max);
     virtual void SetRandomPitch(f32 min, f32 max);
     virtual void SetRandomDelay(f32 min, f32 max);
-    // Start the swings (Swing); a `timeMin` of 0 stops them.
+    /** Start the swings (Swing); a `timeMin` of 0 stops them. */
     virtual void SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax);
     virtual void SetPitchSwing(f32 min, f32 max, f32 timeMin, f32 timeMax);
     virtual void SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax);
@@ -127,21 +127,22 @@ public:
     virtual void SetSubMixSendG(f32 send) { m_SubMixSend[6] = send; }
     virtual f32 GetSubMixSendH() const { return m_SubMixSend[7]; }
     virtual void SetSubMixSendH(f32 send) { m_SubMixSend[7] = send; }
-    // Whether the mix volumes below are used, and the volume of output channel `ch`.
+    /** Whether the mix volumes below are used, and the volume of output channel `ch`. */
     virtual void SetUseMixVolume(bool use) { m_UseMixVolume = use; }
     virtual bool IsUseMixVolume() const { return m_UseMixVolume; }
     virtual void SetMixVolume(u32 ch, f32 vol) { m_MixVolume[ch] = vol; }
     virtual f32 GetMixVolume(u32 ch) const { return m_MixVolume[ch]; }
-    // Two values that move over time and that nothing reads, and the environment volume.
+    /** Two values that move over time and that nothing reads, and the environment volume. */
     virtual void SetOffsetA(f32 value, f32 fade);
     virtual f32 GetOffsetA() const { return m_OffsetA.GetValue(); }
     virtual void SetOffsetB(f32 value, f32 fade);
     virtual f32 GetOffsetB() const { return m_OffsetB.GetValue(); }
     virtual void SetEnvVolume(f32 vol, f32 fade);
     virtual f32 GetEnvVolume() const { return m_EnvVolume.GetValue(); }
-    // The values sent to the back end: the product of the volume stages plus the swing
-    // (0x7100041470), the pan, the surround pan and the pitch with their swings, the filters and
-    // the sends.
+    /**
+     * The values sent to the back end: the product of the volume stages plus the swing, the pan,
+     * the surround pan and the pitch with their swings, the filters and the sends.
+     */
     virtual f32 CalcVolume() const;
     virtual f32 CalcPan() const { return m_Pan.GetValue(); }
     virtual f32 CalcSpan() const { return m_Span.GetValue() + m_SpanSwing.GetValue(); }
@@ -160,7 +161,7 @@ public:
     virtual f32 CalcSubMixSendF() const { return m_SubMixSend[5]; }
     virtual f32 CalcSubMixSendG() const { return m_SubMixSend[6]; }
     virtual f32 CalcSubMixSendH() const { return m_SubMixSend[7]; }
-    // The position and the velocity in the world.
+    /** The position and the velocity in the world. */
     virtual void SetPos(f32 x, f32 y, f32 z) {
         m_Pos.x = x;
         m_Pos.y = y;
@@ -173,28 +174,28 @@ public:
     }
     virtual void SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
     virtual fnd::Vec3 GetPos() const { return m_Pos; }
-    virtual void SetVelocity(f32 x, f32 y, f32 z) {
-        m_Velocity.x = x;
-        m_Velocity.y = y;
-        m_Velocity.z = z;
+    virtual void SetSurroundPos(f32 x, f32 y, f32 z) {
+        m_SurroundPos.x = x;
+        m_SurroundPos.y = y;
+        m_SurroundPos.z = z;
     }
-    virtual void GetVelocity(f32& x, f32& y, f32& z) const {
-        x = m_Velocity.x;
-        y = m_Velocity.y;
-        z = m_Velocity.z;
+    virtual void GetSurroundPos(f32& x, f32& y, f32& z) const {
+        x = m_SurroundPos.x;
+        y = m_SurroundPos.y;
+        z = m_SurroundPos.z;
     }
-    virtual void SetVelocity(const fnd::Vec3& velocity) { m_Velocity = velocity; }
-    virtual fnd::Vec3 GetVelocity() const { return m_Velocity; }
-    // The frames played since the delay ran out, and since the start.
+    virtual void SetSurroundPos(const fnd::Vec3& pos) { m_SurroundPos = pos; }
+    virtual fnd::Vec3 GetSurroundPos() const { return m_SurroundPos; }
+    /** The frames played since the delay ran out, and since the start. */
     virtual f32 GetPlayFrames() const { return m_PlayFrames; }
     virtual void SetPlayFrames(f32 frames) { m_PlayFrames = frames; }
     virtual f32 GetTotalFrames() const { return m_TotalFrames; }
 
-    // Where the envelope is (0x7100041518-0x7100041538).
+    /** Where the envelope is. */
     bool IsEnvelopeRelease() const;
     bool IsEnvelopeStopped() const;
     bool IsEnvelopeDone() const;
-    // Whether the envelope is releasing, stopped or done (0x71000432a8).
+    /** Whether the envelope is releasing, stopped or done. */
     bool IsEnvelopeEnd() const { return IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone(); }
 
     // The values are one struct inside the class: a copy of a Param addresses them from the struct (+8).
@@ -215,8 +216,9 @@ public:
         Fade::CtrlTypeTime m_MuteVolume;
         Fade::CtrlTypeTime m_PauseVolume;
         fnd::Vec3 m_Pos;
-        fnd::Vec3 m_Velocity;
-        f32 m_StartTime;
+        fnd::Vec3 m_SurroundPos;
+        // The direction a listener faces, in degrees.
+        f32 m_Angle;
         f32 m_Delay;
         s32 m_Priority;
         f32 m_RandomVolume;

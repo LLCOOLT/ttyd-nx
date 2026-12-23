@@ -1,6 +1,6 @@
 #pragma once
 
-// The display of Sweet Treat (RTTI wld::btl::ui::UIMuki, vtable 0x7100ee4238).
+// The display of Power Lift (RTTI wld::btl::ui::UIMuki, vtable).
 
 #include <stddef.h>
 
@@ -10,7 +10,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The target points of the base (Lct_TargetPoint_1 to _9) and the panels.
+/** The target points of the base (Lct_TargetPoint_1 to _9) and the panels. */
 const s32 MUKI_TARGET_POINT_MAX = 9;
 
 class UIMuki : public UIBase {
@@ -26,10 +26,9 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Opens the display when the game starts (0x710082cc14), and sends the panels out when it
-    // ends (0x710082d1fc).
+    // Opens the display when the game starts, and sends the panels out when it ends.
     void start();
     void end();
 
@@ -56,8 +55,10 @@ static_assert(sizeof(UIMuki) == 0x6f0, "UIMuki layout");
 static_assert(offsetof(UIMuki, m_Base) == 0x1f0, "UIMuki layout");
 static_assert(offsetof(UIMuki, m_State) == 0x6e4, "UIMuki layout");
 
-// UIMuki::m_State: off, shown, ending, closing (until the base layout's two closing animations
-// have played), closed.
+/**
+ * UIMuki::m_State: off, shown, ending, closing (until the base layout's two closing animations have played),
+ * closed.
+ */
 const s32 MUKI_STATE_NONE = 0;
 const s32 MUKI_STATE_SHOWN = 1;
 const s32 MUKI_STATE_END = 2;

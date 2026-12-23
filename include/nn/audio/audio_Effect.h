@@ -40,9 +40,9 @@ struct AuxI3dl2ReverbType {
     uint8_t storage[0x10];
 };
 
-// The I3DL2 reverb parameters (the SDK's names).
+/** The I3DL2 reverb parameters (the SDK's names). */
 struct I3dl2ReverbType {
-    // The first preset is the one the game loads (value names not known).
+    /** The first preset is the one the game loads (value names not known). */
     enum Preset {
         Preset_0,
     };

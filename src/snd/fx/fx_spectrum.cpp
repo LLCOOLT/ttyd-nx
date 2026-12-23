@@ -149,8 +149,10 @@ FxSpectrum::FxSpectrum() : m_Samples(), m_Count(0), m_SampleRate(48000) {}
 
 FxSpectrum::~FxSpectrum() {}
 
-// Collects one block of sound, mixed down to a single channel, for the spectrum. Sound that no longer fits is
-// dropped.
+/**
+ * Collects one block of sound, mixed down to a single channel, for the spectrum. Sound that no longer fits is
+ * dropped.
+ */
 void FxSpectrum::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

@@ -25,7 +25,7 @@ public:
     static const s32 NAME_LENGTH = 0x80;
     static const s32 COMMAND_NAME_LENGTH = 0x81;
 
-    // What a request does.
+    /** What a request does. */
     enum CommandType {
         COMMAND_LOAD_ITEM = 0,
         COMMAND_LOAD_GROUP = 1,
@@ -33,8 +33,10 @@ public:
         COMMAND_POP = 3,
     };
 
-    // An aggregate: `new Command()` zeroes the whole object (its padding too) before the
-    // member initializers run.
+    /**
+     * An aggregate: `new Command()` zeroes the whole object (its padding too) before the
+     * member initializers run.
+     */
     struct Command {
         s32 type = COMMAND_LOAD_ITEM;
         // The item and its archive (COMMAND_LOAD_ITEM).
@@ -42,16 +44,19 @@ public:
         s32 archive = 0;
         // Updates to skip before it runs.
         s32 wait = 0;
-        // The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP): 128
-        // characters, then the terminator byte, which only the value-initialisation clears;
-        // LoadItem, PushLevel and PopLevel store it again (main's `strb wzr` at +0x90),
-        // LoadGroup does not.
+        /**
+         * The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP): 128
+         * characters, then the terminator byte, which only the value-initialisation clears;
+         * LoadItem, PushLevel and PopLevel store it again, LoadGroup does not.
+         */
         char name[COMMAND_NAME_LENGTH - 1] = {};
         char nameEnd;
     };
 
-    // The items of a group file, as the back end hands its data back: where each starts in the
-    // data and its size.
+    /**
+     * The items of a group file, as the back end hands its data back: where each starts in the
+     * data and its size.
+     */
     struct GroupData {
         struct Item {
             s32 offset;
@@ -61,11 +66,10 @@ public:
         Item items[1];
     };
 
-    // A pushed level of the sound heap.
+    /** A pushed level of the sound heap. */
     struct Level {
-        // FAKE: volatile stores prevent MemCpyOpt from merging heapLevel/fileCount into the
-        // neighboring memsets (0x104/0x204) and keep the 32 stur xzr stores in forward order
-        // before files[0]; always_inline keeps Group::Group and Group::Create from outlining Level().
+        // FAKE: the volatile stores keep the clears of heapLevel, loadFlags and fileCount apart from
+        // those of their neighbours; always_inline keeps the constructor in its callers.
         struct VolatileZero {
             __attribute__((always_inline)) VolatileZero(s32& x) { *reinterpret_cast<volatile s32*>(&x) = 0; }
         };
@@ -78,6 +82,7 @@ public:
                 }
             }
         };
+        // FAKE: always_inline: keeps Level() inlined in Group::Group and Group::Create.
         __attribute__((always_inline))
         Level() : heapLevelInit(heapLevel), zero256(loadFlags), data(), sizes(), fileCountInit(fileCount) {}
 
@@ -93,34 +98,29 @@ public:
         [[no_unique_address]] VolatileZero fileCountInit;
     };
 
-    // (0x710002b60c)
     explicit Group(Manager* owner);
-    // (0x710002b840, 0x710002b9dc)
     virtual ~Group();
 
-    // Makes the group loader (0x710002baa8).
+    /** Makes the group loader. */
     static Group* Create(Manager* owner);
-    // (0x710002bafc, 0x710002bb20)
     void Initialize();
     void Finalize();
-    // Drops the requests not run yet (0x710002b900).
+    /** Drops the requests not run yet. */
     void Clear();
-    // Runs the queued requests (0x710002bb24); whether none are left (0x710002c040).
+    /** Runs the queued requests; whether none are left. */
     void Update();
     bool IsDone();
-    // Queues a push of the level `name` unless it is pushed (0x710002c0c4, 0x710002c0c8), and a
-    // pop back to it if it is (0x710002c1e0, 0x710002c1e4).
+    /** Queues a push of the level `name` unless it is pushed, and a pop back to it if it is. */
     void Push(const char* name);
     void PushLevel(const char* name);
     void Pop(const char* name);
     void PopLevel(const char* name);
-    // Queues the loading of the item `name` unless it is loaded (0x710002c314), and of the group
-    // file `name` (0x710002c434).
+    /** Queues the loading of the item `name` unless it is loaded, and of the group file `name`. */
     void LoadItem(const char* name);
     void LoadGroup(const char* name);
 
-    // The group loader (0x71024d4208).
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // The group loader.
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) Group* s_Instance;
 
     Level m_Levels[LEVEL_COUNT];

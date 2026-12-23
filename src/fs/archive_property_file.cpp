@@ -10,7 +10,7 @@ namespace fs {
 
 namespace {
 
-// The start of the next line, after "\n" or "\r\n"; `end` when there is none.
+/** The start of the next line, after "\n" or "\r\n"; `end` when there is none. */
 const char* NextLine(const char* text, const char* end) {
     for (; text < end; text++) {
         if (*text == '\r') {
@@ -24,7 +24,7 @@ const char* NextLine(const char* text, const char* end) {
     return end;
 }
 
-// The hexadecimal number at `text`; 0 when there is none.
+/** The hexadecimal number at `text`; 0 when there is none. */
 s32 ParseHex(const char* text) {
     s32 key = 0;
     sscanf(text, "%x", &key);
@@ -33,6 +33,7 @@ s32 ParseHex(const char* text) {
 
 }  // namespace
 
+/** Formats the text. */
 void ArchiveProperties::Value::set(const char* format, ...) {
     char text[0x200];
     va_list args;
@@ -43,7 +44,7 @@ void ArchiveProperties::Value::set(const char* format, ...) {
     setText(text);
 }
 
-// 0x7100234430
+/** Adds a value under a hashed key. */
 ArchiveProperties::Value* ArchiveProperties::Property::add(s32 key) {
     std::unique_ptr<Value> value(new Value());
     Value* result = value.get();
@@ -51,6 +52,10 @@ ArchiveProperties::Value* ArchiveProperties::Property::add(s32 key) {
     return result;
 }
 
+/**
+ * The value at `key`, below the current prefix when `relative` is set; it is created unless `noCreate`
+ * is set.
+ */
 ArchiveProperties::Value* ArchiveProperties::Property::get(const char* key, bool relative, bool noCreate) {
     if (relative && !m_Prefix.empty()) {
         m_Key = m_Prefix;
@@ -81,6 +86,7 @@ ArchiveProperties::Value* ArchiveProperties::Property::get(const char* key, bool
     return nullptr;
 }
 
+/** Appends a formatted directory and "/" to the prefix. */
 void ArchiveProperties::Property::pushPrefix(const char* format, ...) {
     char text[0x200];
     va_list args;
@@ -94,8 +100,10 @@ void ArchiveProperties::Property::pushPrefix(const char* format, ...) {
 
 ArchivePropertyFile::~ArchivePropertyFile() {}
 
-// Builds a property set from its `length` bytes at `body`: 9 bytes that are skipped, then the
-// "key:value" lines.
+/**
+ * Builds a property set from its `length` bytes at `body`: 9 bytes that are skipped, then the
+ * "key:value" lines.
+ */
 ArchiveProperties::Property* LoadProperty(char* body, u32 length) {
     ArchiveProperties::Property* property = new ArchiveProperties::Property();
     if (length > 9) {
@@ -157,9 +165,15 @@ ArchiveProperties::Property* LoadProperty(char* body, u32 length) {
     return property;
 }
 
-// Parses the file's data. It is not in the anonymous namespace: it must stay out of line until the
-// link, so that _setupTask still tail-calls the unlock in onFlag.
+/**
+ * Parses the file's data. It is not in the anonymous namespace: it must stay out of line until the
+ * link, so that _setupTask still tail-calls the unlock in onFlag.
+ */
 void ParseArchiveProperties(ArchivePropertyFile* self);
+/**
+ * Reads the property list: a count, a line "id:length" (hexadecimal) for each property, then their data
+ * one after the other.
+ */
 void ParseArchiveProperties(ArchivePropertyFile* self) {
     char* data = reinterpret_cast<char*>(self->m_Data.get());
     s64 size = self->m_Size;
@@ -180,7 +194,7 @@ void ParseArchiveProperties(ArchivePropertyFile* self) {
     }
 }
 
-// 0x71002351e4
+/** Parses the data. */
 void ArchivePropertyFile::_setupTask() {
     ParseArchiveProperties(this);
     onFlag(FLAG_READY);
@@ -190,4 +204,3 @@ bool ArchivePropertyFile::_needsSetup() { return true; }
 
 }  // namespace fs
 
-// 0x7100234248: ArchiveProperties::Property::~Property, defined inline in fs/archive_property_file.h.

@@ -1,8 +1,7 @@
 #pragma once
 
-// The staff credits (RTTI ui::staffcredit::Manager, a process named "StaffCreditsMgr"; its code
-// is the unit at 0x71008bad0c). The script reads the credit being shown through it. Only the
-// members the natives use are mapped.
+// The staff credits (RTTI ui::staffcredit::Manager, a process named "StaffCreditsMgr").
+// The script reads the credit being shown through it.
 
 #include <functional>
 #include <memory>
@@ -16,7 +15,7 @@
 namespace ui {
 namespace staffcredit {
 
-// One entry of the credits (0x58 bytes).
+/** One entry of the credits (0x58 bytes). */
 struct Credit {
     f32 startTime;
     s32 type;
@@ -46,21 +45,21 @@ public:
     // The type of the entry that ends the credits (added last by the constructor and reload).
     static const s32 CREDIT_END = 11;
 
-    Manager();            // 0x71008bae0c
-    ~Manager() override;  // 0x71008baf94
-    bool exec() override;  // 0x71008bb358
+    Manager();
+    ~Manager() override;
+    bool exec() override;
 
-    // Rebuilds the credits from the start (0x71008bb394); shows or hides them (0x71008bb204).
+    // Rebuilds the credits from the start; shows or hides them.
     void reload();
     void setCreditVisible(bool visible);
-    // Reads the credits of the region from data_staffcredit_Staff.tsv (0x71008bb468).
+    // Reads the credits of the region from data_staffcredit_Staff.tsv.
     void load();
-    // Adds an entry of `type` at the load time; `scale`, `scaleRegion1` and `baseX` go to the
-    // entry, `channel` to its anime channel (0x71008bc7ac).
+    // Adds an entry of `type` at the load time; `scale`, `scaleRegion1` and `baseX` go to the entry,
+    // `channel` to its anime channel.
     void addCredit(s32 type, const char* label, f32 scale, u32 channel, f32 scaleRegion1, f32 baseX);
-    // Moves the load time on by `frames`, closing a pair of names left open (0x71008bcc00).
+    // Moves the load time on by `frames`, closing a pair of names left open.
     void advance(f32 frames);
-    // Puts `credit` before the first entry that starts at or after it (0x71008bcc50).
+    // Puts `credit` before the first entry that starts at or after it.
     void insert(const Credit& credit);
 
     bool m_Loaded;  // 0x58 (Create waits until it is set)
@@ -104,7 +103,7 @@ static_assert(offsetof(Manager, m_CompanyHeight) == 0xa0, "Manager layout");
 static_assert(offsetof(Manager, m_OnePersonBaseX) == 0xc8, "Manager layout");
 static_assert(offsetof(Manager, m_CreditVisible) == 0x12d, "Manager layout");
 
-// Starts the credits' process unless it runs already (0x71008bad0c).
+/** Starts the credits' process unless it runs already. */
 void StartProcess();
 
 }  // namespace staffcredit

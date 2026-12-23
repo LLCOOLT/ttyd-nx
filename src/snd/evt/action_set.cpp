@@ -8,17 +8,14 @@
 namespace snd {
 namespace evt {
 
-// 0x710008bdc0
 ActionSet::~ActionSet() {
     for (s32 i = 0; i < m_ActionCount; i++) {
         m_Manager->DestroyAction(m_Actions[i]);
     }
 }
 
-// 0x710008c010
 void ActionSet::Update() {}
 
-// 0x710008c014
 void ActionSet::UpdateTime(f32 ms) {
     if (m_ReleaseRequested) {
         return;
@@ -36,10 +33,8 @@ void ActionSet::UpdateTime(f32 ms) {
     }
 }
 
-// 0x710008c1a4
 void ActionSet::Release() { m_Manager->ReleaseActionSet(this); }
 
-// 0x710008c1b0
 void ActionSet::SetData(const data::ActionSetData* data) {
     m_Data = data;
     for (s32 i = 0; i < data::ActionSetData::ACTION_COUNT; i++) {
@@ -59,7 +54,6 @@ void ActionSet::SetData(const data::ActionSetData* data) {
     }
 }
 
-// 0x710008c4a0
 void ActionSet::SetVoice(const Handle& voice) {
     if (m_Data == nullptr) {
         return;
@@ -72,7 +66,6 @@ void ActionSet::SetVoice(const Handle& voice) {
     }
 }
 
-// 0x710008c518
 void ActionSet::SetSlot(const Handle& slot) {
     if (m_Data == nullptr) {
         return;
@@ -85,7 +78,6 @@ void ActionSet::SetSlot(const Handle& slot) {
     }
 }
 
-// 0x710008c590
 void ActionSet::SetActor(const Handle& actor) {
     if (m_Data == nullptr) {
         return;
@@ -99,7 +91,6 @@ void ActionSet::SetActor(const Handle& actor) {
     }
 }
 
-// 0x710008c618
 void ActionSet::SetTag(s32 tag) {
     if (m_Data == nullptr) {
         return;
@@ -112,7 +103,6 @@ void ActionSet::SetTag(s32 tag) {
     }
 }
 
-// 0x710008c690
 void ActionSet::SetPos(f32 x, f32 y, f32 z) {
     fnd::Vec3 pos(x, y, z);
     m_Pos = pos;
@@ -124,7 +114,6 @@ void ActionSet::SetPos(f32 x, f32 y, f32 z) {
     }
 }
 
-// 0x710008c72c
 void ActionSet::SetPos(const fnd::Vec3& pos) {
     m_Pos = pos;
     for (s32 i = 0; i < m_ActionCount; i++) {
@@ -135,38 +124,31 @@ void ActionSet::SetPos(const fnd::Vec3& pos) {
     }
 }
 
-// 0x710008c7ac
 void ActionSet::PlayVoice(const char* name, f32 fade) {
     m_Voice = se::Play("", name, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = false;
 }
 
-// 0x710008c824
+/** Plays the sound `name` at a place. */
 void ActionSet::PlayVoicePos(const char* name, const fnd::Vec3& pos, f32 fade) {
     m_Voice = se::PlayPos("", name, pos, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = true;
 }
 
-// 0x710008c8b0
 void ActionSet::StopVoice(f32 fade) {
     if (m_Voice.isValid()) {
         se::Stop(m_Voice, Fade(fade));
     }
 }
 
-// 0x710008c90c
 bool ActionSet::IsVoiceValid() const { return m_Voice.isValid(); }
 
-// 0x710008c914
 ActionSet::Group* ActionSet::GetGroup(s32 index) { return &m_Groups[index]; }
 
-// 0x710008c924
 s32 ActionSet::GetGroupOwner(s32 index) const { return m_GroupOwners[index]; }
 
-// 0x710008c930
 void ActionSet::SetGroupOwner(s32 index, s32 owner) { m_GroupOwners[index] = owner; }
 
-// 0x710008c93c
 f32 ActionSet::GetVolume() const {
     f32 volume = 1.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -177,7 +159,7 @@ f32 ActionSet::GetVolume() const {
     return volume;
 }
 
-// 0x710008c990
+/** The low-pass value of the groups nobody owns, added up. */
 f32 ActionSet::GetLpf() const {
     f32 lpf = 0.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -188,7 +170,7 @@ f32 ActionSet::GetLpf() const {
     return lpf;
 }
 
-// 0x710008c9e8
+/** The biquad filter value of the groups nobody owns, added up. */
 f32 ActionSet::GetBiquad() const {
     f32 biquad = 0.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -199,7 +181,7 @@ f32 ActionSet::GetBiquad() const {
     return biquad;
 }
 
-// 0x710008ca40
+/** What the groups nobody owns send to the first effect bus, added up. */
 f32 ActionSet::GetSendAuxA() const {
     f32 send = 0.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -210,7 +192,6 @@ f32 ActionSet::GetSendAuxA() const {
     return send;
 }
 
-// 0x710008ca98
 f32 ActionSet::GetVolume(s32 owner) const {
     f32 volume = 1.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -221,7 +202,7 @@ f32 ActionSet::GetVolume(s32 owner) const {
     return volume;
 }
 
-// 0x710008caec
+/** The low-pass value of the groups of `owner`, added up. */
 f32 ActionSet::GetLpf(s32 owner) const {
     f32 lpf = 0.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -232,7 +213,7 @@ f32 ActionSet::GetLpf(s32 owner) const {
     return lpf;
 }
 
-// 0x710008cb44
+/** What the groups of `owner` send to the first effect bus, added up. */
 f32 ActionSet::GetSendAuxA(s32 owner) const {
     f32 send = 0.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -243,7 +224,6 @@ f32 ActionSet::GetSendAuxA(s32 owner) const {
     return send;
 }
 
-// 0x710008cb9c
 void ActionSet::ResetParams(f32 fade) {
     if (fade == 0.0f) {
         for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -278,7 +258,6 @@ void ActionSet::ResetParams(f32 fade) {
     }
 }
 
-// 0x710008cd94
 Event::Event(Manager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_Script(nullptr), m_Finished(false), m_Running(false) {}
 

@@ -18,7 +18,7 @@
 namespace snd {
 namespace fnd {
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class FastAlloc<Wind::Group, 0>;
 
 template class FastAlloc<Wind::Element, 0>;
@@ -46,14 +46,15 @@ const f32 FRAME_MSEC = 1000.0f / 60.0f;
 
 }  // namespace
 
-// 0x7100084000
-// Where the wind is heard from: the current listener's position, or the manager's fixed one;
-// (0, NO_HEIGHT, 0) without a listener.
+/**
+ * Where the wind is heard from: the current listener's position, or the manager's fixed one; (0,
+ * NO_HEIGHT, 0) without a listener.
+ */
 fnd::Vec3 GetListenerPos() {
     fnd::Vec3 pos(0.0f, NO_HEIGHT, 0.0f);
     Handle listener = Manager::GetInstance()->GetListenerHandle();
     if (listener.isValid()) {
-        pos = listener.Get<Listener>()->GetPosition();
+        pos = listener.Get<Listener>()->GetPos();
         if (pos.y > NO_HEIGHT && Manager::GetInstance()->IsListenerOffset()) {
             pos = Manager::GetInstance()->GetListenerOffset();
         }
@@ -61,7 +62,6 @@ fnd::Vec3 GetListenerPos() {
     return pos;
 }
 
-// 0x7100082bb8
 Wind::~Wind() {
     Stop(0.0f);
     while (m_Groups.size() != 0) {
@@ -73,7 +73,6 @@ Wind::~Wind() {
     m_GroupAlloc.Finalize();
 }
 
-// 0x7100082f18
 void Wind::Stop(f32 fade) {
     for (Group* group : m_Groups) {
         Stop(group, fade);
@@ -81,7 +80,6 @@ void Wind::Stop(f32 fade) {
     m_Current = nullptr;
 }
 
-// 0x71000832b4
 void Wind::Update() {
     if (m_Paused) {
         return;
@@ -93,7 +91,6 @@ void Wind::Update() {
     }
 }
 
-// 0x7100083324
 void Wind::AddGroup(const char* name) {
     Group* found = nullptr;
     for (Group* group : m_Groups) {
@@ -110,7 +107,7 @@ void Wind::AddGroup(const char* name) {
     m_Groups.emplace_back(group);
 }
 
-// 0x71000834fc
+/** Stops the group `name` and removes it. */
 void Wind::RemoveGroup(const char* name) {
     for (std::vector<Group*>::iterator it = m_Groups.begin(); it != m_Groups.end(); ++it) {
         Group* group = *it;
@@ -123,7 +120,6 @@ void Wind::RemoveGroup(const char* name) {
     }
 }
 
-// 0x710008360c
 void Wind::Stop(Group* group, f32 fade) {
     for (Element*& element : group->m_Elements) {
         if (Voice* voice = element->m_Voice.Get<Voice>()) {
@@ -139,7 +135,6 @@ void Wind::Stop(Group* group, f32 fade) {
     ClearGroup(group);
 }
 
-// 0x7100083710
 void Wind::RemoveAllGroups() {
     while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
@@ -147,7 +142,6 @@ void Wind::RemoveAllGroups() {
     m_Last = nullptr;
 }
 
-// 0x7100083754
 void Wind::Play(const data::WindData* data) {
     if (m_Current != nullptr && std::strcmp(m_Current->name, data->name) == 0) {
         return;
@@ -181,7 +175,6 @@ void Wind::Play(const data::WindData* data) {
     }
 }
 
-// 0x7100083a7c
 void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
     if (m_Groups.size() == 0) {
         return;
@@ -194,7 +187,6 @@ void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
     m_Groups.back()->m_Elements.emplace_back(element);
 }
 
-// 0x7100083bcc
 void Wind::ClearGroup(Group* group) {
     while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
@@ -209,7 +201,6 @@ void Wind::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
-// 0x7100083d70
 void Wind::Pause(f32 fade) {
     for (Group* group : m_Groups) {
         for (Element* element : group->m_Elements) {
@@ -221,7 +212,6 @@ void Wind::Pause(f32 fade) {
     m_Paused = true;
 }
 
-// 0x7100083e1c
 void Wind::ResumePause(f32 fade) {
     for (Group* group : m_Groups) {
         for (Element* element : group->m_Elements) {
@@ -233,8 +223,10 @@ void Wind::ResumePause(f32 fade) {
     m_Paused = false;
 }
 
-// Places `set` at `at`, at the height of `hear` kept in the height band of `pos` unless the band
-// spans -100 to 100.
+/**
+ * Places `set` at `at`, at the height of `hear` kept in the height band of `pos` unless the band
+ * spans -100 to 100.
+ */
 template <typename T>
 inline void PlaceAt(T* set, const Wind::Pos* pos, const fnd::Vec3& at, const fnd::Vec3& hear) {
     if (pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f) {
@@ -248,7 +240,6 @@ inline void PlaceAt(T* set, const Wind::Pos* pos, const fnd::Vec3& at, const fnd
     }
 }
 
-// 0x71000840d8
 void Wind::UpdateElement(Element* element) {
     Handle listener = Manager::GetInstance()->GetListenerHandle();
     if (!listener.isValid()) {
@@ -256,7 +247,7 @@ void Wind::UpdateElement(Element* element) {
     }
     // Where the wind is heard from, and where the listener itself is.
     fnd::Vec3 hearPos = GetListenerPos();
-    fnd::Vec3 listenerPos = listener.Get<Listener>()->GetPosition();
+    fnd::Vec3 listenerPos = listener.Get<Listener>()->GetPos();
     if (listenerPos.y <= NO_HEIGHT) {
         return;
     }
@@ -313,7 +304,7 @@ void Wind::UpdateElement(Element* element) {
             return;
         }
         voice->SetFlags(8);
-        element->m_Range = voice->GetDistance();
+        element->m_Range = voice->GetMaxDistance();
         if (!(pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f)) {
             voice->SetPos(element->m_Pos);
         } else {
@@ -419,7 +410,7 @@ void Wind::UpdateElement(Element* element) {
             Voice* restarted = element->m_Voice.Get<Voice>();
             if (restarted != nullptr) {
                 restarted->SetFlags(8);
-                element->m_Range = restarted->GetDistance();
+                element->m_Range = restarted->GetMaxDistance();
             }
         }
     } else if (!element->m_OutOfRange) {

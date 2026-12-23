@@ -742,10 +742,10 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     viewParam.m_LookAt.y = vgetq_lane_f32(viewMtx._m.val[1], 2);
     viewParam.m_LookAt.z = vgetq_lane_f32(viewMtx._m.val[2], 2);
 
-    viewParam.m_Unk130 = 1.0f;
-    viewParam.m_Unk134 = 1.0f;
-    viewParam.m_Unk138 = 0.0001f;
-    viewParam.m_Unk13c = 0;
+    viewParam.reserved_130 = 1.0f;
+    viewParam.reserved_134 = 1.0f;
+    viewParam.reserved_138 = 0.0001f;
+    viewParam.reserved_13c = 0;
 
     f32* vm3 = reinterpret_cast<f32*>(&viewParam.m_ViewMtx._m.val[3]);
     vm3[0] = 0.0f;

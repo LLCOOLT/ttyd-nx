@@ -1,4 +1,4 @@
-// CBShapeData, the bounding shapes of the collision data (0x7100208958-0x710020a684).
+// CBShapeData, the bounding shapes of the collision data.
 
 #include "global/c_b_shape_data.h"
 
@@ -14,24 +14,25 @@
 #include "math/vec3.h"
 
 // FAKE: the library's swap, forced inline for the Hit sorts. With __sort4 below always_inline, it is
-// inlined into __insertion_sort_incomplete by the mandatory inliner, before the two-element case's
-// swap; its temporaries then come after that swap's in the entry block, so the swap temporary that
-// store forwarding empties takes the lower stack slot. Main has the used slot at sp, which is the
-// order the regular inliner gives (the case-two swap first, then __sort4).
+// inlined into __insertion_sort_incomplete by the mandatory inliner, before the two-element case's swap;
+// its temporaries then come after that swap's in the entry block, so the swap temporary that store
+// forwarding empties takes the lower stack slot. Main has the used slot at sp, which is the order the
+// regular inliner gives (the case-two swap first, then __sort4).
 __attribute__((always_inline)) inline void swap(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
     CFaceHitQuery::Hit t(std::move(a));
     a = std::move(b);
     b = std::move(t);
 }
 
-// FAKE: always_inline on a copy of the library's __sort4: main inlines the four-element step of HitCapsule's sort into the sort, its
-// five-element step and its insertion step; ours finds it too costly (cost 610 against 394), so
-// this copy of the library's __sort4 is forced inline.
-// FAKE: explicit specialization of __insertion_sort_incomplete for CFaceHitQuery::Hit* with case 4
-// using a whole-vector w-lane clear in the final swap(*__x1, *__x2). Without this, InstCombine
-// looks through set_z's stored shuffle form when GVN forwards *__x2 into *__x1, leaving
-// shufflevector(%118, %119, <0,1,6,3>) and extra mov v.s[2] instructions (1036 vs 1012 B).
-// Kept separate from __sort4 so __sort5 and __sort are unaffected.
+/** Sorts four hits by time: the library's __sort4. */
+// FAKE: always_inline on a copy of the library's __sort4: main inlines the four-element step of HitCapsule's
+// sort into the sort, its five-element step and its insertion step; ours finds it too costly (cost 610
+// against 394), so this copy of the library's __sort4 is forced inline.
+// FAKE: explicit specialization of __insertion_sort_incomplete for CFaceHitQuery::Hit* with case 4 using a
+// whole-vector w-lane clear in the final swap(*__x1, *__x2). Without this, InstCombine looks through set_z's
+// stored shuffle form when GVN forwards *__x2 into *__x1, leaving shufflevector(%118, %119, <0,1,6,3>) and
+// extra mov v.s[2] instructions (1036 vs 1012 B). Kept separate from __sort4 so __sort5 and __sort are
+// unaffected.
 static __attribute__((always_inline)) inline void hit_swap_x12(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
     CFaceHitQuery::Hit t(std::move(a));
     memcpy(&a, &b, 8);
@@ -131,14 +132,17 @@ __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit
 }
 }  // namespace std
 
-// The unit normal of the triangle a, b, c (0x710020b930; returned in memory). The declaration in
-// global/c_collision_scene.h with an out pointer is an older guess at the signature.
+/**
+ * The unit normal of the triangle a, b, c (returned in memory). The declaration in
+ * global/c_collision_scene.h with an out pointer is an older guess at the signature.
+ */
 // FAKE: main calls it out of line from HitSegmentMeshes, its only caller; plain inlining folds it in.
 __attribute__((noinline)) math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
 inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
     const math::Vec3& c, f32* t);
 
+/** The empty shape data a scene without shapes uses. */
 CBShapeData* CBShapeDataWiiU::GetDefault() {
     static CBShapeDataWiiU s_Default;
     return &s_Default;
@@ -162,7 +166,7 @@ ConvexHull::~ConvexHull() {
     m_Points = nullptr;
 }
 
-// The matrix of the rotations about x, then y, then z by the angles `angles`.
+/** The matrix of the rotations about x, then y, then z by the angles `angles`. */
 static inline math::Mtx43 MakeRotation(const nn::util::Vector3fType& value) {
     math::Vec3 angles(value._v);
     math::Mtx43 rotateX;
@@ -181,12 +185,12 @@ static inline void StoreRows(nn::util::Vector3fType* out, const float32x4x4_t& r
     out[3]._v = rows.val[3];
 }
 
-// Reads three floats as a vector with 0 in its w lane.
+/** Reads three floats as a vector with 0 in its w lane. */
 static inline void ReadVector(CCollisionReader* reader, nn::util::Vector3fType* out) {
     *out = reader->ReadVec3();
 }
 
-// Reads the four rows of a matrix (three floats each).
+/** Reads the four rows of a matrix (three floats each). */
 static inline void ReadRows(CCollisionReader* reader, nn::util::Vector3fType* out) {
     nn::util::Float3 values[4];
     ReadBytes(reader, values, sizeof(values));
@@ -198,7 +202,7 @@ static inline void ReadRows(CCollisionReader* reader, nn::util::Vector3fType* ou
     StoreRows(out, rows);
 }
 
-// The little endian word `b`, made as CMeshWiiU::Load reads its version.
+/** The little endian word `b`, made as CMeshWiiU::Load reads its version. */
 // FAKE: the annotations keep main's or-tree, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi, bfi, orr);
 // Reassociate sorts it by load order otherwise.
 static inline u32 MakeWord(const u8 (&b)[4]) {
@@ -206,7 +210,7 @@ static inline u32 MakeWord(const u8 (&b)[4]) {
     return __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
 }
 
-// Memory for `count` values of type T.
+/** Memory for `count` values of type T. */
 template <typename T>
 static inline T* AllocArray(u32 count) {
     return static_cast<T*>(mem::g_Manager->Alloc(count * sizeof(T), 0x10, 0));
@@ -220,7 +224,7 @@ static inline void AllocatePoints(ConvexHull& hull) {
     hull.m_Points = new math::Vec3[hull.m_PlaneCount];
 }
 
-// 0x7100208958
+/** Reads the boxes, turned boxes and hulls of a collision file, then their attributes, groups and names. */
 void CBShapeDataWiiU::Load(void* stream) {
     CCollisionReader* reader = static_cast<CCollisionReader*>(stream);
 
@@ -358,7 +362,6 @@ void CBShapeDataWiiU::Load(void* stream) {
     }
 }
 
-// 0x710020c430
 void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disable, bool withGroup) {
     u16* group;
     s32 index = scene->m_Parts.Find(name);
@@ -366,10 +369,9 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
         scene->m_Parts.m_Disabled[index] = disable;
         group = &scene->m_Parts.m_Groups[index];
     } else if ((index = scene->FindMesh(name)) >= 0) {
-        // The mesh is fetched before the flag is converted (main merges the two arms, then masks).
         CMeshWiiU* mesh = scene->GetMesh(index);
         mesh->m_Disabled = disable;
-        // Only the model's own meshes carry a group (main returns for an extra mesh).
+        // Only the model's own meshes carry a group.
         if (index >= (s32)scene->m_Model.m_MeshCount) {
             return;
         }
@@ -409,7 +411,6 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
             } else {
                 CBShapeData& data = scene->m_ShapeData;
                 if (data.m_Groups != nullptr) {
-                    // Written out as in GetGroupName: main keeps this search's index 32-bit.
                     found = -1;
                     for (u32 j = 0; j < data.m_Aabbs.m_Count; j++) {
                         if (data.m_Groups[j] == id) {
@@ -432,6 +433,7 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
     }
 }
 
+/** Shape `index` of each list, counting this data's shapes first, then each child's. */
 CBShapeData::Shape CBShapeData::GetAabb(u64 index) const {
     if (index < m_Aabbs.m_Count) {
         Shape shape;
@@ -458,6 +460,7 @@ CBShapeData::Shape CBShapeData::GetAabb(u64 index) const {
     return Shape();
 }
 
+/** Turned box `index` with its name, attribute and group; an empty shape when there is none. */
 CBShapeData::Shape CBShapeData::GetObb(u64 index) const {
     if (index < m_Obbs.m_Count) {
         Shape shape;
@@ -485,6 +488,7 @@ CBShapeData::Shape CBShapeData::GetObb(u64 index) const {
     return Shape();
 }
 
+/** Hull `index` with its name, attribute and group; an empty shape when there is none. */
 CBShapeData::Shape CBShapeData::GetHull(u64 index) const {
     if (index < m_Hulls.m_Count) {
         Shape shape;
@@ -512,6 +516,7 @@ CBShapeData::Shape CBShapeData::GetHull(u64 index) const {
     return Shape();
 }
 
+/** The full name of a bounding shape, or an empty string. */
 std::string CCollisionScene::GetShapeName(const ShapeRef& ref) const {
     const CBShapeData& data = m_ShapeData;
     std::string name;
@@ -529,7 +534,6 @@ std::string CCollisionScene::GetShapeName(const ShapeRef& ref) const {
     return name;
 }
 
-// 0x710020c8d0
 u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, u32 max) {
     const CBShapeData& data = scene->m_ShapeData;
     u32 found = 0;
@@ -636,26 +640,23 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     return found;
 }
 
-// The face filters of the segment checks (CheckSegmentFiltered): true skips the face.
-// 0x710020a690
+/** The face filters of the segment checks (CheckSegmentFiltered): true skips the face. */
 bool IsNotFloorFace(const math::Vec3& normal) {
     f32 y = normal.get_y();
-    return g_CollisionParam.m_FloorNormalY >= y;
+    return collision::dbg::g_DebugFlag.m_FloorNormalY >= y;
 }
 
-// 0x710020a6b0
 bool IsUpwardFace(const math::Vec3& normal) {
     return normal.get_y() > 0.0f;
 }
 
-// 0x710020a6c0
 bool IsNotWallFace(const math::Vec3& normal) {
     f32 y = normal.get_y();
-    f32 limit = g_CollisionParam.m_FloorNormalY;
+    f32 limit = collision::dbg::g_DebugFlag.m_FloorNormalY;
     return !(limit >= y) || !(y >= -limit);
 }
 
-// Lowers the corner `min` / raises the corner `max` of a box to hold `pos`.
+/** Lowers the corner `min` / raises the corner `max` of a box to hold `pos`. */
 static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_x((pos.get_x() < min->get_x() ? pos : *min).get_x());
     min->set_y((pos.get_y() < min->get_y() ? pos : *min).get_y());
@@ -667,7 +668,7 @@ static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
     max->set_z((max->get_z() < pos.get_z() ? pos : *max).get_z());
 }
 
-// The part of the scene's face `face`, out of `count`.
+/** The part of the scene's face `face`, out of `count`. */
 static inline u32 FindPart(const CCollisionSceneWiiU& scene, u32 count, u32 face) {
     if (count < 2) {
         return 0;
@@ -683,7 +684,6 @@ static inline u32 FindPart(const CCollisionSceneWiiU& scene, u32 count, u32 face
     return count - 1;
 }
 
-// 0x710020a6f0
 // FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                       __attribute__((noescape)) CFaceHitQuery* result, void* work,
@@ -816,8 +816,8 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     }
                     math::Vec3 localDelta = localStart - localEnd;
                     bool hasFilter = filter != nullptr;
-                    // FAKE: the comparison is always true; it keeps the flag's widening inside the loop, as the
-                    // other annotations keep main's and, ubfx and orr.
+                    // FAKE: the comparison is always true; it keeps the flag's widening inside the loop, as
+                    // the other annotations keep main's and, ubfx and orr.
                     bool both = twoSided & (__builtin_annotation(index, "fake") == index);
                     u32 side = static_cast<u32>(both);
                     u32 bit = static_cast<u32>(__builtin_annotation(meshAttr << 58, "fake") >> 63);
@@ -1056,9 +1056,9 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
     return hit & 1;
 }
 
-// The body of IntersectSegmentTriangle, for the sites where main inlines it.
+/** The body of IntersectSegmentTriangle, for the sites where main inlines it. */
 // FAKE: main inlines IntersectSegmentTriangle into HitSegmentMeshes' first test and into
-// 0x710020ba00 but calls it out of line for HitSegmentMeshes' back-face test.
+// the test of a face list but calls it out of line for HitSegmentMeshes' back-face test.
 inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
     const math::Vec3& c, f32* t) {
@@ -1088,7 +1088,6 @@ inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     return true;
 }
 
-// 0x710020b7b0
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta,
                                                         const math::Vec3& a, const math::Vec3& b,
@@ -1119,10 +1118,9 @@ __attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start,
     return true;
 }
 
-// The normal of a degenerate triangle (0x7100c372c0).
+/** The normal of a degenerate triangle. */
 static const math::Vec3 s_DefaultNormal(0.0f, 1.0f, 0.0f);
 
-// 0x710020b930
 math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c) {
     math::Vec3 normal = (b - a).Cross(c - a);
     if (!normal.Normalize()) {
@@ -1133,7 +1131,6 @@ math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const ma
     return normal;
 }
 
-// 0x710020ba00
 bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                         const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask) {
     math::Vec3 delta = end - start;
@@ -1143,16 +1140,14 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
     math::Vec3 back = start - end;
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
-    // Main reads the count once; its index stays 32-bit and is sign-extended for each face (an
-    // unsigned counter has no nsw, so it is not widened). With no faces it goes straight to the
-    // no-hit return.
+    // With no faces it goes straight to the no-hit return.
     u32 count = faces->m_Count;
     for (u32 i = 0; i < count; i++) {
         const CFaceHitQuery::Face& face = faces->m_Faces[static_cast<s32>(i)];
         math::Vec3 normal(face.m_Normal._v);
         // A normal x of 2 marks a face that was taken out.
-        // FAKE: the weight, a little above the default 0.625, lets `exclude` keep its register
-        // across the filter call.
+        // FAKE: the weight, a little above the default 0.625, lets `exclude` keep its register across the
+        // filter call.
         if (__builtin_expect_with_probability(normal.get_x() == 2.0f, 0, 0.65)) {
             continue;
         }
@@ -1163,9 +1158,6 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         if (mask != 0 && (attribute & mask) == 0) {
             continue;
         }
-        // Main tests twoSided on its own branch: with the dot product computed before the bit
-        // test, the two tests are not folded into one condition (which would negate twoSided
-        // outside the loop).
         if (!twoSided) {
             f32 facing = delta.Dot(normal);
             if ((attribute & 0x20) == 0 && facing > 0.0f) {
@@ -1201,13 +1193,11 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
     return true;
 }
 
-// The segment-triangle test of the next unit (0x710021ba60; not decompiled yet): `start` may be
-// moved, `t` gets the fraction.
+/** The segment-triangle test of the next unit: `start` may be moved, `t` gets the fraction. */
 bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util::Vector3fType& a,
                         const nn::util::Vector3fType& b, const nn::util::Vector3fType& c,
                         const nn::util::Vector3fType& normal, f32* t, bool twoSided);
 
-// 0x710020bd70
 // FAKE: noinline keeps 10 cross-TU call sites out-of-line as in orig
 __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                      CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
@@ -1248,7 +1238,10 @@ __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const ma
     return true;
 }
 
-// 0x710020bf20
+/**
+ * Tests the capsule at `pos` turned by `mtx` against every face whose attribute has none of the bits of
+ * `exclude` (and one of m_Mask, when that is set), and keeps the first hit.
+ */
 bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, const math::Mtx43& mtx, u64 exclude) {
     std::vector<Hit, MemAllocator<Hit>> hits;
     Face* faces = m_Faces;
@@ -1272,7 +1265,6 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
         center = vaddq_f32(center, vsetq_lane_f32(0.0f, offset, 3));
     }
 
-    // Main keeps the index 32-bit and sign-extends it for each face.
     for (u32 i = 0; i != count; i++) {
         u64 attribute = faces[static_cast<s32>(i)].m_Info.m_Attribute;
         if ((attribute & exclude) != 0) {
@@ -1352,14 +1344,14 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
     return true;
 }
 
-// The empty string the name lookups return for data without names (0x7100ccbfe2).
+// The empty string the name lookups return for data without names.
 static const char s_NoName[] = "";
 
-// FAKE: FindMeshGroup64 keeps the mesh-group loop index in i64 and the extra-mesh lookup masks
-// `(mesh - m_Model.m_MeshCount) & 0xffffffffULL` instead of calling FindMeshGroup + GetMesh (which
-// narrows the subtraction to i32 in InstCombine); this lets LSR share `neg x12, x9` with the i64
-// loop exit test and choose the i64 `{0, +, -1}` IV (`mov x11, xzr; neg x12, x9; sub x11, x11, #1;
-// cmp x12, x11; neg x12, x11; tbnz w12, #0x1f`) as in main.
+// FAKE: FindMeshGroup64 keeps the mesh-group loop index in i64 and the extra-mesh lookup masks `(mesh -
+// m_Model.m_MeshCount) & 0xffffffffULL` instead of calling FindMeshGroup + GetMesh (which narrows the
+// subtraction to i32 in InstCombine); this lets LSR share `neg x12, x9` with the i64 loop exit test and
+// choose the i64 `{0, +, -1}` IV (`mov x11, xzr; neg x12, x9; sub x11, x11, #1; cmp x12, x11; neg x12, x11;
+// tbnz w12, #0x1f`) as in main.
 static inline s64 FindMeshGroup64(const CCollisionScene* scene, u16 group) {
     for (u64 i = 0; i < scene->m_Model.m_MeshCount; i++) {
         if (scene->m_Model.m_Meshes[i].m_Group == group) {
@@ -1369,7 +1361,10 @@ static inline s64 FindMeshGroup64(const CCollisionScene* scene, u16 group) {
     return -1;
 }
 
-// 0x710020d8d0
+/**
+ * The name of the first member of `node`'s group; parts are only looked at for a mesh node with
+ * `withParts`.
+ */
 const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts) const {
     u16 group = node.m_Group;
     if (node.m_Kind == KIND_PART) {
@@ -1433,7 +1428,6 @@ const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts)
     return data.m_NamePool + data.m_NameOffsets[(u32)index];
 }
 
-// 0x710020dac0
 bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSceneWiiU* scene) {
     if (group == nullptr || name == nullptr) {
         return false;
@@ -1506,12 +1500,11 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
     }
 }
 
-// Whether `v` lies within `size` of `center`.
+/** Whether `v` lies within `size` of `center`. */
 static inline bool IsInSpan(f32 v, f32 center, f32 size) {
     return center - size <= v && v <= center + size;
 }
 
-// 0x710020dd20
 void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** leaf) {
     if (*leaf != nullptr) {
         return;

@@ -1,8 +1,8 @@
 #pragma once
 
 // ui::hud::Balloon and ui::hud::MonosiriBalloon (RTTI names): the "access" balloon the HUD shows
-// over Mario, a HUD item with a model of its own (the code at 0x71006a0658 onward). Only the
-// members the decompiled slots use are mapped; their names are invented (NAME_PROVENANCE.md).
+// over Mario, a HUD item with a model of its own. The members' names are invented
+// (NAME_PROVENANCE.md).
 
 #include <string>
 
@@ -21,11 +21,9 @@ class File;
 }
 
 namespace wld {
-namespace fld {
-namespace player {
-class Player;
+namespace chr {
+class Chr;
 }
-}  // namespace fld
 }  // namespace wld
 
 namespace ui {
@@ -39,21 +37,21 @@ public:
     // available_externally copy of the vtable, which then loses dso_local and ~Balloon reaches it
     // through the GOT. LTO still inlines it into Manager::loadFiles.
     explicit Balloon(Manager* manager);
-    ~Balloon() override;  // 0x71006a10a4
-    // Slot 2 (0x71006a18d0): follows Mario once built, builds the model until then.
+    ~Balloon() override;
+    // Follows Mario once built, builds the model until then.
     void update() override;
-    // Slot 3 (0x71006a0658): whether the model is built.
+    // Whether the model is built.
     bool prepare() override;
-    // Slot 6 (0x71006a101c): plays the closing animation, or hides the model while it closes.
+    // Plays the closing animation, or hides the model while it closes.
     void close() override;
 
-    // Builds the model "access" and its texts (0x71006a0660).
+    // Builds the model "access" and its texts.
     void build();
-    // Puts the balloon over `player`, moved by `offset` and kept between the screen heights `top`
-    // and `bottom` (0x71006a1420).
-    void updatePosition(wld::fld::player::Player* player, math::Vec3 offset, f32 top, f32 bottom);
-    // Shows the balloon of button `button` with message `label`, keeping the two vectors in
-    // m_Pos0 and m_Pos1 (0x71006a094c).
+    // Puts the balloon over `chr`, moved by `offset` and kept between the screen heights `top` and
+    // `bottom`.
+    void updatePosition(wld::chr::Chr* chr, math::Vec3 offset, f32 top, f32 bottom);
+    // Shows the balloon of button `button` with message `label`, keeping the two vectors in m_Pos0 and
+    // m_Pos1.
     void open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1);
 
     fs::File* m_File;                  // 0x60
@@ -71,16 +69,10 @@ public:
     f32 m_FirstY;                      // 0x8e8
     f32 m_FirstX;                      // 0x8ec
     bool m_KeepFirstPos;               // 0x8f0
-    f32 m_Unk8f4;                      // 0x8f4
+    f32 m_ScreenZ;                     // 0x8f4: the depth it is drawn at
     u8 pad_8f8[0x900 - 0x8f8];
-    union {
-        math::Vec3 m_TargetPos;            // 0x900
-        struct {
-            u64 m_Unk900;                  // 0x900
-            u64 m_Unk908;                  // 0x908
-        };
-    };
-    s32 m_Unk910;                      // 0x910
+    math::Vec3 m_ScreenPos;            // 0x900: where the balloon was last placed
+    s32 m_OpenDelay;                   // 0x910: the frames left before a waiting balloon shows
     std::string m_ActionText;          // 0x918
     std::string m_KeyText;             // 0x930
     s32 m_State;  // 0x948: STATE_*
@@ -88,15 +80,15 @@ public:
 static_assert(offsetof(Balloon, m_State) == 0x948, "Balloon layout");
 static_assert(sizeof(Balloon) == 0x950, "Balloon layout");
 
-// Balloon::m_State: open, closing, waiting for its delay to show.
+/** Balloon::m_State: open, closing, waiting for its delay to show. */
 const s32 BALLOON_STATE_OPEN = 0;
 const s32 BALLOON_STATE_CLOSING = 2;
 const s32 BALLOON_STATE_WAITING = 3;
 
 class MonosiriBalloon : public Balloon {
 public:
-    explicit MonosiriBalloon(Manager* manager) : Balloon(manager) { m_Unk8f4 = -2.0f; }
-    void update() override;  // 0x71006a1994
+    explicit MonosiriBalloon(Manager* manager) : Balloon(manager) { m_ScreenZ = -2.0f; }
+    void update() override;
 };
 
 }  // namespace hud

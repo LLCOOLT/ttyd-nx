@@ -6,8 +6,6 @@
 
 namespace ui {
 
-// 0x71002e8104 (complete-object destructor)
-// 0x71002e8214 (deleting destructor)
 Manager::~Manager() {
     for (SceneNode* node = m_First; node != nullptr; node = m_First) {
         SceneNode* next = node->m_Next;
@@ -16,7 +14,7 @@ Manager::~Manager() {
     }
 }
 
-// 0x71002e833c
+/** The node called "root". */
 SceneNode* Manager::findRoot() {
     SceneNode* node = m_First;
     while (node != nullptr && strcmp(node->m_Name, "root") != 0) {

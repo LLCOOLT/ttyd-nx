@@ -18,7 +18,7 @@ enum OpenDirectoryMode {
     OpenDirectoryMode_File = 2,
 };
 
-// One entry of a directory (0x310 bytes).
+/** One entry of a directory (0x310 bytes). */
 struct DirectoryEntry {
     char name[769];
     char reserved[3];

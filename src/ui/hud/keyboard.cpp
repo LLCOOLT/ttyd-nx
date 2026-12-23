@@ -1,4 +1,4 @@
-// ui::hud::Keyboard, the on-screen keyboard (unit ui/hud/keyboard, 0x71009ab980).
+// ui::hud::Keyboard, the on-screen keyboard (unit ui/hud/keyboard).
 
 #include "ui/hud/items.h"
 
@@ -26,7 +26,6 @@
 namespace ui {
 namespace hud {
 
-// 0x71009ab980
 Keyboard::Keyboard(Manager* manager) : Item(manager), m_Node(nullptr), m_Type(0), m_Finished(false), m_Waited(false) {
     m_Node = g_SceneNodes->addNode("Keyboard");
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
@@ -63,8 +62,6 @@ Keyboard::Keyboard(Manager* manager) : Item(manager), m_Node(nullptr), m_Type(0)
     }
 }
 
-// 0x71009ac00c
-// 0x71009ac230: the deleting destructor
 Keyboard::~Keyboard() {
     for (u64 i = 0; i < m_KeyModels.size(); i++) {
         m_KeyModels[i]->m_Layer.finalize();
@@ -75,14 +72,15 @@ Keyboard::~Keyboard() {
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x71009ac274
+/** Asks the HUD manager to delete the keyboard. */
 void Keyboard::close() { m_Destroy = true; }
 
-// 0x71009af2d0
-// 0x71009af2e0: the deleting destructor
 KeyModel::~KeyModel() {}
 
-// 0x71009ac280
+/**
+ * The word typed so far: the typed keys' characters up to the last one, a space for an empty slot between
+ * them.
+ */
 std::string Keyboard::getInputWord() {
     std::string word("");
     // The empty slots after the last typed key are not part of the word.
@@ -106,18 +104,13 @@ std::string Keyboard::getInputWord() {
 
 namespace {
 
-// Draws `model` in the off-screen pass the name entry renders to.
+/** Draws `model` in the off-screen pass the name entry renders to. */
 inline void SetOffScreen(Layer& layer) {
     layer.m_Model->m_Obj->m_DisplayType = 2;
     layer.m_Model->m_Obj->m_RenderPass = 0x80;
 }
 
-// Grid coordinates stored in KeyModel::pad_8 (offsets 0x8 and 0xc).
-inline f32& KeyCol(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[0]; }
-// The row of the keyboard a key is in.
-inline f32& KeyRow(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[1]; }
-
-// Plays an animation of one key, with the sound that belongs to it.
+/** Plays an animation of one key, with the sound that belongs to it. */
 // FAKE: always_inline: keeps the std::string argument and inlines Layer::playAnim as main does.
 __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std::string& name, s32 channel) {
     Layer& layer = key->m_Layer;
@@ -133,19 +126,19 @@ __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std:
     layer.m_Model->m_Obj->m_AnimSet->play(animName, channel, 0);
 }
 
-// Actual directions corresponding to bits 0x1, 0x2, 0x4, 0x8 in m_Next / m_DecisionNext / m_EdgeDirs.
+/** Actual directions corresponding to bits 0x1, 0x2, 0x4, 0x8 in m_Next / m_DecisionNext / m_EdgeDirs. */
 const u32 KBD_DIR_LEFT = 0x1;
 const u32 KBD_DIR_RIGHT = 0x2;
 const u32 KBD_DIR_UP = 0x4;
 const u32 KBD_DIR_DOWN = 0x8;
 
-// The position of a layout's locator, the origin without one.
+/** The position of a layout's locator, the origin without one. */
 inline const nn::util::Vector3f& LocatorPos(gfx::lct::Locator* locator) {
-    return locator != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
+    return locator != nullptr ? static_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
                               : nn::util::Vector3f::ConstantZero;
 }
 
-// The key `key` leads to in direction `dir`, or null for no direction.
+/** The key `key` leads to in direction `dir`, or null for no direction. */
 inline KeyModel** NextKey(KeyModel* key, u32 dir) {
     switch (dir) {
     case KEY_DIR_UP:
@@ -160,7 +153,7 @@ inline KeyModel** NextKey(KeyModel* key, u32 dir) {
     return nullptr;
 }
 
-// Whether the animation on channel `channel` of `layer` is still playing.
+/** Whether the animation on channel `channel` of `layer` is still playing. */
 inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return false;
@@ -171,8 +164,9 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
 
 }  // namespace
 
-// Marks all layouts of the keyboard to be drawn in the off-screen pass instead of straight onto the screen.
-// 0x71009ac450
+/**
+ * Marks all layouts of the keyboard to be drawn in the off-screen pass instead of straight onto the screen.
+ */
 void Keyboard::setupToOffScreen() {
     if (m_Window.isLoaded()) {
         SetOffScreen(m_Window);
@@ -207,7 +201,7 @@ void Keyboard::setupToOffScreen() {
     }
 }
 
-// 0x71009acefc
+/** Whether the window, the cursor and every key have been built. */
 bool Keyboard::prepare() {
     if (m_Window.m_Parts.empty() || m_KeyboardLayer.m_Parts.empty() || m_Cursor.m_Parts.empty()) {
         return false;
@@ -220,7 +214,7 @@ bool Keyboard::prepare() {
     return true;
 }
 
-// Step 0: makes a key for every character of the message "Keyboard_Btn_Word".
+/** Step 0: makes a key for every character of the message "Keyboard_Btn_Word". */
 void Keyboard::setupKeys() {
     const u16* text = msg::g_Manager->getText("Keyboard_Btn_Word");
     s32 remaining = msg::g_Manager->getTextSize("Keyboard_Btn_Word") / 2;
@@ -264,8 +258,8 @@ void Keyboard::setupKeys() {
             key->m_Layer.setup("Btn_Common_Keyboard_Word", m_Node,
                                g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
             key->setup(&key->m_Layer);
-            KeyCol(key) = static_cast<f32>(block * 5 + col);
-            KeyRow(key) = static_cast<f32>(localRow);
+            key->m_Column = static_cast<f32>(block * 5 + col);
+            key->m_Row = static_cast<f32>(localRow);
             for (s32 i = 0; i < len; i++) {
                 key->m_Text[i] = text[i];
             }
@@ -304,7 +298,7 @@ void Keyboard::setupKeys() {
     m_State++;
 }
 
-// Step 2: places the keys, plays their first animation and links each to its neighbours.
+/** Step 2: places the keys, plays their first animation and links each to its neighbours. */
 void Keyboard::setupLayout() {
     if (m_Type == 2) {
         m_KeyboardLayer.setText("Txt_Title", "msg_nameent_4");
@@ -332,11 +326,11 @@ void Keyboard::setupLayout() {
         for (u64 i = 0; i < m_KeyModels.size(); i++) {
             KeyModel* key = m_KeyModels[i];
             key->m_Layer.show();
-            s32 col = static_cast<s32>(KeyCol(key));
+            s32 col = static_cast<s32>(key->m_Column);
             s32 block = col / 5;
             s32 clampedBlock = col < 15 ? block : 2;
             s32 colInBlock = col - block * 5;
-            s32 row = static_cast<s32>(KeyRow(key));
+            s32 row = static_cast<s32>(key->m_Row);
             math::Vec3 pos = blockOrigins.at(clampedBlock) +
                              math::Vec3(stepX * static_cast<f32>(colInBlock),
                                         stepY * static_cast<f32>(row), 0.0f) -
@@ -362,14 +356,14 @@ void Keyboard::setupLayout() {
             m_Window.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f)._v;
         }
         snd::se::Play("", "SE_SYS_Keyboard_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-        s32 lastRow = static_cast<s32>(KeyRow(m_KeyModels.back()));
+        s32 lastRow = static_cast<s32>(m_KeyModels.back()->m_Row);
         for (u64 i = 0; m_KeyModels.size() > i; i++) {
             KeyModel* key = m_KeyModels[i];
             if (m_Type == 0 && key->m_IsDefault) {
                 continue;
             }
-            s32 col = static_cast<s32>(KeyCol(key));
-            s32 row = static_cast<s32>(KeyRow(key));
+            s32 col = static_cast<s32>(key->m_Column);
+            s32 row = static_cast<s32>(key->m_Row);
             KeyModel* down = nullptr;
             KeyModel* right = nullptr;
             // FAKE: `offset` always equals `k`: main keeps two counters in this loop.
@@ -379,8 +373,8 @@ void Keyboard::setupLayout() {
                 if (m_Type == 0 && other->m_IsDefault) {
                     continue;
                 }
-                s32 otherCol = static_cast<s32>(KeyCol(other));
-                s32 otherRow = static_cast<s32>(KeyRow(other));
+                s32 otherCol = static_cast<s32>(other->m_Column);
+                s32 otherRow = static_cast<s32>(other->m_Row);
                 KeyModel* matchRow = row == otherRow ? other : nullptr;
                 right = right == nullptr ? matchRow : right;
                 KeyModel* matchCol = col == otherCol ? other : nullptr;
@@ -410,11 +404,11 @@ void Keyboard::setupLayout() {
             if (m_Type == 0 && key->m_IsDefault) {
                 continue;
             }
-            s32 col = static_cast<s32>(KeyCol(key));
-            s32 row = static_cast<s32>(KeyRow(key));
+            s32 col = static_cast<s32>(key->m_Column);
+            s32 row = static_cast<s32>(key->m_Row);
             if (row > lastRow) {
                 KeyModel* left = key->m_Next[0];
-                s32 leftCol = static_cast<s32>(KeyCol(left));
+                s32 leftCol = static_cast<s32>(left->m_Column);
                 if (leftCol >= col) {
                     key->m_EdgeDirs |= KBD_DIR_LEFT;
                     if (decLeft == nullptr) {
@@ -426,7 +420,7 @@ void Keyboard::setupLayout() {
                     }
                 }
                 KeyModel* right = key->m_Next[1];
-                s32 rightCol = static_cast<s32>(KeyCol(right));
+                s32 rightCol = static_cast<s32>(right->m_Column);
                 if (rightCol <= col) {
                     key->m_EdgeDirs |= KBD_DIR_RIGHT;
                     if (decRight == nullptr) {
@@ -441,7 +435,7 @@ void Keyboard::setupLayout() {
             s32 block = col < 15 ? col / 5 : 2;
             if (block == 2) {
                 KeyModel* up = key->m_Next[2];
-                s32 upRow = static_cast<s32>(KeyRow(up));
+                s32 upRow = static_cast<s32>(up->m_Row);
                 if (upRow >= row) {
                     key->m_EdgeDirs |= KBD_DIR_UP;
                     if (decUp == nullptr) {
@@ -453,7 +447,7 @@ void Keyboard::setupLayout() {
                     }
                 }
                 KeyModel* down = key->m_Next[3];
-                s32 downRow = static_cast<s32>(KeyRow(down));
+                s32 downRow = static_cast<s32>(down->m_Row);
                 if (downRow <= row) {
                     key->m_EdgeDirs |= KBD_DIR_DOWN;
                     if (decDown == nullptr) {
@@ -475,7 +469,7 @@ void Keyboard::setupLayout() {
     m_State++;
 }
 
-// Runs the step m_State is at.
+/** Runs the step m_State is at. */
 void Keyboard::updateStep() {
     switch (m_State) {
     case 0:
@@ -504,8 +498,8 @@ void Keyboard::updateStep() {
             break;
         }
         bool moved = false;
-        // Moves the key cursor in direction `dir` (KEY_DIR_*), to the decision button and back at the
-        // grid's edges (0x71009ac7b0; name invented). It marks the move in `moved`.
+        // Moves the key cursor in direction `dir` (KEY_DIR_*), to the decision button and back at the grid's
+        // edges. It marks the move in `moved`.
         auto moveCursor = [&](u32 dir) {
             moved = true;
             snd::se::Play("", "SE_SYS_Keyboard_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -628,8 +622,8 @@ void Keyboard::updateStep() {
                     }
                     f32 halfTotal = totalWidth * 0.5f;
                     f32 halfFirst = firstWidth * 0.5f;
-                    // FAKE: writer->Print(text, length) written out: through the call the cursor is
-                    // stored from the base writer's address, main stores it from `writer`.
+                    // FAKE: writer->Print(text, length) written out: through the call the cursor is stored
+                    // from the base writer's address, main stores it from `writer`.
                     auto print = [writer](const u16* text, s32 length) {
                         nn::font::TextWriterBase<u16> printer(*writer);
                         f32 width = printer.PrintImpl(text, length, 0, nullptr, nullptr);
@@ -653,7 +647,7 @@ void Keyboard::updateStep() {
                     writer->m_OriginX = origX;
                     writer->EndPrint();
                 }
-                m_Cursor.hide();
+                m_Cursor.hideOutOfLine();
                 gfx::lct::Locator* locator = m_KeyboardLayer.findLocator("Cursor_Input");
                 if (!locator->m_IsEnabled) {
                     locator->m_IsEnabled = true;
@@ -765,8 +759,9 @@ void Keyboard::updateStep() {
 
 namespace {
 
-// Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the
-// writer's origin.
+/**
+ * Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the writer's origin.
+ */
 inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
     UI* ui = layer->findUI(node);
     if (ui == nullptr) {
@@ -781,11 +776,10 @@ inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
 
 }  // namespace
 
-// Inlined into Keyboard::update; the lambda's operator() is 0x71009b019c, the rest of its
-// std::function is generated.
+/** Has the key's layout print the key's character once it has loaded. */
 void KeyModel::setup(Layer* layer) {
     layer->setOnLoaded([this, layer] {
-        layer->hide();
+        layer->hideOutOfLine();
         layer->playAnim("Unit_Keyboard_Default", 0, false, false, false);
         layer->findLocator("Lct_C_");
         if (m_TextLength < 1) {
@@ -797,7 +791,7 @@ void KeyModel::setup(Layer* layer) {
     });
 }
 
-// 0x71009acf90
+/** One frame of the keyboard: its current step, then its layouts. */
 void Keyboard::update() {
     updateStep();
     for (u64 i = 0; i < m_KeyModels.size(); i++) {

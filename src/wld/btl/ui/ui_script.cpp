@@ -6,24 +6,20 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x7100869064
 UIScript::~UIScript() {}
 
-// Marks the object as entered.
-// 0x71008690ac
+/** Marks the object as entered. */
 void UIScript::entry() {
     m_State = 0;
     UIBase::entry();
 }
 
-// Ends the object.
-// 0x71008690c8
+/** Ends the object. */
 void UIScript::release() {
     UIBase::release();
 }
 
-// Readies the object.
-// 0x7100869170
+/** Readies the object. */
 void UIScript::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -31,34 +27,31 @@ void UIScript::update() {
     }
 }
 
-// Draws nothing of its own.
-// 0x71008691b0
+/** Draws nothing of its own. */
 void UIScript::draw() {
     UIBase::draw();
 }
 
-// Shows the object.
-// 0x7100869278
+/** Shows the object. */
 void UIScript::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Visible = true;
 }
 
-// Hides the object.
-// 0x7100869288
+/** Hides the object. */
 void UIScript::hide() {
     m_Visible = false;
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
-// 0x710086929c
+/** Shows the object and readies it. */
 void UIScript::setup() {
     show();
     m_State = 1;
     m_Ready = true;
 }
 
-// 0x71008692d0
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIScript::getType() {
     return GetStaticType();
 }

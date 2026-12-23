@@ -1,5 +1,5 @@
-// The guard and counter button display (unit wld/btl/ui/ui_guard, 0x7100abd0f0), and the frame
-// of the command menu's tattle list, which main places after it.
+// The guard and counter button display (unit wld/btl/ui/ui_guard), and the frame of the command menu's tattle
+// list, which main places after it.
 
 #include "wld/btl/ui/ui_guard.h"
 
@@ -24,12 +24,14 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Where the button sits relative to the player (UITIMINGA_OFFSET_POS_X, _Y of the battle data).
+/** Where the button sits relative to the player (UITIMINGA_OFFSET_POS_X, _Y of the battle data). */
 static f32 s_OffsetPosX = -150.0f;
 static f32 s_OffsetPosY = 100.0f;
 
-// Where the battle position `world` is on the screen, in the UI's units from the centre; the
-// centre when it is not in view.
+/**
+ * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
+ * is not in view.
+ */
 static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
     math::Vec3 pos;
@@ -42,7 +44,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIGuard::~UIGuard() {}
 
-// Loads the button.
+/** Loads the button. */
 void UIGuard::entry() {
     if (isEntried()) {
         return;
@@ -60,15 +62,16 @@ void UIGuard::entry() {
     UIBase::entry();
 }
 
-// Frees the button.
+/** Frees the button. */
 void UIGuard::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Keeps the button lit for 20 frames after a good guard or Superguard, and hides it when the
-// display closes.
+/**
+ * Keeps the button lit for 20 frames after a good guard or Superguard, and hides it when the display closes.
+ */
 void UIGuard::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -99,6 +102,7 @@ void UIGuard::update() {
     }
 }
 
+/** Places the button beside the player and shows whether it is pressed. */
 void UIGuard::drawButton(ACWork* ac) {
     if (ac->m_GuardLectureMode || ac->m_GuardButtonMode) {
         m_Button->setAnimeFrame(0.0f, 0);
@@ -133,7 +137,7 @@ void UIGuard::drawButton(ACWork* ac) {
     }
 }
 
-// Draws the button while the player is being taught to guard or asked to; otherwise hides it.
+/** Draws the button while the player is being taught to guard or asked to; otherwise hides it. */
 void UIGuard::draw() {
     if (m_State == UIGUARD_STATE_SHOWN || m_State == UIGUARD_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -153,16 +157,17 @@ void UIGuard::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIGuard::show() {}
 
-// Hides the button.
+/** Hides the button. */
 void UIGuard::hide() {
     m_Base->hide();
     m_Button->hide();
     m_ButtonBase->hide();
 }
 
+/** Shows the display. */
 void UIGuard::start() {
     m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
@@ -180,6 +185,7 @@ void UIGuard::start() {
     m_State = UIGUARD_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, hides them, creates their locators and reads the display offset. */
 void UIGuard::setup() {
     if (m_Base->isReady() && m_Button->isReady() && m_ButtonBase->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -193,6 +199,7 @@ void UIGuard::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIGuard::getType() {
     return GetStaticType();
 }
@@ -201,17 +208,18 @@ const UIType* UIGuard::getType() {
 
 namespace {
 
-// The battle pad's keys pressed and repeating this frame (pad 0).
+/** The battle pad's keys pressed and repeating this frame (pad 0). */
 inline u32 PadTrigger() {
     return g_BtlPads[0].m_Trigger[0];
 }
+/** The buttons of the first pad that are pressed or repeat. */
 inline u32 PadRepeat() {
     return g_BtlPads[0].m_Repeat[0];
 }
 const u32 PAD_KEY_UP = BTLPAD_STICK_UP | BTLPAD_PAD_UP;
 const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 
-// The disabled button under the cursor of an open list plays its push.
+/** The disabled button under the cursor of an open list plays its push. */
 inline void PushDisabledButtons(ui::UICommandList* list) {
     switch (list->m_State) {
     case 0:
@@ -227,7 +235,7 @@ inline void PushDisabledButtons(ui::UICommandList* list) {
     }
 }
 
-// Plays the key assignment window's closing if it is shown.
+/** Plays the key assignment window's closing if it is shown. */
 inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     if (keyAssign->m_State == ui::KEY_ASSIGN_STATE_SHOWN) {
         keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_Off", 1, 0, 0.0f);
@@ -238,9 +246,10 @@ inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
 
 }  // namespace
 
-// The tattle list: the cursor moves (wrapping round at the ends), A picks the unit to tattle (an
-// entry not tattled yet gives its command error), B goes back to the ring.
-// 0x7100abdf58
+/**
+ * The tattle list: the cursor moves (wrapping round at the ends), A picks the unit to tattle (an entry not
+ * tattled yet gives its command error), B goes back to the ring.
+ */
 bool CommandWork::mainMonosiriList() {
     if (m_EventStarted != 0) {
         m_RestoreCursor = 0;

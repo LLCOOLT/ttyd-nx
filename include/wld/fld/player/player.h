@@ -592,7 +592,7 @@ struct SystemCtrl {
     bool onDownDokan = false;           // 0x228
     bool downDokanEntered = false;      // 0x229: set as the pipe is found, cleared once the player moves
     u8 pad_22a[0x22c - 0x22a];
-    // FIXME: checkArea sets the f32 to CollisionParam::m_DownDokanWait as a pipe is found and
+    // FIXME: checkArea sets the f32 to DebugFlag::m_DownDokanWait as a pipe is found and
     // clears it as it is left, and updateGroundMove holds the player while it is above 0; the
     // jump's count and this wait are one member or two to tell apart.
     union {

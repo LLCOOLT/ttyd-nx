@@ -1428,7 +1428,7 @@ bool PlayerStateManager::canEndRollMode() {
 
 // 0x71005407ec
 u8 PlayerStateManager::updateHeight() {
-    if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
+    if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return false;
     }
     Player* player = m_Player;
@@ -1463,7 +1463,7 @@ static const u32 STATUS_IDLE = 0x100;
 // Bowser's 2D stages swim under water instead.
 // 0x7100540b24
 void PlayerStateManager::updateStickMove() {
-    if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
+    if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return;
     }
     // The stick's vertical axis is ignored while Yoshi rises (but not in his stand jump), in the
@@ -1657,7 +1657,7 @@ void PlayerStateManager::updateStickMove() {
 // ground; then the outside powers, the blocked axes and the run speed's limit.
 // 0x71005417c8
 void PlayerStateManager::updateGroundMove() {
-    if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
+    if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit) {
         return;
     }
     SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
@@ -1798,7 +1798,7 @@ static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
 // Finds the down pipe the player stands over: the area box of each down pipe's locate name in
 // the map's bounding shapes ("parent/child/box" names are searched through every child); a pipe
 // is found when the player is 0.5 to 5 units above the box's centre and within
-// CollisionParam::m_DownDokanRadius of it, and left beyond m_DownDokanLeaveRadius.
+// DebugFlag::m_DownDokanRadius of it, and left beyond m_DownDokanLeaveRadius.
 // 0x7100541e28
 void PlayerStateManager::checkArea(Player* player) {
     SystemCtrl* ctrl = player->m_SystemCtrl.get();
@@ -1847,13 +1847,13 @@ void PlayerStateManager::checkArea(Player* player) {
                     player->m_Position.get_y() - 5.0f > center.get_y()) {
                     tooFar = 0;
                     next = true;
-                } else if (DownDokanDistance(player->m_Position, center) < g_CollisionParam.m_DownDokanRadius) {
+                } else if (DownDokanDistance(player->m_Position, center) < collision::dbg::g_DebugFlag.m_DownDokanRadius) {
                     // Only the horizontal distance counts.
                     ctrl->downDokanName.assign(locate);
                     ctrl->onDownDokan = true;
                     ctrl->downDokanPos = math::Vec3(center);
                     ctrl->downDokanEntered = true;
-                    ctrl->downDokanWait = g_CollisionParam.m_DownDokanWait;
+                    ctrl->downDokanWait = collision::dbg::g_DebugFlag.m_DownDokanFoundWait;
                     tooFar = 0;
                 }
             }
@@ -1870,8 +1870,8 @@ void PlayerStateManager::checkArea(Player* player) {
     }
     // A pipe was found: is the player still on it?
     f32 dist = DownDokanDistance(player->m_Position, ctrl->downDokanPos);
-    f32 radius = g_CollisionParam.m_DownDokanRadius;
-    f32 leave = g_CollisionParam.m_DownDokanLeaveRadius;
+    f32 radius = collision::dbg::g_DebugFlag.m_DownDokanRadius;
+    f32 leave = collision::dbg::g_DebugFlag.m_DownDokanLeaveRadius;
     if (ctrl->downDokanEntered && !(dist < leave) && player->m_MoveSpeed != 0.0f) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = false;

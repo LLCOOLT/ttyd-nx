@@ -53,13 +53,11 @@ void FxLFENX::SetFilterParam(s32 index, u16 frequency, f32 q, f32 bandwidth, boo
     GetEffect()->SetFilterParam(index, frequency, q, bandwidth, use_bandwidth);
 }
 
-// The flag's setter, inline in the original: the bool is converted where it is stored, after the
-// effect is loaded.
+/** Sets the flag. */
 static inline void SetMuteOthersFlag(nn::atk::FxLFE* effect, bool mute) {
     effect->m_IsMuteOthers = mute;
 }
 
-// 0x71000a69a8
 void FxLFENX::SetMuteOthers(bool mute) { SetMuteOthersFlag(GetEffect(), mute); }
 
 }  // namespace target

@@ -13,29 +13,28 @@
 #include "snd/seq_voice.h"
 #include "snd/slot.h"
 #include "snd/sound_signal.h"
-#include "snd/stream_cache.h"
+#include "snd/file_stream_manager.h"
 #include "snd/target/base.h"
 #include "snd/target/base_nx.h"
 
 namespace snd {
 
-// The voice and actor a handle names, or null.
+/** The voice and actor a handle names, or null. */
 static inline Voice* GetVoice(Handle& handle) { return handle.Get<Voice>(); }
 
-// 0x710005ab60
 Voice::~Voice() {
     if (SoundSignal* signal = m_Signal.Get<SoundSignal>()) {
         SoundSignal::Destroy(signal);
     }
     // Gives the event flag its data names back the value the voice added to it.
-    Handle flagHandle = evt::Manager::GetInstance()->GetFlag(m_Data->m_SignalName);
+    Handle flagHandle = evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName);
     if (evt::EventFlag* flag = flagHandle.Get<evt::EventFlag>()) {
-        switch (m_Data->m_SignalOffsetMode) {
+        switch (m_Data->m_EventFlagMode) {
         case 1:
-            flag->m_Value = flag->m_Value - m_Data->m_SignalOffset;
+            flag->m_Value = flag->m_Value - m_Data->m_EventFlagValue;
             break;
         case 2:
-            flag->m_Value = flag->m_Value + m_Data->m_SignalOffset;
+            flag->m_Value = flag->m_Value + m_Data->m_EventFlagValue;
             break;
         }
     }
@@ -63,32 +62,26 @@ Voice::~Voice() {
         target::g_Target->DestroySoundHandle(m_Sound);
         m_Sound = nullptr;
     }
-    if (m_EffectSignal.isValid()) {
-        m_Owner->m_TriggerManager->DestroyTriggerSet(m_EffectSignal);
-        m_EffectSignal.clear();
+    if (m_TriggerSet.isValid()) {
+        m_Owner->m_TriggerManager->DestroyTriggerSet(m_TriggerSet);
+        m_TriggerSet.clear();
     }
-    if (m_Event.isValid()) {
-        m_Owner->m_ActionManager->DestroyActionSet(m_Event);
-        m_Event.clear();
+    if (m_ActionSet.isValid()) {
+        m_Owner->m_ActionManager->DestroyActionSet(m_ActionSet);
+        m_ActionSet.clear();
     }
 }
 
-// 0x710005ae00: the deleting destructor of Voice, from the one above.
-
-// 0x710005ae74
 void Voice::Release() { m_Slot.Get<Slot>()->RemoveVoice(this); }
 
-// 0x710005aea8
 void Voice::Update() { UpdateVoice(false); }
 
-// 0x710005aeb8
 void Voice::ReleaseIfStopped() {
     if (m_Stopped) {
         Release();
     }
 }
 
-// 0x710005aed0
 void Voice::UpdateParam(f32 frames) {
     if (m_Stopped || m_State == VOICE_STATE_CREATED || m_WaitStart || !m_Prepared) {
         return;
@@ -107,10 +100,9 @@ void Voice::UpdateParam(f32 frames) {
     if (m_Sound != nullptr) {
         m_Sound->Update();
     }
-    m_EventVolume.Update(frames);
+    m_ActionVolume.Update(frames);
 }
 
-// 0x710005b000
 void Voice::StopRelease(f32 time, bool force) {
     if (m_State <= VOICE_STATE_PREPARED) {
         if (m_Stopped) {
@@ -128,8 +120,7 @@ void Voice::StopRelease(f32 time, bool force) {
     if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
         return;
     }
-    // FAKE: main forms the envelope's address (kept in a saved register across the frame-time
-    // calls) before materialising the state; no code.
+    // FAKE: empty asms, so that the envelope's address is worked out before the state.
     Fade::CtrlTypeAHDSR* envelope = &m_Envelope;
     FAKE_VALUE_VOLATILE(envelope);
     Fade::CtrlTypeAHDSR::State state = Fade::CtrlTypeAHDSR::STATE_RELEASE;
@@ -141,7 +132,6 @@ void Voice::StopRelease(f32 time, bool force) {
     }
 }
 
-// 0x710005b174
 void Voice::RequestUpdate() {
     if (m_Stopped) {
         return;
@@ -151,7 +141,6 @@ void Voice::RequestUpdate() {
     }
 }
 
-// 0x710005b1a4
 bool Voice::UpdateVoice(bool start) {
     if (m_Owner == nullptr || m_Stopped) {
         return false;
@@ -164,38 +153,38 @@ bool Voice::UpdateVoice(bool start) {
 
     // Follows the actor: its position, or its velocity path.
     Actor* actor = m_Actor.Get<Actor>();
-    if (!m_UseVelocity) {
+    if (!m_UseSurroundPos) {
         if (!m_Data->IsOption(data::VoiceBuffer::OPTION_FIXED_POSITION)) {
             if (actor != nullptr) {
-                if (!m_OwnsActor || m_ForcePosition || actor->m_Following) {
+                if (!m_OwnsActor || m_ForcePosition || actor->m_IsMoving) {
                     SetPos(actor->GetPos());
                 } else {
                     actor->SetPos(m_Pos);
                 }
             }
         } else {
-            if (actor != nullptr && (!m_OwnsActor || actor->m_Following)) {
+            if (actor != nullptr && (!m_OwnsActor || actor->m_IsMoving)) {
                 SetPos(actor->GetPos());
             }
             m_Owner->UpdateFixedPosition(this);
         }
     } else {
         if (actor == nullptr) {
-            SetVelocity(GetPos());
+            SetSurroundPos(GetPos());
         } else {
-            if (!m_OwnsActor || actor->m_Following) {
+            if (!m_OwnsActor || actor->m_IsMoving) {
                 SetPos(actor->GetPos());
-                SetVelocity(actor->GetVelocity());
+                SetSurroundPos(actor->GetSurroundPos());
             } else {
-                SetVelocity(actor->GetVelocity());
+                SetSurroundPos(actor->GetSurroundPos());
             }
         }
-        m_Owner->UpdateVelocity(this);
+        m_Owner->UpdateSurround(this);
     }
-    if (evt::TriggerSet* trigger = m_EffectSignal.Get<evt::TriggerSet>()) {
+    if (evt::TriggerSet* trigger = m_TriggerSet.Get<evt::TriggerSet>()) {
         trigger->SetPos(GetPos());
     }
-    evt::ActionSet* event = m_Event.Get<evt::ActionSet>();
+    evt::ActionSet* event = m_ActionSet.Get<evt::ActionSet>();
     if (event != nullptr) {
         event->SetPos(GetPos());
     }
@@ -323,7 +312,6 @@ started:
     return true;
 }
 
-// 0x710005bafc
 void Voice::StopNow() {
     if (m_Stopped) {
         return;
@@ -337,26 +325,23 @@ void Voice::StopNow() {
     }
 }
 
-// 0x710005bb9c
 bool Voice::IsFixedPosition() {
     return m_Data->IsOption(data::VoiceBuffer::OPTION_FIXED_POSITION);
 }
 
-// 0x710005bbb0
 bool Voice::IsAutoStop() { return m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP); }
 
-// 0x710005bbc4
 bool Voice::AutoStopOutOfRange() {
     Actor* actor = m_Actor.Get<Actor>();
     if (actor != nullptr) {
         f32 x, y, z;
         f32 lx, ly, lz;
-        actor->GetVelocity(x, y, z);
+        actor->GetSurroundPos(x, y, z);
         Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
         Listener* listener = listenerHandle.Get<Listener>();
         listener->GetPos(lx, ly, lz);
         f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
-        if (distance > GetDistance()) {
+        if (distance > GetMaxDistance()) {
             g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
             StopNow();
             return true;
@@ -365,7 +350,6 @@ bool Voice::AutoStopOutOfRange() {
     return false;
 }
 
-// 0x710005bd4c
 void Voice::StartSound() {
     if (m_Data->m_NoSound == 0) {
         m_StartInfo->SetPriority(0);
@@ -416,7 +400,7 @@ void Voice::StartSound() {
         }
         if (g_Proxy->IsAuxBusEnabled()) {
             m_StartInfo->AddFlags(target::START_FLAG_LISTENER);
-            m_StartInfo->SetListener(m_UserId);
+            m_StartInfo->SetListener(m_ListenerIndex);
         }
         if (m_Data->IsOption(data::VoiceBuffer::OPTION_FRONT_BYPASS)) {
             m_StartInfo->AddFlags(target::START_FLAG_FADE);
@@ -424,9 +408,9 @@ void Voice::StartSound() {
         }
         m_StartInfo->SetParams(this);
         if (m_SoundId != -1) {
-            if (!m_UseVelocity && !m_Data->IsOption(data::VoiceBuffer::OPTION_FIXED_POSITION) &&
+            if (!m_UseSurroundPos && !m_Data->IsOption(data::VoiceBuffer::OPTION_FIXED_POSITION) &&
                 m_Actor.isValid()) {
-                m_StartResult = m_Actor.Get<Actor>()->m_Sound3DActor->StartSound(m_Sound, m_StartInfo, this);
+                m_StartResult = m_Actor.Get<Actor>()->m_Target->StartSound(m_Sound, m_StartInfo, this);
             } else {
                 m_StartResult = target::g_Target->PrepareSound(static_cast<target::SoundHandleNX*>(m_Sound),
                                                                m_StartInfo, this);
@@ -455,7 +439,6 @@ void Voice::StartSound() {
     m_Preparing = true;
 }
 
-// 0x710005c260
 bool Voice::IsPrepared() {
     if (m_Caching) {
         return false;
@@ -474,13 +457,10 @@ bool Voice::IsPrepared() {
     return true;
 }
 
-// 0x710005c2fc
 bool Voice::IsWaitStart() { return m_WaitStart; }
 
-// 0x710005c304
 bool Voice::IsNoPlayList() { return m_Data->IsOption(data::VoiceBuffer::OPTION_NO_PLAY_LIST); }
 
-// 0x710005c318
 void Voice::ApplyLevels() {
     if (m_Caching) {
         return;
@@ -504,10 +484,8 @@ void Voice::ApplyLevels() {
     }
 }
 
-// 0x710005c3ec
 bool Voice::IsPositionVolume() { return m_Data->m_PositionVolume != 1.0f; }
 
-// 0x710005c404
 void Voice::UpdatePositionVolume(Actor* actor) {
     if (!g_Proxy->IsPositionVolumeEnabled()) {
         return;
@@ -531,31 +509,24 @@ void Voice::UpdatePositionVolume(Actor* actor) {
     SetUserVolume(floor + (1.0f - floor) * (left / range), 0.0f);
 }
 
-// 0x710005c524
 void Voice::SetStopped() {
     m_Parent.clear();
     m_Link.clear();
     m_Stopped = true;
 }
 
-// 0x710005c544
 bool Voice::IsStopped() { return m_Stopped; }
 
-// 0x710005c54c
 void Voice::WaitStart() { m_WaitStart = true; }
 
-// 0x710005c558
 void Voice::Start() { m_WaitStart = false; }
 
-// 0x710005c560
 bool Voice::IsPlaying() { return GetDelay() > 0.0f || m_State == VOICE_STATE_PREPARED; }
 
-// 0x710005c5a4
 bool Voice::IsStopping() {
     return static_cast<u32>(m_State - VOICE_STATE_PLAYING) <= VOICE_STATE_STOPPED - VOICE_STATE_PLAYING;
 }
 
-// 0x710005c5b8
 void Voice::StopFrom(Fade fade, Actor* actor, bool force) {
     if (m_Actor.Get<Actor>() != actor) {
         return;
@@ -563,7 +534,7 @@ void Voice::StopFrom(Fade fade, Actor* actor, bool force) {
     StopFade(fade, force);
 }
 
-// 0x710005c620
+/** Lets the voice fade out; one that has not started ends at once. */
 void Voice::StopFade(const Fade& fade, bool force) {
     if (m_State < VOICE_STATE_PLAYING) {
         StopNow();
@@ -576,27 +547,22 @@ void Voice::StopFade(const Fade& fade, bool force) {
     m_Envelope.SetRelease(Fade(fade), force);
 }
 
-// 0x710005c75c
 void Voice::Stop(Fade fade, bool force) { StopFade(fade, force); }
 
-// 0x710005c764
 void Voice::KillFrom(Actor* actor) {
     if (m_Actor.Get<Actor>() == actor) {
         StopNow();
     }
 }
 
-// 0x710005c824
 void Voice::Kill() { StopNow(); }
 
-// 0x710005c8c4
 void Voice::MuteFrom(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         Mute(fade, false);
     }
 }
 
-// 0x710005c938
 void Voice::Mute(f32 fade, bool force) {
     if (m_Stopped || m_Muted) {
         return;
@@ -610,14 +576,12 @@ void Voice::Mute(f32 fade, bool force) {
     m_Muted = true;
 }
 
-// 0x710005c9f4
 void Voice::ResumeMuteFrom(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         ResumeMute(fade);
     }
 }
 
-// 0x710005ca64
 void Voice::ResumeMute(f32 fade) {
     if (m_Stopped || !m_Muted) {
         return;
@@ -627,14 +591,12 @@ void Voice::ResumeMute(f32 fade) {
     m_Sound->Mute(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
-// 0x710005cae4
 void Voice::PauseFrom(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         Pause(fade, false);
     }
 }
 
-// 0x710005cb58
 void Voice::Pause(f32 fade, bool force) {
     if (m_Stopped || m_Paused) {
         return;
@@ -650,14 +612,12 @@ void Voice::Pause(f32 fade, bool force) {
     m_PausePending = true;
 }
 
-// 0x710005cc10
 void Voice::ResumePauseFrom(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         ResumePause(fade);
     }
 }
 
-// 0x710005cc80
 void Voice::ResumePause(f32 fade) {
     if (m_Stopped || !m_Paused) {
         return;
@@ -670,14 +630,12 @@ void Voice::ResumePause(f32 fade) {
     m_Sound->Pause(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
-// 0x710005cd08
 void Voice::Pause2From(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         Pause2(fade, false);
     }
 }
 
-// 0x710005cd7c
 void Voice::Pause2(f32 fade, bool force) {
     if (m_Stopped || m_Paused2) {
         return;
@@ -689,14 +647,12 @@ void Voice::Pause2(f32 fade, bool force) {
     m_Sound->Pause(true, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
-// 0x710005ce04
 void Voice::ResumePause2From(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         ResumePause2(fade);
     }
 }
 
-// 0x710005ce74
 void Voice::ResumePause2(f32 fade) {
     if (m_Stopped || !m_Paused2) {
         return;
@@ -708,28 +664,24 @@ void Voice::ResumePause2(f32 fade) {
     m_Sound->Pause(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
-// 0x710005cef8
 void Voice::ApplySilent(f32 rate, Fade fade) {
     if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
         Silent(rate, Fade(fade));
     }
 }
 
-// 0x710005cf98
 void Voice::ApplyMuteVolume(f32 vol, f32 fade) {
     if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
         SetMuteVolume(vol, fade);
     }
 }
 
-// 0x710005d014
 void Voice::ApplyPauseVolume(f32 vol, f32 fade) {
     if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
         SetPauseVolume(vol, fade);
     }
 }
 
-// 0x710005d090
 bool Voice::IsActiveFrom(Actor* actor) {
     if (!m_Stopped && !m_Invalid && m_Actor.Get<Actor>() == actor) {
         if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeRelease() && !IsEnvelopeStopped() &&
@@ -753,16 +705,12 @@ bool Voice::IsActiveFrom(Actor* actor) {
     return false;
 }
 
-// 0x710005d198
 bool Voice::IsActive() { return IsActiveFrom(m_Actor.Get<Actor>()); }
 
-// 0x710005d1d4
 bool Voice::IsMuted() const { return m_Muted; }
 
-// 0x710005d1dc
 bool Voice::IsPaused() const { return m_Paused; }
 
-// 0x710005d1e4
 void Voice::SetChildVolume(f32 vol, f32 fade, u32 index) {
     if (index != 0) {
         return;
@@ -770,7 +718,6 @@ void Voice::SetChildVolume(f32 vol, f32 fade, u32 index) {
     SetVolume(vol, Fade(fade));
 }
 
-// 0x710005d248
 f32 Voice::GetChildVolume(u32 index) {
     if (index != 0) {
         return 0.0f;
@@ -778,30 +725,25 @@ f32 Voice::GetChildVolume(u32 index) {
     return GetVolume();
 }
 
-// 0x710005d260
 Handle Voice::GetChildHandle(u32 index) {
     if (index != 0) {
         return Handle();
     }
-    // FAKE: the assume's load keeps the two arms' handle stores from being hoisted above the index
-    // test (SimplifyCFG's late common-code hoist); main stores them in each arm, the base cast
-    // after them (the Handle(T*) constructor). The play states are not negative.
+    // FAKE: the assume keeps the stores of the two handles in their own branches. The play states are
+    // not negative.
     __builtin_assume(m_State >= 0);
     return Handle(this);
 }
 
-// 0x710005d28c
 f32 Voice::CalcDistance() { return CalcMaxDistance(); }
 
-// Whether the voice still waits for its stream cache, or prepares without one (kept as one value:
-// main tests the result of the whole expression).
+/** Whether the voice still waits for its stream cache, or prepares without one. */
 static bool IsCachingOrPreparing(Voice* voice) {
     bool caching = voice->m_Caching;
     bool preparing = voice->m_Preparing;
     return (voice->m_StreamCache != nullptr && caching) || (!caching && preparing);
 }
 
-// 0x710005d290
 f32 Voice::GetPlayTime(s32 offset) {
     if (m_Stopped) {
         return 0.0f;
@@ -820,7 +762,6 @@ f32 Voice::GetPlayTime(s32 offset) {
 
 // The three below wait as GetPlayTime does before they ask the sound.
 
-// 0x710005d364
 bool Voice::IsPlayStarted() {
     if (m_Stopped) {
         return false;
@@ -837,7 +778,6 @@ bool Voice::IsPlayStarted() {
     return m_Sound->IsDurationKnown();
 }
 
-// 0x710005d430
 void Voice::UpdatePlayState() {
     if (m_Stopped) {
         return;
@@ -853,7 +793,6 @@ void Voice::UpdatePlayState() {
     }
 }
 
-// 0x710005d4f8
 bool Voice::IsPlayFinished() {
     if (m_Stopped) {
         return false;
@@ -870,7 +809,6 @@ bool Voice::IsPlayFinished() {
     return m_Sound->IsLoop();
 }
 
-// 0x710005d5c4
 f32 Voice::CalcVolume() const {
     if (m_WaitStart) {
         return 0.0f;
@@ -878,7 +816,7 @@ f32 Voice::CalcVolume() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
     Actor* actor = self->m_Actor.Get<Actor>();
-    if (actor != nullptr && !actor->m_Active) {
+    if (actor != nullptr && !actor->m_IsActive) {
         return 0.0f;
     }
     if (m_Invalid) {
@@ -922,25 +860,24 @@ f32 Voice::CalcVolume() const {
     }
     result *= m_EnvVolume.GetValue();
     // The event's volume, moved there over 500 ms.
-    if (evt::ActionSet* event = self->m_Event.Get<evt::ActionSet>()) {
+    if (evt::ActionSet* event = self->m_ActionSet.Get<evt::ActionSet>()) {
         f32 evVol = event->GetVolume();
-        self->m_EventVolume.Set(evVol, 0.0f);
-        self->m_EventVolume.Set(1.0f, 500.0f);
+        self->m_ActionVolume.Set(evVol, 0.0f);
+        self->m_ActionVolume.Set(1.0f, 500.0f);
         result *= evVol;
     } else {
-        result *= m_EventVolume.GetValue();
+        result *= m_ActionVolume.GetValue();
     }
     return result;
 }
 
-// 0x710005d83c
 bool Voice::IsHalfParentVolume() const {
     return m_Data->IsOption(data::VoiceBuffer::OPTION_HALF_PARENT_VOLUME);
 }
 
 // The parents' values add to these through their own Calc functions.
 
-// 0x710005d858
+/** The pan of the voice with its parent and the voice it is linked to. */
 f32 Voice::CalcPan() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -954,7 +891,7 @@ f32 Voice::CalcPan() const {
     return pan;
 }
 
-// 0x710005d9ac
+/** The surround pan of the voice with its parent and the voice it is linked to. */
 f32 Voice::CalcSpan() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -968,7 +905,7 @@ f32 Voice::CalcSpan() const {
     return span;
 }
 
-// 0x710005db10
+/** The pitch of the voice with its slots, its parent and the voice it is linked to. */
 f32 Voice::CalcPitch() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -991,7 +928,7 @@ f32 Voice::CalcPitch() const {
     return pitch;
 }
 
-// 0x710005dc4c
+/** The low-pass value of the voice with all that adds to it, and what stands in between. */
 f32 Voice::CalcLpf() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1012,14 +949,14 @@ f32 Voice::CalcLpf() const {
         lpf += link->CalcLpf();
     }
     lpf += m_OffsetA.GetValue();
-    if (self->m_Event.isValid()) {
-        lpf += self->m_Event.Get<evt::ActionSet>()->GetLpf();
+    if (self->m_ActionSet.isValid()) {
+        lpf += self->m_ActionSet.Get<evt::ActionSet>()->GetLpf();
     }
     lpf += g_Proxy->GetVoiceOcclusion(self);
     return lpf;
 }
 
-// 0x710005ddf0
+/** The biquad filter value of the voice with all that adds to it. */
 f32 Voice::CalcBiquad() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1061,13 +998,13 @@ f32 Voice::CalcBiquad() const {
     if (Voice* link = self->m_Link.Get<Voice>()) {
         biquad += link->CalcBiquad();
     }
-    if (self->m_Event.isValid() && slotFilter) {
-        biquad += self->m_Event.Get<evt::ActionSet>()->GetBiquad();
+    if (self->m_ActionSet.isValid() && slotFilter) {
+        biquad += self->m_ActionSet.Get<evt::ActionSet>()->GetBiquad();
     }
     return biquad;
 }
 
-// 0x710005e000
+/** What the voice sends to the first effect bus, with all that adds to it. */
 f32 Voice::CalcSendAuxA() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1090,13 +1027,13 @@ f32 Voice::CalcSendAuxA() const {
     if (Voice* link = self->m_Link.Get<Voice>()) {
         send += link->CalcSendAuxA();
     }
-    if (self->m_Event.isValid()) {
-        send += self->m_Event.Get<evt::ActionSet>()->GetSendAuxA();
+    if (self->m_ActionSet.isValid()) {
+        send += self->m_ActionSet.Get<evt::ActionSet>()->GetSendAuxA();
     }
     return send;
 }
 
-// 0x710005e178
+/** What the voice sends to the second effect bus, with all that adds to it. */
 f32 Voice::CalcSendAuxB() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1119,7 +1056,7 @@ f32 Voice::CalcSendAuxB() const {
     return send;
 }
 
-// 0x710005e2b0
+/** What the voice sends to the third effect bus, with all that adds to it. */
 f32 Voice::CalcSendAuxC() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1142,7 +1079,7 @@ f32 Voice::CalcSendAuxC() const {
     return send;
 }
 
-// 0x710005e3e0
+/** What the voice sends to the first sub mix. */
 f32 Voice::CalcSubMixSendA() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1165,7 +1102,7 @@ f32 Voice::CalcSubMixSendA() const {
     return send * m_OffsetB.GetValue();
 }
 
-// 0x710005e4f4
+/** What the voice sends to the second sub mix. */
 f32 Voice::CalcSubMixSendB() const {
     Voice* self = const_cast<Voice*>(this);
     fnd::ScopedLock lock(self->m_Mutex);
@@ -1188,7 +1125,6 @@ f32 Voice::CalcSubMixSendB() const {
     return send;
 }
 
-// 0x710005e600
 bool Voice::IsSwitch0() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch0()) {
@@ -1203,7 +1139,6 @@ bool Voice::IsSwitch0() {
     return m_Switches[0].m_On;
 }
 
-// 0x710005e678
 bool Voice::IsSwitch1() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch1()) {
@@ -1218,7 +1153,6 @@ bool Voice::IsSwitch1() {
     return m_Switches[1].m_On;
 }
 
-// 0x710005e6f0
 bool Voice::IsSwitch2() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch2()) {
@@ -1233,7 +1167,6 @@ bool Voice::IsSwitch2() {
     return m_Switches[2].m_On;
 }
 
-// 0x710005e768
 bool Voice::IsSwitch3() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch3()) {
@@ -1248,7 +1181,6 @@ bool Voice::IsSwitch3() {
     return m_Switches[3].m_On;
 }
 
-// 0x710005e7e0
 bool Voice::IsSwitch4() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch4()) {
@@ -1263,7 +1195,6 @@ bool Voice::IsSwitch4() {
     return m_Switches[4].m_On;
 }
 
-// 0x710005e858
 f32 Voice::CalcLevel() {
     f32 level = fmaxf(m_Levels[0], 0.0f);
     for (s32 i = 1; i < LEVEL_COUNT; i++) {
@@ -1274,7 +1205,6 @@ f32 Voice::CalcLevel() {
     return level;
 }
 
-// 0x710005e9dc
 f32 Voice::CalcOutputVolume0() {
     f32 volume = m_Data->m_OutputVolume[0];
     if (Voice* parent = m_Parent.Get<Voice>()) {
@@ -1286,7 +1216,7 @@ f32 Voice::CalcOutputVolume0() {
     return volume;
 }
 
-// 0x710005ea3c
+/** The second output volume of the voice, times those of its parent and linked voice. */
 f32 Voice::CalcOutputVolume1() {
     f32 volume = m_Data->m_OutputVolume[1];
     if (Voice* parent = m_Parent.Get<Voice>()) {
@@ -1298,7 +1228,7 @@ f32 Voice::CalcOutputVolume1() {
     return volume;
 }
 
-// 0x710005ea9c
+/** The third output volume of the voice, times those of its parent and linked voice. */
 f32 Voice::CalcOutputVolume2() {
     f32 volume = m_Data->m_OutputVolume[2];
     if (Voice* parent = m_Parent.Get<Voice>()) {
@@ -1310,7 +1240,7 @@ f32 Voice::CalcOutputVolume2() {
     return volume;
 }
 
-// 0x710005eafc
+/** The output scale of the voice, times those of its parent and linked voice. */
 f32 Voice::CalcOutputScale() {
     f32 scale = m_Data->m_OutputScale;
     if (Voice* parent = m_Parent.Get<Voice>()) {
@@ -1322,30 +1252,20 @@ f32 Voice::CalcOutputScale() {
     return scale;
 }
 
-// 0x710005eb5c
 s32 Voice::GetBiquadType() { return m_Data->m_BiquadType; }
 
-// 0x710005eb68
 bool Voice::IsOption(u32 index) { return m_Data->IsOption(index); }
 
-// 0x710005eb80
 void Voice::SetOption(u32 index, s32 value) { m_Data->m_Options[index] = value; }
 
-// 0x710005eb90
 bool Voice::IsUseSwitch() { return m_Data->m_UseSwitch > 0; }
 
-// 0x710005eba4
 bool Voice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
 
-// 0x710005ebd8
-s32 Voice::GetDataType() const { return m_Info->m_Type; }
+s32 Voice::GetDataNumber() const { return m_Info->m_Index; }
 
-// 0x710005ebe4
-s32 Voice::GetDataIndex() const { return m_Info->m_Index; }
+s32 Voice::GetDataGroupIndex() const { return m_Info->m_GroupIndex; }
 
-// 0x710005ebf0: Voice::GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO in snd/voice.h.
-
-// 0x710005ec98
-f32 Voice::GetDistance() const { return m_Distance; }
+f32 Voice::GetMaxDistance() const { return m_MaxDistance; }
 
 }  // namespace snd

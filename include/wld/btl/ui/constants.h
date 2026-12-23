@@ -8,7 +8,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Break slot flags (OnBreakSlotFlag); the script registers them without `const`.
+/** Break slot flags (OnBreakSlotFlag); the script registers them without `const`. */
 const s32 BATTLE_BREAKSLOT_FLAG_SAC_LECTURE = 1;
 const s32 BATTLE_BREAKSLOT_FLAG_BLACK_PEACH = 2;
 const s32 BATTLE_BREAKSLOT_FLAG_BLACK_PEACH2 = 4;

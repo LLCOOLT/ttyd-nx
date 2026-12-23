@@ -1,9 +1,11 @@
-// CModel, a model of meshes kept from the Wii U version (0x7100207764-0x7100207978).
+// CModel, a model of meshes kept from the Wii U version.
 
 #include "global/c_model.h"
 
+/** Makes room for `count` meshes; the base class has none. */
 void CModel::Allocate(u32 count) {}
 
+/** The bounding box of every mesh (slot 4). */
 void CModel::CalcBounds() {
     m_Min = math::Vec3(99999.0f, 99999.0f, 99999.0f);
     m_Max = math::Vec3(-99999.0f, -99999.0f, -99999.0f);
@@ -30,6 +32,7 @@ void CModel::CalcBounds() {
     }
 }
 
+/** The vertex and index totals of the meshes (slot 5). */
 void CModel::CalcCounts() {
     m_IndexCount = 0;
     m_VertexCount = 0;
@@ -39,8 +42,10 @@ void CModel::CalcCounts() {
     }
 }
 
+/** The base class has no mesh to give. */
 CMeshT* CModel::GetMesh() {
     return nullptr;
 }
 
+/** Slot 7. */
 void CModel::Reserved() {}

@@ -491,6 +491,7 @@ static void bakuGameEnemySurpriseReset() {
                 UnalignedU64 hi = *reinterpret_cast<const UnalignedU64*>(pose + 6);
                 *reinterpret_cast<UnalignedU64*>(head->m_PoseName) = lo;
                 *reinterpret_cast<UnalignedU64*>(head_bytes + 0x47e) = hi;
+                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
                 FAKE_BARRIER();
                 head->m_Unit->m_AnimeAutoBlend = false;
                 head->m_Unit->m_AnimeAutoBlendCount = 0;
@@ -536,6 +537,7 @@ __attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT*
     if (party == nullptr) {
         return;
     }
+    // FAKE: branch weight: keeps the calls after it warm for the inliner (see above).
     if (__builtin_expect_with_probability(!bakuGamePartyExist(party), 0, 0.9)) {
         return;
     }

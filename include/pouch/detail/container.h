@@ -19,13 +19,11 @@ namespace detail {
 
 const size_t HEAP_SIZE = 0x800000;
 
-// The buffer (0x710250d4d8) comes from the default heap, the allocator (0x710250d4e0) manages it.
+// The buffer comes from the default heap, the allocator manages it.
 extern std::unique_ptr<u8[]> g_HeapBuffer;
 extern nn::mem::StandardAllocator g_Heap;
 
-// The allocator, set up on first use. Defined in src/pouch/switch.cpp, not inline: the other units
-// get it at link time only, after allocate() is inlined into its callers, and keep the byte count
-// computed before the set-up test as main does (vector<u32>::__append in the save data's reader).
+/** The allocator, set up on first use. */
 nn::mem::StandardAllocator& GetHeap();
 
 template <class T>
@@ -38,7 +36,6 @@ public:
     allocator(const allocator<U>&) {}
 
     T* allocate(size_t n) {
-        // The byte count first: main has it before GetHeap()'s set-up test where n is not a constant.
         size_t size = n * sizeof(T);
         return static_cast<T*>(GetHeap().Allocate(size));
     }

@@ -20,7 +20,7 @@ public:
     static const int DELAY_MAX = 1023;
     // The gains are in 128ths.
     static const int GAIN_MAX = 128;
-    // The delay lines: the front pair, the rear pair and the centre (input) pair.
+    /** The delay lines: the front pair, the rear pair and the centre (input) pair. */
     enum DelayLine {
         DELAY_FRONT_L,
         DELAY_FRONT_R,
@@ -42,21 +42,24 @@ public:
     void SetMidGain(int gain);
     void SetRearDelay(uint32_t delay);
     void SetRearGain(int gain);
-    // Set the Q (0.1 - 100), frequency (100 - 23999 Hz) and gain (-10 - 10 dB) of equaliser `index`.
+    /**
+     * Set the Q (0.1 - 100), frequency (100 - 23999 Hz) and gain (-10 - 10 dB) of equaliser
+     * `index`.
+     */
     void SetQ(int index, float q);
     void SetFrequency(int index, uint16_t frequency);
     void SetGain(int index, float gain);
     void SetCenterDelay(uint32_t delay);
-    // Applies equaliser `index`'s frequency, Q and gain to its filter.
+    /** Applies equaliser `index`'s frequency, Q and gain to its filter. */
     void UpdateFilter(int index);
 
-    // The equalisers and their state (class name from RTTI).
+    /** The equalisers and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter.
+        /** Sets the sample rate of every filter. */
         void SetSampleRate(uint16_t rate) {
             for (int i = 0; i < FILTER_COUNT; i++) {
                 for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
@@ -70,7 +73,7 @@ public:
         snd::fnd::UniquePtr<snd::coef::BiQuadCoef> m_Coefs[FILTER_COUNT];
     };
 
-    // One delay line per channel, with its write position and its length.
+    /** One delay line per channel, with its write position and its length. */
     struct Delay {
         int32_t lines[CHANNEL_COUNT][DELAY_MAX + 1];
         int positions[CHANNEL_COUNT];

@@ -27,8 +27,10 @@ namespace os {
 class Tick {
 public:
     Tick() = default;
-    // Not explicit, so the `Tick t = {value}` of the decompiled code still initialises it (the
-    // SDK's constructor is explicit).
+    /**
+     * Not explicit, so the `Tick t = {value}` of the decompiled code still initialises it (the
+     * SDK's constructor is explicit).
+     */
     Tick(int64_t value) : m_Value(value) {}
 
     int64_t m_Value;

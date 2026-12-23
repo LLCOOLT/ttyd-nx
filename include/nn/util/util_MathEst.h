@@ -27,8 +27,10 @@ extern const float SinCoefficients[5];
 extern const float CosCoefficients[5];
 extern const float AtanCoefficients[8];
 
-// Reduces `radian` to [-pi/2, pi/2]. Returns the reduced angle; `sign` is set to -1 when the
-// angle was reflected about +-pi/2 (cosine changes sign), +1 otherwise.
+/**
+ * Reduces `radian` to [-pi/2, pi/2]. Returns the reduced angle; `sign` is set to -1 when the
+ * angle was reflected about +-pi/2 (cosine changes sign), +1 otherwise.
+ */
 inline float ReduceRadian(float* sign, float radian) {
     float rounding = radian >= 0.0f ? 0.5f : -0.5f;
     float turns = static_cast<float>(static_cast<int>(radian * Float1Divided2Pi + rounding));
@@ -45,7 +47,7 @@ inline float ReduceRadian(float* sign, float radian) {
     return radian;
 }
 
-// atan(x) for x in [-1, 1].
+/** atan(x) for x in [-1, 1]. */
 inline float AtanPoly(float x) {
     float x2 = x * x;
     float y = AtanCoefficients[0];
@@ -60,12 +62,14 @@ inline float AtanPoly(float x) {
     return x * y;
 }
 
-// The arctangent of the complementary or supplementary angle: `offset` (a constant read here, in
-// the polynomial's own scope) plus or minus the polynomial. Reading the constant inside keeps its
-// load in the same debug scope as the polynomial: with -g, a load from the caller's scope that the
-// scheduler sinks into the polynomial cuts the scope's variable ranges, and the debug values
-// re-emitted after it change main's A57 FP register choice (math::AtanDeg, Atan2Deg). The
-// polynomial is written out in each (a call to AtanPoly would be a scope of its own again).
+/**
+ * The arctangent of the complementary or supplementary angle: `offset` (a constant read here, in
+ * the polynomial's own scope) plus or minus the polynomial. Reading the constant inside keeps its
+ * load in the same debug scope as the polynomial: with -g, a load from the caller's scope that the
+ * scheduler sinks into the polynomial cuts the scope's variable ranges, and the debug values
+ * re-emitted after it change main's A57 FP register choice (math::AtanDeg, Atan2Deg). The
+ * polynomial is written out in each (a call to AtanPoly would be a scope of its own again).
+ */
 inline float AtanPolyAdd(const float& constant, float x) {
     float offset = constant;
     float x2 = x * x;
@@ -133,7 +137,7 @@ inline float AtanPolyNegSub(const float& constant, float x) {
 // helper), the steps keep the operand order of the game's code; with -g this form also leaves the
 // debug values main's A57 FP load balancing sees (snd::coef::Apf::Calc, PeakingEQ::Calc).
 
-// sin(x) = x * (1 - x^2/3! + x^4/5! - ...)
+/** sin(x) = x * (1 - x^2/3! + x^4/5! - ...) */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline float SinEst(float radian) {
     float sign;
@@ -148,7 +152,7 @@ __attribute__((always_inline)) inline float SinEst(float radian) {
     return x * y;
 }
 
-// cos(x) = 1 - x^2/2! + x^4/4! - ...
+/** cos(x) = 1 - x^2/2! + x^4/4! - ... */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline float CosEst(float radian) {
     float sign;
@@ -163,9 +167,11 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     return sign * y;
 }
 
-// Each polynomial one expression after its first coefficient, and the sine finished before the
-// cosine: with -g that is main's register choice (math::Mtx44::PerspectiveFieldOfViewRightHanded,
-// TanDeg, TanRad, gfx::cam::View::getExtLookAt).
+/**
+ * Each polynomial one expression after its first coefficient, and the sine finished before the
+ * cosine: with -g that is main's register choice (math::Mtx44::PerspectiveFieldOfViewRightHanded,
+ * TanDeg, TanRad, gfx::cam::View::getExtLookAt).
+ */
 inline void SinCosEst(float* pOutSin, float* pOutCos, float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);

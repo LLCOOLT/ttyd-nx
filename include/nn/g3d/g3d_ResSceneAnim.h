@@ -1,8 +1,8 @@
 #pragma once
 
-// The scene animation resources of NintendoWare g3d (statically linked into main): the light
-// animations a light archive (fs::LightResFile) holds. Only what the game reads is laid out; the
-// names follow the runtime's API.
+// The scene animation resources of NintendoWare g3d (linked into the game): the light animations a light
+// archive (fs::LightResFile) holds. Only what the game reads is laid out; the names follow the runtime's
+// API.
 
 #include "nn/g3d/g3d_ResUserData.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -11,8 +11,10 @@
 namespace nn {
 namespace g3d {
 
-// What a light animation evaluates to (0x44 bytes). The game keeps the light's intensity in
-// pos[0].
+/**
+ * What a light animation evaluates to (0x44 bytes). The game keeps the light's intensity in
+ * pos[0].
+ */
 struct LightAnimResult {
     s32 enable;           // 0x00
     f32 pos[3];           // 0x04
@@ -24,13 +26,13 @@ struct LightAnimResult {
 static_assert(sizeof(LightAnimResult) == 0x44, "LightAnimResult layout");
 static_assert(offsetof(LightAnimResult, color) == 0x2c, "LightAnimResult layout");
 
-// One light animation of a scene animation (0x58 bytes).
+/** One light animation of a scene animation (0x58 bytes). */
 class ResLightAnim {
 public:
     const char* GetName() const { return m_pName->chars; }
-    // The light type: "point" or "spot".
+    /** The light type: "point" or "spot". */
     const char* GetLightType() const { return m_pLightType->chars; }
-    // The user data called `name`, or null (inlined: the dictionary search).
+    /** The user data called `name`, or null (inlined: the dictionary search). */
     const ResUserData* FindUserData(const char* name) const {
         if (m_pUserDataDic == nullptr) {
             return nullptr;
@@ -38,7 +40,7 @@ public:
         int index = m_pUserDataDic->FindIndex(name);
         return index != -1 && m_pUserDataArray != nullptr ? &m_pUserDataArray[index] : nullptr;
     }
-    // The values of the animation at its first frame (0x71001effc8).
+    /** The values of the animation at its first frame. */
     void Initialize(LightAnimResult* pResult) const;
 
     u8 pad_00[0x4];
@@ -56,7 +58,7 @@ public:
 static_assert(sizeof(ResLightAnim) == 0x58, "ResLightAnim layout");
 static_assert(offsetof(ResLightAnim, m_CurveCount) == 0x52, "ResLightAnim layout");
 
-// A camera animation of a scene animation (0x40 bytes) and a fog animation (0x48 bytes).
+/** A camera animation of a scene animation (0x40 bytes) and a fog animation (0x48 bytes). */
 class ResCameraAnim {
 public:
     u8 pad_00[0x4];
@@ -78,7 +80,7 @@ public:
 static_assert(sizeof(ResFogAnim) == 0x48, "ResFogAnim layout");
 static_assert(offsetof(ResFogAnim, m_CurveCount) == 0x42, "ResFogAnim layout");
 
-// A scene animation (0x60 bytes): the camera, light and fog animations of one light setting.
+/** A scene animation (0x60 bytes): the camera, light and fog animations of one light setting. */
 class ResSceneAnim {
 public:
     const char* GetName() const { return m_pName->chars; }
@@ -88,13 +90,15 @@ public:
     int GetFogAnimCount() const { return m_FogAnimCount; }
     const ResFogAnim* GetFogAnim(int index) const { return &m_pFogAnimArray[index]; }
     const ResLightAnim* GetLightAnim(int index) const { return &m_pLightAnimArray[index]; }
-    // The names of the light animations.
+    /** The names of the light animations. */
     const char* GetLightAnimName(int index) const {
         return m_pLightAnimDic != nullptr ? m_pLightAnimDic->GetKeyString(index) : nullptr;
     }
-    // The light animation of `pScene` called `name`, or null (inlined: the dictionary search). Static:
-    // as a method, `this` is known readable and the array is loaded before the index test, which
-    // drops main's second compare of the key's length (the SDK's accessor classes are empty types).
+    /**
+     * The light animation of `pScene` called `name`, or null (inlined: the dictionary search). Static:
+     * as a method, `this` is known readable and the array is loaded before the index test, which
+     * drops main's second compare of the key's length (the SDK's accessor classes are empty types).
+     */
     static const ResLightAnim* FindLightAnim(const ResSceneAnim* pScene, const char* name) {
         if (pScene->m_pLightAnimDic == nullptr) {
             return nullptr;

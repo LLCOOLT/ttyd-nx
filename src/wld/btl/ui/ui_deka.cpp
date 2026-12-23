@@ -1,4 +1,4 @@
-// The display of the special move whose layouts are AC_SpSkill2 (unit wld/btl/ui/ui_deka, 0x71008268d8).
+// The display of Earth Tremor (layouts AC_SpSkill2) (unit wld/btl/ui/ui_deka).
 
 #include "wld/btl/ui/ui_deka.h"
 
@@ -15,7 +15,7 @@ namespace ui {
 
 namespace {
 
-// The gauge sound of each plate opened, one level higher each time (0x7100ee4158).
+/** The gauge sound of each plate opened, one level higher each time. */
 const char* const s_GaugeSe[DEKA_GAUGE_SE_MAX] = {
     "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv1", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv2", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv3",
     "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv4", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv5",
@@ -23,20 +23,17 @@ const char* const s_GaugeSe[DEKA_GAUGE_SE_MAX] = {
 
 }  // namespace
 
-// 0x71008268d8
 UIDeka::UIDeka(Manager* manager)
     : UIBase(manager), m_Base(nullptr), m_DispStep(0), m_Plate(0), m_GaugeSeLv(0), m_State(DEKA_STATE_NONE) {}
 
 UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
-// FAKE: macros instead of inline helpers: main's frame has the helpers' Fade temporaries in the
-// function's own order, each with a lifetime start and no end.
+// FAKE: macros instead of inline helpers: main's frame has the helpers' Fade temporaries in the function's own
+// order, each with a lifetime start and no end.
 #define MUTE_GAUGE_SE(handle)                                                                                  \
     do {                                                                                                       \
-        snd::HandlePtr* ptr = (handle).GetPtr();                                                               \
-        snd::Voice* voice = ptr != nullptr ? reinterpret_cast<snd::Voice*>(reinterpret_cast<u8*>(ptr) - 0x890) \
-                                           : nullptr;                                                          \
+        snd::Voice* voice = static_cast<snd::Voice*>((handle).GetPtr());                                       \
         voice->SetVolume(0.0f, snd::Fade(0.0f));                                                               \
     } while (0)
 
@@ -48,7 +45,10 @@ UIDeka::~UIDeka() {}
         }                                                       \
     } while (0)
 
-// 0x7100827444
+/**
+ * Follows ACWork::m_DekaDispStep: opens a plate and its meter, fills the meter, closes it and opens the
+ * other, and places each button of the plate on its meter by its timing.
+ */
 void UIDeka::draw() {
     if (m_State == DEKA_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -203,7 +203,7 @@ void UIDeka::draw() {
     UIBase::draw();
 }
 
-// Loads the two plates and their buttons with check marks.
+/** Loads the two plates and their buttons with check marks. */
 void UIDeka::entry() {
     if (isEntried()) {
         return;
@@ -232,7 +232,7 @@ void UIDeka::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIDeka::release() {
     if (isEntried()) {
         UIBase::release();
@@ -247,7 +247,7 @@ void UIDeka::release() {
     }
 }
 
-// Readies the display once it is loaded.
+/** Readies the display once it is loaded. */
 void UIDeka::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -255,10 +255,10 @@ void UIDeka::update() {
     }
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIDeka::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIDeka::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -271,6 +271,7 @@ void UIDeka::hide() {
     }
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIDeka::setup() {
     if (!m_Base->isReady() || !m_Plates[0].m_Layer->isReady() || !m_Plates[1].m_Layer->isReady()) {
         return;
@@ -299,7 +300,7 @@ void UIDeka::setup() {
     m_Ready = true;
 }
 
-// 0x71008282b8
+/** Opens the display when the game starts. */
 void UIDeka::start() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -312,6 +313,7 @@ void UIDeka::start() {
     m_State = DEKA_STATE_SHOWN;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIDeka::getType() {
     return GetStaticType();
 }

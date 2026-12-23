@@ -1,7 +1,7 @@
 #pragma once
 
-// The HUD's free functions and state (units ui/hud_4 0x71009679fc and ui/hud/select_window). Not
-// decompiled yet; names after the ui::hud natives that call them.
+// The HUD's free functions and state (units ui/hud_4 and ui/hud/select_window), named after the ui::hud
+// natives that call them.
 
 #include <stddef.h>
 
@@ -13,13 +13,16 @@
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/fld/data/ui_data.h"
+#include "wld/system.h"
 
 namespace fs {
 class BntxFile;
 }  // namespace fs
 
-// The HUD's icon archives: the 2D icons (0x7102604830) and the 3D ones (0x7102604838), opened
-// by the field's disposMap and released by its releaseMap.
+/**
+ * The HUD's icon archives: the 2D icons and the 3D ones, opened by the field's disposMap and released by its
+ * releaseMap.
+ */
 extern fs::BntxFile* g_BattleIconFile;
 extern fs::BntxFile* g_Icon3dFile;
 
@@ -28,47 +31,49 @@ namespace hud {
 
 class Selector;
 
-// Flashes parts of the status bar (0x710096c3a0) or its coin / star point counter (0x710096c510,
-// 0x710096c5c0).
+/** Flashes parts of the status bar or its coin / star point counter. */
 void StatusFlash(bool mario, bool party, bool fp, bool sp);
 void StatusFlashCoin();
 void StatusFlashStarPoint();
-// Whether the status bar's flashing has ended (0x710096c670).
+/** Whether the status bar's flashing has ended. */
 bool StatusFlashIsEnd();
-// Blinks the status bar's AP gauge for `frames` frames (0x710096cc00).
+/** Blinks the status bar's AP gauge for `frames` frames. */
 void StatusAPBlink(s32 frames);
-// Compares the numbers with those the status bar shows and starts the blinking of the changed
-// ones; true when one changed this frame (0x710096bde0).
+/**
+ * Compares the numbers with those the status bar shows and starts the blinking of the changed ones; true when
+ * one changed this frame.
+ */
 bool StatusWindowCheck();
-// The status bar's frame, run from the field's update (0x7100968e30).
+/** The status bar's frame, run from the field's update. */
 void StatusWindowMain();
-// Builds the status bar ("Info_Status") the first time (0x71009684c0).
+/** Builds the status bar ("Info_Status") the first time. */
 void Initialize();
-// Clears the status bar's state (0x71009687e0).
+/** Clears the status bar's state. */
 void StatusReset();
-// Sends the status bar out for a change of map (0x7100968990).
+/** Sends the status bar out for a change of map. */
 void StatusMapChange();
-// g_CounterEntries is set up (0x7102604880; see script/game.h).
+/** g_CounterEntries is set up (see script/game.h). */
 extern bool g_CounterReady;
 
-// Sets the flag that records the AC master's pictures were seen (0x71003e1ce0).
+/** Sets the flag that records the AC master's pictures were seen. */
 void SetAcMasterFlag();
 
-// Whether a collection is complete: tattles, badges, recipes (0x710099ba00, 0x710099f830,
-// 0x710099fa80).
+/** Whether a collection is complete: tattles, badges, recipes. */
 bool IsCompleteMonosiri();
 bool IsCompleteBadge();
 bool IsCompleteCooking();
 
-// Whether the status bar has finished what it was doing (0x710096cd00).
+/** Whether the status bar has finished what it was doing. */
 bool StatusIsIdle();
-// Sets the frame of the partner's HP icon on the status bar (0x710096d27c).
+/** Sets the frame of the partner's HP icon on the status bar. */
 void StatusPartyHpIconSet(s32 frame);
-// Writes text `label` with `value` inserted to the status bar's text node `node` ("locator/name"
-// or a name of the layout's own model), unless it already shows `value` (0x710096ce60).
+/**
+ * Writes text `label` with `value` inserted to the status bar's text node `node` ("locator/name" or a name of
+ * the layout's own model), unless it already shows `value`.
+ */
 void StatusSetText(const std::string& node, const std::string& label, s32 value);
 
-// The status bar's state bits (StatusWork::flags).
+/** The status bar's state bits (StatusWork::flags). */
 const u16 STATUS_OPENING = 0x1;
 const u16 STATUS_CLOSING = 0x2;
 const u16 STATUS_OPEN_PENDING = 0x4;
@@ -82,22 +87,9 @@ const u16 STATUS_WIN_HIDDEN = 0x1000;
 const u16 STATUS_CLOSED = 0x20;
 const u16 STATUS_STATUS_ONLY = 0x2000;
 
-// An enemy of the tattle log ("menu_monosiri_*").
-struct WinMonosiriEntry {
-    s32 no;              // its number in the log ("msg_menu_sort_number")
-    u8 pad_4[0x10 - 0x4];
-    const char* kind;    // 0x10: the unit kind ("RAMPELL")
-    const char* name;    // 0x18: the message of its name ("btl_un_rampell")
-    u8 pad_20[0x28 - 0x20];
-    // 0x28: set for the enemies the tattle log lists (winLogEnemyListMake, IsCompleteMonosiri).
-    const void* logEntry;
-    u8 pad_30[0x48 - 0x30];
-    bool sortLast;       // 0x48: the sort by place puts it after the others of its place
-};
-static_assert(sizeof(WinMonosiriEntry) == 0x50, "WinMonosiriEntry layout");
-static_assert(offsetof(WinMonosiriEntry, sortLast) == 0x48, "WinMonosiriEntry layout");
+struct MonosiriData;
 
-// A text of the log.
+/** A text of the log. */
 struct WinLogText {
     s32 page;  // WIN_LOG_PAGE_* (ui/hud/hud_3.h): the page the button opens
     std::string text;  // 0x8
@@ -107,7 +99,7 @@ struct WinLogText {
 static_assert(sizeof(WinLogText) == 0x28, "WinLogText layout");
 static_assert(offsetof(WinLogText, enabled) == 0x20, "WinLogText layout");
 
-// A tab of the pause menu.
+/** A tab of the pause menu. */
 struct WinTab {
     s32 menu;          // the WinMenu it opens (ui/hud/win_model.h)
     f32 x;             // 0x4
@@ -120,7 +112,7 @@ struct WinTab {
 static_assert(sizeof(WinTab) == 0x20, "WinTab layout");
 static_assert(offsetof(WinTab, msg) == 0x18, "WinTab layout");
 
-// A menu's sheet in the pause menu's stack of sheets.
+/** A menu's sheet in the pause menu's stack of sheets. */
 struct WinSheet {
     s32 menu;   // the WinMenu on it
     f32 x;      // 0x4
@@ -131,10 +123,10 @@ struct WinSheet {
 static_assert(sizeof(WinSheet) == 0x14, "WinSheet layout");
 static_assert(offsetof(WinSheet, step) == 0x10, "WinSheet layout");
 
-// The state of the pause menu that opens menu `menu` (WinWork::state).
+/** The state of the pause menu that opens menu `menu` (WinWork::state). */
 const s32 WIN_STATE_MENU = 11;
 
-// The cursor and the scroll of a list of items of the pause menu's log.
+/** The cursor and the scroll of a list of items of the pause menu's log. */
 struct WinListView {
     s32 cursor;
     s32 selected;  // 0x4: the row whose unit plays its selected animation, -1 for none
@@ -144,20 +136,22 @@ struct WinListView {
 };
 static_assert(sizeof(WinListView) == 0x14, "WinListView layout");
 
-// A letter of the item menu's mail list.
+/** A letter of the item menu's mail list. */
 struct WinMailEntry {
     u8 order;          // its place by arrival
     std::string name;  // 0x8: its name in the mail data
 };
 static_assert(sizeof(WinMailEntry) == 0x20, "WinMailEntry layout");
 
-// The mail list: a vector (the unit's initialiser and WinWork's destructor treat it as one). The
-// conversion lets code written against the first element's pointer read it.
+/**
+ * The mail list: a vector (the unit's initialiser and WinWork's destructor treat it as one). The conversion
+ * lets code written against the first element's pointer read it.
+ */
 struct WinMailList : std::vector<WinMailEntry> {
     operator WinMailEntry*() { return data(); }
 };
 
-// An entry of the badge menu's list.
+/** An entry of the badge menu's list. */
 struct WinBadgeEntry {
     bool have;  // set for every badge the pouch holds
     s32 slot;   // 0x4: its place among the pouch's badges
@@ -166,8 +160,10 @@ struct WinBadgeEntry {
 static_assert(sizeof(WinBadgeEntry) == 0xc, "WinBadgeEntry layout");
 static_assert(offsetof(WinBadgeEntry, id) == 0x8, "WinBadgeEntry layout");
 
-// The log's art and sound galleries keep one of these for each chapter: where the cursor is and
-// how far the list is scrolled.
+/**
+ * The log's art and sound galleries keep one of these for each chapter: where the cursor is and how far the
+ * list is scrolled.
+ */
 struct WinGalleryList {
     s32 cursor;    // the picture or tune under the cursor
     s32 selected;  // 0x4: the unit or button playing its selected animation
@@ -178,22 +174,26 @@ struct WinGalleryList {
 };
 static_assert(sizeof(WinGalleryList) == 0x18, "WinGalleryList layout");
 
-// A tune of the sound gallery's player: its gallery entry and its place in the chapter's list
-// (the player sorts or shuffles these by play mode).
+/**
+ * A tune of the sound gallery's player: its gallery entry and its place in the chapter's list (the player
+ * sorts or shuffles these by play mode).
+ */
 struct WinSoundTrack {
     wld::fld::data::UIGallerySoundData data;
     s32 index;  // 0x38
 };
 static_assert(sizeof(WinSoundTrack) == 0x40, "WinSoundTrack layout");
 
-// The sound gallery player's play modes (WinWork::soundPlayMode): in order, shuffled, in order
-// again, and one tune over and over.
+/**
+ * The sound gallery player's play modes (WinWork::soundPlayMode): in order, shuffled, in order again, and one
+ * tune over and over.
+ */
 const s32 WIN_SOUND_PLAY_ORDER = 0;
 const s32 WIN_SOUND_PLAY_SHUFFLE = 1;
 const s32 WIN_SOUND_PLAY_ALL = 2;
 const s32 WIN_SOUND_PLAY_REPEAT = 3;
 
-// The state of the HUD's window (status bar) opening (0x710255ad60; winOpen, winMarioMain).
+/** The state of the HUD's window (status bar) opening (winOpen, winMarioMain). */
 struct WinWork {
     u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN, WIN_LECTURE_KEY_OFF
     u16 pad_2;
@@ -214,9 +214,9 @@ struct WinWork {
     s32 state;     // 0x2c: WIN_STATE_*; a menu's is WIN_STATE_MENU + its WinMenu
     s32 lockCount;  // 0x30
     u8 pad_34[0x38 - 0x34];
-    // 0x38-0x40: only cleared (winReInit); no reader found yet.
-    s32 reInitWork[2];  // 0x38
-    bool reInitFlag;    // 0x40
+    // A work block the menu's exit gives back. Unknown: nothing here takes one.
+    wld::WorkBlock* workBlock;  // 0x38
+    bool rootStarted;           // 0x40: the first menu has opened (cleared with the work block)
     u8 pad_41[0x44 - 0x41];
     s32 tab;       // 0x44: the open tab
     s32 tabCount;  // 0x48
@@ -226,8 +226,11 @@ struct WinWork {
     WinSheet sheets[6];  // 0x110
     s32 sortReturnState;  // 0x188: the item menu's state to go back to from the sort window
     u8 pad_18c[0x190 - 0x18c];
-    s32 sortWork[4];  // 0x190: only cleared (winReInit); no reader found yet
-
+    // The explanation line of the menu's front page (winRootMain): its place, its step and the step's frames.
+    f32 rootTextX;      // 0x190
+    f32 rootTextY;      // 0x194
+    s32 rootTextState;  // 0x198
+    s32 rootTextTimer;  // 0x19c
     s32 menuTextMenu;  // 0x1a0: the menu of the text last set (winExplainSet)
     u8 pad_1a4[0x1a8 - 0x1a4];
     std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
@@ -256,7 +259,7 @@ struct WinWork {
     // The Mario menu's work: the first and third are cleared when the menu opens and when a
     // special move's window opens, the state is WIN_MARIO_STATE_*, and the count is how many
     // special moves it shows (winRootMain sets it from the partners that have joined).
-    s32 marioWork0;       // 0x230 (names invented)
+    s32 marioWork0;       // 0x230
     s32 marioState;       // 0x234
     s32 marioSkillWork;   // 0x238
     s32 marioSkillCount;  // 0x23c
@@ -291,7 +294,7 @@ struct WinWork {
     s32 lugBook;          // 0x2d8: open Luigi book index (0..4)
     s32 lugBookPages;     // 0x2dc: spread count of the open Luigi book
     s32 lugBookPage;      // 0x2e0: current spread of the open Luigi book
-    s32 mailScroll;      // 0x2e4
+    f32 mailScroll;      // 0x2e4: how far the list is scrolled
     s32 mailCount;       // 0x2e8
     s32 mailSelect;      // 0x2ec
     s32 mailSelected;    // 0x2f0: the mail unit playing its selected animation, -1 for none
@@ -325,7 +328,8 @@ struct WinWork {
     s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
     s32 logTextCount;  // 0xdfc: the log's buttons made (winLogListMake)
     WinLogText logTexts[8];  // 0xe00
-    u64 logSubState;         // 0xf40
+    s32 logMapPlateState;    // 0xf40: the plate of the map's place: 0 out, 1 coming in, 2 in, 3 going out
+    s32 logMapState;         // 0xf44: 0 the map is moved, 1 it zooms (winLogMapPageMain)
     bool logMapOpen;         // 0xf48
     u8 pad_f49[0xf50 - 0xf49];
     std::vector<wld::fld::data::UIMapData> logEntries;  // 0xf50
@@ -361,11 +365,11 @@ struct WinWork {
     s32 logEnemyKnown;  // 0x148c: those tattled
     s32 logEnemyCursor;        // 0x1490
     s32 logEnemyTop;           // 0x1494
-    std::vector<const WinMonosiriEntry*> logEnemies;  // 0x1498: the tattle log's enemies
+    std::vector<const MonosiriData*> logEnemies;  // 0x1498: the tattle log's enemies
     s32 memoState;  // 0x14b0: 1 while a list of the memo has the cursor
     // The memo's page (0 the request tips, 1 the next goal, 2 the star pieces, 3 the shine
     // sprites), and the scroll of its text: where it is, where it goes and how far each of the
-    // two texts can go (names invented).
+    // two texts can go.
     s32 memoPage;            // 0x14b4
     f32 memoScroll;          // 0x14b8
     f32 memoScrollTo;        // 0x14bc
@@ -387,7 +391,7 @@ struct WinWork {
     s32 memoShineTop;     // 0x1520
     s32 memoShineRow;     // 0x1524
     f32 memoShineScroll;  // 0x1528
-    s32 memoTipsPage;     // 0x152c: the page of the request tip shown (name invented)
+    s32 memoTipsPage;     // 0x152c: the page of the request tip shown
     std::string logMessage0;  // 0x1530
     std::string logMessage1;
     std::string logMessage2;
@@ -416,8 +420,7 @@ struct WinWork {
     u8 pad_17be[0x17c0 - 0x17be];
     s32 soundPlayMode;   // 0x17c0: WIN_SOUND_PLAY_*
     const WinSoundTrack* soundTrack;  // 0x17c8: the tune playing, or null
-    // The player's tunes, in the order of its play mode. FIXME: formerly declared as a vector
-    // of s32 (logSlots); the sound gallery copies 0x40-byte entries in and out of it.
+    // The player's tunes, in the order of its play mode.
     std::vector<WinSoundTrack> soundTracks;  // 0x17d0
     f32 soundTitleScroll;  // 0x17e8: how far the playing tune's title has scrolled by
     s32 settingCursor;  // 0x17ec: the settings menu's button (WIN_SETTING_*)
@@ -442,13 +445,13 @@ static_assert(offsetof(WinWork, logFoodCount) == 0x1270, "WinWork layout");
 
 const u16 WIN_OPEN_DISABLED = 0x1;
 const u16 WIN_HIDDEN = 0x1000;
-// Set with WIN_HIDDEN while gor_02's lecture runs (lectureOn); lectureSetKeyOffFlag sets it.
+/** Set with WIN_HIDDEN while gor_02's lecture runs (lectureOn); lectureSetKeyOffFlag sets it. */
 const u16 WIN_LECTURE_KEY_OFF = 0x800;
 const u16 WIN_CLOSING = 0x8000;  // set by winMenuOut
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) WinWork g_WinWork;
 
-// The status bar's blinking parts (StatusWork::blink): which parts blink, and for how many frames.
+/** The status bar's blinking parts (StatusWork::blink): which parts blink, and for how many frames. */
 struct StatusBlinkWork {
     u32 flags;  // STATUS_BLINK_*
     u32 changed;  // STATUS_BLINK_*: the numbers that changed since the bar last showed them
@@ -461,7 +464,7 @@ const u32 STATUS_BLINK_AP = 0x4;
 const u32 STATUS_BLINK_PARTY_HP = 0x8;
 const u32 STATUS_BLINK_COIN = 0x10;
 
-// The numbers the status bar shows: Mario's, the partner's and the pouch's.
+/** The numbers the status bar shows: Mario's, the partner's and the pouch's. */
 struct StatusValues {
     s16 hp;
     s16 maxHp;
@@ -479,12 +482,12 @@ struct StatusValues {
 };
 static_assert(offsetof(StatusValues, maxAp) == 0x16, "StatusValues layout");
 
-// Which unit's HP the status bar shows big (StatusWork::hpMode).
+/** Which unit's HP the status bar shows big (StatusWork::hpMode). */
 const s32 STATUS_HP_DEFAULT = 0;
 const s32 STATUS_HP_MARIO = 1;
 const s32 STATUS_HP_PARTY = 2;
 
-// The status bar's state (0x7102604760; unit ui/hud_4).
+/** The status bar's state (unit ui/hud_4). */
 struct StatusWork {
     u16 flags;  // STATUS_*
     u8 pad_2[0x4 - 0x2];
@@ -510,7 +513,7 @@ struct StatusWork {
     // Set when the coin-only bar closed itself, cleared when Mario moves.
     s32 idleStop;           // 0x88
     StatusBlinkWork blink;  // 0x8c
-    u8 pad_98;
+    bool checkClosed;       // 0x98: the bar's end of closing is waited for
     bool coinOnly;          // 0x99: the last change was to the coins alone
     // The coins hit the cap: opens the bar once with STATUS_COIN_MAX.
     bool coinMaxed;         // 0x9a
@@ -522,7 +525,7 @@ static_assert(offsetof(StatusWork, blink) == 0x8c, "StatusWork layout");
 static_assert(sizeof(StatusWork) == 0xa0, "StatusWork layout");
 extern __attribute__((visibility("hidden"))) StatusWork g_StatusWork;
 
-// Reads the numbers the status bar is to show (0x710096c9c0).
+/** Reads the numbers the status bar is to show. */
 void GetStatusValues(StatusValues* values);
 
 }  // namespace hud

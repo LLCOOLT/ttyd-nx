@@ -1123,7 +1123,7 @@ static inline void SetListener(const math::Vec3& pos, f32 x, f32 y, f32 z, f32 d
         z = pos.get_z();
         game = snd::g_GogoS;
     }
-    game->SetSubListener(x, y, z, dir);
+    game->SetSurroundCenter(x, y, z, dir);
 }
 
 // 0x7100452ae8

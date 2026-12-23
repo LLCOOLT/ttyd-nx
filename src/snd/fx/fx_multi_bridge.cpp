@@ -101,7 +101,7 @@ FxMultiBridge::~FxMultiBridge() {
     }
 }
 
-// Runs one block of sound through every effect on the bridge, one after the other.
+/** Runs one block of sound through every effect on the bridge, one after the other. */
 void FxMultiBridge::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

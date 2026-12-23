@@ -1,4 +1,5 @@
-// The gauge display of the action commands that mash a button or the stick by levels (unit wld/btl/ui/ui_repeat_dly_lv, 0x710080d8d8).
+// The gauge display of the action commands that mash a button or the stick by levels (unit
+// wld/btl/ui/ui_repeat_dly_lv).
 
 #include "wld/btl/ui/ui_repeat_dly_lv.h"
 
@@ -19,7 +20,7 @@ namespace ui {
 
 UIRepeatDlyLv::~UIRepeatDlyLv() {}
 
-// Loads the gauge, the buttons, the stick, the star and the check mark.
+/** Loads the gauge, the buttons, the stick, the star and the check mark. */
 void UIRepeatDlyLv::entry() {
     if (isEntried()) {
         return;
@@ -52,19 +53,20 @@ void UIRepeatDlyLv::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIRepeatDlyLv::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// The frames a key glows after it is pressed.
+/** The frames a key glows after it is pressed. */
 static const f32 REPEAT_DLY_LV_KEY_GLOW = 12.0f;
 
-// Keeps the button or stick lit for a moment after each press, and hides the display when its
-// closing animation is over.
-// 0x710080e3bc
+/**
+ * Keeps the button or stick lit for a moment after each press, and hides the display when its closing
+ * animation is over.
+ */
 void UIRepeatDlyLv::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -142,7 +144,7 @@ void UIRepeatDlyLv::update() {
     }
 }
 
-// The battle's partner (BattleWork::getParty).
+/** The battle's partner (BattleWork::getParty). */
 // FAKE: a copy of it with always_inline, as the game has it inlined at its calls.
 __attribute__((always_inline)) static inline unit::BTLUNIT* PartyUnit(BattleWork* work) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -155,8 +157,7 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* PartyUnit(BattleWork
     return nullptr;
 }
 
-// Draws the gauge with its levels, what to mash, and the result.
-// 0x710080e5a8
+/** Draws the gauge with its levels, what to mash, and the result. */
 void UIRepeatDlyLv::draw() {
     if (m_State == REPEAT_DLY_LV_STATE_SHOWN || m_State == REPEAT_DLY_LV_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -584,9 +585,8 @@ void UIRepeatDlyLv::draw() {
                 }
                 }
                 if (ac->m_Flag & 0x20) {
-                    char16_t* textBuf = reinterpret_cast<char16_t*>(&m_PercentWidth);
-                    m_Gauge->setText("AC_TYUR3_Percent", 0, textBuf, 0x100, "Txt_0", 0x10004, 1.0f);
-                    m_Gauge->setText("AC_TYUR3_Percent", 100, textBuf, 0x100, "Txt_100", 0x10004, 1.0f);
+                    m_Gauge->setText("AC_TYUR3_Percent", 0, m_PercentText, 0x100, "Txt_0", 0x10004, 1.0f);
+                    m_Gauge->setText("AC_TYUR3_Percent", 100, m_PercentText, 0x100, "Txt_100", 0x10004, 1.0f);
                     m_Star->show();
                 }
                 m_Star->changeAnime("AC_Parts_Redstar_Off", 1, 0, 0.0f);
@@ -595,17 +595,17 @@ void UIRepeatDlyLv::draw() {
             m_Gauge->show();
             m_PrevGaugeValue = gauge;
             if (ac->m_Result == 0 || ac->m_Result == 2) {
-                m_Check->isShow();  // main makes this call and drops the result (vtable slot 13)
+                m_Check->isShow();  // main makes this call and drops the result
             }
         }
     }
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIRepeatDlyLv::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIRepeatDlyLv::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -629,7 +629,7 @@ void UIRepeatDlyLv::hide() {
     }
 }
 
-// 0x71008103b0
+/** Opens the display when the command starts. */
 void UIRepeatDlyLv::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -753,6 +753,7 @@ void UIRepeatDlyLv::start() {
     m_State = REPEAT_DLY_LV_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIRepeatDlyLv::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Key->isReady() && m_Key2->isReady() && m_Mash->isReady() && m_Stick->isReady() && m_Check->isReady() && m_Star->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -782,6 +783,7 @@ void UIRepeatDlyLv::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIRepeatDlyLv::getType() {
     return GetStaticType();
 }

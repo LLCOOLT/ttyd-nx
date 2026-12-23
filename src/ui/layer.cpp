@@ -1,4 +1,4 @@
-// ui::Layer, a HUD layout, and ui::BindModel, the model it shows (0x71002e8800-0x71002f0ae8).
+// ui::Layer, a HUD layout, and ui::BindModel, the model it shows.
 
 #include "ui/layer.h"
 
@@ -40,12 +40,12 @@ namespace ui {
 
 namespace {
 
-// The sound signal of `model`, or null.
+/** The sound signal of `model`, or null. */
 inline snd::SoundSignal* GetSoundSignal(BindModel* model) {
     return model->m_SoundSignal.Get<snd::SoundSignal>();
 }
 
-// The locator on the bone called `name` of `model`, made if there is none yet.
+/** The locator on the bone called `name` of `model`, made if there is none yet. */
 inline gfx::lct::Locator* GetLocator(BindModel* model, const char* name) {
     gfx::lct::Manager* locators = model->m_Obj->m_Locators;
     s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
@@ -64,23 +64,29 @@ inline gfx::lct::Locator* GetLocator(BindModel* model, const char* name) {
     return locator;
 }
 
-// The animation on channel `channel` of `model`.
+/** The animation on channel `channel` of `model`. */
 inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
     return model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
 }  // namespace
 
-// Puts the animation on channel `channel` of `model` at its end frame, cut to a whole frame
-// (src/ui/ui.cpp). In another file so that playPartAnim's body before the link stays under
-// ThinLTO's import limit (100 instructions): the HUD units import it and know it only reads
-// `part`, as main's callers do (they keep a std::string's flag and pointer across the call).
+/**
+ * Puts the animation on channel `channel` of `model` at its end frame, cut to a whole frame (src/ui/ui.cpp).
+ * In another file so that playPartAnim's body before the link stays under ThinLTO's import limit (100
+ * instructions): the HUD units import it and know it only reads `part`, as main's callers do (they keep a
+ * std::string's flag and pointer across the call).
+ */
 void SetPartAnimToEnd(BindModel* model, s32 channel);
-// The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link time).
+/**
+ * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link
+ * time).
+ */
 const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
 Layer::Layer() {}
 
+/** Releases what the layer held and starts loading layout `name` under `root` in `scene`. */
 void Layer::setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible) {
     finalize();
     m_Root = root;
@@ -96,10 +102,12 @@ Layer::~Layer() {
     finalize();
 }
 
+/** Calls `onLoaded` once the layout is built. */
 void Layer::setOnLoaded(const std::function<void()>& onLoaded) {
     m_OnLoaded = onLoaded;
 }
 
+/** The locator node of the scene called `name` on the layout's model. */
 UI* Layer::findUI(BindModel* model, const char* name) {
     if (model == nullptr || m_Root == nullptr) {
         return nullptr;
@@ -122,10 +130,12 @@ UI* Layer::findUI(BindModel* model, const char* name) {
     return nullptr;
 }
 
+/** The locator node called `name` on the model on locator `part` (null: the layout's own model). */
 UI* Layer::findUI(const char* name) {
     return findUI(m_Model, name);
 }
 
+/** The model on locator `part`. */
 BindModel* Layer::findPartModel(const char* part) {
     for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : m_PartModels) {
         if (strcmp(part, entry.first->m_Name) == 0) {
@@ -135,6 +145,10 @@ BindModel* Layer::findPartModel(const char* part) {
     return nullptr;
 }
 
+/**
+ * Whether the animation on channel `channel` of the model on locator `part` has ended, true when there is
+ * none.
+ */
 bool Layer::isPartAnimEnd(const char* part, s32 channel) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -147,6 +161,7 @@ bool Layer::isPartAnimEnd(const char* part, s32 channel) {
     return anim->isEnd();
 }
 
+/** Plays animation `name` on channel `channel` of the layout; without `force` not if it plays already. */
 void Layer::playAnim(const char* name, s32 channel, bool force, bool sync, bool stop) {
     if (m_Parts.empty()) {
         return;
@@ -180,6 +195,7 @@ void Layer::playAnim(const char* name, s32 channel, bool force, bool sync, bool 
     }
 }
 
+/** The same on the model on locator `part`. */
 void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool force, bool sync, bool stop) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -205,23 +221,30 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
     }
 }
 
-void Layer::hide() { refresh(); }
+/** Hides the layout: hide(), as a call. */
+// FAKE: out of line in this unit, inlined into the callers at the link; see layer.h.
+void Layer::hideOutOfLine() { hide(); }
 
+/** Whether the layout is built and shown, as isShown. */
 bool Layer::isVisible() const { return isShown(); }
 
+/** Shows the layout again after hide. */
 void Layer::show() {
     for (const std::unique_ptr<BindModel>& part : m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (m_ScissorTop != nullptr) {
-        m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
+        m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (m_ScissorBottom != nullptr) {
-        m_ScissorBottom->m_Flags &= ~OBJECT_DIRTY;
+        m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// 0x71002ec818
+/**
+ * The place of locator `lct` of the model on locator `part`, or of locator `part` of the layout when `lct` is
+ * null; zero when there is none.
+ */
 const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct) {
     gfx::lct::Locator* locator;
     if (lct == nullptr) {
@@ -263,10 +286,10 @@ const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct
             }
         }
     }
-    return reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
+    return static_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
 }
 
-// 0x71002ecf90
+/** The name of the animation on channel `channel` of the model on locator `part`, "" when there is none. */
 const char* Layer::getPartAnimName(const char* part, s32 channel) {
     const char* name = "";
     if (BindModel* model = findPartModel(part)) {
@@ -275,6 +298,7 @@ const char* Layer::getPartAnimName(const char* part, s32 channel) {
     return name;
 }
 
+/** Puts the layout's animation on channel `channel` at `frame`. */
 void Layer::setAnimFrame(s32 channel, f32 frame) {
     if (m_Parts.empty()) {
         return;
@@ -285,6 +309,7 @@ void Layer::setAnimFrame(s32 channel, f32 frame) {
     }
 }
 
+/** Sets the speed of the layout's animation on channel `channel`. */
 void Layer::setAnimSpeed(s32 channel, f32 speed) {
     if (m_Parts.empty()) {
         return;
@@ -295,6 +320,7 @@ void Layer::setAnimSpeed(s32 channel, f32 speed) {
     }
 }
 
+/** Puts the animation on channel `channel` of the model on locator `part` at `frame`. */
 void Layer::setPartAnimFrame(const char* part, s32 channel, f32 frame) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -306,6 +332,7 @@ void Layer::setPartAnimFrame(const char* part, s32 channel, f32 frame) {
     }
 }
 
+/** Puts the layout's animation on channel `channel` at its end. */
 void Layer::setAnimEnd(s32 channel) {
     if (m_Parts.empty()) {
         return;
@@ -316,6 +343,7 @@ void Layer::setAnimEnd(s32 channel) {
     }
 }
 
+/** Puts the animation on channel `channel` of the model on locator `part` at its end. */
 void Layer::setPartAnimEnd(const char* part, s32 channel) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -334,6 +362,7 @@ void Layer::setPartAnimEnd(const char* part, s32 channel) {
     }
 }
 
+/** Sets the speed of the animation on channel `channel` of the model on locator `part`. */
 void Layer::setPartAnimSpeed(const char* part, s32 channel, f32 speed) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -345,6 +374,7 @@ void Layer::setPartAnimSpeed(const char* part, s32 channel, f32 speed) {
     }
 }
 
+/** Puts layer `child` on locator `locator` of this layout. */
 void Layer::attach(const char* locator, Layer* child, math::Vec3 offset) {
     child->m_IsAttached = false;
     for (std::unique_ptr<Attachment>& attachment : m_Attachments) {
@@ -365,7 +395,7 @@ void Layer::attach(const char* locator, Layer* child, math::Vec3 offset) {
 
 namespace {
 
-// The text locator called `node` of `model`; it must exist (the setText family does not test).
+/** The text locator called `node` of `model`; it must exist (the setText family does not test). */
 inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
     UI* ui = root->m_UIs;
     gfx::models::DefaultObj* obj = model->m_Obj;
@@ -381,21 +411,22 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
     return ui;
 }
 
+/** The text writer of a text locator. */
 inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.operator->()->m_Writer.get(); }
 
-// The size of the buffer a message is expanded into.
+/** The size of the buffer a message is expanded into. */
 const s32 TEXT_SIZE = 0x100;
 
-// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+/** Prints `length` units of `text` from the writer's cursor, through a copy of its base writer. */
 inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// Expands `msgLabel` with `values` and prints it on the text locator `node` of `model`.
-// FAKE: always_inline: main inlines SetExpandedText and SetExpandedTextAt into every
-// setText/setPartText overload.
+/** Expands `msgLabel` with `values` and prints it on the text locator `node` of `model`. */
+// FAKE: always_inline: main inlines SetExpandedText and SetExpandedTextAt into every setText/setPartText
+// overload.
 __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
@@ -406,6 +437,7 @@ __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, Sce
     writer->EndPrint();
 }
 
+/** Prints message `msgLabel` with `values` on node `node` of `model`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values) {
@@ -413,7 +445,7 @@ __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, Sce
     SetExpandedText(model, root, node, msgLabel, values, text);
 }
 
-// The same on the layout's own model: the model and its root are read after the expansion.
+/** The same on the layout's own model: the model and its root are read after the expansion. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedText(Layer* layer, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
@@ -425,12 +457,12 @@ __attribute__((always_inline)) inline void SetExpandedText(Layer* layer, const c
     writer->EndPrint();
 }
 
-// The model on locator `part`, or the layout's own when `part` is null.
+/** The model on locator `part`, or the layout's own when `part` is null. */
 inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
     return part != nullptr ? layer->getPartModel(part) : layer->m_Model;
 }
 
-// The same on the model on locator `part` (or the layout's own).
+/** The same on the model on locator `part` (or the layout's own). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedTextPart(Layer* layer, const char* part, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
@@ -451,7 +483,7 @@ __attribute__((always_inline)) inline void SetExpandedTextPart(Layer* layer, con
     writer->EndPrint();
 }
 
-// The same, printed from (x, y), on the layout's own model.
+/** The same, printed from (x, y), on the layout's own model. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y, char16_t* text) {
@@ -463,7 +495,7 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const
     writer->EndPrint();
 }
 
-// The same, printed from (x, y), on the model on locator `part` (or the layout's own).
+/** The same, printed from (x, y), on the model on locator `part` (or the layout's own). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedTextPartAt(Layer* layer, const char* part, const char* node,
                                   const char* msgLabel, const msg::pm2::InsertValues& values, f32 x, f32 y,
@@ -485,7 +517,7 @@ __attribute__((always_inline)) inline void SetExpandedTextPartAt(Layer* layer, c
     writer->EndPrint();
 }
 
-// The same, printed from (x, y).
+/** The same, printed from (x, y). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y) {
@@ -501,6 +533,7 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, S
 }  // namespace
 
 namespace {
+/** Makes value `i` the text `text`, if there is one. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& values, s32 i, const char* text) {
     if (text != nullptr) {
@@ -509,12 +542,12 @@ __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& valu
 }
 }  // namespace
 
-// 0x71002eaeac
+/** The locator node called `name` on `model`. */
 UI* Layer::findUI(const char* part, const char* name) {
     BindModel* model;
     if (part == nullptr) {
-        // Kept (possibly original): __builtin_expect: raises findUI(model, name)'s loops above the return block, so
-        // MachineSink gives each loop's null exit its own block and ui stays in the returned register, as in main.
+        // FAKE: __builtin_expect: raises findUI(model, name)'s loops above the return block, so MachineSink
+        // gives each loop's null exit its own block and ui stays in the returned register, as in main.
         if (__builtin_expect(m_Model == nullptr, 0) || m_Root == nullptr) {
             return nullptr;
         }
@@ -525,7 +558,7 @@ UI* Layer::findUI(const char* part, const char* name) {
     return findUI(model, name);
 }
 
-// 0x71002ec14c
+/** The locator named `name` in the layout. */
 gfx::lct::Locator* Layer::findLocator(const char* name) {
     if (m_Model == nullptr) {
         return nullptr;
@@ -536,7 +569,7 @@ gfx::lct::Locator* Layer::findLocator(const char* name) {
     return GetLocator(m_Model, name);
 }
 
-// 0x71002ec3a8
+/** Shows the part on locator `lct`, or the locator itself; the whole layout when null. */
 void Layer::showLocator(const char* lct) {
     if (lct == nullptr) {
         if (m_Model != nullptr) {
@@ -558,7 +591,7 @@ void Layer::showLocator(const char* lct) {
     }
 }
 
-// 0x71002ec5bc
+/** Hides the part on locator `lct`, or the locator itself; the whole layout when null. */
 void Layer::hideLocator(const char* lct) {
     if (lct == nullptr) {
         if (m_Model != nullptr) {
@@ -578,7 +611,7 @@ void Layer::hideLocator(const char* lct) {
     }
 }
 
-// Stops and deletes the animation on channel `index` of `model`.
+/** Stops and deletes the animation on channel `index` of `model`. */
 static void RemoveAnime(BindModel* model, s32 index) {
     if (model->m_SoundSignal.GetPtr() != nullptr) {
         snd::SoundSignal::StopAnime(GetSoundSignal(model), index, false, 0.0f);
@@ -590,7 +623,7 @@ static void RemoveAnime(BindModel* model, s32 index) {
     }
 }
 
-// 0x71002ec9dc
+/** Stops and deletes the animation on channel `index`, of the layout or of the part on locator `lct`. */
 void Layer::removeAnime(s32 index) {
     if (m_Parts.empty() || GetAnim(m_Model, index) == nullptr) {
         return;
@@ -606,7 +639,7 @@ void Layer::removeAnime(s32 index) {
     }
 }
 
-// 0x71002ecaa8
+/** Stops and deletes the animation on channel `index`, of the layout or of the part on locator `lct`. */
 void Layer::removeAnime(const char* lct, s32 index) {
     BindModel* model = findPartModel(lct);
     if (model == nullptr || GetAnim(model, index) == nullptr) {
@@ -618,7 +651,7 @@ void Layer::removeAnime(const char* lct, s32 index) {
     }
 }
 
-// 0x71002eced8
+/** Queues animation `name` on channel `channel` of the layout. */
 void Layer::queueAnim(const char* name, s32 channel) {
     std::vector<AnimRequest>& queue = m_AnimQueue;
     AnimRequest request;
@@ -627,7 +660,6 @@ void Layer::queueAnim(const char* name, s32 channel) {
     queue.push_back(std::move(request));
 }
 
-// 0x71002ed488
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bottom) {
     if (m_ScissorTop == nullptr) {
@@ -641,15 +673,15 @@ __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bo
         gfx::SceneObj* topScene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         gfx::models::ScissorObj* top = new gfx::models::ScissorObj(topScene->m_Manager, topScene, arg);
         topScene->addModel(top);
-        m_ScissorTop = reinterpret_cast<Object*>(top);
+        m_ScissorTop = top;
         gfx::SceneObj* bottomScene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         gfx::models::ScissorObj* bottom =
             new gfx::models::ScissorObj(bottomScene->m_Manager, bottomScene, arg);
         bottomScene->addModel(bottom);
-        m_ScissorBottom = reinterpret_cast<Object*>(bottom);
+        m_ScissorBottom = bottom;
     }
-    m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
-    m_ScissorBottom->m_Flags &= ~OBJECT_DIRTY;
+    m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     if (m_Model->m_Obj->m_Locators->findBoneIndex(top) != -1 &&
         m_Model->m_Obj->m_Locators->findBoneIndex(bottom) != -1) {
         m_ScissorTopLocator = findLocator(top);
@@ -657,9 +689,8 @@ __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bo
     }
 }
 
-// 0x71002ed60c
-// FAKE: noinline keeps it from being imported into the callers' units (main's callers reload a
-// std::string node's flag byte after the call: winSettingVibeOpen).
+// FAKE: noinline keeps it from being imported into the callers' units (main's callers reload a std::string
+// node's flag byte after the call: winSettingVibeOpen).
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
@@ -668,7 +699,7 @@ __attribute__((noinline)) void Layer::setText(const char* node, const char* msgL
     writer->EndPrint();
 }
 
-// 0x71002ed6d4
+/** Prints message `msgLabel` with up to four texts on node `node`. */
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
@@ -680,8 +711,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
     SetExpandedText(this, node, msgLabel, values, text);
 }
 
-// The four-text setText on node `node` of the model on locator `part` (or the layout's own).
-// 0x71002edb3c
+/** The four-text setText on node `node` of the model on locator `part` (or the layout's own). */
 void Layer::setText(const char* part, const char* node, const char* msgLabel, const char* text0,
                     const char* text1, const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
@@ -693,7 +723,7 @@ void Layer::setText(const char* part, const char* node, const char* msgLabel, co
     SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
-// 0x71002ee00c
+/** Prints message `msgLabel` on node `node` of the model on locator `part` (null: the layout's own model). */
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel) {
     BindModel** slot = &m_Model;
     if (part != nullptr) {
@@ -711,7 +741,6 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     writer->EndPrint();
 }
 
-// 0x71002ee15c
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel, s32 value0, s32 value1, s32 value2, s32 value3,
                     s32 value4) {
@@ -725,7 +754,7 @@ __attribute__((noinline)) void Layer::setText(const char* node, const char* msgL
     SetExpandedText(this, node, msgLabel, values, text);
 }
 
-// 0x71002ee3b0
+/** The same with up to four numbers. */
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value0, s32 value1,
                         s32 value2, s32 value3) {
     msg::pm2::InsertValues values;
@@ -737,7 +766,7 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
-// 0x71002ee678
+/** The same with one number. */
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
     char16_t text[1024];
@@ -754,11 +783,11 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
     writer->resetCursor();
     writer->StartPrint();
-    msg::CalcPageWidth(writer, reinterpret_cast<const u16*>(text), length, value);
+    msg::CalcPageWidth(writer, msg::AsU16(text), length, value);
     writer->EndPrint();
 }
 
-// 0x71002ee8cc
+/** Prints message `msgLabel` at (`x`, `y`) of node `node`, and `msgLabel2`, if any, on the line below. */
 void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
@@ -777,7 +806,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
     writer->EndPrint();
 }
 
-// 0x71002eea08
+/** Prints message `msgLabel` with up to four texts from (`x`, `y`) on node `node`. */
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3, f32 x, f32 y) {
     msg::pm2::InsertValues values;
@@ -789,7 +818,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
     SetExpandedTextAt(this, node, msgLabel, values, x, y, text);
 }
 
-// 0x71002eee68
+/** The same on a node of the model on locator `part` (null: the layout's own model). */
 void Layer::setText(const char* part, const char* node, const char* msgLabel, f32 x, f32 y, const char* text0,
                     const char* text1, const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
@@ -801,7 +830,7 @@ void Layer::setText(const char* part, const char* node, const char* msgLabel, f3
     SetExpandedTextPartAt(this, part, node, msgLabel, values, x, y, text);
 }
 
-// 0x71002ef348
+/** Prints message `msgLabel` on node `node`, "part/node" for a node of the model on locator `part`. */
 void Layer::setText(const std::string& node, const std::string& msgLabel) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -832,8 +861,8 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
             gfx::models::DefaultObj* obj = model->m_Obj;
             UI* found = m_Root->m_UIs;
             if (obj == nullptr) {
-                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the
-                // function and searches with `ui` in the returned register.
+                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the function
+                // and searches with `ui` in the returned register.
                 if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
                     return nullptr;
                 }
@@ -866,8 +895,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
 
 namespace {
 
-// The record of layout `name` in "wld::fld::data::s_uiModelData" (the field data's ELF), or
-// null.
+/** The record of layout `name` in "wld::fld::data::s_uiModelData" (the field data's ELF), or null. */
 inline const UIModelData* FindUIModelData(const char* name) {
     wld::res::ResElf* resElf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
     if (resElf->m_File == nullptr) {
@@ -888,7 +916,7 @@ inline const UIModelData* FindUIModelData(const char* name) {
 
 }  // namespace
 
-// 0x71002e8a9c
+/** Releases the loaded layout. */
 void Layer::finalize() {
     if (m_Model != nullptr) {
         while (!m_Attachments.empty()) {
@@ -951,14 +979,14 @@ void Layer::finalize() {
         m_State = 0;
         m_Root = nullptr;
         m_Scene = nullptr;
-        pad_28 = 0;
+        reserved_28 = 0;
         m_Name = nullptr;
         if (m_ScissorTop != nullptr) {
-            reinterpret_cast<gfx::models::DefaultObj*>(m_ScissorTop)->destroy();
+            m_ScissorTop->destroy();
             m_ScissorTop = nullptr;
         }
         if (m_ScissorBottom != nullptr) {
-            reinterpret_cast<gfx::models::DefaultObj*>(m_ScissorBottom)->destroy();
+            m_ScissorBottom->destroy();
             m_ScissorBottom = nullptr;
         }
     } else {
@@ -987,13 +1015,13 @@ void Layer::finalize() {
         m_Parts.shrink_to_fit();
         m_Model = nullptr;
         m_State = 0;
-        pad_28 = 0;
+        reserved_28 = 0;
         m_Root = nullptr;
         m_Scene = nullptr;
     }
 }
 
-// 0x71002e94d8
+/** Starts loading the layout named m_Name. */
 void Layer::load() {
     const char* name = m_Name;
     const UIModelData* data = static_cast<const UIModelData*>(
@@ -1007,7 +1035,6 @@ void Layer::load() {
     m_State = 0;
 }
 
-// 0x71002e9a04
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Layer::isLoaded() {
     if (m_Files.empty()) {
@@ -1045,7 +1072,7 @@ __attribute__((noinline)) bool Layer::isLoaded() {
     return true;
 }
 
-// 0x71002e9fec
+/** The text locator setup build gives each part's "Txt_" node. */
 void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     if (std::strncmp(part->m_Locator, "Txt_", 4) != 0) {
         return;
@@ -1088,21 +1115,23 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     }
     f32 lineFeed = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
     f32 scaleY = writer->GetScaleY();
-    // FAKE: an empty asm hides `scaleY` from the optimiser.
+    // FAKE: keeps the order of the product, as main has it.
     FAKE_VALUE_FP(scaleY);
     f32 lineHeight = lineFeed * scaleY;
     writer->SetLineSpace(baseline - lineHeight);
+    // FAKE: a bound register: main has the buffer in x8 and the flag in w9.
     register auto* dispBuf asm("x8") = writer->GetDispStringBuffer();
     dispBuf->m_Visible = !part->m_Hide;
     writer->m_Pane->m_NarrowStyle = part->m_NarrowStyle;
     if (label == nullptr) {
         return;
     }
-    // FAKE: an empty asm hides `writer` from the optimiser.
+    // FAKE: hides the writer, so that its font base is formed only here, as in main.
     FAKE_VALUE(writer);
     writer->StartPrint();
     writer->SetTextColor(msg::g_Manager->getTextColor(label));
     if (part->m_Color != nullptr) {
+        // FAKE: annotation: the colour is stored off the writer itself.
         auto* w = reinterpret_cast<msg::TextWriter*>(__builtin_annotation(reinterpret_cast<uintptr_t>(writer), "fake"));
         w->SetTextColor(msg::GetColorByLabel(part->m_Color));
     }
@@ -1110,7 +1139,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     writer->EndPrint();
 }
 
-// 0x71002ea1fc
+/** Makes the models of the layout and of its parts from the loaded files. */
 void Layer::build() {
     std::vector<fs::File*>::iterator file = m_Files.begin();
     std::unique_ptr<BindModel> model = createModel(*file++);
@@ -1149,14 +1178,13 @@ void Layer::build() {
             SetupTextUI(findUI(part.m_Locator, subPart.m_Locator), &subPart);
         }
     }
-    // TODO: the second pass over the model when m_ExtraSetup is set (DefaultObj + 0x5c0).
     if (m_OnLoaded) {
         m_OnLoaded();
         m_OnLoaded = nullptr;
     }
 }
 
-// Sets up a model of `obj` with an identity transform, and its sound signal following it.
+/** Sets up a model of `obj` with an identity transform, and its sound signal following it. */
 inline BindModel::BindModel(gfx::models::DefaultObj* obj)
     : m_Obj(obj),
       m_Translate{0.0f, 0.0f, 0.0f, 0.0f},
@@ -1166,8 +1194,10 @@ inline BindModel::BindModel(gfx::models::DefaultObj* obj)
       m_Unused44(0),
       m_SignalTarget(nullptr) {}
 
-// Wraps `obj` in a BindModel with its sound signal (and the virtual render component when the
-// layer asks for it).
+/**
+ * Wraps `obj` in a BindModel with its sound signal (and the virtual render component when the layer asks for
+ * it).
+ */
 static std::unique_ptr<BindModel> NewBindModel(Layer* layer, gfx::models::DefaultObj* obj) {
     BindModel* bind = new BindModel(obj);
     obj->m_VisibilityAnimToScale = true;
@@ -1193,7 +1223,7 @@ static std::unique_ptr<BindModel> NewBindModel(Layer* layer, gfx::models::Defaul
     return model;
 }
 
-// 0x71002ea6f0
+/** Makes the model of layout file `file`. */
 std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
     gfx::models::DefaultObj* obj;
     if (std::strstr(file->getName(), "/pera/") != nullptr) {
@@ -1243,7 +1273,7 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
 
 namespace {
 
-// The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as update has it.
+/** The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as update has it. */
 // FAKE: that order only steers the schedule.
 inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
@@ -1276,9 +1306,11 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
     *pOutCos = c;
 }
 
-// The SDK's MatrixSetScaleRotateXyz: the rotation (radians about x, then y, then z) with its rows times the
-// scale, as update has it inlined twice. The statement order is main's: it decides the schedule and the
-// registers of the whole block.
+/**
+ * The SDK's MatrixSetScaleRotateXyz: the rotation (radians about x, then y, then z) with its rows times the
+ * scale, as update has it inlined twice. The statement order is main's: it decides the schedule and the
+ * registers of the whole block.
+ */
 inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radian) {
     float32x4_t s, c;
     VectorSinCosEst(&s, &c, radian);
@@ -1314,7 +1346,7 @@ inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radi
 
 }  // namespace
 
-// Sets `obj`'s world matrix and translation without triggering a second SRT dirty pass.
+/** Sets `obj`'s world matrix and translation without triggering a second SRT dirty pass. */
 static inline void SetModelMatrix(gfx::models::DefaultObj* obj, const nn::util::MatrixRowMajor4x3fType& mtx) {
     gfx::SrtOrderMtx43* matrix = obj->m_Matrix;
     matrix->m_Mtx = mtx;
@@ -1330,7 +1362,7 @@ static inline void SetModelMatrix(gfx::models::DefaultObj* obj, const nn::util::
     obj->m_Srt->m_IsDirty |= dirty;
 }
 
-// 0x71002eadd8
+/** Runs the layout for a frame. */
 void Layer::update() {
     bool justBuilt = false;
     if (m_Parts.empty()) {
@@ -1351,7 +1383,7 @@ void Layer::update() {
             attachment->m_Child->update();
         }
         if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
-            m_ScissorTop->m_Flags |= OBJECT_DIRTY;
+            m_ScissorTop->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         }
         return;
     }
@@ -1431,9 +1463,9 @@ void Layer::update() {
     if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
         if (m_Model != nullptr && (m_Model->m_Obj->m_HideFlags & 7) == 0 &&
             m_ScissorTopLocator->m_IsVisible && m_ScissorBottomLocator->m_IsVisible) {
-            m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
+            m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
         } else {
-            m_ScissorTop->m_Flags |= OBJECT_DIRTY;
+            m_ScissorTop->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         }
         math::Vec3 topPos(m_ScissorTopLocator->m_WorldPos);
         math::Vec3 bottomPos(m_ScissorBottomLocator->m_WorldPos);
@@ -1460,15 +1492,15 @@ void Layer::update() {
         } else if (y + h >= 1080.0f) {
             h = 1080.0f - y;
         }
-        // FAKE: each destination is taken before its value: clang computes an assignment's right
-        // side first, main converts after reloading the object.
-        s32& scissorX = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[0];
+        // FAKE: each destination is taken before its value: clang computes an assignment's right side first,
+        // main converts after reloading the object.
+        s32& scissorX = m_ScissorTop->m_Scissor[0];
         scissorX = static_cast<s32>(x);
-        s32& scissorW = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[2];
+        s32& scissorW = m_ScissorTop->m_Scissor[2];
         scissorW = static_cast<s32>(w);
-        s32& scissorY = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[1];
+        s32& scissorY = m_ScissorTop->m_Scissor[1];
         scissorY = static_cast<s32>(y);
-        s32& scissorH = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[3];
+        s32& scissorH = m_ScissorTop->m_Scissor[3];
         scissorH = static_cast<s32>(h);
         auto calcDepth = [](gfx::Camera* cam, const math::Vec3& p) -> f32 {
             math::Mtx43 view(cam->m_ViewMtx);
@@ -1476,14 +1508,17 @@ void Layer::update() {
             return p.get_x() * vp.get_axis_x().get_z() + p.get_y() * vp.get_axis_y().get_z() +
                    p.get_z() * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
         };
-        gfx::models::ScissorObj* top = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop);
+        gfx::models::ScissorObj* top = m_ScissorTop;
         top->m_ElementDepth = calcDepth(top->m_Scene->m_Camera, bottomPos);
-        gfx::models::ScissorObj* bottom = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorBottom);
+        gfx::models::ScissorObj* bottom = m_ScissorBottom;
         bottom->m_ElementDepth = calcDepth(bottom->m_Scene->m_Camera, topPos);
     }
 }
 
-// 0x71002ef6d8
+/**
+ * Prints `text` (or `label` then `text`) on node `node` ("part/node" for a part's) from `pos`, within width
+ * and height.
+ */
 void Layer::printText(const std::string& node, const std::string& text, math::Vec3 pos,
                       s32 width, s32 height, const char* label) {
     UI* ui;
@@ -1499,9 +1534,10 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
         const char* p = part.c_str();
         const char* n = name.c_str();
         // findUI(part, name) written out, with findPartModel inlined.
-        // FAKE: __builtin_expect_with_probability: with every null test and the end of the part models
-        // unlikely, the search loops are hot enough that `ui` stays in the returned register and the `part`
-        // string's flag is spilled where it is computed, as in main.
+        // FAKE: branch weights, here and in the tests below: with every null test and the end of the part
+        // models unlikely,
+        // the search loops are hot enough that `ui` stays in the returned register and the `part` string's
+        // flag is spilled where it is computed, as in main.
         ui = [&]() -> UI* {
             BindModel* model = nullptr;
             if (p == nullptr) {
@@ -1566,7 +1602,10 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
     writer->EndPrint();
 }
 
-// 0x71002efaac
+/**
+ * Prints message `msgLabel` on node `node` ("part/node" for a part's) from `origin`, with the two print
+ * options and the style `style`.
+ */
 void Layer::setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
                        s32 option0, s32 option1, const std::string& style) {
     UI* ui;
@@ -1582,9 +1621,10 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
         const char* p = part.c_str();
         const char* n = name.c_str();
         // findUI(part, name) written out, with findPartModel inlined.
-        // FAKE: __builtin_expect_with_probability: with every null test and the end of the part models
-        // unlikely, the search loops are hot enough that `ui` stays in the returned register and the `part`
-        // string's flag is spilled where it is computed, as in main.
+        // FAKE: branch weights, here and in the tests below: with every null test and the end of the part
+        // models unlikely,
+        // the search loops are hot enough that `ui` stays in the returned register and the `part` string's
+        // flag is spilled where it is computed, as in main.
         ui = [&]() -> UI* {
             BindModel* model = nullptr;
             if (p == nullptr) {
@@ -1646,12 +1686,12 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
     char16_t text[0x200];
     size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
     // The width is measured for nothing: neither result is used.
-    msg::CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, option0, option1);
+    msg::CalcLinesWidth(writer, msg::AsU16(text), length, option0, option1);
     msg::CalcLabelWidth(writer, style.c_str());
     writer->EndPrint();
 }
 
-// 0x71002eff70
+/** The same with one number inserted. */
 void Layer::setText(const std::string& node, const std::string& msgLabel, s32 value) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -1682,8 +1722,8 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
             gfx::models::DefaultObj* obj = model->m_Obj;
             UI* found = m_Root->m_UIs;
             if (obj == nullptr) {
-                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the
-                // function and searches with `ui` in the returned register.
+                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the function
+                // and searches with `ui` in the returned register.
                 if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
                     return nullptr;
                 }
@@ -1715,11 +1755,10 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
     char16_t text[0x100];
     size_t length = msg::pm2::ExpandText(values, text, 0x200, msgLabel.c_str());
     // Printed by a copy of the writer, whose cursor the writer takes after it.
-    writer->Print(reinterpret_cast<const u16*>(text), static_cast<s32>(length));
+    writer->Print(msg::AsU16(text), static_cast<s32>(length));
     writer->EndPrint();
 }
 
-// 0x71002f044c
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setBillboard(const char* node) {
     BindModel* model;
@@ -1751,9 +1790,9 @@ BindModel::~BindModel() {
 
 namespace {
 
-// FAKE: main keeps the queue's push_back out of line for queueAnim (0x71002eced8); libc++ marks
-// push_back exclude_from_explicit_instantiation, so a used member pointer emits it here
-// (0x71002ecc68). Without it queueAnim inlines push_back.
+// FAKE: main keeps the queue's push_back out of line for queueAnim; libc++ marks push_back
+// exclude_from_explicit_instantiation, so a used member pointer emits it here. Without it queueAnim inlines
+// push_back (760 bytes vs 184).
 __attribute__((used)) void (std::vector<ui::Layer::AnimRequest>::*const s_KeepAnimQueuePushBack)(
     ui::Layer::AnimRequest&&) = &std::vector<ui::Layer::AnimRequest>::push_back;
 

@@ -27,22 +27,28 @@ namespace msg {
 
 ProjectFile::~ProjectFile() { LMS_CloseProject(m_Binary); }
 
+/** Hands the loaded project file to LibMessageStudio. */
 void ProjectFile::_setupTask() {
     m_Binary = LMS_InitProject(getData());
     onFlag(FLAG_READY);
 }
 
+/** The file has a set-up step. */
 bool ProjectFile::_needsSetup() { return true; }
 
 namespace {
 
-// The depth of the first window of each group; each further one lies 1 deeper.
+/** The depth of the first window of each group; each further one lies 1 deeper. */
 const f32 DEPTH_TARGET = -100.0f;
 const f32 DEPTH_NO_TARGET = -50.0f;
 const f32 DEPTH_PRIORITY = -10.0f;
 
 }  // namespace
 
+/**
+ * Updates the open windows, orders the depth of those that leave it to the manager by their targets' distance
+ * from the camera, and deletes the stopped ones.
+ */
 void Manager::update() {
     for (Message& message : m_Messages) {
         message.update();
@@ -109,8 +115,10 @@ void Manager::update() {
     }
 }
 
-// Defined after update: its lambdas are numbered in file order, and the names of update's
-// sort instantiations hold their numbers.
+/**
+ * Defined after update: its lambdas are numbered in file order, and the names of update's sort instantiations
+ * hold their numbers.
+ */
 void Manager::deleteMessages() {
     while (!m_Messages.empty()) {
         Message& message = m_Messages.back();
@@ -121,6 +129,7 @@ void Manager::deleteMessages() {
     }
 }
 
+/** Releases the message files of the map's slot. */
 void Manager::releaseMapSlot() {
     for (;;) {
         std::vector<FileEntry>::iterator it =
@@ -133,6 +142,7 @@ void Manager::releaseMapSlot() {
     }
 }
 
+/** The base colour of the style of the text with this label, or white. */
 nn::util::Color4u8 Manager::getTextColor(const char* label) {
     u32 style = getStyleIndex(label);
     LMS_ProjectBinary* project = m_Project->m_Binary;
@@ -147,7 +157,7 @@ nn::util::Color4u8 Manager::getTextColor(const char* label) {
     return color;
 }
 
-// Style `index` of the UI data, or null.
+/** Style `index` of the UI data, or null. */
 static inline const UIStyleData* FindStyleData(s32 index) {
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
     if (elf->m_File != nullptr) {
@@ -165,7 +175,7 @@ static inline const UIStyleData* FindStyleData(s32 index) {
     return nullptr;
 }
 
-// 0x710028b104
+/** The UI style of the text with this label, or the first style when it has none. */
 const UIStyleData* Manager::getStyleData(const char* label) {
     const UIStyleData* data = FindStyleData(getStyleIndex(label));
     if (data == nullptr) {
@@ -189,14 +199,16 @@ const UIStyleData* Manager::getStyleData(const char* label) {
     return data;
 }
 
-// 0x710028b214
+/** The memory LibMessageStudio asks for, from the game's heap. */
 void* LmsMalloc(size_t size) { return ::operator new(size); }
 
-// 0x710028b230
+/** Frees memory that LmsMalloc gave. */
 void LmsFree(void* ptr) { ::operator delete(ptr); }
 
-// The size of the text with this label in the first ready file that has it, or of a space. The
-// copies of a label's text have it in place; the other callers call getTextSize.
+/**
+ * The size of the text with this label in the first ready file that has it, or of a space. The copies of a
+ * label's text have it in place; the other callers call getTextSize.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
                                                               const char* label, s32 missing) {
@@ -212,13 +224,12 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
     return missing;
 }
 
-// 0x71002899fc
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
     return LabelTextSize(m_Files, label, sizeof(char16_t));
 }
 
-// 0x7100289788
+/** Loads the messages of the map's slot file. */
 void Manager::loadMapSlot(const char* fileName) {
     releaseMapSlot();
     std::vector<std::string> names;
@@ -228,7 +239,6 @@ void Manager::loadMapSlot(const char* fileName) {
     }
 }
 
-// 0x710028a464
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
@@ -238,8 +248,10 @@ __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)
 
 namespace {
 
-// The directory of each language under contents:/msg, by sys::g_Language (0x7100ebd4d0; the
-// first is used for languages out of range).
+/**
+ * The directory of each language under contents:/msg, by sys::g_Language (the first is used for languages out
+ * of range).
+ */
 struct LanguageDir {
     s32 language;
     const char* name;
@@ -252,6 +264,7 @@ const LanguageDir s_LanguageDirs[17] = {
     {16, "TWzh"},
 };
 
+/** The folder of the message files in the game's language. */
 const char* GetLanguageDir() {
     u32 language = static_cast<u32>(sys::g_Language) - 1;
     u64 index = 0;
@@ -261,13 +274,19 @@ const char* GetLanguageDir() {
     return s_LanguageDirs[index].name;
 }
 
-// The attributes of a text in the ATR1 block (the record size is the block's second word).
+/** The attributes of a text in the ATR1 block (the record size is the block's second word). */
 struct TextAttr {
     u32 sortIndex[3];  // 0x00: for most languages, for languages 11 and 16, for 6 and 15
     u8 holder;         // 0x0c: an item of the "holder" list
 };
 
-// The attribute record of the text with this label in the first ready file that has it.
+/** The attributes of text `index`: the ATR1 block has the number of records, their size, then the records. */
+inline const TextAttr* AttrOfText(const LMS_MessageBinary* msg, s32 index) {
+    const u32* block = static_cast<const u32*>(msg->common.blocks[msg->atr1].data);
+    return reinterpret_cast<const TextAttr*>(reinterpret_cast<const u8*>(block) + 8 + block[1] * index);
+}
+
+/** The attribute record of the text with this label in the first ready file that has it. */
 const TextAttr* FindTextAttr(const std::vector<Manager::FileEntry>& files, const char* label) {
     for (const Manager::FileEntry& entry : files) {
         MessageFile* file = entry.first;
@@ -282,85 +301,40 @@ const TextAttr* FindTextAttr(const std::vector<Manager::FileEntry>& files, const
         if (index < 0) {
             continue;
         }
-        const u32* block = static_cast<const u32*>(msg->common.blocks[msg->atr1].data);
-        return reinterpret_cast<const TextAttr*>(reinterpret_cast<const u8*>(block) + 8 + block[1] * index);
+        return AttrOfText(msg, index);
     }
     return nullptr;
 }
 
 }  // namespace
 
-// 0x71002886dc
+/** Hands LibMessageStudio the allocator and opens the project and message files of the game's language. */
 Manager::Manager() {
-    m_DebugHideDemoBalloon = false;
-    u8* raw = reinterpret_cast<u8*>(this);
-#define MSG_RAW(T, off) (*reinterpret_cast<T*>(raw + (off)))
-    MSG_RAW(s32, 0x50) = 0;
-    MSG_RAW(u8, 0x54) = 1;
-    MSG_RAW(u8, 0x55) = 0;
-    MSG_RAW(u8, 0x56) = 0;
-    MSG_RAW(u8, 0x57) = 0;
-    MSG_RAW(u8, 0x58) = 0;
-    MSG_RAW(u8, 0x59) = 0;
-    MSG_RAW(u16, 0x60) = 0;
-    MSG_RAW(f32, 0x78) = 186.0f;
-    MSG_RAW(f32, 0x7c) = 52.0f;
-    MSG_RAW(f32, 0x80) = 1.0f;
-    MSG_RAW(f32, 0x84) = 0.157f;
-    MSG_RAW(f32, 0x88) = 0.36f;
-    MSG_RAW(f32, 0x8c) = 0.3f;
-    m_RubyStretch = false;
-    MSG_RAW(f32, 0x94) = 5.0f;
-    MSG_RAW(f32, 0x98) = 0.2f;
-    MSG_RAW(f32, 0x9c) = 0.7f;
-    MSG_RAW(f32, 0xa0) = 0.5f;
-    MSG_RAW(s32, 0xa4) = 5;
-    m_KeyDelayFrame = 5;
-    MSG_RAW(s32, 0xac) = 20;
-    MSG_RAW(f32, 0xb0) = 1.0f;
-    MSG_RAW(s32, 0xb4) = 150;
-    MSG_RAW(s32, 0xb8) = 1000;
-    MSG_RAW(s32, 0xbc) = 8000;
-    MSG_RAW(u8, 0xc0) = 0;
-    MSG_RAW(s32, 0xc4) = 0;
-    m_NotificationWait = 28;
-    m_NotificationQuickWait = 13;
-    m_LectureWait = 700;
-    MSG_RAW(s32, 0xd4) = 300;
-    MSG_RAW(f32, 0xd8) = 0.6f;
-    MSG_RAW(u8, 0xdc) = 0;
-    m_TogeAutoMargin = 350;
-    MSG_RAW(u8, 0xe4) = 0;
-    m_MonosiriBalloonOffsetX = 1.0f;
-    m_MonosiriBalloonOffsetZ = -1.0f;
-    m_AddScrollFrames = 12;
-    MSG_RAW(f32, 0xf4) = 0.25f;
     // LibMessageStudio allocates from the game's heap.
     LMS_SetMemFuncs(LmsMalloc, LmsFree);
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
     m_Project = fs::g_Manager->openNow<ProjectFile>(path, &fs::g_Memory);
-    static const char* const kFiles[] = {"glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue", "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global", "gallery", "article_plural"};
-    for (const char* name : kFiles) {
+    static const char* const s_Files[] = {"glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue", "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global", "gallery", "article_plural"};
+    for (const char* name : s_Files) {
         loadFile(name, 0);
     }
-    // The text step of the languages that print faster (0x7100d18284).
+    // The text step of the languages that print faster.
     static const struct {
         s32 language;
         f32 step;
-    } kLanguageSteps[] = {{0, 1.5f}, {6, 1.5f}, {7, 1.5f}};
+    } s_LanguageSteps[] = {{0, 1.5f}, {6, 1.5f}, {7, 1.5f}};
     f32 step = 2.0f;
     for (s32 i = 0; i < 3; i++) {
-        if (kLanguageSteps[i].language == sys::g_Language) {
-            step = kLanguageSteps[i].step;
+        if (s_LanguageSteps[i].language == sys::g_Language) {
+            step = s_LanguageSteps[i].step;
             break;
         }
     }
-    MSG_RAW(f32, 0xb0) = step;
-#undef MSG_RAW
+    m_DefaultStep = step;
 }
 
-// 0x7100288c90
+/** Opens the message file with this name in `slot`. */
 void Manager::loadFile(const char* name, s32 slot) {
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/%s.msbt", GetLanguageDir(), name);
@@ -371,7 +345,7 @@ void Manager::loadFile(const char* name, s32 slot) {
     m_Files.push_back(std::make_pair(file, slot));
 }
 
-// 0x7100289c6c
+/** Copies the text with this label as copyCaseText does; 0 without a label. */
 s32 Manager::copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lower, bool upper) {
     if (label == nullptr) {
         return 0;
@@ -382,8 +356,10 @@ s32 Manager::copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lo
 
 namespace {
 
-// Changes the case of the first letter of `text` (`count` units), skipping tags. In Dutch an
-// "IJ" pair changes together.
+/**
+ * Changes the case of the first letter of `text` (`count` units), skipping tags. In Dutch an "IJ" pair
+ * changes together.
+ */
 void ChangeFirstCase(u16* text, s32 count, bool toLower) {
     bool dutch = sys::g_Language == 8;
     for (s32 i = 0; i < count; i++) {
@@ -420,7 +396,10 @@ void ChangeFirstCase(u16* text, s32 count, bool toLower) {
 
 }  // namespace
 
-// 0x7100289e6c
+/**
+ * Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower- or upper-cases its
+ * letters ('IJ' as a pair in Dutch).
+ */
 s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, bool lower, bool upper) {
     s32 outUnits = outSize >> 1;
     size_t count = 0;
@@ -472,13 +451,13 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
     return count;
 }
 
-// The sort reading of a letter: the characters that sort as it and its one- or two-unit reading.
+/** The sort reading of a letter: the characters that sort as it and its one- or two-unit reading. */
 struct SortReading {
     const char16_t* chars;
     const char16_t* reading;
 };
 
-// The sort readings for Spanish (0x7100ebd7d8): Ñ is a letter of its own.
+/** The sort readings for Spanish: Ñ is a letter of its own. */
 static const SortReading s_SortReadingsSpanish[] = {
     {u"Aa\u00c1\u00e1\u00c0\u00e0\u00c2\u00e2\u00c4\u00e4\u00c3\u00e3", u"a"},
     {u"\u00c6\u00e6", u"ae"},
@@ -513,7 +492,7 @@ static const SortReading s_SortReadingsSpanish[] = {
     {nullptr, nullptr},
 };
 
-// The sort readings for the other languages (0x7100ebd9c8).
+/** The sort readings for the other languages. */
 static const SortReading s_SortReadings[] = {
     {u"Aa\u00c1\u00e1\u00c0\u00e0\u00c2\u00e2\u00c4\u00e4\u00c3\u00e3", u"a"},
     {u"\u00c6\u00e6", u"ae"},
@@ -547,8 +526,10 @@ static const SortReading s_SortReadings[] = {
     {nullptr, nullptr},
 };
 
-// Writes the reading of the entry of `table` whose characters hold `c` to `dst`, or `c` itself when
-// there is none (the table ends with an empty entry).
+/**
+ * Writes the reading of the entry of `table` whose characters hold `c` to `dst`, or `c` itself when there is
+ * none (the table ends with an empty entry).
+ */
 static void PutSortReading(u16*& dst, const SortReading* table, u16 c) {
     for (u32 i = 0; table[i].chars != nullptr; i++) {
         for (const char16_t* p = table[i].chars; *p != 0; p++) {
@@ -569,7 +550,10 @@ static void PutSortReading(u16*& dst, const SortReading* table, u16 c) {
     *dst++ = c;
 }
 
-// 0x710028a0f0
+/**
+ * Copies the text of `size` bytes into `out` (`outSize` bytes), without its tags; with `pageBreaks` a page
+ * break becomes two line feeds, with `kana` small kana are replaced.
+ */
 size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana) {
     size_t outUnits = outSize / 2 - 1;
     if (outUnits == 0) {
@@ -641,7 +625,10 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
     return count;
 }
 
-// 0x710028a658
+/**
+ * The number of characters of the text with this label: line feeds and tags not counted, a ruby tag counted
+ * as its base text.
+ */
 s32 Manager::getCharNum(const char* label) {
     const u16* text = getText(label);
     size_t units = sizeof(u" ") / sizeof(u16);
@@ -688,10 +675,11 @@ s32 Manager::getCharNum(const char* label) {
 
 namespace {
 
+/** The voice of the speaker a text names (its "holder"): a sound, or that of a partner or NPC. */
 struct VoiceEntry {
     const char* holder;
-    const char* voice;
-    const char* dataName;
+    const char* voice;     // null: the voice of `dataName`
+    const char* dataName;  // the name in the partner or NPC table
 };
 
 const VoiceEntry s_VoiceTable[20] = {
@@ -719,9 +707,8 @@ const VoiceEntry s_VoiceTable[20] = {
 
 }  // namespace
 
-// 0x710028acc8
-// FAKE: noinline: main calls it out of line from PrintPartyHelp (script/msg.cpp), which would
-// inline it otherwise.
+// FAKE: noinline: main calls it out of line from PrintPartyHelp (script/msg.cpp), which would inline it
+// otherwise.
 __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -730,7 +717,6 @@ __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     return LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
 }
 
-// 0x710028a88c
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
@@ -751,7 +737,8 @@ __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     }
     return nullptr;
 found:
-    // FAKE: reproduces main's 0x11fc00 (cases 10..16, 20) bit-test before the 10..16 range check.
+    // The entries that take their voice from the character's data, 10 to 16.
+    // FAKE: a bit test (10 to 16, and 20 past the end) before the range check, as main has both.
     if ((0x11fc00ULL >> i) & 1) {
         if (static_cast<u64>(i - 10) > 6) {
             return nullptr;
@@ -768,7 +755,6 @@ found:
     return s_VoiceTable[i].voice;
 }
 
-// 0x710028ae5c
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;
@@ -786,8 +772,7 @@ __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
         if (index < 0) {
             continue;
         }
-        const u32* block = static_cast<const u32*>(msg->common.blocks[msg->atr1].data);
-        const TextAttr* attr = reinterpret_cast<const TextAttr*>(reinterpret_cast<const u8*>(block) + 8 + block[1] * index);
+        const TextAttr* attr = AttrOfText(msg, index);
         switch (language) {
         case 6:
         case 15:
@@ -806,7 +791,10 @@ __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     return result;
 }
 
-// 0x710028b014
+/**
+ * Whether the top of `chr` is above the tail's border on screen (UI_PARAM_TOGE_CHECK_BORDER_Y, in pixels of a
+ * 1080-line screen).
+ */
 bool Manager::isTogeOverLimit(const wld::chr::ChrHandle& chr) {
     f32 border = GetParameter("UI_PARAM_TOGE_CHECK_BORDER_Y", 0)->m_Float;
     wld::chr::Chr* target = chr.get();
@@ -822,11 +810,13 @@ bool Manager::isTogeOverLimit(const wld::chr::ChrHandle& chr) {
 
 MessageFile::~MessageFile() { LMS_CloseMessage(m_Binary); }
 
+/** Hands the loaded message file to LibMessageStudio. */
 void MessageFile::_setupTask() {
     m_Binary = LMS_InitMessage(getData());
     onFlag(FLAG_READY);
 }
 
+/** The file has a set-up step. */
 bool MessageFile::_needsSetup() { return true; }
 
 }  // namespace msg

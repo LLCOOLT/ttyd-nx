@@ -1,8 +1,7 @@
 #pragma once
 
-// A script's source file (RTTI class as::File, 0x90 bytes): a path and the fs::File the
-// manager loaded for it. Its code is at 0x71003bce40 (not decompiled yet; the method names are
-// invented, see NAME_PROVENANCE.md).
+// A script's source file (RTTI class as::File, 0x90 bytes): a path and the fs::File the manager loaded
+// for it. The method names are invented (docs/NAME_PROVENANCE.md).
 
 #include <string.h>
 
@@ -16,18 +15,18 @@ namespace as {
 
 class File {
 public:
-    // The file `path`, not loaded yet (inline where the manager makes a script).
+    /** The file `path`, not loaded yet. */
     explicit File(const char* path) : m_Path(), m_File(nullptr) { strcpy(m_Path, path); }
-    virtual ~File();  // 0x71003bce40
+    virtual ~File();
 
-    // Does nothing (0x71003bcfb4).
+    /** Does nothing. */
     virtual void update();
-    // Loads the file named m_Path, waiting for it (0x71003bcee0) or not (0x71003bcf1c).
+    /** Loads the file named m_Path, waiting for it or not. */
     virtual void load();
     virtual void loadAsync();
-    // Whether the data is loaded (0x71003bcf58).
+    /** Whether the data is loaded. */
     virtual bool isReady();
-    // The file's data and size, or null and 0 if it is not loaded (0x71003bcf7c, 0x71003bcf9c).
+    /** The file's data and size, or null and 0 if it is not loaded. */
     virtual const u8* getData();
     virtual s32 getSize();
 

@@ -26,166 +26,168 @@ class File;
 
 class ProxyMemSnd : public IProxyMem {
 public:
-    ~ProxyMemSnd() override;  // 0x71003c0248, deleting 0x71003c024c
+    ~ProxyMemSnd() override;
 
-    void* Alloc(size_t size, s32 alignment) override;  // 0x71003c0274
-    void Free(void* ptr) override;                     // 0x71003c028c
+    void* Alloc(size_t size, s32 alignment) override;
+    void Free(void* ptr) override;
 
-    s32 GetPlayListCount() override;  // 0x71003bf4fc
-    s32 GetSlotCount() override;  // 0x71003bf4c4
-    s32 GetListenerCount() override;  // 0x71003c02b8
-    s32 GetActorCount() override;  // 0x71003bf4e4
-    s32 GetVoiceCount() override;  // 0x71003bf4cc
-    s32 GetSeqVoiceCount() override;  // 0x71003bf4d4
-    s32 GetVibVoiceCount() override;  // 0x71003bf4dc
-    s32 GetSoundSignalCount() override;  // 0x71003bf4ec
-    s32 GetEffectSignalCount() override;  // 0x71003bf4f4
-    s32 GetFxCount() override;  // 0x71003c02c0
-    s32 GetFxListCount() override;  // 0x71003c02c8
-    s32 GetEventCount() override;  // 0x71003c02d0
-    s32 GetEventFlagCount() override;  // 0x71003c02d8
-    s32 GetScriptCount() override;  // 0x71003c02e0
-    s32 GetTriggerCount() override;  // 0x71003bf504
-    s32 GetTriggerSetCount() override;  // 0x71003bf50c
-    s32 GetActionCount() override;  // 0x71003bf514
-    s32 GetActionSetCount() override;  // 0x71003bf51c
+    s32 GetPlayListCount() override;
+    s32 GetSlotCount() override;
+    s32 GetListenerCount() override;
+    s32 GetActorCount() override;
+    s32 GetVoiceCount() override;
+    s32 GetSeqVoiceCount() override;
+    s32 GetVibVoiceCount() override;
+    s32 GetSoundSignalCount() override;
+    s32 GetEffectSignalCount() override;
+    s32 GetFxCount() override;
+    s32 GetFxListCount() override;
+    s32 GetEventCount() override;
+    s32 GetEventFlagCount() override;
+    s32 GetScriptCount() override;
+    s32 GetTriggerCount() override;
+    s32 GetTriggerSetCount() override;
+    s32 GetActionCount() override;
+    s32 GetActionSetCount() override;
 };
 
 class ProxySnd : public IProxy {
 public:
     explicit ProxySnd(Manager* manager) : m_Manager(manager) {}
-    ~ProxySnd() override;  // 0x71003c02e8, deleting 0x71003c02ec
+    ~ProxySnd() override;
 
-    size_t GetSoundHeapSize() override;  // 0x71003bf86c
-    size_t GetMemoryPoolSize() override;  // 0x71003bf874
-    size_t GetDataHeapSize() override;  // 0x71003bf87c
-    s32 GetFrameMicroSeconds() override;  // 0x71003bf524
-    f32 GetFrameMilliSeconds() override;  // 0x71003bf52c
-    bool IsAudioOutEnabled() override;  // 0x71003c0314
-    s32 UnusedFlag1() override;  // 0x71003c031c
-    s32 UnusedFlag2() override;  // 0x71003c0324
-    s32 GetSoundThreadCoreNumber() override;  // 0x71003bf5d8
-    s32 GetTaskThreadCoreNumber() override;  // 0x71003bf5e0
-    s32 GetSoundThreadPriority() override;  // 0x71003bf5e8
-    s32 GetTaskThreadPriority() override;  // 0x71003bf5f0
-    s32 GetSoundThreadCommandQueueCount() override;  // 0x71003bf5f8
-    s32 GetTaskThreadCommandQueueCount() override;  // 0x71003bf600
-    s32 GetTaskThreadFsPriority() override;  // 0x71003bf608
-    s32 GetLoadThreadCoreNumber() override;                    // 0x71003bf610
-    s32 GetLoadThreadPriority() override;  // 0x71003bf614
-    s32 GetUpdateThreadCoreNumber() override;  // 0x71003bf61c
-    s32 GetUpdateThreadPriority() override;  // 0x71003bf624
-    s32 GetUnusedThreadCoreNumber() override;  // 0x71003bf62c
-    s32 GetUnusedThreadPriority() override;  // 0x71003bf634
-    bool IsLoadThreadEnabled() override;  // 0x71003bf534
-    bool IsUpdateThreadEnabled() override;  // 0x71003bf53c
-    bool IsObjectUpdateOnThread() override;  // 0x71003bf544
-    bool IsSlotUpdateOnThread() override;  // 0x71003bf54c
-    bool IsApplyOnThread() override;  // 0x71003bf554
-    const char* GetSoundDirectory() override;                  // 0x71003c032c
-    const char* GetStreamDirectory() override;                 // 0x71003c0338
-    const char* GetGroupDirectory() override;                  // 0x71003c0344
-    const char* GetVibrationDirectory() override;              // 0x71003c0350
-    s32 GetRendererSampleRate() override;  // 0x71003c035c
-    bool IsAuxBusEnabled() override;  // 0x71003bf64c (slot 36)
-    s32 GetFxChannelCount() override;  // 0x71003bf65c (slot 38)
-    bool IsPlayHistoryEnabled() override;  // 0x71003c03b4 (slot 86)
-    // Slots 33-61 and 64 (in brackets; IProxy's comments say what each is for).
-    s32 GetVoiceCountMax() override;  // 0x71003bf63c [33]
-    s32 GetPlayLimit() override;  // 0x71003bf644 [34]
-    bool IsVoiceDropEnabled() override;  // 0x71003c0364 [35]
-    s32 GetSubMixBusCount() override;  // 0x71003bf654 [37]
-    s32 GetSubMixChannelCount() override;  // 0x71003bf664 [39]
-    s32 GetEffectCountMax() override;  // 0x71003bf66c [40]
-    s32 GetListenerNameCount() override;  // 0x71003c036c [42]
-    bool IsStreamEnabled() override;  // 0x71003c0374 [43]
-    bool IsDebugEnabled() override;  // 0x71003c037c [44]
-    bool IsVirtualVoiceEnabled() override;  // 0x71003c0384 [45]
-    bool IsCaptureEnabled() override;  // 0x71003c038c [46]
-    // The game's output is the headphone jack [47] (Game::m_Headphone), 2 while the final mix's
-    // speaker filter is on [48] (Game::m_FinalMixEnabled), the output mode [49] and its
-    // channels [50] (2 and 4 while the flag at 0x7102545650 is set, else 1 and 0).
-    bool IsHeadphoneOutput() override;  // 0x71003bf5b0
-    s32 GetTvOutputMode() override;  // 0x71003bf55c
-    s32 GetOutputMode() override;  // 0x71003bf580
-    s32 GetOutputChannelCount() override;  // 0x71003bf598
-    bool IsMonoOutput() override;  // 0x71003bf5a8 [51]
-    s32 GetStreamCountMin() override;  // 0x71003bf884 [52]
-    s32 GetStreamBufferKiloBytes() override;  // 0x71003bf88c [53]
-    s32 GetWaveSoundCount() override;  // 0x71003bf894 [54]
-    s32 GetOutputLineCount() override;  // 0x71003bf89c [55]
-    s32 IsLimiterEnabled() override;  // 0x71003c0394 [56]
-    s32 GetLimiterMode() override;  // 0x71003bf814 [57]
-    bool IsPositionVolumeEnabled() override;  // 0x71003bf8a4 [58]
-    f32 GetPositionVolumeRange() override;  // 0x71003bf8ac [59]
-    f32 GetDefaultVolume() override;  // 0x71003c039c [61]
-    void OnVoiceStart(Voice* voice) override;  // 0x71003bf9f0 [64], empty
-    // FAKE: not declared by IProxy. How much a voice with option 0x11 is muffled: SND_SILHOUETTE_LPF_RATE times the
-    // fade of the player's silhouette, which shows while Mario is behind the map [65] (0x71003bf9f4); whether vibration
-    // is on [92] (0x71003c0240).
-    virtual f32 GetVoiceOcclusion(Voice* voice);
-    virtual bool IsVibrationEnabled();
-    target::File* CreateFile(Manager* owner, const char* path, s32 flags) override;     // 0x71003bfea0
-    target::File* CreateElfFile(Manager* owner, const char* path, s32 flags) override;  // 0x71003bff8c
-    void DestroyFile(target::File* file) override;  // 0x71003c007c
+    size_t GetSoundHeapSize() override;
+    size_t GetMemoryPoolSize() override;
+    size_t GetDataHeapSize() override;
+    s32 GetFrameMicroSeconds() override;
+    f32 GetFrameMilliSeconds() override;
+    bool IsAudioOutEnabled() override;
+    s32 UnusedFlag1() override;
+    s32 UnusedFlag2() override;
+    s32 GetSoundThreadCoreNumber() override;
+    s32 GetTaskThreadCoreNumber() override;
+    s32 GetSoundThreadPriority() override;
+    s32 GetTaskThreadPriority() override;
+    s32 GetSoundThreadCommandQueueCount() override;
+    s32 GetTaskThreadCommandQueueCount() override;
+    s32 GetTaskThreadFsPriority() override;
+    s32 GetLoadThreadCoreNumber() override;
+    s32 GetLoadThreadPriority() override;
+    s32 GetUpdateThreadCoreNumber() override;
+    s32 GetUpdateThreadPriority() override;
+    s32 GetUnusedThreadCoreNumber() override;
+    s32 GetUnusedThreadPriority() override;
+    bool IsLoadThreadEnabled() override;
+    bool IsUpdateThreadEnabled() override;
+    bool IsObjectUpdateOnThread() override;
+    bool IsSlotUpdateOnThread() override;
+    bool IsApplyOnThread() override;
+    const char* GetSoundDirectory() override;
+    const char* GetStreamDirectory() override;
+    const char* GetGroupDirectory() override;
+    const char* GetVibrationDirectory() override;
+    s32 GetRendererSampleRate() override;
+    bool IsAuxBusEnabled() override;
+    s32 GetFxChannelCount() override;
+    bool IsPlayHistoryEnabled() override;
+    /** Slots 33-61 and 64 (in brackets; IProxy's comments say what each is for). */
+    s32 GetVoiceCountMax() override;
+    s32 GetPlayLimit() override;
+    bool IsVoiceDropEnabled() override;
+    s32 GetSubMixBusCount() override;
+    s32 GetSubMixChannelCount() override;
+    s32 GetEffectCountMax() override;
+    s32 GetListenerNameCount() override;
+    bool IsStreamEnabled() override;
+    bool IsDebugEnabled() override;
+    bool IsVirtualVoiceEnabled() override;
+    bool IsCaptureEnabled() override;
+    /**
+     * The game's output is the headphone jack [47] (Game::m_Headphone), 2 while the final mix's
+     * speaker filter is on [48] (Game::m_FinalMixEnabled), the output mode [49] and its
+     * channels [50] (2 and 4 while wld::fld::g_BattleEntryPending is set, else 1 and 0).
+     */
+    bool IsHeadphoneOutput() override;
+    s32 GetTvOutputMode() override;
+    s32 GetOutputMode() override;
+    s32 GetOutputChannelCount() override;
+    bool IsMonoOutput() override;
+    s32 GetStreamCountMin() override;
+    s32 GetStreamBufferKiloBytes() override;
+    s32 GetWaveSoundCount() override;
+    s32 GetOutputLineCount() override;
+    s32 IsLimiterEnabled() override;
+    s32 GetLimiterMode() override;
+    bool IsPositionVolumeEnabled() override;
+    f32 GetPositionVolumeRange() override;
+    f32 GetDefaultVolume() override;
+    void OnVoiceStart(Voice* voice) override;
+    /**
+     * How much a voice with option 0x11 is muffled: SND_SILHOUETTE_LPF_RATE times the fade of the player's
+     * silhouette, which shows while Mario is behind the map; whether vibration is on.
+     */
+    f32 GetVoiceOcclusion(Voice* voice) override;
+    bool IsVibrationEnabled() override;
+    target::File* CreateFile(Manager* owner, const char* path, s32 flags) override;
+    target::File* CreateElfFile(Manager* owner, const char* path, s32 flags) override;
+    void DestroyFile(target::File* file) override;
 
-    // FAKE: IProxy does not declare these slots, so they do not sit at their places in the table (in brackets).
-    // Sets up the final mix's sub-mix over the audio system's renderer [41] (0x71003bf674).
-    virtual void SetupSubMix();
-    // Debug output, empty in this build [62, 63] (0x71003bf81c, 0x71003bf844).
-    virtual void Print(const char* format, ...);
-    virtual void PrintError(const char* format, ...);
-    // A world position as the screen position the 3D sounds pan by, -1 to 1 [60]
-    // (0x71003bf8bc); false off screen.
-    virtual bool ProjectToScreen(f32* x, f32* y, f32* z);
-    // The data lists of the sound data modules, by their symbols [66-85] (FindDataList).
-    virtual const void* GetSlotDataList();
-    virtual const void* GetSettingData();
-    virtual const void* GetCategoryData();
-    virtual const void* GetVoiceDataList(const void* data, const void* end, const char* category);
-    virtual const void* GetSeqVoiceDataList(const void* data, const void* end, const char* category);
-    virtual const void* GetFinalMixDataList();
-    virtual const void* GetSurroundDataList();
-    virtual const void* GetEffectDataList();
-    virtual const void* GetAuxBusDataList();  // 0x71003c03a4
-    virtual const void* GetFadeDataList();
-    virtual const void* GetVibrationDataList();
-    virtual const void* GetVibrationGroupDataList();  // 0x71003c03ac
-    virtual const void* GetReplaceFlagDataList();
-    virtual const void* GetEventFlagDataList();
-    virtual const void* GetEventDataList();
-    virtual const void* GetTriggerDataList();
-    virtual const void* GetTriggerSetDataList();
-    virtual const void* GetActionDataList();
-    virtual const void* GetActionSetDataList();
-    virtual const void* GetDefineDataList();
-    // A vibration of controller `npad` from the pool of 0x80, and one given back [90, 91]
-    // (0x71003c00fc, 0x71003c01c0).
-    virtual TargetVibration* CreateVibration(Manager* owner, s32 npad);
-    virtual void DestroyVibration(TargetVibration* vibration);
+    /** Sets up the final mix's sub-mix over the audio system's renderer. */
+    void SetupSubMix() override;
+    /** Debug output, empty in this build [62, 63]. */
+    void Print(const char* format, ...) override;
+    void PrintError(const char* format, ...) override;
+    /** A world position as the screen position the 3D sounds pan by, -1 to 1 [60]; false off screen. */
+    bool ProjectToScreen(f32* x, f32* y, f32* z) override;
+    /** The data lists of the sound data modules, by their symbols [66-85] (FindDataList). */
+    const void* GetSlotDataList() override;
+    const void* GetSettingData() override;
+    const void* GetCategoryData() override;
+    const void* GetVoiceDataList(const void* archive, const void* addon, const char* category) override;
+    const void* GetSeqVoiceDataList(const void* archive, const void* addon, const char* category) override;
+    const void* GetFinalMixDataList() override;
+    const void* GetSurroundDataList() override;
+    const void* GetEffectDataList() override;
+    const void* GetAuxBusDataList() override;
+    const void* GetFadeDataList() override;
+    const void* GetVibrationDataList() override;
+    const void* GetVibrationGroupDataList() override;
+    const void* GetReplaceFlagDataList() override;
+    const void* GetEventFlagDataList() override;
+    const void* GetEventDataList() override;
+    const void* GetTriggerDataList() override;
+    const void* GetTriggerSetDataList() override;
+    const void* GetActionDataList() override;
+    const void* GetActionSetDataList() override;
+    const void* GetDefineDataList() override;
+    /** A vibration of controller `npad` from the pool of 0x80, and one given back [90, 91]. */
+    TargetVibration* CreateVibration(Manager* owner, s32 npad) override;
+    void DestroyVibration(TargetVibration* vibration) override;
 
     Manager* m_Manager;  // 0x08
 };
 static_assert(sizeof(ProxySnd) == 0x10, "ProxySnd layout");
 static_assert(offsetof(ProxySnd, m_Manager) == 0x8, "ProxySnd layout");
 
-// The voice data module of one sound category (data/voice/data_sound_<category>.elf).
+/** The voice data module of one sound category (data/voice/data_sound_<category>.elf). */
 struct VoiceDataElf {
     Handle m_File;           // the TargetElfFile
-    const char* m_Category = nullptr;  // the category's name (main zeroes it before the file opens)
+    const char* m_Category = nullptr;  // the category's name (the original zeroes it before the file opens)
 };
 
-// The game's 3D sound engines (class names from RTTI): the back end's NX engine (methods from
-// 0x7100868990) over the toolkit engine the game derives (0x18 bytes, its constructor
-// 0x710017edc0). SetupThread makes one for each of the two archives. Only what SetupThread uses
-// is declared.
+/**
+ * The game's 3D sound engines (class names from RTTI): the back end's NX engine over the toolkit
+ * engine the game derives. SetupThread makes one for each of the two archives.
+ */
 class Sound3DEngineGogoS : public nn::atk::Sound3DEngine {
 public:
-    // Inline: SetupThread calls the toolkit constructor and stores the vtable itself.
+    /** Inline: SetupThread calls the toolkit constructor and stores the vtable itself. */
     Sound3DEngineGogoS() {}
     ~Sound3DEngineGogoS() override {}
-    // The toolkit's calculation, with the distance to the listener scaled by the actor's rate
-    // when GogoS::m_Flag524 is set (0x7100868a78).
+    /**
+     * The toolkit's calculation, with the distance to the listener scaled by the actor's rate when
+     * GogoS::m_Flag524 is set.
+     */
     void UpdateAmbientParam(nn::atk::SoundAmbientParam* out, const nn::atk::Sound3DManager* manager,
                             const nn::atk::Sound3DParam* actor, u32 soundId,
                             u32 updateFlags) override;
@@ -196,14 +198,16 @@ class TargetSound3DEngine : public target::Sound3DEngineNX {
 public:
     TargetSound3DEngine(void* owner, s32 index, s32 archive)
         : target::Sound3DEngineNX(owner, index, archive) {}
-    // Destroys the toolkit engine and gives its memory back to the proxy (0x7100868990).
+    /** Destroys the toolkit engine and gives its memory back to the proxy. */
     ~TargetSound3DEngine() override;
 };
 
-// Makes the proxies, the library's manager and the game's sound manager, and starts the
-// "sndSetup" thread (0x71003bf1e0).
+/**
+ * Makes the proxies, the library's manager and the game's sound manager, and starts the "sndSetup"
+ * thread.
+ */
 void Setup();
-// The thread: opens and loads the sound data modules (0x71003bea30).
+/** The thread: opens and loads the sound data modules. */
 void SetupThread(void* argument);
 
 }  // namespace snd

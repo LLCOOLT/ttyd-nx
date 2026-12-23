@@ -1,7 +1,6 @@
 #pragma once
 
-// The item and option selection window (RTTI ui::hud::SelectWindow; its code is the unit at
-// 0x71009915f0). Only the members the window natives use are mapped.
+// The item and option selection window (RTTI ui::hud::SelectWindow).
 
 #include <string>
 
@@ -13,16 +12,18 @@
 namespace ui {
 namespace hud {
 
-// The type tags of SelectValue (the battle's wld::btl::unit::UNITWORK_* values).
+/** The type tags of SelectValue (the battle's wld::btl::unit::UNITWORK_* values). */
 const s32 SELECT_VALUE_INT = -10000000;
 const s32 SELECT_VALUE_FLOAT = -230000000;
 const s32 SELECT_VALUE_STRING = -260000000;
-// No value, and a list of item indices ended by -1 (the item select windows).
+/** No value, and a list of item indices ended by -1 (the item select windows). */
 const s32 SELECT_VALUE_NULL = -250000000;
 const s32 SELECT_VALUE_LIST = -270000000;
 
-// A value as the window natives pass it, with the type tag of a battle UnitWork
-// (wld::btl::unit::UNITWORK_INT, UNITWORK_FLOAT, UNITWORK_STRING).
+/**
+ * A value as the window natives pass it, with the type tag of a battle UnitWork
+ * (wld::btl::unit::UNITWORK_INT, UNITWORK_FLOAT, UNITWORK_STRING).
+ */
 struct SelectValue {
     s32 type;
     union {
@@ -35,7 +36,7 @@ struct SelectValue {
 static_assert(sizeof(SelectValue) == 0x10, "SelectValue layout");
 static_assert(offsetof(SelectValue, value) == 0x8, "SelectValue layout");
 
-// One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf).
+/** One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf). */
 struct UISelectWindowData {
     const char* layoutName;  // 0x0: the window's layout (buildWindow)
     u8 pad_8[0x10 - 0x8];
@@ -48,7 +49,8 @@ struct UISelectWindowData {
     const char* extraNode;  // 0x40: the text node some kinds print a second text on, or null
     const char* nameLabel;  // 0x48: the message a row's name goes into, or null
     const char* scrollName;  // 0x50: the scroll bar's animation name (updateScrollBar)
-    u8 pad_58[0x5c - 0x58];
+    bool showsExplain;       // 0x58: the explanation window comes in with it
+    u8 pad_59[0x5c - 0x59];
     s32 offsetX;   // 0x5c: added to the window's base x
     s32 rowCount;  // 0x60: rows shown before the list scrolls
     u8 pad_64[0x68 - 0x64];
@@ -57,10 +59,11 @@ static_assert(sizeof(UISelectWindowData) == 0x68, "UISelectWindowData layout");
 static_assert(offsetof(UISelectWindowData, nameNode) == 0x38, "UISelectWindowData layout");
 static_assert(offsetof(UISelectWindowData, rowCount) == 0x60, "UISelectWindowData layout");
 
-// The state of the select window's list (the object at SelectWindow + 0xa50; the class name is
-// not known).
+/**
+ * The state of the select window's list (the object at SelectWindow + 0xa50; the class name is not known).
+ */
 struct SelectWork {
-    // The entry of s_UISelectWindowData for the window's kind, or null (0x71009a5d58).
+    // The entry of s_UISelectWindowData for the window's kind, or null.
     const UISelectWindowData* getWindowData() const;
     // The kind as an index into s_UISelectWindowData.
     s32 getKindIndex() const {
@@ -76,8 +79,7 @@ struct SelectWork {
         }
         return index;
     }
-    // Moves the cursor towards the selected row, half the way each frame unless `immediate`
-    // (0x71009aab34).
+    // Moves the cursor towards the selected row, half the way each frame unless `immediate`.
     void updateCursorPos(bool immediate);
 
     struct Item {
@@ -120,7 +122,7 @@ struct SelectWork {
 static_assert(offsetof(SelectWork, kind) == 0x9c8, "SelectWork layout");
 static_assert(sizeof(SelectWork::Item) == 0x8, "SelectWork::Item layout");
 static_assert(offsetof(SelectWork::Item, value) == 0x4, "SelectWork::Item layout");
-// Empties the work of a selection window, its kind the integer 0.
+/** Empties the work of a selection window, its kind the integer 0. */
 void ResetSelectWork(SelectWork* work);
 
 const u16 WORK_ADD_ITEM = 0x100;    // the list starts with the work's addItem
@@ -128,13 +130,13 @@ const u16 WORK_DECIDED = 0x1000;    // the window is done
 const u16 WORK_CANCELLED = 0x2000;  // with no choice
 const u16 WORK_CLOSED = 0x4000;
 const u16 WORK_PRESS_Y = 0x8000;
-// Set by setSelectable on a row that cannot be chosen; ITEM_DISABLED plays its Disable animations.
+/** Set by setSelectable on a row that cannot be chosen; ITEM_DISABLED plays its Disable animations. */
 const u16 ITEM_UNSELECTABLE = 0x3;
 const u16 ITEM_DISABLED = 0x2;
 const u16 ITEM_CHECKED = 0x10;
 const u16 ITEM_CHECKED_MANY = 0x20;
 
-// The kinds of select window (script constants window::WINMGR_SELECT_*).
+/** The kinds of select window (script constants window::WINMGR_SELECT_*). */
 const s32 WINMGR_SELECT_KEYITEM = 0;
 const s32 WINMGR_SELECT_ITEM = 1;
 const s32 WINMGR_SELECT_ITEM_DISCARD = 2;
@@ -167,52 +169,47 @@ const s32 WINMGR_SELECT_BADGE_DISCARD = 28;
 
 class SelectWindow : public Item {
 public:
-    explicit SelectWindow(Manager* manager);  // 0x71009a5dfc
-    ~SelectWindow() override;  // 0x71009a62e0
-    void update() override;    // 0x71009a6e54
-    bool prepare() override;   // 0x71009a6e4c
-    void close() override;     // 0x71009a6688
+    explicit SelectWindow(Manager* manager);
+    ~SelectWindow() override;
+    void update() override;
+    bool prepare() override;
+    void close() override;
 
-    // `name` with the animation prefix of the window's kind (0x71009a5af8).
+    // `name` with the animation prefix of the window's kind.
     std::string getAnimName(const char* name);
-    // Shows the scroll bar when the list has more items than rows (0x71009aac2c).
+    // Shows the scroll bar when the list has more items than rows.
     void updateScrollAnim();
-    // The title shown with the next window (0x71009a68e4).
+    // The title shown with the next window.
     void setArgTitle(const char* title);
-    void setSelectable(s32 index, bool selectable, bool sameMode);  // 0x71009a7e10
-    // Sets the event flag that item `index` was seen (0x71009a6a08), named by getSeenFlag
-    // (0x71009a6b4c: "GSWF_EVT_<kind>_ADDED_<id>", empty for the kinds without one). Names
-    // invented.
+    void setSelectable(s32 index, bool selectable, bool sameMode);
+    // Sets the event flag that item `index` was seen, named by getSeenFlag ("GSWF_EVT_<kind>_ADDED_<id>",
+    // empty for the kinds without one).
     void setSeenFlag(s32 index);
     std::string getSeenFlag(s32 index);
-    // Keeps the price (and the BP of a badge) of item `index` for the shop window kinds
-    // (0x71009a7d70; name invented).
+    // Keeps the price (and the BP of a badge) of item `index` for the shop window kinds.
     void setSelectValue(s32 kind, s32 index);
-    // Plays animation `anim` (Default, Select, Push; their Disable forms on a disabled item) on
-    // channel `channel` of row `index`'s part, from `frame` when not negative (0x71009a7f80;
-    // name invented).
+    // Plays animation `anim` (Default, Select, Push; their Disable forms on a disabled item) on channel
+    // `channel` of row `index`'s part, from `frame` when not negative.
     void playRowAnim(s32 index, const char* anim, s32 channel, s32 frame);
-    // Shows row `cursor` selected if it is in view, and row `prev` back as default (0x71009a8638;
-    // name invented).
+    // Shows row `cursor` selected if it is in view, and row `prev` back as default.
     void updateRowSelect(s32 cursor, s32 prev);
-    // Hides the ten row parts (0x71009a8780; name invented).
+    // Hides the ten row parts.
     void hideRows();
-    // Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not
-    // negative (0x71009a88e8; name invented).
+    // Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not negative.
     void drawRow(f32 rate, s32 index, s32 from);
-    // update()'s row setup and erase steps: external members with one caller, inlined only at
-    // the link (no address in main; names invented).
+    // update's row setup and erase steps: external members with one caller, inlined only at the link (no
+    // address in main; names invented).
     void setupRows();
     void updateErase();
-    // Updates the scroll bar (0x71009aad70; name invented).
+    // Updates the scroll bar.
     void updateScrollBar();
-    // Prints message `label` on the window's title (0x71009ab220; name invented).
+    // Prints message `label` on the window's title.
     void printTitle(const char* label);
-    // The title: setArgTitle's, or the kind's (0x71009ab394; name invented).
+    // The title: setArgTitle's, or the kind's.
     std::string getTitle();
-    // Loads the cursor layout, then the window of the kind the work holds (0x71009a6124).
+    // Loads the cursor layout, then the window of the kind the work holds.
     void build();
-    // Loads the window layout of kind `kind` (0x71009a64e0).
+    // Loads the window layout of kind `kind`.
     void buildWindow(s32 kind);
 
     s32 m_Price;
@@ -234,8 +231,10 @@ public:
     s32 m_BuildStep;       // 0xd50: cleared with m_Prepared when the window's kind changes
 };
 
-// 0 while the select window `work` is open, -1 once cancelled, else 1 with the chosen row's
-// values in `results` (0x71009752f0).
+/**
+ * 0 while the select window `work` is open, -1 once cancelled, else 1 with the chosen row's values in
+ * `results`.
+ */
 s32 GetSelectResult(void* work, SelectValue* results);
 
 }  // namespace hud

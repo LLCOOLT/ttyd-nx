@@ -18,12 +18,13 @@ namespace fs {
 
 namespace {
 
+/** `value` limited to 0 to 1. */
 f32 Clamp01(f32 value) {
     value = value < 0.0f ? 0.0f : value;
     return value > 1.0f ? 1.0f : value;
 }
 
-// The user data `name` of `anim` as one integer, or `fallback` without one.
+/** The user data `name` of `anim` as one integer, or `fallback` without one. */
 s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fallback) {
     const nn::g3d::ResUserData* data = anim->FindUserData(name);
     if (data == nullptr || data->GetType() != nn::g3d::ResUserData::Type_Int) {
@@ -37,7 +38,6 @@ s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fal
 LightResFile::LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory), m_ExternalFile(nullptr), m_ExternalData(nullptr) {}
 
-// 0x71003947b8
 LightResFile::~LightResFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
         nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
@@ -46,9 +46,8 @@ LightResFile::~LightResFile() {
     }
 }
 
-// 0x7100394994
-// FAKE: noinline: main calls it out of line from the housedoor natives (not imported by ThinLTO
-// there); LightAnimSet::play, in this file, has the lookup inline.
+// FAKE: noinline: main calls it out of line from the housedoor natives (not imported by ThinLTO there);
+// LightAnimSet::play, in this file, has the lookup inline.
 __attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
     std::unordered_map<u32, s32>::const_iterator it = m_LightIndices.find(hash);
     if (it == m_LightIndices.end()) {
@@ -57,7 +56,7 @@ __attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
     return it->second;
 }
 
-// 0x7100394aa4
+/** Registers the archive, then builds the lights and the tables. */
 void LightResFile::_setupTask() {
     if (getData() != nullptr && !isFlag(FLAG_DISCARD)) {
         if (!isFlag(FLAG_REGISTERED)) {
@@ -118,8 +117,8 @@ void LightResFile::_setupTask() {
                     if (count >= 13) {
                         info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
-                    // FAKE: the odds only steer the register allocator; the compiler's own guess
-                    // for this test is 0.375.
+                    // FAKE: the odds only steer the register allocator; the compiler's own guess for this
+                    // test is 0.375.
                 } else if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "spot") == 0, 1,
                                                              0.365)) {
                     const f32* p = params->GetFloat();
@@ -172,7 +171,7 @@ void LightResFile::_setupTask() {
         m_ExternalData = nullptr;
         m_ExternalFile = nullptr;
         if (nn::g3d::ResFile::ResCast(getData())->GetExternalFileCount() != 0) {
-            u8* data = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(0)->data;
+            u8* data = static_cast<u8*>(nn::g3d::ResFile::ResCast(getData())->GetExternalFile(0)->pData);
             m_ExternalFile = data;
             // The data follows an 8-byte header whose second word is its count.
             if (reinterpret_cast<const u32*>(data)[1] != 0) {
@@ -194,6 +193,7 @@ const s32 ANIM_HEAP = 3;
 
 }  // namespace
 
+/** Frees the animation objects' work memory and resets the controls. */
 void LightAnim::stop() {
     if (!m_IsPlaying) {
         return;
@@ -214,9 +214,10 @@ void LightAnim::stop() {
     m_IsPlaying = false;
 }
 
-// 0x7100395d4c
-// m_Clock starts at the base timer (read as an AnimClock, as DefaultObj does); DefaultObj::createLights
-// then sets the model's clock.
+/**
+ * m_Clock starts at the base timer (read as an AnimClock, as DefaultObj does); DefaultObj::createLights
+ * then sets the model's clock.
+ */
 LightAnimSet::LightAnimSet(fs::LightResFile* const& file)
     : m_File(file),
       m_Clock(reinterpret_cast<const AnimClock*>(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE])) {
@@ -245,13 +246,12 @@ LightAnimSet::LightAnimSet(fs::LightResFile* const& file)
     }
 }
 
-// 0x710039621c
 LightAnimSet::~LightAnimSet() {
     m_Anims[0].stop();
     m_Anims[1].stop();
 }
 
-// 0x710039643c
+/** Moves both channels' frames (DefaultObj::calcAnim). */
 void LightAnimSet::calc() {
     for (s32 channel = 0; channel < CHANNEL_COUNT; channel++) {
         LightAnim& anim = m_Anims[channel];
@@ -293,7 +293,7 @@ void LightAnimSet::calc() {
     }
 }
 
-// 0x7100396654
+/** Plays the scene animation called `name` on channel `channel`. */
 bool LightAnimSet::play(const char* name, s32 channel) {
     m_Anims[channel].stop();
     fs::LightResFile* file = static_cast<fs::LightResFile*>(m_File);
@@ -309,7 +309,7 @@ bool LightAnimSet::play(const char* name, s32 channel) {
     return true;
 }
 
-// 0x7100396898
+/** Binds the scene animation `animIndex` of the file to channel `channel`. */
 bool LightAnimSet::bindAnim(s32 animIndex, s32 channel) {
     const nn::g3d::ResSceneAnim* scene =
         nn::g3d::ResFile::ResCast(static_cast<fs::LightResFile*>(m_File)->getData())->GetSceneAnim(animIndex);
@@ -339,7 +339,7 @@ bool LightAnimSet::bindAnim(s32 animIndex, s32 channel) {
     return true;
 }
 
-// 0x7100396a98
+/** Plays the file's first scene animation on channel 0. */
 bool LightAnimSet::playDefault() {
     m_Anims[0].stop();
     bindAnim(0, 0);
@@ -350,7 +350,10 @@ bool LightAnimSet::playDefault() {
     return true;
 }
 
-// 0x7100396b8c
+/**
+ * Writes the colour and intensity of the light whose name has the CRC-32 `nameHash` into `info`; false
+ * when no channel animates it.
+ */
 bool LightAnimSet::applyTo(LightInfo* info, u32 nameHash) const {
     bool applied = false;
     for (s32 channel = 0; channel < CHANNEL_COUNT; channel++) {
@@ -375,10 +378,15 @@ bool LightAnimSet::applyTo(LightInfo* info, u32 nameHash) const {
     return applied;
 }
 
+/** Whether the file has a scene animation called `name`. */
 bool LightAnimSet::hasAnim(const char* name) const {
     return static_cast<fs::LightResFile*>(m_File)->findAnimIndex(crc32(0, name, strlen(name))) >= 0;
 }
 
+/**
+ * The name of the scene animation channel `channel` plays, or "". Inlined at its only caller (the
+ * housedoor natives' SetLightAnimAndIntensitySubMulAll) by the link.
+ */
 std::string LightAnimSet::getAnimName(s32 channel) const {
     if (!m_Anims[channel].m_IsPlaying) {
         return "";

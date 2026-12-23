@@ -17,8 +17,10 @@
 
 namespace mri {
 
-// The height of a jump `time` ms long; true once it has landed. Past halfway it counts as coming
-// down (m_RouteEnd).
+/**
+ * The height of a jump `time` ms long; true once it has landed. Past halfway it counts as coming
+ * down (m_RouteEnd).
+ */
 static inline bool UpdateJump(Puni* puni, s32 time) {
     nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - puni->m_StartTime)};
     s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
@@ -37,7 +39,7 @@ static inline bool UpdateJump(Puni* puni, s32 time) {
     return false;
 }
 
-// Starts a jump `height` high from where the character stands.
+/** Starts a jump `height` high from where the character stands. */
 static inline void StartJump(Puni* puni, f32 height, s32 anim) {
     puni->m_StartTime = pouch::g_PouchData->fieldTime;
     puni->m_RouteEnd = 0;
@@ -49,7 +51,7 @@ static inline void StartJump(Puni* puni, f32 height, s32 anim) {
     puni->m_Anim = anim;
 }
 
-// 0x7100859a40
+/** One frame of the jump of fright before a puni runs away. */
 void puniModeAwayjump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, PUNI_AWAY_JUMP_HIGH, POSE_RUN2_NUM);
@@ -83,8 +85,7 @@ void puniModeAwayjump(Puni* puni) {
     puni->m_Pos.set_y(puni->m_JumpBaseY + dy);
 }
 
-// Whether there is floor just below `puni`. In its own function: inlined, its segment and result
-// come first in the frame and end before the voice's handle, as in main.
+/** Whether there is floor just below `puni`. */
 static inline bool CheckFloorBelow(Puni* puni) {
     math::Vec3 start;
     start._v = nn::util::neon::VectorZeroW(puni->m_Pos._v);
@@ -93,14 +94,13 @@ static inline bool CheckFloorBelow(Puni* puni) {
     end = start + math::Vec3(0.0f, -0.2f, 0.0f);
     CollisionSegment segment;
     segment.m_Start = start;
-    // Lane 3 cleared again on the segment end (main's doubled mov v.s[3], wzr).
     segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
     CollisionResult result;
     puni->m_Flags2 |= PUNI_FLAG2_ENEMY_HIT;
     return g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
-// 0x7100859b90
+/** One frame of running from an enemy; at an edge the puni falls. */
 void puniModeAway(Puni* puni) {
     if (puni->m_AwayTarget == -1) {
         // Nothing to run from: back to the line.
@@ -117,8 +117,8 @@ void puniModeAway(Puni* puni) {
             puni->m_Mode = PUNI_MODE_PARENT_MAIN;
             puni->m_Rolling = false;
             puni->m_Roll = 0.0f;
-            puni->m_RollScale = 0.0f;
-            puni->m_RollSpeed = 0.0f;
+            puni->m_RollPivotY = 0.0f;
+            puni->m_OffsetY = 0.0f;
             puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
             math::Vec3 offset;
             offset = leader->m_Pos - puni->m_Pos;
@@ -137,7 +137,7 @@ void puniModeAway(Puni* puni) {
     PuniSystem* system = g_PuniSystem;
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
-        puni->m_Floor = system->m_KururinFloor;
+        puni->m_Opponent = system->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
@@ -200,7 +200,7 @@ void puniModeAway(Puni* puni) {
     }
 }
 
-// 0x710085a160
+/** One frame of a short hop in a random direction. */
 void puniModeHop(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, 0.45000002f, POSE_RUN_NUM);
@@ -225,7 +225,7 @@ void puniModeHop(Puni* puni) {
     }
 }
 
-// 0x710085a400
+/** One frame of a jump on the spot. */
 void puniModeJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, 1.0f, POSE_RUN_NUM);
@@ -244,7 +244,7 @@ void puniModeJump(Puni* puni) {
     }
 }
 
-// 0x710085a5a0
+/** One frame of a higher jump on the spot. */
 void puniModeHighJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, 1.5f, POSE_RUN_NUM);

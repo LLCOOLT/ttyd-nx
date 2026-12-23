@@ -15,7 +15,7 @@ struct BitFlagSet {
     BitFlagSet() = default;
     BitFlagSet(StorageT bits) { _storage[0] = bits; }
 
-    // The flags of `mask` that are set.
+    /** The flags of `mask` that are set. */
     StorageT operator&(StorageT mask) const { return _storage[0] & mask; }
 
     StorageT _storage[(N + 31) / 32];

@@ -13,7 +13,7 @@ namespace time {
 
 Manager* g_Manager;
 
-// 0x71002e732c
+/** Once a frame: works out this frame's rate and advances the tick count by it. */
 void Timer::Update() {
     if (m_Frame != g_Counter) {
         m_Frame = g_Counter;
@@ -63,15 +63,17 @@ Manager::~Manager() {}
 
 namespace {
 
-// The base timer's game time in frames, summed; its whole part is the pouch's vCount
-// (0x710251c758).
+// The base timer's game time in frames, summed; its whole part is the pouch's vCount.
 f32 s_VCountTime;
 
 const f32 FRAME_MICROSECONDS = 16666.666f;
 
 }  // namespace
 
-// 0x71002e7540
+/**
+ * Once a frame: measures the frame from the program's active time, sets the root timer's step (in 60 Hz
+ * frames, at most m_MaxFrameStep), updates the five timers and advances the pouch's clocks.
+ */
 void Manager::Update() {
     nn::os::Tick tick = nn::os::ConvertToTick(nn::oe::GetProgramTotalActiveTime());
     s64 delta = tick.m_Value - m_LastTick;
@@ -128,7 +130,7 @@ void Manager::Update() {
     pouch->vCount = static_cast<u32>(s_VCountTime);
 }
 
-// 0x71002e7468
+/** Creates the manager and makes it g_Manager. */
 Manager* Manager::Create() {
     Manager* manager = new Manager();
     nn::os::GetSystemTick();
@@ -136,7 +138,9 @@ Manager* Manager::Create() {
     return manager;
 }
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The milliseconds the field clock moves in this frame. */
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
+// file.
 __attribute__((visibility("hidden"))) f32 GetFieldDeltaMsec() {
     return g_TimeManager->m_Timers[TIMER_FIELD].m_Rate * (1000.0f / 60.0f);
 }

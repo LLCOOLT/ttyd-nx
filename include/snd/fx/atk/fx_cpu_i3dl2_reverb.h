@@ -17,11 +17,11 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // The size of the work buffer the effect needs.
+    /** The size of the work buffer the effect needs. */
     size_t GetRequiredBufferSize();
-    // Starts the effect on its work buffer with the default preset.
+    /** Starts the effect on its work buffer with the default preset. */
     void Setup(void* buffer, size_t size);
-    // Passes m_Param on to the running effect.
+    /** Passes m_Param on to the running effect. */
     void ApplyParam();
 
     nn::audio::AuxI3dl2ReverbType m_Reverb;

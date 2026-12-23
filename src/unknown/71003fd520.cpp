@@ -1,4 +1,4 @@
-// The world's small helpers (unit unknown/71003fd520, after GameCube TTYD's system.c and
+// The world's small helpers (after GameCube TTYD's system.c and
 // countdown.c). qqsort and qqsortPointers of the same unit are in src/sys/qqsort.cpp.
 
 #include "wld/system.h"
@@ -35,42 +35,42 @@
 #include "wld/manager.h"
 
 
-// The allocator the map scripts' natives take their work from (0x710254cb90) and the second
-// node heap after it (0x710254cbd8). The static initialiser (0x71003ffd80) constructs both.
+// The allocator the map scripts' natives take their work from and the second node heap after it. The
+// static initialiser constructs both.
 nn::mem::StandardAllocator g_ScriptAllocator;
 
 namespace wld {
 
 namespace {
 
-// The count-down's ticking sound (0x7100ecbc58).
+// The count-down's ticking sound.
 snd::Handle g_CountDownSe;
 
-// The second node heap (0x710254cbd8).
+// The second node heap.
 nn::mem::StandardAllocator s_NodeAllocator;
 
 }  // namespace
 
-// The buffer of g_ScriptAllocator (0x710254cc20).
+// The buffer of g_ScriptAllocator.
 void* g_ScriptHeap;
 
 namespace {
 
-// The buffer of the second heap (0x710254cc28).
+// The buffer of the second heap.
 void* s_NodeHeap;
 
 }  // namespace
 
 WorkBlock g_WorkBlocks[WORK_BLOCK_NUM];
 
-// Stops the count-down's ticking sound (inlined into sub::StopCountDown).
+/** Stops the count-down's ticking sound. */
 void StopCountDownSe() {
     snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
 }
 
 namespace {
 
-// The beat for the seconds left: faster below 60, 30 and 10 seconds; `half` is the half-second beat.
+/** The beat for the seconds left: faster below 60, 30 and 10 seconds; `half` is the half-second beat. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f32 volume) {
     if (sec >= 60) {
@@ -101,13 +101,15 @@ __attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f
     }
 }
 
-// Whether the timer shows: not paused, no fade on screen and the clock running.
+/** Whether the timer shows: not paused, no fade on screen and the clock running. */
 inline bool IsTimerVisible(bool shown, bool fading, bool active) {
     return shown && !fading && active;
 }
 
-// Always 1: `value` rotated left by 16 and by 48 bits is itself again, which InstCombine does not see but
-// instruction selection does. A division by it stays in the IR up to there.
+/**
+ * Always 1: `value` rotated left by 16 and by 48 bits is itself again. A division by it stays in the IR
+ * up to there.
+ */
 inline s32 GetHiddenOne(s64 value) {
     u64 bits = static_cast<u64>(value);
     u64 turned = (bits << 16) | (bits >> 48);
@@ -117,7 +119,10 @@ inline s32 GetHiddenOne(s64 value) {
 
 }  // namespace
 
-// 0x71003fd520
+/**
+ * Steps the count-down of the sub natives: its slide in and out, its clock and display, and in the mri
+ * area the count's sounds.
+ */
 void CountDownMain() {
     pouch::CountDown& work = pouch::g_PouchData->countDown;
     if ((work.flags & pouch::COUNTDOWN_RUNNING) == 0) {
@@ -233,7 +238,7 @@ void CountDownMain() {
 
 }  // namespace wld
 
-// 0x71003fdf70 (declared in script/game.h)
+/** The value between `start` and `end` at `time` of `duration`, along the curve `type`. */
 f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) {
     if (duration == 0 || (!loop && time >= duration)) {
         return end;
@@ -315,7 +320,7 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
 
 namespace wld {
 
-// 0x71003fe8f0
+/** The cosine of `radian` (nn::util::CosEst). */
 f32 CosRad(f32 radian) {
     return nn::util::CosEst(radian);
 }
@@ -335,8 +340,10 @@ f32 g_AtanTable[91] = {
 
 namespace {
 
-// atan(ratio) in degrees, for ratio in [0, 1]; the index is rounded half away from zero in
-// double precision.
+/**
+ * atan(ratio) in degrees, for ratio in [0, 1]; the index is rounded half away from zero in
+ * double precision.
+ */
 inline f32 AtanDeg(f32 ratio) {
     f32 angle = ratio * 45.0f;
     f32 twice = angle + angle;
@@ -346,7 +353,7 @@ inline f32 AtanDeg(f32 ratio) {
 
 }  // namespace
 
-// 0x71003fe9d0
+/** Direction from (ax, az) to (bx, bz) on the XZ plane, in [0, 360): 0 along -Z, 90 along +X. */
 f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     f32 x = bx - ax;
     f32 z = bz - az;
@@ -381,19 +388,19 @@ f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     return 360.0f - angle;
 }
 
-// 0x71003feaf0
+/** The sine and cosine of `degree`. */
 void SinCosf(f32 degree, f32* outSin, f32* outCos) {
     f32 rad = degree * 3.1415927f / 180.0f;
     *outSin = nn::util::SinEst(rad);
     *outCos = -nn::util::CosEst(rad);
 }
 
-// 0x71003fec70
+/** The angle of (x, y) in radians, -pi to pi (nn::util::Atan2Est). */
 f32 Atan2(f32 y, f32 x) {
     return nn::util::Atan2Est(y, x);
 }
 
-// 0x71003ff030
+/** Moves (`x`, `z`) by `dist` towards `degree` (0 along -Z, 90 along +X). */
 void MovePos(f32 dist, f32 degree, f32* x, f32* z) {
     f32 rad = degree * 6.2831855f / 360.0f;
     f32 s = nn::util::SinEst(rad);
@@ -402,7 +409,7 @@ void MovePos(f32 dist, f32 degree, f32* x, f32* z) {
     *z -= c * dist;
 }
 
-// 0x71003ff1b0
+/** A random number from 0 to |max| - 1; 0 for 0. */
 s32 Irand(s32 max) {
     s32 top = std::abs(max) - 1;
     if (max == 0) {
@@ -412,6 +419,7 @@ s32 Irand(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
+/** The buttons of the pad in the bit order of the GameCube game's battle scripts. */
 template <bool ReversePairs>
 static inline u32 ConvertPadButtons(u32 pad) {
     u32 b0 = (pad & 0x1) << 8;
@@ -439,14 +447,21 @@ static inline u32 ConvertPadButtons(u32 pad) {
     return out | b0 | b1 | b2 | b3 | b4 | b5 | b6 | b7 | b8 | b9 | b10;
 }
 
-// Not in main's symbols: every call is inlined at the link (ui::hud::winMain).
+/**
+ * Sets the bits `dirMask` in `dir` when `key` has a button of `keyMask` (the menu's direction buttons
+ * counted as stick directions; name invented). Main has no copy of its own: it is only seen inlined at the
+ * link, in ui::hud::winMain.
+ */
 void SetKeyDir(u32& dir, u32 key, u32 keyMask, u32 dirMask) {
     if (key & keyMask) {
         dir |= dirMask;
     }
 }
 
-// 0x71003ff880
+/**
+ * Copies this frame's buttons and sticks from the hid manager into the pouch's key state, with the
+ * repeat counts.
+ */
 void MakeKey() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     hid::Manager* hid = hid::g_Manager;
@@ -491,8 +506,8 @@ void MakeKey() {
     pouch->triggerRight[0] = (hid->m_PadHold & (1 << 11)) ? 0xff : 0;
 }
 
-// 0x71003ffa90
 namespace base {
+/** Allocates the two 2 MB buffers of the node heaps and clears the work block table. */
 void InitializeNodeHeaps() {
     g_ScriptHeap = mem::g_Manager->Alloc(NODE_HEAP_SIZE, 0x10, 0);
     s_NodeHeap = mem::g_Manager->Alloc(NODE_HEAP_SIZE, 0x10, 0);
@@ -505,7 +520,7 @@ void InitializeNodeHeaps() {
 }
 }  // namespace base
 
-// 0x71003ffb40
+/** The sequence number of the scene running now (SEQ_*). */
 s32 GetSeq() {
     const scene::SceneEntry* entry = scene::g_Manager->m_CurrentEntry;
     if (entry == nullptr) {
@@ -536,7 +551,10 @@ s32 GetSeq() {
     return SEQ_LOAD;
 }
 
-// 0x71003ffc40
+/**
+ * The direction the current scene's 3D camera looks in on the XZ plane, in degrees (AngleABf from the
+ * eye to the target).
+ */
 f32 GetCamDir() {
     const gfx::cam::View* view = g_Wld->m_GfxObj->getCamera3d()->m_View;
     const nn::util::Vector3f eye = view->m_Eye;

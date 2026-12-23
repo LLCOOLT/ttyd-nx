@@ -1,7 +1,6 @@
 #pragma once
 
-// The action command display for one timed button press (RTTI wld::btl::ui::UITimingA, vtable
-// 0x7100ee2d80).
+// The action command display for one timed button press (RTTI wld::btl::ui::UITimingA, vtable).
 
 #include <stddef.h>
 
@@ -23,11 +22,10 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14 (0x71007e53b0): once the layouts are loaded, hides them, creates their locators
-    // and reads the display offset.
+    // Once the layouts are loaded, hides them, creates their locators and reads the display offset.
     virtual void setup();
 
-    // Shows the display for a new action command (0x71007e5110).
+    // Shows the display for a new action command.
     void start();
 
     static const UIType* GetStaticType() {
@@ -38,7 +36,7 @@ public:
     UILayer* m_Base = nullptr;        // 0x1f0: AC_Layout
     UILayer* m_Button = nullptr;      // 0x1f8: AC_Parts_Key
     UILayer* m_ButtonBase = nullptr;  // 0x200: AC_Key_Base
-    // Where the key base is placed and its scale (provisional names; set by the constructor).
+    // Where the key base is placed and its scale.
     math::Vec3 m_ButtonBasePosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x210
     math::Vec3 m_ButtonBaseScale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x220
     // Frames the button keeps glowing after a press.
@@ -53,7 +51,7 @@ static_assert(sizeof(UITimingA) == 0x240, "UITimingA layout");
 static_assert(offsetof(UITimingA, m_Base) == 0x1f0, "UITimingA layout");
 static_assert(offsetof(UITimingA, m_State) == 0x23c, "UITimingA layout");
 
-// UITimingA::m_State: off, shown, closing (hidden once the layout's animation ends).
+/** UITimingA::m_State: off, shown, closing (hidden once the layout's animation ends). */
 const s32 UITIMINGA_STATE_NONE = 0;
 const s32 UITIMINGA_STATE_SHOWN = 1;
 const s32 UITIMINGA_STATE_END = 2;

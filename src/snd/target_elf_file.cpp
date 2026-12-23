@@ -9,7 +9,6 @@
 
 namespace snd {
 
-// 0x71003c0d94
 TargetElfFile::~TargetElfFile() {
     if (fnd::ElfLoader* loader = m_Loader) {
         loader->~ElfLoader();
@@ -21,30 +20,25 @@ TargetElfFile::~TargetElfFile() {
     }
 }
 
-// 0x71003c0e94
 void TargetElfFile::Load() {
     char path[0x80];
     sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->open<fs::File>(path, &m_Memory);
 }
 
-// 0x71003c0f04
+/** Reads the file at once. */
 void TargetElfFile::LoadNow() {
     char path[0x80];
     sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->openNow<fs::File>(path, &m_Memory);
 }
 
-// 0x71003c0f74
 bool TargetElfFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
 
-// 0x71003c0f84
 void* TargetElfFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
 
-// 0x71003c0f9c
 u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
 
-// 0x71003c0fb4
 void* TargetElfFile::FindSymbol(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
@@ -54,7 +48,7 @@ void* TargetElfFile::FindSymbol(const char* name) {
     return m_Loader->FindSymbol(name);
 }
 
-// 0x71003c104c
+/** The address of the function or variable `name`, with its namespaces, null if there is none. */
 void* TargetElfFile::FindFunction(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
@@ -64,10 +58,8 @@ void* TargetElfFile::FindFunction(const char* name) {
     return m_Loader->FindQualifiedSymbol(name);
 }
 
-// 0x71003c1200
 void TargetElfFile::Update() {}
 
-// 0x71003c1204
 void TargetElfFile::Release() {}
 
 }  // namespace snd

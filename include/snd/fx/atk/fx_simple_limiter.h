@@ -22,12 +22,12 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // The reduction in percent.
+    /** The reduction in percent. */
     int GetReduction() const;
     void Start();
     void Stop();
 
-    // Adds one sample of the six channels' mix to the history.
+    /** Adds one sample of the six channels' mix to the history. */
     void AddHistory(const int32_t& front_left, const int32_t& front_right, const int32_t& rear_left,
                     const int32_t& rear_right, const int32_t& front_center, const int32_t& low_frequency) {
         int mix = ((front_left + front_right) / 2 + (rear_left + rear_right) / 2) / 2 +
@@ -38,7 +38,7 @@ public:
             m_State.position = 0;
         }
     }
-    // The level of the history in decibels.
+    /** The level of the history in decibels. */
     float CalcLevel() const;
 
     struct State {

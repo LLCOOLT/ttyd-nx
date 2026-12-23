@@ -74,7 +74,7 @@ struct ItemData {
     u8 pad_51[0x58 - 0x51];
     const char* weapon;     // 0x58: the battle weapon the item uses, or null
     const char* getSE;      // 0x60: the sound of getting it (Item::playGetEffect)
-    u8 pad_68[0x70 - 0x68];
+    const char* useSE;      // 0x68: the sound of using it from the menu (ui::hud::UseItem)
     const char* getEffect;  // 0x70: the effect of getting it, unless the item names its own
     // The effect a battle item of it shows (btl::item::state::Init), and the sound of its
     // bounces (btl::item::state::Bound).

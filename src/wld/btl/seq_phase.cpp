@@ -1474,6 +1474,7 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     obj2->m_Work28 = 0;
     obj2->m_ParamDisp = 0;
     obj2->m_Work3C = 0;
+    // FAKE: the annotation hides `0ULL` from the optimiser.
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(obj2) + 0x3d) = __builtin_annotation(0ULL, "fake");
 }
 
@@ -2565,6 +2566,7 @@ __attribute__((always_inline)) static inline void SetWinCamera(BattleSetData* se
     }
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 CompareEventInline(const as::string& name) {
     // FAKE: CompareNo works on the global pouch and never reads its object.
     const pouch::GswEvent* event;

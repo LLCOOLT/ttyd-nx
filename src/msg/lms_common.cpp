@@ -14,7 +14,7 @@ static const LMS_BlockHeader* LMSi_GetBlockHeader(const LMS_Binary* binary, size
     return reinterpret_cast<const LMS_BlockHeader*>(binary->file + offset);
 }
 
-// 0x7100287850
+/** Reads the file header and the block list. */
 void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     binary->encoding = LMSi_GetFileHeader(binary)->encoding;
     binary->numBlocks = LMSi_GetFileHeader(binary)->numBlocks;
@@ -47,9 +47,8 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     } while (i < binary->numBlocks);
 }
 
-// FAKE: defined in this unit. No address in main: inlined at link into the label searches. Their
-// compare loop shows that it was compiled apart from them (the name's index is formed after the
-// loop's counter).
+// FAKE: defined in this unit. No address in main: inlined at link into the label searches. Their compare loop
+// shows that it was compiled apart from them (the name's index is formed after the loop's counter).
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size) {
     for (s32 i = 0; i < size; i++) {
         if (a[i] != b[i]) {

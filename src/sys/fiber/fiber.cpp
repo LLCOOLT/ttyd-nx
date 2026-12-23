@@ -7,7 +7,7 @@ namespace fiber {
 
 namespace {
 
-// The entry point of every fiber.
+/** The entry point of every fiber. */
 nn::os::FiberType* FiberMain(void* argument) {
     static_cast<Fiber*>(argument)->Run();
     return nullptr;
@@ -25,8 +25,10 @@ Fiber::~Fiber() {
     m_Stack.reset();
 }
 
+/** Called on the fiber after the function returns. Does nothing here. */
 void Fiber::OnFinish() {}
 
+/** Resumes every live fiber in turn and deletes the ones that have finished. */
 void Manager::main() {
     FiberList::iterator it = m_Fibers.begin();
     while (it != m_Fibers.end()) {

@@ -18,12 +18,12 @@ namespace hid {
 
 namespace {
 
-// The controllers the game reads: the first player's and the handheld one.
+/** The controllers the game reads: the first player's and the handheld one. */
 const nn::hid::NpadIdType s_NpadIds[] = {nn::hid::NpadId_No1, nn::hid::NpadId_Handheld};
 
 }  // namespace
 
-// 0x71003116c0
+/** Clears the buttons and the sticks. */
 void DebugPad::read(u32* hold, f32 (*sticks)[4]) {
     m_IsConnected = false;
     *hold = 0;
@@ -33,23 +33,20 @@ void DebugPad::read(u32* hold, f32 (*sticks)[4]) {
     (*sticks)[3] = 0.0f;
 }
 
-struct JoyPad::Device : public JoyVibration {};
-
-// 0x71003116d0
-// FAKE: noinline: main calls it out of line from Manager::Manager().
-__attribute__((noinline)) JoyPad::JoyPad() : m_Device(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
+// FAKE: noinline: main calls it out of line from Manager::Manager.
+__attribute__((noinline)) JoyPad::JoyPad() : m_JoyVibration(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);
     nn::hid::SetSupportedNpadStyleSet(7);
     nn::hid::SetNpadJoyHoldType(nn::hid::NpadJoyHoldType_Horizontal);
     JoyVibration::initialize();
-    Device* device = new Device;
-    Device* old = m_Device;
-    m_Device = device;
+    JoyVibration* vibration = new JoyVibration;
+    JoyVibration* old = m_JoyVibration;
+    m_JoyVibration = vibration;
     delete old;
 }
 
-// 0x71003117dc
+/** Reads the handheld controller, two Joy-Con or a Pro Controller, whichever is connected. */
 void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
     *hold = 0;
     (*sticks)[0] = 0.0f;
@@ -81,7 +78,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
                 m_IsHandheld = true;
-                reinterpret_cast<JoyVibration*>(m_Device)->setNpad(id, 2);
+                m_JoyVibration->setNpad(id, 2);
                 connected = true;
                 break;
             }
@@ -96,7 +93,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 rx = state.analogStickR.x;
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
-                reinterpret_cast<JoyVibration*>(m_Device)->setNpad(id, 4);
+                m_JoyVibration->setNpad(id, 4);
                 connected = true;
                 break;
             }
@@ -111,7 +108,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
                 m_IsFullKey = true;
-                reinterpret_cast<JoyVibration*>(m_Device)->setNpad(id, 1);
+                m_JoyVibration->setNpad(id, 1);
                 connected = true;
                 break;
             }
@@ -142,7 +139,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
         if ((buttons & (1ULL << 9)) != 0) {
             *hold |= PAD_ZR;
         }
-        if (g_Manager->m_410 != 0) {
+        if (g_Manager->m_ReadStartSelect != 0) {
             if ((buttons & (1ULL << 11)) != 0) {
                 *hold |= PAD_SELECT;
             }
@@ -216,6 +213,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
     }
 }
 
+/** Whether npad `id` is connected; its buttons go to `outButtons` if that is not null. */
 static inline bool IsNpadConnected(const nn::hid::NpadIdType& id, u64* outButtons) {
     nn::hid::NpadStyleSet style = nn::hid::GetNpadStyleSet(id);
     if ((style & 2) != 0) {
@@ -244,11 +242,11 @@ static inline bool IsNpadConnected(const nn::hid::NpadIdType& id, u64* outButton
     return false;
 }
 
+/** Whether npad `id` is connected. */
 static inline bool IsNpadConnected(nn::hid::NpadIdType id) {
     return IsNpadConnected(id, nullptr);
 }
 
-// 0x7100311e28
 Manager::Manager() : m_Pads() {
     nn::os::InitializeTimerEvent(&m_Timer, nn::os::EventClearMode_AutoClear);
     m_PadHold = 0;
@@ -273,13 +271,12 @@ Manager::Manager() : m_Pads() {
     m_OperationMode = nn::oe::GetOperationMode() == nn::oe::OperationMode_Handheld;
 }
 
-// 0x7100311ed4
+/** One frame of the input: reads the pads and makes the button masks the game reads. */
 bool Manager::main() {
-    reinterpret_cast<BasePad*>(this)->update();
-    JoyPad* joyPad = reinterpret_cast<JoyPad*>(reinterpret_cast<u8*>(this) + 0x1b0);
+    m_Pads.m_DebugPad.update();
+    JoyPad* joyPad = &m_Pads.m_JoyPad;
     joyPad->update();
-    DebugPad* debugPad = reinterpret_cast<DebugPad*>(reinterpret_cast<u8*>(this) + 0x2e0);
-    debugPad->update();
+    m_Pads.m_DebugInput.update();
 
     m_PadHold = joyPad->m_Hold;
     m_PadRepeat = joyPad->m_Repeat[0];

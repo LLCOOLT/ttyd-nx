@@ -16,7 +16,7 @@
 namespace snd {
 namespace fnd {
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class FastAlloc<Env::Group, 0>;
 template class FastAlloc<Env::Element, 0>;
 template class FastAlloc<Env::Pos, 0>;
@@ -37,8 +37,10 @@ const char* const GROUP_FIELD_SUB = "fieldSub";
 // The distance the env elements use for "unplaced" and "far away".
 const f32 FAR_DISTANCE = 9999.0f;
 
-// Parks the voice of `element` in a free keep slot, for an element of the same id in the next
-// sound, unless a force stop was asked for.
+/**
+ * Parks the voice of `element` in a free keep slot, for an element of the same id in the next
+ * sound, unless a force stop was asked for.
+ */
 inline void KeepElementVoice(Env* env, Env::Element*& element) {
     if (env->m_ForceStop || element->m_Positions[0]->m_Type != Env::POS_GLOBAL || element->m_KeepId <= 0 ||
         !element->m_Voice.isValid()) {
@@ -54,7 +56,7 @@ inline void KeepElementVoice(Env* env, Env::Element*& element) {
     element->m_Voice.Invalidate();
 }
 
-// Releases the trigger set and action set of an element.
+/** Releases the trigger set and action set of an element. */
 inline void ReleaseElementSets(Env::Element*& element) {
     if (element->m_TriggerSet.isValid()) {
         DestroySoundTrigger(element->m_TriggerSet);
@@ -64,8 +66,10 @@ inline void ReleaseElementSets(Env::Element*& element) {
     }
 }
 
-// Places the trigger set and action set of an ELEMENT_TRIGGER element at `listener`'s height,
-// held within the placement's height band.
+/**
+ * Places the trigger set and action set of an ELEMENT_TRIGGER element at `listener`'s height,
+ * held within the placement's height band.
+ */
 inline void PlaceElementSets(Env::Element*& element, const fnd::Vec3& listener) {
     Env::Pos* pos = element->m_Positions[0];
     element->m_Pos = pos->m_Pos1;
@@ -100,7 +104,6 @@ inline void PlaceElementSets(Env::Element*& element, const fnd::Vec3& listener) 
 
 }  // namespace
 
-// 0x7100076a5c
 Env::Env()
     : m_Current(nullptr), m_CurrentSub(nullptr), m_Last(nullptr), m_LastSub(nullptr), m_ForceStop(false) {
     m_PosAlloc.Setup(256);
@@ -108,7 +111,6 @@ Env::Env()
     m_GroupAlloc.Initialize(4);
 }
 
-// 0x7100077084
 Env::~Env() {
     for (Group* group : m_Groups) {
         StopGroup(group, 0.0f, false);
@@ -134,7 +136,6 @@ Env::~Env() {
     m_GroupAlloc.Finalize();
 }
 
-// 0x7100077510
 void Env::Stop(f32 fade, bool force) {
     for (Group* group : m_Groups) {
         StopGroup(group, fade, force);
@@ -145,14 +146,12 @@ void Env::Stop(f32 fade, bool force) {
 
 namespace env {
 
-// 0x710007784c
 Env* Create() {
     Env* env = new Env();
     s_Instance = env;
     return env;
 }
 
-// 0x7100077880
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -160,7 +159,6 @@ void Destroy() {
 
 }  // namespace env
 
-// 0x71000778b4
 void Env::Update() {
     for (Group* group : m_Groups) {
         if (group->m_Starting) {
@@ -179,7 +177,6 @@ void Env::Update() {
     }
 }
 
-// 0x71000779bc
 void Env::StartGroup(Group* group) {
     if (!group->m_Starting) {
         return;
@@ -204,7 +201,7 @@ void Env::StartGroup(Group* group) {
             // Only the distance across: at the listener's height.
             elementPos.y = pos.y;
             f32 distance = fnd::Distance(pos, elementPos);
-            // Kept (possibly original): __builtin_expect: main branches over the nearest update (no select).
+            // Kept (possibly original): __builtin_expect: the original branches over the nearest update (no select).
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -234,7 +231,7 @@ void Env::StartGroup(Group* group) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos2);
             f32 distance = fnd::Distance(pos2, elementPos);
-            // Kept (possibly original): __builtin_expect: main branches over the nearest update (no select).
+            // Kept (possibly original): __builtin_expect: the original branches over the nearest update (no select).
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -259,7 +256,7 @@ void Env::StartGroup(Group* group) {
     UpdateGroup(group);
 }
 
-// 0x7100077c50
+/** Moves the sounds of a group with the listener. */
 void Env::UpdateGroup(Group* group) {
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
     if (!listener.isValid()) {
@@ -270,8 +267,7 @@ void Env::UpdateGroup(Group* group) {
 
     // The music playing quiets the env voices, by up to a quarter.
     f32 envBGMVolume = envbgm::GetInstance()->GetActiveVolume() * 2.0f;
-    // (BGM::GetStopTime gives the value of the voice's slot 40, as EnvBGM::GetActiveVolume does.)
-    f32 bgmVolume = bgm::GetInstance()->GetStopTime() * 2.0f;
+    f32 bgmVolume = bgm::GetInstance()->GetCurrentVolume() * 2.0f;
     f32 musicLevel = bgmVolume;
     if (bgmVolume < envBGMVolume) {
         musicLevel = envBGMVolume;
@@ -300,7 +296,7 @@ void Env::UpdateGroup(Group* group) {
                             se::Play("Env", element->m_Name, Fade(element->m_BGMFade), 0.0f, 1.0f, 0, 0x10001, 0);
                         if (Voice* voice = element->m_Voice.Get<Voice>()) {
                             voice->SetFlags(8);
-                            element->m_Range = voice->GetDistance();
+                            element->m_Range = voice->GetMaxDistance();
                         }
                     } else if (bgm::GetInstance()->IsActive()) {
                         bgm::GetInstance()->Stop(element->m_BGMFade, false);
@@ -413,7 +409,7 @@ void Env::UpdateGroup(Group* group) {
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
                         voice->SetSpan(1.0f, 0.0f);
                         voice->SetFlags(0x10);
-                        element->m_Range = voice->GetDistance();
+                        element->m_Range = voice->GetMaxDistance();
                     }
                     element->m_Preparing = false;
                 }
@@ -437,7 +433,7 @@ void Env::UpdateGroup(Group* group) {
                                                    1.0f, static_cast<s32>(time), 0x10001, 0);
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
                         voice->SetFlags(8);
-                        element->m_Range = voice->GetDistance();
+                        element->m_Range = voice->GetMaxDistance();
                     }
                     element->m_Preparing = false;
                 }
@@ -445,7 +441,7 @@ void Env::UpdateGroup(Group* group) {
 
             Voice* voice = element->m_Voice.Get<Voice>();
             if (voice != nullptr) {
-                element->m_Range = voice->GetDistance();
+                element->m_Range = voice->GetMaxDistance();
             }
             {
                 fnd::Vec3 elementPos;
@@ -465,7 +461,7 @@ void Env::UpdateGroup(Group* group) {
                             voice = element->m_Voice.Get<Voice>();
                             if (voice != nullptr) {
                                 voice->SetFlags(8);
-                                element->m_Range = voice->GetDistance();
+                                element->m_Range = voice->GetMaxDistance();
                             }
                             element->m_Stopped = false;
                         }
@@ -473,7 +469,7 @@ void Env::UpdateGroup(Group* group) {
                         // Out of range: stop until the listener comes back.
                         if (voice != nullptr) {
                             g_Proxy->Print("#Sound warning : Env Voice AutoStop Out of range : %s\n",
-                                            voice->m_DataName);
+                                            voice->m_Label);
                             voice->Kill();
                         }
                         element->m_Stopped = true;
@@ -503,7 +499,6 @@ void Env::UpdateGroup(Group* group) {
     }
 }
 
-// 0x7100078884
 void Env::AddGroup(const char* name) {
     if (FindGroup(name) != nullptr) {
         return;
@@ -513,7 +508,7 @@ void Env::AddGroup(const char* name) {
     m_Groups.emplace_back(group);
 }
 
-// 0x7100078a5c
+/** Stops the group `name` at once and removes it. */
 void Env::RemoveGroup(const char* name) {
     for (auto it = m_Groups.begin(); it != m_Groups.end(); ++it) {
         Group* group = *it;
@@ -526,7 +521,6 @@ void Env::RemoveGroup(const char* name) {
     }
 }
 
-// 0x7100078b68
 void Env::StopGroup(Group* group, f32 fade, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
@@ -542,7 +536,6 @@ void Env::StopGroup(Group* group, f32 fade, bool force) {
     ClearGroup(group);
 }
 
-// 0x7100078dd8
 void Env::RemoveAllGroups() {
     while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
@@ -551,24 +544,23 @@ void Env::RemoveAllGroups() {
     m_LastSub = nullptr;
 }
 
-// 0x7100078e1c
 void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     if (group == nullptr) {
         return;
     }
-    // FAKE: the playing data is read through its neighbour ((&m_Current)[1] is m_CurrentSub,
-    // (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one address: main
-    // stores the last data directly and the playing one through an address register.
+    // FAKE: the playing data is read through its neighbour ((&m_Current)[1] is
+    // m_CurrentSub, (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one
+    // address.
     if (strcmp(group->m_Name, GROUP_FIELD_SUB) == 0) {
         const data::EnvData* current = (&m_Current)[1];
-        if (current != nullptr && strcmp(current->m_Name, data->m_Name) == 0) {
+        if (current != nullptr && strcmp(current->name, data->name) == 0) {
             return;
         }
         m_LastSub = data;
         m_CurrentSub = data;
     } else {
         const data::EnvData* current = (&m_CurrentSub)[-1];
-        if (current != nullptr && strcmp(current->m_Name, data->m_Name) == 0) {
+        if (current != nullptr && strcmp(current->name, data->name) == 0) {
             return;
         }
         m_Last = data;
@@ -620,7 +612,6 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     m_ForceStop = false;
 }
 
-// 0x7100079340
 void Env::Play(const char* name, const data::EnvData* data, f32 fade) {
     Group* group = FindGroup(name);
     if (group == nullptr) {
@@ -629,7 +620,6 @@ void Env::Play(const char* name, const data::EnvData* data, f32 fade) {
     PlayGroup(group, data, fade);
 }
 
-// 0x71000793d8
 void Env::AddElement(Group* group, const char* name, Element* element, const Handle& slot, f32 fade) {
     if (group == nullptr) {
         return;
@@ -699,7 +689,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
                         voice->SetSpan(1.0f, 0.0f);
                         voice->SetFlags(0x10);
-                        element->m_Range = voice->GetDistance();
+                        element->m_Range = voice->GetMaxDistance();
                         voice->SetEnvVolume(0.0f, 0.0f);
                     }
                 } else {
@@ -717,7 +707,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                             voice->SetSpan(1.0f, 0.0f);
                             voice->SetFlags(0x10);
                             voice->SetOption(14, 1);
-                            element->m_Range = voice->GetDistance();
+                            element->m_Range = voice->GetMaxDistance();
                             voice->SetEnvVolume(0.0f, 0.0f);
                         }
                     }
@@ -732,7 +722,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                                                   0x10001, 0);
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
                     voice->SetFlags(8);
-                    element->m_Range = voice->GetDistance();
+                    element->m_Range = voice->GetMaxDistance();
                     voice->SetEnvVolume(0.0f, 0.0f);
                 }
             }
@@ -743,7 +733,6 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
     group->m_Elements.emplace_back(element);
 }
 
-// 0x7100079a3c
 void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& listener) {
     out.x = FAR_DISTANCE;
     out.y = FAR_DISTANCE;
@@ -829,7 +818,6 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
     }
 }
 
-// 0x7100079cb4
 void Env::ClearGroup(Group* group) {
     while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
@@ -844,7 +832,6 @@ void Env::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
-// 0x7100079e58
 void Env::Kill(bool force) {
     for (Group* group : m_Groups) {
         KillGroup(group, force);
@@ -853,7 +840,6 @@ void Env::Kill(bool force) {
     m_CurrentSub = nullptr;
 }
 
-// 0x7100079ea8
 void Env::KillGroup(Group* group, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
@@ -867,7 +853,6 @@ void Env::KillGroup(Group* group, bool force) {
     ClearGroup(group);
 }
 
-// 0x710007a0bc
 void Env::Resume() {
     if (const data::EnvData* data = m_Last) {
         if (Group* group = FindGroup(GROUP_FIELD)) {
@@ -881,7 +866,6 @@ void Env::Resume() {
     }
 }
 
-// 0x710007a2c8
 void Env::StopElement(const char* name, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -897,7 +881,6 @@ void Env::StopElement(const char* name, f32 fade) {
     }
 }
 
-// 0x710007a3b4
 void Env::PlayElement(const char* name) {
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
     if (!listener.isValid()) {
@@ -919,7 +902,7 @@ void Env::PlayElement(const char* name) {
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
                     voice->SetSpan(1.0f, 0.0f);
                     voice->SetFlags(0x10);
-                    element->m_Range = voice->GetDistance();
+                    element->m_Range = voice->GetMaxDistance();
                 }
             } else {
                 fnd::Vec3 elementPos;
@@ -928,14 +911,13 @@ void Env::PlayElement(const char* name) {
                                                1.0f, 0, 0x10001, 0);
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
                     voice->SetFlags(8);
-                    element->m_Range = voice->GetDistance();
+                    element->m_Range = voice->GetMaxDistance();
                 }
             }
         }
     }
 }
 
-// 0x710007a63c
 fnd::Vec3 Env::GetListenerPos() {
     fnd::Vec3 pos(0.0f, -100000.0f, 0.0f);
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
@@ -948,7 +930,7 @@ fnd::Vec3 Env::GetListenerPos() {
     return pos;
 }
 
-// 0x710007a714
+/** The place on the line of a sound that is nearest to the listener. */
 void Env::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out) {
     f32 x1 = pos->m_Pos1.x;
     f32 y1 = pos->m_Pos1.y;
@@ -994,7 +976,7 @@ void Env::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out)
     }
 }
 
-// 0x710007a84c
+/** The place in the circle of a sound that is nearest to the listener. */
 void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out) {
     f32 x = pos->m_Pos1.x;
     f32 y1 = pos->m_Pos1.y;
@@ -1031,7 +1013,6 @@ void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& ou
 
 namespace env {
 
-// 0x710007a960
 void Play(const char* flag_name, f32 fade) {
     Env* env = s_Instance;
     if (const data::EnvData* data = data::GetEnvData(flag_name)) {
@@ -1041,7 +1022,7 @@ void Play(const char* flag_name, f32 fade) {
     }
 }
 
-// 0x710007aa10
+/** Plays the environment sounds `flag_name` in the second group of the field. */
 void PlaySub(const char* flag_name) {
     Env* env = s_Instance;
     if (const data::EnvData* data = data::GetEnvData(flag_name)) {
@@ -1051,17 +1032,14 @@ void PlaySub(const char* flag_name) {
     }
 }
 
-// 0x710007aab0
 void Stop(f32 fade, bool force) {
     s_Instance->Stop(fade, force);
 }
 
-// 0x710007ab20
 void Resume() {
     s_Instance->Resume();
 }
 
-// 0x710007ab30
 void Silent(f32 rate, f32 fade) {
     Env* env = s_Instance;
     for (Env::Group* group : env->m_Groups) {
@@ -1073,22 +1051,19 @@ void Silent(f32 rate, f32 fade) {
     }
 }
 
-// 0x710007abf0
 void PlayElement(const char* name, f32 fade) {
     s_Instance->PlayElement(name);
 }
 
-// 0x710007ac00
 void StopElement(const char* name, f32 fade) {
     s_Instance->StopElement(name, fade);
 }
 
-// 0x710007ac10
 void ForceStopRequest() {
     s_Instance->m_ForceStop = true;
 }
 
-// 0x710007ac30
+/** Forgets the sounds kept for the next room. */
 void ClearKeepVoices() {
     Env* env = s_Instance;
     for (s32 i = 0; i < Env::KEEP_VOICE_COUNT; i++) {

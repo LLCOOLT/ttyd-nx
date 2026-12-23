@@ -1,4 +1,4 @@
-// What a battle drops: the coins for Mario's HP and FP and the item (the file name is not known).
+// What a battle drops: the coins for Mario's HP and FP and the item.
 
 #include <cstring>
 #include <random>
@@ -19,7 +19,7 @@ namespace btl {
 
 namespace {
 
-// The drop table called `name` of the drop data, or null.
+/** The drop table called `name` of the drop data, or null. */
 inline const BattleCoinDropRate* FindCoinTable(const char* name) {
     if (name == nullptr) {
         return nullptr;
@@ -35,12 +35,13 @@ inline const BattleCoinDropRate* FindCoinTable(const char* name) {
     return nullptr;
 }
 
+/** A random number from 0 to 99. */
 inline s32 RollPercent() {
     std::uniform_int_distribution<s32> dist(0, 99);
     return dist(math::g_RandomEngine);
 }
 
-// The coins `rate` drops for `value` of `max`.
+/** The coins `rate` drops for `value` of `max`. */
 inline void RollCoins(s32& coins, const BattleCoinDropRate* rate, s32 value, s32 max) {
     coins = 0;
     s32 percent = value * 100 / max;
@@ -64,7 +65,7 @@ inline void RollCoins(s32& coins, const BattleCoinDropRate* rate, s32 value, s32
     }
 }
 
-// What DecideBattleRewards drops.
+/** What DecideBattleRewards drops. */
 enum {
     DROP_NONE = 0,
     DROP_HELD_ITEM = 1,
@@ -78,7 +79,7 @@ static const char* const s_ItemDeruTables[4] = {
     "battle_item_item_deru_bti_3",
 };
 
-// Drops the `pick`th of the items the party members had and still have.
+/** Drops the `pick`th of the items the party members had and still have. */
 inline void SetPartyItem(BattleSetData* set, s32 pick) {
     for (s32 i = 0; i < 8; i++) {
         const char* name = set->m_PossessionItem[i].c_str();
@@ -94,7 +95,10 @@ inline void SetPartyItem(BattleSetData* set, s32 pick) {
 
 }  // namespace
 
-// 0x7100791180
+/**
+ * Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item
+ * (BattleSetData::m_HpCoin, m_FpCoin, m_SetItems[1]).
+ */
 void DecideBattleRewards(FieldBattleInfo* info) {
     BattleSetData* set = info->m_SetData;
     const BattleSetGroup* group = set->m_Group;

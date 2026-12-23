@@ -6,15 +6,17 @@
 
 namespace mri {
 
-// The cell of the maze at (`x`, `z`), -1 for none (PuniMaze::cell without its narrowing to u16).
+/** The cell of the maze at (`x`, `z`), -1 for none (PuniMaze::cell without its narrowing to u16). */
 static inline s32 MazeCell(s32 x, s32 z) {
     s32 index = x + g_PuniMaze->m_Width * z;
     u16 info = g_PuniMaze->m_Cells[index];
     return (info & 0xff) == 0 ? -1 : info;
 }
 
-// Whether a neighbour (the low byte and the layer bits of its cell) is the cell after the
-// current one on the way out: one step nearer, on the same layer or the one next to it.
+/**
+ * Whether a neighbour (the low byte and the layer bits of its cell) is the cell after the
+ * current one on the way out: one step nearer, on the same layer or the one next to it.
+ */
 static inline bool IsNextCell(s32 nextDist, u16 nextLayer, s32 dist, u16 layer) {
     if (nextDist != dist) {
         return false;
@@ -23,8 +25,7 @@ static inline bool IsNextCell(s32 nextDist, u16 nextLayer, s32 dist, u16 layer) 
     return static_cast<u32>(diff < 0 ? -diff : diff) <= 0x1000;
 }
 
-// One step of `puni` through the maze towards the cell after its own (inlined into
-// puniModeSearch).
+/** One step of `puni` through the maze towards the cell after its own. */
 static inline void WalkMaze(Puni* puni) {
     s32 bx, bz;
     puniMapPos2Blk(puni->m_Pos.get_x(), puni->m_Pos.get_z(), &bx, &bz);
@@ -131,12 +132,12 @@ static inline void WalkMaze(Puni* puni) {
     puni->m_Velocity = puni->m_Velocity + move;
 }
 
-// 0x7100856c90
+/** One frame of looking for the way out of the maze. */
 void puniModeSearch(Puni* puni) {
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),

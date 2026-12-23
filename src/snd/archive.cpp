@@ -16,7 +16,6 @@ namespace snd {
 
 Archive* Archive::s_Instance;
 
-// 0x710003d0b4 (and the deleting destructor, 0x710003d0f4)
 Archive::~Archive() {
     if (m_Initialized) {
         Finalize();
@@ -24,15 +23,13 @@ Archive::~Archive() {
     }
 }
 
-// 0x710003d138
 Archive* Archive::Create(Manager* manager) {
     Archive* archive = new (snd::Alloc(sizeof(Archive), ALLOC_ALIGNMENT)) Archive(manager);
     s_Instance = archive;
     return archive;
 }
 
-// Marks the archives as set up, once.
-// 0x710003d374
+/** Marks the archives as set up, once. */
 void Archive::Initialize() {
     if (m_Initialized) {
         return;
@@ -40,7 +37,7 @@ void Archive::Initialize() {
     m_Initialized = true;
 }
 
-// The additional archive called `name` in a group, null when it is not there.
+/** The additional archive called `name` in a group, null when it is not there. */
 Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
     for (s32 i = 1; i < ENTRY_COUNT; i++) {
         Entry& entry = group.m_Entries[i];
@@ -51,7 +48,6 @@ Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
     return nullptr;
 }
 
-// 0x710003d394
 void Archive::Finalize() {
     for (s32 index = 0; index < GROUP_COUNT; index++) {
         Group& group = m_Groups[index];
@@ -82,7 +78,7 @@ void Archive::Finalize() {
                             "#SoundLibrary error : Can't open AdditionalSoundArchive into [%s]\n",
                             name);
                     } else {
-                        m_Manager->RenameArchive(owner->GetMain().m_Name, added->m_Name);
+                        m_Manager->RemoveAddonArchive(owner->GetMain().m_Name, added->m_Name);
                         m_Manager->m_FileManager->CloseFile(added->m_File.Get<target::File>());
                         added->m_File.Invalidate();
                         added->m_State = Entry::STATE_NONE;
@@ -96,13 +92,11 @@ void Archive::Finalize() {
     }
 }
 
-// 0x710003d780
 void Archive::Update() {
     UpdateGroup(m_Groups[0]);
     UpdateGroup(m_Groups[1]);
 }
 
-// 0x710003d7ac
 void Archive::UpdateGroup(Group& group) {
     if (group.GetMain().m_State != Entry::STATE_OPEN) {
         return;
@@ -114,7 +108,7 @@ void Archive::UpdateGroup(Group& group) {
         }
         target::File* file = entry.m_File.Get<target::File>();
         if (file->IsLoaded()) {
-            m_Manager->AddArchiveFromMemory(group.GetMain().m_Name,
+            m_Manager->AddAddonArchive(group.GetMain().m_Name,
                                             entry.m_File.Get<target::File>()->GetData(),
                                             entry.m_File.Get<target::File>()->GetSize(),
                                             entry.m_Name);
@@ -123,7 +117,6 @@ void Archive::UpdateGroup(Group& group) {
     }
 }
 
-// 0x710003dba8
 void Archive::Open(const char* name, const char* path, bool add) {
     s32 index;
     if (m_Groups[0].GetMain().m_State == Entry::STATE_NONE) {

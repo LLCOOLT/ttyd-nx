@@ -1,6 +1,6 @@
 #pragma once
 
-// nn::gfx depth-stencil states from the NintendoSDK (NVN build, statically linked into main).
+// nn::gfx depth-stencil states from the NintendoSDK (NVN build, linked into the game).
 
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
@@ -33,10 +33,10 @@ enum StencilOperation {
     StencilOperation_Invert = 5,
 };
 
-// One face's stencil test.
+/** One face's stencil test. */
 class StencilStateInfo {
 public:
-    void SetDefault();  // 0x71001fdd80
+    void SetDefault();
 
     void SetStencilFailOperation(StencilOperation value) { m_StencilFailOperation = value; }
     void SetDepthFailOperation(StencilOperation value) { m_DepthFailOperation = value; }
@@ -62,7 +62,7 @@ public:
         Flag_StencilTestEnable = 1 << 2,
     };
 
-    void SetDefault();  // 0x71001fdd90
+    void SetDefault();
 
     void SetDepthComparisonFunction(ComparisonFunction value) { m_DepthComparisonFunction = value; }
     void SetDepthTestEnabled(bool value) { SetFlag(Flag_DepthTestEnable, value); }
@@ -92,15 +92,15 @@ static_assert(sizeof(DepthStencilStateInfo) == 0x40, "DepthStencilStateInfo layo
 namespace detail {
 template <class TTarget>
 class DeviceImpl;
-// The implementation class that TDepthStencilState derives from.
+/** The implementation class that TDepthStencilState derives from. */
 template <class TTarget>
 class DepthStencilStateImpl {
 public:
-    DepthStencilStateImpl();   // 0x7100205f10
-    ~DepthStencilStateImpl();  // 0x7100205f20
+    DepthStencilStateImpl();
+    ~DepthStencilStateImpl();
 
-    void Initialize(DeviceImpl<TTarget>* device, const DepthStencilStateInfo& info);  // 0x7100205f24
-    void Finalize(DeviceImpl<TTarget>* device);                                       // 0x71002060c8
+    void Initialize(DeviceImpl<TTarget>* device, const DepthStencilStateInfo& info);
+    void Finalize(DeviceImpl<TTarget>* device);
 
 protected:
     u8 m_Storage[0x1c];
@@ -121,8 +121,10 @@ public:
         Impl::Finalize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device));
     }
 
-    // The state's data (the SDK's ToData()): the NVN state, then the stencil masks and references
-    // nn::gfx applies when the state is set.
+    /**
+     * The state's data (the SDK's ToData()): the NVN state, then the stencil masks and references
+     * nn::gfx applies when the state is set.
+     */
     struct Data {
         u8 nvnDepthStencilState[8];  // 0x00
         u32 nvnStencilValueMask;     // 0x08

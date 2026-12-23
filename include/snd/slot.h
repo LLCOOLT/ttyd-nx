@@ -4,8 +4,7 @@
 // add to theirs (the "slot" data, "snd::data::s_slotDataList"). The script reaches slots by name
 // through the snd::slot functions (include/snd/snd.h). A slot can sit in a parent slot
 // (m_Parent), whose values it adds to its own, and can follow up to four trigger sets and four
-// action sets of the event system, whose volume, filters and send it adds as well. Only the parts
-// decompiled so far are declared.
+// action sets of the event system, whose volume, filters and send it adds as well.
 
 #include <stddef.h>
 
@@ -28,41 +27,35 @@ class Voice;
 
 namespace data {
 
-// FIXME: a second data::SlotData (m_Name, m_ParentName, m_Values, m_SignalNames) was defined
-// here; its names are on the one in snd/data/data.h.
-
-// A slot's copy of its slot data (0x494 bytes).
+/** A slot's copy of its slot data (0x494 bytes). */
 struct SlotBuffer {
     struct FakeTag {};
     SlotBuffer(FakeTag, void* parent)
-        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_SlotVolume(1.0f) {
+        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_Volume(1.0f) {
         *static_cast<u64*>(parent) = 0;
-        __builtin_memset(&m_LpfOffset, 0, sizeof(SlotBuffer) - offsetof(SlotBuffer, m_LpfOffset));
+        __builtin_memset(&m_Lpf, 0, sizeof(SlotBuffer) - offsetof(SlotBuffer, m_Lpf));
     }
     SlotBuffer()
-        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_SlotVolume(1.0f), m_LpfOffset(0.0f), m_HpfOffset(0.0f),
-          m_FilterCount(0), m_SignalNames{} {}
+        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_Volume(1.0f), m_Lpf(0.0f), m_Hpf(0.0f),
+          m_UseFilter(0), m_EventSetNames{} {}
 
-    static const s32 SIGNAL_COUNT = 8;
+    static const s32 EVENT_SET_NAME_COUNT = 8;
 
-    // Copies `data` (0x710004c244).
+    /** Copies `data`. */
     void Set(const SlotData* data);
 
     char m_Name[0x40];
     char m_ParentName[0x40];
-    // The five numbers of the slot data, in its order.
-    union {
-        u32 m_DataValues[5];
-        struct {
-            s32 m_VoiceLimit;
-            f32 m_SlotVolume;
-            f32 m_LpfOffset;
-            f32 m_HpfOffset;
-            s32 m_FilterCount;
-        };
-    };
-    // The sound signals (the first four) and the effect signals the slot starts.
-    char m_SignalNames[SIGNAL_COUNT][0x80];
+    // How many voices may play at once (negative: any).
+    s32 m_VoiceLimit;
+    // Multiplies the volume of its voices; the next two are added to their filters.
+    f32 m_Volume;
+    f32 m_Lpf;
+    f32 m_Hpf;
+    // Above 0 to put its voices through the biquad filter.
+    s32 m_UseFilter;
+    // The trigger sets (the first four) and the action sets the slot follows.
+    char m_EventSetNames[EVENT_SET_NAME_COUNT][0x80];
 };
 static_assert(sizeof(SlotBuffer) == 0x494, "SlotBuffer size");
 
@@ -70,26 +63,27 @@ static_assert(sizeof(SlotBuffer) == 0x494, "SlotBuffer size");
 
 class Slot : public Obj, public Param, public HandlePtr {
 public:
-    // Makes the slot of `data` (0x710004c8fc).
+    /** Makes the slot of `data`. */
     Slot(Manager* owner, const data::SlotData* data);
     // The number of trigger sets and action sets a slot follows.
     static const s32 EVENT_SET_COUNT = 4;
 
-    // (0x710004cb1c)
     ~Slot() override;
 
-    // Gives the slot back to the manager (0x710004d0a8); nothing to do once a frame (0x710004d0b4).
+    /** Gives the slot back to the manager; nothing to do once a frame. */
     void Release() override;
     void Update() override;
 
-    // The data a slot without its own uses: none (0x7100050858).
+    /** The data a slot without its own uses: none. */
     virtual const data::SlotData* const* GetDefaultData() {
         static const data::SlotData* s_DefaultData = DefaultData();
         return &s_DefaultData;
     }
     static const data::SlotData* DefaultData() { return nullptr; }
-    // The values sent to the back end: the slot's own, plus its parent's and its action sets'
-    // (0x710004fdf8-0x7100050768; the Param vtable reaches them through thunks).
+    /**
+     * The values sent to the back end: the slot's own, plus its parent's and its action sets' (the
+     * Param vtable reaches them through thunks).
+     */
     f32 CalcVolume() const override;
     f32 CalcPan() const override;
     f32 CalcSpan() const override;
@@ -101,95 +95,65 @@ public:
     f32 CalcSendAuxB() const override;
     f32 CalcSendAuxC() const override;
 
-    // Moves the slot's values and the action set volumes by `frames` (0x710004d0b8).
+    /** Moves the slot's values and the action set volumes by `frames`. */
     void UpdateParam(f32 frames);
-    // Runs each voice's frame (Obj::Update) (0x710004d12c, 0x710004d17c, 0x710004d1cc).
+    /** Runs each voice's frame (Obj::Update). */
     void UpdateVoices();
     void UpdateSeqVoices();
     void UpdateVibVoices();
-    // Releases the voices that have stopped (0x710004d21c).
+    /** Releases the voices that have stopped. */
     void ReleaseStoppedVoices();
-    // Moves each voice's values by `frames` (Voice::IsPlayable) (0x710004d2d4, 0x710004d334,
-    // 0x710004d394).
+    /** Moves each voice's values by `frames` (Voice::IsPlayable). */
     void UpdateVoiceParam(f32 frames);
     void UpdateSeqVoiceParam(f32 frames);
     void UpdateVibVoiceParam(f32 frames);
-    // Asks the back end to update the plain voices (0x710004d3f4).
+    /** Asks the back end to update the plain voices. */
     void RequestUpdateVoices();
-    // Adds a voice to the slot and takes one out, giving it back to the manager's pool
-    // (0x710004d444-0x710004d998).
+    /** Adds a voice to the slot and takes one out, giving it back to the manager's pool. */
     void AddVoice(Voice* voice);
     void RemoveVoice(Voice* voice);
     void AddVoice(SeqVoice* voice);
     void RemoveVoice(SeqVoice* voice);
     void AddVoice(VibVoice* voice);
     void RemoveVoice(VibVoice* voice);
-    // Whether `voice` may play: checks its data's decimation and limit and the slot's voice
-    // limit, stopping the voice of the lowest priority to make room (0x710004daf0, 0x710004e490,
-    // 0x710004edbc).
+    /**
+     * Whether `voice` may play: checks its data's decimation and limit and the slot's voice limit,
+     * stopping the voice of the lowest priority to make room.
+     */
     bool IsPlayable(Voice* voice);
     bool IsPlayable(SeqVoice* voice);
     bool IsPlayable(VibVoice* voice);
-    // The voice called `name` (that `actor` plays) (0x710004f2c8, 0x710004f404).
+    /** The voice called `name` (that `actor` plays). */
     Voice* FindVoice(const char* name, Actor* actor);
     Voice* FindVoice(const char* name);
-    // Stops (over `fade`) or kills the voices (of `actor`) (0x710004f4d4-0x710004f7cc).
+    /** Stops (over `fade`) or kills the voices (of `actor`). */
     void StopAllFrom(const Fade& fade, Actor* actor);
     void StopAll(Fade fade);
     void KillAllFrom(Actor* actor);
     void KillAll();
 
-    // Mute, pause and silence the slot's voices over `fade` milliseconds (0x710004f86c,
-    // 0x710004f934, 0x710004f9c4, 0x710004fa88, 0x710004fb40).
+    /** Mute, pause and silence the slot's voices over `fade` milliseconds. */
     void Mute(f32 fade, bool force);
     void ResumeMute(f32 fade);
     void Pause(f32 fade);
     void ResumePause(f32 fade);
     void Silent(f32 rate, f32 fade);
 
-    // Starts the slot's signals (0x710004c3c0).
+    /** Starts the slot's signals. */
     void Initialize();
-    // Whether a voice of `actor` plays (0x710004fc4c); how many voices play the data called
-    // `name` (0x710004fd24).
+    /** Whether a voice of `actor` plays; how many voices play the data called `name`. */
     bool IsActiveFrom(Actor* actor);
     s32 CountVoice(const char* name);
-    // Whether this slot or a parent uses the filter (0x7100050800).
+    /** Whether this slot or a parent uses the filter. */
     bool IsFilterActive() const;
-    // The filter value it fades with (its slot 13). FIXME: not in the function list yet.
-    f32 CalcBiquadFade();
 
-    // FIXME: a second set of names was declared for the functions above, after where the
-    // manager calls them: UpdateTarget (UpdateSeqVoices), UpdateReleases (UpdateVibVoices),
-    // UpdateSeqVoiceParams/UpdateVoiceParams/UpdateVibVoiceParams (UpdateVoiceParam,
-    // UpdateSeqVoiceParam, UpdateVibVoiceParam), Apply (RequestUpdateVoices), StopAllSE and
-    // StopVoices (StopAllFrom, StopAll), RemoveActor (KillAllFrom), IsOwner (IsActiveFrom),
-    // ReleaseVoice/ReleaseVibVoice (RemoveVoice), IsVoiceActive/IsVibVoiceActive (IsPlayable) and
-    // IsBiquadActive (IsFilterActive). The callers use the names above.
-
-    // Its place in the manager's list of slots (Manager::m_Slots). FIXME: also declared as a
-    // LinkNode m_ManagerNode.
+    // Its place in the manager's list of slots (Manager::m_Slots).
     fnd::ListNode<Slot> m_Node;  // 0x8a0
-    union {
-        // Its copy of the slot data; its name is compared by GetSlotHandle (FIXME: also declared
-        // as a char m_SlotName[0x40]).
-        data::SlotBuffer m_Data;  // 0x8b0
-        // FIXME: the slot data's five numbers (m_Data.m_DataValues) as they are read.
-        struct {
-            u8 pad_8b0[0x930 - 0x8b0];
-            // How many voices may play at once (negative: any).
-            s32 m_VoiceLimit;  // 0x930
-            // Multiplies the volume; added to the filters.
-            f32 m_SlotVolume;  // 0x934
-            f32 m_LpfOffset;   // 0x938
-            f32 m_HpfOffset;   // 0x93c
-            // Above 0 while the slot's filter is in use.
-            s32 m_FilterCount;  // 0x940
-        };
-    };
+    // Its copy of the slot data; GetSlotHandle compares its name.
+    data::SlotBuffer m_Data;  // 0x8b0
     mutable Handle m_Parent;  // 0xd48
-    // The voices playing through the slot, in three lists: the first threads them through
-    // Voice::m_SlotNode (offset 0xa40), the other two through m_SlotSubNode (0xa50). FIXME: also
-    // declared as fnd::OffsetLists of each kind of voice; which kinds each holds is provisional.
+    // The voices playing through the slot: the plain ones, linked by Voice::m_SlotNode, and the
+    // sequence and vibration voices, linked by their m_SlotSubNode.
     fnd::LinkList<Voice> m_Voices;     // 0xd58
     fnd::LinkList<SeqVoice> m_SeqVoices;  // 0xd80
     fnd::LinkList<VibVoice> m_VibVoices;  // 0xda8
@@ -206,7 +170,7 @@ public:
     mutable Fade::CtrlTypeTime m_ActionVolumes[EVENT_SET_COUNT];  // 0xe88
 };
 static_assert(offsetof(Slot, m_Data) == 0x8b0, "Slot::m_Data");
-static_assert(offsetof(Slot, m_VoiceLimit) == 0x930, "Slot::m_VoiceLimit");
+static_assert(offsetof(data::SlotBuffer, m_VoiceLimit) == 0x80, "SlotBuffer::m_VoiceLimit");
 static_assert(offsetof(Slot, m_Parent) == 0xd48, "Slot::m_Parent");
 static_assert(offsetof(Slot, m_Mutex) == 0xde8, "Slot::m_Mutex");
 static_assert(offsetof(Slot, m_ActionVolumes) == 0xe88, "Slot::m_ActionVolumes");

@@ -25,7 +25,6 @@ inline nn::os::MutexType* GetAudioMutex() { return &snd::target::AudioSystem::Ge
 
 }  // namespace
 
-// 0x71000a89e4
 EffectCompressor::EffectCompressor()
     : EffectBase(), m_AttackTime(TimeSpan::FromNanoSeconds(20000)), m_ReleaseTime(TimeSpan::FromMilliSeconds(300)),
       m_Threshold(0.0f), m_Ratio(1.0f), m_OutGain(0.0f), m_IsMakeupGainEnabled(false), m_IsEnabled(false),
@@ -35,10 +34,9 @@ EffectCompressor::EffectCompressor()
     }
 }
 
-// 0x71000a8a5c
 EffectCompressor::~EffectCompressor() {}
 
-// 0x71000a8a84
+/** The bytes of work memory the effect needs. */
 size_t EffectCompressor::GetRequiredMemSize() const {
     int channels = ConvertChannelModeToInt(m_ChannelMode);
     int sampleRate;
@@ -55,7 +53,6 @@ size_t EffectCompressor::GetRequiredMemSize() const {
     return static_cast<size_t>(sampleRate * channels) * sizeof(int32_t);
 }
 
-// 0x71000a8ae0
 bool EffectCompressor::AddEffect(void* config, void* mixer) {
     if (m_IsActive) {
         return false;
@@ -94,7 +91,7 @@ bool EffectCompressor::AddEffect(void* config, void* mixer) {
     return true;
 }
 
-// 0x71000a8c24
+/** Tells the effect which mix channels it reads and writes. */
 void EffectCompressor::SetEffectInputOutput(const int8_t* input, const int8_t* output, int input_count,
                                             int output_count) {
     int8_t channels[8];
@@ -107,7 +104,6 @@ void EffectCompressor::SetEffectInputOutput(const int8_t* input, const int8_t* o
     nn::os::UnlockMutex(GetAudioMutex());
 }
 
-// 0x71000a8cf0
 void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     if (!m_IsActive) {
         return;
@@ -128,7 +124,6 @@ void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     m_IsActive = false;
 }
 
-// 0x71000a8d6c
 bool EffectCompressor::IsRemovable() const {
     if (!m_IsActive || m_AddedFrame >= snd::target::AudioSystem::GetInstance()->GetFrameCount()) {
         return false;
@@ -142,7 +137,6 @@ bool EffectCompressor::IsRemovable() const {
     return removable;
 }
 
-// 0x71000a8e0c
 bool EffectCompressor::SetChannelMode(ChannelMode mode) {
     unsigned int channels[6];
     channels[0] = 0;
@@ -163,7 +157,7 @@ bool EffectCompressor::SetChannelMode(ChannelMode mode) {
     return ok;
 }
 
-// 0x71000a8ea4
+/** Writes the order of the channels for the current number of channels. */
 void EffectCompressor::GetChannelIndices(int* out) const {
     int count = ConvertChannelModeToInt(m_ChannelMode);
     for (int i = 0; i < count; i++) {
@@ -171,7 +165,6 @@ void EffectCompressor::GetChannelIndices(int* out) const {
     }
 }
 
-// 0x71000a8f28
 void EffectCompressor::SetAttackTime(TimeSpan time) {
     int64_t ns = time.GetNanoSeconds();
     if (ns < 0) {
@@ -188,7 +181,7 @@ void EffectCompressor::SetAttackTime(TimeSpan time) {
     }
 }
 
-// 0x71000a8f90
+/** Sets how long the compressor takes to let go. */
 void EffectCompressor::SetReleaseTime(TimeSpan time) {
     int64_t ns = time.GetNanoSeconds();
     if (ns < 0) {
@@ -205,7 +198,6 @@ void EffectCompressor::SetReleaseTime(TimeSpan time) {
     }
 }
 
-// 0x71000a8ffc
 void EffectCompressor::SetThreshold(float threshold) {
     m_Threshold = threshold > 0.0f ? 0.0f : (threshold < -50.0f ? -50.0f : threshold);
     if (m_IsActive) {
@@ -215,7 +207,7 @@ void EffectCompressor::SetThreshold(float threshold) {
     }
 }
 
-// 0x71000a9068
+/** Sets how strongly the sound above the threshold is pressed. */
 void EffectCompressor::SetRatio(float ratio) {
     m_Ratio = ratio > 30.0f ? 30.0f : (ratio < 1.0f ? 1.0f : ratio);
     if (m_IsActive) {
@@ -225,7 +217,7 @@ void EffectCompressor::SetRatio(float ratio) {
     }
 }
 
-// 0x71000a90d0
+/** Sets the gain of the output. */
 void EffectCompressor::SetOutGain(float gain) {
     m_OutGain = gain > 10.0f ? 10.0f : (gain < -30.0f ? -30.0f : gain);
     if (m_IsActive) {
@@ -235,8 +227,7 @@ void EffectCompressor::SetOutGain(float gain) {
     }
 }
 
-// 0x71000a9138
-// As in the game, `enabled` is not kept: the renderer gets the stored flag.
+/** As in the game, `enabled` is not kept: the renderer gets the stored flag. */
 void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
     if (m_IsActive) {
         nn::os::LockMutex(GetAudioMutex());
@@ -245,10 +236,9 @@ void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
     }
 }
 
-// 0x71000a9188
 bool EffectCompressor::IsEnabled() const { return m_IsEnabled; }
 
-// 0x71000a9190
+/** Turns the effect on or off. */
 void EffectCompressor::SetEnabled(bool enabled) {
     m_IsEnabled = enabled;
     if (m_IsActive) {
@@ -258,7 +248,6 @@ void EffectCompressor::SetEnabled(bool enabled) {
     }
 }
 
-// 0x71000a91e8
 int EffectCompressor::GetEffectType() const { return 6; }
 
 }  // namespace atk

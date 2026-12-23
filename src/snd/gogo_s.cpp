@@ -10,6 +10,7 @@
 #include "as/string.h"
 #include "mem/manager.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
 #include "snd/battle.h"
 #include "snd/custom_bgm.h"
 #include "snd/data/data.h"
@@ -48,58 +49,50 @@ namespace env {
 void ClearKeepVoices();
 }  // namespace env
 
-// The battle music (0x71025dbb90), made by GogoS::Initialize.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The battle music, made by GogoS::Initialize.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Battle* g_Battle;
 
-// The game's other two sound objects (0x71025e13a8, 0x71025e1478), made by GogoS::Initialize.
+// The game's other two sound objects, made by GogoS::Initialize.
 Gobj* g_Gobj;
-GogoSWork* g_GogoSWork;
+RayVoice* g_RayVoice;
 
-// The music channels RefreshBGMChannels saved for ChangeBadgeBGM (0x7102546128).
+// The music channels RefreshBGMChannels saved for ChangeBadgeBGM.
 std::vector<GogoS::SavedEntry> g_SavedBGMEntries;
 
 namespace fx {
-// The mono effect `handle` names (src/snd/fx/fx_sample.cpp): out of line before the link, so
-// Update's handle copies are not its allocas then and its closing SetVolume stays a tail call.
+/**
+ * The mono effect `handle` names (src/snd/fx/fx_sample.cpp): out of line before the link, so
+ * Update's handle copies are not its allocas then and its closing SetVolume stays a tail call.
+ */
 FxSample* GetMonoEffect(Handle& handle);
 }  // namespace fx
 
 namespace {
 
-// FIXME: wld::fld::maplink::Manager has no layout declared yet; these are the parts the map
-// change reads: its state and the two forms of the name of the map it goes to.
-struct MaplinkState {
-    u8 pad_000[0x10];
-    u32 m_State;  // 0x10
-    u8 pad_014[0x448 - 0x14];
-    std::string m_NextMapName;  // 0x448
-    u8 pad_460[0x5f8 - 0x460];
-    as::string m_NextMapId;  // 0x5f8
-};
-
-// The map the field changes to, or null: in the states 1, 4 and 5 the map link's id if it has
-// one, else (and in the states 2 and 3) its name if it is not empty.
+/**
+ * The map the field changes to, or null: the one the player arrives in, or, on the
+ * way out by a link (and when there is no other), the one that link leads to.
+ */
 const char* GetNextMapName() {
-    const MaplinkState* link =
-        reinterpret_cast<const MaplinkState*>(wld::fld::g_Manager->m_MaplinkManager);
-    u32 state = link->m_State;
+    const wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    u32 state = links->m_ArriveSide;
     if (state <= 5) {
         u32 bit = 1u << state;
         if ((bit & 0x32) != 0) {
-            if (link->m_NextMapId.c_str_or_null() != nullptr) {
-                return link->m_NextMapId.c_str_or_null();
+            if (links->m_EnterName.c_str_or_null() != nullptr) {
+                return links->m_EnterName.c_str_or_null();
             }
         } else if ((bit & 0xc) == 0) {
             return nullptr;
         }
-        const char* name = link->m_NextMapName.c_str();
+        const char* name = links->m_ExitLink.m_NextMap.c_str();
         return *name != '\0' ? name : nullptr;
     }
     return nullptr;
 }
 
-// Runs `func` on every voice, sequence voice and vibration voice of every slot.
+/** Runs `func` on every voice, sequence voice and vibration voice of every slot. */
 template <typename Func>
 void ForEachVoice(Func func) {
     for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
@@ -117,6 +110,7 @@ void ForEachVoice(Func func) {
     }
 }
 
+/** Stops every sound for which `pred` is true. */
 template <typename Pred>
 void StopVoicesIf(f32 fade, bool force, Pred pred) {
     for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
@@ -138,16 +132,16 @@ void StopVoicesIf(f32 fade, bool force, Pred pred) {
     }
 }
 
-// Runs `func` on every active sound signal.
+/** Runs `func` on every active sound signal. */
 template <typename Func>
 void ForEachSignal(Func func) {
-    for (SoundSignal* signal = Manager::s_Instance->m_ReleasedSignals.Front(); signal != nullptr;
+    for (SoundSignal* signal = Manager::s_Instance->m_PlayingSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
         func(signal);
     }
 }
 
-// Moves a ramp by `frames` frames.
+/** Moves a ramp by `frames` frames. */
 void AdvanceRamp(GogoS::Ramp& ramp, f32 frames) {
     if (ramp.m_Step != 0.0f) {
         ramp.m_Value += frames * ramp.m_Step;
@@ -158,7 +152,7 @@ void AdvanceRamp(GogoS::Ramp& ramp, f32 frames) {
     }
 }
 
-// Moves the three ramps of a silence; it ends once none moves.
+/** Moves the three ramps of a silence; it ends once none moves. */
 void AdvanceSilent(GogoS::Silent& silent, f32 frames) {
     AdvanceRamp(silent.m_BGM, frames);
     AdvanceRamp(silent.m_Amb, frames);
@@ -168,7 +162,7 @@ void AdvanceSilent(GogoS::Silent& silent, f32 frames) {
     }
 }
 
-// Starts a ramp to `target` over `fade` milliseconds.
+/** Starts a ramp to `target` over `fade` milliseconds. */
 void StartRamp(GogoS::Ramp& ramp, f32 target, f32 fade) {
     ramp.m_Target = target;
     if (fade == 0.0f) {
@@ -179,56 +173,57 @@ void StartRamp(GogoS::Ramp& ramp, f32 target, f32 fade) {
     }
 }
 
-// The mono effect behind `handle`, null when it is not one.
+/** The mono effect behind `handle`, null when it is not one. */
 fx::FxSample* GetMonoFx(Handle& handle) {
     Handle copy = handle;
     return copy.DynamicCast<fx::FxSample>();
 }
 
-// The back end parameters of a mono effect.
-fx::FxSample::Param* GetMonoParam(Handle& handle) {
+/** The toolkit effect of a mono effect. */
+nn::atk::FxSample* GetMonoParam(Handle& handle) {
     Handle copy = handle;
     fx::FxSample* fx = copy.DynamicCast<fx::FxSample>();
-    return fx != nullptr ? fx->GetMonoTarget()->m_Param : nullptr;
+    return fx != nullptr ? fx->GetMonoAux() : nullptr;
 }
 
-// Sets the low-pass filter of a new mono effect: 4000 Hz, Q 0.1.
+/** Sets the low-pass filter of a new mono effect: 4000 Hz, Q 0.1. */
 void SetupMonoFilter(Handle& handle) {
-    fx::FxSample::Param* param = handle.DynamicCast<fx::FxSample>()->GetMonoTarget()->m_Param;
-    param->m_Filter->m_Coef->SetType(coef::FILTER_TYPE_LPF);
-    coef::Lpf* lpf = static_cast<coef::Lpf*>(param->m_Filter->m_Coef->GetFilter());
+    nn::atk::FxSample* param = handle.DynamicCast<fx::FxSample>()->GetMonoAux();
+    param->m_BiQuad->m_Coef->SetType(coef::FILTER_TYPE_LPF);
+    coef::Lpf* lpf = static_cast<coef::Lpf*>(param->m_BiQuad->m_Coef->GetFilter());
     lpf->m_Frequency = 4000;
     lpf->m_Q = 0.1f;
     lpf->m_Bandwidth = 0.0f;
     lpf->m_UseBandwidth = false;
-    nn::os::LockMutex(&param->m_Mutex);
+    param->m_Mutex.Lock();
     lpf->Calc();
-    nn::os::UnlockMutex(&param->m_Mutex);
+    param->m_Mutex.Unlock();
 }
 
-// Both mono effects of the music take the music's rate and filter.
+/** Both mono effects of the music take the music's rate and filter. */
 void ApplyMonoBGM(GogoS::Mono& mono, f32 lpf_max, bool rate) {
     Handle& first = g_GogoS->m_FxMonoBGM;
     mono.m_LpfMax = lpf_max;
     if (fx::FxSample* fx = GetMonoFx(first)) {
         if (rate) {
-            fx->GetMonoTarget()->m_Param->m_Rate = mono.m_Value;
+            fx->GetMonoAux()->m_Crossfeed = mono.m_Value;
         }
-        fx->GetMonoTarget()->m_Param->m_LpfMax = mono.m_LpfMax;
+        fx->GetMonoAux()->m_Wet = mono.m_LpfMax;
     }
     if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMonoBGM2)) {
         if (rate) {
-            fx->GetMonoTarget()->m_Param->m_Rate = mono.m_Value;
-            // FAKE: main's tail (the filter store, shared by both callers' paths) forms fx + 0x8b0
-            // from the phi'd fx; without this the rate store's address is reused and the phi is of it.
+            fx->GetMonoAux()->m_Crossfeed = mono.m_Value;
+            // FAKE: keeps the effect in a value of its own, so that both paths share the store of the filter.
             FAKE_VALUE(fx);
         }
-        fx->GetMonoTarget()->m_Param->m_LpfMax = mono.m_LpfMax;
+        fx->GetMonoAux()->m_Wet = mono.m_LpfMax;
     }
 }
 
-// Whether the first two channels of the entry play the same music (the badge's set plays one
-// piece on all of them).
+/**
+ * Whether the first two channels of the entry play the same music (the badge's set plays one
+ * piece on all of them).
+ */
 bool IsMergedEntry(BGM::Entry& entry) {
     auto& first = entry.m_Channels[0].m_Voice;
     auto& second = entry.m_Channels[1].m_Voice;
@@ -255,6 +250,7 @@ void SilentCinemaIn(f32 fade) {
     }
 }
 
+/** Lowers the music, the environment and the sounds as the constants for houses say. */
 void SilentHouseIn(f32 fade) {
     GogoS::Silent& silent = g_GogoS->m_SilentHouse;
     silent.m_BGM.m_Target = data::GetDefineData("SND_VOLUME_HOUSE_BGM")->value.f;
@@ -263,22 +259,21 @@ void SilentHouseIn(f32 fade) {
     silent.Start(fade);
 }
 
-// The members' initialisers set the silences, the mono rates and the handles.
-// 0x71003c18f4
+/** The members' initialisers set the silences, the mono rates and the handles. */
 GogoS::GogoS()
     : m_SilentTalkField{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
-      m_Unk284{0, 0},
+      reserved_284{0, 0},
       m_SilentTalkDisableBGM(false),
       m_SilentTalkBattle{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
-      m_Unk2b0(),
+      reserved_2b0(),
       m_SilentCinema{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
       m_DisableSilentCinemaIn(false),
       m_DisableSilentCinemaOut(false),
-      m_Unk2de(0),
+      reserved_2de(0),
       m_SilentHouse{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
-      m_Unk308(),
+      reserved_308(),
       m_SilentPause{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
-      m_Unk334(),
+      reserved_334(),
       m_BGMVolume(1.0f),
       m_Mono(),
       m_MonoBGM(),
@@ -292,11 +287,10 @@ GogoS::GogoS()
     SetInstance(this);
 }
 
-// 0x71003c1b1c
 GogoS::~GogoS() {
-    delete g_GogoSWork;
-    g_GogoSWork = nullptr;
-    m_Work = nullptr;
+    delete g_RayVoice;
+    g_RayVoice = nullptr;
+    m_RayVoice = nullptr;
     delete g_Gobj;
     g_Gobj = nullptr;
     m_Gobj = nullptr;
@@ -311,7 +305,6 @@ GogoS::~GogoS() {
     SetInstance(nullptr);
 }
 
-// 0x71003c1cc4
 void GogoS::Initialize() {
     Game::Initialize();
     // The game's music player and fanfares take the place of the library's.
@@ -328,15 +321,14 @@ void GogoS::Initialize() {
     m_Battle = g_Battle;
     g_Gobj = new Gobj;
     m_Gobj = g_Gobj;
-    g_GogoSWork = new GogoSWork;
-    m_Work = g_GogoSWork;
+    g_RayVoice = new RayVoice;
+    m_RayVoice = g_RayVoice;
 }
 
-// 0x71003c1edc
 void GogoS::Finalize() {
-    delete g_GogoSWork;
-    g_GogoSWork = nullptr;
-    m_Work = nullptr;
+    delete g_RayVoice;
+    g_RayVoice = nullptr;
+    m_RayVoice = nullptr;
     delete g_Gobj;
     g_Gobj = nullptr;
     m_Gobj = nullptr;
@@ -350,11 +342,9 @@ void GogoS::Finalize() {
     Game::Finalize();
 }
 
-// Out of line in main (0x71003c2278), called twice from Update; defined below.
 template <>
 fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>();
 
-// 0x71003c1fec
 void GogoS::Update() {
     if (!m_Initialized) {
         return;
@@ -384,7 +374,7 @@ void GogoS::Update() {
             m_Mono.m_Step = 0.0f;
         }
         if (fx::FxSample* fx = fx::GetMonoEffect(g_GogoS->m_FxMono)) {
-            fx->GetMonoTarget()->m_Param->m_Rate = m_Mono.m_Value;
+            fx->GetMonoAux()->m_Crossfeed = m_Mono.m_Value;
         }
     }
     if (m_MonoBGM.m_Step != 0.0f) {
@@ -394,24 +384,23 @@ void GogoS::Update() {
             m_MonoBGM.m_Step = 0.0f;
         }
         if (fx::FxSample* fx = fx::GetMonoEffect(g_GogoS->m_FxMonoBGM)) {
-            fx->GetMonoTarget()->m_Param->m_Rate = m_MonoBGM.m_Value;
+            fx->GetMonoAux()->m_Crossfeed = m_MonoBGM.m_Value;
         }
         if (fx::FxSample* fx = fx::GetMonoEffect(g_GogoS->m_FxMonoBGM2)) {
-            fx->GetMonoTarget()->m_Param->m_Rate = m_MonoBGM.m_Value;
+            fx->GetMonoAux()->m_Crossfeed = m_MonoBGM.m_Value;
         }
     }
     m_Battle->Update();
     if (m_Gobj->m_Enabled) {
         m_Gobj->Update();
     }
-    m_Work->Update();
+    m_RayVoice->Update();
     const char* course = pouch::g_PouchData->courseName.c_str();
     m_IsWinCourse = strcmp(course, "win") == 0 || strcmp(course, "mri") == 0;
     // Mario's own voice is silent while he is Shadow Mario (the kagemario mode).
     slot::SetVolume("SE_Voice_Player", pouch::g_PouchData->kagemarioMode ? 0.0f : 1.0f, 0.0f);
 }
 
-// 0x71003c259c
 void GogoS::UpdateEnv() {
     if (!m_Initialized) {
         return;
@@ -559,7 +548,6 @@ void GogoS::UpdateEnv() {
     }
 }
 
-// 0x71003c31b8
 void GogoS::ReleaseMap() {
     m_Gobj->Clear();
     g_Manager->m_MoonMode = 0;
@@ -582,11 +570,10 @@ void GogoS::ReleaseMap() {
     slot::SetLPF("DistantView_BGM", distantLpf, 0.0f);
 }
 
-// 0x71003c3304
-// FAKE: noinline: main keeps it out of line from wld::fld::Manager::exitMap.
+// FAKE: noinline: the original keeps it out of line from wld::fld::Manager::exitMap.
 __attribute__((noinline)) void GogoS::Reset() {
-    GogoSWork* work = m_Work;
-    for (GogoSWork::Entry& entry : work->m_Entries) {
+    RayVoice* work = m_RayVoice;
+    for (RayVoice::Entry& entry : work->m_Entries) {
         entry.m_State = 0;
     }
     work->m_Count = 0;
@@ -617,7 +604,6 @@ __attribute__((noinline)) void GogoS::Reset() {
     m_DisposName.assign("");
 }
 
-// 0x71003c3444
 void GogoS::ResumeMenuOut(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -633,7 +619,6 @@ void GogoS::ResumeMenuOut(f32 fade) {
     m_SilentPause.m_Active = true;
 }
 
-// 0x71003c35e4
 void GogoS::ResumeWorldOut(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -652,7 +637,6 @@ void GogoS::ResumeWorldOut(f32 fade) {
     m_SilentPause.m_Active = true;
 }
 
-// 0x71003c38c0
 void GogoS::ExitField(f32 fade) {
     if (GetBGM()->IsActiveTimer()) {
         GetBGM()->StopTimer(500.0f);
@@ -673,7 +657,6 @@ void GogoS::ExitField(f32 fade) {
     GetBGM()->Clear(fade);
 }
 
-// 0x71003c39d4
 void GogoS::ExitFieldSE(f32 fade) {
     // Within one course the ambience changes over its own length in that mode.
     if (m_MapChangeFadeSameCourceMode) {
@@ -692,7 +675,6 @@ void GogoS::ExitFieldSE(f32 fade) {
     slot::SetVolume("SE_Vib", 0.0f, fade);
 }
 
-// 0x71003c3b2c
 void GogoS::PauseFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -705,7 +687,6 @@ void GogoS::PauseFieldSE(f32 fade) {
     ForEachSignal([](SoundSignal* signal) { SoundSignal::Pause(signal); });
 }
 
-// 0x71003c3cf8
 void GogoS::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -715,7 +696,6 @@ void GogoS::StopFieldSE(f32 fade) {
     });
 }
 
-// 0x71003c3ef4
 void GogoS::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -725,7 +705,6 @@ void GogoS::StopBattleSE(f32 fade) {
     });
 }
 
-// 0x71003c40f0
 void GogoS::ResumeFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -738,9 +717,9 @@ void GogoS::ResumeFieldSE(f32 fade) {
     ForEachSignal([](SoundSignal* signal) { SoundSignal::Resume(signal); });
 }
 
-// Not while a battle runs, NPCs wait to enter one, one starts or the pouch flag at 0x49a5 is set.
-// FIXME: 0x49a5 is PouchData::gameoverNoCheck by the current layout; a battle flag seems likelier.
-// 0x71003c4280
+/**
+ * Not while a battle runs, NPCs wait to enter one, one starts or PouchData::gameoverNoCheck is set.
+ */
 void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
     wld::fld::Manager* field = wld::fld::g_Manager;
     if (field == nullptr || field->m_InBattle || static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) > 0 ||
@@ -756,11 +735,9 @@ void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
     }
 }
 
-// Out of line in main (0x71003c70dc), called from Setup; defined below.
 template <>
 fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>();
 
-// 0x71003c434c
 void GogoS::Setup() {
     if (Manager::s_Instance->IsDisabled()) {
         return;
@@ -824,7 +801,6 @@ void GogoS::Setup() {
     m_BridgeMain.DynamicCast<fx::FxMultiBridge>()->Add(m_FxMono);
 }
 
-// 0x71003c4db4
 void GogoS::ChangeFxEQ(const char* id) {
     const data::FinalMixData* data = data::FindFinalMixData(id);
     if (data == nullptr) {
@@ -843,7 +819,6 @@ void GogoS::ChangeFxEQ(const char* id) {
     m_FinalMixData = data;
 }
 
-// 0x71003c4f80
 void GogoS::SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     Mono& mono = m_MonoBGM;
     if (fade == 0.0f) {
@@ -860,7 +835,6 @@ void GogoS::SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     }
 }
 
-// 0x71003c50f8
 void GogoS::SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     Mono& mono = m_MonoBGM;
     if (fade == 0.0f) {
@@ -879,15 +853,13 @@ void GogoS::SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade) {
 
 static inline BGM::Entry* TopEntry(CustomBGM* bgm);
 
-// 0x71003c5270
 void GogoS::SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade) {
     CustomBGM* bgm = GetBGM();
     if (m_BadgeBGMPM2 && bgm->m_Stack.size() != 0) {
         BGM::Entry& entry = *TopEntry(bgm);
         if (IsMergedEntry(entry)) {
             // The first channel plays them all at the loudest volume asked for.
-            // FAKE: byte offset from the entry, as in SetTrackVolume: GetChannel(ch) folds into the
-            // vector's end pointer where main indexes from the entry's register.
+            // FAKE: entry.GetChannel(ch), spelled as an address from the entry, as in SetTrackVolume.
             reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(&entry) + static_cast<u32>(ch) * sizeof(BGM::Channel))->m_Volume = vol;
             f32 loudest = entry.m_Channels[0].m_Voice.GetPtr() != nullptr
                               ? fmaxf(entry.m_Channels[0].m_Volume, 0.0f)
@@ -907,7 +879,7 @@ void GogoS::SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade) {
     bgm::SetVolume(ch, vol, fade);
 }
 
-// 0x71003c5544
+/** The volume of a music channel; with the old music badge, that of the track on top. */
 f32 GogoS::GetVolumeForCrossFade(s32 ch) {
     CustomBGM* bgm = GetBGM();
     if (m_BadgeBGMPM2) {
@@ -922,7 +894,6 @@ f32 GogoS::GetVolumeForCrossFade(s32 ch) {
     return bgm::GetVolume(ch);
 }
 
-// 0x71003c560c
 void GogoS::MergeChannels(BGM::Entry& entry, f32 fade) {
     if (!IsMergedEntry(entry)) {
         return;
@@ -940,15 +911,13 @@ void GogoS::MergeChannels(BGM::Entry& entry, f32 fade) {
     }
 }
 
-// The music's top entry as a pointer: a reference from `back()` is dereferenceable, which lets the
-// first channel's volume be read before its voice test (a select where main branches).
+/** The music's top entry. */
 static inline BGM::Entry* TopEntry(CustomBGM* bgm) {
     return &bgm->m_Stack.back();
 }
 
-// 0x71003c5868
 void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
-    // FAKE: register hint: main keeps `ch` in x20 and the second channel in x21.
+    // FAKE: an empty asm, so that `ch` gets its register first.
     FAKE_VALUE(ch);
     if (!m_BadgeBGMPM2 || GetBGM()->m_Stack.size() == 0) {
         GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
@@ -957,8 +926,7 @@ void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     {
         BGM::Entry& entry = *TopEntry(GetBGM());
         if (IsMergedEntry(entry)) {
-            // FAKE: byte offset: main indexes the channel from the entry's register (`umaddl` on x19,
-            // `str [x8, #0x58]`); `entry.GetChannel(ch)` folds into the end pointer.
+            // FAKE: entry.GetChannel(ch), spelled as an address from the entry.
             reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(entry.m_Channels) +
                                             static_cast<u32>(ch) * sizeof(BGM::Channel))
                 ->m_TrackVolume = vol;
@@ -977,11 +945,9 @@ void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
             return;
         }
     }
-    // Main reads the BGM again here (after the merge test's calls, and on the paths without them).
     GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
 }
 
-// 0x71003c5ac0
 void GogoS::PauseMenuIn(f32 fade, f32 bgm_vol) {
     if (!m_Initialized) {
         return;
@@ -997,7 +963,6 @@ void GogoS::PauseMenuIn(f32 fade, f32 bgm_vol) {
     m_SilentPause.m_Active = true;
 }
 
-// 0x71003c5c68
 void GogoS::PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     if (!m_Initialized) {
         return;
@@ -1016,7 +981,6 @@ void GogoS::PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     m_SilentPause.m_Active = true;
 }
 
-// 0x71003c5f58
 void GogoS::StopAfterSkip(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -1026,7 +990,6 @@ void GogoS::StopAfterSkip(f32 fade) {
     });
 }
 
-// 0x71003c6160
 void GogoS::RefreshBGMChannels() {
     CustomBGM* bgm = GetBGM();
     if (bgm->m_Stack.size() == 0) {
@@ -1067,7 +1030,7 @@ void GogoS::RefreshBGMChannels() {
     }
 }
 
-// 0x71003c6828
+/** Changes the running music to the version the sound badges ask for. */
 void GogoS::ChangeBadgeBGM() {
     CustomBGM* bgm = GetBGM();
     if (bgm->m_Stack.size() == 0) {
@@ -1101,7 +1064,6 @@ void GogoS::ChangeBadgeBGM() {
             } else if (saved.m_Paused) {
                 voice->Pause(0.0f, false);
             }
-            // GetBGM() again: main reloads the music player for the list.
             PushPendingVoice(GetBGM()->m_PendingVoices, voice, channel.m_FlagName);
         }
         MergeChannels(entry, fade);
@@ -1110,7 +1072,6 @@ void GogoS::ChangeBadgeBGM() {
     }
 }
 
-// 0x71003c30bc
 void GogoS::PrepareField() {
     snd::PrepareField();
     m_Gobj->Prepare();
@@ -1131,19 +1092,14 @@ void GogoS::PrepareField() {
     m_PauseSlot = g_Manager->GetSlotHandle("SE_Special");
 }
 
-// 0x71003c6e84
 const char* Game::GetBGMSlotName() { return "BGM_Master"; }
 
-// 0x71003c6e90
 const char* Game::GetFFSlotName() { return "FF_Master"; }
 
-// 0x71003c6e9c
 const char* Game::GetSESlotName() { return "SE_Master"; }
 
-// 0x71003c6ea8
 const char* Game::GetAmbSlotName() { return "AMB_Master"; }
 
-// 0x71003c2278
 template <>
 fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
     if (GetPtr() == nullptr) {
@@ -1155,7 +1111,6 @@ fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
     return Get<fx::FxSimpleLimiter>();
 }
 
-// 0x71003c70dc
 template <>
 fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>() {
     if (GetPtr() == nullptr) {
@@ -1167,7 +1122,6 @@ fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>() {
     return Get<fx::FxFinalMix>();
 }
 
-// 0x71003c2384
 fx::FxMS* GogoS::GetFxMS(Handle& handle) {
     if (handle.GetPtr() == nullptr) {
         return nullptr;
@@ -1178,7 +1132,6 @@ fx::FxMS* GogoS::GetFxMS(Handle& handle) {
     return handle.Get<fx::FxMS>();
 }
 
-// 0x71003c2490
 fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) {
     if (handle.GetPtr() == nullptr) {
         return nullptr;
@@ -1189,10 +1142,8 @@ fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) {
     return handle.Get<fx::FxMSEQ>();
 }
 
-// 0x71003c30a8
 f32 GogoS::GetPlaySpeed() { return sys::time::g_TimeManager->m_Timers[1].m_Rate; }
 
-// 0x71003c6b08
 void GogoS::ResetBadgeBGM() {
     if (m_BadgeBGMPM2) {
         g_Manager->m_BadgeBGMMode = 0;
@@ -1204,7 +1155,6 @@ void GogoS::ResetBadgeBGM() {
     }
 }
 
-// 0x71003c6b5c
 void GogoS::StopMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {
@@ -1212,7 +1162,7 @@ void GogoS::StopMusicBox(f32 fade) {
     }
 }
 
-// 0x71003c6bdc
+/** Pauses the music of the sound test. */
 void GogoS::PauseMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {
@@ -1220,7 +1170,7 @@ void GogoS::PauseMusicBox(f32 fade) {
     }
 }
 
-// 0x71003c6c48
+/** Lets the music of the sound test go on. */
 void GogoS::ResumeMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {

@@ -1,13 +1,10 @@
-// FAKE: a second copy of the class's vtable: main reaches snd::target::FxBase's vtable and its RuntimeTypeInfo static
-// (and guard) through the GOT inside fx_sample's own copies (GetRuntimeTypeInfo 0x7100868260, FxBase D2
-// 0x71008682b4, FxSample ctor 0x71008677cc). Under ThinLTO a definition is dso_local only if every module
-// holding a copy is linked no later than the prevailing one; main has another LTO module with these
-// copies linked after fx_sample. This unit sorts right after fx/fx_sample and makes the copies. Not part
-// of main.
+// FAKE: this unit is not part of the original. It holds one more copy of snd::target::FxBase's vtable and
+// type identity, linked after the one of fx/fx_sample.cpp, so that fx_sample reaches them through the
+// global offset table, as the original does.
 
 #include "snd/target/fx_base.h"
 
-// A constructor call: clang emits FxBase's vtable, GetRuntimeTypeInfo and its static here.
+/** A constructor call, for which FxBase's vtable and type identity are put into this file. */
 snd::target::FxBase* MakeTargetFxBaseCopy() {
     return new snd::target::FxBase();
 }

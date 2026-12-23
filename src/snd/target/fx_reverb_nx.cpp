@@ -10,7 +10,6 @@
 namespace snd {
 namespace target {
 
-// 0x71000993fc
 FxReverbNX::FxReverbNX(Manager* owner, const char* name, s32 type, const fx::ReverbParam* param)
     : fx::FxReverb(owner, name, type) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();

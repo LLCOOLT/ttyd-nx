@@ -18,14 +18,11 @@ void FxCpuI3dl2Reverb::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
-// 0x71000a7710
 FxCpuI3dl2Reverb::FxCpuI3dl2Reverb()
     : m_Reverb(), m_Param(), m_Channels(), m_Buffer(nullptr), m_BufferSize(0), m_ChannelCount(2), m_SampleRate(48000) {}
 
-// 0x71000a7764
 FxCpuI3dl2Reverb::~FxCpuI3dl2Reverb() {}
 
-// 0x71000a778c
 void FxCpuI3dl2Reverb::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (m_Buffer == nullptr) {
         return;
@@ -41,7 +38,6 @@ void FxCpuI3dl2Reverb::UpdateSamples(int32_t* samples, const UpdateSamplesArg& a
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
-// 0x71000a7854
 size_t FxCpuI3dl2Reverb::GetRequiredBufferSize() {
     nn::os::LockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
     size_t size = nn::audio::GetRequiredBufferSizeForAuxI3dl2Reverb(m_SampleRate, m_ChannelCount);
@@ -49,7 +45,6 @@ size_t FxCpuI3dl2Reverb::GetRequiredBufferSize() {
     return size;
 }
 
-// 0x71000a7898
 void FxCpuI3dl2Reverb::Setup(void* buffer, size_t size) {
     m_Buffer = buffer;
     m_BufferSize = size;
@@ -67,7 +62,6 @@ void FxCpuI3dl2Reverb::Setup(void* buffer, size_t size) {
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
-// 0x71000a7924
 void FxCpuI3dl2Reverb::ApplyParam() {
     if (m_Buffer == nullptr) {
         return;

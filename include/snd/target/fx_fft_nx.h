@@ -15,8 +15,10 @@ class FxEQNX;
 
 class FxFFTNX : public fx::FxFFT {
 public:
-    // What the analyser keeps for one equaliser: the bands' frequency ranges and the values their
-    // data gives for switching them on.
+    /**
+     * What the analyser keeps for one equaliser: the bands' frequency ranges and the values their
+     * data gives for switching them on.
+     */
     struct EQLink {
         // The highest level (in decibels) in each band this update.
         s32 m_Levels[nn::atk::FxEQ::BAND_COUNT];
@@ -33,24 +35,26 @@ public:
         s32 m_LastLevels[nn::atk::FxEQ::BAND_COUNT];
     };
 
-    // With one equalizer (0x710009db1c) and with two.
+    /** With one equalizer and with two. */
     FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 option);
     FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option);
     ~FxFFTNX() override;
 
     void Update() override;
     SND_RUNTIME_TYPEINFO(fx::FxFFT)
-    // Drives the equalisers' bands from the spectrum.
+    /** Drives the equalisers' bands from the spectrum. */
     void UpdateTime(f32 time) override;
-    // Takes the equalisers' band frequencies and user values.
+    /** Takes the equalisers' band frequencies and user values. */
     void Apply() override;
 
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
 
-    // Finds each band's level in the spectrum and switches on, with its gain, every band whose level
-    // reaches one of its thresholds.
+    /**
+     * Finds each band's level in the spectrum and switches on, with its gain, every band whose level
+     * reaches one of its thresholds.
+     */
     void UpdateEQ(EQLink* link, FxEQNX* eq);
 
     nn::atk::FxFFT* GetEffect() const { return static_cast<nn::atk::FxFFT*>(m_Target->m_Aux.get()); }

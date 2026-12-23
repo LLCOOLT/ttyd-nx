@@ -8,7 +8,7 @@
 
 namespace msg {
 
-// The handle table of messages.
+/** The handle table of messages. */
 const u32 HANDLE_TYPE_MESSAGE = 3;
 
 class HandlePtr : public util::HandlePtr {
@@ -16,8 +16,10 @@ public:
     HandlePtr() : util::HandlePtr(HANDLE_TYPE_MESSAGE) {}
 };
 
-// A handle to a message window (RTTI msg::Handle<msg::Message>, msg::Handle<msg::SelectMessage>;
-// script type msg::MessageHandle).
+/**
+ * A handle to a message window (RTTI msg::Handle<msg::Message>, msg::Handle<msg::SelectMessage>; script type
+ * msg::MessageHandle).
+ */
 template <class T>
 class Handle : public util::Handle<T> {
 public:
@@ -31,18 +33,19 @@ public:
     // time).
     void link(T* object) { this->setLink(static_cast<msg::HandlePtr*>(object)); }
 
-    // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
-    // src/script/msg.cpp, which instantiates it).
-    // Kept (possibly original): hidden visibility, so that the registration takes its address with adrp/add.
+    // The script's MessageHandle::opAssign (member-wise; defaulted in src/script/msg.cpp, which instantiates
+    // it).
+    // FAKE: hidden visibility, so that the registration takes its address with adrp/add.
     __attribute__((visibility("hidden"))) Handle& operator=(const Handle& other);
 
     // The message, or null when it is gone.
     T* get() const { return static_cast<T*>(static_cast<msg::HandlePtr*>(util::HandleBase::get())); }
 
-    // operator-> again, for script::WaitMessage's read of the choice (0x7100617f10).
-    // FAKE: the slot's object is read as a 64-bit word, so GVN does not carry the object from the
-    // earlier operator-> into the merge of WaitMessage's two end tests; main reads it again there
-    // from the slot, with the serial number and the handle's serial carried over.
+    // operator-> again, for script::WaitMessage's read of the choice.
+    // FAKE: the slot's object is read as a
+    // 64-bit word, so GVN does not carry the object from the earlier operator-> into the merge of
+    // WaitMessage's two end tests; main reads it again there from the slot, with the serial number and the
+    // handle's serial carried over.
     T* getSetWord() const {
         u32 index = this->m_Index;
         util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];

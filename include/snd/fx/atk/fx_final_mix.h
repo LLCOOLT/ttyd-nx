@@ -20,13 +20,13 @@ public:
     static const int HISTORY_CHANNEL_COUNT = 6;
     static const int FILTER_COUNT = 4;
 
-    // The filters and their state (class name from RTTI).
+    /** The filters and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter (0x71000b05c0).
+        /** Sets the sample rate of every filter. */
         void SetSampleRate(uint16_t rate);
 
         snd::coef::BiQuadHistory m_History[HISTORY_CHANNEL_COUNT][FILTER_COUNT];
@@ -38,7 +38,6 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // (0x71000b0970)
     void SetActive(bool active);
 
     snd::fnd::UniquePtr<BiQuad4> m_Filters;

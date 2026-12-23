@@ -75,27 +75,27 @@ const char* const LOAD_SCRIPT = "contents:/script/wld/fld/evt/evt_load.bin";
 // Where the window keeps the slot layers: its own place, 200 in front.
 const f32 LAYER_Z = 200.0f;
 
-// The place of locator `name` of `layer`, or zero when there is none.
+/** The place of locator `name` of `layer`, or zero when there is none. */
 inline const nn::util::Vector3f& LocatorPos(ui::Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
-    return locator != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
+    return locator != nullptr ? locator->m_WorldPos
                               : nn::util::Vector3f::ConstantZero;
 }
 
-// Undoes Layer::refresh(): shows every part and both scissor objects.
+/** Undoes Layer::hide(): shows every part and both scissor objects. */
 inline void ShowParts(ui::Layer& layer) {
     for (const std::unique_ptr<ui::BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// The animation on channel `channel` of the layer's model, null when the layer has no parts.
+/** The animation on channel `channel` of the layer's model, null when the layer has no parts. */
 inline gfx::ModelAnim* ChannelAnim(ui::Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return nullptr;
@@ -103,8 +103,10 @@ inline gfx::ModelAnim* ChannelAnim(ui::Layer& layer, s32 channel) {
     return layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
-// Stops the animation on channel `channel` and puts it at `frame` (how the slots pick the
-// frame of an icon's animation).
+/**
+ * Stops the animation on channel `channel` and puts it at `frame` (how the slots pick the
+ * frame of an icon's animation).
+ */
 inline void SetChannelFrame(ui::Layer& layer, s32 channel, f32 frame) {
     gfx::ModelAnim* anim = ChannelAnim(layer, channel);
     if (anim != nullptr) {
@@ -116,25 +118,25 @@ inline void SetChannelFrame(ui::Layer& layer, s32 channel, f32 frame) {
     }
 }
 
-// Whether the animation on channel 0 of `layer` has ended (or there is none).
+/** Whether the animation on channel 0 of `layer` has ended (or there is none). */
 inline bool IsAnimEnd(ui::Layer& layer) {
     gfx::ModelAnim* anim = ChannelAnim(layer, 0);
     return anim == nullptr || anim->isEnd();
 }
 
-// Whether the script context of `thread` still runs.
+/** Whether the script context of `thread` still runs. */
 inline bool IsRunning(const ScriptThread& thread) {
     // ScriptThread has an as::ContextHandle's layout.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// The save thread has nothing left to do.
+/** The save thread has nothing left to do. */
 inline bool IsSaveIdle() {
     return save::g_Manager->m_Storage->m_Tasks->isIdle();
 }
 
-// The "root" node, which the layers go under.
+/** The "root" node, which the layers go under. */
 inline ui::SceneNode* FindRootNode() {
     ui::SceneNode* root = ui::g_SceneNodes->m_First;
     while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
@@ -143,13 +145,13 @@ inline ui::SceneNode* FindRootNode() {
     return root;
 }
 
-// Whether `str` is `text` (libc++'s operator==, which main inlines).
+/** Whether `str` is `text`. */
 inline bool IsText(const std::string& str, const char* text) {
     size_t length = std::char_traits<char>::length(text);
     return length == str.size() && str.compare(0, std::string::npos, text, length) == 0;
 }
 
-// Starts `decl` of the "load" script on a thread of its own.
+/** Starts `decl` of the "load" script on a thread of its own. */
 // FAKE: always_inline (here and on PutCursor, OpenSelector and CancelDelete): main
 // inlines them at every call, but most of their calls sit where the inliner counts them cold
 // (behind several tests in a case of a large switch: threshold 45) or they cost more than 325, so
@@ -161,8 +163,10 @@ __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const
     thread.object = context.get();
 }
 
-// Makes `slot` the pouch's slot and the one it writes, unless it is the temporary or the current
-// one.
+/**
+ * Makes `slot` the pouch's slot and the one it writes, unless it is the temporary or the current
+ * one.
+ */
 inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
     if (slot != save::data::Pouch::SLOT_TEMP && slot != save::data::Pouch::SLOT_CURRENT) {
         pouch->m_Slot = slot;
@@ -170,7 +174,7 @@ inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
     }
 }
 
-// Puts the cursor on slot `slot`'s "Lct_C_".
+/** Puts the cursor on slot `slot`'s "Lct_C_". */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     const nn::util::Vector3f& pos = LocatorPos(self.m_SlotLayers[slot], "Lct_C_");
@@ -179,8 +183,10 @@ __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     }
 }
 
-// Opens the yes/no question `label` at `pos` with the cursor on row `row`; the "play" question
-// has a decide sound of its own.
+/**
+ * Opens the yes/no question `label` at `pos` with the cursor on row `row`; the "play" question
+ * has a decide sound of its own.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char* label, const math::Vec3& pos, s32 row, bool start) {
     ui::hud::Manager* hud = ui::g_Manager;
@@ -223,7 +229,7 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     opened->m_SkipOpenAnim = false;
 }
 
-// Opens a message window with `param` in front of the slots.
+/** Opens a message window with `param` in front of the slots. */
 inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -234,10 +240,10 @@ inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
     self.m_Message->m_OpenRequest = true;
 }
 
-// The same for the delete question.
+/** The same for the delete question. */
 // FAKE: a copy of OpenMessage that builds the handle empty and links it, always inlined (so before
-// OpenMessage's call): main allocates the handle's values in other registers at the two calls and
-// does not share their code.
+// OpenMessage's call): main allocates the handle's values in other registers at the two calls and does not
+// share their code.
 __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -249,18 +255,18 @@ __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const
     self.m_Message->m_OpenRequest = true;
 }
 
-// The description of a message, everything but the flag empty.
-// FAKE: the unit handle's object is cleared once more, after its vtable's store: main schedules MODE_COPY_ASK's
-// stores as in that order. A function of its own, so that the clears of the first values are gone before the link
-// and the parameter's memsets stay in their order.
+/** The description of a message, everything but the flag empty. */
+// FAKE: the unit handle's object is cleared once more, after its vtable's store: main schedules
+// MODE_COPY_ASK's stores as in that order. A function of its own, so that the clears of the first values are
+// gone before the link and the parameter's memsets stay in their order.
 inline msg::MessageParam MakeMessageParam() {
     msg::MessageParam param = {};
     param.unit.m_Object = nullptr;
-    param.flag = true;
+    param.clipScroll = true;
     return param;
 }
 
-// Closes the message window.
+/** Closes the message window. */
 // FAKE: the handle is looked up here instead of with get(), and m_OpenRequest is stored through a
 // byte pointer: main reaches the three flags from the window's address, each with an offset of its
 // own (with plain members CodeGenPrepare rebases them on m_OpenRequest's address).
@@ -278,7 +284,7 @@ inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
     message->m_StopOnFinish = true;
 }
 
-// The delete was cancelled: the slots go back into the window.
+/** The delete was cancelled: the slots go back into the window. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.changeMode(C_Load::MODE_SELECT);
@@ -288,7 +294,7 @@ __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
 }
 
-// Puts the slots on their targets, where the next move starts.
+/** Puts the slots on their targets, where the next move starts. */
 inline void PutSlots(C_Load& self) {
     for (s32 i = 0; i < C_Load::SAVE_SLOT_COUNT; i++) {
         self.m_SlotOutPos[i] = self.m_SlotInPos[i];
@@ -298,8 +304,10 @@ inline void PutSlots(C_Load& self) {
     }
 }
 
-// The window's text becomes `text`: shown at once when the window is closed, else after the
-// window has gone out.
+/**
+ * The window's text becomes `text`: shown at once when the window is closed, else after the
+ * window has gone out.
+ */
 inline void SetWindowText(C_Load& self, const std::string& text) {
     self.m_WindowText = text;
     if (self.m_SubStep == 1) {
@@ -314,17 +322,19 @@ inline void SetWindowText(C_Load& self, const std::string& text) {
 
 }  // namespace
 
-// The description of a message with the number of slot `cursor` as its first value, no label yet.
-// Not in the unnamed namespace: there the compiler passes `cursor` by value and reads it before the parameter's
-// stores. A function of its own, so that the value's clear does not hold back the caller's loads.
+/**
+ * The description of a message with the number of slot `cursor` as its first value, no label yet.
+ * Not in the unnamed namespace: there the compiler passes `cursor` by value and reads it before the parameter's
+ * stores. A function of its own, so that the value's clear does not hold back the caller's loads.
+ */
 inline msg::MessageParam MakeNumberParam(const s32& cursor) {
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.values[0] = cursor + 1;
     return param;
 }
 
-// 0x7100a21ce8
+/** Creates the scene under the scene manager. */
 Scene* C_Load::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<C_Load>(name, 0x32, manager);
 }
@@ -332,11 +342,9 @@ Scene* C_Load::Create(Manager* manager, const char* name) {
 C_Load::C_Load(Manager* manager)
     : Scene(manager, NoStep()), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(), m_SlotOutPos(),
       m_SlotInPos(), m_Mode(0), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
-    // TODO: the handle at 0x21d10 starts empty (vtable 0x7100f0e100, index 0x4000, group 5).
     save::g_Manager->m_Pouch->initSlot();
 }
 
-// 0x7100a1aea4
 C_Load::~C_Load() {
     if (msg::Message* message = m_Message.get()) {
         msg::MessageList& messages = message->m_Manager->m_Messages;
@@ -377,6 +385,7 @@ C_Load::~C_Load() {
     snd::slot::SetSendAuxAAll(0.0f, 0.0f);
 }
 
+/** Starts loading the seven layers, each with a callback that sets it up once built. */
 void C_Load::CreateSaveSlot() {
     // The layers go under the renderer's "fldScene2d" scene and the "root" node.
     const char* sceneName = "fldScene2d";
@@ -393,7 +402,6 @@ void C_Load::CreateSaveSlot() {
 
     ui::Layer* base = &m_BaseLayer;
     base->setup("SaveSlot_Layout", root, scene, false);
-    // 0x7100a225d4
     base->setOnLoaded([base] {
         for (s32 i = 1; i <= SAVE_SLOT_COUNT; i++) {
             std::string out = "Lct_Out_";
@@ -408,7 +416,7 @@ void C_Load::CreateSaveSlot() {
         base->findLocator("Lct_Decide");
         base->findLocator("Lct_Delete");
         base->playAnim("SaveSlot_Layout_Wdw_Outend", 0, false, false, false);
-        base->refresh();
+        base->hide();
         if (base->m_Model != nullptr) {
             base->m_Model->m_Translate = math::Vec3(0.0f, 0.0f, LAYER_Z)._v;
         }
@@ -417,25 +425,22 @@ void C_Load::CreateSaveSlot() {
     for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
         ui::Layer* slot = &m_SlotLayers[i];
         slot->setup("SaveSlot", root, scene, false);
-        // 0x7100a22968
         slot->setOnLoaded([slot] {
             slot->findLocator("Lct_C_");
             slot->playAnim("SaveSlot_State_Default", SLOT_STATE_CHANNEL, false, false, false);
-            slot->refresh();
+            slot->hide();
         });
     }
 
     ui::Layer* cursor = &m_CursorLayer;
     cursor->setup("Cursor_Finger", root, scene, false);
-    // 0x7100a22ae8
     cursor->setOnLoaded([cursor] {
         cursor->playAnim("Cursor_Finger1_Loop", 0, false, false, false);
-        cursor->refresh();
+        cursor->hide();
     });
 
     ui::Layer* keyGuide = &m_KeyGuideLayer;
     keyGuide->setup("Info_System_Key", root, scene, false);
-    // 0x7100a22c5c
     keyGuide->setOnLoaded([keyGuide] {
         keyGuide->playAnim("Info_System_Key_Off", 0, false, false, false);
         keyGuide->playAnim("Info_System_Key_TypeL", 1, false, false, false);
@@ -448,7 +453,7 @@ void C_Load::CreateSaveSlot() {
     });
 }
 
-// The slot window: the window text, then the current mode (inlined into exec).
+/** The slot window: the window text, then the current mode. */
 void C_Load::updateSelect() {
     // The window's text changes once its out animation has ended.
     if (m_SubStep == 0) {
@@ -499,8 +504,8 @@ void C_Load::updateSelect() {
     }
     case MODE_SELECT: {
         // Picking the slot to play, copy or delete.
-        // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after
-        // the window texts, so its cursor test counts as taken less than half the time.
+        // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after the
+        // window texts, so its cursor test counts as taken less than half the time.
         if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
             if ((trigger & BUTTON_DECIDE) != 0) {
@@ -753,39 +758,39 @@ void C_Load::updateSelect() {
         param.values[0] = m_Target + 1;
         param.values[1] = m_Cursor + 1;
         param.values[2] = m_Cursor + 1;
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         OpenMessage(*this, param);
         return;
     }
     case MODE_COPY_DONE: {
         msg::MessageParam param = {};
-        param.flag = true;
+        param.clipScroll = true;
         param.label = "SaveSlot_Wdw_Copied";
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         m_Message->addText(param);
         return;
     }
     case MODE_DELETE_ASK: {
         msg::MessageParam param = {};
-        param.flag = true;
+        param.clipScroll = true;
         param.label = "SaveSlot_Wdw_Decide_Delete";
         param.values[0] = m_Cursor + 1;
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         OpenDeleteMessage(*this, param);
         return;
     }
     case MODE_DELETE_ASK2: {
         msg::MessageParam param = MakeNumberParam(m_Cursor);
         param.label = "SaveSlot_Wdw_Decide_Delete2";
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         m_Message->addText(param);
         return;
     }
     case MODE_DELETE_DONE: {
         msg::MessageParam param = {};
-        param.flag = true;
+        param.clipScroll = true;
         param.label = "SaveSlot_Wdw_Deleted";
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         m_Message->addText(param);
         return;
     }
@@ -794,7 +799,7 @@ void C_Load::updateSelect() {
     }
 }
 
-// The window leaves with the slots on its Lct_Decide (inlined into exec).
+/** The window leaves with the slots on its Lct_Decide. */
 void StartOut(C_Load& self) {
     snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
     as::g_Manager->stopScripts(false);
@@ -810,7 +815,10 @@ void StartOut(C_Load& self) {
     snd::se::Play("", "SE_SYS_Title_SaveMenu_Up", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// 0x7100a1b304
+/**
+ * Runs the file select screen by its step: loading, choosing a slot, and starting, copying or deleting a
+ * file.
+ */
 bool C_Load::exec() {
     switch (m_LoadStep) {
     case LOAD_STEP_CREATE:
@@ -1009,6 +1017,10 @@ bool C_Load::exec() {
     return true;
 }
 
+/**
+ * Plays the arrow animation of the slot under the cursor: how it points from slot m_Cursor to m_Target,
+ * or its "off" animation.
+ */
 void C_Load::playArrowAnim(bool off) {
     if (m_Cursor < 0) {
         return;
@@ -1031,6 +1043,7 @@ void C_Load::playArrowAnim(bool off) {
     }
 }
 
+/** Shows the key guide of the current mode, with its sound when `sound` is set. */
 void C_Load::openKeyGuide(bool sound) {
     if (m_Mode == MODE_KEY_TYPE_M) {
         m_KeyGuideLayer.playAnim("Info_System_Key_TypeM", 1, false, false, false);
@@ -1044,7 +1057,10 @@ void C_Load::openKeyGuide(bool sound) {
     }
 }
 
-// 0x7100a207ec
+/**
+ * Moves the cursor over the two rows of two slots with the directions pressed this frame; true when it
+ * moved.
+ */
 bool C_Load::moveCursor() {
     s32 prev;
     s32 next;
@@ -1100,7 +1116,7 @@ done_move:
         gfx::lct::Locator* locator = m_SlotLayers[m_Cursor].findLocator("Lct_C_");
         if (m_CursorLayer.m_Model != nullptr) {
             const nn::util::Vector3f& pos = locator != nullptr
-                                                ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
+                                                ? locator->m_WorldPos
                                                 : nn::util::Vector3f::ConstantZero;
             reinterpret_cast<nn::util::Vector3f&>(m_CursorLayer.m_Model->m_Translate) = pos;
         }
@@ -1109,7 +1125,10 @@ done_move:
     return prev != retCur;
 }
 
-// 0x7100a1e6c0
+/**
+ * Opens the slot window: the slots move in from their "out" places with the slot the pouch was saved to
+ * selected.
+ */
 void C_Load::openWindow() {
     m_Cursor = pouch::g_PouchData->config.saveSlot;
     snd::se::Play("", "SE_SYS_Title_SaveMenu_In", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1123,11 +1142,11 @@ void C_Load::openWindow() {
         in += std::to_string(i + 1).c_str();
         gfx::lct::Locator* outLct = m_BaseLayer.findLocator(out.c_str());
         m_SlotOutPos[i] = outLct != nullptr
-                              ? reinterpret_cast<const nn::util::Vector3f&>(outLct->m_WorldPos)
+                              ? outLct->m_WorldPos
                               : nn::util::Vector3f::ConstantZero;
         gfx::lct::Locator* inLct = m_BaseLayer.findLocator(in.c_str());
         m_SlotInPos[i] = inLct != nullptr
-                             ? reinterpret_cast<const nn::util::Vector3f&>(inLct->m_WorldPos)
+                             ? inLct->m_WorldPos
                              : nn::util::Vector3f::ConstantZero;
         m_SlotLayers[i].show();
         if (m_SlotLayers[i].m_Model != nullptr) {
@@ -1145,7 +1164,7 @@ void C_Load::openWindow() {
     m_Target = -1;
 }
 
-// 0x7100a1eb4c
+/** Shows pouch `pouch` on slot `slot`'s layer. */
 void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     ui::Layer& layer = m_SlotLayers[slot];
     pouch::PouchData data = m_Pouches[pouchIndex];
@@ -1263,7 +1282,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
         }
     }
 
-    // Cleared once the story reached STG9_01. FIXME: main inlines the event table search.
+    // Cleared once the story reached STG9_01.
     const char* info = pouch::GetGswEventNo(data.gswEvent, 0) >= pouch::GetGswEventNo("STG9_01", 0)
                            ? "SaveSlot_Info_Clear"
                            : "SaveSlot_Info_NoClear";
@@ -1292,8 +1311,8 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     }
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);
-    // The hours and the minutes each from their own conversion of the play time (as main);
-    // past 9999 hours it shows 9999:59.
+    // The hours and the minutes each from their own conversion of the play time; past 9999 hours it
+    // shows 9999:59.
     u32 seconds = static_cast<u32>(nn::os::ConvertToTimeSpan(nn::os::Tick{data.playTime}).m_NanoSeconds / 1000000000);
     s32 hours = seconds / 3600;
     s32 minutes = static_cast<u32>(nn::os::ConvertToTimeSpan(nn::os::Tick{data.playTime}).m_NanoSeconds / 1000000000) % 3600 / 60;
@@ -1306,13 +1325,16 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
                   data.minute);
 }
 
-// 0x7100a20a78
+/**
+ * Starts moving the slots towards mode `mode`: m_Mode becomes 1 (moving) until the timer runs out, and
+ * each slot's target place is picked from the base layer's locators.
+ */
 void C_Load::changeMode(s32 mode) {
     m_Mode = 1;
     m_NextMode = mode;
     m_Timer = 0.0f;
-    m_CursorLayer.refresh();
-    // FAKE: the cursor's address kept apart: main reads it from a base of its own.
+    m_CursorLayer.hide();
+    // FAKE: the cursor's address kept apart (docs/FAKES.md): main reads it from a base of its own.
     s32* cursor = &m_Cursor;
     FAKE_VALUE(cursor);
     switch (m_NextMode) {

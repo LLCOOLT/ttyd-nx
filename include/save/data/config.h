@@ -8,15 +8,16 @@ namespace data {
 
 class Config {
 public:
-    // Reads the settings from the file `path` (null: "save:/cf.bin") on the save thread
-    // (0x710095894c); the defaults when the file does not parse.
+    /**
+     * Reads the settings from the file `path` (null: "save:/cf.bin") on the save thread; the
+     * defaults when the file does not parse.
+     */
     void load(const char* path);
-    // Writes the settings to "save:/cf.bin" on the save thread (0x71009595c0).
+    /** Writes the settings to "save:/cf.bin" on the save thread. */
     void save();
-    // Deletes "save:/cf.bin" and puts the settings back to their defaults (0x710095a158).
+    /** Deletes "save:/cf.bin" and puts the settings back to their defaults. */
     void remove();
-    // Posts load(path) to the save thread (inlined into A_Boot's constructor, its only caller;
-    // the bound task's vtable lives in this unit).
+    /** Posts load(path) to the save thread. */
     void requestLoad(const char* path);
     void requestSave();
     void requestRemove();

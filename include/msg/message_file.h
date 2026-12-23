@@ -11,19 +11,19 @@
 
 namespace msg {
 
-// The project file, contents:/msg/<language>/msg.msbp.
+/** The project file, contents:/msg/<language>/msg.msbp. */
 class ProjectFile : public fs::File {
 public:
     ProjectFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : fs::File(manager, name, memory), m_Binary(nullptr) {}
-    ~ProjectFile() override;      // 0x710028b278
-    void _setupTask() override;   // 0x710028b350
-    bool _needsSetup() override;  // 0x710028b394
+    ~ProjectFile() override;
+    void _setupTask() override;
+    bool _needsSetup() override;
 
     LMS_ProjectBinary* m_Binary;
 };
 
-// One message file, contents:/msg/<language>/<name>.msbt.
+/** One message file, contents:/msg/<language>/<name>.msbt. */
 class MessageFile : public fs::File {
 public:
     MessageFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
@@ -40,9 +40,9 @@ public:
         m_Name.erase(0, pos + 1);
         m_Name.erase(m_Name.find("."));
     }
-    ~MessageFile() override;      // 0x7100294704
-    void _setupTask() override;   // 0x710029483c
-    bool _needsSetup() override;  // 0x7100294880
+    ~MessageFile() override;
+    void _setupTask() override;
+    bool _needsSetup() override;
 
     LMS_MessageBinary* m_Binary;
     std::string m_Name;

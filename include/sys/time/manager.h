@@ -27,7 +27,7 @@ public:
         m_Rate = 1.0f;
     }
 
-    // Once a frame: works out this frame's rate and advances the tick count by it.
+    /** Once a frame: works out this frame's rate and advances the tick count by it. */
     void Update();
 
     u32 m_StopFlags;
@@ -55,12 +55,14 @@ public:
     Manager();
     virtual ~Manager();
 
-    // Creates the manager and makes it g_Manager (0x71002e7468).
+    /** Creates the manager and makes it g_Manager. */
     static Manager* Create();
 
-    // Once a frame: measures the frame from the program's active time, sets the root timer's
-    // step (in 60 Hz frames, at most m_MaxFrameStep), updates the five timers and advances the
-    // pouch's clocks (0x71002e7540).
+    /**
+     * Once a frame: measures the frame from the program's active time, sets the root timer's step
+     * (in 60 Hz frames, at most m_MaxFrameStep), updates the five timers and advances the pouch's
+     * clocks.
+     */
     void Update();
 
     s64 m_DeltaTick;
@@ -73,11 +75,10 @@ public:
     s32 m_MaxFrameStep;
 };
 
-// The manager (0x710251c750).
+// The manager.
 extern Manager* g_Manager;
 
-// The manager, as kept with the other start-up objects (0x7102525028; also declared in
-// script/game.h).
+// The manager, as kept with the other start-up objects (also declared in script/game.h).
 extern Manager* g_TimeManager;
 
 // The timers under the fixed-rate root: the base timer, and the field's under it (the one whose

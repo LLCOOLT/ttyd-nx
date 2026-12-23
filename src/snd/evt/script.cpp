@@ -15,19 +15,19 @@ namespace evt {
 
 namespace {
 
-// The token ReadToken builds (0x71024f4d28).
+// The token ReadToken builds.
 char s_Token[0x400];
 
-// Tabs, line ends, spaces and commas separate words.
+/** Tabs, line ends, spaces and commas separate words. */
 inline bool IsSeparator(u8 c) { return c == '\t' || c == '\n' || c == '\r' || c == ' ' || c == ','; }
 
-// Allocates a step of the script.
+/** Allocates a step of the script. */
 template <typename T>
 T* NewFunc(Script* script) {
     return new (snd::Alloc(sizeof(T), ALLOC_ALIGNMENT)) T(script);
 }
 
-// Frees the steps parsed so far and marks the script as broken.
+/** Frees the steps parsed so far and marks the script as broken. */
 inline bool Fail(Script* script) {
     script->DestroyFuncs(script->m_Begin);
     script->m_Begin = nullptr;
@@ -39,34 +39,28 @@ inline bool Fail(Script* script) {
 }  // namespace
 
 // FAKE: the null statement keeps clang from taking the destructor for a trivial one, which would
-// leave out the store of the vtable pointer that main has.
+// leave out the store of the vtable pointer that the original has.
 Script::~Script() {
     ;
 }
 
-// 0x710008f57c
 Script::Script(Manager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr),
-      m_Locals(), m_Voice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
-      m_FirstStep(false), m_SeqVoice(), m_Actor(), m_VibVoice() {}
+      m_Locals(), m_PlayedVoice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
+      m_FirstStep(false), m_Voice(), m_Actor(), m_Slot() {}
 
-// 0x710008f814
 void Script::Parse(const char* text) {
     const char* cursor = text;
     while (*cursor != '\0' && ParseLine(&cursor)) {
     }
 }
 
-// 0x710008f9b8
-void Script::SetSeqVoice(const Handle& voice) { m_SeqVoice = voice; }
+void Script::SetVoice(const Handle& voice) { m_Voice = voice; }
 
-// 0x710008f9cc
-void Script::SetVibVoice(const Handle& voice) { m_VibVoice = voice; }
+void Script::SetSlot(const Handle& slot) { m_Slot = slot; }
 
-// 0x710008f9e0
 void Script::SetActor(const Handle& actor) { m_Actor = actor; }
 
-// 0x710008f9f4
 s32 Script::ParseArg(const char* arg) {
     s32 value = 0;
     if (arg[0] == '$') {
@@ -80,7 +74,7 @@ s32 Script::ParseArg(const char* arg) {
     return value;
 }
 
-// 0x710008fa8c
+/** The number an argument stands for: `$n` is a local variable, `#name` an event flag, else a plain number. */
 s32 Script::ReadArg(const char* arg) {
     s32 value = 0;
     if (arg[0] == '$') {
@@ -94,7 +88,6 @@ s32 Script::ReadArg(const char* arg) {
     return value;
 }
 
-// 0x710008fb24
 void Script::AddFunc(ScriptFuncBase* func) {
     if (m_Begin == nullptr) {
         m_Begin = func;
@@ -118,7 +111,6 @@ void Script::AddFunc(ScriptFuncBase* func) {
     }
 }
 
-// 0x710008fbdc
 void Script::DestroyFuncs(ScriptFuncBase* func) {
     while (func != nullptr) {
         if (func->m_Jump != nullptr) {
@@ -131,7 +123,6 @@ void Script::DestroyFuncs(ScriptFuncBase* func) {
     }
 }
 
-// 0x7100092464
 std::string Script::ReadToken(const char** cursor, bool raw) {
     if (*cursor == nullptr) {
         return "";
@@ -178,10 +169,11 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
     return std::string(s_Token);
 }
 
-// 0x710008fc58
-// A statement is a keyword and its arguments in braces ("play { name vol fade }"); "loop" and
-// "if" open a block instead ("if { a op b" ... "}"), and "}" ends it. A keyword not known here
-// is offered to the parsers added to the manager. On an error the steps parsed so far are freed.
+/**
+ * A statement is a keyword and its arguments in braces ("play { name vol fade }"); "loop" and "if"
+ * open a block instead ("if { a op b" ... "}"), and "}" ends it. A keyword not known here is
+ * offered to the parsers added to the manager. On an error the steps parsed so far are freed.
+ */
 bool Script::ParseLine(const char** cursor) {
     std::string word = ReadToken(cursor, true);
     if (word == "") {
@@ -633,9 +625,8 @@ bool Script::ParseLine(const char** cursor) {
         }
         return true;
     }
-    // FIXME: the parsers are kept in the manager's list of steps (see RegisterScriptParsers).
     IScriptParser* parser = nullptr;
-    for (IScriptParser* next = reinterpret_cast<IScriptParser*>(m_Manager->m_ScriptFuncs.Front());
+    for (IScriptParser* next = m_Manager->m_ScriptParsers.Front();
          next != nullptr;) {
         IScriptParser* it = next;
         next = it->m_Link.next;

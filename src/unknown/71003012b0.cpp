@@ -1,12 +1,11 @@
-// The script's number typedefs and the debug drawing manager (the file name is not known).
+// The script's number typedefs and the debug drawing manager.
 
 #include "as/register.h"
 #include "dbg/draw_manager.h"
 
 namespace as {
 
-// The names the scripts use for the AngelScript number types.
-// 0x71003012b0
+/** The names the scripts use for the AngelScript number types. */
 void RegisterTypedefs(asIScriptEngine* engine) {
     engine->RegisterTypedef("f64", "double");
     engine->RegisterTypedef("f32", "float");
@@ -42,7 +41,6 @@ void RegisterTypedefs(asIScriptEngine* engine) {
 
 namespace dbg {
 
-// 0x7100301644
 DrawManager::DrawManager() : DrawManagerInstance(this) {
     m_Context = new Context();
     m_Buffer = new Buffer();

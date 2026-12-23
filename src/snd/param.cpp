@@ -11,10 +11,10 @@ namespace snd {
 
 namespace {
 
-// Converts a time in milliseconds to audio frames.
+/** Converts a time in milliseconds to audio frames. */
 inline f32 ToFrames(f32 time) { return time / g_Proxy->GetFrameMilliSeconds(); }
 
-// A random value between `a` and `b`.
+/** A random value between `a` and `b`. */
 inline f32 Random(f32 a, f32 b) {
     f32 high = a > b ? a : b;
     f32 low = a > b ? b : a;
@@ -24,7 +24,7 @@ inline f32 Random(f32 a, f32 b) {
     return low + offset;
 }
 
-// A random value between `min` and `max`.
+/** A random value between `min` and `max`. */
 inline f32 RandomIfRange(f32 min, f32 max) {
     if (min == max) {
         return min;
@@ -32,7 +32,7 @@ inline f32 RandomIfRange(f32 min, f32 max) {
     return Random(min, max);
 }
 
-// Starts the swing `ctrl` with the settings kept in `param`.
+/** Starts the swing `ctrl` with the settings kept in `param`. */
 inline void StartSwing(Param* self, Fade::CtrlTypeTime Param::*ctrl, Param::Swing Param::*param, f32 min,
                        f32 max, f32 timeMin, f32 timeMax) {
     if (timeMin == 0.0f) {
@@ -55,7 +55,7 @@ Param::Param()
       m_VolumeExEx(1.0f, 1.0f, 0.0f), m_ElementVolume(1.0f, 1.0f, 0.0f), m_UserVolume(1.0f, 1.0f, 0.0f),
       m_FadeVolume(1.0f, 0.0f), m_DataVolume(1.0f), m_Pan(0.0f, 0.0f, 0.0f), m_Span(0.0f, 0.0f, 0.0f),
       m_Pitch(0.0f, 0.0f), m_Silent(1.0f, 0.0f), m_MuteVolume(1.0f, 1.0f, 0.0f), m_PauseVolume(1.0f, 1.0f, 0.0f),
-      m_Pos(0.0f, 0.0f, 0.0f), m_Velocity(0.0f, 0.0f, 0.0f), m_StartTime(0.0f), m_Delay(0.0f), m_Priority(0), m_RandomVolume(0.0f),
+      m_Pos(0.0f, 0.0f, 0.0f), m_SurroundPos(0.0f, 0.0f, 0.0f), m_Angle(0.0f), m_Delay(0.0f), m_Priority(0), m_RandomVolume(0.0f),
       m_RandomPan(0.0f), m_RandomSpan(0.0f), m_RandomPitch(0.0f), m_RandomDelay(0.0f),
       m_VolumeSwing(0.0f, 0.0f, 0.0f), m_VolumeSwingParam(), m_PitchSwing(0.0f, 0.0f, 0.0f), m_PitchSwingParam(),
       m_SpanSwing(0.0f, 0.0f, 0.0f), m_SpanSwingParam(), m_PlayFrames(0.0f), m_TotalFrames(0.0f), m_Envelope(),
@@ -72,101 +72,99 @@ Param::Param()
 
 Param::~Param() {}
 
-// Moves the main volume to `vol` over `fade`. The volumes below are further stages: all of them are multiplied.
+/**
+ * Moves the main volume to `vol` over `fade`. The volumes below are further stages: all of them are
+ * multiplied.
+ */
 void Param::SetVolume(f32 vol, Fade fade) { m_Volume.Set(vol, fade); }
 
-// Moves the second volume stage over `fade` milliseconds.
+/** Moves the second volume stage over `fade` milliseconds. */
 void Param::SetVolumeEx(f32 vol, f32 fade) { m_VolumeEx.Set(vol, fade); }
 
-// Moves the third volume stage over `fade` milliseconds.
+/** Moves the third volume stage over `fade` milliseconds. */
 void Param::SetVolumeExEx(f32 vol, f32 fade) { m_VolumeExEx.Set(vol, fade); }
 
-// Moves the volume stage of the element the sound belongs to.
+/** Moves the volume stage of the element the sound belongs to. */
 void Param::SetElementVolume(f32 vol, f32 fade) { m_ElementVolume.Set(vol, fade); }
 
-// Moves the volume stage left to the user.
+/** Moves the volume stage left to the user. */
 void Param::SetUserVolume(f32 vol, f32 fade) { m_UserVolume.Set(vol, fade); }
 
-// Moves the volume stage that fades use.
+/** Moves the volume stage that fades use. */
 void Param::SetFadeVolume(f32 vol, Fade fade) { m_FadeVolume.Set(vol, fade); }
 
-// Moves the sound between left and right.
+/** Moves the sound between left and right. */
 void Param::SetPan(f32 pan, f32 fade) { m_Pan.Set(pan, fade); }
 
-// Moves the sound between front and rear.
+/** Moves the sound between front and rear. */
 void Param::SetSpan(f32 span, f32 fade) { m_Span.Set(span, fade); }
 
-// Moves the pitch to `pitch` over `fade`.
+/** Moves the pitch to `pitch` over `fade`. */
 void Param::SetPitch(f32 pitch, Fade fade) { m_Pitch.Set(pitch, fade); }
 
-// Turns the sound down to `rate` of its volume.
+/** Turns the sound down to `rate` of its volume. */
 void Param::Silent(f32 rate, Fade fade) { m_Silent.Set(rate, fade); }
 
-// Moves the volume stage that muting uses.
+/** Moves the volume stage that muting uses. */
 void Param::SetMuteVolume(f32 vol, f32 fade) { m_MuteVolume.Set(vol, fade); }
 
-// Moves the volume stage that pausing uses.
+/** Moves the volume stage that pausing uses. */
 void Param::SetPauseVolume(f32 vol, f32 fade) { m_PauseVolume.Set(vol, fade); }
 
 void Param::SetDelay(f32 time) { m_Delay = ToFrames(time); }
 
-// 0x7100040f30
 void Param::SetRandomVolume(f32 min, f32 max) { m_RandomVolume = RandomIfRange(min, max); }
 
-// 0x7100040f9c
 void Param::SetRandomPan(f32 min, f32 max) { m_RandomPan = RandomIfRange(min, max); }
 
-// 0x7100041008
 void Param::SetRandomSpan(f32 min, f32 max) { m_RandomSpan = RandomIfRange(min, max); }
 
-// 0x7100041074
 void Param::SetRandomPitch(f32 min, f32 max) { m_RandomPitch = RandomIfRange(min, max); }
 
-// 0x71000410e0
 void Param::SetRandomDelay(f32 min, f32 max) { m_RandomDelay = RandomIfRange(min, max); }
 
-// 0x710004114c
 void Param::SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_VolumeSwing, &Param::m_VolumeSwingParam, min, max, timeMin, timeMax);
 }
 
-// 0x7100041238
 void Param::SetPitchSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_PitchSwing, &Param::m_PitchSwingParam, min, max, timeMin, timeMax);
 }
 
-// 0x7100041324
 void Param::SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_SpanSwing, &Param::m_SpanSwingParam, min, max, timeMin, timeMax);
 }
 
-// Sets how the volume rises, holds, falls to its lasting level and dies away. Times are in milliseconds.
+/**
+ * Sets how the volume rises, holds, falls to its lasting level and dies away. Times are in
+ * milliseconds.
+ */
 void Param::SetEnvelope(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {
     m_Envelope.Set(attack, hold, decay, sustain, release);
 }
 
-// Moves the strength of the extra (biquad) filter.
+/** Moves the strength of the extra (biquad) filter. */
 void Param::SetBiquad(f32 pow, f32 fade) { m_Biquad.Set(pow, fade); }
 
-// Moves the high-pass filter.
+/** Moves the high-pass filter. */
 void Param::SetHpf(f32 hpf, f32 fade) { m_Hpf.Set(hpf, fade); }
 
-// Moves the low-pass filter.
+/** Moves the low-pass filter. */
 void Param::SetLpf(f32 lpf, f32 fade) { m_Lpf.Set(lpf, fade); }
 
-// Moves the second low-pass setting, which is added to the first.
+/** Moves the second low-pass setting, which is added to the first. */
 void Param::SetLpfEx(f32 lpf, f32 fade) { m_LpfEx.Set(lpf, fade); }
 
-// Moves how much of the sound goes to effect bus A.
+/** Moves how much of the sound goes to effect bus A. */
 void Param::SetSendAuxA(f32 send, f32 fade) { m_SendAuxA.Set(send, fade); }
 
-// Moves how much of the sound goes to effect bus B.
+/** Moves how much of the sound goes to effect bus B. */
 void Param::SetSendAuxB(f32 send, f32 fade) { m_SendAuxB.Set(send, fade); }
 
-// Moves the second setting for effect bus B, which is added to the first.
+/** Moves the second setting for effect bus B, which is added to the first. */
 void Param::SetSendAuxBEx(f32 send, f32 fade) { m_SendAuxBEx.Set(send, fade); }
 
-// Moves how much of the sound goes to effect bus C.
+/** Moves how much of the sound goes to effect bus C. */
 void Param::SetSendAuxC(f32 send, f32 fade) { m_SendAuxC.Set(send, fade); }
 
 void Param::SetOffsetA(f32 value, f32 fade) { m_OffsetA.Set(value, fade); }
@@ -189,10 +187,9 @@ bool Param::IsEnvelopeStopped() const { return m_Envelope.m_State == Fade::CtrlT
 
 bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_DONE; }
 
-// 0x7100041548
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
-    // FAKE: a use of `frames`, which keeps the division above the delay test.
+    // FAKE: empty asms, only for the choice of registers.
     FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
         f32 zero = 0.0f;
@@ -259,7 +256,6 @@ void Param::UpdateAfterDelay(f32 time) {
     }
 }
 
-// 0x710004182c
 void Param::UpdateVolume(f32 time) {
     f32 frames = ToFrames(time);
     m_Volume.Update(frames);

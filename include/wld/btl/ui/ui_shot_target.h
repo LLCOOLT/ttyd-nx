@@ -1,7 +1,6 @@
 #pragma once
 
-// The aiming display of Koops's and Bobbery's shots (RTTI wld::btl::ui::UIShotTarget, vtable
-// 0x7100ee3950).
+// The aiming display of Koops's and Bobbery's shots (RTTI wld::btl::ui::UIShotTarget, vtable).
 
 #include <stddef.h>
 
@@ -24,12 +23,12 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of draw() that follows the action command.
+    // The part of draw that follows the action command.
     void drawAC();
-    // Opens the display when the command starts (0x710080d5d4).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -60,11 +59,11 @@ static_assert(offsetof(UIShotTarget, m_Aim) == 0x1f0, "UIShotTarget layout");
 static_assert(offsetof(UIShotTarget, m_OnTarget) == 0x230, "UIShotTarget layout");
 static_assert(offsetof(UIShotTarget, m_State) == 0x234, "UIShotTarget layout");
 
-// UIShotTarget::m_State: off, shown, closing, closed.
+/** UIShotTarget::m_State: off, shown, closing, closed. */
 const s32 SHOT_TARGET_STATE_NONE = 0;
 const s32 SHOT_TARGET_STATE_SHOWN = 1;
 const s32 SHOT_TARGET_STATE_END = 2;
-// Set once the closing display has ended.
+/** Set once the closing display has ended. */
 const s32 SHOT_TARGET_STATE_DONE = 3;
 
 }  // namespace ui

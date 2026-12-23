@@ -6,7 +6,7 @@
 
 namespace mri {
 
-// 0x7100858540
+/** `attacker` hits `target`, or is hit back; the loser takes the damage in PUNI_MODE_DAMAGE. */
 void puniParaAttack(Puni* attacker, Puni* target) {
     if (target->m_DamageCount == 0 && target->m_Mode == PUNI_MODE_DAMAGE) {
         return;

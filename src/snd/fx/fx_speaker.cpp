@@ -40,7 +40,7 @@ FxSpeaker::FxSpeaker() : m_Meters() {
 
 FxSpeaker::~FxSpeaker() { m_Filters.reset(nullptr); }
 
-// Runs one block of sound through the speaker's filters and measures the level of each band.
+/** Runs one block of sound through the speaker's filters and measures the level of each band. */
 void FxSpeaker::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

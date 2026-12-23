@@ -18,7 +18,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The partner's unit (the first that is not a stand-in), or null.
+/** The partner's unit (the first that is not a stand-in), or null. */
 static inline unit::BTLUNIT* FindGenkiParty() {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -30,7 +30,7 @@ static inline unit::BTLUNIT* FindGenkiParty() {
     return nullptr;
 }
 
-// Mario's unit, or null.
+/** Mario's unit, or null. */
 static inline unit::BTLUNIT* FindGenkiMario() {
     for (s32 i = 0; i < 64; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -41,11 +41,9 @@ static inline unit::BTLUNIT* FindGenkiMario() {
     return nullptr;
 }
 
-// 0x71007f1f9c
 UIGenki::~UIGenki() {}
 
-// Loads the recovery icons, the falling items, the arrow and the stick.
-// 0x71007f1fe4
+/** Loads the recovery icons, the falling items, the arrow and the stick. */
 void UIGenki::entry() {
     if (isEntried()) {
         return;
@@ -79,8 +77,7 @@ void UIGenki::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
-// 0x71007f3394
+/** Frees the display. */
 void UIGenki::release() {
     if (!isEntried()) {
         return;
@@ -97,9 +94,10 @@ void UIGenki::release() {
     m_Arrow = nullptr;
 }
 
-// Follows the pushes of the stick for the picture of it, and hides the display once the recovery
-// icons have gone out.
-// 0x71007f3488
+/**
+ * Follows the pushes of the stick for the picture of it, and hides the display once the recovery icons have
+ * gone out.
+ */
 void UIGenki::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -146,8 +144,10 @@ void UIGenki::update() {
     }
 }
 
-// The heal icons: Mario's HP and FP and the partner's HP (its frame by the partner's kind, Yoshi by
-// colour), with the amounts.
+/**
+ * The heal icons: Mario's HP and FP and the partner's HP (its frame by the partner's kind, Yoshi by colour),
+ * with the amounts.
+ */
 static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* party) {
     if (ac->m_GenkiStep != 0) {
         if (ac->m_GenkiStep != 3) {
@@ -212,9 +212,10 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
     }
 }
 
-// Draws the recovery totals, each falling item (heart, partner's face, flower or poison mushroom),
-// the arrow Mario aims with and the stick.
-// 0x71007f3630
+/**
+ * Draws the recovery totals, each falling item (heart, partner's face, flower or poison mushroom), the arrow
+ * Mario aims with and the stick.
+ */
 void UIGenki::draw() {
     if (m_State == GENKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -337,12 +338,10 @@ void UIGenki::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
-// 0x71007f423c
+/** Does nothing: start opens the display. */
 void UIGenki::show() {}
 
-// Hides the display.
-// 0x71007f4240
+/** Hides the display. */
 void UIGenki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -353,7 +352,7 @@ void UIGenki::hide() {
     m_Stick->hide();
 }
 
-// 0x71007f4334
+/** Opens the display at the start of the game. */
 void UIGenki::open() {
     unit::BTLUNIT* party = FindGenkiParty();
     unit::BTLUNIT* mario = FindGenkiMario();
@@ -372,9 +371,9 @@ void UIGenki::open() {
     m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
     m_Base->show();
-    // FAKE: split m_HealIcons[3] into three UILayer* fields after m_Base->show() (once `this` is
-    // dead) and hide the cast so InstCombine does not fold back to a multi-index GEP into the array,
-    // which otherwise shares its 0x200 sub-expression across the `setFollow` call in the `<` branch.
+    // FAKE: split m_HealIcons[3] into three UILayer* fields after m_Base->show (once `this` is dead) and hide
+    // the cast so InstCombine does not fold back to a multi-index GEP into the array, which otherwise shares
+    // its 0x200 sub-expression across the `setFollow` call in the `<` branch.
     struct Split {
         u8 pad_0[sizeof(UIBase)];
         UILayer* m_Base;
@@ -399,7 +398,7 @@ void UIGenki::open() {
         s->m_Base->setFollow("Lct_FP", s->m_FpIcon, false);
         s->m_Base->setFollow("Lct_HP_3", s->m_HpIcon, false);
         s->m_FpIcon->show();
-        // FAKE: keep m_HpIcon in its own register so SimplifyCFG only merges the last show() call.
+        // FAKE: keep m_HpIcon in its own register so SimplifyCFG only merges the last show call.
         UILayer* icon0 = s->m_HpIcon;
         FAKE_VALUE(icon0);
         icon0->show();
@@ -430,7 +429,7 @@ void UIGenki::open() {
     s->m_StartTime = 30.0f;
 }
 
-// 0x71007f45ec
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIGenki::setup() {
     if (!m_Base->isReady()) {
         return;
@@ -478,7 +477,7 @@ void UIGenki::setup() {
     }
 }
 
-// 0x71007f4a08
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIGenki::getType() {
     return GetStaticType();
 }

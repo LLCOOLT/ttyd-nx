@@ -24,7 +24,7 @@
 namespace save {
 namespace data {
 
-// A field and the key it is saved under ("" for an element of an array).
+/** A field and the key it is saved under ("" for an element of an array). */
 template <class T>
 struct NameValue {
     NameValue(const std::string& name, T& value) : m_Name(name), m_Value(&value) {}
@@ -35,7 +35,7 @@ struct NameValue {
     T* m_Value;
 };
 
-// Reads fields out of a parsed document.
+/** Reads fields out of a parsed document. */
 class JsonReader {
 public:
     typedef nn::nlib::msgpack::MpObject MpObject;
@@ -46,7 +46,7 @@ public:
         return *this;
     }
 
-    // Reads the document's one object into `value`.
+    /** Reads the document's one object into `value`. */
     template <class T>
     void readRoot(T& value) {
         *this & NameValue<T>("", value);
@@ -56,8 +56,7 @@ public:
     void load(NameValue<T>& field);
     template <class T, size_t N>
     void load(NameValue<T[N]> field);
-    // A map is read from an object: each of its keys becomes an entry (0x7100a197f4 for
-    // <string, s32>, 0x7100a1a34c for <string, bool>).
+    /** A map is read from an object: each of its keys becomes an entry. */
     template <class K, class V>
     JsonReader& operator&(NameValue<pouch::detail::unordered_map<K, V> > field) {
         load(field);
@@ -65,7 +64,7 @@ public:
     }
     template <class K, class V>
     void load(NameValue<pouch::detail::unordered_map<K, V> >& field);
-    // A vector is read from an array.
+    /** A vector is read from an array. */
     template <class T>
     JsonReader& operator&(NameValue<pouch::detail::vector<T> > field) {
         load(field);
@@ -74,8 +73,10 @@ public:
     template <class T>
     void load(NameValue<pouch::detail::vector<T> >& field);
 
-    // The object holding `field`: the current one for an unnamed field, else its member of that
-    // name; null when there is none.
+    /**
+     * The object holding `field`: the current one for an unnamed field, else its member of that
+     * name; null when there is none.
+     */
     // FAKE: always_inline. Main has this code in every load function; without the attribute the
     // per-unit inliner leaves it a call and inlines the small rest of load into its callers.
     template <class T>
@@ -128,13 +129,15 @@ public:
         *value = std::move(str);
     }
 
-    // Parses all of `stream` (_ZN4save4data10JsonReaderC2EPN2nn4nlib11InputStreamE).
+    /** Parses all of `stream` (_ZN4save4data10JsonReaderC2EPN2nn4nlib11InputStreamE). */
     explicit JsonReader(nn::nlib::InputStream* stream);
-    // Closes the parser; the members free the stack, the document and the parser (inlined).
+    /** Closes the parser; the members free the stack, the document and the parser. */
     ~JsonReader() { m_Parser->Close(); }
-    // The version the parser read the document as; 0 for a document from before the current
-    // layout, which pouch::PouchData::upgrade converts (FIXME: the parser's word at +8, not
-    // mapped).
+    /**
+     * The version the parser read the document as; 0 for a document from before the current
+     * layout, which pouch::PouchData::upgrade converts. It is the parser's error
+     * value.
+     */
     s32 version() const { return m_Parser->m_Error; }
 
     std::unique_ptr<nn::nlib::msgpack::JsonStreamParser> m_Parser;  // 0x00
@@ -144,7 +147,7 @@ public:
 static_assert(sizeof(JsonReader) == 0x40, "JsonReader layout");
 static_assert(offsetof(JsonReader, m_Stack) == 0x10, "JsonReader layout");
 
-// A class with a serialize template is read and written as an object of its own.
+/** A class with a serialize template is read and written as an object of its own. */
 template <class T>
 struct IsRecord {
     static const bool value = std::is_class<T>::value && !std::is_same<T, std::string>::value;
@@ -190,7 +193,7 @@ void JsonReader::load(NameValue<T[N]> field) {
     }
 }
 
-// Each entry of a map object is read as a value named "" and stored under its key.
+/** Each entry of a map object is read as a value named "" and stored under its key. */
 template <class K, class V>
 void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     MpObject* object = m_Stack.top();
@@ -216,7 +219,7 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     }
 }
 
-// Reads an array into a vector: resize(object->m_Size) runs before reading count = object->m_Size.
+/** Reads an array into a vector: resize(object->m_Size) runs before reading count = object->m_Size. */
 template <class T>
 void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     MpObject* object = m_Stack.top();
@@ -236,7 +239,7 @@ void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     }
 }
 
-// Writes fields as a JSON document.
+/** Writes fields as a JSON document. */
 class JsonWriter {
 public:
     typedef nn::nlib::msgpack::JsonStreamGenerator Generator;
@@ -247,7 +250,7 @@ public:
         return *this;
     }
 
-    // Writes `value` as the document's one object and flushes the generator.
+    /** Writes `value` as the document's one object and flushes the generator. */
     template <class T>
     void writeRoot(T& value) {
         m_Stack.push(true);
@@ -260,10 +263,10 @@ public:
     void save(NameValue<T>& field);
     template <class T, size_t N>
     void save(NameValue<T[N]>& field);
-    // A map is written as an object with its keys in order.
+    /** A map is written as an object with its keys in order. */
     template <class K, class V>
     void save(NameValue<pouch::detail::unordered_map<K, V> >& field);
-    // A vector is written as an array.
+    /** A vector is written as an array. */
     template <class T>
     void save(NameValue<pouch::detail::vector<T> >& field);
 
@@ -283,8 +286,10 @@ public:
     JsonWriter() {}
     ~JsonWriter();  // _ZN4save4data10JsonWriterD2Ev
 
-    // Owns the generator; declared first so that it is released after m_Stack. Takes a plain
-    // assignment of a new generator.
+    /**
+     * Owns the generator; declared first so that it is released after m_Stack. Takes a plain
+     * assignment of a new generator.
+     */
     class GeneratorPtr : public std::unique_ptr<Generator> {
     public:
         GeneratorPtr() {}

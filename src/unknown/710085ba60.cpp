@@ -20,14 +20,16 @@
 
 namespace mri {
 
-// The wind takes `puni`: it keeps the mode it had and turns with the turning floor; `reset` stops
-// its motion first.
+/**
+ * The wind takes `puni`: it keeps the mode it had and turns with the turning floor; `reset` stops
+ * its motion first.
+ */
 static inline void StartWind(Puni* puni, bool reset = false) {
     puni->m_PrevMode = puni->m_Mode;
     if (reset) {
         ResetPuni(puni);
     }
-    puni->m_Floor = g_PuniSystem->m_KururinFloor;
+    puni->m_Opponent = g_PuniSystem->m_Mario;
     puni->m_Mode = PUNI_MODE_WIND;
     if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
         puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
@@ -36,12 +38,12 @@ static inline void StartWind(Puni* puni, bool reset = false) {
     puni->m_SubMode = 0;
 }
 
-// The life left in percent.
+/** The life left in percent. */
 static inline s32 HpRate(const Puni* puni) {
     return puni->m_MaxHp != 0 ? puni->m_Hp * 100 / puni->m_MaxHp : 0;
 }
 
-// Whether `other` can be fought: out, not beaten, and not hit, blown or knocked down.
+/** Whether `other` can be fought: out, not beaten, and not hit, blown or knocked down. */
 static inline bool IsFightable(const Puni& other) {
     if ((other.m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Dead)) != PUNI_FLAG_Active) {
         return false;
@@ -50,8 +52,10 @@ static inline bool IsFightable(const Puni& other) {
            other.m_Mode != PUNI_MODE_WIND;
 }
 
-// The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
-// XZ plane, or null (puniModeChangeAttack's search, 71008524e0.cpp).
+/**
+ * The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
+ * XZ plane, or null (puniModeChangeAttack's search, 71008524e0.cpp).
+ */
 static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     f32 nearest = PUNI_BATTLE_SEARCH_MAX;
     Puni* found = nullptr;
@@ -77,10 +81,12 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     return found;
 }
 
-// The nearest character of the other side on the XZ plane, searched for one character in four each
-// frame (by its number); the others keep the last one.
+/**
+ * The nearest character of the other side on the XZ plane, searched for one character in four each
+ * frame (by its number); the others keep the last one.
+ */
 static inline Puni* SearchOpponent(Puni* puni) {
-    if (((puni->m_Random ^ static_cast<u32>(g_PuniRetraceCount)) & 3) != 0) {
+    if (((puni->m_Number ^ static_cast<u32>(g_PuniRetraceCount)) & 3) != 0) {
         return puni->m_Opponent;
     }
     // The same search as puniModeChangeAttack's (71008524e0.cpp).
@@ -94,11 +100,13 @@ static inline Puni* SearchOpponent(Puni* puni) {
     return found;
 }
 
-// The voice of `puni` named `kind` (Rebound, Down): the guide, her sister, the small jabbi and the
-// rival have their own, the punis and the jabbis one each; the dummies have none.
+/**
+ * The voice of `puni` named `kind` (Rebound, Down): the guide, her sister, the small jabbi and the
+ * rival have their own, the punis and the jabbis one each; the dummies have none.
+ */
 static inline void PlayVoice(Puni* puni, const char* pni, const char* pnig, const char* pnis, const char* tget,
                              const char* pnir, const char* tge) {
-    s32 no = puni->m_Random;
+    s32 no = puni->m_Number;
     if (no < DUMMY_NUM) {
         if (!(puni->m_Flags & PUNI_FLAG_Active)) {
             return;
@@ -128,7 +136,7 @@ static inline void PlayVoice(Puni* puni, const char* pni, const char* pnig, cons
     }
 }
 
-// 0x710085ba60
+/** One frame of the attack: walks to the nearest enemy and hits it. */
 void puniModeAttack(Puni* puni) {
     if (puni->m_SubMode != 1) {
         if (puni->m_SubMode != 0) {
@@ -145,8 +153,6 @@ void puniModeAttack(Puni* puni) {
     if (target == nullptr) {
         return;
     }
-    // Assigned rather than initialised, here and below: Vec3::operator= clears the w lane (main's
-    // `mov v.s[3], wzr` after the difference, the normalised direction and the step).
     math::Vec3 offset;
     offset = target->m_Pos - puni->m_Pos;
     f32 dist = (math::Vec3::Zero() - offset).Length();
@@ -167,8 +173,7 @@ void puniModeAttack(Puni* puni) {
     puni->m_Velocity = puni->m_Velocity + step;
 }
 
-// The segment test in its own function: inlined, its segment's slot comes first in the frame,
-// as in main.
+/** Whether the way `puni` moved this frame meets the map; the hit goes to `result`. */
 static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
     CollisionSegment segment;
     math::Vec3 end;
@@ -180,14 +185,15 @@ static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
-// 0x710085be80
+/**
+ * One frame of being hit: thrown back from the enemy, or, when beaten, bounced about the field, then
+ * landed with less HP.
+ */
 void puniModeDamage(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
-        // PlayVoice written out: inlined, its Fade temporaries get lifetimes and share slots, where
-        // main gives each of the eight its own.
         {
-            s32 no = puni->m_Random;
+            s32 no = puni->m_Number;
             if (no < DUMMY_NUM) {
                 if (!(puni->m_Flags & PUNI_FLAG_Active)) {
                     return;
@@ -314,7 +320,7 @@ void puniModeDamage(Puni* puni) {
     }
 }
 
-// 0x710085c620
+/** One frame of falling out of a burst bubble. */
 void puniModeDamagePose(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0: {
@@ -374,12 +380,12 @@ void puniModeDamagePose(Puni* puni) {
     }
 }
 
-// 0x710085c940
+/** One frame of being dizzy; only jabbies stay so. */
 void puniModePiyori(Puni* puni) {
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         u32 flags = puni->m_Flags;
         puni->m_Flags = flags & ~PUNI_FLAG_Piyori;
         puni->m_Flags2 &= ~PUNI_FLAG2_PIYOPIYO;
@@ -396,7 +402,7 @@ void puniModePiyori(Puni* puni) {
     case 0:
         if (puni->m_Flags & PUNI_FLAG_Teki) {
             puni->m_ModeWait = PUNI_PIYORI_TIME;
-            puni->m_Anim = 9;  // FIXME: the dizzy motion has no POSE_*_NUM name
+            puni->m_Anim = POSE_END_NUM;
             puni->m_Flags |= PUNI_FLAG_Piyori | PUNI_FLAG_Option;
             puni->m_Flags2 |= PUNI_FLAG2_PIYOPIYO;
             puni->m_SubMode = 2;
@@ -417,7 +423,7 @@ void puniModePiyori(Puni* puni) {
     case 5:
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
-            if (!(puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE)) {   // the escape arm first, as main
+            if (!(puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE)) {
                 puni->m_Mode = PUNI_MODE_ESCAPE;
                 puni->m_Anim = POSE_RUN2_NUM;
             } else {
@@ -438,16 +444,14 @@ void puniModePiyori(Puni* puni) {
     }
 }
 
-// 0x710085cb40
+/** One frame of running from the nearest enemy until the HP are back or it is far enough. */
 void puniModeEscape(Puni* puni) {
     if (puni->m_SubMode != 0) {
         return;
     }
     if (puni->m_Wind > 10.0f) {
-        // StartWind written out: inlined, its Fade temporary gets a lifetime and takes dir's slot;
-        // written here it has none, so dir shares the sound handle's slot instead.
         puni->m_PrevMode = puni->m_Mode;
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
@@ -489,11 +493,8 @@ void puniModeEscape(Puni* puni) {
     puni->m_Velocity = puni->m_Velocity - away;
 }
 
-// A character standing on a trap floor is put back at the trap's spot, a little apart (inline in
-// puniModeRecover; the character comes by reference, which sets main's frame).
+/** A character standing on a trap floor is put back at the trap's spot, a little apart. */
 static inline void ReturnFromTrap(Puni*& puni) {
-    // The test's segment and result end with their block, before the random draws (main
-    // draws in the result's slot).
     bool onTrap;
     {
         math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
@@ -501,7 +502,6 @@ static inline void ReturnFromTrap(Puni*& puni) {
         end = start + math::Vec3(0.0f, -0.3f, 0.0f);
         CollisionSegment segment;
         segment.m_Start = start;
-        // Lane 3 cleared again on the segment end (main's doubled mov v.s[3], wzr).
         segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
         CollisionResult result;
         onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
@@ -515,7 +515,6 @@ static inline void ReturnFromTrap(Puni*& puni) {
         f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
         puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
         f32 dz = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
-        // The final position as a local stored to both (main's stp q1, q1).
         math::Vec3 pos = puni->m_Pos;
         pos.set_z(pos.get_z() + dz);
         puni->m_Pos = pos;
@@ -523,31 +522,25 @@ static inline void ReturnFromTrap(Puni*& puni) {
     }
 }
 
-// 0x710085cf30
+/** One frame of resting until the HP are back; a near enemy makes it run. */
 void puniModeRecover(Puni* puni) {
-    // A switch on the sub-mode: case 0 is laid out first, case 1 tested first (main's cmp #1, cbnz).
     switch (puni->m_SubMode) {
     case 0:
-        if (g_PuniFallCheckA) {
+        if (g_IsMri05) {
             ReturnFromTrap(puni);
         }
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_SubMode = 1;
         break;
     case 1:
-        // The life rate, with no zero check (main divides directly). Written as !(rate < SAFE) with
-        // the safe arm first: the branch stays slt 80 to the wind test with the safe block next in
-        // order, as in main (cmp #0x50, b.ge).
         if (!(puni->m_Hp * 100 / puni->m_MaxHp < PUNI_SAFE_RATE)) {
             puni->m_Mode = PUNI_MODE_NORMAL;
             puni->m_Anim = POSE_NOM2_NUM;
             puni->m_SubMode = 0;
         } else {
             if (puni->m_Wind > 10.0f) {
-                // StartWind written out: its Fade temporary then has no lifetime and keeps a slot
-                // of its own (main's Fade at sp+0x10), as in puniModeEscape.
                 puni->m_PrevMode = puni->m_Mode;
-                puni->m_Floor = g_PuniSystem->m_KururinFloor;
+                puni->m_Opponent = g_PuniSystem->m_Mario;
                 puni->m_Mode = PUNI_MODE_WIND;
                 if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
                     puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),
@@ -579,14 +572,14 @@ void puniModeRecover(Puni* puni) {
     }
 }
 
-// 0x710085d490
+/** The character falls down with its voice, once. */
 void puniModeDead(Puni* puni) {
     if (puni->m_SubMode != 0) {
         return;
     }
     // The Down voice, written out per kind (each call with a sound fade of its own); an inactive puni
     // leaves its state as it is.
-    s32 no = puni->m_Random;
+    s32 no = puni->m_Number;
     if (no < DUMMY_NUM) {
         if (!(puni->m_Flags & PUNI_FLAG_Active)) {
             return;

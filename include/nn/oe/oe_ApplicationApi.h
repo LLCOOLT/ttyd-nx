@@ -40,7 +40,7 @@ PerformanceMode GetPerformanceMode();
 Message PopNotificationMessage();
 FocusState GetCurrentFocusState();
 void SetFocusHandlingMode(FocusHandlingMode mode);
-// The volume balance of the application against the applets' (0 to 1 each).
+/** The volume balance of the application against the applets' (0 to 1 each). */
 void GetExpectedVolumeBalance(float* application, float* applet);
 void SetExpectedVolumeBalance(float application, float applet);
 void SetOperationModeChangedNotificationEnabled(bool enabled);

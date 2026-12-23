@@ -17,7 +17,7 @@ public:
 
     void Update() override;
     SND_RUNTIME_TYPEINFO(fx::FxSpectrum)
-    // Takes the user effect's samples, analyses them and measures the bands.
+    /** Takes the user effect's samples, analyses them and measures the bands. */
     void UpdateTime(f32 time) override;
 
     void Enable() override;

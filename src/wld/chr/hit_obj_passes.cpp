@@ -183,10 +183,10 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     firstFaceLeftOut = 0;
     nearInfoList.data = nullptr;
     nearInfoList.size = 0;
-    g_CollisionParam.m_NearFacesTested = 0;
+    collision::dbg::g_DebugFlag.m_NearFacesTested = 0;
 
     // Up to three gatherings: with the grown box, then, while they find more faces than
-    // CollisionParam::m_NearFaceLimit, with the move's box, then with that box halved across.
+    // DebugFlag::m_NearFaceLimit, with the move's box, then with that box halved across.
     s32 found = 0;
     for (s32 pass = 0; pass < 3; pass++) {
         HitFaceCollect collect(query.m_Mtx.get_axis_w(), query.m_Half, moveBox.m_Mtx.get_axis_w(), moveBox.m_Half);
@@ -203,13 +203,13 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
             firstFaceFound = found;
             firstFaceLeftOut = collect.m_LeftOut;
             s32 kept = std::max(std::min(static_cast<s32>(faceBuffer.m_Count), found), 0);
-            g_CollisionParam.m_NearFacesFound = found;
-            g_CollisionParam.m_NearFacesDropped = found - kept;
-            g_CollisionParam.m_NearFacesKept = kept;
+            collision::dbg::g_DebugFlag.m_NearFacesFound = found;
+            collision::dbg::g_DebugFlag.m_NearFacesDropped = found - kept;
+            collision::dbg::g_DebugFlag.m_NearFacesKept = kept;
         }
         KeepFaces(this, found);
         faceLeftOut = collect.m_LeftOut;
-        if (found <= g_CollisionParam.m_NearFaceLimit) {
+        if (found <= collision::dbg::g_DebugFlag.m_NearFaceLimit) {
             break;
         }
         if (pass == 0) {
@@ -225,7 +225,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     boundsMtx = query.m_Mtx;
     moveBoxHalf = moveBox.m_Half;
     moveBoxMtx = moveBox.m_Mtx;
-    g_CollisionParam.m_NearFacesTested = found;
+    collision::dbg::g_DebugFlag.m_NearFacesTested = found;
     if (found != 0) {
         // The faces whose triangle meets the move's box (grown by a tenth of the radius across and
         // a fifth of the grown height) are noted for the debug display.
@@ -664,9 +664,9 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
     u32 faceMax = obj->faces.m_Count;
     m_Faces.m_Faces = faces;
     m_Faces.m_Count = faceMax;
-    f32 floorY = g_CollisionParam.m_FloorNormalY;
-    bool useWallMin = g_CollisionParam.m_UseWallMinNormalY;
-    f32 wallMinY = g_CollisionParam.m_WallMinNormalY;
+    f32 floorY = collision::dbg::g_DebugFlag.m_FloorNormalY;
+    bool useWallMin = collision::dbg::g_DebugFlag.m_UseWallMinNormalY;
+    f32 wallMinY = collision::dbg::g_DebugFlag.m_WallMinNormalY;
     for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces.m_Faces[static_cast<s32>(i)];
@@ -715,7 +715,7 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
     u32 faceMax = obj->faces.m_Count;
     m_Faces.m_Faces = faces;
     m_Faces.m_Count = faceMax;
-    f32 floorY = g_CollisionParam.m_WalkFloorNormalY;
+    f32 floorY = collision::dbg::g_DebugFlag.m_WalkFloorNormalY;
     for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces.m_Faces[static_cast<s32>(i)];
@@ -868,7 +868,7 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
     f32 half = obj->baseSize.get_y();
     f32 body[3] = {step, step + half, step + (half + half)};
     f32 middle[2] = {step, step + half};
-    f32 feet[2] = {g_CollisionParam.m_StepBottom, step};
+    f32 feet[2] = {collision::dbg::g_DebugFlag.m_StepBottom, step};
     center._v = nn::util::neon::VectorZero();
     u64 kinds = exclude;
     f32 radius = obj->maxRadius;
@@ -886,10 +886,10 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
         break;
     case WALL_PASS_STEP: {
         // The step sphere grows with the time the object has stood still.
-        f32 scale = g_CollisionParam.m_StepScaleMax;
-        if (g_CollisionParam.m_StepGrowTime > 0.0f) {
-            f32 low = g_CollisionParam.m_StepScaleMin;
-            f32 t = obj->stayTime / g_CollisionParam.m_StepGrowTime;
+        f32 scale = collision::dbg::g_DebugFlag.m_StepScaleMax;
+        if (collision::dbg::g_DebugFlag.m_StepGrowTime > 0.0f) {
+            f32 low = collision::dbg::g_DebugFlag.m_StepScaleMin;
+            f32 t = obj->stayTime / collision::dbg::g_DebugFlag.m_StepGrowTime;
             if (t > 1.0f) {
                 t = 1.0f;
             }
@@ -1145,7 +1145,7 @@ inline bool EscapeStuck(HitObj* obj, bool* shrunk, bool* escalated, u64* passExc
         *shrunk = true;
         return true;
     }
-    if (!(*escalated || g_CollisionParam.m_StuckWaterOnly)) {
+    if (!(*escalated || collision::dbg::g_DebugFlag.m_StuckWaterOnly)) {
         *passExclude |= 0x4000;
         *ceilingExclude |= 0x4000;
         *groundExclude |= 0x4000;
@@ -1208,7 +1208,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
             if (CanShrink(obj, *shrunk)) {
                 ShrinkToStuckSize(obj);
                 *shrunk = true;
-            } else if (!(escalated || g_CollisionParam.m_StuckWaterOnly)) {
+            } else if (!(escalated || collision::dbg::g_DebugFlag.m_StuckWaterOnly)) {
                 *passExclude |= 0x4000;
                 *ceilingExclude |= 0x4000;
                 *groundExclude |= 0x4000;
@@ -1234,7 +1234,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
         obj->nextPos = obj->pos;
     } else {
         if (!moved) {
-            g_CollisionParam.m_ExtraExcludeTime = obj->extraExcludeTime;
+            collision::dbg::g_DebugFlag.m_ExtraExcludeTime = obj->extraExcludeTime;
             return;
         }
         // The move across in 1 to 8 sub-steps of about a quarter of the smaller radius; after
@@ -1354,7 +1354,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
         obj->nextPos = obj->pos;
     }
     obj->updateProbes();
-    g_CollisionParam.m_ExtraExcludeTime = obj->extraExcludeTime;
+    collision::dbg::g_DebugFlag.m_ExtraExcludeTime = obj->extraExcludeTime;
 }
 
 // 0x71009060b0
@@ -1406,7 +1406,7 @@ void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionScen
             }
         }
         // Logical or: SimplifyCFG speculates the frontBlocked load, which drops its range (the `and #1`).
-        g_CollisionParam.m_WallsBlocked = stepBlocked || frontBlocked;
+        collision::dbg::g_DebugFlag.m_WallsBlocked = stepBlocked || frontBlocked;
     }
     if (waterOnly && !*pushed) {
         obj->stuckInWalls = true;
@@ -1510,7 +1510,7 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
         math::Vec3 normal = *reinterpret_cast<const math::Vec3*>(tri.m_Normal);
         if (collect->m_SlopeTest) {
             f32 slope = GetSlopeAngle(normal);
-            if (!(slope >= g_CollisionParam.m_SlopeAngleMin && slope <= g_CollisionParam.m_SlopeAngleMax)) {
+            if (!(slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin && slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax)) {
                 continue;
             }
         }
@@ -1520,7 +1520,7 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             continue;
         }
         // The face, and its back too for the two-sided kinds (bit 5); `behind` notes that the
-        // box's centre lies behind the side written. 
+        // box's centre lies behind the side written.
         // FAKE: -0.0f keeps the store's compare apart from the one checkFace gets, as main has it.
         f32 side = (center - a).Dot(normal);
         u32 partCount = scene->m_Parts.m_Count;
@@ -1590,21 +1590,21 @@ static inline void CheckFaceBounds(HitFaceBounds* bounds, const math::Vec3& norm
         return;
     }
     // A face whose box lies outside the body's across, with the box's centre behind it, is left
-    // out by its slope: on the ground when it is at least CollisionParam's lower slope angle, in
+    // out by its slope: on the ground when it is at least the debug flags' lower slope angle, in
     // the air when it is between the two.
     if (bounds->m_Outside && behind) {
         f32 angle = GetSlopeAngle(normal);
-        if (!grounded ? (angle >= g_CollisionParam.m_SlopeAngleMin && angle <= g_CollisionParam.m_SlopeAngleMax)
-                      : angle >= g_CollisionParam.m_SlopeAngleMin) {
+        if (!grounded ? (angle >= collision::dbg::g_DebugFlag.m_SlopeAngleMin && angle <= collision::dbg::g_DebugFlag.m_SlopeAngleMax)
+                      : angle >= collision::dbg::g_DebugFlag.m_SlopeAngleMin) {
             bounds->m_LeftOut = true;
             return;
         }
     }
     // One above the move's box is left out when it faces up more than m_UpperFaceNormalY, one
     // below it when it is too steep to stand on.
-    if (bounds->m_Above && !(normal.get_y() <= g_CollisionParam.m_UpperFaceNormalY)) {
+    if (bounds->m_Above && !(normal.get_y() <= collision::dbg::g_DebugFlag.m_UpperFaceNormalY)) {
         bounds->m_LeftOut = true;
-    } else if (bounds->m_Below && !(normal.get_y() >= g_CollisionParam.m_WalkFloorNormalY)) {
+    } else if (bounds->m_Below && !(normal.get_y() >= collision::dbg::g_DebugFlag.m_WalkFloorNormalY)) {
         bounds->m_LeftOut = true;
     }
 }
@@ -1785,7 +1785,7 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             }
             if (collect->m_SlopeTest) {
                 f32 slope = NormalSlope(normal);
-                if (!(slope >= g_CollisionParam.m_SlopeAngleMin) || !(slope <= g_CollisionParam.m_SlopeAngleMax)) {
+                if (!(slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin) || !(slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax)) {
                     continue;
                 }
             }

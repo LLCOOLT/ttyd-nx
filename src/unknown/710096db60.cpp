@@ -1,5 +1,5 @@
-// The HUD's icon lookup and the cores of the msg::pm2 natives: opening a message, adding text to
-// an open one (0x710096db60-0x71009702a0).
+// The HUD's icon lookup and the cores of the msg::pm2 natives: opening a message, adding text to an open
+// one.
 
 #include "fake.h"
 #include <cstring>
@@ -25,20 +25,19 @@
 #include "wld/fld/player/player.h"
 #include "nn/util/util_CharacterEncoding.h"
 
-// The icon archives: the 2D icons (0x7102604830; the battle UI reads it as g_BattleIconFile) and
-// the 3D ones, whose textures are named with "_3d" after the icon (0x7102604838). Names invented.
-// Hidden: main reaches both directly from here (defined in this unit), the other units through the GOT.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The icon archives: the 2D icons (the battle UI reads it as g_BattleIconFile) and the 3D ones, whose
+// textures are named with "_3d" after the icon. Names invented.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
+// file.
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_BattleIconFile;
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_Icon3dFile;
 
-// The help text, as UTF-8 (0x7102604890).
+// The help text, as UTF-8.
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 
 namespace msg {
 namespace pm2 {
-// Puts message `label` as UTF-8 into g_HelpText, or empties it for none. Out of line: the
-// shops' list windows inline it at link time and keep their last call a tail call.
+/** Puts message `label` as UTF-8 into g_HelpText, or empties it for none. */
 void SetHelpText(const char* label) {
     if (label != nullptr) {
         u16 text[0x400];
@@ -55,7 +54,7 @@ void SetHelpText(const char* label) {
 namespace ui {
 namespace hud {
 
-// 0x710096db60
+/** The index of icon `name` in the HUD icon archive. */
 s32 IconGetIndex(const char* name, bool is3d) {
     const char* file = wld::fld::data::GetIconFile(name);
     if (file == nullptr) {
@@ -83,7 +82,7 @@ s32 IconGetIndex(const char* name, bool is3d) {
 namespace msg {
 namespace pm2 {
 
-// Points the message's tail at `unit`, if it names one.
+/** Points the message's tail at `unit`, if it names one. */
 // FAKE: SetTargetUnit tests the handle again; the test here gives its call a block of its own, so the null
 // message is not taken for unreachable (main keeps the lookup's null tests).
 static inline void PointAtUnit(msg::Message* message, const wld::btl::unit::UnitHandle& unit) {
@@ -92,13 +91,15 @@ static inline void PointAtUnit(msg::Message* message, const wld::btl::unit::Unit
     }
 }
 
-// The NPC `handle` names. The handle is a by-value argument: its temporary has no lifetime markers,
-// so the search that finds no one goes straight to the voice.
+/**
+ * The NPC `handle` names. The handle is a by-value argument: its temporary has no lifetime markers,
+ * so the search that finds no one goes straight to the voice.
+ */
 static inline wld::fld::npc::Npc* NpcOf(wld::fld::npc::NpcHandle handle) {
     return handle.get();
 }
 
-// The character `chr` names as a T, or null.
+/** The character `chr` names as a T, or null. */
 // FAKE: the lookup is out of line (inlined at the link only), so each cast looks the handle up again as main does.
 template <class T>
 static inline T* CastHandle(const wld::chr::ChrHandle& chr) {
@@ -109,14 +110,14 @@ static inline T* CastHandle(const wld::chr::ChrHandle& chr) {
 // from main.
 // FAKE: names of ours. They are not static: argument promotion would move the reads into the caller.
 
-// The message `handle` names; its index was read already.
+/** The message `handle` names; its index was read already. */
 inline msg::Message* MessageAtIndex(const msg::Handle<msg::Message>& handle, u32 index) {
     util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][index];
     msg::Message* message = (msg::Message*)static_cast<msg::HandlePtr*>(slot.object);
     return slot.serial == handle.m_Serial ? message : nullptr;
 }
 
-// Every field of the handle is read before the slot, the index first.
+/** Every field of the handle is read before the slot, the index first. */
 inline msg::Message* MessageFieldsFirst(const msg::Handle<msg::Message>& handle) {
     u32 index = handle.m_Index;
     u32 type = handle.m_Type;
@@ -126,8 +127,10 @@ inline msg::Message* MessageFieldsFirst(const msg::Handle<msg::Message>& handle)
     return slot.serial == serial ? message : nullptr;
 }
 
-// The handle's type is read before its index: with the same first read as Handle::get(), the compiler moves it
-// above the test of the style's bit.
+/**
+ * The handle's type is read before its index: with the same first read as Handle::get(), the compiler moves it
+ * above the test of the style's bit.
+ */
 inline msg::Message* MessageTypeFirst(const msg::Handle<msg::Message>& handle) {
     u32 type = handle.m_Type;
     u32 index = handle.m_Index;
@@ -137,19 +140,23 @@ inline msg::Message* MessageTypeFirst(const msg::Handle<msg::Message>& handle) {
     return slot.serial == serial ? message : nullptr;
 }
 
-// Points the message's tail at `chr`. The handle is a by-value argument: its temporary has no
-// lifetime markers, so each of the six finds keeps its own slot and ends with the call (main's
-// six calls are then merged into one).
+/**
+ * Points the message's tail at `chr`. The handle is a by-value argument: its temporary has no lifetime
+ * markers, so each of the six finds keeps its own slot and ends with the call.
+ */
 static inline void SetTargetChr(msg::Message* message, wld::chr::ChrHandle chr) {
     message->setTargetChr(chr);
 }
 
-// Opens a message with a copy of `param`: a by-value argument, whose slot has no lifetime markers.
+/** Opens a message with a copy of `param`: a by-value argument, whose slot has no lifetime markers. */
 static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback callback, s16 priority, WindowParam param) {
     return ui::hud::EntryMessage(label, callback, priority, &param);
 }
 
-// 0x710096de30
+/**
+ * Opens the message `label` the first time; after that it tells whether the window has closed, and
+ * `result` gets the choice.
+ */
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32* togeWork, s32 index,
                                         const math::Vec3* pos, s32 kind, const char* label,
@@ -195,8 +202,6 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         }
         // The character the tail points at: found by the handle, else by the speaker's name.
         wld::chr::Chr* target = nullptr;
-        // The speaker found: where the tail points, its name and voice, and the target character.
-        // A macro: main keeps one copy of this for each way of finding the speaker.
 #define POINT(CHR)                                                         \
     {                                                                      \
         auto* chr_ = (CHR);                                                \
@@ -450,13 +455,18 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
     return (~ui::hud::g_MessageWindowManager->m_Windows[window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
-// Adds `label` to the window with a copy of `param`. The copy is a by-value argument: it has no lifetime
-// markers, so each of AddCore's two calls keeps its own slot.
+/**
+ * Adds `label` to the window with a copy of `param`. The copy is a by-value argument: it has no lifetime
+ * markers, so each of AddCore's two calls keeps its own slot.
+ */
 static inline void AddMessageCopy(const char* label, s32 window, WindowParam param) {
     ui::hud::AddMessage(label, window, &param);
 }
 
-// 0x710096fb90
+/**
+ * Adds the text `label` to the message open in `*window` the first time; after that it tells whether it
+ * has been read.
+ */
 s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
     // FAKE: branch weight just under even: gives main's register for `window`.
     if (__builtin_expect_with_probability(first, 1, 0.49)) {
@@ -473,7 +483,7 @@ s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
     return (~ui::hud::g_MessageWindowManager->m_Windows[current].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
-// 0x71009700a0
+/** As AddCore, for a text with values put in (`param`); `raw` gives the text itself in place of a label. */
 s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const WindowParam* param) {
     u16 text[0x400];
     if (first) {

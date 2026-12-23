@@ -1,4 +1,4 @@
-// The display of an action command that presses a row of buttons in turn (unit wld/btl/ui/ui_button_down, 0x710081c96c).
+// The display of an action command that presses a row of buttons in turn (unit wld/btl/ui/ui_button_down).
 
 #include "wld/btl/ui/ui_button_down.h"
 
@@ -16,7 +16,7 @@ namespace ui {
 
 UIButtonDown::~UIButtonDown() {}
 
-// Loads the plate and its seven buttons with their check marks.
+/** Loads the plate and its seven buttons with their check marks. */
 void UIButtonDown::entry() {
     if (isEntried()) {
         return;
@@ -73,14 +73,14 @@ void UIButtonDown::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIButtonDown::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIButtonDown::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -95,9 +95,7 @@ void UIButtonDown::update() {
     }
 }
 
-// Draws the row of buttons to press: right ones get a circle, and the first wrong or missed one a
-// cross.
-// 0x710081dec8
+/** Draws the row of buttons to press: right ones get a circle, and the first wrong or missed one a cross. */
 void UIButtonDown::draw() {
     if (m_State == BUTTON_DOWN_STATE_SHOWN || m_State == BUTTON_DOWN_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -183,10 +181,10 @@ void UIButtonDown::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIButtonDown::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIButtonDown::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -207,7 +205,7 @@ void UIButtonDown::hide() {
     m_Keys[6].m_Check->hide();
 }
 
-// 0x710081e4d8
+/** Opens the display when the command starts. */
 void UIButtonDown::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -250,6 +248,7 @@ void UIButtonDown::start() {
     m_State = BUTTON_DOWN_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIButtonDown::setup() {
     if (m_Base->isReady() && m_Plate->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady() && m_Keys[4].m_Button->isReady() && m_Keys[4].m_Check->isReady() && m_Keys[5].m_Button->isReady() && m_Keys[5].m_Check->isReady() && m_Keys[6].m_Button->isReady() && m_Keys[6].m_Check->isReady()) {
         m_Base->createLocator("Lct_Input");
@@ -286,6 +285,7 @@ void UIButtonDown::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIButtonDown::getType() {
     return GetStaticType();
 }

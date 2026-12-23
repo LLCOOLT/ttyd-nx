@@ -4,8 +4,7 @@
 
 namespace {
 
-// The comparison of the sort in progress (0x710254cb88), the pointers to the elements
-// (0x7102546988) and the element being moved (0x710254c988).
+// The comparison of the sort in progress, the pointers to the elements and the element being moved.
 QQSortCompare s_Compare;
 void* s_Pointers[0xc00];
 u8 s_Moving[0x200];
@@ -55,9 +54,8 @@ void qqsort(void* base, size_t num, size_t size, QQSortCompare compare) {
 
 namespace {
 
-// The partition's cursors, kept in .bss as in the GameCube release (0x7102554c30-0x7102554c50):
-// the low and high cursors, the first element greater than the pivot, the last element and the
-// element being swapped.
+// The partition's cursors, kept in .bss as in the GameCube release: the low and high cursors, the first
+// element greater than the pivot, the last element and the element being swapped.
 void** s_Lo;
 void** s_Hi;
 void** s_Gt;
@@ -72,10 +70,11 @@ inline void Swap(void** a, void** b) {
 
 }  // namespace
 
-// A quicksort of the pointers with a three-way partition: two and three elements are sorted
-// directly, up to 39 around the median of three, more around the median of a sample found by
-// quickselect. The smaller side recurses, the larger one loops (GameCube system.c's fsort).
-// 0x71003ff360
+/**
+ * A quicksort of the pointers with a three-way partition: two and three elements are sorted
+ * directly, up to 39 around the median of three, more around the median of a sample found by
+ * quickselect. The smaller side recurses, the larger one loops (GameCube system.c's fsort).
+ */
 void qqsortPointers(void** ptrs, size_t num) {
     void** base = ptrs;
     size_t n = num;
@@ -129,8 +128,8 @@ void qqsortPointers(void** ptrs, size_t num) {
             s_Gt = s_Tail;
             s_Hi = s_Tail - 1;
         } else {
-            // The sample: one element in g. Its size tests the low half of n through a shift (n << 32),
-            // which keeps main's `csinc` select; testing `s` itself folds it into a `cset`.
+            // The sample: one element in g. Its size tests the low half of n through a shift
+            // (n << 32).
             s32 s = n;
             if ((n << 32) != 0) {
                 s = 1;

@@ -23,8 +23,10 @@ public:
     void Disable() override;
     bool IsRemovable() override;
 
-    // Also put the effect's user effect on the bridge's, or take it off; only user effects can be on
-    // a bridge.
+    /**
+     * Also put the effect's user effect on the bridge's, or take it off; only user effects can be on
+     * a bridge.
+     */
     bool Add(Handle handle) override;
     bool Remove(Handle handle) override;
 

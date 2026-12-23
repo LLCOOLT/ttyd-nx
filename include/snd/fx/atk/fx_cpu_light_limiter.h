@@ -17,13 +17,13 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // The size of the work buffer the effect needs for times up to `timeMax` milliseconds.
+    /** The size of the work buffer the effect needs for times up to `timeMax` milliseconds. */
     size_t GetRequiredBufferSize(int timeMax);
-    // The rate the effect renders at.
+    /** The rate the effect renders at. */
     void SetSampleRate(int sample_rate) { m_SampleRate = sample_rate; }
-    // Starts the effect on its work buffer.
+    /** Starts the effect on its work buffer. */
     void Setup(void* buffer, size_t size);
-    // Passes m_Param on to the running effect.
+    /** Passes m_Param on to the running effect. */
     void ApplyParam();
 
     nn::audio::AuxLightLimiterType m_LightLimiter;

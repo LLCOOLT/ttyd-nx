@@ -10,8 +10,7 @@
 namespace wld {
 namespace res {
 class Manager;
-// The world's resources, as kept with the other start-up objects (0x71025250a0;
-// wld::res::g_Manager holds them too).
+// The world's resources, as kept with the other start-up objects (wld::res::g_Manager holds them too).
 extern Manager* g_ResManager;
 }  // namespace res
 }  // namespace wld
@@ -24,9 +23,11 @@ const u32 RES_CATEGORY_SCENE = 5;
 class Manager;
 class Scene;
 
-// A script thread a scene runs: a handle into the script manager's table of 0x2000 threads
-// (index 0x2000 is no thread) and the thread object it resolved to. The layout matches
-// as::util::notice::Manager's thread fields; the script area owns the real type.
+/**
+ * A script thread a scene runs: a handle into the script manager's table of 0x2000 threads
+ * (index 0x2000 is no thread) and the thread object it resolved to. The layout matches
+ * as::util::notice::Manager's thread fields; the script area owns the real type.
+ */
 struct ScriptThread {
     static const u32 NO_THREAD = 0x2000;
 
@@ -40,11 +41,11 @@ struct ScriptThread {
 class Scene : public sys::proc::Proc {
 public:
     explicit Scene(Manager* manager) : m_Manager(manager), m_IsActive(true), m_Step(0) {}
-    // C_Load's constructor leaves m_Step unset (it runs its own m_LoadStep).
+    /** C_Load's constructor leaves m_Step unset (it runs its own m_LoadStep). */
     struct NoStep {};
     Scene(Manager* manager, NoStep) : m_Manager(manager), m_IsActive(true) {}
 
-    // Three hooks every scene leaves empty (0x7100313a7c, 0x7100313a80, 0x7100313a84).
+    /** Three hooks every scene leaves empty. */
     virtual void Hook3() {}
     virtual void Hook4() {}
     virtual void Hook5() {}
@@ -56,8 +57,10 @@ public:
     s32 m_Step;
 };
 
-// A scene the manager can create by name, and the scenes its debug menu offers (label, scene
-// name pairs).
+/**
+ * A scene the manager can create by name, and the scenes its debug menu offers (label, scene
+ * name pairs).
+ */
 struct SceneEntry {
     const char* name;
     Scene* (*create)(Manager* manager, const char* name);
@@ -66,12 +69,11 @@ struct SceneEntry {
     s32 menuSize;
 };
 
-// The registered scenes, null-terminated (0x710251cac8), and how many (0x710251cac0).
-// Defined in a unit not decompiled yet.
+// The registered scenes, null-terminated, and how many. Defined in a unit.
 extern s32 g_SceneEntryCount;
 extern const SceneEntry* g_SceneEntries[];
 
-// Registers a scene entry from a static initialiser.
+/** Registers a scene entry from a static initialiser. */
 class SceneRegistrar {
 public:
     explicit SceneRegistrar(const SceneEntry* entry) {

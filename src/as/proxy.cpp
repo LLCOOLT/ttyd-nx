@@ -22,6 +22,7 @@ void ProxyAS::Unlock() {
     m_Manager->m_ProxyMutex.Unlock();
 }
 
+/** The AngelScript context of the script the calling thread runs, or null. */
 void* ProxyAS::GetCurrentContextData() {
     if (m_Manager->getCurrentContext() == nullptr) {
         return nullptr;
@@ -61,7 +62,7 @@ int ProxyAS::GetThreadIndex() {
     return nn::os::GetTlsValue(m_ThreadIndexSlot);
 }
 
-// Reports nothing in the release build.
+/** Reports nothing in the release build. */
 void ProxyAS::Printf(const char* format, ...) {
     va_list args;
     va_start(args, format);

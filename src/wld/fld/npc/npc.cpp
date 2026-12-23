@@ -1194,13 +1194,13 @@ void Npc::entry(const EntryData* data) {
         setHammerHitOffsetPos(math::Vec3(modelData->m_HammerHitOffset.x, modelData->m_HammerHitOffset.y,
                                          modelData->m_HammerHitOffset.z));
     } else {
-        f32 hammerMargin = collision::dbg::g_DebugFlag.m_138;
+        f32 hammerMargin = collision::dbg::g_DebugFlag.m_HammerHitMargin;
         setSeparateHammerHit(true);
         math::Vec3 baseSize(modelData->m_HitWidth, modelData->m_HitHeight, modelData->m_HitDepth);
         setHammerHitSize(baseSize + math::Vec3(1.0f, 0.0f, 1.0f) * hammerMargin);
         setHammerHitOffsetPos(math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                          modelData->m_HitOffset.z));
-        if (collision::dbg::g_DebugFlag.m_0da && dispos->enemy) {
+        if (collision::dbg::g_DebugFlag.m_EnemyHammerCollide && dispos->enemy) {
             collision::hit::ShapeObj* hh =
                 reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
             if (hh->m_Active) {
@@ -2704,7 +2704,7 @@ void Npc::setSeparateHammerHit(bool enable) {
 // 0x710040cbcc
 void Npc::setHitSize(const math::Vec3& size) {
     Chr::setHitSize(size);
-    setHammerHitSize(size + math::Vec3(1.0f, 0.0f, 1.0f) * collision::dbg::g_DebugFlag.m_138);
+    setHammerHitSize(size + math::Vec3(1.0f, 0.0f, 1.0f) * collision::dbg::g_DebugFlag.m_HammerHitMargin);
 }
 
 // 0x710040ce1c

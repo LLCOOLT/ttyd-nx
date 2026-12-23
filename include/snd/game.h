@@ -1,12 +1,12 @@
 #pragma once
 
-// snd::Game: the sound library's game interface (class name from RTTI, vtable 0x7100e981f8). It
-// owns the library's players (the music, the environment music, the wind, the fanfares, the
-// environment sounds and the group control stack), the field's sound set-up from the
-// dispositions (snd::data::DisposData: the music, effects, aux buses, surround, events, sound
-// triggers and action sets), the volumes and pitch of the four master slots, the listener and the
-// scene skips. The game derives snd::GogoS from it (include/snd/gogo_s.h). The free functions of
-// include/snd/snd.h reach the instance through s_Instance.
+// snd::Game: the sound library's game interface (class name from RTTI). It owns the library's
+// players (the music, the environment music, the wind, the fanfares, the environment sounds and the
+// group control stack), the field's sound set-up from the dispositions (snd::data::DisposData: the
+// music, effects, aux buses, surround, events, sound triggers and action sets), the volumes and
+// pitch of the four master slots, the listener and the scene skips. The game derives snd::GogoS
+// from it (include/snd/gogo_s.h). The free functions of include/snd/snd.h reach the instance
+// through s_Instance.
 
 #include "nn/os/os_SystemEvent.h"
 #include "snd/fnd/vec3.h"
@@ -35,80 +35,79 @@ public:
     // The dispositions name four events, sound triggers and action sets each.
     static const s32 DISPOS_EVENT_COUNT = 4;
 
-    // (0x7100085bb4)
     Game();
-    // Finalizes the players if Initialize ran (0x7100085cd0).
+    /** Finalizes the players if Initialize ran. */
     virtual ~Game();
 
-    // Creates the players and starts the audio device notification, once (0x7100085d8c); resets
-    // and destroys them (0x7100085dfc).
+    /** Creates the players and starts the audio device notification, once; resets and destroys them. */
     virtual void Initialize();
     virtual void Finalize();
-    // The work of a frame: the output device, the master volume, the players and the master
-    // slots (0x7100085f38).
+    /** The work of a frame: the output device, the master volume, the players and the master slots. */
     virtual void Update();
-    // Updates the environment music, the environment sounds and the wind (0x7100086494).
+    /** Updates the environment music, the environment sounds and the wind. */
     virtual void UpdateEnv();
-    // The speed the voices of the master slots play at (1.0f) (0x7100088ea4).
+    /** The speed the voices of the master slots play at (1.0f). */
     virtual f32 GetPlaySpeed();
-    // Leaving the field: the music (0x71000864d8) and the rest, the sound effects but the
-    // persistent ones and those whose data keeps them (0x710008653c).
+    /**
+     * Leaving the field: the music and the rest, the sound effects but the persistent ones and
+     * those whose data keeps them.
+     */
     virtual void ExitField(f32 fade);
     virtual void ExitFieldSE(f32 fade);
-    // The field's sound effects around a battle: pausing them, stopping those of the field and
-    // of the battle that are not paused, resuming them (0x7100086ba0-0x710008710c).
+    /**
+     * The field's sound effects around a battle: pausing them, stopping those of the field and of
+     * the battle that are not paused, resuming them.
+     */
     virtual void PauseFieldSE(f32 fade);
     virtual void StopFieldSE(f32 fade);
     virtual void StopBattleSE(f32 fade);
     virtual void ResumeFieldSE(f32 fade);
-    // Creates the final mix, sets the default surround and the vibration surround and switches
-    // the effects off (0x710008763c).
+    /**
+     * Creates the final mix, sets the default surround and the vibration surround and switches the
+     * effects off.
+     */
     virtual void Setup();
-    // Moves the listener to (x, y, z) facing `dir` (degrees); a jump of the listener ducks the
-    // ambience (0x7100087858). The second form is the listener of the sound signals, which turns
-    // the other way (0x7100087a28).
+    /**
+     * Moves the listener to (x, y, z) facing `dir` (degrees); a jump of the listener ducks the
+     * ambience. SetSurroundCenter moves the point the surround pan is measured from, whose angle turns
+     * the other way.
+     */
     virtual void SetListener(f32 x, f32 y, f32 z, f32 dir);
-    virtual void SetSubListener(f32 x, f32 y, f32 z, f32 dir);
-    // The names of the four master slots: "BGM_Master", "FF_Master", "SE_Master" and
-    // "AMB_Master" (0x71003c6e84-0x71003c6ea8).
+    virtual void SetSurroundCenter(f32 x, f32 y, f32 z, f32 dir);
+    /** The names of the four master slots: "BGM_Master", "FF_Master", "SE_Master" and "AMB_Master". */
     virtual const char* GetBGMSlotName();
     virtual const char* GetFFSlotName();
     virtual const char* GetSESlotName();
     virtual const char* GetAmbSlotName();
 
-    // Points s_Instance at `game` (0x7100085d7c); GogoS's constructor passes itself, its
-    // destructor null.
+    /** Points s_Instance at `game`; GogoS's constructor passes itself, its destructor null. */
     void SetInstance(Game* game);
-    // Stops everything, waits for the group loads and switches the effects and buses to "None"
-    // (0x7100085e58).
+    /** Stops everything, waits for the group loads and switches the effects and buses to "None". */
     void Reset();
-    // The volumes and pitches of the master slots (0x7100086074).
+    /** The volumes and pitches of the master slots. */
     void UpdateMasterSlots();
-    // Kills the field's sounds (0x7100086760) and stops the battle's (0x71000868c4).
+    /** Kills the field's sounds and stops the battle's. */
     void KillFieldSounds();
     void StopAllBattleSE(f32 fade);
-    // Stops every player and every voice over `fade` (0x7100086a3c).
+    /** Stops every player and every voice over `fade`. */
     void StopAll(f32 fade);
-    // Leaves the field's set-up: its sounds, its groups, its events and the slot volumes
-    // (0x7100087274).
+    /** Leaves the field's set-up: its sounds, its groups, its events and the slot volumes. */
     void ResetField();
-    // Switches the effects to the effect data `id` (0x7100087730), back to the one before
-    // (0x7100087c2c).
+    /** Switches the effects to the effect data `id`, back to the one before. */
     void SetupEffect(const char* id);
     void RestoreEffect();
-    // The surround for a battle and back (0x71000877d0, 0x7100087ed4).
+    /** The surround for a battle and back. */
     void ChangeSurround(const char* surround, const char* vibration);
     void RestoreSurround();
-    // The parts of the disposition `name`: its music over `fade` (0x7100087a38), its aux bus
-    // (0x7100087c48), surround (0x7100087d78) and events (0x7100087f44).
+    /** The parts of the disposition `name`: its music over `fade`, its aux bus, surround and events. */
     void PlayBGM(const char* name, f32 fade);
     void SetupAuxBus(const char* name);
     void SetupSurround(const char* name);
     void SetupEvent(const char* name);
-    // Stops the voices started during the skipped part of a scene (0x710008847c).
+    /** Stops the voices started during the skipped part of a scene. */
     void DoneSkip(f32 fade);
 
-    // The library's game (0x71024f4d08).
+    // The library's game.
     static Game* s_Instance;
 
     BGM* m_BGM;                    // 0x08
@@ -190,7 +189,7 @@ static_assert(offsetof(Game, m_Triggers) == 0x120, "Game layout");
 static_assert(offsetof(Game, m_ListenerDir) == 0x1f0, "Game layout");
 static_assert(offsetof(Game, m_MasterVolume) == 0x220, "Game layout");
 
-// The number of voices started so far; each voice keeps its own (0x71024f48c8).
+// The number of voices started so far; each voice keeps its own.
 extern u64 g_VoicePlayCount;
 
 }  // namespace snd

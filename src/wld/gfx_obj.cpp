@@ -279,6 +279,7 @@ __attribute__((always_inline)) static inline void SetFunction(F& member, const t
 }
 
 // The same with the function made before the member is reached.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class F>
 __attribute__((always_inline)) static inline void SetFunctionFrom(const typename std::common_type<F>::type& func, F& member) {
     member = func;
@@ -365,6 +366,7 @@ __attribute__((always_inline)) static inline void SetFrameBuffer(gfx::SceneObj* 
 }
 
 // Says whether `scene` draws into the shared target and whether it draws alone.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetSharedTarget(gfx::SceneObj* scene, bool usesSharedTarget,
                                                                   bool drawsAlone) {
     scene->m_UsesSharedTarget = usesSharedTarget;
@@ -465,6 +467,7 @@ __attribute__((always_inline)) static inline void SetFrameBuffer(gfx::EffectDraw
 }
 
 // The copies of the screen the forward effects read: the colour and the depth.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetColorCapture(gfx::EffectDrawObj* obj, const char* name) {
     obj->m_ColorCapture = obj->m_Manager->findColorBuffer(name);
 }

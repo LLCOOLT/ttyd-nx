@@ -1,6 +1,6 @@
 #pragma once
 
-// The display of Showstopper (RTTI wld::btl::ui::UIZubastar, vtable 0x7100ee4418).
+// The display of Supernova (RTTI wld::btl::ui::UIZubastar, vtable).
 
 #include <stddef.h>
 
@@ -13,7 +13,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// One of the display's star lines and the state of its drawing.
+/** One of the display's star lines and the state of its drawing. */
 struct UIZubastarLine {
     UILayer* m_Layer = nullptr;  // SpSkill8_Line
     bool m_Active = false;
@@ -41,18 +41,18 @@ public:
     void update() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of update() that counts down the press glow; pressing A restarts it.
+    // The part of update that counts down the press glow; pressing A restarts it.
     void updatePress();
-    // The press glow, the gauge and its sound, and the star lines (0x7100831f24).
+    // The press glow, the gauge and its sound, and the star lines.
     void draw() override;
-    // The part of draw() that shows the press glow, the gauge and its sound.
+    // The part of draw that shows the press glow, the gauge and its sound.
     void drawGauge();
-    // Opens the display when the game starts (0x7100832748).
+    // Opens the display when the game starts.
     void start();
-    // Closes the gauge and stops its sound (inlined in sac::ZubaStarMain; invented name).
+    // Closes the gauge and stops its sound (inlined in sac::ZubaStarMain).
     void end() {
         m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
         if (m_Sound.isValid()) {
@@ -88,7 +88,7 @@ static_assert(offsetof(UIZubastar, m_Base) == 0x1f0, "UIZubastar layout");
 static_assert(offsetof(UIZubastar, m_OriginScreenPos) == 0x410, "UIZubastar layout");
 static_assert(offsetof(UIZubastar, m_Sound) == 0x430, "UIZubastar layout");
 
-// UIZubastar::m_State: off, shown, closing.
+/** UIZubastar::m_State: off, shown, closing. */
 const s32 ZUBASTAR_STATE_NONE = 0;
 const s32 ZUBASTAR_STATE_SHOWN = 1;
 const s32 ZUBASTAR_STATE_END = 2;

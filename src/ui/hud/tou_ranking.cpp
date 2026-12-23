@@ -1,5 +1,4 @@
-// ui::hud::TouRanking, the ranking window of the Glitz Pit (unit ui/hud/tou_ranking,
-// 0x7100ab77dc).
+// ui::hud::TouRanking, the ranking window of the Glitz Pit (unit ui/hud/tou_ranking).
 
 #include "ui/hud/items.h"
 
@@ -30,7 +29,7 @@ namespace hud {
 
 namespace {
 
-// Stops the rank icon (channel 1) of `unit`.
+/** Stops the rank icon (channel 1) of `unit`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
     if (!unit.m_Parts.empty()) {
@@ -40,7 +39,7 @@ inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
     }
 }
 
-// Puts the rank icon (channel 1) of `unit` on `frame`.
+/** Puts the rank icon (channel 1) of `unit` on `frame`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void SetRankIconFrame(Layer& unit, f32 frame) {
     if (!unit.m_Parts.empty()) {
@@ -54,7 +53,7 @@ inline __attribute__((always_inline)) void SetRankIconFrame(Layer& unit, f32 fra
     }
 }
 
-// Sets the animation speed of `part` on `channel` of `layer`.
+/** Sets the animation speed of `part` on `channel` of `layer`. */
 inline void SetPartAnimSpeed(Layer& layer, const char* part, s32 channel, f32 speed) {
     if (BindModel* model = layer.findPartModel(part)) {
         if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
@@ -65,7 +64,6 @@ inline void SetPartAnimSpeed(Layer& layer, const char* part, s32 channel, f32 sp
 
 }  // namespace
 
-// 0x7100ab77dc
 TouRanking::TouRanking(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("TouRanking");
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
@@ -86,7 +84,6 @@ TouRanking::TouRanking(Manager* manager) : Item(manager) {
     });
 }
 
-// 0x7100ab8cd8
 TouRanking::~TouRanking() {
     for (Layer& unit : m_Units) {
         unit.finalize();
@@ -97,12 +94,12 @@ TouRanking::~TouRanking() {
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x7100ab90b8
+/** Asks the HUD manager to delete the window. */
 void TouRanking::close() {
     m_Destroy = true;
 }
 
-// 0x7100ab90c4
+/** Whether every layout has been built. */
 bool TouRanking::prepare() {
     if (m_Window.m_Parts.empty() || m_Layer.m_Parts.empty() || m_Cursor.m_Parts.empty()) {
         return false;
@@ -118,10 +115,10 @@ bool TouRanking::prepare() {
 namespace {
 
 const s32 ROW_COUNT = 21;
-// The rows the window shows at once.
+/** The rows the window shows at once. */
 const s32 ROWS_SHOWN = 7;
 
-// Whether the animation on channel 0 of the window has ended (or there is none).
+/** Whether the animation on channel 0 of the window has ended (or there is none). */
 inline bool IsWindowAnimEnd(const Layer& window) {
     if (window.m_Parts.empty()) {
         return true;
@@ -130,7 +127,7 @@ inline bool IsWindowAnimEnd(const Layer& window) {
     return anim == nullptr || anim->isEnd();
 }
 
-// Whether fighter `fighter` is a row of the ranking list.
+/** Whether fighter `fighter` is a row of the ranking list. */
 inline bool IsRankingRow(const tou_main::Fighter& fighter) {
     if (!fighter.inactive) {
         return !fighter.excluded;
@@ -149,8 +146,10 @@ inline bool IsRankingRow(const tou_main::Fighter& fighter) {
 
 }  // namespace
 
-// The animation of the member picture for the row chosen: the fighters above the player are
-// unknown until the player has come back to Rogueport.
+/**
+ * The animation of the member picture for the row chosen: the fighters above the player are unknown until the
+ * player has come back to Rogueport.
+ */
 const char* MemberAnim(const s32& cursor) {
     if (pouch::g_Switch->getGswf("GSWF_TOU_RE_RETURN_GOR")) {
         return "Wdw_Select_Arena_Member_Open";
@@ -158,14 +157,14 @@ const char* MemberAnim(const s32& cursor) {
     return tou_main::GetPlayerRank() > cursor ? "Wdw_Select_Arena_Member_Unknown" : "Wdw_Select_Arena_Member_Open";
 }
 
-// The row animation of the fighter whose ranking row is `row`: the player's or another's.
+/** The row animation of the fighter whose ranking row is `row`: the player's or another's. */
 const char* RankingTypeAnim(s32 row) {
     return tou_main::IsListFighterInactive(row) ? "Unit_Select_Arena_Type_Mine" : "Unit_Select_Arena_Type_Enemy";
 }
 
 namespace {
 
-// The keys of `mask` held in `pad`.
+/** The keys of `mask` held in `pad`. */
 // FAKE: main tests the masked keys with `and; cbz` and `and; cmp`, not `tst`.
 inline u32 MaskPad(u32 pad, u32 mask) {
     u32 keys = pad & mask;
@@ -173,35 +172,35 @@ inline u32 MaskPad(u32 pad, u32 mask) {
     return keys;
 }
 
-// Shows every part of `layer` (Layer::show inlined).
+/** Shows every part of `layer` (Layer::show inlined). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// Hides every part of `layer` (Layer::refresh inlined).
+/** Hides every part of `layer` (Layer::hide inlined). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags |= Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags |= Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined).
+/** The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined). */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer& layer, const char* part) {
     gfx::lct::Locator* locator = layer.findLocator(part);
@@ -213,6 +212,7 @@ inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer
 
 }  // namespace
 
+/** Has every row's layout set up once it has loaded. */
 void TouRanking::buildModel() {
     const char* name = m_Type != 0 ? "Btn_Select_Arena" : "Unit_Select_Arena";
     // FAKE: a count of its own, held opaque: main counts down before it moves to the next row.
@@ -226,11 +226,12 @@ void TouRanking::buildModel() {
             if (layer->m_Model != nullptr) {
                 layer->m_Model->m_Translate = math::Vec3(0.0f, 0.0f, -2000.0f)._v;
             }
-            layer->refresh();
+            layer->hide();
         });
     }
 }
 
+/** Fills the rows in and opens the window. */
 void TouRanking::openList() {
     if (!prepare()) {
         return;
@@ -320,8 +321,10 @@ void TouRanking::openList() {
     m_State = 2;
 }
 
-// Moves the cursor through the list and scrolls it along. A chooses a fighter of the exhibition list, B closes the
-// window.
+/**
+ * Moves the cursor through the list and scrolls it along. A chooses a fighter of the exhibition list, B
+ * closes the window.
+ */
 void TouRanking::selectRow() {
     s32 prev = m_Choice;
     u32 repeat = hid::g_Manager->m_PadRepeat;
@@ -404,7 +407,7 @@ void TouRanking::selectRow() {
     }
 }
 
-// Once the window has closed, opens the message that asks about the chosen fighter.
+/** Once the window has closed, opens the message that asks about the chosen fighter. */
 void TouRanking::openQuestion() {
     // The window closed: the question about the chosen fighter.
     if (!IsWindowAnimEnd(m_Window)) {
@@ -413,10 +416,10 @@ void TouRanking::openQuestion() {
     m_State = 5;
     {
         msg::MessageParam param = {};
-        param.flag = true;
+        param.clipScroll = true;
         param.label = "stg3_tou_480";
         param.values[0] = msg::Value(tou_main::GetListFighterName(m_Choice, true));
-        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         msg::Manager* manager = msg::g_Manager;
         msg::Message* message = new msg::Message(manager, param);
         manager->m_Messages.push_back(*message);
@@ -444,7 +447,7 @@ void TouRanking::openQuestion() {
     }
 }
 
-// Once the message has been read, opens the yes and no choice.
+/** Once the message has been read, opens the yes and no choice. */
 void TouRanking::openAnswer() {
     msg::Message* message = (*m_Message).operator->();
     if (message->m_State != msg::Message::STATE_IDLE) {
@@ -479,7 +482,7 @@ void TouRanking::openAnswer() {
     s4->m_SkipOpenAnim = false;
 }
 
-// Once the player has answered, closes the question. Yes sets the chosen fighter as the window's result.
+/** Once the player has answered, closes the question. Yes sets the chosen fighter as the window's result. */
 void TouRanking::decideAnswer() {
     if (m_Selector->m_State != 4) {
         return;
@@ -499,7 +502,7 @@ void TouRanking::decideAnswer() {
     m_State = 8;
 }
 
-// Ends the window when a fighter was chosen, and opens the list again otherwise.
+/** Ends the window when a fighter was chosen, and opens the list again otherwise. */
 void TouRanking::reopen() {
     if (m_Result >= 0) {
         m_Finished = true;
@@ -511,7 +514,7 @@ void TouRanking::reopen() {
     m_State = 2;
 }
 
-// Updates the cursor and the rows, and places the rows by how far the list has scrolled.
+/** Updates the cursor and the rows, and places the rows by how far the list has scrolled. */
 void TouRanking::updateLayers() {
     m_Cursor.update();
     for (s32 i = 0; i < ROW_COUNT; i++) {
@@ -531,7 +534,7 @@ void TouRanking::updateLayers() {
     }
 }
 
-// 0x7100ab924c
+/** One frame of the window. */
 void TouRanking::update() {
     switch (m_State) {
     case 0:

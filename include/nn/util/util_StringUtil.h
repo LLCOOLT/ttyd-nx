@@ -6,8 +6,10 @@
 namespace nn {
 namespace util {
 
-// Copies at most `count - 1` characters of `src` to `dst` and terminates it; returns the length
-// of `src`.
+/**
+ * Copies at most `count - 1` characters of `src` to `dst` and terminates it; returns the length
+ * of `src`.
+ */
 template <typename T>
 inline int Strlcpy(T* dst, const T* src, int count) {
     const T* cur = src;

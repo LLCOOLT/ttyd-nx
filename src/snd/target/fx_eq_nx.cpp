@@ -66,7 +66,6 @@ void FxEQNX::UpdateTime(f32 time) {
     }
 }
 
-// 0x710009f5c0
 void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
     nn::atk::FxEQ::BiQuad4* filters = effect->m_Filters.get();
     f32 frames = time / snd::g_Proxy->GetFrameMilliSeconds();

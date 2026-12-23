@@ -4,7 +4,7 @@
 // groups, each a main sound archive and up to eight additional archives added into it; a file
 // of the snd::FileManager holds each additional archive's data until the back end has taken it.
 // The manager makes the one instance (Create), opens archives through Open and calls Update once
-// a frame. Only the parts decompiled so far are declared.
+// a frame.
 
 #include "snd/handle_ptr.h"
 #include "types.h"
@@ -37,31 +37,29 @@ public:
     };
 
     struct Group {
-        // The main archive; the rest are added into it.
+        /** The main archive; the rest are added into it. */
         Entry& GetMain() { return m_Entries[0]; }
 
         Entry m_Entries[ENTRY_COUNT];
     };
 
     explicit Archive(Manager* manager) : m_Manager(manager), m_Initialized(false) {}
-    // Finalizes if initialized (0x710003d0b4).
+    /** Finalizes if initialized. */
     virtual ~Archive();
 
-    // Makes the instance in the sound library's memory (0x710003d138).
+    /** Makes the instance in the sound library's memory. */
     static Archive* Create(Manager* manager);
-    // (0x710003d374, 0x710003d394)
     void Initialize();
-    // Closes every archive.
+    /** Closes every archive. */
     void Finalize();
-    // Hands the loaded additional archives to the back end (0x710003d780, 0x710003d7ac).
+    /** Hands the loaded additional archives to the back end. */
     void Update();
     void UpdateGroup(Group& group);
-    // Opens the sound archive at `path` as `name` ("noname" for null) in a free group
-    // (0x710003dba8).
+    /** Opens the sound archive at `path` as `name` ("noname" for null) in a free group. */
     void Open(const char* name, const char* path, bool add);
 
-    // The instance (0x71024f4880).
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // The instance.
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) Archive* s_Instance;
 
     Group m_Groups[GROUP_COUNT];
@@ -69,7 +67,7 @@ public:
     bool m_Initialized;
 
 private:
-    // The additional archive `name` of the open group whose main archive is `archive`, or null.
+    /** The additional archive `name` of the open group whose main archive is `archive`, or null. */
     Entry* FindAdditional(Group& group, const char* name);
 };
 

@@ -12,10 +12,8 @@
 namespace snd {
 namespace fx {
 
-// 0x71000a91f0
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option) : FxBase(owner, name, type, option), m_EQ(eq) {}
 
-// 0x71000a9260
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
     : FxBase(owner, name, type, option), m_EQ(eq), m_EQ2(eq2) {}
 
@@ -79,7 +77,7 @@ inline void FxFFT::AddSamples(const int32_t* samples, size_t count) {
     m_WritePos = pos;
 }
 
-// Mixes one block of sound down to a single channel and adds it to the samples that are analysed.
+/** Mixes one block of sound down to a single channel and adds it to the samples that are analysed. */
 void FxFFT::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&
@@ -172,11 +170,9 @@ float FxFFT::ToDecibels(float value) {
 namespace snd {
 namespace fx {
 
-// 0x71000a9d3c
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) FFT::FFT() : m_Size(0), m_Window(), m_WindowSum(0.0f), m_SinTable(), m_BitReverse() {}
 
-// 0x71000a9d50
 FFT::~FFT() {
     m_Size = 0;
     m_Window.reset();
@@ -184,9 +180,10 @@ FFT::~FFT() {
     m_BitReverse.reset();
 }
 
-// The tables follow the classic sine-table FFT (a quarter-wave table extended to 5/4 of a wave and
-// a bit-reversal table made by counting down from the top bit).
-// 0x71000a9e28
+/**
+ * The tables follow the classic sine-table FFT (a quarter-wave table extended to 5/4 of a wave and
+ * a bit-reversal table made by counting down from the top bit).
+ */
 void FFT::Initialize(s32 size, s32 window) {
     m_Size = 0;
     m_Window.reset();
@@ -232,7 +229,7 @@ void FFT::Initialize(s32 size, s32 window) {
     f32 c = table[quarter] = 1.0f;
     s = table[0] = 0.0f;
     {
-        // FAKE: two walking pointers and a 64-bit counter compared as s32. Main's preheader
+        // FAKE: two walking pointers and a 64-bit counter compared as s32. The original's preheader
         // computes the 64-bit trip count before the up pointer.
         f32* up = table;
         f32* down = table + quarter;
@@ -273,50 +270,48 @@ void FFT::Initialize(s32 size, s32 window) {
     }
 }
 
-const f32 kTwoPi = 6.2831855f;
-const f32 kFourPi = 12.566371f;
-const f32 kSixPi = 18.849556f;
-const f32 kEightPi = 25.132742f;
+const f32 TWO_PI = 6.2831855f;
+const f32 FOUR_PI = 12.566371f;
+const f32 SIX_PI = 18.849556f;
+const f32 EIGHT_PI = 25.132742f;
 
-// FAKE: the five windows as helpers of MakeWindow (the names are invented). Each loop is optimised
-// on its own (rotated) before it is inlined into MakeWindow, which gives main's operand order in
-// every CosEst's angle reduction (`fmul C, x; fadd product, rounding`).
+// FAKE: the five windows as helpers of MakeWindow (the names are invented), for the order of the
+// multiplications.
 
-// The Hann window, which fades the ends of `n` samples before their frequencies are analysed.
+/** The Hann window, which fades the ends of `n` samples before their frequencies are analysed. */
 static inline void HannWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 0.5f - nn::util::CosEst(i * kTwoPi / (n - 1)) * 0.5f;
+        window[i] = 0.5f - nn::util::CosEst(i * TWO_PI / (n - 1)) * 0.5f;
     }
 }
 
-// The Hamming window for the same purpose.
+/** The Hamming window for the same purpose. */
 static inline void HammingWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 0.54f - 0.46f * nn::util::CosEst(i * kTwoPi / (n - 1));
+        window[i] = 0.54f - 0.46f * nn::util::CosEst(i * TWO_PI / (n - 1));
     }
 }
 
-// The Blackman window for the same purpose.
+/** The Blackman window for the same purpose. */
 static inline void BlackmanWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 0.42f - 0.5f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                    0.08f * nn::util::CosEst(i * kFourPi / (n - 1));
+        window[i] = 0.42f - 0.5f * nn::util::CosEst(i * TWO_PI / (n - 1)) +
+                    0.08f * nn::util::CosEst(i * FOUR_PI / (n - 1));
     }
 }
 
-// The Blackman-Harris window for the same purpose.
+/** The Blackman-Harris window for the same purpose. */
 static inline void BlackmanHarrisWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 0.35875f - 0.48829f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
-                    0.14128f * nn::util::CosEst(i * kFourPi / (n - 1)) -
-                    0.01168f * nn::util::CosEst(i * kSixPi / (n - 1));
+        window[i] = 0.35875f - 0.48829f * nn::util::CosEst(i * TWO_PI / (n - 1)) +
+                    0.14128f * nn::util::CosEst(i * FOUR_PI / (n - 1)) -
+                    0.01168f * nn::util::CosEst(i * SIX_PI / (n - 1));
     }
 }
 
-// The estimated cosine of an angle in radians.
+/** The estimated cosine of an angle in radians. */
 // FAKE: nn::util::CosEst with the coefficients read into locals first and the polynomial as one
-// expression (the name is invented). Through CosEst, a stale DBG_VALUE of y after the second
-// polynomial step keeps the A57 FP load balancer from renaming two fmuls of the flat-top loop.
+// expression (the name is invented), only for the choice of registers.
 static inline __attribute__((always_inline)) f32 FlatCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -330,19 +325,20 @@ static inline __attribute__((always_inline)) f32 FlatCosEst(f32 radian) {
     return sign * (x2 * (x2 * (k3 + x2 * (x2 * (k1 - k0 * x2) - k2)) - k4) + 1.0f);
 }
 
-// The flat top window for the same purpose.
+/** The flat top window for the same purpose. */
 static inline void FlatTopWindow(f32* window, s32 n) {
     for (s32 i = 0; i < n; i++) {
-        window[i] = 1.0f - 1.93f * FlatCosEst(i * kTwoPi / (n - 1)) +
-                    1.29f * FlatCosEst(i * kFourPi / (n - 1)) -
-                    0.388f * FlatCosEst(i * kSixPi / (n - 1)) +
-                    0.032f * FlatCosEst(i * kEightPi / (n - 1));
+        window[i] = 1.0f - 1.93f * FlatCosEst(i * TWO_PI / (n - 1)) +
+                    1.29f * FlatCosEst(i * FOUR_PI / (n - 1)) -
+                    0.388f * FlatCosEst(i * SIX_PI / (n - 1)) +
+                    0.032f * FlatCosEst(i * EIGHT_PI / (n - 1));
     }
 }
 
-// Window types: 1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat top; anything else is
-// rectangular. Keeps the mean of the window for Transform.
-// 0x71000aa288
+/**
+ * Window types: 1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat top; anything else is
+ * rectangular. Keeps the mean of the window for Transform.
+ */
 void FFT::MakeWindow(s32 type) {
     switch (type) {
     case 1:
@@ -376,7 +372,6 @@ void FFT::MakeWindow(s32 type) {
     m_WindowSum = sum / m_Size;
 }
 
-// 0x71000aad08
 void FFT::Transform(f32* real, f32* imag) {
     s32 n = m_Size;
     const f32* window = m_Window.get();
@@ -415,8 +410,7 @@ void FFT::Transform(f32* real, f32* imag) {
     }
 }
 
-// 0x71000aae94
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) void FFT::GetMagnitude(f32* out, const f32* real, const f32* imag) {
     for (s32 i = 0; i < m_Size / 2; i++) {
         out[i] = std::sqrt(real[i] * real[i] + imag[i] * imag[i]) / (m_Size / 2);

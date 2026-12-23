@@ -1,5 +1,5 @@
-// NintendoSDK nn::font::TextWriterBase<CharType> definitions and explicit instantiations
-// (`char` at 0x7100938548..0x7100939890, `uint16_t` at 0x7100939950..0x710093ad60).
+// NintendoSDK nn::font::TextWriterBase<CharType> definitions and explicit instantiations (`char` and
+// `uint16_t`).
 
 #include <cfloat>
 #include <cmath>
@@ -25,6 +25,7 @@ ExtendedTagProcessorBase<CharType> TextWriterBase<CharType>::m_DefaultExtendedTa
 template <typename CharType>
 TextWriterBase<CharType>::~TextWriterBase() {}
 
+/** Height of a single line (font linefeed * scaleY + m_LineSpace). */
 template <typename CharType>
 float TextWriterBase<CharType>::GetLineHeight() const {
     const Font* font = GetFont();
@@ -32,11 +33,13 @@ float TextWriterBase<CharType>::GetLineHeight() const {
     return static_cast<float>(linefeed) * GetScaleY() + m_LineSpace;
 }
 
+/** Restores the tag processor to `m_DefaultTagProcessor`. */
 template <typename CharType>
 void TextWriterBase<CharType>::ResetTagProcessor() {
     m_pTagProcessor = &m_DefaultTagProcessor;
 }
 
+/** Width of `length` characters of `str`. */
 template <typename CharType>
 float TextWriterBase<CharType>::CalcStringWidth(const CharType* str, int length) const {
     Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -44,6 +47,7 @@ float TextWriterBase<CharType>::CalcStringWidth(const CharType* str, int length)
     return rect.GetWidth();
 }
 
+/** The rectangle `length` characters of `str` take on the screen. */
 template <typename CharType>
 void TextWriterBase<CharType>::CalcStringRect(Rectangle* rect, const CharType* str, int length) const {
     if (str != nullptr) {
@@ -77,6 +81,7 @@ void TextWriterBase<CharType>::CalcStringRect(Rectangle* rect, const CharType* s
     }
 }
 
+/** Measures one line of `str` and moves `*pStr` past it. */
 template <typename CharType>
 bool TextWriterBase<CharType>::CalcStringRectImpl(Rectangle* rect, const CharType** ppStr, int length) {
     const CharType* pStr = *ppStr;
@@ -99,8 +104,6 @@ bool TextWriterBase<CharType>::CalcStringRectImpl(Rectangle* rect, const CharTyp
     bool prevHasSpace = false;
     const CharType* prevStr = nullptr;
     bool isHeadOfLine = true;
-    // The position is cast to the character type: for u16 that is a bitcast, which InstCombine
-    // ranks below pEnd and moves to the right (main: cmp end, pos; b.hs).
     while (static_cast<const CharType*>(reader.GetCurrentPos()) <= pEnd) {
         if (code < ' ') {
             if (code == '\n' && !m_Reserved61) {
@@ -208,6 +211,7 @@ end_calc:
     return isWrapped;
 }
 
+/** Prints `length` characters of `str` from the cursor and gives the width they take. */
 template <typename CharType>
 float TextWriterBase<CharType>::Print(const CharType* str, int length) {
     TextWriterBase<CharType> writer(*this);
@@ -219,6 +223,7 @@ float TextWriterBase<CharType>::Print(const CharType* str, int length) {
     return width;
 }
 
+/** Prints `length` characters of `str` from the cursor and moves it past them. */
 template <typename CharType>
 float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int flags, float* width, float* height) {
     const float originX = GetCursorX();
@@ -520,6 +525,7 @@ template class TextWriterBase<uint16_t>;
 
 namespace detail {
 
+/** Returns false for zero-width and bidirectional Unicode formatting characters in U+2000..U+2069. */
 bool IsDrawableCharacter(uint32_t c) {
     if ((c & 0xffffff00) == 0x2000) {
         switch (c) {

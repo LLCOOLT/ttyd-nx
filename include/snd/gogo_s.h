@@ -31,28 +31,29 @@ class VoiceBase;
 class Actor;
 class Voice;
 
-// The occlusion of voices by the map (RTTI snd::RayVoice; 0x1230 bytes, constructor 0x710083a8b0,
-// vtable 0x7100ee4588; the sound manager keeps it at 0x250 and snd::g_GogoSWork holds it too):
-// up to sixteen voices, each with a few points around its actor; each frame segments from the
-// camera to the points are tested against the collision, and the share of them blocked lowers the
-// voice and closes its low-pass filter. Member names are invented.
+/**
+ * The occlusion of voices by the map (GogoS::m_RayVoice, snd::g_RayVoice):
+ * up to sixteen voices, each with a few points around its actor; each frame segments from the
+ * camera to the points are tested against the collision, and the share of them blocked lowers the
+ * voice and closes its low-pass filter.
+ */
 class RayVoice {
 public:
     // The points of an entry.
     static const s32 POINT_MAX = 5;
     static const s32 ENTRY_MAX = 16;
 
-    // A point around the actor, before its turn by the camera's angle (0x20 bytes).
+    /** A point around the actor, before its turn by the camera's angle (0x20 bytes). */
     struct Point {
         math::Vec3 m_Offset;  // 0x00
         s32 m_Enabled = 0;     // 0x10: 1 to test it
         u8 pad_14[0x20 - 0x14];
     };
 
-    // One voice (0x120 bytes).
+    /** One voice (0x120 bytes). */
     struct Entry {
         Point m_Points[POINT_MAX];  // 0x00
-        math::Vec3 m_Unk_a0[4];     // 0xa0: only cleared, by the constructor
+        math::Vec3 reserved_a0[4];     // 0xa0: only cleared, by the constructor
         Handle m_Voice;             // 0xe0
         Handle m_Actor;             // 0xf0
         f32 m_Height = 0.0f;        // 0x100
@@ -64,22 +65,25 @@ public:
         u8 pad_114[0x120 - 0x114];
     };
 
-    RayVoice();           // 0x710083a8b0
-    virtual ~RayVoice();  // 0x710083b028
-    // Tests every entry in use, within this frame's budget of segment length (0x710083b054).
+    RayVoice();
+    virtual ~RayVoice();
+    /** Tests every entry in use, within this frame's budget of segment length. */
     void Update();
-    // Tests the points of `entry`, and sets its voice's volume and filter (`immediate`: at once,
-    // else over 300 ms) (0x710083b250).
+    /**
+     * Tests the points of `entry`, and sets its voice's volume and filter (`immediate`: at once,
+     * else over 300 ms).
+     */
     void Trace(Entry& entry, bool immediate);
-    // Adds `voice` played by `actor` (`width` and `height` place the points, `strength` scales
-    // the occlusion, `count` points are tested), replacing the oldest entry when all are in use
-    // (0x710083bf7c).
+    /**
+     * Adds `voice` played by `actor` (`width` and `height` place the points, `strength` scales the
+     * occlusion, `count` points are tested), replacing the oldest entry when all are in use.
+     */
     void Add(Handle& voice, Handle& actor, f32 width, f32 height, f32 strength, s32 count);
 
     u8 pad_08[0x10 - 0x08];
     Entry m_Entries[ENTRY_MAX];  // 0x10
     bool m_Enabled = true;  // 0x1210
-    bool m_Unk1211 = false;  // only cleared, by the constructor
+    bool reserved_1211 = false;  // only cleared, by the constructor
     u8 pad_1212[0x1214 - 0x1212];
     s32 m_Count = 0;  // 0x1214: cleared by Reset
     s32 m_Max = 5;    // 0x1218: 5
@@ -87,7 +91,7 @@ public:
     f32 m_Length = 0.0f;      // 0x121c
     f32 m_LastLength = 0.0f;  // 0x1220
     f32 m_LengthMax = 1000.0f;  // 0x1224
-    bool m_Unk1228 = false;  // only cleared, by the constructor
+    bool reserved_1228 = false;  // only cleared, by the constructor
     u8 pad_1229[0x1230 - 0x1229];
 };
 static_assert(sizeof(RayVoice) == 0x1230, "RayVoice layout");
@@ -97,36 +101,34 @@ static_assert(offsetof(RayVoice::Point, m_Enabled) == 0x10, "RayVoice::Point lay
 static_assert(sizeof(RayVoice::Entry) == 0x120, "RayVoice::Entry layout");
 static_assert(offsetof(RayVoice::Entry, m_State) == 0x110, "RayVoice::Entry layout");
 
-// FIXME: the name GogoS's code knew the object by before its RTTI was matched.
-typedef RayVoice GogoSWork;
-
-// The game's fanfare player (RTTI: derived from snd::FF; methods from 0x710086b864, its constructor
-// inlined into GogoS::Initialize).
+/**
+ * The game's fanfare player (GogoS::m_FF).
+ */
 class CustomFF : public FF {
 public:
-    // Out of line for the vtable's sake (see snd::Gobj), inlined by the link.
+    /** Out of line for the vtable's sake (see snd::Gobj), inlined by the link. */
     CustomFF();
     ~CustomFF() override;
-    // Sets the game flag `flag_name` (0x710086b8ac).
+    /** Sets the game flag `flag_name`. */
     void OnPlay(Voice* voice, const char* flag_name) override;
 };
 
 // The game's object sounds (snd::Gobj, 0xb0 bytes) are declared in snd/gobj.h.
 
-// The two objects (0x71025e13a8, 0x71025e1478).
+// The two objects.
 extern Gobj* g_Gobj;
-extern GogoSWork* g_GogoSWork;
+extern RayVoice* g_RayVoice;
 
 class GogoS : public Game {
 public:
-    // A volume moving to a target by a fixed step per frame.
+    /** A volume moving to a target by a fixed step per frame. */
     struct Ramp {
         f32 m_Value;
         f32 m_Target;
         f32 m_Step;
     };
 
-    // Lowers the music, ambience and sound effects to the targets over `fade` milliseconds.
+    /** Lowers the music, ambience and sound effects to the targets over `fade` milliseconds. */
     struct Silent {
         void Start(f32 fade) {
             if (fade == 0.0f) {
@@ -144,7 +146,7 @@ public:
             m_Active = true;
         }
 
-        // Sets every target to `volume` (1.0f: back to normal).
+        /** Sets every target to `volume` (1.0f: back to normal). */
         void SetTargets(f32 volume) {
             m_BGM.m_Target = volume;
             m_Amb.m_Target = volume;
@@ -160,90 +162,110 @@ public:
     // The length of a frame in milliseconds at 60 frames per second.
     static constexpr f32 FRAME_MSEC = 1000.0f / 60.0f;
 
-    // The cross-fade volume of music channel `ch` (0x71003c5270, 0x71003c5544).
+    /** The cross-fade volume of music channel `ch`. */
     void SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade);
     f32 GetVolumeForCrossFade(s32 ch);
-    // Switches the equaliser of the effect buses to the data `id` (0x71003c4db4).
+    /** Switches the equaliser of the effect buses to the data `id`. */
     void ChangeFxEQ(const char* id);
-    // The mono effect on the music: its rate and the low-pass filter at its maximum, over `fade`
-    // milliseconds (0x71003c4f80).
+    /**
+     * The mono effect on the music: its rate and the low-pass filter at its maximum, over `fade`
+     * milliseconds.
+     */
     void SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade);
-    // The same for the paper modes (0x71003c50f8; the player enters the roll mode with 0.5, 0).
+    /** The same for the paper modes (the player enters the roll mode with 0.5, 0). */
     void SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade);
-    // The music around a skipped scene, the pause menu and the world pause (0x71003c5f58,
-    // 0x71003c5ac0, 0x71003c3444, 0x71003c5c68, 0x71003c35e4).
+    /** The music around a skipped scene, the pause menu and the world pause. */
     void StopAfterSkip(f32 fade);
     void PauseMenuIn(f32 fade, f32 bgm_vol);
     void ResumeMenuOut(f32 fade);
     void PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade);
     void ResumeWorldOut(f32 fade);
-    // Updates the voices of the music channels (0x71003c6160) and switches the music to the
-    // badge's set over "SND_FADE_CHANGE_BADGE_BGM" (0x71003c6828); the badge natives call both.
+    /**
+     * Updates the voices of the music channels and switches the music to the badge's set over
+     * "SND_FADE_CHANGE_BADGE_BGM"; the badge natives call both.
+     */
     void RefreshBGMChannels();
     void ChangeBadgeBGM();
-    // The equaliser effect a handle names, or null (0x71003c2490).
+    /** The equaliser effect a handle names, or null. */
     static fx::FxMSEQ* GetFxMSEQ(Handle& handle);
-    // The mid-side effect a handle names, or null (0x71003c2384).
+    /** The mid-side effect a handle names, or null. */
     static fx::FxMS* GetFxMS(Handle& handle);
 
-    GogoS();  // 0x71003c18f4
-    ~GogoS() override;  // 0x71003c1b1c
-    // Makes the game's players (the custom music, the fanfares, the battle music and the two
-    // objects below) on top of the library's (0x71003c1cc4), and destroys them (0x71003c1edc).
+    GogoS();
+    ~GogoS() override;
+    /**
+     * Makes the game's players (the custom music, the fanfares, the battle music and the two
+     * objects below) on top of the library's, and destroys them.
+     */
     void Initialize() override;
     void Finalize() override;
-    // The base update, then the effects: the limiter, the mid-side and equaliser switches and the
-    // mono ramps (0x71003c1fec).
+    /**
+     * The base update, then the effects: the limiter, the mid-side and equaliser switches and the
+     * mono ramps.
+     */
     void Update() override;
-    // The silences of the talks, cinematics, houses and the pause, applied to the voices of every
-    // slot (0x71003c259c).
+    /**
+     * The silences of the talks, cinematics, houses and the pause, applied to the voices of every
+     * slot.
+     */
     void UpdateEnv() override;
-    // The game's speed: the rate of the time manager's second timer (0x71003c30a8).
+    /** The game's speed: the rate of the time manager's second timer. */
     f32 GetPlaySpeed() override;
-    // Leaving the field: the music, unless the next map plays the same (0x71003c38c0); the rest,
-    // over "SND_FADE_CHANGEMAP_SAME_AMB" within the same course in that mode (0x71003c39d4).
+    /**
+     * Leaving the field: the music, unless the next map plays the same; the rest, over
+     * "SND_FADE_CHANGEMAP_SAME_AMB" within the same course in that mode.
+     */
     void ExitField(f32 fade) override;
     void ExitFieldSE(f32 fade) override;
-    // Pauses every voice that is not paused already and does not ignore pauses (option 0xf),
-    // stops the field's and the battle's (flag 4) voices, and resumes them (0x71003c3b2c,
-    // 0x71003c3cf8, 0x71003c3ef4, 0x71003c40f0).
+    /**
+     * Pauses every voice that is not paused already and does not ignore pauses (option 0xf), stops
+     * the field's and the battle's (flag 4) voices, and resumes them.
+     */
     void PauseFieldSE(f32 fade) override;
     void StopFieldSE(f32 fade) override;
     void StopBattleSE(f32 fade) override;
     void ResumeFieldSE(f32 fade) override;
-    // The camera's listener: Game::SetListener and the player position at Mario, while the field
-    // is not in or entering a battle (0x71003c4280; wld::cam::Manager::update).
+    /**
+     * The camera's listener: Game::SetListener and the player position at Mario, while the field is
+     * not in or entering a battle (wld::cam::Manager::update).
+     */
     void SetFieldListener(f32 x, f32 y, f32 z, f32 dir);
-    // Creates the effects and their bridges, the final mix and the surround (0x71003c434c).
+    /** Creates the effects and their bridges, the final mix and the surround. */
     void Setup() override;
-    // A map is entered: the library's set-up, the object sounds', Mario's sound trigger and
-    // action set from the map's disposition, and the slot the world pause leaves playing
-    // ("SE_Special") (0x71003c30bc; wld::fld::Manager::setupViewerMap, StateEnterField::update).
+    /**
+     * A map is entered: the library's set-up, the object sounds', Mario's sound trigger and action
+     * set from the map's disposition, and the slot the world pause leaves playing ("SE_Special")
+     * (wld::fld::Manager::setupViewerMap, StateEnterField::update).
+     */
     void PrepareField();
-    // The map is released: the effects are cleared with the music's and ambience's slot volumes
-    // and filters kept (0x71003c31b8; wld::fld::Manager::releaseMap).
+    /**
+     * The map is released: the effects are cleared with the music's and ambience's slot volumes and
+     * filters kept (wld::fld::Manager::releaseMap).
+     */
     void ReleaseMap();
-    // Puts the volumes, the silences and the pause back (0x71003c3304).
+    /** Puts the volumes, the silences and the pause back. */
     void Reset();
-    // Folds the channels of a music entry into its first one, when the first two play the same
-    // music (the Paper Mario 2 badge's set) (0x71003c560c).
+    /**
+     * Folds the channels of a music entry into its first one, when the first two play the same
+     * music (the Paper Mario 2 badge's set).
+     */
     void MergeChannels(BGM::Entry& entry, f32 fade);
-    // The track volume of channel `ch`, through the merged first channel in the badge's set
-    // (0x71003c5868).
+    /** The track volume of channel `ch`, through the merged first channel in the badge's set. */
     void SetTrackVolume(s32 ch, f32 vol, f32 fade);
-    // Puts the music back from the Paper Mario 2 badge's set, if it is on (0x71003c6b08).
+    /** Puts the music back from the Paper Mario 2 badge's set, if it is on. */
     void ResetBadgeBGM();
-    // Stops, pauses and resumes the music box voice of the music player (0x71003c6b5c,
-    // 0x71003c6bdc, 0x71003c6c48).
+    /** Stops, pauses and resumes the music box voice of the music player. */
     void StopMusicBox(f32 fade);
     void PauseMusicBox(f32 fade);
     void ResumeMusicBox(f32 fade);
 
-    // The music player GogoS makes is the game's (Game::m_BGM).
+    /** The music player GogoS makes is the game's (Game::m_BGM). */
     CustomBGM* GetBGM() const { return static_cast<CustomBGM*>(m_BGM); }
 
-    // The mono effects' rate: the value, where it moves to (for the music the larger of the
-    // music's and the paper mode's), its step per frame and the low-pass filter's maximum.
+    /**
+     * The mono effects' rate: the value, where it moves to (for the music the larger of the
+     * music's and the paper mode's), its step per frame and the low-pass filter's maximum.
+     */
     struct Mono {
         f32 m_Value;
         f32 m_Target;
@@ -253,7 +275,7 @@ public:
         f32 m_LpfMax;
     };
 
-    // A channel of a piece of music as RefreshBGMChannels keeps it for ChangeBadgeBGM.
+    /** A channel of a piece of music as RefreshBGMChannels keeps it for ChangeBadgeBGM. */
     struct SavedChannel {
         char m_FlagName[0x40];
         f32 m_Volume;       // BGM::Channel::m_Volume
@@ -273,33 +295,33 @@ public:
     std::string m_DisposName = "";  // 0x228
     // The battle music player (the object snd::g_Battle points to).
     Battle* m_Battle = nullptr;  // 0x240
-    // The game's other two sound objects (snd::g_Gobj and snd::g_GogoSWork point to them too).
+    // The game's other two sound objects (snd::g_Gobj and snd::g_RayVoice point to them too).
     Gobj* m_Gobj = nullptr;  // 0x248
-    GogoSWork* m_Work = nullptr;  // 0x250
+    RayVoice* m_RayVoice = nullptr;  // 0x250
     // The course is "win" or "mri" (Update).
     bool m_IsWinCourse = false;  // 0x258
     u8 pad_259[0x25c - 0x259];
     Silent m_SilentTalkField;  // 0x25c
-    u8 m_Unk284[2];  // zeroed by the constructor
+    u8 reserved_284[2];  // zeroed by the constructor
     // Talking leaves the music alone.
     bool m_SilentTalkDisableBGM;  // 0x286
     u8 pad_287[0x288 - 0x287];
     Silent m_SilentTalkBattle;  // 0x288
-    u8 m_Unk2b0[3];  // zeroed by the constructor
+    u8 reserved_2b0[3];  // zeroed by the constructor
     u8 pad_2b3;
     Silent m_SilentCinema;  // 0x2b4
     // SilentCinemaIn does nothing.
     bool m_DisableSilentCinemaIn;  // 0x2dc
     // SilentCinemaOut does nothing.
     bool m_DisableSilentCinemaOut;  // 0x2dd
-    u8 m_Unk2de;  // zeroed by the constructor
+    u8 reserved_2de;  // zeroed by the constructor
     u8 pad_2df;
     Silent m_SilentHouse;  // 0x2e0
-    u8 m_Unk308[3];  // zeroed by the constructor
+    u8 reserved_308[3];  // zeroed by the constructor
     u8 pad_30b;
     // The pause menu's and the world pause's lowering of the music (only m_BGM is used).
     Silent m_SilentPause;  // 0x30c
-    u8 m_Unk334[3];  // zeroed by the constructor
+    u8 reserved_334[3];  // zeroed by the constructor
     u8 pad_337;
     // The music's volume UpdateEnv last gave the voices: the lowest of the silences.
     f32 m_BGMVolume;  // 0x338
@@ -314,7 +336,8 @@ public:
     Handle m_FxMSCtrl;  // 0x3b0
     // The equaliser effect of the music.
     Handle m_FxMSEQ;    // 0x3c0
-    // FIXME: handles no code of this unit makes; Setup adds the third to the bridge of aux bus E.
+    // Unknown: nothing makes the effects of the handles called m_OtherFx; Setup adds the third one to the
+    // bridge of aux bus E.
     Handle m_OtherFx3d0[3];  // 0x3d0
     Handle m_OtherFx400[3];  // 0x400
     Handle m_FinalMixLimiter;  // 0x430
@@ -355,15 +378,14 @@ static_assert(offsetof(GogoS, m_FxSpeaker) == 0x470, "GogoS layout");
 static_assert(offsetof(GogoS, m_FxMonoBGM) == 0x500, "GogoS layout");
 static_assert(offsetof(GogoS, m_MapChangeFadeSameCourceMode) == 0x540, "GogoS layout");
 
-// The music channels RefreshBGMChannels saved (0x7102546128).
+// The music channels RefreshBGMChannels saved.
 extern std::vector<GogoS::SavedEntry> g_SavedBGMEntries;
 
-// Lowers the volumes for a cinematic (0x71003c6cb0) and inside a house (0x71003c6da0) over
-// `fade` milliseconds.
+/** Lowers the volumes for a cinematic and inside a house over `fade` milliseconds. */
 void SilentCinemaIn(f32 fade);
 void SilentHouseIn(f32 fade);
 
-// The sound manager, created at start-up (0x7102525030).
+// The sound manager, created at start-up.
 extern GogoS* g_GogoS;
 
 }  // namespace snd

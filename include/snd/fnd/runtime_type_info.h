@@ -14,7 +14,7 @@ class RuntimeTypeInfo {
 public:
     explicit RuntimeTypeInfo(const RuntimeTypeInfo* parent) : m_Parent(parent) {}
 
-    // Whether this type is `type` or derives from it.
+    /** Whether this type is `type` or derives from it. */
     bool IsDerivedFrom(const RuntimeTypeInfo* type) const {
         const RuntimeTypeInfo* info = this;
         while (info != nullptr) {

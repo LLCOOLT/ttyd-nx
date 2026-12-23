@@ -1,7 +1,7 @@
 #pragma once
 
-// The display of the special move whose layouts are AC_SpSkill2 (the button row that the
-// SAC_DEKA_* parameters time; RTTI wld::btl::ui::UIDeka, vtable 0x7100ee40d0).
+// The display of Earth Tremor (layouts AC_SpSkill2: the button row that the SAC_DEKA_*
+// parameters time; RTTI wld::btl::ui::UIDeka, vtable).
 
 #include <stddef.h>
 
@@ -11,8 +11,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// One of the display's two plates (AC_SpSkill2): its layout and the gauge sound of its meter.
-// The two vectors are set by the constructor only (meaning not traced).
+/**
+ * One of the display's two plates (AC_SpSkill2): its layout and the gauge sound of its meter. The two vectors
+ * are set by the constructor only (meaning not traced).
+ */
 struct UIDekaPlate {
     UILayer* m_Layer = nullptr;
     u8 pad_8[0x10 - 0x8];
@@ -23,7 +25,7 @@ struct UIDekaPlate {
 };
 static_assert(offsetof(UIDekaPlate, m_GaugeSe) == 0x30, "UIDekaPlate layout");
 
-// The base, the button and the check of one of the display's buttons.
+/** The base, the button and the check of one of the display's buttons. */
 struct UIDekaKey {
     UILayer* m_Base = nullptr;    // AC_SpSkill2_KeyBase
     UILayer* m_Button = nullptr;  // AC_Parts_Key
@@ -35,9 +37,9 @@ struct UIDekaKey {
 static_assert(sizeof(UIDekaKey) == 0x40, "UIDekaKey layout");
 static_assert(offsetof(UIDekaKey, m_Scale) == 0x30, "UIDekaKey layout");
 
-// The buttons of each plate (the keys are m_Keys[plate * DEKA_PLATE_KEY_MAX + i]).
+/** The buttons of each plate (the keys are m_Keys[plate * DEKA_PLATE_KEY_MAX + i]). */
 const s32 DEKA_PLATE_KEY_MAX = 8;
-// The gauge sounds, one level further each time a plate opens.
+/** The gauge sounds, one level further each time a plate opens. */
 const s32 DEKA_GAUGE_SE_MAX = 5;
 
 const s32 DEKA_PLATE_MAX = 2;
@@ -45,7 +47,7 @@ const s32 DEKA_KEY_MAX = 16;
 
 class UIDeka : public UIBase {
 public:
-    // Out of line: the manager's set-up calls it (0x71008268d8).
+    // Out of line: the manager's set-up calls it.
     explicit UIDeka(Manager* manager);
     ~UIDeka() override;
 
@@ -58,9 +60,9 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Opens the display when the game starts (0x71008282b8).
+    // Opens the display when the game starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -84,7 +86,7 @@ static_assert(sizeof(UIDeka) == 0x690, "UIDeka layout");
 static_assert(offsetof(UIDeka, m_Base) == 0x1f0, "UIDeka layout");
 static_assert(offsetof(UIDeka, m_State) == 0x68c, "UIDeka layout");
 
-// UIDeka::m_State: off, shown, closing.
+/** UIDeka::m_State: off, shown, closing. */
 const s32 DEKA_STATE_NONE = 0;
 const s32 DEKA_STATE_SHOWN = 1;
 const s32 DEKA_STATE_END = 2;

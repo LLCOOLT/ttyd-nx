@@ -12,7 +12,6 @@
 namespace snd {
 namespace target {
 
-// 0x710009db1c
 FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 option)
     : fx::FxFFT(owner, name, eq, type, option), m_Links() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -49,7 +48,6 @@ FxFFTNX::~FxFFTNX() {
 
 void FxFFTNX::Update() {}
 
-// 0x710009e1e4
 void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
     if (link->m_Thresholds[0] == nullptr || link->m_Gains[0] == nullptr) {
         return;
@@ -87,7 +85,7 @@ void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
         if (maxLevel < static_cast<s32>(level)) {
             maxLevel = static_cast<s32>(level);
         }
-        // The peak is raised after each threshold but the last (main has no update after the eighth).
+        // The peak is raised after each threshold but the last.
         for (s32 j = 0;;) {
             f32 threshold = thresholds[j];
             if (threshold >= 0.0f) {
@@ -134,8 +132,8 @@ void FxFFTNX::UpdateTime(f32 time) {
     }
 }
 
-// Takes the band edges and the user values of `eq`'s coefficients into `link`.
-// FAKE: always_inline: main has it inlined, and clang would keep a call.
+/** Takes the band edges and the user values of `eq`'s coefficients into `link`. */
+// FAKE: always_inline: the original has it inlined, and clang would keep a call.
 __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
     nn::atk::FxEQ::BiQuad4* filters = eq->GetEffect()->m_Filters.get();
     for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
@@ -156,7 +154,6 @@ __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link,
     }
 }
 
-// 0x710009ea64
 void FxFFTNX::Apply() {
     FxEQNX* eq = m_EQ.DynamicCast<FxEQNX>();
     if (eq == nullptr) {

@@ -26,7 +26,7 @@ enum Language {
     Language_BrazilianPortuguese,
 };
 
-// An IETF language tag ("ja", "en-US", ...).
+/** An IETF language tag ("ja", "en-US", ...). */
 struct LanguageCode {
     char string[8];
 

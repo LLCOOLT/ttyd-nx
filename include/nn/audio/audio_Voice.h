@@ -11,8 +11,10 @@
 namespace nn {
 namespace audio {
 
-// Sized to the distance between the renderer config and the output event in
-// snd::target::AudioSystem.
+/**
+ * Sized to the distance between the renderer config and the output event in
+ * snd::target::AudioSystem.
+ */
 struct AudioRendererConfig {
     u8 storage[0x78];
 };
@@ -29,7 +31,7 @@ struct VoiceType {
 struct SubMixType {
     u8 storage[8];
 };
-// A buffer of samples a voice plays (0x40 bytes).
+/** A buffer of samples a voice plays (0x40 bytes). */
 struct WaveBuffer {
     const void* buffer;
     size_t size;

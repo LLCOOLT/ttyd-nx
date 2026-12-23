@@ -12,7 +12,7 @@
 
 namespace snd {
 
-// Keeps `voice` with `flag_name` for Update.
+/** Keeps `voice` with `flag_name` for Update. */
 static inline void PushPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
                                     const char* flag_name) {
     CustomBGM::PendingVoice* pending = new CustomBGM::PendingVoice;

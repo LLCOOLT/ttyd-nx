@@ -20,7 +20,7 @@ const f32 SILENT_FADE = 100.0f;
 // The voice flag the fanfare's voice gets.
 const u32 FF_VOICE_FLAG = 0x20;
 
-// Starts the fanfare's voice; inline, so its temporaries come ahead of the caller's.
+/** Starts the fanfare's voice; inline, so its temporaries come ahead of the caller's. */
 inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
     ff->m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
     if (Voice* played = ff->m_Voice.Get<Voice>()) {
@@ -33,7 +33,6 @@ inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
 
 FF::FF() : m_Active(false), m_NoCtrlBGM(false), m_MuteBGM(false), m_SilentBGM(false) {}
 
-// 0x71000850b4
 FF::~FF() {
     Stop(0.0f);
 }
@@ -63,12 +62,11 @@ void FF::Stop(f32 fade) {
     m_SilentBGM = false;
 }
 
-// 0x7100085294
 void FF::Update() {
     CheckStop();
 }
 
-// 0x7100085298
+/** Once the fanfare has ended, brings the music back the way it was held down. */
 void FF::CheckStop() {
     Voice* voice = m_Voice.Get<Voice>();
     if (!m_Active || (voice != nullptr && voice->IsActive())) {
@@ -97,7 +95,6 @@ void FF::CheckStop() {
     m_SilentBGM = false;
 }
 
-// 0x7100085378
 void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -113,7 +110,7 @@ void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     m_SilentBGM = true;
 }
 
-// 0x7100085500
+/** Plays a fanfare with the music muted. */
 void FF::PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -128,7 +125,7 @@ void FF::PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     m_SilentBGM = false;
 }
 
-// 0x7100085658
+/** Plays a fanfare with the music lowered to `rate`. */
 void FF::PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -143,7 +140,7 @@ void FF::PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 v
     m_SilentBGM = true;
 }
 
-// 0x71000857c8
+/** Plays a fanfare and leaves the music alone. */
 void FF::PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -156,10 +153,8 @@ void FF::PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     m_SilentBGM = false;
 }
 
-// 0x7100085bb0
 void FF::OnPlay(Voice* voice, const char* flag_name) {}
 
-// 0x7100085bb4
 Game::Game()
     : m_BGM(nullptr), m_EnvBGM(nullptr), m_Wind(nullptr), m_FF(nullptr), m_Env(nullptr), m_GroupCtrl(nullptr),
       m_Reserved38(nullptr), m_Reserved40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(),
@@ -180,13 +175,12 @@ void SetInstance(FF* ff) {
     s_Instance = ff;
 }
 
-// 0x7100085224
 FF* Create() {
     s_Instance = new FF();
     return s_Instance;
 }
 
-// Deletes the library's fanfare object.
+/** Deletes the library's fanfare object. */
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -196,17 +190,17 @@ void Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->Play(flag_name, fade, dly, vol);
 }
 
-// Plays the fanfare `flag_name` and mutes the music and the environment music meanwhile.
+/** Plays the fanfare `flag_name` and mutes the music and the environment music meanwhile. */
 void PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayMuteBGM(flag_name, fade, dly, vol);
 }
 
-// Plays the fanfare `flag_name` and turns the music down to `rate` meanwhile.
+/** Plays the fanfare `flag_name` and turns the music down to `rate` meanwhile. */
 void PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlaySilentBGM(flag_name, rate, fade, dly, vol);
 }
 
-// Plays the fanfare `flag_name` and leaves the music alone.
+/** Plays the fanfare `flag_name` and leaves the music alone. */
 void PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayNoCtrlBGM(flag_name, fade, dly, vol);
 }
@@ -215,7 +209,7 @@ void Stop(f32 fade) {
     s_Instance->Stop(fade);
 }
 
-// Whether a fanfare plays.
+/** Whether a fanfare plays. */
 bool IsActive() {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice == nullptr) {
@@ -231,7 +225,7 @@ void SetVolume(f32 vol, f32 fade) {
     }
 }
 
-// Moves the fanfare between left and right.
+/** Moves the fanfare between left and right. */
 void SetPan(f32 pan, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -239,7 +233,7 @@ void SetPan(f32 pan, f32 fade) {
     }
 }
 
-// Moves the fanfare between front and rear.
+/** Moves the fanfare between front and rear. */
 void SetSurroundPan(f32 pan, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -247,7 +241,7 @@ void SetSurroundPan(f32 pan, f32 fade) {
     }
 }
 
-// Sets the fanfare's low-pass filter.
+/** Sets the fanfare's low-pass filter. */
 void SetLPF(f32 lpf, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {

@@ -9,16 +9,20 @@ namespace scenes {
 
 class D_GamePlay : public Scene {
 public:
-    // Reads the map and entrance to start from the scene parameters ("mapId", "linkId"),
-    // defaulting to aaa_00 (inlined into Create).
+    /**
+     * Reads the map and entrance to start from the scene parameters ("mapId", "linkId"), defaulting
+     * to aaa_00.
+     */
     explicit D_GamePlay(Manager* manager);
-    // Ends the game the scene ran (0x710064fbd0).
+    /** Ends the game the scene ran. */
     ~D_GamePlay() override;
-    // Starts the game, waits for the field to ask to leave, ends the game and moves on to the
-    // game over, the title or the staff credits (0x710064fdb8).
+    /**
+     * Starts the game, waits for the field to ask to leave, ends the game and moves on to the game
+     * over, the title or the staff credits.
+     */
     bool exec() override;
 
-    // The steps of exec().
+    /** The steps of exec(). */
     enum Step {
         STEP_INIT = 0,
         STEP_START = 1,
@@ -32,11 +36,11 @@ public:
         STEP_STAFF_CREDIT = 1006,
     };
 
-    // Creates the scene under the scene manager (0x7100650184).
+    /** Creates the scene under the scene manager. */
     static Scene* Create(Manager* manager, const char* name);
 };
 
-// The map and entrance the game starts on (0x71025a0920, 0x71025a0a20).
+// The map and entrance the game starts on.
 extern char g_MapId[0x100];
 extern char g_LinkId[0x100];
 

@@ -1,4 +1,4 @@
-// The explanation window of the action commands (unit wld/btl/ui/ui_help_ac, 0x71007ed4a0).
+// The explanation window of the action commands (unit wld/btl/ui/ui_help_ac).
 
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
@@ -9,12 +9,12 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The BattleWork::m_BattleFlags bit of the action-command master's practice.
+/** The BattleWork::m_BattleFlags bit of the action-command master's practice. */
 static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 UIHelpAC::~UIHelpAC() {}
 
-// Loads the window.
+/** Loads the window. */
 void UIHelpAC::entry() {
     m_State = HELP_AC_STATE_NONE;
     m_Layout = new UILayer(m_Manager);
@@ -26,14 +26,14 @@ void UIHelpAC::entry() {
     UIBase::entry();
 }
 
-// Frees the window.
+/** Frees the window. */
 void UIHelpAC::release() {
     UIBase::release();
     m_Layout = nullptr;
     m_Explain = nullptr;
 }
 
-// Closes the window when its time is over, and hides it once it has slid out.
+/** Closes the window when its time is over, and hides it once it has slid out. */
 void UIHelpAC::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -54,9 +54,10 @@ void UIHelpAC::update() {
     }
 }
 
-// 0x71007ed93c
-// Each state has its own copy of the text block (machine tail merging joins them): with two uses of
-// 0x20010 constant hoisting takes it as the base and gets 0x20001 by `sub #0xf` in the master's block.
+/**
+ * Each state has its own copy of the text block (machine tail merging joins them): with two uses of 0x20010
+ * constant hoisting takes it as the base and gets 0x20001 by `sub #0xf` in the master's block.
+ */
 void UIHelpAC::draw() {
     if (m_State == HELP_AC_STATE_END) {
         if (g_ACHelpDisp.m_Message != nullptr) {
@@ -78,7 +79,7 @@ void UIHelpAC::draw() {
     UIBase::draw();
 }
 
-// Shows the window.
+/** Shows the window. */
 void UIHelpAC::show() {
     UIBase::show();
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -86,7 +87,7 @@ void UIHelpAC::show() {
     m_Explain->show();
 }
 
-// Hides the window.
+/** Hides the window. */
 void UIHelpAC::hide() {
     UIBase::hide();
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -94,7 +95,7 @@ void UIHelpAC::hide() {
     m_Explain->hide();
 }
 
-// 0x71007edb38
+/** Opens the window (BattleAcHelpMain). */
 void UIHelpAC::start() {
     m_Visible = true;
     m_Position = math::Vec3();
@@ -119,6 +120,7 @@ void UIHelpAC::start() {
     m_State = HELP_AC_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIHelpAC::setup() {
     if (m_Layout->isReady() && m_Explain->isReady()) {
         m_Layout->createLocator("Lct_Explain");
@@ -129,6 +131,7 @@ void UIHelpAC::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIHelpAC::getType() {
     return GetStaticType();
 }

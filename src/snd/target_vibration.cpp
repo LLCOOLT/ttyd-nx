@@ -6,8 +6,10 @@
 
 namespace snd {
 
-// A player on `motor`, added to the motor's list and connected to its mixer, under the
-// vibration thread's mutex.
+/**
+ * A player on `motor`, added to the motor's list and connected to its mixer, under the
+ * vibration thread's mutex.
+ */
 static hid::JoyVibration::Player* CreatePlayer(hid::JoyVibration::Motor* motor) {
     hid::JoyVibration::s_Mutex.Lock();
     hid::JoyVibration::Player* player =
@@ -19,12 +21,11 @@ static hid::JoyVibration::Player* CreatePlayer(hid::JoyVibration::Motor* motor) 
     return player;
 }
 
-// 0x71003c128c
 TargetVibration::TargetVibration(Manager* owner, s32 npad) : TargetVibrationBase(owner, npad) {
     m_LeftPlayer = nullptr;
     m_RightPlayer = nullptr;
-    m_IsPaused = false;
     m_IsMuted = false;
+    m_IsPaused = false;
     m_Modulation.gainLow = 0.0f;
     m_Modulation.frequencyLow = 0.0f;
     m_Modulation.gainHigh = 0.0f;
@@ -39,7 +40,6 @@ TargetVibration::TargetVibration(Manager* owner, s32 npad) : TargetVibrationBase
     m_RightPlayer->m_Player.SetModulationTo(&m_RightPlayer->m_Owner->m_Mixer, m_Modulation);
 }
 
-// 0x71003c1480
 TargetVibration::~TargetVibration() {
     if (m_LeftPlayer != nullptr) {
         m_LeftPlayer->destroy();
@@ -51,10 +51,9 @@ TargetVibration::~TargetVibration() {
     }
 }
 
-// 0x71003c1530
 void TargetVibration::UpdateAmplitude() {
     nn::hid::VibrationModulation modulation;
-    f32 gain = (m_IsPaused | m_IsMuted) ? 0.0f : m_LeftScale;
+    f32 gain = (m_IsMuted | m_IsPaused) ? 0.0f : m_LeftScale;
     modulation = m_Modulation;
     modulation.gainLow *= gain;
     modulation.gainHigh *= gain;
@@ -62,7 +61,7 @@ void TargetVibration::UpdateAmplitude() {
     modulation.frequencyHigh *= m_FrequencyRate;
     m_LeftPlayer->m_Player.SetModulationTo(&m_LeftPlayer->m_Owner->m_Mixer, modulation);
 
-    gain = (m_IsPaused | m_IsMuted) ? 0.0f : m_RightScale;
+    gain = (m_IsMuted | m_IsPaused) ? 0.0f : m_RightScale;
     modulation = m_Modulation;
     modulation.gainLow *= gain;
     modulation.gainHigh *= gain;
@@ -71,7 +70,6 @@ void TargetVibration::UpdateAmplitude() {
     m_RightPlayer->m_Player.SetModulationTo(&m_RightPlayer->m_Owner->m_Mixer, modulation);
 }
 
-// 0x71003c160c
 void TargetVibration::Load(const void* left, s32 leftSize, const void* right, s32 rightSize) {
     if (left != nullptr && leftSize != 0) {
         m_LeftPlayer->m_Player.Load(left, leftSize);
@@ -81,14 +79,12 @@ void TargetVibration::Load(const void* left, s32 leftSize, const void* right, s3
     }
 }
 
-// Sets whether both vibrations repeat.
-// 0x71003c1678
+/** Sets whether both vibrations repeat. */
 void TargetVibration::SetLoop(bool loop) {
     m_LeftPlayer->m_Player.SetLoop(loop);
     m_RightPlayer->m_Player.SetLoop(loop);
 }
 
-// 0x71003c16b4
 void TargetVibration::Play() {
     auto& left = m_LeftPlayer->m_Player;
     left.SetCurrentPosition(0);
@@ -98,22 +94,21 @@ void TargetVibration::Play() {
     right.Play();
 }
 
-// 0x71003c1704
+/** Plays the left vibration from its start. */
 void TargetVibration::PlayLeft() {
     auto& left = m_LeftPlayer->m_Player;
     left.SetCurrentPosition(0);
     left.Play();
 }
 
-// 0x71003c1734
+/** Plays the right vibration from its start. */
 void TargetVibration::PlayRight() {
     auto& right = m_RightPlayer->m_Player;
     right.SetCurrentPosition(0);
     right.Play();
 }
 
-// Whether the left or the right vibration still plays.
-// 0x71003c1764
+/** Whether the left or the right vibration still plays. */
 bool TargetVibration::IsPlaying() {
     if (m_LeftPlayer->m_Player.IsPlaying()) {
         return true;
@@ -121,60 +116,49 @@ bool TargetVibration::IsPlaying() {
     return m_RightPlayer->m_Player.IsPlaying();
 }
 
-// 0x71003c17a8
-void TargetVibration::Pause() { m_IsPaused = true; }
-
-// 0x71003c17b4
-void TargetVibration::Resume() { m_IsPaused = false; }
-
-// 0x71003c17bc
 void TargetVibration::Mute() { m_IsMuted = true; }
 
-// 0x71003c17c8
 void TargetVibration::Unmute() { m_IsMuted = false; }
 
-// 0x71003c17d0
+void TargetVibration::Pause() { m_IsPaused = true; }
+
+void TargetVibration::Resume() { m_IsPaused = false; }
+
 void TargetVibration::Stop() {
     m_LeftPlayer->m_Player.Stop();
     m_RightPlayer->m_Player.Stop();
 }
 
-// 0x71003c1800
+/** Stops both vibrations, as Stop does. */
 void TargetVibration::Cancel() {
     m_LeftPlayer->m_Player.Stop();
     m_RightPlayer->m_Player.Stop();
 }
 
-// 0x71003c1830
 void TargetVibration::SetCurrentPosition(s32 position) {
     m_LeftPlayer->m_Player.SetCurrentPosition(position);
     m_RightPlayer->m_Player.SetCurrentPosition(position);
 }
 
-// 0x71003c1868
+/** Moves the left and the right vibration to places of their own. */
 void TargetVibration::SetCurrentPositions(s32 left, s32 right) {
     m_LeftPlayer->m_Player.SetCurrentPosition(left);
     m_RightPlayer->m_Player.SetCurrentPosition(right);
 }
 
-// Has nothing to set up.
-// 0x71003c18a0
+/** Has nothing to set up. */
 void TargetVibration::Initialize() {}
 
-// Has nothing to take down.
-// 0x71003c18a4
+/** Has nothing to take down. */
 void TargetVibration::Finalize() {}
 
-// Sets the strength of the left motor.
-// 0x71003c18a8
+/** Sets the strength of the left motor. */
 void TargetVibration::SetLeftScale(f32 scale) { m_LeftScale = scale; }
 
-// Sets the strength of the right motor.
-// 0x71003c18b0
+/** Sets the strength of the right motor. */
 void TargetVibration::SetRightScale(f32 scale) { m_RightScale = scale; }
 
-// Sets the factor of the vibration's frequencies.
-// 0x71003c18b8
+/** Sets the factor of the vibration's frequencies. */
 void TargetVibration::SetFrequencyRate(f32 rate) { m_FrequencyRate = rate; }
 
 }  // namespace snd

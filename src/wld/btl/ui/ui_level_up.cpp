@@ -1,6 +1,4 @@
-// The level-up screen after a battle (RTTI wld::btl::ui::UILevelUp). FIXME: data/units.csv puts
-// these functions (0x71007e0570-0x71007e3b18) in script/snd/def; they belong to a unit of their
-// own after wld/btl/ui/ui_result_star_point.
+// The level-up screen after a battle (RTTI wld::btl::ui::UILevelUp).
 
 #include <cstring>
 
@@ -19,31 +17,30 @@
 #include "wld/chr/manager.h"
 #include "wld/res/res.h"
 
-// Names `object` (as in src/wld/btl/mobj/manager.cpp; the class is complete here).
+/** Names `object` (as in src/wld/btl/mobj/manager.cpp; the class is complete here). */
 inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
 
 namespace wld {
 namespace btl {
 namespace unit {
-// The battle's script that runs the win events (0x7102573bc8; defined in
-// src/wld/btl/seq_phase.cpp's unit).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The battle's script that runs the win events (defined in src/wld/btl/seq_phase.cpp's unit). */
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
 namespace ui {
 
-// The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it
-// stores the vtable directly, so it is defined with the key function (~UILevelUp).
+/**
+ * The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it stores
+ * the vtable directly, so it is defined with the key function (~UILevelUp).
+ */
 // FAKE: noinline: main's Manager::createUIs calls it out of line.
-// 0x71007e03c0
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
     : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{},
       m_SelectIndex(LEVEL_UP_SELECT_NONE), m_State(LEVEL_UP_STATE_NONE) {
     std::strcpy(m_Name, "UILevelUp");
 }
 
-// The stage object called `name` (main inlines StageWork::findObject without its bound).
+/** The stage object called `name` (main inlines StageWork::findObject without its bound). */
 static StageObject* FindStageObject(const char* name) {
     StageObject* object = g_BattleWork->m_StageWork->m_Objects;
     while (object->m_Id == 0 || std::strcmp(object->m_FixData->m_Name, name) != 0) {
@@ -52,12 +49,12 @@ static StageObject* FindStageObject(const char* name) {
     return object;
 }
 
-// Whether the chr is in the scene and ready (not removed).
+/** Whether the chr is in the scene and ready (not removed). */
 static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
-// The battle map object called `name`, or none.
+/** The battle map object called `name`, or none. */
 static mobj::MobjHandle FindMobj(const char* name) {
     auto& list = g_BattleWork->m_MobjManager->m_ChrList;
     for (auto it = list.begin(); it != list.end(); ++it) {
@@ -69,7 +66,7 @@ static mobj::MobjHandle FindMobj(const char* name) {
     return mobj::MobjHandle();
 }
 
-// Plays the animation and the light animation `name` on a stage light.
+/** Plays the animation and the light animation `name` on a stage light. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
     if (light.get() == nullptr) {
@@ -79,8 +76,10 @@ static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& 
     light->changeLightAnime(name, 0);
 }
 
-// Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag
-// (+0x10) and its looped flag (+0x5d, kept once a one-shot animation ends).
+/**
+ * Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag (+0x10) and
+ * its looped flag (+0x5d, kept once a one-shot animation ends).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* object) {
     gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
@@ -92,7 +91,7 @@ static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* ob
     return !(playing && !looped);
 }
 
-// The material of the stage panel `select` whose bake fade shows the decided one.
+/** The material of the stage panel `select` whose bake fade shows the decided one. */
 static inline const char* PlateMaterial(s32 select) {
     switch (select) {
     case LEVEL_UP_SELECT_HP:
@@ -106,8 +105,10 @@ static inline const char* PlateMaterial(s32 select) {
     }
 }
 
-// Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and
-// one that has finished turning off to its dark one ("C1").
+/**
+ * Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and one that has
+ * finished turning off to its dark one ("C1").
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light, bool keepNullPaths = false) {
     mobj::Mobj* object = light.get();
@@ -137,7 +138,7 @@ static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& 
     lit->changeLightAnime(next, 0);
 }
 
-// Closes the action command's help display.
+/** Closes the action command's help display. */
 static inline void CloseHelp() {
     g_ACHelpDisp.m_Message = nullptr;
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
@@ -147,11 +148,9 @@ static inline void CloseHelp() {
     }
 }
 
-// 0x71007e0570
 UILevelUp::~UILevelUp() {}
 
-// Loads the "Level Up" title and the three blocks for HP, FP and BP.
-// 0x71007e05b8
+/** Loads the "Level Up" title and the three blocks for HP, FP and BP. */
 void UILevelUp::entry() {
     m_State = LEVEL_UP_STATE_NONE;
     m_Layout = new UILayer(m_Manager);
@@ -168,15 +167,12 @@ void UILevelUp::entry() {
     UIBase::entry();
 }
 
-// Frees the screen.
-// 0x71007e0c14
+/** Frees the screen. */
 void UILevelUp::release() {
     UIBase::release();
 }
 
-// Moves the chosen block to the middle, where it grows and bounces, and turns the spotlights on and
-// off.
-// 0x71007e0cbc
+/** Moves the chosen block to the middle, where it grows and bounces, and turns the spotlights on and off. */
 void UILevelUp::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -244,9 +240,10 @@ void UILevelUp::update() {
     UpdateLight(*m_Lights[LEVEL_UP_SELECT_BP]);
 }
 
-// Draws the title and the three blocks with their value now and after the choice, and explains the
-// chosen one in the help window.
-// 0x71007e15f8
+/**
+ * Draws the title and the three blocks with their value now and after the choice, and explains the chosen one
+ * in the help window.
+ */
 void UILevelUp::draw() {
     UIBase::draw();
     if (m_State != LEVEL_UP_STATE_CLOSE && m_State != LEVEL_UP_STATE_SELECT) {
@@ -263,8 +260,8 @@ void UILevelUp::draw() {
             object.m_Panel->get()->hide();
             continue;
         }
-        // FAKE: the block's position and the panel's are lane shuffles written out over one base with
-        // only x and w set.
+        // FAKE: the block's position and the panel's are lane shuffles written out over one base with only x
+        // and w set.
         math::Vec3 pos = object.m_Position;
         float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(pos._v, pos._v, 0, -1, -1, -1), 3);
         f32 y = pos.get_y();
@@ -317,12 +314,10 @@ void UILevelUp::draw() {
     g_ACHelpDisp.m_Message = help;
 }
 
-// Does nothing: the screen opens with the curtain.
-// 0x71007e1b5c
+/** Does nothing: the screen opens with the curtain. */
 void UILevelUp::show() {}
 
-// Hides the screen and closes the help window.
-// 0x71007e1b60
+/** Hides the screen and closes the help window. */
 void UILevelUp::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -334,7 +329,7 @@ void UILevelUp::hide() {
     CloseHelp();
 }
 
-// 0x71007e1ca8
+/** Shows the level-up title and lets the curtain come down. */
 void UILevelUp::startEntryClose() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
@@ -359,9 +354,10 @@ void UILevelUp::startEntryClose() {
     m_State = LEVEL_UP_STATE_CLOSE;
 }
 
-// Opens the curtain on the level-up choice: sets up the three blocks (5 more HP or FP up to 200, 3
-// more BP up to 99) and their spotlights, still dark.
-// 0x71007e1ecc
+/**
+ * Opens the curtain on the level-up choice: sets up the three blocks (5 more HP or FP up to 200, 3 more BP up
+ * to 99) and their spotlights, still dark.
+ */
 void UILevelUp::startEntryOpen() {
     CommandWork* command = g_BattleWork->m_Command;
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -427,7 +423,7 @@ void UILevelUp::startEntryOpen() {
         }
     }
     m_State = LEVEL_UP_STATE_SELECT;
-    // FIXME: state 7 of the help display is not named in ACHELP_STATE_*.
+    // Unknown: what state 7 of the help display is (not among ACHELP_STATE_*).
     if (g_ACHelpDisp.m_State != 7) {
         g_ACHelpDisp.m_Closing = false;
         g_ACHelpDisp.m_State = 7;
@@ -435,7 +431,7 @@ void UILevelUp::startEntryOpen() {
     }
 }
 
-// 0x71007e27c8
+/** Moves the choice to HP, with its spotlight. */
 void UILevelUp::selectHP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_HP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -450,8 +446,7 @@ void UILevelUp::selectHP() {
     m_SelectIndex = LEVEL_UP_SELECT_HP;
 }
 
-// Moves the choice to FP, with its spotlight.
-// 0x71007e2a24
+/** Moves the choice to FP, with its spotlight. */
 void UILevelUp::selectFP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_FP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -489,8 +484,7 @@ void UILevelUp::selectFP() {
     ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");
 }
 
-// Moves the choice to BP, with its spotlight.
-// 0x71007e2d3c
+/** Moves the choice to BP, with its spotlight. */
 void UILevelUp::selectBP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_BP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -505,7 +499,7 @@ void UILevelUp::selectBP() {
     ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C1_ON_C2");
 }
 
-// 0x71007e2fa0
+/** Moves the selection between the three stat objects (_lvup_object_select_move). */
 void UILevelUp::startSelectMove() {
     if (m_SelectIndex == LEVEL_UP_SELECT_NONE) {
         return;
@@ -557,22 +551,17 @@ done:
                    "btl_win_deside_panel_callback", 0);
 }
 
-// Whether the curtain has closed.
-// 0x71007e33cc
+/** Whether the curtain has closed. */
 bool UILevelUp::isEntryCloseEnd() {
-    // FIXME: main reads the curtain model's skeletal animation (current render object +0x7a0,
-    // its first animation's frame state at +0x2f0 and +0x301) rather than Chr::isAnimeEnd.
     return FindStageObject("curtain_b")->m_Mobj.get()->isAnimeEnd(0);
 }
 
-// Whether the curtain has opened.
-// 0x71007e34ac
+/** Whether the curtain has opened. */
 bool UILevelUp::isEntryOpenEnd() {
-    // FIXME: as isEntryCloseEnd.
     return FindStageObject("curtain_b")->m_Mobj.get()->isAnimeEnd(0);
 }
 
-// 0x71007e358c
+/** Once the layouts are loaded, finds the stage's panels and hides everything. */
 void UILevelUp::setup() {
     if (!m_Layout->isReady()) {
         return;
@@ -603,11 +592,12 @@ void UILevelUp::setup() {
     m_Ready = true;
 }
 
-// 0x71007e3a80
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UILevelUp::getType() {
     return GetStaticType();
 }
 
+/** The sound of a level-up stat object landing (the script's _lvup_object_decide_bound). */
 void PlayLevelUpObjectBound() {
     snd::se::Play("", "SE_MOBJ_CMN_Floor_Float", snd::Fade(0.0f), 0.0f, 1.0f);
 }

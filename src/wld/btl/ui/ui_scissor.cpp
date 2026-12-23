@@ -1,4 +1,4 @@
-// The display of Art Attack's drawing (unit wld/btl/ui/ui_scissor, 0x710082d838).
+// The display of Art Attack's drawing (unit wld/btl/ui/ui_scissor).
 
 #include "wld/btl/ui/ui_scissor.h"
 
@@ -13,7 +13,7 @@ namespace ui {
 
 UIScissor::~UIScissor() {}
 
-// Loads the stick, the cursor and its trail.
+/** Loads the stick, the cursor and its trail. */
 void UIScissor::entry() {
     if (isEntried()) {
         return;
@@ -43,14 +43,14 @@ void UIScissor::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIScissor::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Shows the stick once the cursor can be moved.
+/** Shows the stick once the cursor can be moved. */
 void UIScissor::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -68,8 +68,7 @@ void UIScissor::update() {
     }
 }
 
-// Draws the cursor with its trail behind it.
-// 0x710082e280
+/** Draws the cursor with its trail behind it. */
 void UIScissor::draw() {
     if (m_State == SCISSOR_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -88,6 +87,8 @@ void UIScissor::draw() {
             }
         } else {
             UIModel* cursor0 = m_Cursors[0];
+            // FAKE: changeAnime called through the vtable by hand, the frame's zero kept behind the name's address
+            // by an empty asm that clobbers d0: the optimiser merges the three arms' vtable loads otherwise.
             using ChangeAnimeFn = void (*)(UIModel*, const char*, s32, s32, f32);
             struct alignas(16) VTablePtr {
                 ChangeAnimeFn* ptr;
@@ -115,9 +116,7 @@ void UIScissor::draw() {
     UIBase::draw();
 }
 
-// Each cursor's fade starts one frame later than the one before it, so the trail fades behind
-// the cursor.
-// 0x710082e608
+/** Each cursor's fade starts one frame later than the one before it, so the trail fades behind the cursor. */
 void UIScissor::open() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -137,10 +136,10 @@ void UIScissor::open() {
     m_State = SCISSOR_STATE_SHOWN;
 }
 
-// Does nothing: open() opens the display.
+/** Does nothing: open opens the display. */
 void UIScissor::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UIScissor::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -152,6 +151,7 @@ void UIScissor::hide() {
     m_Cursors[4]->hide();
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIScissor::setup() {
     if (m_Base->isReady() && m_Stick->isReady() && m_Cursors[0]->isReady() && m_Cursors[1]->isReady() && m_Cursors[2]->isReady() && m_Cursors[3]->isReady() && m_Cursors[4]->isReady()) {
         m_Base->createLocator("Lct_Stick");
@@ -159,6 +159,7 @@ void UIScissor::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIScissor::getType() {
     return GetStaticType();
 }

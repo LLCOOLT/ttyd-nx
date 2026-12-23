@@ -199,8 +199,8 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     info.SetHeight(height);
     info.SetDepth(1);
     info.SetArrayLength(1);
-    info.SetTileMode(2);
-    info.SetMultisampleCount(mipCount);
+    info.SetImageStorageDimension(2);
+    info.SetMipCount(mipCount);
     info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
     info.SetGpuAccessFlags(0xa0);
     size = nn::gfx::Texture::CalculateMipDataSize(device, info);

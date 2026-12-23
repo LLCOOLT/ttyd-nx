@@ -19,16 +19,16 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // The rate the equalised signal is mixed in at: the one to move to, and the current one.
+    /** The rate the equalised signal is mixed in at: the one to move to, and the current one. */
     virtual void SetRate(f32 rate) {}
     virtual f32 GetRate() { return 0.0f; }
-    // Switches band `index` off, or makes it a peaking equaliser.
+    /** Switches band `index` off, or makes it a peaking equaliser. */
     virtual void ResetFilter(s32 index) {}
     virtual void SetPeakingEQ(s32 index, u16 frequency, f32 q, f32 gain) {}
 
-    // Sets band i from band i of `data`: a peaking equaliser, or off if its type is none.
+    /** Sets band i from band i of `data`: a peaking equaliser, or off if its type is none. */
     void SetData(const data::FinalMixData* data);
-    // The same with the entry named `name`.
+    /** The same with the entry named `name`. */
     void SetData(const char* name);
 
     // Leaves the signal untouched; the back end passes it on every update.

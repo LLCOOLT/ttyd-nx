@@ -40,8 +40,6 @@ using gfx::models::DefaultObj;
 using gfx::models::ModelMaterial;
 using gfx::models::StencilShadow;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 // Script constants (registered by address).
 static const s32 UpdateOptimizeMode_Disable = 0;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV = 1;
@@ -49,7 +47,7 @@ static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
 
 // The object a handle points at, or null once it is gone.
 // FAKE: wld::Handle::get() and util::HandleBase::get() with the handle's serial read into a local:
-// the natives of this file load it before the slot's (docs/FAKES.md).
+// the natives of this file load it before the slot's.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -65,7 +63,7 @@ static T* GetObject(const util::Handle<T>& handle) {
 
 // The object a handle points at, for a handle that is known to be set.
 // FAKE: wld::Handle::operator->() with the handle's serial read first, as the translucent blend
-// colour natives load it (docs/FAKES.md).
+// colour natives load it.
 template <class T>
 static T* GetObjectUnchecked(const util::Handle<T>& handle) {
     u64 serial = handle.m_Serial;
@@ -142,8 +140,8 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
         wld::chr::ForEachModel(GetObject(handle), each);
     } else {
         if (static_cast<u32>(index) != util::HANDLE_INDEX_NONE) {
-            // FAKE: split GetObject's handle lookup so each's null check is folded before GVN
-            // while keeping the handle-slot branches separate (docs/FAKES.md).
+            // FAKE: split GetObject's handle lookup so each's null check is folded before GVN while
+            // keeping the handle-slot branches separate.
             FAKE_VALUE(serial);
             FAKE_VALUE2(index, type);
             util::HandleSlot& slot = util::g_HandleSlots[type][index];
@@ -151,8 +149,8 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
                 Chr* chr = static_cast<Chr*>(slot.object);
                 if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
                     // FAKE: opaque pre-link clobber guard (pera_calculator_no_flip_for_pera_dir_check.cpp);
-                    // prevents pre-link GVN from devirtualizing each(model) while ThinLTO removes
-                    // the guard before post-link GVN and PostGenericScheduler (docs/FAKES.md).
+                    // prevents pre-link GVN from devirtualizing each(model) while ThinLTO removes the guard
+                    // before post-link GVN and PostGenericScheduler.
                     if (wld::chr::IsAlbedoPrelinkGuard()) {
                         FAKE_CLOBBER();
                     }
@@ -182,7 +180,6 @@ void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
 }
 
 // Changes the picture on the main surface of a character's model.
-// FAKE: natives not decompiled yet, declared for their registration records.
 static void SetMainAlbedoTexture(ChrHandle handle, const as::string& color) {
     GetObject(GetObject(handle)->m_ModelLoads.m_Model)->replaceTexture("Main_Albedo", color.c_str());
     as::Context::current()->done();
@@ -1146,9 +1143,9 @@ static void DisablePlaneClip(ChrHandle handle) {
     as::Context::current()->done();
 }
 // The component of type `T` of a model, added if it has none.
-// FAKE (docs/FAKES.md): ModelObj::getComponent<T>() with the model passed by reference. Main finds
-// and emplaces through the model it loaded, but re-reads `unit->obj` for the attach after the map's
-// insert (`ldr x8, [x19]`).
+// FAKE: ModelObj::getComponent<T>() with the model passed by reference. Main finds and emplaces
+// through the model it loaded, but re-reads `unit->obj` for the attach after the map's insert (`ldr
+// x8, [x19]`).
 template <class T>
 static inline T* UnitComponent(gfx::models::DefaultObj*& ref) {
     gfx::models::DefaultObj* obj = ref;
@@ -1171,8 +1168,8 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
         s32 i = 0;
         wld::base::Model* model;
         while (true) {
-            // FAKE (docs/FAKES.md): operator-> by hand, with the slot's object word read as a u64
-            // (no serial test: main loads it once per pass and tests index then value) through a
+            // FAKE: operator-> by hand, with the slot's object word read as a u64 (no serial test:
+            // main loads it once per pass and tests index then value) through a
             // __builtin_annotation of the index, so GVN does not share the index zext with the body
             // through a phi (main zero-extends it in the latch: `uxtw`).
             const gfx::Handle<wld::base::Model>& h = chr->m_ModelLoads.m_Model;
@@ -1230,6 +1227,7 @@ static void StartModelFadeOut(ChrHandle handle) {
 static inline wld::base::Model* GetModelDup(const gfx::Handle<wld::base::Model>& h) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[h.m_Type][h.m_Index];
     u64 serial = h.m_Serial;
+    // FAKE: an empty asm hides `serial` from the optimiser.
     FAKE_VALUE(serial);
     wld::base::Model* ptr = slot.serial == serial ? static_cast<wld::base::Model*>(slot.object) : nullptr;
     FAKE_VALUE(ptr);
@@ -1245,20 +1243,22 @@ static inline wld::base::Model* GetModelSlotObj(const gfx::Handle<wld::base::Mod
 static bool IsModelFadeOut(ChrHandle handle) {
     s32 fading = 0;
     if (Chr* chr = handle.get()) {
+        // FAKE: `loopModel` is bound to x13, the register it has in main.
         register wld::base::Model* loopModel asm("x13") = chr->m_ModelLoads.m_Model.operator->();
-        asm("" : "+r"(loopModel));
+        FAKE_VALUE(loopModel);
         wld::base::Model* restoreModel = GetModelSlotObj(chr->m_ModelLoads.m_Model);
         wld::base::Node* const* const* vec = reinterpret_cast<wld::base::Node* const* const*>(&loopModel->m_Objs);
         register wld::base::Node* const* objsBegin asm("x12") = vec[0];
         register wld::base::Node* const* objsEnd asm("x14") = vec[1];
         asm volatile("" : "+r"(objsBegin), "+r"(objsEnd) : : "memory");
+        // FAKE: `current` is bound to w10, the register it has in main.
         register u32 current asm("w10") = loopModel->m_CurrentObj;
         asm volatile("" : "+r"(objsBegin), "+r"(objsEnd), "+r"(current));
         s32 size = static_cast<s32>(objsEnd - objsBegin);
         fading = __builtin_annotation(0 < size, "fake");
         if (size >= 1) {
             register s32 i asm("w12") = 0;
-            asm("" : "+r"(i));
+            FAKE_VALUE(i);
             while (true) {
                 loopModel->m_CurrentObj = i;
                 wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
@@ -1270,7 +1270,8 @@ static bool IsModelFadeOut(ChrHandle handle) {
                 }
                 i++;
                 loopModel = GetModelDup(chr->m_ModelLoads.m_Model);
-                asm("" : "+r"(loopModel));
+                // FAKE: an empty asm hides `loopModel` from the optimiser.
+                FAKE_VALUE(loopModel);
                 bool cond = i < static_cast<s32>(loopModel->m_Objs.size());
                 fading = __builtin_annotation(cond, "fake");
                 if (!cond) {
@@ -1279,7 +1280,8 @@ static bool IsModelFadeOut(ChrHandle handle) {
                 }
             }
         }
-        asm("" : "+r"(current));
+        // FAKE: an empty asm hides `current` from the optimiser.
+        FAKE_VALUE(current);
         restoreModel->m_CurrentObj = current;
     }
     as::Context::current()->done();
@@ -1603,7 +1605,7 @@ static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
 // Lets a hologram appear over `msec` milliseconds.
 static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
-        // FAKE: the duration read before the lookup, as main loads it (docs/FAKES.md).
+        // FAKE: the duration read before the lookup, as main loads it.
         s32 duration = msec;
         if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
             hologram->m_FadeElapsed = 0.0f;
@@ -1620,7 +1622,7 @@ static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
 // Lets a hologram vanish over `msec` milliseconds.
 static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
-        // FAKE: the duration read before the lookup, as main loads it (docs/FAKES.md).
+        // FAKE: the duration read before the lookup, as main loads it.
         s32 duration = msec;
         if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
             hologram->m_FadeElapsed = 0.0f;
@@ -1661,8 +1663,8 @@ static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha
 // 0x71005c9b50
 static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission,
                                           f32 emission_alpha) {
-    // FAKE: inlined here (docs/FAKES.md): main keeps only the copy for the current object out of
-    // line, which the other two natives call without the `all_model` argument.
+    // FAKE: inlined here: main keeps only the copy for the current object out of line, which the
+    // other two natives call without the `all_model` argument.
     [[clang::always_inline]] SetAlbedoAndEmission_Internal(handle, true, albedo, alpha, emission, emission_alpha);
     as::Context::current()->done();
 }
@@ -1732,7 +1734,7 @@ static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_na
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
             const nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-            // FAKE: FAKE_VALUE (docs/FAKES.md): keeps SimpleLoopUnswitch from splitting the loop on boneIndex > 0.
+            // FAKE: FAKE_VALUE: keeps SimpleLoopUnswitch from splitting the loop on boneIndex > 0.
             FAKE_VALUE(boneIndex);
             if (boneIndex > 0 && !IsBoneUnder(skeleton, g3d->GetShape(i)->GetResource()->GetBoneIndex(), boneIndex)) {
                 continue;

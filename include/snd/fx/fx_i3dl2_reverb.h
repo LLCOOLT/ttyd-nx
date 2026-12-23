@@ -1,7 +1,6 @@
 #pragma once
 
 // snd::fx::FxI3dl2Reverb: the I3DL2 reverb (class name from RTTI); snd::target::FxI3dl2ReverbNX is its back-end version.
-// Only the parts decompiled so far are declared.
 
 #include "nn/util/util_MathEst.h"
 #include "snd/fx/fx_base.h"
@@ -9,7 +8,7 @@
 namespace snd {
 namespace fx {
 
-// The I3DL2 reverb's parameters in the sound data: times in milliseconds.
+/** The I3DL2 reverb's parameters in the sound data: times in milliseconds. */
 struct I3dl2ReverbParam {
     f32 roomGain;
     f32 roomHfGain;
@@ -25,13 +24,12 @@ struct I3dl2ReverbParam {
     f32 dryGain;
 };
 
-// Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
-// (inlined in the effects' SetParam).
-// FAKE: always_inline: main has it inlined, and clang would keep a call.
-// FAKE: nn::util::SinEst written out with no debug info, and the sine curve in a nodebug helper, while the
-// degree-to-radian step keeps its parameter's debug value. With -g the DBG_VALUEs of SinEst's `y` and of
-// `scale` sit between the sine's `x * y` and its use, so the A57 FP load balancing sees no kill there; the
-// `degree` DBG_VALUE after `* 90` is what main's colouring needs.
+/**
+ * Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
+ * (inlined in the effects' SetParam).
+ */
+// FAKE: always_inline: the original has it inlined, and clang would keep a call.
+// FAKE: nn::util::SinEst written out with no debug info, only for the choice of registers.
 __attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
     namespace d = nn::util::detail;
     float sign;
@@ -46,7 +44,7 @@ __attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
     return x * y;
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline f32 FxDegToRad(f32 degree) { return degree * 3.1415927f / 180.0f; }
 
 __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
@@ -54,7 +52,7 @@ __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
     return SinEstNoDebug(FxDegToRad(scale * 90.0f));
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
     f32 scale = ScaleCurve(rate);
     if (max == 0.0f) {
@@ -76,7 +74,7 @@ public:
     void Update() override {}
     SND_RUNTIME_TYPEINFO(FxBase)
 
-    // Sets the effect's parameters from its data, scaled by `rate`.
+    /** Sets the effect's parameters from its data, scaled by `rate`. */
     virtual void SetParam(f32 rate, const I3dl2ReverbParam* param) {}
 };
 

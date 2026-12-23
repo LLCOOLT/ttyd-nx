@@ -16,7 +16,6 @@ using nn::atk::Sound3DCalculator;
 using nn::atk::Sound3DListener;
 using nn::atk::Sound3DManager;
 
-// 0x7100868a78
 void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
                                             const nn::atk::Sound3DManager* manager,
                                             const nn::atk::Sound3DParam* actor, u32 soundId,
@@ -102,6 +101,7 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
                 u32 panCounts = rawFlags;
                 FAKE_VALUE(panCounts);
                 panCounts &= 1;
+                // FAKE: an empty asm hides `panCounts` from the optimiser.
                 FAKE_VALUE(panCounts);
                 float pan;
                 float span;

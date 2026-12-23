@@ -1,7 +1,6 @@
 #pragma once
 
 // snd::fx::FxNone: the effect that does nothing (class name from RTTI); snd::target::FxNoneNX is its back-end version.
-// Only the parts decompiled so far are declared.
 
 #include "snd/fx/fx_base.h"
 

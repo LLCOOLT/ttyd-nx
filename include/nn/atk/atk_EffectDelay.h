@@ -1,7 +1,7 @@
 #pragma once
 
-// nn::atk::EffectDelay from the NintendoSDK's audio toolkit: the audio renderer's delay
-// (statically linked into main). Only the parts the game's code uses are declared.
+// nn::atk::EffectDelay from the NintendoSDK's audio toolkit: the audio renderer's delay (linked into the
+// game). Only the parts the game's code uses are declared.
 
 #include "nn/atk/atk_EffectBase.h"
 #include "nn/os/os_Tick.h"
@@ -13,7 +13,7 @@ class EffectDelay : public EffectBase {
 public:
     EffectDelay();
 
-    // Fails (false) while the effect is on a bus.
+    /** Fails (false) while the effect is on a bus. */
     bool SetChannelMode(ChannelMode mode);
     void SetDelayTimeMax(TimeSpan time);
     void SetDelayTime(TimeSpan time);

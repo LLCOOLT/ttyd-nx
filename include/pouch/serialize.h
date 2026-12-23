@@ -140,8 +140,10 @@ void Switch::serialize(Archive& archive) {
             & NameValue("m_read_table", m_MessageFlagHashes);
 }
 
-// The save data writes some groups of fields that the pouch keeps side by side as objects of
-// their own; these views of the pouch describe such a group (the fields are at the same offsets).
+/**
+ * The save data writes some groups of fields that the pouch keeps side by side as objects of
+ * their own; these views of the pouch describe such a group (the fields are at the same offsets).
+ */
 struct PouchData::FollowerWork {
     template <class Archive>
     void serialize(Archive& archive) {

@@ -1,7 +1,7 @@
 #pragma once
 
-// The C++ ABI's demangler (an import of main). <cxxabi.h> is not in the build's header set, so
-// the one declaration fs::Elf needs is repeated here.
+// The C++ ABI's demangler. <cxxabi.h> is not in the build's header set, so the one declaration fs::Elf
+// needs is repeated here.
 
 #include <stddef.h>
 

@@ -6,29 +6,23 @@
 namespace snd {
 namespace evt {
 
-// 0x710009593c
 TriggerSet::TriggerSet(TriggerManager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_Released(false), m_Id(0),
       m_TriggerCount(0) {}
 
-// 0x7100095a0c
 TriggerSet::~TriggerSet() {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         m_Manager->DestroyTrigger(m_Triggers[i]);
     }
 }
 
-// 0x7100095c5c
 void TriggerSet::Collect() {}
 
-// 0x7100095c60
 void TriggerSet::Update(f32 frames) {}
 
-// Hands the set back to its manager.
-// 0x7100095c64
+/** Hands the set back to its manager. */
 void TriggerSet::Release() { m_Manager->ReleaseTriggerSet(this); }
 
-// 0x7100095c70
 void TriggerSet::SetData(const data::TriggerSetData* data) {
     m_Data = data;
     for (s32 i = 0; i < data::TriggerSetData::TRIGGER_COUNT; i++) {
@@ -47,7 +41,6 @@ void TriggerSet::SetData(const data::TriggerSetData* data) {
     }
 }
 
-// 0x7100095f60
 void TriggerSet::SetId(s32 id) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -57,34 +50,31 @@ void TriggerSet::SetId(s32 id) {
     }
 }
 
-// 0x7100095fd0
-void TriggerSet::SetVibVoice(const Handle& voice) {
+void TriggerSet::SetVoice(const Handle& voice) {
     if (m_Data == nullptr) {
         return;
     }
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
         if (trigger != nullptr) {
-            trigger->SetVibVoice(voice);
+            trigger->SetVoice(voice);
         }
     }
 }
 
-// 0x7100096048
-void TriggerSet::SetSeqVoice(const Handle& voice) {
+void TriggerSet::SetSlot(const Handle& slot) {
     if (m_Data == nullptr) {
         return;
     }
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
         if (trigger != nullptr) {
-            trigger->SetSeqVoice(voice);
+            trigger->SetSlot(slot);
         }
     }
 }
 
-// Gives every trigger of the set all actions of an action set.
-// 0x71000960c0
+/** Gives every trigger of the set all actions of an action set. */
 void TriggerSet::AttachActionSet(Handle& handle) {
     ActionSet* set = handle.Get<ActionSet>();
     if (set == nullptr) {
@@ -101,7 +91,6 @@ void TriggerSet::AttachActionSet(Handle& handle) {
     }
 }
 
-// 0x7100096188
 void TriggerSet::SetPos(f32 x, f32 y, f32 z) {
     fnd::Vec3 pos(x, y, z);
     for (s32 i = 0; i < m_TriggerCount; i++) {
@@ -112,7 +101,6 @@ void TriggerSet::SetPos(f32 x, f32 y, f32 z) {
     }
 }
 
-// 0x7100096214
 void TriggerSet::SetPos(const fnd::Vec3& pos) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -122,7 +110,7 @@ void TriggerSet::SetPos(const fnd::Vec3& pos) {
     }
 }
 
-// 0x7100096284
+/** Sets the lowest and the highest place of every trigger. */
 void TriggerSet::SetHeight(f32 min, f32 max) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -132,7 +120,7 @@ void TriggerSet::SetHeight(f32 min, f32 max) {
     }
 }
 
-// 0x7100096304
+/** Sets the range of every trigger. */
 void TriggerSet::SetRange(f32 range) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -142,7 +130,7 @@ void TriggerSet::SetRange(f32 range) {
     }
 }
 
-// 0x710009637c
+/** Sets the text every trigger compares with. */
 void TriggerSet::SetString(const char* str) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -152,8 +140,7 @@ void TriggerSet::SetString(const char* str) {
     }
 }
 
-// Runs the actions that the set's triggers keep for their end.
-// 0x71000963ec
+/** Runs the actions that the set's triggers keep for their end. */
 void TriggerSet::FireOnRelease() {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -169,7 +156,7 @@ namespace fnd {
 
 namespace {
 
-// The ratio of atan(t) in degrees to 45 t, for t = i / 90 (0x7100ceb020).
+/** The ratio of atan(t) in degrees to 45 t, for t = i / 90. */
 const f32 ATAN_SCALE[91] = {
     1.0f,        1.27318704f, 1.27303004f, 1.27276802f, 1.27240205f, 1.27193201f, 1.27135801f, 1.27068102f,
     1.26990199f, 1.26902103f, 1.26803803f, 1.26695597f, 1.26577401f, 1.26449394f, 1.263116f,   1.26164305f,
@@ -185,7 +172,7 @@ const f32 ATAN_SCALE[91] = {
     1.00809705f, 1.00404298f, 1.0f,
 };
 
-// The nearest whole number.
+/** The nearest whole number. */
 inline s32 Round(f32 value) {
     if (value >= 0.0f) {
         return static_cast<s32>(value + 0.5f);
@@ -193,7 +180,7 @@ inline s32 Round(f32 value) {
     return -static_cast<s32>(0.5f - value);
 }
 
-// The angle of (dx, dz) in degrees, 0 towards -z and growing towards +x, from the table.
+/** The angle of (dx, dz) in degrees, 0 towards -z and growing towards +x, from the table. */
 inline f32 AngleOf(f32 dx, f32 dz) {
     f32 ax = fabsf(dx);
     f32 az = fabsf(dz);
@@ -228,19 +215,17 @@ inline f32 AngleOf(f32 dx, f32 dz) {
     return 360.0f - angle;
 }
 
-// An angle in degrees, in radians.
+/** An angle in degrees, in radians. */
 inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
 
 }  // namespace
 
-// 0x7100097150
 f32 Distance(f32 x0, f32 z0, f32 x1, f32 z1) {
     f32 dx = x1 - x0;
     f32 dz = z1 - z0;
     return sqrtf(dx * dx + dz * dz);
 }
 
-// 0x7100097180
 f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
     f32 dx = x1 - x0;
     f32 dy = y1 - y0;
@@ -248,10 +233,8 @@ f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
     return sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
-// 0x71000971c0
 f32 Distance(const Vec3& a, const Vec3& b) { return Distance(a.x, a.y, a.z, b.x, b.y, b.z); }
 
-// 0x7100097210
 f32 NormalizeAngle(f32 angle) {
     if (angle < 0.0f) {
         do {
@@ -265,13 +248,10 @@ f32 NormalizeAngle(f32 angle) {
     return angle;
 }
 
-// 0x7100097270
 f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
 
-// 0x7100097380
 f32 Angle(const Vec3& a, const Vec3& b) { return Angle(a.x, a.z, b.x, b.z); }
 
-// 0x71000974a0
 void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);
     f32 sin = nn::util::SinEst(rad);
@@ -281,8 +261,7 @@ void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     *z = zv - cos * distance;
 }
 
-// Turns (x, z) by `angle` degrees.
-// 0x7100097630
+/** Turns (x, z) by `angle` degrees. */
 void Rotate(f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);
     f32 sin = nn::util::SinEst(rad);

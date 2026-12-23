@@ -23,7 +23,7 @@ public:
             nn::os::FinalizeMutex(&m_Mutex);
         }
 
-        // Frees the storage.
+        /** Frees the storage. */
         void destroy() {
             if (m_Indices != nullptr) {
                 freeBlock(m_Buffer);
@@ -37,7 +37,7 @@ public:
 
         static void freeBlock(void* block) { mem::g_Manager->Free(block); }
 
-        // Takes a free slot.
+        /** Takes a free slot. */
         T* alloc() {
             nn::os::LockMutex(&m_Mutex);
             s32 index = m_Indices[m_Used];
@@ -47,7 +47,7 @@ public:
             return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(m_Buffer) + index * sizeof(T));
         }
 
-        // Gives a slot back.
+        /** Gives a slot back. */
         void free(T* slot) {
             s32 index = (reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) /
                         sizeof(T);
@@ -67,7 +67,7 @@ public:
 
     FastAlloc() : m_Initialized(false) {}
 
-    // Gives the pool `capacity` slots, every one free (as::Manager::initialize).
+    /** Gives the pool `capacity` slots, every one free (as::Manager::initialize). */
     void initialize(s32 capacity) {
         m_List.destroy();
         m_List.m_Buffer = static_cast<T*>(mem::g_Manager->Alloc(capacity * sizeof(T), 0x20, 0));
@@ -80,7 +80,7 @@ public:
         m_Initialized = true;
     }
 
-    // Frees the slots (as::Manager::finalize).
+    /** Frees the slots (as::Manager::finalize). */
     void finalize() {
         m_List.destroy();
         m_Initialized = false;

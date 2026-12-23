@@ -1,5 +1,5 @@
-// The HUD manager's unit (0x71006a1c94 onward, inside the code the unit list calls
-// wld/btl/ui/ui_layer): the base of the HUD items and the HUD manager.
+// The HUD manager's unit (inside the code the unit list calls wld/btl/ui/ui_layer): the base of the HUD items
+// and the HUD manager.
 
 #include "ui/manager.h"
 
@@ -34,30 +34,32 @@
 #include "wld/manager.h"
 
 namespace sys {
-// Sets or clears system flag `flag` (0x71003298a0).
+/** Sets or clears system flag `flag`. */
 void SetSystemFlag(u32 flag, bool on);
 }  // namespace sys
 
 namespace ui {
 namespace hud {
 
-// 0x71006a1cfc
 Manager::Manager() {
     sys::proc::g_Manager->CreateMethodChild("hud->main", 0x20, &Manager::main, this);
 }
 
+/** A layer the manager keeps under `name`, created on first use. */
 Layer* Manager::addBind(const char* name) {
     m_Binds[name] = new Layer();
     Layer* layer = m_Binds[name];
-    layer->setOnLoaded([layer]() { layer->refresh(); });
+    layer->setOnLoaded([layer]() { layer->hide(); });
     return m_Binds[name];
 }
 
+/** The layer kept under `name`, or null. */
 Layer* Manager::findBind(const char* name) {
     std::map<std::string, Layer*>::iterator it = m_Binds.find(name);
     return it == m_Binds.end() ? nullptr : it->second;
 }
 
+/** Releases the layer kept under `name` and forgets it. */
 void Manager::removeBind(const char* name) {
     if (m_Binds.find(name) == m_Binds.end()) {
         return;
@@ -66,6 +68,7 @@ void Manager::removeBind(const char* name) {
     m_Binds.erase(name);
 }
 
+/** Releases and deletes every layer. */
 void Manager::clearBinds() {
     for (std::pair<const std::string, Layer*>& bind : m_Binds) {
         bind.second->finalize();
@@ -74,21 +77,20 @@ void Manager::clearBinds() {
     m_Binds.clear();
 }
 
-// Whether a button of the field (0x7bc0f) is held or a stick is tilted (inline in main).
+/** Whether a button of the field (0x7bc0f) is held or a stick is tilted (inline in main). */
 static inline bool IsPlayerInput() {
     return (hid::g_Manager->m_PadHold & 0x7bc0f) != 0 || vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
            vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f || vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f;
 }
 
-// Stopped and restarting (inline in main).
+/** Stopped and restarting (inline in main). */
 static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
     bool stopped = stopWait->stopped;
     bool restarting = stopWait->restarting;
     return !stopped || restarting;
 }
 
-// Whether Mario's stop or his talk state keeps the status bar from counting down (inline in
-// main).
+/** Whether Mario's stop or his talk state keeps the status bar from counting down (inline in main). */
 static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     wld::fld::player::State* state = mario->m_StateManager->m_Current;
     if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != 0xb)) {
@@ -103,7 +105,7 @@ static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     return mario->m_StopWait->priority != 200;
 }
 
-// 0x71006a1e90
+/** One frame of the HUD: the status bar's timers, then the items. */
 void Manager::main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && m_StatusAuto) {
@@ -180,6 +182,7 @@ void Manager::main() {
     }
 }
 
+/** A draw event that sets everything back to 0, with the argument `arg`. */
 // FAKE: the event is built field by field in a function of its own: main clears its start only
 // after the renderer is loaded.
 static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
@@ -196,7 +199,7 @@ static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
     return ev;
 }
 
-// 0x71006a219c
+/** Deletes the items and forgets the item pointers. */
 void Manager::reset() {
     while (!m_Items.empty()) {
         Item& item = m_Items.back();
@@ -217,7 +220,7 @@ void Manager::reset() {
     m_Status = nullptr;
     m_Skip = nullptr;
     m_SelectWindow = nullptr;
-    pad_d0 = 0;
+    m_PartySelect = nullptr;
     m_MailNotice = nullptr;
     pad_e0 = 0;
     m_ItemsPrepared = false;
@@ -230,7 +233,7 @@ void Manager::reset() {
     gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
 }
 
-// 0x71006a2300
+/** Releases the files of m_FileLists and m_Files. */
 void Manager::releaseFiles() {
     for (s32 i = 0; i < 3; i++) {
         if (m_Files[i] != nullptr) {
@@ -247,10 +250,9 @@ void Manager::releaseFiles() {
     }
 }
 
-// 0x71006a2444
+/** Opens icon archive `index` (below 10) into m_FileLists. */
 void Manager::loadIconFile(u32 index) {
-    // The texture archive of each chapter's gallery page, and the special one (a lookup table of
-    // the names at 0x7100edc538, indexed after the range test).
+    // The texture archive of each chapter's gallery page, and the special one.
     std::string path;
     switch (index) {
     case 0:
@@ -291,7 +293,7 @@ void Manager::loadIconFile(u32 index) {
     }
 }
 
-// 0x71006a251c
+/** Gives every material of `model` the icon `texture` for its samplers called `sampler`. */
 void Manager::setIconTexture(void* model, const char* material, const char* sampler, const char* texture) {
     s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
@@ -316,7 +318,7 @@ void Manager::setIconTexture(void* model, const char* material, const char* samp
     }
 }
 
-// 0x71006a2740
+/** The same for the material `material` only. */
 void Manager::setIconTexture(void* model, const char* sampler, const char* texture) {
     s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
@@ -339,7 +341,7 @@ void Manager::setIconTexture(void* model, const char* sampler, const char* textu
     }
 }
 
-// 0x71006a2968
+/** The texture called `name` of `file`, or null. */
 void* Manager::findTexture(void* file, const char* name) {
     nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
     s32 index = texFile->GetTextureDic()->FindIndex(name);
@@ -350,7 +352,7 @@ void* Manager::findTexture(void* file, const char* name) {
     return tex != nullptr ? const_cast<nn::gfx::TextureInfo*>(&tex->GetTextureInfo()) : nullptr;
 }
 
-// 0x71006a2a88
+/** Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of `model`. */
 void Manager::bindTexture(void* model, const char* sampler, const char* texture, void* file) {
     nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
     s32 index = texFile->GetTextureDic()->FindIndex(texture);
@@ -374,7 +376,9 @@ void Manager::bindTexture(void* model, const char* sampler, const char* texture,
     }
 }
 
-// 0x71006a2c98
+/**
+ * The name of the texture of icon `icon` in the icon archive, the large ring for the small one when `large`.
+ */
 const char* Manager::getIconTextureName(const char* icon, bool large) {
     const char* name = icon;
     if (large && strcmp(icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0) {
@@ -385,7 +389,7 @@ const char* Manager::getIconTextureName(const char* icon, bool large) {
     return file->GetTextureName(index);
 }
 
-// 0x71006a2d08
+/** Opens the HUD's files: the icon archives and Info_Access.bfres. */
 void Manager::loadFiles() {
     m_Files[0] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
     m_Files[1] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/monosiri.bntx", &fs::g_Memory);
@@ -452,10 +456,10 @@ void Manager::loadFiles() {
         m_Items.push_back(*item);
         m_SelectWindow = item;
     }
-    if (pad_d0 == 0) {
+    if (m_PartySelect == nullptr) {
         PartySelect* item = new PartySelect(this);
         m_Items.push_back(*item);
-        pad_d0 = reinterpret_cast<u64>(item);
+        m_PartySelect = item;
     }
     if (m_MailNotice == nullptr) {
         Incoming* item = new Incoming(this);
@@ -464,25 +468,29 @@ void Manager::loadFiles() {
     }
 }
 
-// The page the pause menu opens on and the request to open it (0x710255ad80; read by the menu's
-// frame, winMain). Hidden: main reaches it directly.
+/**
+ * The page the pause menu opens on and the request to open it (read by the menu's frame, winMain). Hidden:
+ * main reaches it directly.
+ */
 struct MenuOpenRequest {
     s32 page;      // MENU_PAGE_*
     bool request;  // true: open
 };
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) MenuOpenRequest g_MenuOpenRequest;
-// The item the item page opens on (0x710255b088).
+/** The item the item page opens on. */
 extern __attribute__((visibility("hidden"))) std::string g_MenuOpenItem;
 
-// The pause menu's pages, as the open functions request them.
+/** The pause menu's pages, as the open functions request them. */
 const s32 MENU_PAGE_PARTY = 1;
 const s32 MENU_PAGE_ITEM = 2;
 const s32 MENU_PAGE_BADGE = 3;
 const s32 MENU_PAGE_JOURNAL = 4;
 
-// Asks for the pause menu on `page` and stops Mario for it ("Menu"); false when the menu cannot
-// open now or there is no Mario.
+/**
+ * Asks for the pause menu on `page` and stops Mario for it ("Menu"); false when the menu cannot open now or
+ * there is no Mario.
+ */
 static bool RequestMenu(s32 page) {
     if (!winCanOpen()) {
         return false;
@@ -498,36 +506,32 @@ static bool RequestMenu(s32 page) {
                                           true);
 }
 
-// 0x71006a345c
+/** Opens the pause menu on page `page`. */
 void Manager::openMenu(s32 page) {
     RequestMenu(page);
 }
 
-// 0x71006a3514
-// The party page, when a partner has joined and is not away.
+/** The party page, when a partner has joined and is not away. */
 void Manager::openPartyMenu() {
     if (pouch::g_PouchData->getPartyCount() > 0) {
         RequestMenu(MENU_PAGE_PARTY);
     }
 }
 
-// 0x71006a3674
+/** Opens the pause menu on the item page, at the item `item`. */
 void Manager::openItemMenu() {
     RequestMenu(MENU_PAGE_ITEM);
 }
 
-// 0x71006a372c
-// The item page on the item `item`.
+/** The item page on the item `item`. */
 void Manager::openItemMenu(const as::string& item) {
     g_MenuOpenItem = reinterpret_cast<const std::string&>(item);
     RequestMenu(MENU_PAGE_ITEM);
 }
 
-// 0x71006a37f0
-// The badge page, once the story has passed STG0_17 and Mario has a badge.
+/** The badge page, once the story has passed STG0_17 and Mario has a badge. */
 void Manager::openBadgeMenu() {
-    // FIXME: the story test calls pouch::GswEvent::CompareNo (0x71006593fc); main passes no
-    // GswEvent object.
+    // FAKE: CompareNo never reads its object and main passes none.
     const pouch::GswEvent* gsw;
     if (static_cast<u32>(gsw->CompareNo(as::string("STG0_17").c_str())) < 2 ||
         pouch::g_PouchData->getHaveBadgeCount() > 0) {
@@ -535,7 +539,7 @@ void Manager::openBadgeMenu() {
     }
 }
 
-// 0x71006a3998
+/** Opens the pause menu on the journal page. */
 void Manager::openJournalMenu() {
     RequestMenu(MENU_PAGE_JOURNAL);
 }

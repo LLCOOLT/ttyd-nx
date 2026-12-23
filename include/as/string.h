@@ -5,11 +5,11 @@
 
 namespace as {
 
-// Memory for as::string's characters.
+/** Memory for as::string's characters. */
 void* AllocString(size_t size);
 void FreeString(void* ptr, size_t size);
 
-// The allocator of as::string: every block comes from as::AllocString.
+/** The allocator of as::string: every block comes from as::AllocString. */
 template <class T>
 class StringAllocator {
 public:
@@ -30,8 +30,7 @@ inline bool operator!=(const StringAllocator<T>&, const StringAllocator<U>&) { r
 
 typedef std::basic_string<char, std::char_traits<char>, StringAllocator<char> > basic_string;
 
-// The script string type (AngelScript's "string"). It is a libc++ basic_string with its own
-// allocator; the members below are out of line, so callers do not inline them.
+/** The script string type (AngelScript's "string"). It is a libc++ basic_string with its own allocator. */
 class string : public basic_string {
 public:
     string(const char* str);
@@ -46,7 +45,7 @@ public:
     char& operator[](size_t index);
     const char& operator[](size_t index) const;
 
-    // The characters, or null when the string is empty.
+    /** The characters, or null when the string is empty. */
     const char* c_str_or_null() const;
     const char* c_str() const;
     bool empty() const;

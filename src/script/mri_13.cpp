@@ -13,8 +13,8 @@
 static void evt_puni_force_pose(s32 num) {
     mri::Puni& puni = mri::g_Punis[num];
     puni.m_Roll = 0.0f;
-    puni.m_RollScale = 0.0f;
-    puni.m_RollSpeed = 0.0f;
+    puni.m_RollPivotY = 0.0f;
+    puni.m_OffsetY = 0.0f;
     puni.m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     as::Context::current()->done();
 }

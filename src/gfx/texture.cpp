@@ -22,10 +22,10 @@ void Texture::initialize(const TextureInitArg& arg) {
     info->SetHeight(arg.m_Height);
     info->SetDepth(arg.m_Depth);
     info->SetGpuAccessFlags(arg.m_GpuAccessFlags);
-    info->SetTileMode(arg.m_TileMode);
+    info->SetImageStorageDimension(arg.m_TileMode);
     info->SetArrayLength(arg.m_ArrayLength);
     info->SetImageFormat(arg.m_Format);
-    info->SetMultisampleCount(arg.m_MultisampleCount);
+    info->SetMipCount(arg.m_MultisampleCount);
     m_Width = m_Info->GetWidth();
     m_Height = m_Info->GetHeight();
     m_GpuOffset = create(~0ull);
@@ -44,10 +44,10 @@ void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     info->SetHeight(arg.m_Height);
     info->SetDepth(arg.m_Depth);
     info->SetGpuAccessFlags(arg.m_GpuAccessFlags);
-    info->SetTileMode(arg.m_TileMode);
+    info->SetImageStorageDimension(arg.m_TileMode);
     info->SetArrayLength(arg.m_ArrayLength);
     info->SetImageFormat(arg.m_Format);
-    info->SetMultisampleCount(arg.m_MultisampleCount);
+    info->SetMipCount(arg.m_MultisampleCount);
     m_Width = m_Info->GetWidth();
     m_Height = m_Info->GetHeight();
     m_Memory = memory;
@@ -74,10 +74,7 @@ u64 Texture::create(u64 offset) {
         offset = memory->allocate(alignment, size);
     }
     m_Texture->Initialize(device, *m_Info, &memory->m_Pool, offset, size);
-    // TODO: main reads the u16 at TextureInfo + 0x06 (m_MultisampleCount here) as the number of
-    // views, and the byte at + 0x01 (m_TileMode) as the storage dimension below; the TextureInfo
-    // field names may be off.
-    m_ViewCount = m_Info->GetMultisampleCount() != 0 ? m_Info->GetMultisampleCount() : 1;
+    m_ViewCount = m_Info->GetMipCount() != 0 ? m_Info->GetMipCount() : 1;
     m_Views.reset(new nn::gfx::TextureView[m_ViewCount]);
     if (hasArrayViews) {
         m_ArrayViews.reset(new nn::gfx::TextureView[m_ViewCount]);
@@ -86,7 +83,7 @@ u64 Texture::create(u64 offset) {
     viewInfo.SetDefault();
     viewInfo.EditSubresourceRange().EditArrayRange().SetBaseArrayIndex(0);
     viewInfo.EditSubresourceRange().EditArrayRange().SetArrayLength(1);
-    s32 dimension = m_Info->GetTileMode();
+    s32 dimension = m_Info->GetImageStorageDimension();
     if (dimension == nn::gfx::ImageStorageDimension_1d) {
         viewInfo.SetImageDimension(nn::gfx::ImageDimension_1d);
     } else if (dimension == nn::gfx::ImageStorageDimension_2d) {

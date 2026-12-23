@@ -2,8 +2,8 @@
 
 // ui::hud::NotificationItem and ui::hud::NotificationNews (RTTI names): the HUD items that tell
 // of an item got or used, in the window "Info_GetItem", and of a key item got, in the corner
-// window "Info_GetKeyItem" (the code at 0x71006b00fc onward). Only the members the decompiled
-// code uses are mapped; their names are invented (NAME_PROVENANCE.md).
+// window "Info_GetKeyItem". The members' names are invented
+// (NAME_PROVENANCE.md).
 
 #include <string>
 
@@ -29,23 +29,24 @@ struct SceneNode;
 
 namespace hud {
 
-// The window of an item got or used. The msg item natives open one (OpenNotification) and keep
-// it in the context's native work until it closes.
+/**
+ * The window of an item got or used. The msg item natives open one (OpenNotification) and keep it in the
+ * context's native work until it closes.
+ */
 class NotificationItem : public Item {
 public:
-    // Makes the node "NotificationItem" of the 2D scene; drawn into `scene`, or into the
-    // world's 2D scene when null (0x71006b00fc).
+    // Makes the node "NotificationItem" of the 2D scene; drawn into `scene`, or into the world's 2D scene
+    // when null.
     NotificationItem(Manager* manager, gfx::SceneObj* scene);
-    ~NotificationItem() override;  // 0x71006b2d5c
-    // Slot 2 (0x71006b0758): loads the window, shows the message, waits and closes.
+    ~NotificationItem() override;
+    // Loads the window, shows the message, waits and closes.
     void update() override;
-    // Slot 4 (0x71006b2d54): 1.
-    s32 isBusy() override;
-    // Slot 6 (0x71006b0608): plays the key star's exit and the sound of moving on, and lets the
-    // music back up early.
+    // The kind of the notice: 1.
+    s32 getNotificationKind() override;
+    // Plays the key star's exit and the sound of moving on, and lets the music back up early.
     void close() override;
 
-    // Sets the message `label` about item `itemId`, whose name the message inserts (0x71006b0504).
+    // Sets the message `label` about item `itemId`, whose name the message inserts.
     void setMessage(const char* label, const char* itemId);
 
     wld::chr::ChrHandle m_Chr;  // 0x60: the character the item is got from (msg::GetEvt)
@@ -85,8 +86,10 @@ public:
 };
 static_assert(sizeof(NotificationItem) == 0xc00, "NotificationItem layout");
 
-// NotificationItem::m_State: load, build, show, open, wait for the key star, show it, wait for
-// close(), close, wait for the exit, done.
+/**
+ * NotificationItem::m_State: load, build, show, open, wait for the key star, show it, wait for close, close,
+ * wait for the exit, done.
+ */
 const s32 NOTIFICATION_STATE_LOAD = 0;
 const s32 NOTIFICATION_STATE_BUILD = 1;
 const s32 NOTIFICATION_STATE_SHOW = 2;
@@ -98,25 +101,23 @@ const s32 NOTIFICATION_STATE_CLOSE = 7;
 const s32 NOTIFICATION_STATE_CLOSING = 8;
 const s32 NOTIFICATION_STATE_END = 9;
 
-// The corner window of a key item got. A new one pushes the open ones up.
+/** The corner window of a key item got. A new one pushes the open ones up. */
 class NotificationNews : public Item {
 public:
-    // Makes the node "NotificationNews" and starts loading "Info_GetKeyItem" (0x71006b1224).
+    // Makes the node "NotificationNews" and starts loading "Info_GetKeyItem".
     explicit NotificationNews(Manager* manager);
-    ~NotificationNews() override;  // 0x71006b1760
-    void update() override;        // 0x71006b19c4
-    // Slot 4 (0x71006b2fa4): 2.
-    s32 isBusy() override;
-    // Slot 5 (0x71006b15c4): another notice opened below: moves up a row and closes sooner.
-    // FIXME: Item names the slot draw; the notices are the only items that override it, and
-    // NotificationNews's constructor calls it on every notice open.
-    void draw() override;
-    // Slot 6 (0x71006b171c): plays "Get_Out" and closes.
+    ~NotificationNews() override;
+    void update() override;
+    // The kind of the notice: 2.
+    s32 getNotificationKind() override;
+    // Another notice opened below: moves up a row and closes sooner. NotificationNews's constructor calls it
+    // on every notice open.
+    void onNoticeOpened() override;
+    // Plays "Get_Out" and closes.
     void close() override;
 
-    // Sets the message `label` about item `itemId`, whose name the message inserts; with `flag`
-    // the text takes the message's colour and the full-pouch note shows, without it the text is
-    // red (0x71006b1610).
+    // Sets the message `label` about item `itemId`, whose name the message inserts; with `flag` the text
+    // takes the message's colour and the full-pouch note shows, without it the text is red.
     void setMessage(const char* label, const char* itemId, bool flag);
 
     // Moves the notice a quarter of the way to m_TargetPos and starts a fade to shown, or to
@@ -159,7 +160,7 @@ public:
 };
 static_assert(sizeof(NotificationNews) == 0xc00, "NotificationNews layout");
 
-// NotificationNews::m_State once close() has run.
+/** NotificationNews::m_State once close has run. */
 const s32 NEWS_STATE_CLOSING = 5;
 
 }  // namespace hud

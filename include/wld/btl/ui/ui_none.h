@@ -1,7 +1,7 @@
 #pragma once
 
-// The battle UI object the Manager keeps while no menu is open (RTTI wld::btl::ui::UINone,
-// vtable 0x7100ee27e0): a UIBase with nothing of its own.
+// The battle UI object the Manager keeps while no menu is open (RTTI wld::btl::ui::UINone, vtable): a UIBase
+// with nothing of its own.
 
 #include "wld/btl/ui/ui.h"
 

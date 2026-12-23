@@ -34,7 +34,7 @@ namespace fs {
 
 namespace {
 
-// The data of these files is handed to the GPU, which needs it page-aligned.
+/** The data of these files is handed to the GPU, which needs it page-aligned. */
 struct AlignmentRule {
     const char* extension;
     size_t length;
@@ -48,16 +48,15 @@ const AlignmentRule s_AlignmentRules[] = {
 
 }  // namespace
 
-// 0x7100ebffd8
 // FAKE: no_destroy: main registers no destructor for it (no exit-time code).
 [[clang::no_destroy]] Memory g_Memory;
 
-// nn::fs's own work memory comes from the default heap.
+/** nn::fs's own work memory comes from the default heap. */
 static void* FsAllocate(size_t size) { return ::operator new(size); }
 
 static void FsDeallocate(void* address, size_t) { ::operator delete(address); }
 
-// The three loading threads.
+/** The three loading threads. */
 static void LoadThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     uintptr_t message;
@@ -72,7 +71,7 @@ static void LoadThreadMain(void* argument) {
     }
 }
 
-// The low-priority loading thread.
+/** The low-priority loading thread. */
 static void BackgroundLoadThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     nn::fs::SetPriorityOnCurrentThread(nn::fs::Priority_Low);
@@ -88,15 +87,15 @@ static void BackgroundLoadThreadMain(void* argument) {
     }
 }
 
-// The queue of the decode thread the caller runs on. Inlined, it is optimised on its own first:
-// the queue's address is the indexed element plus the array's offset, computed in the loop as main's.
+/** The queue of the decode thread the caller runs on. */
 static nn::os::LightMessageQueueType* GetDecodeQueue(Manager* manager) {
     return &manager->m_DecodeQueues[manager->getDecodeThreadIndex()];
 }
 
-// The decode threads: decompress each chunk into the file's buffer and wake the loader once the
-// buffer is full.
-// 0x7100305cd4
+/**
+ * The decode threads: decompress each chunk into the file's buffer and wake the loader once the
+ * buffer is full.
+ */
 static void DecodeThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     for (;;) {
@@ -182,6 +181,7 @@ Manager::Manager()
     }
 }
 
+/** Unmounts the RAM disk and forgets every copy, then mounts it again if the cache is on. */
 void Manager::resetCache() {
     std::lock_guard<nn::os::ReaderWriterLock> lock(m_CacheLock);
     if (m_CacheMounted) {
@@ -206,6 +206,7 @@ void Manager::resetCache() {
     }
 }
 
+/** Runs File::_setupTask on the main thread for each loaded file. */
 void Manager::updateSetup() {
     uintptr_t message;
     if (nn::os::TryReceiveLightMessageQueue(&message, &m_SetupQueue)) {
@@ -220,13 +221,16 @@ void Manager::updateSetup() {
     }
 }
 
+/** Records a cache copy. */
 void Manager::addCacheEntry(CacheEntry::Info& info) { m_CacheList.emplace_back(info); }
 
+/** Writes `<path>.zst` to `out`. */
 void MakeZstPath(char* out, const char* path) {
     strcpy(out, path);
     strcat(out, ".zst");
 }
 
+/** Whether `<path>.zst` exists on disk, for CacheFile's loading task. */
 bool CacheExistsZst(const char* path) {
     // FAKE: u64 out-param: main's slot for the entry type is 8 bytes.
     u64 typeStorage;
@@ -237,6 +241,7 @@ bool CacheExistsZst(const char* path) {
     return nn::fs::GetEntryType(&type, zstPath).IsSuccess();
 }
 
+/** Whether `name` exists on disk, compressed or not; the answer is remembered. */
 bool Manager::exists(const char* name) {
     std::lock_guard<nn::os::Mutex> lock(m_ExistsMutex);
     std::unordered_map<std::string, bool>::iterator it = m_Exists.find(name);
@@ -264,6 +269,10 @@ bool Manager::exists(const char* name) {
     return false;
 }
 
+/**
+ * Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
+ * already open. preLoadFileDecomped makes a fs::DecompedCacheFile.
+ */
 void Manager::preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
     if (isCacheAvailable()) {
@@ -278,6 +287,10 @@ void Manager::preLoadFile(const char* name, const std::function<void(CacheFile*)
     }
 }
 
+/**
+ * Asks the loading thread for a cache file that holds decompressed data, unless it is there already;
+ * `callback` gets it.
+ */
 void Manager::preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                   nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
@@ -294,11 +307,11 @@ void Manager::preLoadFileDecomped(const char* name, const std::function<void(Cac
     }
 }
 
-// Frees a released file once the GPU can no longer be using its data (RTTI fs::FileDeleter).
+/** Frees a released file once the GPU can no longer be using its data (RTTI fs::FileDeleter). */
 class FileDeleter : public gfx::Manager::Delay {
 public:
     explicit FileDeleter(File* file) : m_File(file) {}
-    // 0x7100308350
+    /** Destroys the file and frees it. */
     void exec() override {
         std::lock_guard<nn::os::Mutex> lock(g_Manager->m_FileMutex);
         g_Manager->m_DyingFiles.erase(*m_File);
@@ -310,7 +323,7 @@ public:
     File* m_File;  // 0x20
 };
 
-// 0x7100303a00
+/** Releases the children of `proc`, takes it off its run list and out of the tree, and deletes it. */
 void Manager::release(File* file) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
     if (file->m_RefCount >= 2) {
@@ -341,7 +354,7 @@ void Manager::release(File* file) {
     d->m_Serial = serial;
 }
 
-// 0x710030496c
+/** The alignment the data of a file needs, from its extension. */
 size_t Manager::getAlignment(const char* name) {
     const char* end = name + strlen(name);
     if (strcmp(end - 4, ".zst") == 0) {
@@ -358,8 +371,8 @@ size_t Manager::getAlignment(const char* name) {
 
 }  // namespace fs
 
-// Kept (possibly original): instantiates the string sort and unique of the map preload (0x7100305448), which main
-// keeps out of line; the preload below would inline them.
+// Kept (possibly original): instantiates the string sort and unique of the map preload, which main keeps out
+// of line; the preload below would inline them.
 template std::string* std::unique<std::string*, std::__equal_to<std::string, std::string> >(
     std::string*, std::string*, std::__equal_to<std::string, std::string>);
 template void std::__sort<std::__less<std::string, std::string>&, std::string*>(
@@ -367,9 +380,6 @@ template void std::__sort<std::__less<std::string, std::string>&, std::string*>(
 
 namespace fs {
 
-// The map preloads follow getAlignment in main. Defined after the instantiations above, their
-// closures are numbered after the constructor's and resetCache's ($_0, $_1), as main's RTTI names
-// have them (defined before, clang numbers them first).
 
 namespace {
 
@@ -379,8 +389,10 @@ const char* const s_ModelExtensions[] = {
     "bfres", "cam", "csb", "ctb", "light.bfres", "probe.bntx", "probe.data", "probe.header", nullptr,
 };
 
-// The data modules of a map: "contents:/data/map/<map>/<name>.elf", or "contents:/data/dbg/..." for
-// the debug ones. Ends with a null entry.
+/**
+ * The data modules of a map: "contents:/data/map/<map>/<name>.elf", or "contents:/data/dbg/..." for
+ * the debug ones. Ends with a null entry.
+ */
 struct DataModule {
     const char* name;
     bool debug;
@@ -395,11 +407,9 @@ const DataModule s_DataModules[] = {
 
 }  // namespace
 
-// Sorts the paths and drops the duplicates. Kept as a function of its own: main's registers for the
-// vector's begin, end and capacity in the two lambdas below only come out when this is inlined into them.
+/** Sorts the paths and drops the duplicates. */
 static void SortUnique(std::vector<std::string>& paths) {
     std::sort(paths.begin(), paths.end());
-    // On pointers: main calls std::unique<std::string*> (as the map preload), not the __wrap_iter one.
     std::string* last = std::unique(paths.data(), paths.data() + paths.size());
     std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
     // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
@@ -408,7 +418,10 @@ static void SortUnique(std::vector<std::string>& paths) {
     paths.erase(first, paths.end());
 }
 
-// 0x7100304a78
+/**
+ * Loads the files of the map `name` ahead of use: its object placements (`dispos`), its script
+ * (`script`), decompressed or not (`decomped`).
+ */
 void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped) {
     const wld::fld::gmap::MapData* map = wld::fld::gmap::FindMapData(name, "");
     if (map == nullptr) {
@@ -418,7 +431,6 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
     // Formats the path and preloads the file. The two arms' std::function temporaries, bound to
     // preLoadFile's reference, share one slot below the va_list copy. `path` is declared after
     // va_start: its lifetime start between the va_list's and va_start reorders the va_list stores.
-    // 0x71003050e4
     auto load = [decomped, this](const char* format, ...) {
         va_list args;
         va_start(args, format);
@@ -431,11 +443,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             preLoadFileDecomped(path, std::function<void(CacheFile*)>(), &g_Memory);
         }
     };
-    // The same, with `callback` run once the file is loaded. LTO drops the format, which is
-    // constant for each instance.
-    // 0x7100304fac ($_3)
-    // 0x71003051e8 ($_4)
-    // 0x7100305318 ($_5)
+    // The same, with `callback` run once the file is loaded.
     auto loadThen = [decomped, this](const auto& callback, const char* format, ...) {
         va_list args;
         va_start(args, format);
@@ -451,7 +459,6 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
 
     {
         // Once the model is in, the map's scripts follow.
-        // 0x71003064b0
         auto loadScripts = [map, load](CacheFile*) {
             std::vector<std::string> paths;
             std::string directory = "contents:/script/wld/fld/map/";
@@ -510,7 +517,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
     load("contents:/effect/particle/%s.ptcl", map->m_CourseId);
     load("contents:/effect/particle/%s.bfres", map->m_CourseId);
 
-    // The models the map's objects use (0x7100306cc0).
+    // The models the map's objects use.
     auto loadMobjModels = [load](CacheFile* file) {
         ElfFile* elf = g_Manager->openNow<ElfFile>(file->m_Path.getName(), &g_Memory);
         const s32* numPtr =
@@ -527,6 +534,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             {
                 as::string stg("STG0_02");
                 const char* s = stg.c_str();
+                // The event of the story to compare with is the pouch's, whatever object the call is made on.
                 if (static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s) + 1) <= 1 &&
                     strcmp(pouch::g_PouchData->courseName.c_str(), "aaa") == 0) {
                     replace = true;
@@ -568,6 +576,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         {
             as::string stg("STG0_02");
             const char* s = stg.c_str();
+            // The event of the story to compare with is the pouch's, whatever object the call is made on.
             if (static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s) + 1) <= 1 &&
                 strcmp(pouch::g_PouchData->courseName.c_str(), "aaa") == 0) {
                 skip = true;
@@ -631,8 +640,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
     }
 }
 
-// 0x7100305448
-// Removes the repeated entries of a sorted list.
+/** Removes the repeated entries of a sorted list. */
 static inline void RemoveDuplicates(std::vector<std::string>& list) {
     // On pointers, as in SortUnique.
     std::string* last = std::unique(&*list.begin(), &*list.end());
@@ -643,6 +651,7 @@ static inline void RemoveDuplicates(std::vector<std::string>& list) {
     list.erase(first, list.end());
 }
 
+/** Preloads the maps the loaded map links to, when m_AutoPreLoad is set. */
 void Manager::autoPreLoad() {
     if (!m_AutoPreLoad) {
         return;

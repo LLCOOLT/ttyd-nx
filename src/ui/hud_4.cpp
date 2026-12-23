@@ -1,6 +1,5 @@
-// The status bar of the HUD ("Info_Status": HP, FP, star power, coins; unit ui/hud_4, from
-// 0x7100968b70). The silhouette resolver before it is gfx code in a unit of its own
-// (src/gfx/filters/silhouette_resolver.cpp).
+// The status bar of the HUD ("Info_Status": HP, FP, star power, coins; unit ui/hud_4). The silhouette
+// resolver before it is gfx code in a unit of its own (src/gfx/filters/silhouette_resolver.cpp).
 
 #include <algorithm>
 #include <cstring>
@@ -38,7 +37,10 @@
 #include "gfx/filters/silhouette_resolver.h"
 
 namespace ui {
-// The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link time).
+/**
+ * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link
+ * time).
+ */
 // FAKE: `pure` (it only reads) lets the name loads around the call be kept, as main does.
 __attribute__((pure)) const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
@@ -46,17 +48,17 @@ namespace hud {
 
 namespace {
 
-// Plays `name` on the status bar's whole layout on channel `channel`, from its start.
+/** Plays `name` on the status bar's whole layout on channel `channel`, from its start. */
 inline void PlayStatusAnim(Layer* status, const char* name, s32 channel) {
     status->playAnim(name, channel, true, false, false);
 }
 
-// Partner `id`'s entry in the pouch.
+/** Partner `id`'s entry in the pouch. */
 inline const pouch::PouchParty& GetPouchParty(const pouch::PouchData* pouch, s32 id) {
     return pouch->party[id];
 }
 
-// Whether the layout's own animation on channel `channel` has ended (or there is none).
+/** Whether the layout's own animation on channel `channel` has ended (or there is none). */
 inline bool IsAnimEnd(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -68,7 +70,7 @@ inline bool IsAnimEnd(Layer* layer, s32 channel) {
     return anim->isEnd();
 }
 
-// The name of the layout's own animation on channel `channel` ("" for none).
+/** The name of the layout's own animation on channel `channel` ("" for none). */
 inline const char* GetAnimName(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return "";
@@ -77,7 +79,7 @@ inline const char* GetAnimName(Layer* layer, s32 channel) {
     return anim != nullptr ? anim->m_Name : "";
 }
 
-// GetAnimName for IsAnimEndAs.
+/** GetAnimName for IsAnimEndAs. */
 inline const char* GetAnimNameOf(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return "";
@@ -87,12 +89,12 @@ inline const char* GetAnimNameOf(Layer* layer, s32 channel) {
     return GetPartAnimNameOf(layer->m_Model, channel);
 }
 
-// Whether the layout's animation on channel `channel` has ended and is `name`.
+/** Whether the layout's animation on channel `channel` has ended and is `name`. */
 inline bool IsAnimEndAs(Layer* layer, s32 channel, const char* name) {
     return IsAnimEnd(layer, channel) && strcmp(GetAnimNameOf(layer, channel), name) == 0;
 }
 
-// Whether the layout's animation on channel `channel` is running.
+/** Whether the layout's animation on channel `channel` is running. */
 inline bool IsAnimPlaying(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return false;
@@ -101,7 +103,7 @@ inline bool IsAnimPlaying(Layer* layer, s32 channel) {
     return anim != nullptr && anim->m_Speed != 0.0f;
 }
 
-// Sets the speed of the layout's animation on channel `channel`.
+/** Sets the speed of the layout's animation on channel `channel`. */
 inline void SetAnimSpeed(Layer* layer, s32 channel, f32 speed) {
     if (!layer->m_Parts.empty()) {
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
@@ -110,7 +112,7 @@ inline void SetAnimSpeed(Layer* layer, s32 channel, f32 speed) {
     }
 }
 
-// The scene called `name` of the renderer, or null.
+/** The scene called `name` of the renderer, or null. */
 inline gfx::SceneObj* FindScene(const char* name) {
     std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
     std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
@@ -122,7 +124,7 @@ inline gfx::SceneObj* FindScene(const char* name) {
     return nullptr;
 }
 
-// Stops every blink of the status bar (as btl::ui::StatusBlinkClear).
+/** Stops every blink of the status bar (as btl::ui::StatusBlinkClear). */
 inline void StatusBlinkClear() {
     Layer* status = g_Manager->findBind("Info_Status");
     g_StatusWork.blink.flags = 0;
@@ -134,17 +136,19 @@ inline void StatusBlinkClear() {
 
 }  // namespace
 
-// 0x7102604760, before the texts below in the unit's initialiser.
+// Before the texts below in the unit's initialiser.
 StatusWork g_StatusWork;
 
-// The texts the status bar last set, by node, with the number shown (0x7102604800).
+// The texts the status bar last set, by node, with the number shown.
 std::unordered_map<std::string, s32> s_StatusTexts;
 
-// Counts the frames the bar is on, modulo 1200 (0x7102604828).
+// Counts the frames the bar is on, modulo 1200.
 s32 s_StatusBlinkFrame;
 
-// Reads the numbers the status bar is to show: in a battle Mario's and the partner's from their
-// units, else from the pouch (0x710096c9c0).
+/**
+ * Reads the numbers the status bar is to show: in a battle Mario's and the partner's from their units, else
+ * from the pouch.
+ */
 void GetStatusValues(StatusValues* values) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (pouch->gameoverNoCheck) {
@@ -191,6 +195,7 @@ void GetStatusValues(StatusValues* values) {
     }
 }
 
+/** Whether the status bar has finished what it was doing. */
 bool StatusIsIdle() {
     StatusValues now;
     GetStatusValues(&now);
@@ -216,14 +221,18 @@ bool StatusIsIdle() {
     return g_StatusWork.shown.starPoint == now.starPoint;
 }
 
-// Printer copy kept in a helper: its inlined alloca goes first in the frame.
+/** Prints `length` units of `text` and moves the writer's cursor to their end. */
+// FAKE: a helper of its own: the printer's inlined alloca goes first in the frame.
 static inline void PrintStatusText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// 0x710096d850
+/**
+ * Writes text `label` with `value` inserted to the status bar's text node `node` ("locator/name" or a name of
+ * the layout's own model), unless it already shows `value`.
+ */
 void StatusSetText(const std::string& node, const std::string& label, s32 value) {
     std::unordered_map<std::string, s32>::iterator it = s_StatusTexts.find(node);
     if (it != s_StatusTexts.end() && it->second == value) {
@@ -255,13 +264,14 @@ void StatusSetText(const std::string& node, const std::string& label, s32 value)
     writer->EndPrint();
 }
 
+/** Sets the frame of the partner's HP icon on the status bar. */
 void StatusPartyHpIconSet(s32 frame) {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         status->setPartAnimFrame("Lct_Hp_Party", 2, frame);
     }
 }
 
-// Puts Mario's HP big on the status bar (0x7100968b70).
+/** Puts Mario's HP big on the status bar. */
 void StatusHpMario() {
     Layer* status = g_Manager->findBind("Info_Status");
     const char* color;
@@ -281,7 +291,7 @@ void StatusHpMario() {
     g_StatusWork.hpMode = STATUS_HP_MARIO;
 }
 
-// Puts the partner's HP big on the status bar (0x7100968c50).
+/** Puts the partner's HP big on the status bar. */
 void StatusHpParty() {
     Layer* status = g_Manager->findBind("Info_Status");
     const char* color;
@@ -301,7 +311,7 @@ void StatusHpParty() {
     g_StatusWork.hpMode = STATUS_HP_PARTY;
 }
 
-// Shows both HPs the same size again (0x7100968d40).
+/** Shows both HPs the same size again. */
 void StatusHpDefault() {
     Layer* status = g_Manager->findBind("Info_Status");
     const char* marioColor;
@@ -324,7 +334,7 @@ void StatusHpDefault() {
     g_StatusWork.hpMode = STATUS_HP_DEFAULT;
 }
 
-// Puts the coin counter back in its place (0x710096bd30).
+/** Puts the coin counter back in its place. */
 void StatusCoinReset() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         gfx::lct::Manager* locators = status->m_Model->m_Obj->m_Locators;
@@ -359,7 +369,7 @@ __attribute__((noinline)) void StatusFlash(bool mario, bool party, bool fp, bool
     }
 }
 
-// How far a shown number steps towards its target this frame.
+/** How far a shown number steps towards its target this frame. */
 static inline s32 StatusStepDelta(s32 cur, s32 target) {
     s32 diff = target - cur;
     s32 delta = 0;
@@ -372,11 +382,12 @@ static inline s32 StatusStepDelta(s32 cur, s32 target) {
     return delta;
 }
 
+/** Moves the number shown a step towards `target`. */
 static inline void StepStatusVal(s16& cur, s32 target) {
     cur += StatusStepDelta(cur, target);
 }
 
-// The numbers the bar shows step towards the real ones (inlined into StatusWindowMain).
+/** The numbers the bar shows step towards the real ones (inlined into StatusWindowMain). */
 static void StatusStepValues() {
     if (g_StatusWork.winStopCheck) {
         return;
@@ -447,7 +458,7 @@ static void StatusStepValues() {
     }
 }
 
-// The bar's numbers, partner icon and star power gauge (inlined into StatusWindowMain).
+/** The bar's numbers, partner icon and star power gauge (inlined into StatusWindowMain). */
 static void StatusDrawValues() {
     StatusSetText("Lct_Fp/Txt_1", "Info_Status_00", g_StatusWork.shown.maxFp);
     StatusSetText("Lct_Fp/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxFp);
@@ -556,7 +567,7 @@ set_sp_frame:
     st->setPartAnimFrame("Lct_Sp", 1, static_cast<f32>(starFrac));
 }
 
-// Whether a battle is on, asked of the field manager.
+/** Whether a battle is on, asked of the field manager. */
 static inline bool FieldIsBattle() {
     bool battle = wld::fld::g_Manager->isBattle();
     // FAKE: main loads g_Manager again after isBattle.
@@ -564,10 +575,10 @@ static inline bool FieldIsBattle() {
     return battle;
 }
 
-// The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than
-// Mario's is played or STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the
-// numbers and the key assignments.
-// 0x7100968e30
+/**
+ * The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than Mario's is played or
+ * STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the numbers and the key assignments.
+ */
 void StatusWindowMain() {
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr || status->m_Parts.empty()) {
@@ -592,10 +603,10 @@ void StatusWindowMain() {
     bool& coinMaxed = g_StatusWork.coinMaxed;
 
     s32 forceClose = 0;
-    s32 marioFlag40 = 0;
+    s32 marioHurt = 0;
     s32 marioBlinking = 0;
     bool close = false;
-    bool flag40 = false;
+    bool hurt = false;
     bool blinking = false;
     if (wld::fld::g_Manager != nullptr) {
         if (!wld::fld::g_Manager->isBattle()) {
@@ -608,7 +619,7 @@ void StatusWindowMain() {
                 if (wld::fld::player::Player* mario =
                         wld::fld::g_Manager->m_PlayerManager->find("mario")) {
                     if ((mario->m_StatusFlags & 0x40) != 0) {
-                        marioFlag40 = 1;
+                        marioHurt = 1;
                         marioBlinking = !status->isPartAnimEnd("Lct_Hp_MAR", 1);
                     }
                     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0 ||
@@ -634,7 +645,7 @@ void StatusWindowMain() {
             it->m_Translate->setZ(0.0f);
         }
         blinking = marioBlinking != 0;
-        flag40 = marioFlag40 != 0;
+        hurt = marioHurt != 0;
         close = forceClose != 0;
     }
 
@@ -645,7 +656,7 @@ after_io_coin:
         if (close) {
             if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) != 0) {
                 g_Manager->m_Caption->close();
-                if (!(flag40 && blinking) && pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                if (!(hurt && blinking) && pouch::g_PouchData->side == pouch::SIDE_MARIO) {
                     g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
                 }
             }
@@ -718,7 +729,7 @@ after_io_coin:
                 idleStop = 0;
             }
 
-            if (g_StatusWork.pad_98) {
+            if (g_StatusWork.checkClosed) {
                 if (IsAnimEnd(status, 0) && IsAnimEnd(status, 1)) {
                     if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) != 0) {
                         g_Manager->m_Caption->close();
@@ -785,7 +796,7 @@ after_io_coin:
     }
 
     bool inShop = (sys::proc::g_Manager->find("ShopMain") != nullptr);
-    g_StatusWork.pad_98 = false;
+    g_StatusWork.checkClosed = false;
     if ((g_StatusWork.flags & (STATUS_OPEN_PENDING | STATUS_FORCE_OPEN)) != 0) {
         slideTarget = 1.0f;
         slideTime = 0.0f;
@@ -907,8 +918,8 @@ after_io_coin:
     }
 
     // The bar waits until the star power gauge's animation has ended.
-    // FAKE: __builtin_expect_with_probability: the weight of the early return decides which field
-    // addresses keep a register over the texts below, and with them the layout of three far blocks.
+    // FAKE: __builtin_expect_with_probability: the weight of the early return decides which field addresses keep a
+    // register over the texts below, and with them the layout of three far blocks.
     if (__builtin_expect_with_probability(!status->isPartAnimEnd("Lct_Sp", 0), 0, 0.958)) {
         return;
     }
@@ -926,12 +937,14 @@ __attribute__((noinline)) void StatusFlashCoin() {
     }
 }
 
+/** Flashes the status bar's star points. */
 void StatusFlashStarPoint() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Sp", 7);
     }
 }
 
+/** Whether the status bar's flashing has ended. */
 bool StatusFlashIsEnd() {
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr) {
@@ -946,6 +959,7 @@ bool StatusFlashIsEnd() {
     return mario && party && fp && starPoint && sp && coin;
 }
 
+/** Blinks the status bar's AP gauge for `frames` frames. */
 void StatusAPBlink(s32 frames) {
     Layer* status = g_Manager->findBind("Info_Status");
     Layer* blink = g_Manager->findBind("Info_Status");
@@ -959,7 +973,10 @@ void StatusAPBlink(s32 frames) {
     status->setAnimFrame(6, 0.0f);
 }
 
-// 0x710096bde0
+/**
+ * Compares the numbers with those the status bar shows and starts the blinking of the changed ones; true when
+ * one changed this frame.
+ */
 bool StatusWindowCheck() {
     if (g_StatusWork.winStopCheck) {
         return false;
@@ -969,8 +986,8 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    // Kept (possibly original): the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted
-    // here as in main.
+    // FAKE: the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted here as in
+    // main.
     if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;
         changed = true;
@@ -1080,13 +1097,14 @@ bool StatusWindowCheck() {
     return false;
 }
 
-// FAKE: reads a `Layer*` through an integer reference. Main reloads the lambda's capture from the
-// second half on through a second address value; with all of its 36 reloads on one,
-// CodeGenPrepare's 20-use limit keeps the address in a register.
+// FAKE: reads a `Layer*` through an integer reference. Main reloads the lambda's capture
+// from the second half on through a second address value; with all of its 36 reloads on one, CodeGenPrepare's
+// 20-use limit keeps the address in a register.
 static Layer* LayerBits(Layer* const& layer) {
     return reinterpret_cast<Layer*>(reinterpret_cast<const uintptr_t&>(layer));
 }
 
+/** Builds the status bar ("Info_Status") the first time. */
 void Initialize() {
     {
         StatusValues now;
@@ -1117,8 +1135,6 @@ void Initialize() {
     }
     gfx::SceneObj* scene = FindScene("fldScene2d");
     status->setup("Info_Status", root, scene);
-    // The lambda's call operator:
-    // 0x710096d398
     status->setOnLoaded([status] {
         status->playAnim("Info_Status_Out", 0, false, true, false);
         status->playAnim("Info_Status_Coin_Out", 1, false, true, false);
@@ -1166,7 +1182,7 @@ void Initialize() {
 // (BattleWork::updateStatusWindow; inlined at the link).
 void StatusChangeFlags(u16 keep, u16 set) { g_StatusWork.flags = (g_StatusWork.flags & keep) | set; }
 
-// Clears the status bar's state; on Mario's side the bar starts on its way in (0x71009687e0).
+/** Clears the status bar's state; on Mario's side the bar starts on its way in. */
 void StatusReset() {
     memset(&g_StatusWork, 0, sizeof(g_StatusWork));
     g_StatusWork.slideSpeed = 1.0f;
@@ -1183,8 +1199,7 @@ void StatusReset() {
     s_StatusTexts.clear();
 }
 
-// 0x7100968990
-// Sends the status bar out for a change of map and closes the caption.
+/** Sends the status bar out for a change of map and closes the caption. */
 void StatusMapChange() {
     g_StatusWork.idleFrames = 0.0f;
     g_StatusWork.stayFrames = 0.0f;

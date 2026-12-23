@@ -11,7 +11,7 @@
 namespace snd {
 namespace fx {
 
-// The surround mix always works on six channels.
+/** The surround mix always works on six channels. */
 FxSurround::FxSurround(Manager* owner, const char* name, s32 type, s32 option)
     : FxBase(owner, name, type, nn::atk::FxSurround::CHANNEL_COUNT) {}
 
@@ -41,7 +41,7 @@ FxSurround::FxSurround()
 
 FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
 
-// Runs one sample through a biquad section and its history.
+/** Runs one sample through a biquad section and its history. */
 static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef,
                               int32_t sample) {
     float x1 = history.x1;
@@ -62,9 +62,10 @@ static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef
     return y;
 }
 
-// Mixes the front pair (left = FL + RL, right = FR + RR) into delayed front and rear pairs and
-// writes the result to the front channels; the other four are cleared. Four or six channels.
-// 0x71000b13e4
+/**
+ * Mixes the front pair (left = FL + RL, right = FR + RR) into delayed front and rear pairs and
+ * writes the result to the front channels; the other four are cleared. Four or six channels.
+ */
 void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount != 4 && arg.channelCount != 6) {
         return;
@@ -168,13 +169,13 @@ FxSurround::BiQuad4::~BiQuad4() {
     }
 }
 
-// Switches the surround mix on or off.
+/** Switches the surround mix on or off. */
 void FxSurround::SetActive(bool active) { m_IsActive = active; }
 
-// A delay kept within 1 and the longest one, in samples.
+/** A delay kept within 1 and the longest one, in samples. */
 static inline int ClampDelay(uint32_t delay) { return std::max<int>(std::min<uint32_t>(delay, FxSurround::DELAY_MAX), 1); }
 
-// A gain kept within 0 and the largest one.
+/** A gain kept within 0 and the largest one. */
 static inline int ClampGain(int gain) { return std::max(std::min(gain, static_cast<int>(FxSurround::GAIN_MAX)), 0); }
 
 void FxSurround::SetFrontDelay(uint32_t delay) {
@@ -183,37 +184,42 @@ void FxSurround::SetFrontDelay(uint32_t delay) {
     m_Mutex.Unlock();
 }
 
+/** Sets the gain of the front channels. */
 void FxSurround::SetFrontGain(int gain) {
     m_Mutex.Lock();
     m_FrontGain = ClampGain(gain);
     m_Mutex.Unlock();
 }
 
+/** Sets the gain of the side signal. */
 void FxSurround::SetSideGain(int gain) {
     m_Mutex.Lock();
     m_SideGain = ClampGain(gain);
     m_Mutex.Unlock();
 }
 
+/** Sets the gain of the mid signal. */
 void FxSurround::SetMidGain(int gain) {
     m_Mutex.Lock();
     m_MidGain = ClampGain(gain);
     m_Mutex.Unlock();
 }
 
+/** Sets the delay of the rear channels. */
 void FxSurround::SetRearDelay(uint32_t delay) {
     m_Mutex.Lock();
     m_RearDelay = ClampDelay(delay);
     m_Mutex.Unlock();
 }
 
+/** Sets the gain of the rear channels. */
 void FxSurround::SetRearGain(int gain) {
     m_Mutex.Lock();
     m_RearGain = ClampGain(gain);
     m_Mutex.Unlock();
 }
 
-// Applies equaliser `index`'s frequency, Q and gain to its filter.
+/** Applies equaliser `index`'s frequency, Q and gain to its filter. */
 inline void FxSurround::UpdateFilter(int index) {
     snd::coef::PeakingEQ* filter = static_cast<snd::coef::PeakingEQ*>(m_Filters->m_Coefs[index]->GetFilter());
     filter->m_Frequency = m_Frequency[index];
@@ -229,6 +235,7 @@ void FxSurround::SetQ(int index, float q) {
     m_Mutex.Unlock();
 }
 
+/** Sets the frequency of one filter. */
 void FxSurround::SetFrequency(int index, uint16_t frequency) {
     m_Mutex.Lock();
     m_Frequency[index] = std::max<uint16_t>(std::min<uint16_t>(frequency, 23999), 100);
@@ -236,6 +243,7 @@ void FxSurround::SetFrequency(int index, uint16_t frequency) {
     m_Mutex.Unlock();
 }
 
+/** Sets the gain of one filter. */
 void FxSurround::SetGain(int index, float gain) {
     m_Mutex.Lock();
     m_Gain[index] = std::max(std::min(gain, 10.0f), -10.0f);
@@ -243,6 +251,7 @@ void FxSurround::SetGain(int index, float gain) {
     m_Mutex.Unlock();
 }
 
+/** Sets the delay of the center channel. */
 void FxSurround::SetCenterDelay(uint32_t delay) {
     m_Mutex.Lock();
     m_CenterDelay = ClampDelay(delay);

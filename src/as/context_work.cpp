@@ -1,6 +1,5 @@
-// as::Context: the release of what a context owns (0x71003bbc54), and the constructor of a script
-// and the destructors of the script manager's objects (0x71002fdf24-0x71002fedbc, 0x71002ff21c,
-// 0x7100300638).
+// as::Context: the release of what a context owns, and the constructor of a script and the destructors
+// of the script manager's objects.
 
 #include "as/context.h"
 
@@ -14,11 +13,11 @@
 
 namespace as {
 
-// 0x71002fdf24: here with the destructor, which emits the vtable it stores directly.
+/** Here with the destructor, which emits the vtable it stores directly. */
 Script::Script(Manager* manager)
     : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
       m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
-      m_Compiling(false), m_Deferred(false), m_Bound(false), m_Unk142(false), m_Persistent(false),
+      m_Compiling(false), m_Deferred(false), m_Bound(false), reserved_142(false), m_Persistent(false),
       m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), m_ImportCount(0),
       m_ImportNames(), pad_3cd0(), m_CompileTime(0), m_BindTime(0) {}
 
@@ -62,6 +61,7 @@ Context::Context(Manager* manager)
 
 Context::~Context() {}
 
+/** Names the context and gives it its AngelScript context and its list. */
 void Context::initialize(const char* name, asIScriptContext* scriptContext, s32 priority) {
     m_ExitFunc[0] = '\0';
     if (name != nullptr) {
@@ -99,6 +99,7 @@ void Context::initialize(const char* name, asIScriptContext* scriptContext, s32 
     m_ScriptContext->SetCustomInt(NATIVE_DONE);
 }
 
+/** Releases the AngelScript context and what the work variables own, before the context is destroyed. */
 void Context::finalize() {
     if (m_ScriptContext != nullptr) {
         m_ScriptContext->Release();
@@ -118,14 +119,14 @@ void Context::finalize() {
         m_LocalWork[i].reset();
     }
     if (m_Owned != nullptr) {
-        m_Owned->~Owned();
+        m_Owned->~WorkMemoryBase();
         PoolFree(m_Owned);
         m_Owned = nullptr;
     }
 }
 
-// FAKE: invented. Leaves `handler` in the context, to run if the script is stopped. Declared where
-// it is used.
+// FAKE: invented. Leaves `handler` in the context, to run if the script is stopped. Declared where it is
+// used.
 void SetAbortHandler(Context* context, const std::function<void()>& handler) {
     context->m_AbortHandler = handler;
 }

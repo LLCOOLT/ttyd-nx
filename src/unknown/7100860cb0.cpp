@@ -15,7 +15,7 @@
 
 namespace mri {
 
-// 0x7100860cb0
+/** One frame of coming into the map. */
 void puniModeEnter(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     // The player is still coming out of the pipe while its motion is one of these.

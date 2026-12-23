@@ -1,4 +1,4 @@
-// The star points gained in the battle (unit wld/btl/ui/ui_star_point, 0x71007dc608).
+// The star points gained in the battle (unit wld/btl/ui/ui_star_point).
 
 #include <cstring>
 
@@ -10,18 +10,17 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// Defined in ui_result_star_point.cpp.
+/** Defined in ui_result_star_point.cpp. */
 void AddShownExp(BattleWork* work, s32 delta);
 
-// The stars take their zeros and ones from UIStarPointStar's member initializers.
-// 0x71007dc608
+/** The stars take their zeros and ones from UIStarPointStar's member initializers. */
 UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
     m_State = STAR_POINT_STATE_NONE;
 }
 
 UIStarPoint::~UIStarPoint() {}
 
-// Loads the counter and its twenty stars.
+/** Loads the counter and its twenty stars. */
 void UIStarPoint::entry() {
     m_State = STAR_POINT_STATE_NONE;
     m_Base = new UILayer(m_Manager);
@@ -35,7 +34,7 @@ void UIStarPoint::entry() {
     UIBase::entry();
 }
 
-// Frees the counter and its stars.
+/** Frees the counter and its stars. */
 void UIStarPoint::release() {
     UIBase::release();
     m_Base = nullptr;
@@ -44,8 +43,7 @@ void UIStarPoint::release() {
     }
 }
 
-// Moves the count shown towards the Star Points won so far, one point every four frames.
-// 0x71007dcb38
+/** Moves the count shown towards the Star Points won so far, one point every four frames. */
 void UIStarPoint::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -68,13 +66,13 @@ void UIStarPoint::update() {
     }
 }
 
-// Shows the counter.
+/** Shows the counter. */
 void UIStarPoint::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->show();
 }
 
-// Hides the counter and its stars.
+/** Hides the counter and its stars. */
 void UIStarPoint::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -101,6 +99,7 @@ void UIStarPoint::hide() {
     m_State = STAR_POINT_STATE_READY;
 }
 
+/** Once the layouts are loaded, creates their locators and shows the layout. */
 void UIStarPoint::setup() {
     if (!m_Base->isReady()) {
         return;
@@ -128,7 +127,7 @@ void UIStarPoint::setup() {
     m_Ready = true;
 }
 
-// A star no longer counted plays its disappearing, then hides.
+/** A star no longer counted plays its disappearing, then hides. */
 static inline void HideStar(UILayer*& star) {
     if (std::strcmp(star->getAnimeName(0), "Sp_StarRotate") == 0) {
         star->changeAnime("Sp_Disappear", 0, 0, 0.0f);
@@ -138,7 +137,7 @@ static inline void HideStar(UILayer*& star) {
     }
 }
 
-// 0x71007dcc08
+/** One small star per point and one large star per ten. */
 void UIStarPoint::draw() {
     UIBase::draw();
     if (m_State != STAR_POINT_STATE_READY) {
@@ -152,7 +151,7 @@ void UIStarPoint::draw() {
     math::Vec3 large1 = m_Base->getLocatorWorldPos("Lct_StarpointL_1");
     math::Vec3 large2 = m_Base->getLocatorWorldPos("Lct_StarpointL_2");
     math::Vec3 large3 = m_Base->getLocatorWorldPos("Lct_StarpointL_3");
-    // FIXME: bit 2 of BattleWork::m_BattleFlags2 shows the star points.
+    // Bit 2 of these battle flags shows the Star Points.
     if (!(g_BattleWork->m_BattleFlags2 & 4)) {
         return;
     }
@@ -199,6 +198,7 @@ void UIStarPoint::draw() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIStarPoint::getType() {
     return GetStaticType();
 }

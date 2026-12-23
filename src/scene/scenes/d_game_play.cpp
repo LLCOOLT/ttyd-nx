@@ -94,7 +94,7 @@ D_GamePlay::~D_GamePlay() {
     snd::g_GogoS->m_MasterVolume = 1.0f;
 }
 
-// Whether every script is built (the build thread sets a script's state once it is).
+/** Whether every script is built (the build thread sets a script's state once it is). */
 static inline bool ScriptsBuilt() {
     as::Manager* manager = as::g_Manager;
     manager->m_ScriptMutex.Lock();
@@ -108,7 +108,10 @@ static inline bool ScriptsBuilt() {
     return true;
 }
 
-// 0x710064fdb8
+/**
+ * Starts the game, waits for the field to ask to leave, ends the game and moves on to the game over, the
+ * title or the staff credits.
+ */
 bool D_GamePlay::exec() {
     switch (m_Step) {
     case STEP_INIT:
@@ -198,6 +201,7 @@ bool D_GamePlay::exec() {
     return true;
 }
 
+/** Creates the scene under the scene manager. */
 Scene* D_GamePlay::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<D_GamePlay>(name, 0x32, manager);
 }

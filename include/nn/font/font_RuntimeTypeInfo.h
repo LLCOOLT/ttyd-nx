@@ -1,9 +1,9 @@
 #pragma once
 
 // nn::font's own type identity (as snd::fnd::RuntimeTypeInfo): each class that takes part keeps one
-// function-local static RuntimeTypeInfo pointing to its base class's, made on first use (with a
-// guard) and returned by the virtual GetRuntimeTypeInfo (slot 0). Written from the binary: a root
-// stores a null parent (nn::font::Font::GetRuntimeTypeInfo, 0x71001b92b0).
+// function-local static RuntimeTypeInfo pointing to its base class's, made on first use (with a guard)
+// and returned by the virtual GetRuntimeTypeInfo (slot 0). Written from the binary: a root stores a null
+// parent (nn::font::Font::GetRuntimeTypeInfo).
 
 namespace nn {
 namespace font {

@@ -15,21 +15,23 @@ namespace scenes {
 
 class A_Logo : public Scene {
 public:
-    // Makes the logo camera and scene (inlined into Create).
+    /** Makes the logo camera and scene. */
     explicit A_Logo(Manager* manager);
-    // Takes the logos, the camera and the scene down (0x71003fba88).
+    /** Takes the logos, the camera and the scene down. */
     ~A_Logo() override;
-    // Steps the logos (0x71003fbb80).
+    /** Steps the logos. */
     bool exec() override;
 
-    // Creates the scene under the scene manager (0x71003fc464).
+    /** Creates the scene under the scene manager. */
     static Scene* Create(Manager* manager, const char* name);
 
     // The number of logos shown.
     static const s32 LOGO_COUNT = 2;
 
-    // The steps of exec (Scene::m_Step): show the Nintendo logo, fade it out, load the common
-    // field data, show the Intelligent Systems logo, fade it out, then the title or the demo.
+    /**
+     * The steps of exec (Scene::m_Step): show the Nintendo logo, fade it out, load the common
+     * field data, show the Intelligent Systems logo, fade it out, then the title or the demo.
+     */
     enum Step : s32 {
         STEP_NINTENDO_LOGO = 0,
         STEP_NINTENDO_LOGO_WAIT = 1,

@@ -12,6 +12,7 @@
 #include "snd/fnd/crc32.h"
 #include "types.h"
 
+// FAKE: noescape: Find does not keep the hash. src/script/ui/model.cpp turns it off.
 #ifdef SND_FND_STRING_FIND_HASH_ESCAPES
 #define SND_FND_STRING_FIND_HASH_NOESCAPE
 #else
@@ -96,8 +97,7 @@ public:
     // there the hash escapes, and the calls after a search are not tail calls.
     static SearchData** Search(SearchData** sorted, u32 count, const u32& hash SND_FND_STRING_FIND_HASH_NOESCAPE,
                                const char* name, u32 length) {
-        // The search key is an entry holding the hash; comparing the hash as a plain value instead
-        // lets clang merge the two compares of each equal_range step into one.
+        // The search key is an entry holding the hash.
         SearchData hashKey;
         hashKey.m_Hash = hash;
         std::pair<SearchData**, SearchData**> range = std::equal_range(sorted, sorted + count, &hashKey, HashLess());
@@ -137,8 +137,8 @@ public:
         delete[] m_Sorted;
     }
 
-    // FAKE: always_inline: InitializeVoiceData (its one caller) has the comparator's slot behind
-    // the hash slots of its two inlined Get calls, i.e. the sort was inlined first.
+    // FAKE: always_inline: InitializeVoiceData (its one caller) has the comparator's
+    // slot behind the hash slots of its two inlined Get calls, i.e. the sort was inlined first.
     __attribute__((always_inline)) void Sort() { Sort(m_Sorted, m_Count); }
 
     // Sorts the first `count` entries of an index.
@@ -173,7 +173,7 @@ public:
     }
 
     // Adds `data` as `name` unless an entry already has the name.
-    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: main inlines it into the Add* wrappers
+    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: the original inlines it into the Add* wrappers
         if (Get(name) != nullptr) {
             return;
         }
@@ -189,7 +189,7 @@ public:
 }  // namespace fnd
 }  // namespace snd
 
-// FAKE: the int table's vtable and destructors are defined in src/wld/btl/data/data.cpp (where main
+// FAKE: the int table's vtable and destructors are defined in src/wld/btl/data/data.cpp (where the original
 // has them, reached directly there); the other units reach them through the GOT.
 #ifndef SND_STRING_FIND_DEFINE_INT
 extern template class snd::fnd::StringFind<s32>;

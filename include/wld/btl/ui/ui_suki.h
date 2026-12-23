@@ -1,7 +1,7 @@
 #pragma once
 
-// The display of the special move whose layouts are AC_SpSkill7 (a row of buttons on two
-// plates; RTTI wld::btl::ui::UISuki, vtable 0x7100ee4378).
+// The display of Showstopper (layouts AC_SpSkill7: a row of buttons on two plates; RTTI
+// wld::btl::ui::UISuki, vtable).
 
 #include <stddef.h>
 
@@ -11,21 +11,21 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// One of the display's two plates (AC_Input_Key).
+/** One of the display's two plates (AC_Input_Key). */
 struct UISukiPlate {
     UILayer* m_Layer = nullptr;
-    // Placement and scale (provisional names; set by the constructor).
+    // Placement and scale.
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
 static_assert(sizeof(UISukiPlate) == 0x30, "UISukiPlate layout");
 static_assert(offsetof(UISukiPlate, m_Scale) == 0x20, "UISukiPlate layout");
 
-// The button and the check of one of the display's buttons.
+/** The button and the check of one of the display's buttons. */
 struct UISukiKey {
     UILayer* m_Button = nullptr;  // AC_Parts_Key
     UILayer* m_Check = nullptr;   // AC_Parts_Check
-    // Placement and scale (provisional names; set by the constructor).
+    // Placement and scale.
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
@@ -34,7 +34,7 @@ static_assert(offsetof(UISukiKey, m_Scale) == 0x20, "UISukiKey layout");
 
 const s32 SUKI_PLATE_MAX = 2;
 const s32 SUKI_KEY_MAX = 14;
-// The locators each plate gets (all named Lct_Key_1 on the first plate, Lct_Key_2 on the second).
+/** The locators each plate gets (all named Lct_Key_1 on the first plate, Lct_Key_2 on the second). */
 const s32 SUKI_PLATE_LOCATOR_COUNT = 7;
 
 class UISuki : public UIBase {
@@ -51,7 +51,7 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
     static const UIType* GetStaticType() {
@@ -74,7 +74,7 @@ static_assert(sizeof(UISuki) == 0x510, "UISuki layout");
 static_assert(offsetof(UISuki, m_Base) == 0x1f0, "UISuki layout");
 static_assert(offsetof(UISuki, m_State) == 0x508, "UISuki layout");
 
-// UISuki::m_State: off, shown, closing.
+/** UISuki::m_State: off, shown, closing. */
 const s32 SUKI_STATE_NONE = 0;
 const s32 SUKI_STATE_SHOWN = 1;
 const s32 SUKI_STATE_END = 2;

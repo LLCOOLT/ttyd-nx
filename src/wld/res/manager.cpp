@@ -672,15 +672,15 @@ void Manager::releaseMap() {
         delete message;
     }
 
-    // The HUD's busy items close, the chapter banner hides, and so do the items that close with
+    // The HUD's notices close, the chapter banner hides, and so do the items that close with
     // the map.
     for (ui::hud::Item& item : ui::g_Manager->m_Items) {
-        if (item.isBusy() != 0) {
+        if (item.getNotificationKind() != 0) {
             item.close();
         }
     }
     if (ui::hud::Telop* telop = ui::g_Manager->m_Telop; telop != nullptr && !telop->m_Layer.m_Parts.empty()) {
-        telop->m_Layer.refresh();
+        telop->m_Layer.hide();
     }
     for (ui::hud::Item& item : ui::g_Manager->m_Items) {
         if (item.m_CloseOnMapChange) {

@@ -19,24 +19,23 @@
 
 namespace snd {
 
-// Nothing else is going on in the field: no battle, no talk, no battle starting and no game over.
+/** Nothing else is going on in the field: no battle, no talk, no battle starting and no game over. */
 static inline bool IsFieldQuiet() {
     return !wld::fld::g_Manager->isBattle();
 }
 
-// The distance from `a` to `b` on the XZ plane.
+/** The distance from `a` to `b` on the XZ plane. */
 static inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
     f32 distance = (math::Vec3(a.get_x(), 0.0f, a.get_z()) - math::Vec3(b.get_x(), 0.0f, b.get_z())).Length();
     return isnan(distance) ? 0.0f : distance;
 }
 
-// The batched model of a group entry.
-// FIXME: gfx::GobjManager::ModelEntry types it as a DefaultObj.
+/** The batched model of a group entry; gfx::GobjManager::ModelEntry holds it as a DefaultObj. */
 static inline gfx::models::BatchObj* GetBatch(gfx::GobjManager::ModelEntry* model) {
     return reinterpret_cast<gfx::models::BatchObj*>(model->m_Model);
 }
 
-// Where instance `index` of `batch` is in the world.
+/** Where instance `index` of `batch` is in the world. */
 static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 index) {
     gfx::models::BatchObj::Instance& instance = batch->m_Instances[index];
     float32x4x4_t bone = batch->m_Source != nullptr
@@ -45,16 +44,17 @@ static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 i
     return math::Vec3(nn::util::neon::VectorTransform(instance.m_Matrix._m.val[3], bone));
 }
 
-// Clears an entry's crush state: m_Crushed, the padding after it and m_Time.
-// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`. Main stores the three as
-// one zero doubleword (`stp xzr, name` into the vector's new element), which needs the padding
-// bytes written too; two field stores leave them out.
+/** Clears an entry's crush state: m_Crushed, the padding after it and m_Time. */
+// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`.
+// The original clears the padding between the two as well.
 static inline void ClearCrushState(Gobj::Entry& entry) {
     memset(&entry.m_Crushed, 0, 8);
 }
 
-// Plays the sound `format` names for `entry` ("SE_<name>_Touch") at `pos`, in the sound group of
-// its kind.
+/**
+ * Plays the sound `format` names for `entry` ("SE_<name>_Touch") at `pos`, in the sound group of
+ * its kind.
+ */
 static inline void PlayEntrySound(const Gobj::Entry& entry, const char* format, const math::Vec3& pos) {
     char name[0x100];
     const char* group;
@@ -69,11 +69,10 @@ static inline void PlayEntrySound(const Gobj::Entry& entry, const char* format, 
     se::PlayPos(group, name, fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()), Fade(0.0f), 0.0f, 1.0f);
 }
 
-// PlayEntrySound with the group known, expanded at each of its three sites: main keeps three
-// copies of the body in Gobj::Touch, which one inline function merges into one.
+// PlayEntrySound with the group known.
 #define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                           {                                                                                                             char name[0x100];                                                                                         sprintf(name, format, (entry).m_Name);                                                                    se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f,                     1.0f);                                                                                    }
 
-// The cell at (`x`, `z`), or null outside the grid.
+/** The cell at (`x`, `z`), or null outside the grid. */
 inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     s32 column = static_cast<s32>(z / 20.0f) + m_Columns / 2;
     if (column < 0 || column >= m_Columns) {
@@ -93,7 +92,7 @@ inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     return &m_Cells[index];
 }
 
-Gobj::Gobj() : m_Unknown09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
+Gobj::Gobj() : reserved_09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
     m_Mario.m_Reset = false;
     m_Mario.m_Time = 0.0f;
     m_Party.m_Reset = false;
@@ -101,14 +100,12 @@ Gobj::Gobj() : m_Unknown09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
     m_Enabled = true;
 }
 
-// 0x7100838e3c
 Gobj::~Gobj() {
     if (m_Enabled) {
         m_Enabled = false;
     }
 }
 
-// 0x710083904c
 void Gobj::Update() {
     for (std::vector<Entry*>::iterator it = m_Crushed.begin(); it != m_Crushed.end();) {
         Entry* entry = *it;
@@ -142,7 +139,6 @@ void Gobj::Update() {
     }
 }
 
-// 0x7100839328
 void Gobj::Prepare() {
     Clear();
     // The loop below counts the rows.
@@ -225,7 +221,6 @@ void Gobj::Prepare() {
     m_Party.m_Reset = true;
 }
 
-// 0x7100839c54
 void Gobj::Clear() {
     m_Cells.clear();
     m_Cells.shrink_to_fit();
@@ -236,7 +231,6 @@ void Gobj::Clear() {
     m_Columns = 0;
 }
 
-// 0x7100839e98
 void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     if (model->m_Owner->m_Groups[model->m_GroupIndex].m_Data == nullptr || !IsFieldQuiet()) {
         return;
@@ -255,7 +249,7 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     do {
         Entry& entry = *reinterpret_cast<Entry*>(reinterpret_cast<u8*>(first) + offset);
         offset += sizeof(Entry);
-        // FAKE: FAKE_VALUE: keep main's byte-offset IV (add x21, begin, off) instead of LSR's pointer IV.
+        // FAKE: FAKE_VALUE keeps the loop's offset from the first entry.
         FAKE_VALUE(offset);
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
             if (entry.m_Kind == KIND_GRASS) {
@@ -277,7 +271,6 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     } while (next != reinterpret_cast<u8*>(&*cell->m_Entries.end()));
 }
 
-// 0x710083a354
 void Gobj::Touch(Walker& walker, const math::Vec3& pos) {
     if (walker.m_Reset) {
         walker.m_Position = pos;

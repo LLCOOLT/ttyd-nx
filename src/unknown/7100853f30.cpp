@@ -13,7 +13,7 @@
 
 namespace mri {
 
-// 0x7100853f30
+/** One frame of crowding at the target. */
 void puniModeMass(Puni* puni) {
     PuniSystem* system = g_PuniSystem;
     s32 target = puni->m_MassTarget;
@@ -36,8 +36,8 @@ void puniModeMass(Puni* puni) {
             puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
             puni->m_Rolling = false;
             puni->m_Roll = 0.0f;
-            puni->m_RollScale = 0.0f;
-            puni->m_RollSpeed = 0.0f;
+            puni->m_RollPivotY = 0.0f;
+            puni->m_OffsetY = 0.0f;
             math::Vec3 offset;
             offset = leader->m_Pos - puni->m_Pos;
             f32 distance = math::Vec3Static::Distance(math::Vec3::Zero(), offset);
@@ -62,13 +62,13 @@ void puniModeMass(Puni* puni) {
 
     // The wind is checked for one puni in 16 each frame (every puni at once in the area 18).
     u32 frame = static_cast<u32>(g_PuniRetraceCount) & 0xf;
-    u32 slot = puni->m_Random & 0xf;
+    u32 slot = puni->m_Number & 0xf;
     if (system->m_AreaCode == 18) {
         frame = slot;
     }
     if (frame == slot && puni->m_Wind > 10.0f) {
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),

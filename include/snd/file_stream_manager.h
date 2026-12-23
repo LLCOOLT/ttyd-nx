@@ -4,7 +4,6 @@
 // stream names a file of the stream directory; the files are counted by their streams and their
 // cache groups, loaded through the snd::FileManager while counted and released once not. The
 // caches are the lists the snd::Cache* functions load for the common, field and battle sounds.
-// Only the parts decompiled so far are declared.
 
 #include "snd/fnd/mutex.h"
 #include "snd/handle_ptr.h"
@@ -21,7 +20,7 @@ public:
     static const s32 CACHE_GROUP_COUNT = 5;
     static const s32 CACHE_SIZE = 16;
 
-    // The cache groups of the snd::Cache* functions.
+    /** The cache groups of the snd::Cache* functions. */
     enum CacheGroup {
         CACHE_COMMON,
         CACHE_FIELD,
@@ -49,38 +48,37 @@ public:
         bool m_Release;
     };
 
-    // (0x710003dc7c)
     explicit FileStreamManager(Manager* manager);
-    // (0x710003f7a0)
     virtual ~FileStreamManager();
 
-    // Makes the instance in the sound library's memory (0x710003f7f8).
+    /** Makes the instance in the sound library's memory. */
     static FileStreamManager* Create(Manager* manager);
-    // Starts loading the counted files and releases the others (0x710003f84c).
+    /** Starts loading the counted files and releases the others. */
     void Update();
-    // Opens a stream on the file of the item `name` (0x710003fa84).
-    // The flag is unused (Voice::UpdateVoice passes true).
+    /**
+     * Opens a stream on the file of the item `name`. The flag is unused (Voice::UpdateVoice passes
+     * true).
+     */
     Stream* OpenStream(const char* name, bool cache);
-    // Counts the file `name` once more, adding it if new (0x710003fc4c).
+    /** Counts the file `name` once more, adding it if new. */
     File* AddFile(const char* name);
-    // Whether the stream's file has loaded (0x710004008c).
+    /** Whether the stream's file has loaded. */
     bool IsStreamReady(Stream* stream);
-    // Adds the file of the list `name` to cache group `group` (0x7100040110), and the wrappers for
-    // each group (0x7100040484-0x710004049c).
+    /** Adds the file of the list `name` to cache group `group`, and the wrappers for each group. */
     void CacheLoad(u32 group, const char* name);
     void CacheLoadCommon(const char* name);
     void CacheLoadField(const char* name);
     void CacheLoadBattle(const char* name);
-    // Uncounts every file of a cache group (0x71000404a8, 0x71000406b4-0x71000406c4).
+    /** Uncounts every file of a cache group. */
     void CacheUnloadFull(u32 group);
     void CacheUnloadCommonFull();
     void CacheUnloadFieldFull();
     void CacheUnloadBattleFull();
-    // Whether every cached file has loaded (0x71000406cc).
+    /** Whether every cached file has loaded. */
     bool IsReadyCache();
 
-    // The instance (0x71024f4888).
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // The instance.
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) FileStreamManager* s_Instance;
 
     File m_Files[FILE_COUNT];

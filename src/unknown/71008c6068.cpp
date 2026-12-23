@@ -1,5 +1,5 @@
-// The positions the script gives to the "EXBB_" bounding shapes of a map (0x71008c6068-0x71008c63ec):
-// pouch::BoundingShapePositions, kept in the pouch so that they last across map changes.
+// The positions the script gives to the "EXBB_" bounding shapes of a map: pouch::BoundingShapePositions,
+// kept in the pouch so that they last across map changes.
 
 #include <string.h>
 
@@ -10,12 +10,13 @@
 
 namespace pouch {
 
-// Whether `shapeName` is one of the shapes the script places ("EXBB_...").
+/** Whether `shapeName` is one of the shapes the script places ("EXBB_..."). */
 static inline bool IsScriptShape(const char* shapeName) { return strncmp(shapeName, "EXBB_", 4) == 0; }
 
-// Sets the position of shape `shapeName` in map `mapName`, adding an entry for it the first time;
-// false for a shape the script does not place.
-// 0x71008c6068
+/**
+ * Sets the position of shape `shapeName` in map `mapName`, adding an entry for it the first time;
+ * false for a shape the script does not place.
+ */
 bool BoundingShapePositions::set(const char* mapName, const char* shapeName, const math::Vec3& pos) {
     if (!IsScriptShape(shapeName)) {
         return false;
@@ -40,8 +41,7 @@ bool BoundingShapePositions::set(const char* mapName, const char* shapeName, con
     return true;
 }
 
-// Removes the entry of shape `shapeName` in map `mapName`; false when there is none.
-// 0x71008c62c4
+/** Removes the entry of shape `shapeName` in map `mapName`; false when there is none. */
 bool BoundingShapePositions::unset(const char* mapName, const char* shapeName) {
     if (!IsScriptShape(shapeName)) {
         return false;

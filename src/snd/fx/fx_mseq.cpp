@@ -39,8 +39,10 @@ FxMSEQ::FxMSEQ() : m_Rate(1.0f), m_TargetRate(1.0f), m_IsBypassed(false) {
 
 FxMSEQ::~FxMSEQ() { m_Filters.reset(nullptr); }
 
-// One channel pair through filter `index`: the mid signal is filtered and mixed back in at the
-// filter's share, the side signal passes.
+/**
+ * One channel pair through filter `index`: the mid signal is filtered and mixed back in at the
+ * filter's share, the side signal passes.
+ */
 inline void FxMSEQ::FilterPair(int32_t* left, int32_t* right, const UpdateSamplesArg& arg, int pair, int index,
                              float mix) {
     snd::coef::BiQuadHistory& history = m_Filters->m_History[pair][index];
@@ -76,8 +78,10 @@ inline void FxMSEQ::FilterPair(int32_t* left, int32_t* right, const UpdateSample
     history.y2 = y2;
 }
 
-// Equalises the middle and the sides of one block of sound, front and rear pair by themselves, moving towards the
-// wanted rate.
+/**
+ * Equalises the middle and the sides of one block of sound, front and rear pair by themselves, moving towards the
+ * wanted rate.
+ */
 void FxMSEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2 || m_IsBypassed) {
         return;

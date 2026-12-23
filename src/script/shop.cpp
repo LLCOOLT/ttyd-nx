@@ -95,7 +95,7 @@ void DispUnitPrice(bool show) {
             if (show) {
                 layer->show();
             } else {
-                layer->refresh();
+                layer->hide();
             }
         }
     }
@@ -258,7 +258,7 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     entry->rect[2] = desc->rect[2];
     entry->rect[3] = desc->rect[3];
     entry->priority = 0;
-    entry->param0 = nullptr;
+    entry->work = nullptr;
     entry->param = 0;
     return index;
 }
@@ -530,7 +530,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
             float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
             layer->m_Model->m_Translate = pos;
         }
-        layer->refresh();
+        layer->hide();
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);
@@ -918,7 +918,7 @@ __attribute__((noinline)) static void name_disp_all() {
                 if (show) {
                     layer->show();
                 } else {
-                    layer->hide();
+                    layer->hideOutOfLine();
                 }
                 if (item != nullptr && layer->m_Model != nullptr) {
                     layer->m_Model->m_Translate = (item->m_Position + math::Vec3(0.0f, 2.0f, 0.0f))._v;
@@ -947,7 +947,7 @@ __attribute__((noinline)) static void name_disp_all() {
             if (show) {
                 layer->show();
             } else {
-                layer->hide();
+                layer->hideOutOfLine();
             }
             if (ui::BindModel* model = layer->m_Model) {
                 model->m_Obj->m_Srt->setBillboardType(1);

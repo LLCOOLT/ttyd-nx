@@ -16,7 +16,7 @@ public:
     ~FxMultiBridge() override;
 
     void Release() override;
-    // Updates each effect on the bridge.
+    /** Updates each effect on the bridge. */
     void Update() override;
     SND_RUNTIME_TYPEINFO(FxBase)
     void UpdateTime(f32 time) override;
@@ -24,10 +24,12 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // Puts the effect `handle` names on the bridge, in the first free place; it must be of the
-    // bridge's type. False if it is not, or the bridge is full.
+    /**
+     * Puts the effect `handle` names on the bridge, in the first free place; it must be of the
+     * bridge's type. False if it is not, or the bridge is full.
+     */
     virtual bool Add(Handle handle);
-    // Takes the effect off the bridge, moving the ones after it up. False if it is not on it.
+    /** Takes the effect off the bridge, moving the ones after it up. False if it is not on it. */
     virtual bool Remove(Handle handle);
 
     // The places on the bridge, and the effects in them (an invalid handle for a free place).

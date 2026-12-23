@@ -1,6 +1,6 @@
-// The audio output of the movie player (mov::MovieAudioOutputHandler and mov::MovieAudioOut):
-// the decoded audio of a movie goes through chunks into an nn::audio audio output that a thread
-// of its own feeds. The file's name is not known.
+// The audio output of the movie player (mov::MovieAudioOutputHandler and mov::MovieAudioOut): the
+// decoded audio of a movie goes through chunks into an nn::audio audio output that a thread of its own
+// feeds.
 
 #include <cmath>
 #include <string.h>
@@ -17,12 +17,11 @@ namespace mov {
 // The output rate of the audio output.
 static const s32 OUTPUT_SAMPLE_RATE = 48000;
 
-// 0x7100845aac
 MovieAudioOutputHandler::~MovieAudioOutputHandler() {
     // The members' destructors: m_FilledChunks, m_FreeChunks, m_OutputBuffers.
 }
 
-// 0x7100845bcc
+/** Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and creates its thread. */
 MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::EventType* endEvent) {
     m_FrameSize = 2;
     m_SleepTime = 0x1047;
@@ -78,19 +77,19 @@ MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::Event
 // The highest channel count the audio output plays.
 static const s32 MOVIE_AUDIO_CHANNEL_MAX = 6;
 
-// The active time of the program in microseconds.
+/** The active time of the program in microseconds. */
 static inline s64 GetActiveTimeUs() {
     return nn::oe::GetProgramTotalActiveTime().GetNanoSeconds() / 1000;
 }
 
-// Tells the clock where the stream starts.
+/** Tells the clock where the stream starts. */
 static inline void SetStartPts(MovieClock* clock, s64 pts) {
     nn::os::LockMutex(&clock->m_Mutex);
     clock->m_StartPts = pts;
     nn::os::UnlockMutex(&clock->m_Mutex);
 }
 
-// Sets the clock to `mediaTime` at `systemTime`, moved on by the time the lock took.
+/** Sets the clock to `mediaTime` at `systemTime`, moved on by the time the lock took. */
 static inline void UpdateClock(MovieClock* clock, s64 mediaTime, s64 systemTime, s64 pts) {
     if (mediaTime < 0 || systemTime < 0) {
         return;
@@ -106,15 +105,16 @@ static inline void UpdateClock(MovieClock* clock, s64 mediaTime, s64 systemTime,
     nn::os::UnlockMutex(&clock->m_Mutex);
 }
 
-// Copies the 16-bit samples of `src` to `dst` (the same block for a change in place), in the
-// order of the audio output when the layout asks for it.
+/**
+ * Copies the 16-bit samples of `src` to `dst` (the same block for a change in place), in the
+ * order of the audio output when the layout asks for it.
+ */
 static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, const void* src,
                                    s32 channelCount, s32 sampleCount) {
     if (channelCount < 1 || channelCount > MOVIE_AUDIO_CHANNEL_MAX || dst == nullptr || src == nullptr ||
         (channelCount >= 3 && channelCount <= 5)) {
         return;
     }
-    // The load before the test (inferred from the match) keeps the two early-out conditions apart in main.
     s32 layout = self->m_ChannelLayout;
     if (channelCount < 3 || (layout == 4 && channelCount == 6)) {
         if (src != dst) {
@@ -153,8 +153,10 @@ static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, con
     }
 }
 
-// Plays the mono samples of `src` on every channel; into the resampler's input when the movie is
-// resampled, else into `dst`.
+/**
+ * Plays the mono samples of `src` on every channel; into the resampler's input when the movie is
+ * resampled, else into `dst`.
+ */
 static inline void Upmix(MovieAudioOutputHandler* self, void*& dst, const void* src, size_t dataSize) {
     s32 sampleCount = static_cast<s32>(dataSize) / 2;
     if (sampleCount > 0 && self->m_ChannelCount > 0) {
@@ -169,7 +171,7 @@ static inline void Upmix(MovieAudioOutputHandler* self, void*& dst, const void* 
     }
 }
 
-// Resamples `size` bytes of `src` into `dst`; the size of the result, 0 without a resampler.
+/** Resamples `size` bytes of `src` into `dst`; the size of the result, 0 without a resampler. */
 static inline size_t Resample(MovieAudioOut* out, void* dst, const s16* src, size_t size) {
     if (src == nullptr) {
         return 0;
@@ -185,9 +187,11 @@ static inline size_t Resample(MovieAudioOut* out, void* dst, const s16* src, siz
     return sampleCount * static_cast<s32>(nn::audio::GetSampleByteSize(out->m_SampleFormat));
 }
 
-// Writes `dataSize` bytes of samples from `src` to the output's buffer `dst` as the output plays them
-// (`src` becomes the upmixed samples of a mono movie). The size of what was written; `bufferSize` is
-// set to the size of the output's buffer.
+/**
+ * Writes `dataSize` bytes of samples from `src` to the output's buffer `dst` as the output plays them
+ * (`src` becomes the upmixed samples of a mono movie). The size of what was written; `bufferSize` is
+ * set to the size of the output's buffer.
+ */
 static inline size_t ConvertChunk(MovieAudioOutputHandler* self, void*& dst, void*& src,
                                   size_t dataSize, size_t& bufferSize) {
     bool upmix = self->m_Upmix;
@@ -211,7 +215,7 @@ static inline size_t ConvertChunk(MovieAudioOutputHandler* self, void*& dst, voi
     return dataSize;
 }
 
-// 0x7100845fc0
+/** The thread: feeds the audio output with the filled chunks. */
 void MovieAudioOutputHandler::ThreadFunc(void* arg) {
     MovieAudioOutputHandler* self = static_cast<MovieAudioOutputHandler*>(arg);
     if (self == nullptr) {
@@ -302,7 +306,7 @@ void MovieAudioOutputHandler::ThreadFunc(void* arg) {
     }
 }
 
-// 0x7100846a6c
+/** Stops and destroys the thread and frees the audio output. */
 MovieStatus MovieAudioOutputHandler::finalize() {
     m_Quit = true;
     if (m_ThreadCreated) {
@@ -325,7 +329,10 @@ MovieStatus MovieAudioOutputHandler::finalize() {
     return MOVIE_STATUS_OK;
 }
 
-// 0x7100846b7c
+/**
+ * Takes the audio of `decoder` (`sampleRate`, `channelCount`; bit 0 of `flags` asks for 48 chunks) and
+ * opens the audio output.
+ */
 MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRate,
                                           s32 channelCount, u32 flags, s32 channelLayout) {
     nn::os::LockMutex(&m_Mutex);
@@ -401,7 +408,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     return status;
 }
 
-// 0x7100846f78
+/** Starts the audio output and the thread, stops it and closes it. */
 MovieStatus MovieAudioOutputHandler::start() {
     nn::os::LockMutex(&m_Mutex);
     MovieClock* clock = m_Clock;
@@ -431,7 +438,7 @@ MovieStatus MovieAudioOutputHandler::start() {
     return status;
 }
 
-// Empties the work buffer and gives its decoder output buffer back (inlined into processOutput).
+/** Empties the work buffer and gives its decoder output buffer back. */
 static inline void ReleaseWorkBuffer(MovieAudioOutputHandler* self) {
     self->m_WorkBuffer->SetInt64Data(-1);
     self->m_WorkBuffer->SetInt32Data(-1);
@@ -443,7 +450,7 @@ static inline void ReleaseWorkBuffer(MovieAudioOutputHandler* self) {
     }
 }
 
-// 0x7100847098
+/** Moves the decoded audio into the chunks. */
 void MovieAudioOutputHandler::processOutput() {
     nn::os::LockMutex(&m_Mutex);
     if (m_Decoder == nullptr || m_WorkBuffer == nullptr) {
@@ -550,7 +557,7 @@ void MovieAudioOutputHandler::processOutput() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
-// 0x7100847674
+/** Stops the sound of the movie and gives the waiting buffers back to the decoder. */
 void MovieAudioOutputHandler::stop() {
     nn::os::LockMutex(&m_Mutex);
     s32 n = (s32)m_OutputBuffers.size();
@@ -572,7 +579,7 @@ void MovieAudioOutputHandler::stop() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
-// 0x7100847758
+/** Closes the sound output and frees the buffers. */
 void MovieAudioOutputHandler::close() {
     nn::os::LockMutex(&m_Mutex);
     if (m_Opened) {
@@ -597,7 +604,7 @@ void MovieAudioOutputHandler::close() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
-// 0x71008478ac
+/** The decoder has the output buffer `index` ready. */
 void MovieAudioOutputHandler::onOutputBufferAvailable(s32 index, s64 presentationTime, u32 flags) {
     nn::os::LockMutex(&m_Mutex);
     MovieAudioOutputBuffer output = {index, presentationTime, flags};

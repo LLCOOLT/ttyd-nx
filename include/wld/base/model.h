@@ -165,13 +165,13 @@ public:
 
     ~SoundSignalTarget() override;          // 0x71003c9b20
     bool isAlive() override;                // 0x71003c92a8
-    bool isEnd() override;                  // 0x71003c92b0
+    bool isDisp() override;                  // 0x71003c92b0
     bool isEffect() override;               // 0x71003c9cd4
     f32 getAnimeFrame(s32 index) override;  // 0x71003c92d4
-    f32 getAnimeSpeed(s32 index) override;  // 0x71003c930c
-    f32 getAnimeStartFrame(s32 index) override;  // 0x71003c9344
-    f32 getAnimeEndFrame(s32 index) override;    // 0x71003c938c
-    bool isVisible(s32 index) override;     // 0x71003c93d4
+    f32 getAnimeEndFrame(s32 index) override;  // 0x71003c930c
+    f32 getLightAnimeFrame(s32 index) override;  // 0x71003c9344
+    f32 getLightAnimeEndFrame(s32 index) override;    // 0x71003c938c
+    bool isAnimeLooped(s32 index) override;     // 0x71003c93d4
     const char* getName() override;         // 0x71003c93dc
     const char* getAnimeName() override;    // 0x71003c940c
     snd::fnd::Vec3 getPosition() override;  // 0x71003c9440

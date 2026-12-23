@@ -18,8 +18,10 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // The level of filter `index` (0: the plain signal, 1 and 2: the band passes at 2 and 4 kHz) on
-    // channel `channel` of the front pair, in decibels.
+    /**
+     * The level of filter `index` (0: the plain signal, 1 and 2: the band passes at 2 and 4 kHz) on
+     * channel `channel` of the front pair, in decibels.
+     */
     virtual f32 GetLevel(s32 index, s32 channel) { return 0.0f; }
 };
 

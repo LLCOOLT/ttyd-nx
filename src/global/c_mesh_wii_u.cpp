@@ -23,6 +23,7 @@ CMeshT::~CMeshT() {
     }
 }
 
+/** Copies `name`, cut to the length the mesh has room for. */
 void CMeshT::SetName(const char* name) {
     for (u32 i = 0; i < NAME_SIZE - 1; i++) {
         if (name[i] == '\0') {
@@ -33,6 +34,7 @@ void CMeshT::SetName(const char* name) {
     }
 }
 
+/** Makes room for the vertices and faces. */
 void CMeshWiiU::Allocate(u32 vertexCount, u32 faceCount) {
     m_VertexCount = vertexCount;
     m_VertexMax = vertexCount;
@@ -46,6 +48,7 @@ CMeshWiiU::~CMeshWiiU() {
     Free();
 }
 
+/** Frees the vertices and faces. */
 void CMeshWiiU::Free() {
     delete[] m_Vertices;
     m_Vertices = nullptr;
@@ -57,18 +60,17 @@ void CMeshWiiU::Free() {
     m_Faces = nullptr;
 }
 
-// The identity the matrix setters compare with (a function-local copy, 0x7102505180).
+/** The identity the matrix setters compare with (a function-local copy). */
 static const math::Mtx43& GetIdentity() {
     return math::Mtx43::Identity();
 }
 
-// The off-diagonal terms of the rotation part are all zero (z.y is checked by the caller). A
-// separate test keeps the scale-only path warm enough for Mtx43::Identity to be inlined there.
+/** The off-diagonal terms of the rotation part are all zero (z.y is checked by the caller). */
 static bool IsDiagonal(const math::Vec3& x, const math::Vec3& y, const math::Vec3& z) {
     return x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f;
 }
 
-// 0x710020f654
+/** Sets m_Matrix and the flags and inverse made from it. */
 void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
     m_IsTransformed = false;
     m_IsScaled = false;
@@ -119,7 +121,6 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
             if (lengthSquared < 0.0001f) {
                 axes[i] = math::Vec3(i == 0 ? 1.0f : 0.0f, i == 1 ? 1.0f : 0.0f, i == 2 ? 1.0f : 0.0f);
             } else {
-                // z re-read from the matrix row and w cleared (main's `mov s[2]; mov s[3], wzr`).
                 axes[i].set_z(vgetq_lane_f32(m_Matrix._m.val[i], 2));
                 axes[i].Normalize();
             }
@@ -147,7 +148,7 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
     m_WorldCenter = m_Matrix.Transform(m_Center);
 }
 
-// 0x710020fd10
+/** The matrix that takes the faces' normals to the world. */
 void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
     if (m_IsScaled) {
         float32x4_t r0 = m_Matrix._m.val[0];
@@ -172,7 +173,7 @@ void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
     out->set_axis_w(math::Vec3(0.0f, 0.0f, 0.0f));
 }
 
-// The box's centre through the matrix, half size and radius.
+/** The box's centre through the matrix, half size and radius. */
 inline void CMeshWiiU::UpdateBounds() {
     m_Center.set_x((m_Min.get_x() + m_Max.get_x()) * 0.5f);
     m_Center.set_y((m_Min.get_y() + m_Max.get_y()) * 0.5f);
@@ -189,14 +190,14 @@ inline void CMeshWiiU::UpdateBounds() {
     m_Radius = m_HalfSize.Length();
 }
 
-// 0x710020feb0
+/** Sets the bounding box and what is made from it. */
 void CMeshWiiU::SetBounds(const math::Vec3& min, const math::Vec3& max) {
     m_Min = min;
     m_Max = max;
     UpdateBounds();
 }
 
-// 0x710020ffc8
+/** Moves the vertices and bounds by m_Translate and clears it. */
 void CMeshWiiU::ApplyTranslate() {
     if (m_Translate.get_x() == 0.0f && m_Translate.get_y() == 0.0f && m_Translate.get_z() == 0.0f) {
         return;
@@ -215,7 +216,7 @@ void CMeshWiiU::ApplyTranslate() {
 
 namespace {
 
-// The file header structs, local to the loader.
+/** The file header structs, local to the loader. */
 struct MeshHeaderV1 {
     u32 version;
     u16 group;
@@ -271,12 +272,12 @@ inline void ApplyHeaderFlags(CMeshWiiU* mesh, const H& hdr) {
     mesh->m_Flags = hdr.flags;
 }
 
-/// Reads a single element into @p vec via CCollisionReader::ReadVec3.
+/** / Reads a single element into @p vec via CCollisionReader::ReadVec3. */
 inline void ReadVector(CCollisionReader* reader, nn::util::Vector3f& vec) {
     vec._v = reader->ReadVec3()._v;
 }
 
-/// Reads the trailing fields shared across v1/v2/v3 headers and applies them to @p mesh.
+/** / Reads the trailing fields shared across v1/v2/v3 headers and applies them to @p mesh. */
 template <typename H>
 inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H& hdr) {
     reader->Read(&hdr.name);
@@ -304,9 +305,10 @@ inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H&
 
 }  // namespace
 
-// Reads a v1/v2/v3 Wii U collision mesh, updates bounds, allocates and fills vertices/faces, and
-// resets the transform matrices to identity (0x710021012c).
-// 0x710021012c
+/**
+ * Reads a v1/v2/v3 Wii U collision mesh, updates bounds, allocates and fills vertices/faces, and resets
+ * the transform matrices to identity.
+ */
 void CMeshWiiU::Load(const void* data) {
     CCollisionReader* reader = const_cast<CCollisionReader*>(static_cast<const CCollisionReader*>(data));
     u8 b[4];
@@ -372,7 +374,7 @@ void CMeshWiiU::Load(const void* data) {
     m_Scale = 1.0f;
 }
 
-// No copy in main: inlined into CBShapeDataWiiU::Load.
+/** Copies the next `size` bytes of the collision data into `dst`. */
 void ReadBytes(CCollisionReader* reader, void* dst, u32 size) {
     u8* bytes = static_cast<u8*>(dst);
     for (u32 i = 0; i < size; i++) {

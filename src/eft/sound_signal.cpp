@@ -59,7 +59,7 @@ SoundSignalTarget::~SoundSignalTarget() {
 
 bool SoundSignalTarget::isAlive() { return m_Effect->m_Id != 0; }
 
-bool SoundSignalTarget::isEnd() {
+bool SoundSignalTarget::isDisp() {
     Effect* effect = m_Effect;
     if (!effect->m_IsVisible && !effect->m_IsGroupVisible) {
         return false;
@@ -140,9 +140,9 @@ bool SoundSignalTarget::isEffect() { return true; }
 
 f32 SoundSignalTarget::getAnimeFrame(s32 index) { return 0.0f; }
 
-f32 SoundSignalTarget::getAnimeSpeed(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getAnimeEndFrame(s32 index) { return 0.0f; }
 
-bool SoundSignalTarget::isVisible(s32 index) { return false; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) { return false; }
 
 const char* SoundSignalTarget::getName() { return ""; }
 
@@ -190,7 +190,7 @@ void EffectTarget::setPosition(f32 x, f32 y, f32 z) { setPosition(snd::fnd::Vec3
 EffectSignal::~EffectSignal() {}
 
 // 0x71003bb5c4
-snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, f32 x, f32 y,
+snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label, f32 x, f32 y,
                                         f32 z) {
     EffectTarget* target = new EffectTarget(m_Manager);
     // FAKE: copied in two pieces (Handle::assignInPieces) for main's ascending copy.
@@ -199,14 +199,13 @@ snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* la
     return target;
 }
 
-// `model` is the wld::base::SoundSignalTarget of the model the signal follows.
 // 0x71003bb894
-snd::EffectTarget* EffectSignal::create(snd::SoundSignal* signal, const char* label, const char* bone,
-                                        void* model) {
+snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label, const char* bone,
+                                        snd::SoundSignalTarget* owner) {
     EffectTarget* target = new EffectTarget(m_Manager);
-    wld::base::SoundSignalTarget* owner = static_cast<wld::base::SoundSignalTarget*>(model);
+    gfx::models::DefaultObj* obj = static_cast<wld::base::SoundSignalTarget*>(owner)->m_Model->getCurrentObj();
     target->m_Handle.assignInPieces(m_Manager->entry(
-        label, gfx::Handle<gfx::models::DefaultObj>(owner->m_Model->getCurrentObj()), bone,
+        label, gfx::Handle<gfx::models::DefaultObj>(obj), bone,
         nn::util::Vector3f::ConstantZero, 1.0f));
     return target;
 }

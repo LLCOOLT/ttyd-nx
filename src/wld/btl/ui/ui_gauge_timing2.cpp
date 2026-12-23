@@ -1,4 +1,5 @@
-// The display of an action command that presses buttons in time with a gauge (unit wld/btl/ui/ui_gauge_timing2, 0x710081ad84).
+// The display of an action command that presses buttons in time with a gauge (unit
+// wld/btl/ui/ui_gauge_timing2).
 
 #include "wld/btl/ui/ui_gauge_timing2.h"
 
@@ -17,7 +18,7 @@ namespace ui {
 
 UIGaugeTiming2::~UIGaugeTiming2() {}
 
-// Loads the gauge and its four buttons with check marks.
+/** Loads the gauge and its four buttons with check marks. */
 void UIGaugeTiming2::entry() {
     if (isEntried()) {
         return;
@@ -56,14 +57,14 @@ void UIGaugeTiming2::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIGaugeTiming2::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UIGaugeTiming2::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -78,10 +79,11 @@ void UIGaugeTiming2::update() {
     }
 }
 
-// The buttons used with three and with four presses.
+/** The buttons used with three and with four presses. */
 static const s32 s_KeyOrder3[] = {0, 1, 3};
 static const s32 s_KeyOrder4[] = {0, 1, 2, 3};
 
+/** The part of draw that follows the action command. */
 void UIGaugeTiming2::drawAC() {
     if (m_State == GAUGE_TIMING2_STATE_SHOWN || m_State == GAUGE_TIMING2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -157,16 +159,16 @@ void UIGaugeTiming2::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
+/** Draws the display as the action command stands. */
 void UIGaugeTiming2::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIGaugeTiming2::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIGaugeTiming2::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -184,7 +186,7 @@ void UIGaugeTiming2::hide() {
     }
 }
 
-// 0x710081c1ac
+/** Opens the display when the command starts. */
 void UIGaugeTiming2::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -224,6 +226,7 @@ void UIGaugeTiming2::start() {
     m_State = GAUGE_TIMING2_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIGaugeTiming2::setup() {
     if (m_Base->isReady() && m_Gauge->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady()) {
         m_Base->createLocator("Lct_YOSB3");
@@ -249,6 +252,7 @@ void UIGaugeTiming2::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIGaugeTiming2::getType() {
     return GetStaticType();
 }
@@ -257,9 +261,11 @@ const UIType* UIGaugeTiming2::getType() {
 
 namespace ac {
 
-// Window-check and button-press loops for GaugeTiming2Main. Kept out of gauge_timing2.cpp until
-// ThinLTO with a timer-dependent negative step so pre-link IndVarSimplify skips LFTR and post-GVN
-// InstCombine turns `i -= neg_step` into a fresh `add` ahead of GEP uses in IVUsers.
+/**
+ * Window-check and button-press loops for GaugeTiming2Main. Kept out of gauge_timing2.cpp until ThinLTO with
+ * a timer-dependent negative step so pre-link IndVarSimplify skips LFTR and post-GVN InstCombine turns `i -=
+ * neg_step` into a fresh `add` ahead of GEP uses in IVUsers.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 [[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed) {
     s64 neg_step = (ac->m_Timer == 1000 ? -1 : 1);

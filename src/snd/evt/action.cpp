@@ -9,9 +9,8 @@
 namespace snd {
 namespace evt {
 
-// 0x710008b320
 Action::~Action() {
-    // The original tests its own voice here and does nothing with the result.
+    // Tests its own voice here and does nothing with the result.
     if (m_OwnVoice.isValid()) {
     }
     if (m_Event.isValid()) {
@@ -19,40 +18,30 @@ Action::~Action() {
     }
 }
 
-// 0x710008b548
 void Action::Update() {}
 
-// 0x710008b54c
 void Action::UpdateTime(f32 ms) {}
 
-// 0x710008b550
 void Action::Release() { m_Manager->ReleaseAction(this); }
 
-// Sets what the action does.
-// 0x710008b55c
+/** Sets what the action does. */
 void Action::SetData(const data::ActionData* data) { m_Data = data; }
 
-// Sets the voice that the action works on.
-// 0x710008b564
+/** Sets the voice that the action works on. */
 void Action::SetVoice(const Handle& voice) { m_Voice = voice; }
 
-// Sets the mixer slot that the action works on.
-// 0x710008b578
+/** Sets the mixer slot that the action works on. */
 void Action::SetSlot(const Handle& slot) { m_Slot = slot; }
 
-// Sets the actor that the action works on.
-// 0x710008b58c
+/** Sets the actor that the action works on. */
 void Action::SetActor(const Handle& actor) { m_Actor = actor; }
 
-// Sets the set whose values the action moves.
-// 0x710008b5a0
+/** Sets the set whose values the action moves. */
 void Action::SetActionSet(const Handle& set) { m_ActionSet = set; }
 
-// Sets the number that a trigger must have to run the action.
-// 0x710008b5b4
+/** Sets the number that a trigger must have to run the action. */
 void Action::SetTag(s32 tag) { m_Tag = tag; }
 
-// 0x710008b5bc
 s32 Action::GetId() const {
     if (m_Data != nullptr) {
         return m_Data->id;
@@ -60,16 +49,14 @@ s32 Action::GetId() const {
     return 0;
 }
 
-// Sets the action's position.
-// 0x710008b5d4
+/** Sets the action's position. */
 void Action::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 
-// Whether the action moves the parameter `ramp` of `set`.
+/** Whether the action moves the parameter `ramp` of `set`. */
 static inline bool IsRampEnabled(const data::ActionRampData& ramp, const ActionSet* set) {
     return ramp.enable != 0 && set != nullptr;
 }
 
-// 0x710008b5e8
 void Action::Execute(f32 volume) {
     if (m_ReleaseRequested) {
         return;
@@ -141,9 +128,8 @@ void Action::Execute(f32 volume) {
     }
 }
 
-// 0x710008bbf4
 ActionSet::ActionSet(ActionManager* manager, const char* name)
-    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), unk_44(0),
+    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), reserved_44(0),
       m_ActionCount(0), m_Pos(), m_VoiceAtPos(false) {
     for (s32 i = 0; i < GROUP_COUNT; i++) {
         Group& group = m_Groups[i];

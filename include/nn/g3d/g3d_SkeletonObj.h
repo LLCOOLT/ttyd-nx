@@ -1,6 +1,6 @@
 #pragma once
 
-// Parts of NintendoWare g3d's skeleton runtime (statically linked into main).
+// Parts of NintendoWare g3d's skeleton runtime (linked into the game).
 
 #include <cstring>
 #include <string_view>
@@ -17,11 +17,11 @@ namespace g3d {
 
 using nn::util::ResDic;
 
-// What a world-matrix callback is told about the bone being computed.
+/** What a world-matrix callback is told about the bone being computed. */
 class CalculateWorldCallbackArg {
 public:
     int GetBoneIndex() const { return m_BoneIndex; }
-    // The next bone the callback wants to be called for.
+    /** The next bone the callback wants to be called for. */
     void SetCallbackBoneIndex(int boneIndex) { m_CallbackBoneIndex = boneIndex; }
 
 private:
@@ -29,7 +29,7 @@ private:
     int m_CallbackBoneIndex;
 };
 
-// The world matrix of the bone being computed, and its flags.
+/** The world matrix of the bone being computed, and its flags. */
 class WorldMtxManip {
 public:
     // The flags that say the matrix is known to be an identity (or its rotation, its scale);
@@ -47,33 +47,35 @@ private:
     u32* m_pFlag;
 };
 
-// Called for each bone while a skeleton's world matrices are computed.
+/** Called for each bone while a skeleton's world matrices are computed. */
 class ICalculateWorldCallback {
 public:
     virtual ~ICalculateWorldCallback() {}
     virtual void Exec(CalculateWorldCallbackArg& arg, WorldMtxManip& manip) = 0;
 };
 
-// A bone resource (0x60 bytes).
+/** A bone resource (0x60 bytes). */
 class ResBone {
 public:
     static const u16 InvalidIndex = 0xffff;
 
-    // The parent bone, or InvalidIndex for the root.
+    /** The parent bone, or InvalidIndex for the root. */
     int GetParentIndex() const { return m_ParentIndex; }
-    // The bone's own index in its skeleton.
+    /** The bone's own index in its skeleton. */
     int GetIndex() const { return m_Index; }
-    // The user data called `name`, or null (0x710026c0b0).
+    /** The user data called `name`, or null. */
     const class ResUserData* FindUserData(const char* name) const;
-    // The same lookup written out, as main inlines it into some callers: no check of the data array
-    // (name invented).
+    /**
+     * The same lookup written out, as main inlines it into some callers: no check of the data array
+     * (name invented).
+     */
     const class ResUserData* FindUserDataInline(const char* name) const;
     const char* GetName() const { return m_pName->chars; }
-    // The same for a name the bone is known to have (no check that it is there).
+    /** The same for a name the bone is known to have (no check that it is there). */
     int FindUserDataIndexUnverified(const char* name) const { return m_pUserDataDic->FindIndexUnverified(name); }
-    // The names of the user data, or null.
+    /** The names of the user data, or null. */
     const ResDic* GetUserDataDic() const { return m_pUserDataDic; }
-    // The user data at `index` (unchecked; defined in g3d_ResUserData.h).
+    /** The user data at `index` (unchecked; defined in g3d_ResUserData.h). */
     const class ResUserData* GetUserData(int index) const;
 
 private:
@@ -102,14 +104,14 @@ public:
 };
 static_assert(sizeof(ResBone) == 0x60, "ResBone layout");
 
-// A skeleton resource.
+/** A skeleton resource. */
 class ResSkeleton {
 public:
-    // The names of the bones, or null.
+    /** The names of the bones, or null. */
     const ResDic* GetBoneDic() const { return m_pBoneDic; }
-    // The bones, or null.
+    /** The bones, or null. */
     const ResBone* GetBoneArray() const { return m_pBoneArray; }
-    // The index of the bone called `name`, or -1 (0x7100252280).
+    /** The index of the bone called `name`, or -1. */
     int FindBoneIndex(const char* name) const;
     const ResBone* GetBone(int boneIndex) const { return &m_pBoneArray[boneIndex]; }
     ResBone* GetBone(int boneIndex) { return &m_pBoneArray[boneIndex]; }
@@ -134,12 +136,12 @@ public:
     int GetSmoothMtxCount() const { return m_SmoothMtxCount; }
     int GetRigidMtxCount() const { return m_RigidMtxCount; }
     const s16* GetMtxToBoneTable() const { return m_pMtxToBoneTable; }
-    // The three vectors of the inverse bind matrix of smooth matrix `mtxIndex`.
+    /** The three vectors of the inverse bind matrix of smooth matrix `mtxIndex`. */
     const float* GetInvModelMtx(int mtxIndex) const { return m_pInvModelMtxArray + mtxIndex * 12; }
 };
 static_assert(sizeof(ResSkeleton) == 0x40, "ResSkeleton layout");
 
-// The local transform of a bone (0x60 bytes).
+/** The local transform of a bone (0x60 bytes). */
 struct LocalMtx {
     // The flags that say the transform is known to be an identity; editing it clears them.
     static const u32 FLAG_IDENTITY_MASK = 0x0f000000;
@@ -152,7 +154,7 @@ struct LocalMtx {
 static_assert(sizeof(LocalMtx) == 0x60, "LocalMtx layout");
 static_assert(offsetof(LocalMtx, mtx) == 0x20, "LocalMtx layout");
 
-// A skeleton instance of a model.
+/** A skeleton instance of a model. */
 class SkeletonObj {
 public:
     const ResSkeleton* GetResource() const { return m_pRes; }
@@ -180,16 +182,16 @@ public:
     int GetBoneCount() const { return m_BoneCount; }
     static const u8 BLOCK_BUFFER_VALID = 0x1;
     bool IsBlockBufferValid() const { return (m_Flag & BLOCK_BUFFER_VALID) != 0; }
-    // The matrix palette of calculation buffer `bufferIndex`, or null without one.
+    /** The matrix palette of calculation buffer `bufferIndex`, or null without one. */
     const nn::gfx::Buffer* GetMtxBlock(int bufferIndex) const {
         return m_pMtxBlockArray != nullptr ? &m_pMtxBlockArray[bufferIndex] : nullptr;
     }
     size_t GetMtxBlockSize() const { return m_MtxBlockSize; }
-    // The size of the GPU buffers of the skeleton (0x71001fbaf4).
+    /** The size of the GPU buffers of the skeleton. */
     size_t CalculateBlockBufferSize(nn::gfx::Device* device) const;
-    // Their alignment (0x71001fba94).
+    /** Their alignment. */
     size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
-    // Puts every bone back in its bind pose (0x71001fb648).
+    /** Puts every bone back in its bind pose. */
     void ClearLocalMtx();
     ICalculateWorldCallback* GetCalculateWorldCallback() const { return m_pCallback; }
     void SetCalculateWorldCallback(ICalculateWorldCallback* callback) { m_pCallback = callback; }

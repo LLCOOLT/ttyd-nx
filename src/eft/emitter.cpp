@@ -130,12 +130,12 @@ create:
     for (s32 i = 0; i < set->m_pEmitterSetResource->m_EmitterCount; i++) {
         nn::vfx::Emitter* emitter = set->GetAliveEmitter(i);
         if (emitter != nullptr) {
-            if (emitter->m_pEmitterRes->m_pCustomShader != nullptr) {
+            if (emitter->m_pEmitterRes->m_pCustomActionParam != nullptr) {
                 m_HasCustomShader = true;
             }
             for (nn::vfx::Emitter* child = emitter->m_pChildHead; child != nullptr;
                  child = child->m_pNextEmitter) {
-                if (child->m_pEmitterRes->m_pCustomShader != nullptr) {
+                if (child->m_pEmitterRes->m_pCustomActionParam != nullptr) {
                     m_HasCustomShader = true;
                 }
             }
@@ -602,7 +602,7 @@ namespace {
 
 // The parameters of the light an emitter makes, or null.
 inline const EmitterLightParam* GetLightParam(nn::vfx::Emitter* emitter) {
-    return static_cast<const EmitterLightParam*>(emitter->m_pEmitterRes->m_pCustomShader);
+    return static_cast<const EmitterLightParam*>(emitter->m_pEmitterRes->m_pCustomActionParam);
 }
 
 // The game's emitter behind a vfx emitter, or null.
@@ -1018,8 +1018,8 @@ void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     if (param == nullptr) {
         return;
     }
-    float32x4_t v1f0;
-    float32x4_t v1e8;
+    float32x4_t random;
+    float32x4_t vec;
     u64 id = reinterpret_cast<u64>(arg.pUserData);
     EmitterLight light = FindLight(emitter, id);
     if (!light.m_PointLight.isValid()) {
@@ -1028,23 +1028,23 @@ void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     light.m_PointLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
     if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
         float32x4_t scaleVec;
-        v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-        v1e8 = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
-        nn::vfx::CalcParticleScale(arg.pEmitter->m_Unk098, &scaleVec, arg.pEmitter->m_pEmitterRes,
-                                   &v1e8, &v1f0, arg.m_01c, arg.m_018);
+        random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
+        vec = arg.pEmitter->m_pParticleScale[arg.particleIndex];
+        nn::vfx::CalcParticleScale(arg.pEmitter->m_pCalcWork, &scaleVec, arg.pEmitter->m_pEmitterRes,
+                                   &vec, &random, arg.life, arg.frame);
         scaleVec = vmulq_f32(scaleVec, arg.pEmitter->m_pEmitterSet->m_Scale);
         f32 scaleX = scaleVec[0];
         light.m_PointLight.setInnerRadius(std::max(param->m_InnerRadius * scaleX, 1.0f));
         light.m_PointLight.setOuterRadius(std::max(scaleX * param->m_OuterRadius, 1.0f));
     }
     float32x4_t colorVec;
-    v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-    // FAKE: m_Unk624.z by its offset in the emitter, so its load does not go through m_Unk624's address.
-    u32 c624z = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
-    v1e8 = vcombine_f32(vld1_f32(&arg.pEmitter->m_Unk624.x), vcreate_f32(c624z));
-    nn::vfx::CalcParticleColor(arg.pEmitter->m_Unk098, &colorVec, arg.pEmitter->m_pEmitterRes,
-                               &v1f0, arg.pEmitter->m_Unk420, &v1e8,
-                               arg.pEmitter->m_Unk654, arg.m_01c, arg.m_018);
+    random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
+    // FAKE: m_Color.z by its offset in the emitter, so its load does not go through m_Color's address.
+    u32 colorZ = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
+    vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Color.x), vcreate_f32(colorZ));
+    nn::vfx::CalcParticleColor(arg.pEmitter->m_pCalcWork, &colorVec, arg.pEmitter->m_pEmitterRes,
+                               &random, arg.pEmitter->m_ColorWork, &vec,
+                               arg.pEmitter->m_Alpha, arg.life, arg.frame);
     if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
         nn::util::Vector3fType color;
         color._v = nn::util::neon::VectorSetLanes(param->m_Color.x * colorVec[0],
@@ -1136,10 +1136,10 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     light.m_SpotLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
     float32x4_t rotAngles;
     {
-        float32x4_t v1f8 = arg.pEmitter->m_pParticleVec1f8[arg.particleIndex];
-        vec = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-        nn::vfx::CalcParticleRotate(arg.pEmitter->m_Unk098, &rotAngles, arg.pEmitter->m_pEmitterRes,
-                                    &v1f8, &vec, arg.m_018);
+        float32x4_t rotate = arg.pEmitter->m_pParticleRotate[arg.particleIndex];
+        vec = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
+        nn::vfx::CalcParticleRotate(arg.pEmitter->m_pCalcWork, &rotAngles, arg.pEmitter->m_pEmitterRes,
+                                    &rotate, &vec, arg.frame);
     }
     {
         float32x4x4_t axes = ParticleRotateXyz(rotAngles);
@@ -1149,11 +1149,11 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
                            param->m_TargetRotation.y, param->m_TargetRotation.z);
     }
     if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
-        float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+        float32x4_t random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
         float32x4_t scaleVec;
-        vec = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
-        nn::vfx::CalcParticleScale(arg.pEmitter->m_Unk098, &scaleVec, arg.pEmitter->m_pEmitterRes,
-                                   &vec, &v1f0, arg.m_01c, arg.m_018);
+        vec = arg.pEmitter->m_pParticleScale[arg.particleIndex];
+        nn::vfx::CalcParticleScale(arg.pEmitter->m_pCalcWork, &scaleVec, arg.pEmitter->m_pEmitterRes,
+                                   &vec, &random, arg.life, arg.frame);
         float32x4_t scale = vmulq_f32(scaleVec, arg.pEmitter->m_pEmitterSet->m_Scale);
         scaleVec = scale;
         f32 scaleZ = scale[2];
@@ -1162,14 +1162,14 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
         f32 inner = std::max(scaleZ * param->m_InnerRadius, 1.0f);
         light.m_SpotLight.setRadius(std::max(scaleZ * param->m_OuterRadius, 1.0f), inner);
     }
-    float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+    float32x4_t random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
     float32x4_t colorVec;
-    // FAKE: m_Unk624.z by its offset in the emitter, so its load does not go through m_Unk624's address.
-    u32 c624z = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
-    vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Unk624.x), vcreate_f32(c624z));
-    nn::vfx::CalcParticleColor(arg.pEmitter->m_Unk098, &colorVec, arg.pEmitter->m_pEmitterRes,
-                               &v1f0, arg.pEmitter->m_Unk420, &vec,
-                               arg.pEmitter->m_Unk654, arg.m_01c, arg.m_018);
+    // FAKE: m_Color.z by its offset in the emitter, so its load does not go through m_Color's address.
+    u32 colorZ = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
+    vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Color.x), vcreate_f32(colorZ));
+    nn::vfx::CalcParticleColor(arg.pEmitter->m_pCalcWork, &colorVec, arg.pEmitter->m_pEmitterRes,
+                               &random, arg.pEmitter->m_ColorWork, &vec,
+                               arg.pEmitter->m_Alpha, arg.life, arg.frame);
     if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
         nn::util::Vector3fType color;
         color._v = nn::util::neon::VectorSetLanes(param->m_Color.x * colorVec[0],

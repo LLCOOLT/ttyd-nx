@@ -1,5 +1,4 @@
-// ui::hud::UseItem, the window that asks whether to use an item (unit ui/hud/use_item,
-// 0x71009b2ff8).
+// ui::hud::UseItem, the window that asks whether to use an item (unit ui/hud/use_item).
 
 #include "ui/hud/items.h"
 
@@ -27,14 +26,14 @@
 namespace ui {
 namespace hud {
 
-// UseItem::m_Busy: opening, and closing.
+/** UseItem::m_Busy: opening, and closing. */
 const s32 USE_ITEM_OPEN = 1;
 const s32 USE_ITEM_CLOSE = 5;
 
 UseItem::UseItem(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("UseItem");
     m_Layer.setup("Wdw_Select_UseItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
-    m_Layer.setOnLoaded([this] { m_Layer.hide(); });
+    m_Layer.setOnLoaded([this] { m_Layer.hideOutOfLine(); });
     m_Pos = math::Vec3(440.0f, 90.0f, 200.0f)._v;
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Window.attach("Lct_IO", &m_Layer);
@@ -48,11 +47,10 @@ UseItem::UseItem(Manager* manager) : Item(manager) {
     m_Cursor.setup("Cursor_Finger", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Cursor.setOnLoaded([this] {
         m_Cursor.playAnim("Cursor_Finger1_Loop", 0, false, false, false);
-        m_Cursor.hide();
+        m_Cursor.hideOutOfLine();
     });
 }
 
-// 0x71009b35f0
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) UseItem::~UseItem() {
     m_Layer.finalize();
@@ -61,10 +59,10 @@ __attribute__((noinline)) UseItem::~UseItem() {
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x71009b37d8
+/** Has the window close in the next frame. */
 void UseItem::close() { m_Busy = USE_ITEM_CLOSE; }
 
-// 0x71009b37e4
+/** Whether the three layouts have been built. */
 bool UseItem::prepare() {
     if (m_Prepared) {
         return true;
@@ -76,10 +74,10 @@ bool UseItem::prepare() {
     return false;
 }
 
-// Whether the partner has joined Mario and is not away at the moment.
+/** Whether the partner has joined Mario and is not away at the moment. */
 static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
 
-// 0x71009b3838
+/** Opens the window for the item to use. The pause menu passes true. */
 void UseItem::open(bool fromMenu) {
     m_PartyCount = 0;
     m_FromMenu = fromMenu;
@@ -92,7 +90,7 @@ void UseItem::open(bool fromMenu) {
     m_Busy = USE_ITEM_OPEN;
 }
 
-// The full-body picture of the party member `party`.
+/** The full-body picture of the party member `party`. */
 static const char* FullbodyTexture(s32 party) {
     const char* tex = "Fullbody_KURS";
     switch (party) {
@@ -144,7 +142,7 @@ static const char* FullbodyTexture(s32 party) {
     return tex;
 }
 
-// 0x71009b3928
+/** Shows the name and HP of partner `party` (null: none) on slot `slot`. */
 void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
     std::string lct = "Lct_Party" + std::to_string(slot);
     if (party == nullptr) {
@@ -176,7 +174,7 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
 std::string SlotLocator(s32 slot);
 
 
-// wld::fld::data::GetItemData, which main inlines here.
+/** wld::fld::data::GetItemData, which main inlines here. */
 // FAKE: always_inline; plain inline keeps it out of line.
 __attribute__((always_inline)) static inline const wld::fld::item::ItemData* UseItemData(s32 index) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
@@ -184,11 +182,13 @@ __attribute__((always_inline)) static inline const wld::fld::item::ItemData* Use
     return table != nullptr ? &table[index] : nullptr;
 }
 
-// Non-static helpers: ThinLTO internalizes and inlines them after per-unit TailCallElim runs,
-// keeping the closing m_Cursor.update() a tail call.
+/**
+ * Non-static helpers: ThinLTO internalizes and inlines them after per-unit TailCallElim runs, keeping the
+ * closing m_Cursor.update a tail call.
+ */
 void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
-    auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
-    auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
+    auto& cursor = self->m_CursorRow;
+    auto& timer = self->m_Timer;
     cursor = 0;
     timer = 0;
     self->m_Window.show();
@@ -254,12 +254,12 @@ void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
     self->m_Busy = 2;
 }
 
-// The sound of the finger's move.
+/** The sound of the finger's move. */
 static inline void PlaySlotSound(UseItem* self) {
     snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Cursor_S" : "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Moves the finger from slot `prev` to slot `next`: the two slots' animations and the sound.
+/** Moves the finger from slot `prev` to slot `next`: the two slots' animations and the sound. */
 static inline void MoveSlot(UseItem* self, s32 prev, s32 next) {
     if (prev != next) {
         if (prev >= 0) {
@@ -272,12 +272,14 @@ static inline void MoveSlot(UseItem* self, s32 prev, s32 next) {
     }
 }
 
-// Handles the buttons while the player picks who gets the item: B cancels, A uses it on the chosen one, up and down
-// move the cursor.
+/**
+ * Handles the buttons while the player picks who gets the item: B cancels, A uses it on the chosen one, up
+ * and down move the cursor.
+ */
 void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
-    auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
-    auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
-    auto& cursorPos = *reinterpret_cast<math::Vec2*>(&self->pad_4a8[1]);
+    auto& cursor = self->m_CursorRow;
+    auto& timer = self->m_Timer;
+    auto& cursorPos = self->m_CursorPos;
 
     const hid::Manager* pad = hid::g_Manager;
     u32 trigger = pad->m_PadTrigger;
@@ -389,7 +391,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
             timer = 0;
             self->m_Busy = 4;
             self->m_Result = 1;
-            snd::se::Play("", *reinterpret_cast<const char* const*>(UseItemData(self->m_Item)->pad_68),
+            snd::se::Play("", UseItemData(self->m_Item)->useSE,
                           snd::Fade(0.0f), 0.0f, 1.0f);
             self->playSlotAnim(cursor, "Push", 0, false);
         } else {
@@ -460,7 +462,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
     self->m_Cursor.show();
 }
 
-// Waits until the changed HP and FP numbers have played their animations, then lets the window go on.
+/** Waits until the changed HP and FP numbers have played their animations, then lets the window go on. */
 void UseItemUpdateWaitChange(UseItem* self) {
     bool ended = true;
     for (s32 i = 0; i < 7; i++) {
@@ -478,10 +480,10 @@ void UseItemUpdateWaitChange(UseItem* self) {
     }
 }
 
-// Lists who can get the item, the following partner first, and makes the numbers of the chosen one blink.
+/** Lists who can get the item, the following partner first, and makes the numbers of the chosen one blink. */
 void UseItemUpdateBlink(UseItem* self, const UseItemParty* parties) {
-    auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
-    auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
+    auto& cursor = self->m_CursorRow;
+    auto& timer = self->m_Timer;
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 following = pouch->followingParty;
     u32 slotCount = 0;
@@ -529,7 +531,7 @@ void UseItemUpdateBlink(UseItem* self, const UseItemParty* parties) {
     }
 }
 
-// 0x71009b3d08
+/** One frame of the window: opening, choosing who uses the item, closing. */
 void UseItem::update() {
     const UseItemParty* parties = g_UseItemParties;
 
@@ -555,7 +557,7 @@ void UseItem::update() {
             UseItemUpdateWaitChange(this);
             break;
         case USE_ITEM_CLOSE:
-            m_Cursor.hide();
+            m_Cursor.hideOutOfLine();
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
             m_Busy = 6;
             break;
@@ -567,8 +569,8 @@ void UseItem::update() {
                     break;
                 }
             }
-            m_Layer.hide();
-            m_Window.hide();
+            m_Layer.hideOutOfLine();
+            m_Window.hideOutOfLine();
             m_Busy = 0;
             break;
         }
@@ -584,7 +586,7 @@ void UseItem::update() {
 
 std::string SlotLocator(s32 slot);
 
-// 0x71009b5990
+/** Plays animation `anim` on channel `channel` of slot `slot`'s button. */
 void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {
     std::string lct = SlotLocator(slot);
     std::string name;
@@ -596,11 +598,11 @@ void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) 
     m_Layer.playPartAnim(lct.c_str(), name.c_str(), channel, force, false, false);
 }
 
-// The locator of the window's slot `slot`: Mario's, or partner `slot`'s.
-// 0x71009b5870
-// Not static: main returns the string through x8 with the slot in w0 (a static one becomes fastcc,
-// sret pointer in x0).
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * The locator of the window's slot `slot`: Mario's, or partner `slot`'s. Not static: main returns the string
+ * through x8 with the slot in w0 (a static one becomes fastcc, sret pointer in x0).
+ */
+// FAKE: noinline.
 __attribute__((noinline)) std::string SlotLocator(s32 slot) {
     if (slot == 0) {
         return "Lct_MAR";

@@ -1,4 +1,4 @@
-// as::Script: the members other units call (0x710020797c, 0x7100208108).
+// as::Script: the members other units call.
 
 #include "as/script.h"
 
@@ -12,6 +12,7 @@
 
 namespace as {
 
+/** Releases what the script holds before it is destroyed. */
 void Script::finalize() {
     for (s32 i = 0; i < SHARED_WORK_COUNT; i++) {
         m_SharedWork[i].reset();
@@ -31,13 +32,11 @@ void Script::finalize() {
     }
 }
 
-// 0x7100208108
+/** Whether the script's file and the scripts it imports are loaded. */
 bool Script::isLoaded() {
     if (m_Loaded) {
         return true;
     }
-    // u32 counter: the decrement has no nsw, so IndVars cannot compute the trip count and does not
-    // rewrite the exit test (LFTR); LSR then keeps main's count-down IV.
     for (u32 n = m_ImportCount, i = 0; (s32)n > 0; n--, i++) {
         Script* script = m_Imports[i].get();
         if (script == nullptr || !script->isLoaded()) {

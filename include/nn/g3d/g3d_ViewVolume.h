@@ -1,7 +1,7 @@
 #pragma once
 
-// NintendoWare g3d's view volume (statically linked into main): the frustum or box a camera sees,
-// for culling. 0xf0 bytes: a box and six planes (the setters work them out). The setters take the view-to-world
+// NintendoWare g3d's view volume (linked into the game): the frustum or box a camera sees, for culling.
+// 0xf0 bytes: a box and six planes (the setters work them out). The setters take the view-to-world
 // matrix last (the inverse view matrix).
 
 #include "nn/g3d/g3d_Bounding.h"
@@ -13,34 +13,38 @@ namespace g3d {
 
 class ViewVolume {
 public:
-    // A frustum from the vertical field of view (radians) and the aspect ratio (0x71001f2d0c).
+    /** A frustum from the vertical field of view (radians) and the aspect ratio. */
     void SetPerspective(float fovy, float aspect, float zNear, float zFar,
                         const nn::util::MatrixRowMajor4x3fType& viewToWorld);
-    // A box (0x71001f33f4).
+    /** A box. */
     void SetOrtho(float top, float bottom, float left, float right, float zNear, float zFar,
                   const nn::util::MatrixRowMajor4x3fType& viewToWorld);
-    // A frustum from its sides at the near plane (0x71001f2d9c).
+    /** A frustum from its sides at the near plane. */
     void SetFrustum(float top, float bottom, float left, float right, float zNear, float zFar,
                     const nn::util::MatrixRowMajor4x3fType& viewToWorld);
 
-    // The plane at the near side (the third of the six), as gfx::cam::Viewproj::calcScreenPosForMessage
-    // reads it: a normal (with a w the point's w is multiplied by) and the distance (names invented).
+    /**
+     * The plane at the near side (the third of the six), as gfx::cam::Viewproj::calcScreenPosForMessage
+     * reads it: a normal (with a w the point's w is multiplied by) and the distance (names invented).
+     */
     const nn::util::Vector4fType& GetNearPlaneNormal() const { return m_Planes[NEAR_PLANE].normal; }
     float GetNearPlaneDistance() const { return m_Planes[NEAR_PLANE].distance; }
-    // The sphere or the box is at least partly inside the volume (0x71001f3a54, 0x71001f3acc).
+    /** The sphere or the box is at least partly inside the volume. */
     bool TestIntersection(const Sphere& sphere) const;
     bool TestIntersection(const Aabb& aabb) const;
 
-    // Sets the box and the six planes a light's or a shadow's volume is made of from the eight
-    // corners of its cube (the near face first, then the far one, each from the top left and
-    // round), and the plane count to 6. The box is the callers' (each computes its own). The planes
-    // are those of the sides, in this order: 0/1/4, 3/7/2, 0/3/1 (near), 7/4/5, 4/7/3, 1/2/6.
+    /**
+     * Sets the box and the six planes a light's or a shadow's volume is made of from the eight
+     * corners of its cube (the near face first, then the far one, each from the top left and
+     * round), and the plane count to 6. The box is the callers' (each computes its own). The planes
+     * are those of the sides, in this order: 0/1/4, 3/7/2, 0/3/1 (near), 7/4/5, 4/7/3, 1/2/6.
+     */
     void SetBoxAndPlanes(const Aabb& box, const nn::util::Vector3fType corners[8]) {
         m_Box = box;
         SetPlanes(corners);
         m_PlaneCount = 6;
     }
-    // The parts of SetBoxAndPlanes, for a caller that sets the count first (gfx::PeraObjShadow::calc).
+    /** The parts of SetBoxAndPlanes, for a caller that sets the count first (gfx::PeraObjShadow::calc). */
     void SetBox(const Aabb& box) { m_Box = box; }
     void SetPlaneCount(u64 count) { m_PlaneCount = count; }
     void SetPlanes(const nn::util::Vector3fType corners[8]) {

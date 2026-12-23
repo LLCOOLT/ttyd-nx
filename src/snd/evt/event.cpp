@@ -8,7 +8,6 @@
 namespace snd {
 namespace evt {
 
-// 0x710008ce14
 Event::~Event() {
     if (m_Condition.GetPtr() != nullptr) {
         fnd::Delete(static_cast<IEvent*>(m_Condition.GetPtr()));
@@ -44,7 +43,7 @@ void Event::Update() {
 
 void Event::Release() { m_Manager->DestroyEvent(this); }
 
-// The condition for the data's kind, watching the data's flag for the flag kinds.
+/** The condition for the data's kind, watching the data's flag for the flag kinds. */
 static IEvent* CreateCondition(const Event* event, const data::EventData* data) {
     IEvent* condition;
     EventFlag* flag;
@@ -85,7 +84,6 @@ static IEvent* CreateCondition(const Event* event, const data::EventData* data) 
     return condition;
 }
 
-// 0x710008cfdc
 void Event::SetData(const data::EventData* data) {
     m_Data = data;
 
@@ -110,28 +108,24 @@ void Event::SetData(const data::EventData* data) {
     m_Condition = condition_handle;
 }
 
-// 0x710008d2a8
 void Event::SetVoice(const Handle& voice) {
     if (m_Script != nullptr) {
-        m_Script->SetSeqVoice(voice);
+        m_Script->SetVoice(voice);
     }
 }
 
-// 0x710008d2b8
 void Event::SetSlot(const Handle& slot) {
     if (m_Script != nullptr) {
-        m_Script->SetVibVoice(slot);
+        m_Script->SetSlot(slot);
     }
 }
 
-// 0x710008d2c8
 void Event::SetActor(const Handle& actor) {
     if (m_Script != nullptr) {
         m_Script->SetActor(actor);
     }
 }
 
-// 0x710008d2d8
 void Event::CheckStart() {
     IEvent* condition = static_cast<IEvent*>(m_Condition.GetPtr());
     if (condition == nullptr || m_Finished || m_Running || !condition->Check()) {

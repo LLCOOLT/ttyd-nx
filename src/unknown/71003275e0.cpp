@@ -1,5 +1,5 @@
-// The game's start-up and frame loop: nnMain calls StartGame, which creates the managers and
-// their processes, then MainLoop. The file's name is not known.
+// The game's start-up and frame loop: nnMain calls StartGame, which creates the managers and their
+// processes, then MainLoop.
 
 #include <string.h>
 
@@ -79,15 +79,10 @@ namespace util {
 void InitializeHandles();
 }  // namespace util
 
-// FIXME: the pointer at 0x71024f4d08 was typed here as a HandheldState* g_HandheldState with a
-// flag at 0x74; it is snd::Game::s_Instance, and 0x74 is Game::m_FinalMixEnabled (the final
-// mix's filter is on only for the built-in speakers).
-
-// The start-up unit's objects: it creates the managers, so it defines the pointers to them
-// (0x7102525000 onward; main reaches them directly from here and through the GOT elsewhere).
+// The start-up unit's objects: it creates the managers, so it defines the pointers to them.
 namespace snd {
 Manager* g_Manager;
-GogoS* g_GogoS;  // 0x7102525030
+GogoS* g_GogoS;
 }  // namespace snd
 namespace save {
 Manager* g_Manager;
@@ -97,11 +92,11 @@ namespace proc {
 Manager* g_Manager;
 }  // namespace proc
 namespace fiber {
-Manager* g_Manager;  // 0x7102525010
+Manager* g_Manager;
 }  // namespace fiber
 namespace time {
 // FAKE: weak: its empty definition must not be imported into other units.
-__attribute__((weak)) Manager* g_TimeManager;  // 0x7102525028
+__attribute__((weak)) Manager* g_TimeManager;
 }  // namespace time
 }  // namespace sys
 namespace scene {
@@ -116,7 +111,7 @@ namespace msg {
 Manager* g_Manager;
 }  // namespace msg
 namespace ui {
-Manager* g_SceneNodes;  // 0x7102520578
+Manager* g_SceneNodes;
 hud::Manager* g_Manager;
 }  // namespace ui
 namespace hid {
@@ -140,24 +135,24 @@ Manager* g_Manager;
 }  // namespace mov
 namespace wld {
 namespace res {
-Manager* g_ResManager;  // 0x71025250a0
+Manager* g_ResManager;
 }  // namespace res
-Manager* g_Manager;  // 0x710251c820: g_Wld again, which nothing else reads
+Manager* g_Manager;  // g_Wld again, which nothing else reads
 namespace fld {
 Manager* g_Manager;
 }  // namespace fld
 }  // namespace wld
 
 namespace mem {
-// The memory manager (0x71025250a8): defined by the start-up unit, reached directly from it.
+// The memory manager: defined by the start-up unit, reached directly from it.
 Manager* g_Manager;
 }  // namespace mem
 
 namespace sys {
 
-// A text and its buffer, emptied first thing and not used again (0x710251c518).
+/** A text and its buffer, emptied first thing and not used again. */
 struct StartText {
-    // Empties it.
+    /** Empties it. */
     void reset() {
         m_IsSet = false;
         m_Code = 0;
@@ -174,35 +169,38 @@ struct StartText {
     char* m_Text;
     char m_Buffer[0x200];
 };
-extern StartText g_StartText;  // another unit's: main reaches it through the GOT
+extern StartText g_StartText;
 
-// Two objects without members that nothing reads (0x7102520580, 0x71025114f8).
+/** Two objects without members that nothing reads. */
 struct EmptyObject {};
 EmptyObject* g_EmptyObject;
 EmptyObject* g_EmptyObject2;
 
-// The frame counter (0x7102520810): hidden, main reads it with adrp from other units.
+// The frame counter.
 __attribute__((visibility("hidden"))) u32 g_Counter;
 u32 g_SystemFlagsIgnored;
 u32 g_SystemFlags;
-// Whether the console was in handheld mode at the last operation mode change (0x7102520814).
+// Whether the console was in handheld mode at the last operation mode change.
 static bool g_IsHandheld;
-// The controllers' unit asks through this (inlined there at the link; no copy in main).
+/** The controllers' unit asks through this. */
 bool IsHandheld() {
     return g_IsHandheld;
 }
-// Signalled by the notification thread when the operation mode changes; the process
-// sys::NotificationMessage waits on it (0x7102520820).
-// 0x710032aa30 (its static initialiser; 0x7100329790 is the destructor it registers)
+/**
+ * Signalled by the notification thread when the operation mode changes; the process
+ * sys::NotificationMessage waits on it.
+ */
 nn::os::LightEvent g_OperationModeEvent(nn::os::EventClearMode_AutoClear);
-// The notification thread and its stack (0x7102520830, 0x7102521000).
+// The notification thread and its stack.
 nn::os::ThreadType g_NotificationThread;
 alignas(0x1000) u8 g_NotificationStack[0x4000];
 
 namespace {
 
-// The script run control of the system flags in effect: the higher flags hold more of the
-// contexts' priorities.
+/**
+ * The script run control of the system flags in effect: the higher flags hold more of the
+ * contexts' priorities.
+ */
 s32 GetRunCtrl(u32 flags) {
     s32 runCtrl = (flags & SYSTEM_FLAG_STOP) ? 7 : 0;
     if (flags & (SYSTEM_FLAG_BERO | SYSTEM_FLAG_EVENT)) {
@@ -229,7 +227,7 @@ s32 GetRunCtrl(u32 flags) {
     return runCtrl;
 }
 
-// Hands the flags in effect to the script contexts and the field's event cases.
+/** Hands the flags in effect to the script contexts and the field's event cases. */
 void ApplySystemFlags(u32 flags) {
     as::Manager* manager = as::g_Manager;
     if (manager != nullptr) {
@@ -258,7 +256,10 @@ void ApplySystemFlags(u32 flags) {
 
 }  // namespace
 
-// 0x7100329560
+/**
+ * Reacts to the console being put into the dock or taken out: the resolution, the sound mix and the
+ * controller mode.
+ */
 void NotificationMessage() {
     if (!g_OperationModeEvent.TryWait()) {
         return;
@@ -284,7 +285,10 @@ void NotificationMessage() {
     }
 }
 
-// 0x71003297a0
+/**
+ * Waits for the system's messages: the request to end the game, a change of focus, and waking up from
+ * sleep.
+ */
 void NotificationThread(void* argument) {
     for (;;) {
         switch (nn::oe::PopNotificationMessage()) {
@@ -323,7 +327,6 @@ void NotificationThread(void* argument) {
     }
 }
 
-// 0x71003298a0
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
     if (!on) {
@@ -338,8 +341,8 @@ __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
 
 }  // namespace sys
 
-// FAKE: constructors main has inlined in StartGame, defined here in local classes and not in
-// their classes' headers.
+// FAKE: constructors main has inlined in StartGame, defined here in local classes and not in their classes'
+// headers.
 namespace {
 
 struct NewProcManager : sys::proc::Manager {
@@ -356,7 +359,7 @@ struct NewSwitch : pouch::Switch {
     NewSwitch() { memset(pad_140, 0, sizeof(pad_140)); }
 };
 
-// CollisionMap with its members' initial values.
+/** CollisionMap with its members' initial values. */
 struct NewCollisionMap {
     std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;
     u32 pad_18 = 0;
@@ -383,12 +386,11 @@ struct NewCollisionWorld : CollisionWorld {
 
 }  // namespace
 
-// 0x7100329608
+/** Resumes every live fiber in turn and deletes the ones that have finished. */
 bool dbg::Manager::main() {
     return true;
 }
 
-// 0x71003275e0
 void StartGame() {
     nn::oe::Initialize();
     nn::oe::SetPerformanceConfiguration(nn::oe::PerformanceMode_Normal, 0x20004);
@@ -555,7 +557,6 @@ void StartGame() {
     gfx::g_Manager->main();
 }
 
-// 0x7100329610
 void MainLoop() {
     for (;;) {
         sys::g_Counter++;

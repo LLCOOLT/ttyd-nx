@@ -16,8 +16,10 @@ ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
 
 namespace mri {
 
-// The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
-// XZ plane, or null.
+/**
+ * The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
+ * XZ plane, or null.
+ */
 static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     f32 nearest = PUNI_BATTLE_SEARCH_MAX;
     Puni* found = nullptr;
@@ -30,15 +32,13 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
             other->m_Mode == PUNI_MODE_WIND) {
             continue;
         }
-        // Two XZ vectors subtracted (VectorSet keeps the lanes scalar): one Vec3 of two scalar
-        // differences lets VectorCombine fold the lane subtracts into one vector fsub.
         f32 distance = (math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z()) -
                         math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z())).Length();
         if (isnan(distance)) {
             distance = 0.0f;
         }
-        // Kept (possibly original): branch weight: main branches over the update (CodeGenPrepare turns
-        // the two selects back into a branch only for a strongly predicted condition).
+        // Kept (possibly original): branch weight: main branches over the update (CodeGenPrepare turns the
+        // two selects back into a branch only for a strongly predicted condition).
         if (__builtin_expect(distance < nearest, 0)) {
             nearest = distance;
             found = other;
@@ -50,7 +50,7 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     return found;
 }
 
-// 0x71008524e0
+/** Starts the fight: every puni and jabbi that is free goes for the nearest enemy. */
 void puniModeChangeAttack() {
     Puni* next = &g_Punis[1];
     for (s32 i = 1; i <= PUNI_MAX; i++, next++) {
@@ -65,8 +65,8 @@ void puniModeChangeAttack() {
         case PUNI_MODE_CUSTOM: {
             Puni* opponent;
             if (puni->m_Flags & PUNI_FLAG_Mikata) {
-                // FAKE: PuniNo: with &g_Punis[MIKATA_NUM] InstCombine sinks the start's `+1` GEP
-                // below the loop phi and LSR then steps the pointer after the count.
+                // FAKE: PuniNo: with &g_Punis[MIKATA_NUM] InstCombine sinks the start's `+1` GEP below the
+                // loop phi and LSR then steps the pointer after the count.
                 opponent = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);
             } else {
                 opponent = SearchBattle(puni, &PuniNo(MIKATA_NUM), MIKATA_KAZU);
@@ -88,7 +88,7 @@ void puniModeChangeAttack() {
     }
 }
 
-// 0x7100853120
+/** Makes the punis near an enemy run away, and lets one or two of them shout. */
 void puniModeChangeAway() {
     Puni& mario = g_Punis[MARIO_NUM];
     mario.m_SavedLeader = mario.m_Leader;
@@ -128,12 +128,10 @@ void puniModeChangeAway() {
             g_PuniSystem->m_Talk1Event = manager->createNamedContext(
                 "puni_talk1", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk1()", 0, 0x8000, 2);
             Puni* follower = g_Punis[MARIO_NUM].m_Follower;
-            // A store on each side: main loads the two ids in separate blocks (a ternary loads
-            // through a select of the two addresses).
             if (follower != nullptr) {
-                g_PuniSystem->m_Talk1Id = follower->m_Random;
+                g_PuniSystem->m_Talk1Id = follower->m_Number;
             } else {
-                g_PuniSystem->m_Talk1Id = puni->m_Random;
+                g_PuniSystem->m_Talk1Id = puni->m_Number;
             }
             continue;
         }
@@ -146,14 +144,14 @@ void puniModeChangeAway() {
             "puni_talk2", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk2()", 0, 0x8000, 2);
         Puni* target = g_Punis[MARIO_NUM].m_Target;
         if (target != nullptr) {
-            g_PuniSystem->m_Talk2Id = target->m_Random;
+            g_PuniSystem->m_Talk2Id = target->m_Number;
         } else {
-            g_PuniSystem->m_Talk2Id = puni->m_Random;
+            g_PuniSystem->m_Talk2Id = puni->m_Number;
         }
     }
 }
 
-// 0x7100852b40
+/** Brings the stray punis near `puni` back to the line, and those near them. */
 void puniFukki(Puni* puni) {
     Puni* other = &g_Punis[MIKATA_NUM];
     s32 i = 0;

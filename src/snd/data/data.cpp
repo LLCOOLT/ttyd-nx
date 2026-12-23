@@ -1,5 +1,4 @@
-// The sound data's tables (unit snd/coef/peaking_eq from 0x71000183e0, which holds several files):
-// the lists the back end finds by symbol name, the StringFind indexes over them and the per-entry
+// The sound data's tables: the lists the back end finds by symbol name, the StringFind indexes over them and the per-entry
 // state of the voices.
 
 #include "snd/data/data.h"
@@ -23,7 +22,7 @@ namespace snd {
 namespace fnd {
 
 // The name indexes of the sound data lists.
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class StringFind<data::SlotData>;
 template class StringFindSearchData<data::SlotData>;
 template class StringFind<data::VoiceData, data::VoiceInfo>;
@@ -53,19 +52,19 @@ typedef fnd::StringFind<EffectSignalData> EffectSignalFind;
 typedef fnd::StringFind<VibrationData, VibrationInfo> VibrationFind;
 typedef fnd::StringFind<ReplaceFlagData> ReplaceFlagFind;
 
-// The list called `name` in the loaded sound data.
+/** The list called `name` in the loaded sound data. */
 template <typename T>
 inline const DataList<T>* FindList(const char* name) {
     return static_cast<const DataList<T>*>(g_Target->FindDataList(name, nullptr, nullptr, nullptr));
 }
 
-// An empty index for `capacity` entries in the sound library's memory.
+/** An empty index for `capacity` entries in the sound library's memory. */
 template <typename Find>
 inline Find* CreateFind(s32 capacity) {
     return new (Alloc(sizeof(Find), ALLOC_ALIGNMENT)) Find(capacity);
 }
 
-// Deletes a name index and clears the pointer to it.
+/** Deletes a name index and clears the pointer to it. */
 template <typename Find>
 inline void DestroyFind(Find*& find) {
     Find* old = find;
@@ -76,7 +75,7 @@ inline void DestroyFind(Find*& find) {
     }
 }
 
-// The entry of the list `list` called `name`, or null.
+/** The entry of the list `list` called `name`, or null. */
 template <typename T>
 inline const T* FindByName(const DataList<T>* list, const char* name) {
     if (list == nullptr || list->num <= 0) {
@@ -91,14 +90,14 @@ inline const T* FindByName(const DataList<T>* list, const char* name) {
     return nullptr;
 }
 
-// The id of a found entry: its position in the sorted index, or -1.
+/** The id of a found entry: its position in the sorted index, or -1. */
 template <typename Find>
 inline s32 IndexOf(const Find* find, typename Find::SearchData** found) {
     s32 position = static_cast<s32>(found - find->m_Sorted);
     return found != nullptr ? position : -1;
 }
 
-// A random integer in [0, count).
+/** A random integer in [0, count). */
 inline s32 RandomIndex(s32 count) {
     s32 last = count - 1;
     f32 r = static_cast<f32>(rand()) * (1.0f / RAND_MAX);
@@ -106,12 +105,11 @@ inline s32 RandomIndex(s32 count) {
     return static_cast<s32>(scaled);
 }
 
-// The two signal data modules (0x7100e925a8, 0x7100e925b8).
+// The two signal data modules.
 Handle s_SoundSignalFile;
 Handle s_EffectSignalFile;
 
-// The state of each voice, sequence voice and vibration entry (0x7100f20178, 0x7100fe0178,
-// 0x71024d0198).
+// The state of each voice, sequence voice and vibration entry.
 SlotFind* s_SlotFind;
 SoundSignalFind* s_SoundSignalFind;
 EffectSignalFind* s_EffectSignalFind;
@@ -126,19 +124,19 @@ VoiceFind* s_VoiceFind;
 SeqVoiceFind* s_SeqVoiceFind;
 const char* const* s_CategoryData;
 
-// The group of the voice or sequence voice whose flag is `flagId` into `out`; false if none has it.
+/** The group of the voice or sequence voice whose flag is `flagId` into `out`; false if none has it. */
 inline bool FindLinkIndex(const s32& flagId, s32& out) {
     for (s32 i = 0; i < s_VoiceFind->m_Count; i++) {
         const VoiceInfo& info = s_VoiceInfo[i];
-        if (info.data != nullptr && info.data->flagId != -1 && flagId == info.data->flagId) {
-            out = info.linkIndex;
+        if (info.m_Data != nullptr && info.m_Data->flagId != -1 && flagId == info.m_Data->flagId) {
+            out = info.m_GroupIndex;
             return true;
         }
     }
     for (s32 i = 0; i < s_SeqVoiceFind->m_Count; i++) {
         const SeqVoiceInfo& info = s_SeqVoiceInfo[i];
-        if (info.data != nullptr && info.data->flagId != -1 && flagId == info.data->flagId) {
-            out = info.linkIndex;
+        if (info.m_Data != nullptr && info.m_Data->voice.flagId != -1 && flagId == info.m_Data->voice.flagId) {
+            out = info.m_GroupIndex;
             return true;
         }
     }
@@ -147,94 +145,94 @@ inline bool FindLinkIndex(const s32& flagId, s32& out) {
 
 }  // namespace
 
-// 0x710001b1b0
-// Resets the play order of a sequence voice: in order, or shuffled for ORDER_RANDOM.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Resets the play order of a sequence voice: in order, or shuffled for TYPE_SHUFFLE. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
-    info->orderPos = 0;
-    info->orderRate = 1.0f;
-    switch (data->order) {
-#define SEQUENTIAL_ORDER                                        for (s32 i = 0; i < info->elementNum; i++) {                    info->order[i] = static_cast<u8>(i);                    }                                                           break;
-    case 1:
+    info->m_OrderPos = 0;
+    info->m_DecimationVolume = 1.0f;
+    switch (data->type) {
+#define SEQUENTIAL_ORDER                        \
+    for (s32 i = 0; i < info->m_Count; i++) {   \
+        info->m_Order[i] = static_cast<u8>(i);  \
+    }                                           \
+    break;
+    case SeqVoiceBuffer::TYPE_RANDOM:
         SEQUENTIAL_ORDER
-    case 2:
-        for (s32 i = 0; i < info->elementNum; i++) {
-            info->order[i] = static_cast<u8>(i);
+    case SeqVoiceBuffer::TYPE_SHUFFLE:
+        for (s32 i = 0; i < info->m_Count; i++) {
+            info->m_Order[i] = static_cast<u8>(i);
         }
         for (s32 n = 0; n < 1000; n++) {
-            s32 a = RandomIndex(info->elementNum);
-            s32 b = RandomIndex(info->elementNum);
-            u8 swap = info->order[a];
-            info->order[a] = info->order[b];
-            info->order[b] = swap;
+            s32 a = RandomIndex(info->m_Count);
+            s32 b = RandomIndex(info->m_Count);
+            u8 swap = info->m_Order[a];
+            info->m_Order[a] = info->m_Order[b];
+            info->m_Order[b] = swap;
         }
         break;
-    case 3:
+    case SeqVoiceBuffer::TYPE_CYCLE:
         SEQUENTIAL_ORDER
-    case 4:
+    case SeqVoiceBuffer::TYPE_PARALLEL:
         SEQUENTIAL_ORDER
-    case 5:
+    case SeqVoiceBuffer::TYPE_SELECT:
         SEQUENTIAL_ORDER
-    case 6:
+    case SeqVoiceBuffer::TYPE_SEQUENCE:
         SEQUENTIAL_ORDER
-    case 7:
+    case SeqVoiceBuffer::TYPE_DISTANCE:
         SEQUENTIAL_ORDER
-    case 8:
+    case SeqVoiceBuffer::TYPE_BLEND:
         SEQUENTIAL_ORDER
-    case 9:
+    case SeqVoiceBuffer::TYPE_LAYER:
         SEQUENTIAL_ORDER
-    case 10:
+    case SeqVoiceBuffer::TYPE_EVENT:
         SEQUENTIAL_ORDER
 #undef SEQUENTIAL_ORDER
     }
 }
 
-// 0x71000183e0
 void LoadSoundSignalFile(const char* path) {
     s_SoundSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_SoundSignalFile.GetPtr())->LoadNow();
 }
 
-// 0x7100018450
+/** Reads the data file of the effect signals at once. */
 void LoadEffectSignalFile(const char* path) {
     s_EffectSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_EffectSignalFile.GetPtr())->LoadNow();
 }
 
-// 0x71000184c0
 void LinkVoiceInfo() {
     s32 voiceCount = s_VoiceFind->m_Count;
     for (s32 i = 0; i < voiceCount; i++) {
         VoiceInfo& info = s_VoiceInfo[i];
-        if (info.data != nullptr && info.data->flagId != -1) {
-            if (s32 link; FindLinkIndex(info.data->flagId, link)) {
-                info.linkIndex = link;
+        if (info.m_Data != nullptr && info.m_Data->flagId != -1) {
+            if (s32 link; FindLinkIndex(info.m_Data->flagId, link)) {
+                info.m_GroupIndex = link;
             }
         }
     }
     s32 seqCount = s_SeqVoiceFind->m_Count;
     for (s32 i = 0; i < seqCount; i++) {
         SeqVoiceInfo& info = s_SeqVoiceInfo[i];
-        if (info.data == nullptr) {
+        if (info.m_Data == nullptr) {
             continue;
         }
-        for (s32 j = 0; j < info.elementNum; j++) {
-            SeqVoiceInfo::Element& element = info.elements[j];
-            if (element.voice->flagId != -1) {
-                if (s32 link; FindLinkIndex(element.voice->flagId, link)) {
-                    element.linkIndex = link;
+        for (s32 j = 0; j < info.m_Count; j++) {
+            SeqVoiceInfo::Element& element = info.m_Elements[j];
+            if (element.m_Data->flagId != -1) {
+                if (s32 link; FindLinkIndex(element.m_Data->flagId, link)) {
+                    element.m_GroupIndex = link;
                 }
             }
         }
-        if (info.data->flagId != -1) {
-            if (s32 link; FindLinkIndex(info.data->flagId, link)) {
-                info.linkIndex = link;
+        if (info.m_Data->voice.flagId != -1) {
+            if (s32 link; FindLinkIndex(info.m_Data->voice.flagId, link)) {
+                info.m_GroupIndex = link;
             }
         }
     }
 }
 
-// 0x7100018750
 void InitializeCategoryData() {
     if (s_CategoryData != nullptr) {
         return;
@@ -247,7 +245,7 @@ void InitializeCategoryData() {
     }
 }
 
-// 0x71000187f0
+/** Forgets the list of category names. */
 void FinalizeCategoryData() {
     if (s_CategoryData != nullptr) {
         s_CategoryData = nullptr;
@@ -255,19 +253,18 @@ void FinalizeCategoryData() {
     }
 }
 
-// 0x7100018810
+/** The name of the category number `index`. */
 const char* GetCategoryData(s32 index) {
     InitializeCategoryData();
     return s_CategoryData[index];
 }
 
-// 0x71000188c0
+/** The number of categories. */
 s32 GetCategoryDataNum() {
     InitializeCategoryData();
     return s_CategoryDataNum;
 }
 
-// 0x7100018970
 void InitializeSlotData() {
     if (s_SlotFind != nullptr) {
         return;
@@ -285,10 +282,8 @@ void InitializeSlotData() {
     }
 }
 
-// 0x7100018c10
 void FinalizeSlotData() { DestroyFind(s_SlotFind); }
 
-// 0x7100018c70
 SlotData* GetSlotData(s32 index) {
     if (s_SlotFind == nullptr) {
         InitializeSlotData();
@@ -299,7 +294,6 @@ SlotData* GetSlotData(s32 index) {
     return s_SlotFind->m_SearchData[index].m_Data;
 }
 
-// 0x7100018cd0
 s32 GetSlotDataNum() {
     if (s_SlotFind == nullptr) {
         InitializeSlotData();
@@ -307,10 +301,12 @@ s32 GetSlotDataNum() {
     return s_SlotFind->m_Count;
 }
 
-// 0x7100018d10
 static inline s32 RegisterFlagName(const char* name, const s32* id);
 
-// Builds the name index of all voices: those of both sound archives, for every language that is loaded.
+/**
+ * Builds the name index of all voices: those of both sound archives, for every language that is
+ * loaded.
+ */
 void InitializeVoiceData() {
     if (s_VoiceFind != nullptr) {
         return;
@@ -347,8 +343,8 @@ void InitializeVoiceData() {
     }
     memset(s_VoiceInfo, 0, sizeof(VoiceInfo) * count);
     for (s32 i = 0; i < count; i++) {
-        s_VoiceInfo[i].index = i;
-        s_VoiceInfo[i].linkIndex = i;
+        s_VoiceInfo[i].m_Index = i;
+        s_VoiceInfo[i].m_GroupIndex = i;
     }
     s_VoiceFind = CreateFind<VoiceFind>(count);
     s32 voiceIdx = 0;
@@ -372,25 +368,25 @@ void InitializeVoiceData() {
                         }
                         const_cast<VoiceData&>(list->data[j]).flagId =
                             RegisterFlagName(list->data[j].flagName, &list->data[j].flagId);
-                        const_cast<VoiceData&>(list->data[j]).m_EffectSignalId =
-                            RegisterFlagName(list->data[j].m_EffectSignalName, &list->data[j].m_EffectSignalId);
-                        const_cast<VoiceData&>(list->data[j]).m_EventId =
-                            RegisterFlagName(list->data[j].m_EventName, &list->data[j].m_EventId);
+                        const_cast<VoiceData&>(list->data[j]).triggerSetId =
+                            RegisterFlagName(list->data[j].triggerSetName, &list->data[j].triggerSetId);
+                        const_cast<VoiceData&>(list->data[j]).actionSetId =
+                            RegisterFlagName(list->data[j].actionSetName, &list->data[j].actionSetId);
                         s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]),
                                           &s_VoiceInfo[voiceIdx]);
                         VoiceInfo& info = s_VoiceInfo[voiceIdx];
                         const VoiceData& voice = list->data[j];
-                        s32 delayType = voice.delayType;
-                        f32 delay = voice.delay;
+                        s32 intervalType = voice.intervalType;
+                        f32 interval = voice.playInterval;
                         info.m_PlayCount = 0;
                         info.m_PlayTarget = 0;
-                        *reinterpret_cast<s32*>(info.pad_08) = i;
+                        info.m_Category = i;
                         info.m_DecimationVolume = 1.0f;
-                        if (delayType == SeqVoiceData::DELAY_RANDOM && !(delay <= -10000.0f)) {
-                            s32 range = static_cast<s32>(delay);
+                        if (intervalType == VoiceData::INTERVAL_RANDOM && !(interval <= -10000.0f)) {
+                            s32 range = static_cast<s32>(interval);
                             info.m_PlayTarget = RandomIndex(range != 0 ? range : 1);
                         }
-                        info.data = const_cast<VoiceData*>(&voice);
+                        info.m_Data = const_cast<VoiceData*>(&voice);
                         voiceIdx++;
                     }
                 }
@@ -406,25 +402,25 @@ void InitializeVoiceData() {
                     }
                     const_cast<VoiceData&>(list->data[j]).flagId =
                         RegisterFlagName(list->data[j].flagName, &list->data[j].flagId);
-                    const_cast<VoiceData&>(list->data[j]).m_EffectSignalId =
-                        RegisterFlagName(list->data[j].m_EffectSignalName, &list->data[j].m_EffectSignalId);
-                    const_cast<VoiceData&>(list->data[j]).m_EventId =
-                        RegisterFlagName(list->data[j].m_EventName, &list->data[j].m_EventId);
+                    const_cast<VoiceData&>(list->data[j]).triggerSetId =
+                        RegisterFlagName(list->data[j].triggerSetName, &list->data[j].triggerSetId);
+                    const_cast<VoiceData&>(list->data[j]).actionSetId =
+                        RegisterFlagName(list->data[j].actionSetName, &list->data[j].actionSetId);
                     s_VoiceFind->Push(list->data[j].name, const_cast<VoiceData*>(&list->data[j]),
                                       &s_VoiceInfo[voiceIdx]);
                     VoiceInfo& info = s_VoiceInfo[voiceIdx];
                     const VoiceData& voice = list->data[j];
-                    s32 delayType = voice.delayType;
-                    f32 delay = voice.delay;
+                    s32 intervalType = voice.intervalType;
+                    f32 interval = voice.playInterval;
                     info.m_PlayCount = 0;
                     info.m_PlayTarget = 0;
-                    *reinterpret_cast<s32*>(info.pad_08) = i;
+                    info.m_Category = i;
                     info.m_DecimationVolume = 1.0f;
-                    if (delayType == SeqVoiceData::DELAY_RANDOM && !(delay <= -10000.0f)) {
-                        s32 range = static_cast<s32>(delay);
+                    if (intervalType == VoiceData::INTERVAL_RANDOM && !(interval <= -10000.0f)) {
+                        s32 range = static_cast<s32>(interval);
                         info.m_PlayTarget = RandomIndex(range != 0 ? range : 1);
                     }
-                    info.data = const_cast<VoiceData*>(&voice);
+                    info.m_Data = const_cast<VoiceData*>(&voice);
                     voiceIdx++;
                 }
             }
@@ -435,12 +431,10 @@ void InitializeVoiceData() {
     }
 }
 
-// Frees the name index of the voices.
-// 0x7100019d20
+/** Frees the name index of the voices. */
 void FinalizeVoiceData() { DestroyFind(s_VoiceFind); }
 
-// The voice called `name`, null when there is none. `info` receives its present state.
-// 0x7100019d80
+/** The voice called `name`, null when there is none. `info` receives its present state. */
 VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
     if (s_VoiceFind == nullptr) {
         InitializeVoiceData();
@@ -456,8 +450,7 @@ VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
     return (*found)->m_Data;
 }
 
-// The same with the name's hash already worked out.
-// 0x7100019e30
+/** The same with the name's hash already worked out. */
 VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
     if (s_VoiceFind == nullptr) {
         InitializeVoiceData();
@@ -473,8 +466,7 @@ VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
     return (*found)->m_Data;
 }
 
-// The position of the voice in the index, -1 when there is none.
-// 0x7100019ed0
+/** The position of the voice in the index, -1 when there is none. */
 s32 GetVoiceDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_VoiceFind == nullptr, 0)) {
@@ -486,9 +478,10 @@ s32 GetVoiceDataIndex(const char* name, u32 hash) {
     return IndexOf(s_VoiceFind, s_VoiceFind->SearchHash(name, hash));
 }
 
-// The voice at the position in the low 24 bits of `id`, with its state in `info`. `unsorted` counts in the order of
-// the data instead of the index.
-// 0x7100019f70
+/**
+ * The voice at the position in the low 24 bits of `id`, with its state in `info`. `unsorted` counts
+ * in the order of the data instead of the index.
+ */
 VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     if (s_VoiceFind == nullptr) {
         InitializeVoiceData();
@@ -510,7 +503,6 @@ VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     return s_VoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
-// 0x710001a040
 void InitializeSeqVoiceData() {
     if (s_SeqVoiceFind != nullptr) {
         return;
@@ -545,9 +537,9 @@ void InitializeSeqVoiceData() {
     }
     memset(s_SeqVoiceInfo, 0, sizeof(SeqVoiceInfo) * count);
     for (s32 i = 0; i < count; i++) {
-        s_SeqVoiceInfo[i].base = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
-        s_SeqVoiceInfo[i].linkIndex = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
-        s_SeqVoiceInfo[i].orderRate = 1.0f;
+        s_SeqVoiceInfo[i].m_Index = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
+        s_SeqVoiceInfo[i].m_GroupIndex = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
+        s_SeqVoiceInfo[i].m_DecimationVolume = 1.0f;
     }
     s_SeqVoiceFind = CreateFind<SeqVoiceFind>(count);
     s32 archive;
@@ -574,7 +566,7 @@ void InitializeSeqVoiceData() {
                                              &s_SeqVoiceInfo[seqIdx]);
                         const SeqVoiceData* data = &list->data[j];
                         SetupSeqVoiceInfo(data, &s_SeqVoiceInfo[seqIdx], i);
-                        s_SeqVoiceInfo[seqIdx].data = data;
+                        s_SeqVoiceInfo[seqIdx].m_Data = data;
                         seqIdx++;
                     }
                 }
@@ -592,21 +584,21 @@ void InitializeSeqVoiceData() {
                                          &s_SeqVoiceInfo[seqIdx]);
                     const SeqVoiceData* data = &list->data[j];
                     SetupSeqVoiceInfo(data, &s_SeqVoiceInfo[seqIdx], i);
-                    s_SeqVoiceInfo[seqIdx].data = data;
+                    s_SeqVoiceInfo[seqIdx].m_Data = data;
                     seqIdx++;
                 }
             }
         }
     }
     if (s_SeqVoiceFind->m_Sorted != nullptr) {
-        // FAKE: Sort written out; main's comparator is a local of this function (the lowest stack slot).
+        // FAKE: Sort written out; the original's comparator is a local of this function (the lowest stack slot).
         SeqVoiceFind::Less less;
         u32 count32 = s_SeqVoiceFind->m_Count;
         std::__1::__sort<SeqVoiceFind::Less&>(s_SeqVoiceFind->m_Sorted, s_SeqVoiceFind->m_Sorted + count32, less);
     }
 }
 
-// Gives a name a number in the table of flag names, adding it when it is new. -1 for an empty name.
+/** Gives a name a number in the table of flag names, adding it when it is new. -1 for an empty name. */
 static inline s32 RegisterFlagName(const char* name, const s32* id) {
     s32 hash = *id;
     if (name == nullptr || name[0] == '\0') {
@@ -614,13 +606,8 @@ static inline s32 RegisterFlagName(const char* name, const s32* id) {
     }
     nn::os::LockMutex(&g_FlagNames.m_List.m_Mutex);
     u32 count = g_FlagNames.m_List.m_Count;
-    struct Entry {
-        u32 hash;
-        char name[0x80];
-    };
-    Entry* entries = reinterpret_cast<Entry*>(g_FlagNames.m_List.m_Hashes);
+    fnd::Crc32List::Entry* entries = g_FlagNames.m_List.m_Entries;
     u32 i = 0;
-    // `!=`, not `<`: main tests `i >= count` again after the search (the test is not folded into the loop's).
     for (; i != count; i++) {
         if (entries[i].hash == static_cast<u32>(hash) && strcmp(entries[i].name, name) == 0) {
             break;
@@ -635,46 +622,47 @@ static inline s32 RegisterFlagName(const char* name, const s32* id) {
     return static_cast<s32>(i);
 }
 
-// 0x710001a9b0
+/**
+ * Prepares the play state of a sequence and of each of its elements, and gives the flag, trigger and
+ * action names of the data their numbers.
+ */
 void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 first) {
     s32 elementNum = data->elementNum;
-    info->first = first;
-    info->elementNum = elementNum;
+    info->m_Category = first;
+    info->m_Count = elementNum;
     ShuffleOrder(data, info);
-    for (s32 i = 0; i < info->elementNum; i++) {
+    for (s32 i = 0; i < info->m_Count; i++) {
         const_cast<SeqVoiceData::Element&>(data->elements[i]).flagId =
             RegisterFlagName(data->elements[i].flagName, &data->elements[i].flagId);
-        const_cast<SeqVoiceData::Element&>(data->elements[i]).m_EffectSignalId =
-            RegisterFlagName(data->elements[i].m_EffectSignalName, &data->elements[i].m_EffectSignalId);
-        const_cast<SeqVoiceData::Element&>(data->elements[i]).m_EventId =
-            RegisterFlagName(data->elements[i].m_EventName, &data->elements[i].m_EventId);
+        const_cast<SeqVoiceData::Element&>(data->elements[i]).triggerSetId =
+            RegisterFlagName(data->elements[i].triggerSetName, &data->elements[i].triggerSetId);
+        const_cast<SeqVoiceData::Element&>(data->elements[i]).actionSetId =
+            RegisterFlagName(data->elements[i].actionSetName, &data->elements[i].actionSetId);
         const SeqVoiceData::Element& source = data->elements[i];
-        s32 delayType = source.delayType;
-        f32 delay = source.delay;
-        SeqVoiceInfo::Element& element = info->elements[i];
-        element.time = 0;
-        element.delay = 0;
-        element.first = first;
-        element.rate = 1.0f;
-        if (delayType == SeqVoiceData::DELAY_RANDOM && !(delay <= -10000.0f)) {
-            s32 range = static_cast<s32>(delay);
-            element.delay = RandomIndex(range != 0 ? range : 1);
+        s32 intervalType = source.intervalType;
+        f32 interval = source.playInterval;
+        SeqVoiceInfo::Element& element = info->m_Elements[i];
+        element.m_PlayCount = 0;
+        element.m_PlayTarget = 0;
+        element.m_Category = first;
+        element.m_DecimationVolume = 1.0f;
+        if (intervalType == VoiceData::INTERVAL_RANDOM && !(interval <= -10000.0f)) {
+            s32 range = static_cast<s32>(interval);
+            element.m_PlayTarget = RandomIndex(range != 0 ? range : 1);
         }
-        element.voice = &data->elements[i];
-        element.index = info->base + i + 1;
-        element.linkIndex = info->base + i + 1;
+        element.m_Data = &data->elements[i];
+        element.m_Index = info->m_Index + i + 1;
+        element.m_GroupIndex = info->m_Index + i + 1;
     }
     SeqVoiceData* mut = const_cast<SeqVoiceData*>(data);
-    mut->m_Voice.flagId = RegisterFlagName(data->m_Voice.flagName, &data->m_Voice.flagId);
-    mut->m_Voice.m_EffectSignalId =
-        RegisterFlagName(data->m_Voice.m_EffectSignalName, &data->m_Voice.m_EffectSignalId);
-    mut->m_Voice.m_EventId = RegisterFlagName(data->m_Voice.m_EventName, &data->m_Voice.m_EventId);
+    mut->voice.flagId = RegisterFlagName(data->voice.flagName, &data->voice.flagId);
+    mut->voice.triggerSetId =
+        RegisterFlagName(data->voice.triggerSetName, &data->voice.triggerSetId);
+    mut->voice.actionSetId = RegisterFlagName(data->voice.actionSetName, &data->voice.actionSetId);
 }
 
-// 0x710001afe0
 void FinalizeSeqVoiceData() { DestroyFind(s_SeqVoiceFind); }
 
-// 0x710001b040
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SeqVoiceFind == nullptr, 0)) {
@@ -686,7 +674,6 @@ s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
     return IndexOf(s_SeqVoiceFind, s_SeqVoiceFind->SearchHash(name, hash));
 }
 
-// 0x710001b0e0
 SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
     if (s_SeqVoiceFind == nullptr) {
         InitializeSeqVoiceData();
@@ -705,10 +692,8 @@ SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
     return s_SeqVoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
-// 0x710001b1a0
 void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) { ShuffleOrder(data, info); }
 
-// 0x710001b430
 const SurroundData* GetSurroundData(const char* name) {
     const DataList<SurroundData>* list = FindList<SurroundData>("snd::data::s_surroundDataList");
     if (list == nullptr) {
@@ -722,7 +707,7 @@ const SurroundData* GetSurroundData(const char* name) {
     return nullptr;
 }
 
-// 0x710001b4d0
+/** The effect set `name`, null if there is none. */
 const EffectData* GetEffectData(const char* name) {
     const DataList<EffectData>* list = FindList<EffectData>("snd::data::s_effectDataList");
     if (list == nullptr) {
@@ -736,7 +721,7 @@ const EffectData* GetEffectData(const char* name) {
     return nullptr;
 }
 
-// 0x710001b570
+/** The effect bus set `name`, null if there is none. */
 const BusData* GetAuxBusData(const char* name) {
     const DataList<BusData>* list = FindList<BusData>("snd::data::s_auxBusDataList");
     if (list == nullptr) {
@@ -750,7 +735,6 @@ const BusData* GetAuxBusData(const char* name) {
     return nullptr;
 }
 
-// 0x710001b610
 const FadeData* GetFadeData(const char* name) {
     const DataList<FadeData>* list = FindList<FadeData>("snd::data::s_fadeDataList");
     if (list == nullptr) {
@@ -764,7 +748,6 @@ const FadeData* GetFadeData(const char* name) {
     return nullptr;
 }
 
-// 0x710001b6b0
 void InitializeSoundSignalData() {
     if (s_SoundSignalFind != nullptr) {
         return;
@@ -794,10 +777,8 @@ void InitializeSoundSignalData() {
     }
 }
 
-// 0x710001b980
 void FinalizeSoundSignalData() { DestroyFind(s_SoundSignalFind); }
 
-// 0x710001b9e0
 s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SoundSignalFind == nullptr, 0)) {
@@ -809,7 +790,6 @@ s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
     return IndexOf(s_SoundSignalFind, s_SoundSignalFind->SearchHash(name, hash));
 }
 
-// 0x710001ba80
 SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     if (s_SoundSignalFind == nullptr) {
         InitializeSoundSignalData();
@@ -817,7 +797,7 @@ SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     SoundSignalData* const* data;
     if (unsorted) {
         if (s_SoundSignalFind->m_Sorted == nullptr) {
-            // FAKE: empty memory clobber (no instruction): keeps the table pointer in x8 like main
+            // FAKE: an empty asm that counts as a write to memory; no code.
             FAKE_CLOBBER();
             return nullptr;
         }
@@ -831,7 +811,6 @@ SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     return *data;
 }
 
-// 0x710001bb20
 void InitializeEffectSignalData() {
     if (s_EffectSignalFind != nullptr) {
         return;
@@ -867,10 +846,8 @@ void InitializeEffectSignalData() {
     }
 }
 
-// 0x710001be00
 void FinalizeEffectSignalData() { DestroyFind(s_EffectSignalFind); }
 
-// 0x710001be60
 s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_EffectSignalFind == nullptr, 0)) {
@@ -882,7 +859,6 @@ s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
     return IndexOf(s_EffectSignalFind, s_EffectSignalFind->SearchHash(name, hash));
 }
 
-// 0x710001bf00
 EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     if (s_EffectSignalFind == nullptr) {
         InitializeEffectSignalData();
@@ -900,7 +876,6 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     return s_EffectSignalFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
-// 0x710001bfa0
 const FinalMixData* FindFinalMixData(const char* name) {
     const DataList<FinalMixData>* list = FindList<FinalMixData>("snd::data::s_finalMixDataList");
     if (list == nullptr) {
@@ -914,14 +889,12 @@ const FinalMixData* FindFinalMixData(const char* name) {
     return nullptr;
 }
 
-// The general settings of the sound data.
-// 0x710001c040
+/** The general settings of the sound data. */
 const SettingData* GetSettingData() {
     return static_cast<const SettingData*>(
         g_Target->FindDataList("snd::data::s_settingData", nullptr, nullptr, nullptr));
 }
 
-// 0x710001c070
 void InitializeVibrationData() {
     if (s_VibrationFind != nullptr) {
         return;
@@ -936,15 +909,15 @@ void InitializeVibrationData() {
     }
     memset(s_VibrationInfo, 0, sizeof(VibrationInfo) * num);
     for (s32 i = 0; i < num; i++) {
-        s_VibrationInfo[i].id = 200000 + i;
-        s_VibrationInfo[i].linkId = 200000 + i;
+        s_VibrationInfo[i].m_Index = 200000 + i;
+        s_VibrationInfo[i].m_GroupIndex = 200000 + i;
     }
     s_VibrationFind = CreateFind<VibrationFind>(num);
     list = FindList<VibrationData>("snd::data::s_vibrationDataList");
     if (list != nullptr) {
         for (s32 i = 0; i < list->num; i++) {
             s_VibrationFind->Push(list->data[i].name, &list->data[i], &s_VibrationInfo[i]);
-            s_VibrationInfo[i].data = &list->data[i];
+            s_VibrationInfo[i].m_Data = &list->data[i];
         }
     }
     if (s_VibrationFind->m_Sorted != nullptr) {
@@ -952,10 +925,9 @@ void InitializeVibrationData() {
     }
 }
 
-// 0x710001c3c0
 void FinalizeVibrationData() { DestroyFind(s_VibrationFind); }
 
-// 0x710001c420
+/** The vibration `name` and its play state, null if there is none. */
 VibrationData* FindVibrationData(const char* name, VibrationInfo** info) {
     if (s_VibrationFind == nullptr) {
         InitializeVibrationData();
@@ -974,7 +946,7 @@ VibrationData* FindVibrationData(const char* name, VibrationInfo** info) {
     return (*found)->m_Data;
 }
 
-// 0x710001c4d0
+/** The number of the vibration `name` in the order of the hashes, -1 if there is none. */
 s32 GetVibrationDataIndex(const char* name, u32 hash) {
     auto* find = s_VibrationFind;
     if (find == nullptr) {
@@ -992,7 +964,6 @@ s32 GetVibrationDataIndex(const char* name, u32 hash) {
     return found != nullptr ? index : -1;
 }
 
-// 0x710001c570
 VibrationData* GetVibrationData(u32 id, VibrationInfo** info, bool unsorted) {
     if (s_VibrationFind == nullptr) {
         InitializeVibrationData();
@@ -1016,9 +987,11 @@ VibrationData* GetVibrationData(u32 id, VibrationInfo** info, bool unsorted) {
 
 namespace {
 
-// Builds the index of table `table` of the replacement data, a pair of lists (the badge and
-// moon modes).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Builds the index of table `table` of the replacement data, a pair of lists (the badge and
+ * moon modes).
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
     const DataList<ReplaceFlagData>* const* lists = static_cast<const DataList<ReplaceFlagData>* const*>(
         g_Target->FindDataList("snd::data::s_replaceFlagDataList", nullptr, nullptr, nullptr));
@@ -1034,7 +1007,6 @@ __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
 
 }  // namespace
 
-// 0x710001c650
 void InitializeReplaceFlagData() {
     if (s_ReplaceFlagFind[0] != nullptr) {
         return;
@@ -1043,7 +1015,7 @@ void InitializeReplaceFlagData() {
     CreateReplaceFlagFind(1);
 }
 
-// 0x710001caf0
+/** Frees the two search tables of the replaced names. */
 void FinalizeReplaceFlagData() {
     ReplaceFlagFind* find0 = s_ReplaceFlagFind[0];
     if (find0 != nullptr) {
@@ -1057,7 +1029,6 @@ void FinalizeReplaceFlagData() {
     }
 }
 
-// 0x710001cb80
 ReplaceFlagData* FindReplaceFlagData(const char* name, s32 table) {
     if (s_ReplaceFlagFind[0] == nullptr) {
         InitializeReplaceFlagData();
@@ -1070,7 +1041,6 @@ ReplaceFlagData* FindReplaceFlagData(const char* name, s32 table) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-// 0x710001cc30
 ReplaceFlagData* FindReplaceFlagData(const char* name, u32 hash, s32 table) {
     if (s_ReplaceFlagFind[0] == nullptr) {
         InitializeReplaceFlagData();
@@ -1083,9 +1053,8 @@ ReplaceFlagData* FindReplaceFlagData(const char* name, u32 hash, s32 table) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-// 0x710001ccd0
 const DefineData* GetDefineData(const char* name) {
-    // The entry returned for a name the list lacks (0x7100e925f8).
+    // The entry returned for a name the list lacks.
     static const DefineData s_DefaultDefine = {"", {0.0f}};
     const DataList<DefineData>* list = FindList<DefineData>("snd::data::s_defineDataList");
     if (list != nullptr) {
@@ -1098,7 +1067,6 @@ const DefineData* GetDefineData(const char* name) {
     return &s_DefaultDefine;
 }
 
-// 0x710001cd80
 const EventFlagData* GetEventFlagData(s32 index) {
     const DataList<EventFlagData>* list = FindList<EventFlagData>("snd::data::s_eventFlagDataList");
     if (list == nullptr || index >= list->num) {
@@ -1107,13 +1075,13 @@ const EventFlagData* GetEventFlagData(s32 index) {
     return &list->data[index];
 }
 
-// 0x710001cdf0
+/** The number of event flags in the data. */
 s32 GetEventFlagDataNum() {
     const DataList<EventFlagData>* list = FindList<EventFlagData>("snd::data::s_eventFlagDataList");
     return list != nullptr ? list->num : 0;
 }
 
-// 0x710001ce40
+/** The event `name`, null if there is none. */
 const EventData* GetEventData(const char* name) {
     const DataList<EventData>* list = FindList<EventData>("snd::data::s_eventDataList");
     if (list == nullptr) {
@@ -1127,7 +1095,7 @@ const EventData* GetEventData(const char* name) {
     return nullptr;
 }
 
-// 0x710001cee0
+/** The event number `index`, null if there is none. */
 const EventData* GetEventData(s32 index) {
     const DataList<EventData>* list = FindList<EventData>("snd::data::s_eventDataList");
     if (list == nullptr || index >= list->num) {
@@ -1136,29 +1104,28 @@ const EventData* GetEventData(s32 index) {
     return &list->data[index];
 }
 
-// 0x710001cf60
+/** The number of events in the data. */
 s32 GetEventDataNum() {
     const DataList<EventData>* list = FindList<EventData>("snd::data::s_eventDataList");
     return list != nullptr ? list->num : 0;
 }
 
-// Gives every name in the trigger and action data its number in the table of flag names, once, so that they can be
-// compared as numbers.
-// 0x710001cfb0
-// FAKE: noinline: main calls it out of line from Get*Data.
+/**
+ * Gives every name in the trigger and action data its number in the table of flag names, once, so
+ * that they can be compared as numbers.
+ */
+// FAKE: noinline: the original calls it out of line from Get*Data.
 __attribute__((noinline)) void InitializeTriggerData() {
     DataList<TriggerData>* triggerList =
         const_cast<DataList<TriggerData>*>(FindList<TriggerData>("snd::data::s_triggerDataList"));
     if (triggerList != nullptr) {
         for (s32 i = 0; i < triggerList->num; i++) {
-            *reinterpret_cast<s32*>(triggerList->data[i].pad_08) = RegisterFlagName(
-                triggerList->data[i].name, reinterpret_cast<s32*>(triggerList->data[i].pad_08));
-// Kept (possibly original): the loop is unrolled as in main.
+            triggerList->data[i].id = RegisterFlagName(triggerList->data[i].name, &triggerList->data[i].id);
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
             for (s32 j = 0; j < 4; j++) {
                 triggerList->data[i].actions[j] = RegisterFlagName(
-                    reinterpret_cast<const char* const*>(triggerList->data[i].pad_94 + 4)[j],
-                    &triggerList->data[i].actions[j]);
+                    triggerList->data[i].actionNames[j], &triggerList->data[i].actions[j]);
             }
         }
     }
@@ -1167,12 +1134,11 @@ __attribute__((noinline)) void InitializeTriggerData() {
         const_cast<DataList<TriggerSetData>*>(FindList<TriggerSetData>("snd::data::s_triggerSetDataList"));
     if (triggerSetList != nullptr) {
         for (s32 i = 0; i < triggerSetList->num; i++) {
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
             for (s32 j = 0; j < TriggerSetData::TRIGGER_COUNT; j++) {
-                *reinterpret_cast<s32*>(triggerSetList->data[i].triggers[j].pad_08) =
-                    RegisterFlagName(triggerSetList->data[i].triggers[j].trigger,
-                                     reinterpret_cast<s32*>(triggerSetList->data[i].triggers[j].pad_08));
+                triggerSetList->data[i].triggers[j].id = RegisterFlagName(
+                    triggerSetList->data[i].triggers[j].trigger, &triggerSetList->data[i].triggers[j].id);
             }
         }
     }
@@ -1189,14 +1155,12 @@ __attribute__((noinline)) void InitializeTriggerData() {
         const_cast<DataList<ActionSetData>*>(FindList<ActionSetData>("snd::data::s_actionSetDataList"));
     if (actionSetList != nullptr) {
         for (s32 i = 0; i < actionSetList->num; i++) {
-            *reinterpret_cast<s32*>(actionSetList->data[i].pad_08) = RegisterFlagName(
-                actionSetList->data[i].name, reinterpret_cast<s32*>(actionSetList->data[i].pad_08));
-// Kept (possibly original): the loop is unrolled as in main.
+            actionSetList->data[i].id = RegisterFlagName(actionSetList->data[i].name, &actionSetList->data[i].id);
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
             for (s32 j = 0; j < ActionSetData::ACTION_COUNT; j++) {
-                *reinterpret_cast<s32*>(actionSetList->data[i].actions[j].pad_08) =
-                    RegisterFlagName(actionSetList->data[i].actions[j].action,
-                                     reinterpret_cast<s32*>(actionSetList->data[i].actions[j].pad_08));
+                actionSetList->data[i].actions[j].id = RegisterFlagName(
+                    actionSetList->data[i].actions[j].action, &actionSetList->data[i].actions[j].id);
             }
         }
     }
@@ -1204,8 +1168,7 @@ __attribute__((noinline)) void InitializeTriggerData() {
     s_IsTriggerDataReady = true;
 }
 
-// The sound trigger called `name`, null when there is none.
-// 0x710001e7c0
+/** The sound trigger called `name`, null when there is none. */
 const TriggerData* GetTriggerData(const char* name) {
     if (!s_IsTriggerDataReady) {
         InitializeTriggerData();
@@ -1222,8 +1185,7 @@ const TriggerData* GetTriggerData(const char* name) {
     return nullptr;
 }
 
-// The set of sound triggers called `name`, null when there is none.
-// 0x710001e870
+/** The set of sound triggers called `name`, null when there is none. */
 const TriggerSetData* GetTriggerSetData(const char* name) {
     if (!s_IsTriggerDataReady) {
         InitializeTriggerData();
@@ -1240,8 +1202,7 @@ const TriggerSetData* GetTriggerSetData(const char* name) {
     return nullptr;
 }
 
-// The sound action called `name`, null when there is none.
-// 0x710001e920
+/** The sound action called `name`, null when there is none. */
 const ActionData* GetActionData(const char* name) {
     if (!s_IsTriggerDataReady) {
         InitializeTriggerData();
@@ -1258,8 +1219,7 @@ const ActionData* GetActionData(const char* name) {
     return nullptr;
 }
 
-// The set of sound actions called `name`, null when there is none.
-// 0x710001e9d0
+/** The set of sound actions called `name`, null when there is none. */
 const ActionSetData* GetActionSetData(const char* name) {
     if (!s_IsTriggerDataReady) {
         InitializeTriggerData();

@@ -1,4 +1,4 @@
-// The display of an action command that holds the stick to the left (unit wld/btl/ui/ui_keep_left, 0x71007e57dc).
+// The display of an action command that holds the stick to the left (unit wld/btl/ui/ui_keep_left).
 
 #include "wld/btl/ui/ui_keep_left.h"
 
@@ -18,7 +18,7 @@ namespace ui {
 
 UIKeepLeft::~UIKeepLeft() {}
 
-// Loads the hammer, the row of lights, the star, the stick and the check mark.
+/** Loads the hammer, the row of lights, the star, the stick and the check mark. */
 void UIKeepLeft::entry() {
     if (isEntried()) {
         return;
@@ -69,14 +69,14 @@ void UIKeepLeft::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIKeepLeft::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Finds the last light that is lit, and hides the display when its closing animation is over.
+/** Finds the last light that is lit, and hides the display when its closing animation is over. */
 void UIKeepLeft::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -101,6 +101,7 @@ void UIKeepLeft::update() {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIKeepLeft::drawAC() {
     if (m_State == KEEP_LEFT_STATE_SHOWN || m_State == KEEP_LEFT_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -146,7 +147,7 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            // Kept (possibly original): branch weight: main places the star's time test out of line.
+            // FAKE: branch weight: main places the star's time test out of line.
             if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
                 UILayer* star = m_Star;
                 if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {
@@ -174,17 +175,16 @@ void UIKeepLeft::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
-// 0x71007e6afc
+/** Draws the display as the action command stands. */
 void UIKeepLeft::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIKeepLeft::show() {}
 
-// The locators of the lights and the star for each length of the row (0x7100ee2eb0).
+/** The locators of the lights and the star for each length of the row. */
 static const char* const s_PointLocators3[] = {
     "Lct_Smalllight_3_1", "Lct_Smalllight_3_2", "Lct_Smalllight_3_3", "Lct_Redstar_3",
 };
@@ -201,7 +201,7 @@ static const char* const s_PointLocators9[] = {
     "Lct_Smalllight_9_9", "Lct_Redstar_9",
 };
 
-// 0x71007e7104
+/** Shows the display for a new command. */
 void UIKeepLeft::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
@@ -252,7 +252,7 @@ void UIKeepLeft::start() {
     m_State = KEEP_LEFT_STATE_SHOWN;
 }
 
-// Hides the display.
+/** Hides the display. */
 void UIKeepLeft::hide() {
     m_Base->clearFollowAll();
     m_Hammer->clearFollowAll();
@@ -281,6 +281,7 @@ void UIKeepLeft::hide() {
     m_Check->hide();
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIKeepLeft::setup() {
     if (m_Base->isReady() && m_Hammer->isReady() && m_Points[0].m_Layer->isReady() && m_Points[1].m_Layer->isReady() && m_Points[2].m_Layer->isReady() && m_Points[3].m_Layer->isReady() && m_Points[4].m_Layer->isReady() && m_Points[5].m_Layer->isReady() && m_Points[6].m_Layer->isReady() && m_Points[7].m_Layer->isReady() && m_Points[8].m_Layer->isReady() && m_Star->isReady() && m_Stick->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Hammer");
@@ -330,6 +331,7 @@ void UIKeepLeft::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIKeepLeft::getType() {
     return GetStaticType();
 }

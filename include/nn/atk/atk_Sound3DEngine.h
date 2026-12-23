@@ -1,8 +1,8 @@
 #pragma once
 
-// The toolkit's 3D sound engine (nn::atk::Sound3DEngine, statically linked into main): what turns
-// an actor's place into the volume, pan, pitch and filter of its sound. Only what the game's
-// engine (snd::Sound3DEngineGogoS) uses is declared; the layouts are the ones its code reads.
+// The toolkit's 3D sound engine (nn::atk::Sound3DEngine, linked into the game): what turns an actor's
+// place into the volume, pan, pitch and filter of its sound. Only what the game's engine
+// (snd::Sound3DEngineGogoS) uses is declared; the layouts are the ones its code reads.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -13,7 +13,7 @@
 namespace nn {
 namespace atk {
 
-// The flags UpdateAmbientParam is called with: which parts of the ambient parameter to compute.
+/** The flags UpdateAmbientParam is called with: which parts of the ambient parameter to compute. */
 enum Sound3DUpdateFlag {
     SOUND3D_UPDATE_VOLUME = 1 << 0,
     SOUND3D_UPDATE_PRIORITY = 1 << 1,
@@ -23,7 +23,7 @@ enum Sound3DUpdateFlag {
     SOUND3D_UPDATE_PITCH = 1 << 5,
 };
 
-// What an actor hands the engine for one sound.
+/** What an actor hands the engine for one sound. */
 struct Sound3DParam {
     float position[4];  // 0x00
     float velocity[4];  // 0x10
@@ -33,7 +33,7 @@ struct Sound3DParam {
 static_assert(sizeof(Sound3DParam) == 0x24, "Sound3DParam layout");
 static_assert(offsetof(Sound3DParam, soundUserParam) == 0x20, "Sound3DParam layout");
 
-// What the engine computes for one sound.
+/** What the engine computes for one sound. */
 struct SoundAmbientParam {
     uint8_t pad_00[0x4];
     float pitch;              // 0x04
@@ -49,8 +49,7 @@ struct SoundAmbientParam {
 static_assert(sizeof(SoundAmbientParam) == 0x2c, "SoundAmbientParam layout");
 static_assert(offsetof(SoundAmbientParam, span) == 0x28, "SoundAmbientParam layout");
 
-// The toolkit's per-listener calculations (0x710017e854, 0x710017e914, 0x710017e988,
-// 0x710017ea80).
+/** The toolkit's per-listener calculations. */
 class Sound3DCalculator {
 public:
     struct CalcPanParam {
@@ -70,17 +69,17 @@ public:
                                       float distance);
 };
 
-// 0x18 bytes; its constructor is 0x710017edc0.
+/** 0x18 bytes. */
 class Sound3DEngine {
 public:
     Sound3DEngine();
     virtual ~Sound3DEngine() {}
-    // Slots 2 and 3 (0x710017f0a4, 0x710017f0e0).
+    /** Slots 2 and 3. */
     virtual void UpdateAmbientParam(const Sound3DManager* manager, const Sound3DParam* actor,
                                     uint32_t soundId, int32_t voiceOutCount, SoundAmbientParam* out);
     virtual int32_t GetAmbientPriority(const Sound3DManager* manager, const Sound3DParam* actor,
                                        uint32_t soundId);
-    // Slot 4: computes `updateFlags` (SOUND3D_UPDATE_*) of `out` over the listeners.
+    /** Slot 4: computes `updateFlags` (SOUND3D_UPDATE_*) of `out` over the listeners. */
     virtual void UpdateAmbientParam(SoundAmbientParam* out, const Sound3DManager* manager,
                                     const Sound3DParam* actor, uint32_t soundId, uint32_t updateFlags);
 

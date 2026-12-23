@@ -1,9 +1,9 @@
 #pragma once
 
-// fs::CacheFile: a file loaded ahead of use on the low-priority loading thread (fs::PreLoadFile and
-// the map preload), which hands itself to a callback once loaded. fs::DecompedCacheFile is the
-// variant whose copy on the RAM disk keeps the data decompressed (fs::PreLoadFileDecomped).
-// The loading and setup functions live in another file (0x710093d5cc, 0x710093dd74).
+// fs::CacheFile: a file loaded ahead of use on the low-priority loading thread (fs::PreLoadFile and the
+// map preload), which hands itself to a callback once loaded. fs::DecompedCacheFile is the variant whose
+// copy on the RAM disk keeps the data decompressed (fs::PreLoadFileDecomped). The loading and setup
+// functions live in another file.
 
 #include <functional>
 
@@ -20,9 +20,9 @@ public:
         : File(manager, name, memory, flags), m_Callback(callback) {}
     void _loadingTask() override;
     void _setupTask() override;
-    bool _needsSetup() override { return true; }  // 0x71003063e0
+    bool _needsSetup() override { return true; }
 
-    ~CacheFile() override {}  // 0x7100306300
+    ~CacheFile() override {}
 
     Callback m_Callback;
 };

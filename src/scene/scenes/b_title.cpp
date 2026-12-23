@@ -45,11 +45,12 @@ SceneRegistrar s_Registrar(&s_Entry);
 
 }  // namespace
 
+/** Creates the scene under the scene manager. */
 Scene* B_Title::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<B_Title>(name, 0x32, manager);
 }
 
-// The steps of exec (Scene::m_Step).
+/** The steps of exec (Scene::m_Step). */
 enum TitleStep : s32 {
     TITLE_STEP_START = 0,
     TITLE_STEP_LOAD = 1,         // starts the game and loads the title event script
@@ -64,7 +65,7 @@ enum TitleStep : s32 {
     TITLE_STEP_DEMO_WAIT = 12,   // waits for delayed graphics, then starts D_GamePlay
 };
 
-// Whether the script context of `thread` still runs.
+/** Whether the script context of `thread` still runs. */
 static bool IsRunning(const ScriptThread& thread) {
     // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
     // after the slot tests, as main.
@@ -79,7 +80,7 @@ static inline bool IsContextRunning(const char* name) {
     return context.get() != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// 0x71003fcc34
+/** Steps the title: loads the title event, runs its script, then the load or the demo. */
 bool B_Title::exec() {
     switch (m_Step) {
     case TITLE_STEP_START:

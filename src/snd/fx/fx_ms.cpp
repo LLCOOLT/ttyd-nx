@@ -38,9 +38,10 @@ FxMS::FxMS() : m_Rate(0.0f), m_TargetRate(0.0f), m_IsBypassed(false) {
 
 FxMS::~FxMS() { m_Filters.reset(nullptr); }
 
-// Every channel pair goes through both filters: the mid signal is filtered and mixed back in at the
-// filter's share, the side signal passes. The pairs are written out one after the other: the original's
-// loops show that the body was not a function of its own.
+/**
+ * Every channel pair goes through both filters: the mid signal is filtered and mixed back in at the
+ * filter's share, the side signal passes.
+ */
 void FxMS::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2 || m_IsBypassed) {
         return;

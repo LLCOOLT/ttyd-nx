@@ -1,5 +1,5 @@
-// The script API of the script manager's own types (0x7100314a40-0x7100315460): the handles to
-// scripts and contexts, as::Variable, and the run control bits.
+// The script API of the script manager's own types: the handles to scripts and contexts, as::Variable,
+// and the run control bits.
 
 #include <new>
 
@@ -27,8 +27,10 @@ static const s32 AS_RUNCTRL_PAUSE = 0x400;
 
 using namespace as;
 
-// Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes
-// last).
+/**
+ * Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes
+ * last).
+ */
 static void ConstructScriptHandle(ScriptHandle* self) { new (self) ScriptHandle(); }
 static void DestructScriptHandle(ScriptHandle* self) { self->~ScriptHandle(); }
 static void ConstructContextHandle(ContextHandle* self) { new (self) ContextHandle(); }

@@ -7,23 +7,21 @@
 
 namespace as {
 
-// A recursive mutex the unit builds at start-up (0x7102525198); nothing in this unit takes it.
-// Its static initialiser is 0x71003bcfc0, its destructor's copy 0x71003bcfb8.
+/** A recursive mutex the unit builds at start-up; nothing in this unit takes it. */
 nn::os::Mutex g_FileMutex(true);
 
-// 0x71003bce40
 File::~File() {
     fs::g_Manager->release(m_File);
     m_File = nullptr;
 }
 
-// 0x71003bcee0
+/** Loads the file named m_Path, waiting for it or not. */
 void File::load() { m_File = fs::g_Manager->open<fs::File>(m_Path, &fs::g_Memory); }
 
-// 0x71003bcf1c
+/** Loads the file. In spite of the name it waits for the data. */
 void File::loadAsync() { m_File = fs::g_Manager->openNow<fs::File>(m_Path, &fs::g_Memory); }
 
-// 0x71003bcf58
+/** Whether the data is loaded. */
 bool File::isReady() {
     if (m_File != nullptr && m_File->getSize() != 0) {
         return m_File->isFlag(fs::File::FLAG_READY);
@@ -31,7 +29,7 @@ bool File::isReady() {
     return false;
 }
 
-// 0x71003bcf7c
+/** The file's data and size, or null and 0 if it is not loaded. */
 const u8* File::getData() {
     if (m_File != nullptr && m_File->getSize() != 0) {
         return m_File->getData();
@@ -39,7 +37,7 @@ const u8* File::getData() {
     return nullptr;
 }
 
-// 0x71003bcf9c
+/** The size of the data, 0 before it is loaded. */
 s32 File::getSize() {
     if (m_File != nullptr) {
         return m_File->getSize();
@@ -47,7 +45,7 @@ s32 File::getSize() {
     return 0;
 }
 
-// 0x71003bcfb4
+/** Does nothing. */
 void File::update() {}
 
 }  // namespace as

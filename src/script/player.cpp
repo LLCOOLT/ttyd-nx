@@ -1663,7 +1663,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     u64 mask = mario != nullptr ? mario->getCollisionMask() : PLAYER_GROUND_COLLISION_MASK;
     CollisionResult result;
-    FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return g_CollisionParam.m_FloorNormalY >= y; };
+    FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return collision::dbg::g_DebugFlag.m_FloorNormalY >= y; };
     bool hit = g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), reinterpret_cast<const void*>(notFloor),
                                         mask);
     math::Vec3 out;

@@ -37,7 +37,7 @@ struct Vector4fType {
     float32x4_t _v;
 };
 
-// Four rows; a 4x3 matrix keeps its fourth column (w of each row) at 0.
+/** Four rows; a 4x3 matrix keeps its fourth column (w of each row) at 0. */
 struct MatrixRowMajor4x3fType {
     float32x4x4_t _m;
 };
@@ -63,7 +63,7 @@ public:
     static const Vector3f ConstantUnitY;
     static const Vector3f ConstantUnitZ;
 
-    // The SDK class's accessors (inline there): the lanes, and the constants by reference.
+    /** The SDK class's accessors (inline there): the lanes, and the constants by reference. */
     float GetX() const { return vgetq_lane_f32(_v, 0); }
     float GetY() const { return vgetq_lane_f32(_v, 1); }
     float GetZ() const { return vgetq_lane_f32(_v, 2); }
@@ -128,7 +128,7 @@ const uint8x8_t PermuteBZBY = {24, 25, 26, 27, 20, 21, 22, 23};
 const uint8x8_t PermuteBXAX = {16, 17, 18, 19, 0, 1, 2, 3};
 }  // namespace detail
 
-// Two lanes of `v`, picked by a byte-index table.
+/** Two lanes of `v`, picked by a byte-index table. */
 inline float32x2_t VectorSwizzle2(float32x4_t v, uint8x8_t index) {
     uint8x8x2_t table = {{vreinterpret_u8_f32(vget_low_f32(v)), vreinterpret_u8_f32(vget_high_f32(v))}};
     return vreinterpret_f32_u8(vtbl2_u8(table, index));
@@ -138,7 +138,7 @@ inline float32x4_t VectorSwizzle(float32x4_t v, uint8x8_t low, uint8x8_t high) {
     return vcombine_f32(VectorSwizzle2(v, low), VectorSwizzle2(v, high));
 }
 
-// Two lanes picked from the lanes of `a` and `b` by a byte-index table.
+/** Two lanes picked from the lanes of `a` and `b` by a byte-index table. */
 inline float32x2_t VectorPermute2(float32x4_t a, float32x4_t b, uint8x8_t index) {
     uint8x8x4_t table = {{vreinterpret_u8_f32(vget_low_f32(a)), vreinterpret_u8_f32(vget_high_f32(a)),
                           vreinterpret_u8_f32(vget_low_f32(b)), vreinterpret_u8_f32(vget_high_f32(b))}};
@@ -151,7 +151,7 @@ inline float32x4_t VectorPermute(float32x4_t a, float32x4_t b, uint8x8_t low, ui
 
 inline float32x4_t VectorZero() { return vdupq_n_f32(0.0f); }
 
-// (x, y, z, 0), built from two halves.
+/** (x, y, z, 0), built from two halves. */
 inline float32x4_t VectorSet(float x, float y, float z) {
     float32x2_t xy = {x, y};
     float32x2_t z0 = {z, 0.0f};
@@ -164,7 +164,7 @@ inline float32x4_t VectorSet(float x, float y, float z, float w) {
     return vcombine_f32(xy, zw);
 }
 
-// The sum of the four products, in both lanes of the result.
+/** The sum of the four products, in both lanes of the result. */
 inline float32x2_t VectorDot(float32x4_t a, float32x4_t b) {
     float32x4_t product = vmulq_f32(a, b);
     float32x2_t sum = vadd_f32(vget_high_f32(product), vget_low_f32(product));
@@ -178,8 +178,10 @@ inline float VectorLength(float32x4_t v) {
     return vgetq_lane_f32(vsqrtq_f32(vcombine_f32(dot, dot)), 0);
 }
 
-// `v` scaled to length 1 by two Newton steps on the reciprocal square root estimate; a zero
-// vector stays zero. `*pOutLengthSquared` receives the squared length.
+/**
+ * `v` scaled to length 1 by two Newton steps on the reciprocal square root estimate; a zero
+ * vector stays zero. `*pOutLengthSquared` receives the squared length.
+ */
 inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
     float32x2_t dot = VectorDot(v, v);
     float32x4_t lengthSquared = vcombine_f32(dot, dot);
@@ -194,7 +196,7 @@ inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(scaled), isZero));
 }
 
-// a x b: (y, z, x, w) * (z, x, y, w) - (z, x, y, w) * (y, z, x, w), lane by lane.
+/** a x b: (y, z, x, w) * (z, x, y, w) - (z, x, y, w) * (y, z, x, w), lane by lane. */
 // FAKE: always_inline. With plain `inline` clang defers inlining VectorCross into
 // Vec3::Cross when Cross sits at a cold call site (Player::checkEdge), so Cross gets
 // inlined there instead of staying a call.
@@ -211,20 +213,22 @@ inline float32x4_t VectorLerp(float32x4_t from, float32x4_t to, float t) {
 
 inline float32x4_t VectorNegate(float32x4_t v) { return vsubq_f32(vdupq_n_f32(0.0f), v); }
 
-// Lanes x, y and z of `v`; w becomes 0.
+/** Lanes x, y and z of `v`; w becomes 0. */
 inline float32x4_t VectorMaskW(float32x4_t v) {
     const uint32x4_t mask = {0xffffffff, 0xffffffff, 0xffffffff, 0};
     return vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(v), mask));
 }
 
-// Lanes x, y and z of `v` with w 0, rebuilt from the two halves (`ext; mov v.s[1], wzr;
-// mov v.d[1]`): how a 3-vector is loaded from four floats in element::Manager::add.
+/**
+ * Lanes x, y and z of `v` with w 0, rebuilt from the two halves (`ext; mov v.s[1], wzr;
+ * mov v.d[1]`): how a 3-vector is loaded from four floats in element::Manager::add.
+ */
 inline float32x4_t VectorClearW(float32x4_t v) {
     float32x2_t z0 = vset_lane_f32(0.0f, vget_high_f32(v), 1);
     return vcombine_f32(vget_low_f32(v), z0);
 }
 
-// Row vector times matrix. The matrix rows are loaded after the vector.
+/** Row vector times matrix. The matrix rows are loaded after the vector. */
 inline float32x4_t VectorTransformNormal(float32x4_t v, float32x4x4_t m) {
     float32x4_t r = vmulq_laneq_f32(m.val[0], v, 0);
     r = vfmaq_laneq_f32(r, m.val[1], v, 1);
@@ -232,7 +236,7 @@ inline float32x4_t VectorTransformNormal(float32x4_t v, float32x4x4_t m) {
     return r;
 }
 
-// As VectorTransformNormal, plus the fourth row (the translation).
+/** As VectorTransformNormal, plus the fourth row (the translation). */
 inline float32x4_t VectorTransform(float32x4_t v, float32x4x4_t m) {
     float32x4_t r = vmulq_laneq_f32(m.val[0], v, 0);
     r = vfmaq_laneq_f32(r, m.val[1], v, 1);
@@ -240,7 +244,7 @@ inline float32x4_t VectorTransform(float32x4_t v, float32x4x4_t m) {
     return vaddq_f32(m.val[3], r);
 }
 
-// All four components of `v` times the four rows.
+/** All four components of `v` times the four rows. */
 inline float32x4_t Vector4Transform(float32x4_t v, float32x4x4_t m) {
     float32x4_t r = vmulq_laneq_f32(m.val[0], v, 0);
     r = vfmaq_laneq_f32(r, m.val[1], v, 1);
@@ -249,13 +253,13 @@ inline float32x4_t Vector4Transform(float32x4_t v, float32x4x4_t m) {
     return r;
 }
 
-// The point transformed and divided by its w; w becomes 0.
+/** The point transformed and divided by its w; w becomes 0. */
 inline float32x4_t VectorTransformCoord(float32x4_t v, float32x4x4_t m) {
     float32x4_t r = VectorTransform(v, m);
     return VectorMaskW(vmulq_n_f32(r, 1.0f / vgetq_lane_f32(r, 3)));
 }
 
-// Matrices, row by row.
+/** Matrices, row by row. */
 inline float32x4x4_t MatrixNegate(float32x4x4_t m) {
     float32x4x4_t r;
     for (int i = 0; i < 4; i++) {
@@ -288,7 +292,7 @@ inline float32x4x4_t MatrixMultiply(float32x4x4_t m, float f) {
     return r;
 }
 
-// a * b for 4x3 matrices: each row of `a` transforms the rows of `b` as a point.
+/** a * b for 4x3 matrices: each row of `a` transforms the rows of `b` as a point. */
 inline float32x4x4_t MatrixMultiply4x3(float32x4x4_t a, float32x4x4_t b) {
     float32x4x4_t r;
     for (int i = 0; i < 4; i++) {
@@ -306,7 +310,7 @@ inline float32x4x4_t MatrixMultiply4x4(float32x4x4_t a, float32x4x4_t b) {
     return r;
 }
 
-// Hamilton product a * b.
+/** Hamilton product a * b. */
 inline float32x4_t QuaternionMultiply(float32x4_t a, float32x4_t b) {
     const float32x4_t sign = {1.0f, 1.0f, 1.0f, -1.0f};
     float32x4_t r = vmulq_f32(b, VectorSwizzle(a, detail::SwizzleWW, detail::SwizzleWW));
@@ -320,8 +324,10 @@ inline float32x4_t QuaternionMultiply(float32x4_t a, float32x4_t b) {
                      VectorSwizzle(b, detail::SwizzleYZ, detail::SwizzleXZ));
 }
 
-// The conjugate divided by the squared length (two Newton steps on the reciprocal estimate); the
-// plain conjugate for a zero quaternion.
+/**
+ * The conjugate divided by the squared length (two Newton steps on the reciprocal estimate); the
+ * plain conjugate for a zero quaternion.
+ */
 inline float32x4_t QuaternionInverse(float32x4_t q) {
     const float32x4_t conjugateSign = {-1.0f, -1.0f, -1.0f, 1.0f};
     float32x4_t conjugate = vmulq_f32(q, conjugateSign);
@@ -334,12 +340,12 @@ inline float32x4_t QuaternionInverse(float32x4_t q) {
     return vbslq_f32(isZero, conjugate, vmulq_f32(conjugate, rcp));
 }
 
-// a / b, which the SDK computes as b^-1 * a.
+/** a / b, which the SDK computes as b^-1 * a. */
 inline float32x4_t QuaternionDivide(float32x4_t a, float32x4_t b) {
     return QuaternionMultiply(QuaternionInverse(b), a);
 }
 
-// As VectorNormalize, but zero below detail::FloatQuaternionEpsilon.
+/** As VectorNormalize, but zero below detail::FloatQuaternionEpsilon. */
 inline float32x4_t QuaternionNormalize(float* pOutLengthSquared, float32x4_t q) {
     float32x4_t epsilon = vld1q_dup_f32(&::nn::util::detail::FloatQuaternionEpsilon);
     float32x2_t dot = VectorDot(q, q);
@@ -353,16 +359,20 @@ inline float32x4_t QuaternionNormalize(float* pOutLengthSquared, float32x4_t q) 
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(q, rsqrt)), isSmall));
 }
 
-// `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0. It takes
-// the vector first: callers load it before the quaternion.
+/**
+ * `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0. It takes
+ * the vector first: callers load it before the quaternion.
+ */
 inline float32x4_t VectorRotate(float32x4_t v, float32x4_t q) {
     const float32x4_t conjugateSign = {-1.0f, -1.0f, -1.0f, 1.0f};
     float32x4_t conjugate = vmulq_f32(q, conjugateSign);
     return VectorMaskW(QuaternionMultiply(q, QuaternionMultiply(v, conjugate)));
 }
 
-// The rotation that takes the unit vector `from` to the unit vector `to`. When they point in
-// opposite directions (1 + dot at most FloatUlp) the result is (1, 0, 0, 0), a half turn about x.
+/**
+ * The rotation that takes the unit vector `from` to the unit vector `to`. When they point in
+ * opposite directions (1 + dot at most FloatUlp) the result is (1, 0, 0, 0), a half turn about x.
+ */
 inline float32x4_t QuaternionMakeVectorRotation(float32x4_t from, float32x4_t to) {
     float32x4_t cross = VectorCross(from, to);
     float32x2_t dot = VectorDot(from, to);
@@ -375,9 +385,11 @@ inline float32x4_t QuaternionMakeVectorRotation(float32x4_t from, float32x4_t to
     return vbslq_f32(isOpposite, halfTurn, q);
 }
 
-// The rotation of a 4x3 matrix (rows: x, y, z axes and the translation), normalised. Each of
-// the four candidate solutions is built from the diagonal and the sums and differences of the
-// off-diagonal elements; the one with the largest leading term wins.
+/**
+ * The rotation of a 4x3 matrix (rows: x, y, z axes and the translation), normalised. Each of
+ * the four candidate solutions is built from the diagonal and the sums and differences of the
+ * off-diagonal elements; the one with the largest leading term wins.
+ */
 inline float32x4_t QuaternionFromMatrix(float32x4x4_t m) {
     const float32x4_t signX = {1.0f, -1.0f, -1.0f, 1.0f};
     const float32x4_t signY = {-1.0f, 1.0f, -1.0f, 1.0f};
@@ -419,8 +431,10 @@ inline float32x4_t QuaternionFromMatrix(float32x4x4_t m) {
     return VectorNormalize(&lengthSquared, q);
 }
 
-// Transposes the 3x3 part of a 4x3 matrix with rows r0, r1, r2 into *pOut; the fourth row of the
-// result is (r0.w, r1.w, r2.w, 0), which is 0 for a 4x3 matrix.
+/**
+ * Transposes the 3x3 part of a 4x3 matrix with rows r0, r1, r2 into *pOut; the fourth row of the
+ * result is (r0.w, r1.w, r2.w, 0), which is 0 for a 4x3 matrix.
+ */
 inline void MatrixTranspose4x3(float32x4x4_t* pOut, float32x4_t r0, float32x4_t r1, float32x4_t r2) {
     float32x4x2_t xz = vzipq_f32(r0, r2);
     float32x4x2_t yw = vzipq_f32(r1, vdupq_n_f32(0.0f));
@@ -436,7 +450,7 @@ inline float32x4x4_t MatrixTranspose4x4(const float32x4x4_t& m) {
     return vld4q_f32(reinterpret_cast<const float*>(m.val));
 }
 
-// Transposes a 4x4 matrix in registers using two rounds of vzipq_f32.
+/** Transposes a 4x4 matrix in registers using two rounds of vzipq_f32. */
 inline void MatrixTranspose4x4(float32x4x4_t* pOut, const float32x4x4_t& m) {
     float32x4x2_t xz = vzipq_f32(m.val[0], m.val[2]);
     float32x4x2_t yw = vzipq_f32(m.val[1], m.val[3]);
@@ -448,7 +462,7 @@ inline void MatrixTranspose4x4(float32x4x4_t* pOut, const float32x4x4_t& m) {
     pOut->val[3] = rows23.val[1];
 }
 
-// Builds a right-handed look-at view matrix (transposed 4x3) in `*pOut`.
+/** Builds a right-handed look-at view matrix (transposed 4x3) in `*pOut`. */
 inline void MatrixLookAtRightHanded(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     float lengthSquared;
     float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
@@ -464,8 +478,10 @@ inline void MatrixLookAtRightHanded(float32x4x4_t* pOut, float32x4_t eye, float3
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 
-// The inverse of a 4x3 matrix (two Newton steps on the reciprocal estimate); zero when the
-// determinant is 0. `*pOutDeterminant` receives it.
+/**
+ * The inverse of a 4x3 matrix (two Newton steps on the reciprocal estimate); zero when the
+ * determinant is 0. `*pOutDeterminant` receives it.
+ */
 inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_yzxw = VectorSwizzle(m.val[1], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t r2_zxyw = VectorSwizzle(m.val[2], detail::SwizzleZX, detail::SwizzleYW);
@@ -529,7 +545,7 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     return inverse;
 }
 
-// The inverse of a 4x4 matrix by cofactors; zero when the determinant is 0.
+/** The inverse of a 4x4 matrix by cofactors; zero when the determinant is 0. */
 inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_t& matrix) {
     float32x4_t r0 = matrix.val[0];
     float32x4_t r1 = matrix.val[1];
@@ -607,8 +623,10 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     return inv;
 }
 
-// (x, y, z, 0) built lane by lane into a zero vector (`movi v.2d, #0; mov v.s[0..2]`), as the
-// game's light code makes its directions and colours.
+/**
+ * (x, y, z, 0) built lane by lane into a zero vector (`movi v.2d, #0; mov v.s[0..2]`), as the
+ * game's light code makes its directions and colours.
+ */
 inline float32x4_t VectorSetLanes(float x, float y, float z) {
     float32x4_t v = vdupq_n_f32(0.0f);
     v = vsetq_lane_f32(x, v, 0);

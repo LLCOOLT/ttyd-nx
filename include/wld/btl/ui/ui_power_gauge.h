@@ -1,7 +1,6 @@
 #pragma once
 
-// The gauge display of an action command that holds a button (RTTI wld::btl::ui::UIPowerGauge,
-// vtable 0x7100ee3bd0).
+// The gauge display of an action command that holds a button (RTTI wld::btl::ui::UIPowerGauge, vtable).
 
 #include <stddef.h>
 
@@ -24,14 +23,14 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of draw() that follows the action command.
+    // The part of draw that follows the action command.
     void drawAC();
-    // The part of update() that follows the action command.
+    // The part of update that follows the action command.
     void updatePress();
-    // Opens the display when the command starts (0x7100816704).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -56,7 +55,7 @@ static_assert(sizeof(UIPowerGauge) == 0x240, "UIPowerGauge layout");
 static_assert(offsetof(UIPowerGauge, m_Base) == 0x1f0, "UIPowerGauge layout");
 static_assert(offsetof(UIPowerGauge, m_State) == 0x234, "UIPowerGauge layout");
 
-// UIPowerGauge::m_State: off, shown, shown without the gauge's sound, closing.
+/** UIPowerGauge::m_State: off, shown, shown without the gauge's sound, closing. */
 const s32 POWER_GAUGE_STATE_NONE = 0;
 const s32 POWER_GAUGE_STATE_SHOWN = 1;
 const s32 POWER_GAUGE_STATE_STOPPED = 2;

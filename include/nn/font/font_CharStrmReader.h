@@ -1,8 +1,8 @@
 #pragma once
 
-// nn::font::CharStrmReader from the NintendoSDK: reads one character at a time from a text, with
-// the read function for the font's encoding (a member function pointer). Main has it inlined;
-// the read functions live in the library code linked into main (UTF-16: 0x71001b9358).
+// nn::font::CharStrmReader from the NintendoSDK: reads one character at a time from a text, with the
+// read function for the font's encoding (a member function pointer). Main has it inlined; the read
+// functions live in the library code linked into the game.
 
 #include <stdint.h>
 

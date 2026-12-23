@@ -1,4 +1,4 @@
-// The HP gauges shown over the enemies (unit wld/btl/ui/ui_enemy_hp, 0x71007d99b0).
+// The HP gauges shown over the enemies (unit wld/btl/ui/ui_enemy_hp).
 
 #include <cstring>
 
@@ -17,17 +17,16 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// 0x71007d99b0
 UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(0) {}
 
 UIEnemyHP::~UIEnemyHP() {}
 
-// Loads the sixteen gauges.
+/** Loads the sixteen gauges. */
 void UIEnemyHP::entry() {
     m_State = 0;
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
-        m_Gauges[i].m_Active = false;
-        m_Gauges[i].m_UnitId = -1;
+        m_Gauges[i].m_Written = false;
+        m_Gauges[i].m_WrittenHp = -1;
     }
     m_Gauges[0].m_Model = new UILayer(m_Manager);
     addChild(m_Gauges[0].m_Model);
@@ -80,7 +79,7 @@ void UIEnemyHP::entry() {
     UIBase::entry();
 }
 
-// Frees the gauges.
+/** Frees the gauges. */
 void UIEnemyHP::release() {
     UIBase::release();
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -88,7 +87,7 @@ void UIEnemyHP::release() {
     }
 }
 
-// Readies the gauges once they are loaded.
+/** Readies the gauges once they are loaded. */
 void UIEnemyHP::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -96,10 +95,10 @@ void UIEnemyHP::update() {
     }
 }
 
-// Does nothing: each gauge is shown on its own.
+/** Does nothing: each gauge is shown on its own. */
 void UIEnemyHP::show() {}
 
-// Hides all gauges.
+/** Hides all gauges. */
 void UIEnemyHP::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -107,6 +106,7 @@ void UIEnemyHP::hide() {
     }
 }
 
+/** Once the layouts are loaded, hides them. */
 void UIEnemyHP::setup() {
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
         if (!m_Gauges[i].m_Model->isReady()) {
@@ -119,7 +119,7 @@ void UIEnemyHP::setup() {
     m_Ready = true;
 }
 
-// 0x71007db2f0
+/** Places a gauge over each enemy that shows its HP. */
 void UIEnemyHP::draw() {
     UIBase::draw();
     if (m_State != 1) {
@@ -143,7 +143,7 @@ void UIEnemyHP::draw() {
                 continue;
             }
         }
-        // FIXME: bit 1 of BattleWork::m_PoseStayFlags lets every unit's HP show.
+        // Without bit 1 of the pose flags only the units already tattled show their HP.
         if (!(g_BattleWork->m_PoseStayFlags & 2) && !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
             continue;
         }
@@ -153,12 +153,13 @@ void UIEnemyHP::draw() {
         s32 slot = index++;
         UIEnemyHPGauge& gauge = m_Gauges[slot];
         UILayer*& model = gauge.m_Model;
-        // FIXME: COMMAND_FLAG_OPENED is GameCube TTYD's CMD_MENU_ENEMY_HP (every enemy's HP).
+        // While the command menu is open every enemy's gauge shows (GameCube CMD_MENU_ENEMY_HP), else the
+        // units just hit.
         if (!(g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_OPENED) &&
             !(unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp)) {
             continue;
         }
-        // FIXME: battle flag 0x40 places the gauges at the units' home positions.
+        // Battle flag 0x40 places the gauges at the units' home positions.
         // Declared first so its slot sits above world's; zeroed again before the projection.
         math::Vec3 screen;
         math::Vec3 pos;
@@ -211,10 +212,10 @@ void UIEnemyHP::draw() {
             }
         }
         // The number is written again when the HP changed.
-        s32 last = gauge.m_UnitId;
-        gauge.m_UnitId = g_BattleWork->m_Units[id]->m_Hp;
-        if (last != gauge.m_UnitId || !gauge.m_Active) {
-            gauge.m_Active = true;
+        s32 last = gauge.m_WrittenHp;
+        gauge.m_WrittenHp = g_BattleWork->m_Units[id]->m_Hp;
+        if (last != gauge.m_WrittenHp || !gauge.m_Written) {
+            gauge.m_Written = true;
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
                                    "Txt_Num_HP", 0x10020, 1.0f);
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
@@ -223,7 +224,7 @@ void UIEnemyHP::draw() {
     }
 }
 
-// 0x71007db9c8
+/** Takes the gauges away. */
 void UIEnemyHP::end() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -232,6 +233,7 @@ void UIEnemyHP::end() {
     m_State = 2;
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIEnemyHP::getType() {
     return GetStaticType();
 }

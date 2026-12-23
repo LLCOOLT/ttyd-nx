@@ -11,7 +11,7 @@ namespace fx {
 
 class FxMSCtrl : public FxBase {
 public:
-    // `handle` names the mid/side split to control.
+    /** `handle` names the mid/side split to control. */
     FxMSCtrl(Manager* owner, const char* name, Handle handle, s32 type, s32 option);
 
     void Release() override;
@@ -21,13 +21,15 @@ public:
     void Disable() override {}
     bool IsRemovable() override { return true; }
 
-    // The level (in hundredths of the full scale, on a log scale: -100 to 0) above which the split's
-    // filtered signal is on; -100 leaves the split alone.
+    /**
+     * The level (in hundredths of the full scale, on a log scale: -100 to 0) above which the split's
+     * filtered signal is on; -100 leaves the split alone.
+     */
     virtual void SetThreshold(s32 threshold) {}
     virtual s32 GetThreshold() { return 0; }
-    // The level of the front pair, as above.
+    /** The level of the front pair, as above. */
     virtual s32 GetLevel() { return -100; }
-    // The split's current rate, as of the last update.
+    /** The split's current rate, as of the last update. */
     virtual f32 GetRate() { return 0.0f; }
 
     Handle m_Handle;

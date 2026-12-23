@@ -23,21 +23,21 @@ public:
 
     void UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) override;
 
-    // Switches band `index` off (0x71000ad994).
+    /** Switches band `index` off. */
     void ResetFilter(int index);
-    // Makes band `index` a peaking equaliser (0x71000ad9a8).
+    /** Makes band `index` a peaking equaliser. */
     void SetPeakingEQ(int index, uint16_t frequency, float q, float gain);
 
-    // Runs one channel pair through band `index`.
+    /** Runs one channel pair through band `index`. */
     void FilterPair(int32_t* left, int32_t* right, const UpdateSamplesArg& arg, int pair, int index, float mix);
 
-    // The bands and their state (class name from RTTI).
+    /** The bands and their state (class name from RTTI). */
     class BiQuad4 {
     public:
         BiQuad4();
         virtual ~BiQuad4();
 
-        // Sets the sample rate of every filter and switches the filtered signal off.
+        /** Sets the sample rate of every filter and switches the filtered signal off. */
         void SetSampleRate(uint16_t rate);
 
         // The history of each band on the front pair (0) and the rear pair (1).

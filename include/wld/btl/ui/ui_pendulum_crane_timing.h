@@ -1,7 +1,6 @@
 #pragma once
 
-// The display of the timed press on a swinging gauge (RTTI wld::btl::ui::UIPendulumCraneTiming,
-// vtable 0x7100ee3d10).
+// The display of the timed press on a swinging gauge (RTTI wld::btl::ui::UIPendulumCraneTiming, vtable).
 
 #include <stddef.h>
 
@@ -23,10 +22,10 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // Opens the display when the command starts (0x7100818be4).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -45,7 +44,7 @@ static_assert(sizeof(UIPendulumCraneTiming) == 0x220, "UIPendulumCraneTiming lay
 static_assert(offsetof(UIPendulumCraneTiming, m_Base) == 0x1f0, "UIPendulumCraneTiming layout");
 static_assert(offsetof(UIPendulumCraneTiming, m_State) == 0x210, "UIPendulumCraneTiming layout");
 
-// UIPendulumCraneTiming::m_State: off, shown, closing.
+/** UIPendulumCraneTiming::m_State: off, shown, closing. */
 const s32 PENDULUM_CRANE_TIMING_STATE_NONE = 0;
 const s32 PENDULUM_CRANE_TIMING_STATE_SHOWN = 1;
 const s32 PENDULUM_CRANE_TIMING_STATE_END = 2;

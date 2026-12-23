@@ -17,7 +17,6 @@ public:
     void Enable() override;
     void Disable() override;
     bool IsRemovable() override;
-    // (0x710009a608)
     void SetParam(f32 rate, const fx::I3dl2ReverbParam* param) override;
 };
 

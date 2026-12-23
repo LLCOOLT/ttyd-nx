@@ -244,16 +244,16 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
         }
         const nn::gfx::TextureInfo& info = to->GetTextureInfo();
         const nn::gfx::TextureInfo& fromInfo = from->GetTextureInfo();
-        if (fromInfo.GetImageFormat() != info.GetImageFormat() || fromInfo.GetTileMode() != info.GetTileMode() ||
-            fromInfo.GetMultisampleCount() != info.GetMultisampleCount() ||
-            fromInfo.GetMipCountField() != info.GetMipCountField()) {
+        if (fromInfo.GetImageFormat() != info.GetImageFormat() || fromInfo.GetImageStorageDimension() != info.GetImageStorageDimension() ||
+            fromInfo.GetMipCount() != info.GetMipCount() ||
+            fromInfo.GetSwizzle() != info.GetSwizzle()) {
             continue;
         }
         // Every mip level of every array layer, halving the size each level.
         for (s32 layer = 0; layer < info.GetArrayLength(); layer++) {
             s32 width = info.GetWidth();
             s32 height = info.GetHeight();
-            for (s32 level = 0; level < info.GetMultisampleCount(); level++) {
+            for (s32 level = 0; level < info.GetMipCount(); level++) {
                 nn::gfx::TextureCopyRegion region;
                 region.SetDefault();
                 region.SetWidth(width);

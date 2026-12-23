@@ -1,4 +1,4 @@
-// The gauge display of an action command that holds a button (unit wld/btl/ui/ui_power_gauge, 0x71008156b0).
+// The gauge display of an action command that holds a button (unit wld/btl/ui/ui_power_gauge).
 
 #include "wld/btl/ui/ui_power_gauge.h"
 
@@ -19,7 +19,7 @@ namespace ui {
 
 UIPowerGauge::~UIPowerGauge() {}
 
-// Loads the gauge, the buttons and the check mark.
+/** Loads the gauge, the buttons and the check mark. */
 void UIPowerGauge::entry() {
     if (isEntried()) {
         return;
@@ -46,14 +46,14 @@ void UIPowerGauge::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UIPowerGauge::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Counts down the press delay while the action command takes input; holding the keys ends it.
+/** Counts down the press delay while the action command takes input; holding the keys ends it. */
 void UIPowerGauge::updatePress() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
@@ -74,8 +74,10 @@ void UIPowerGauge::updatePress() {
     }
 }
 
-// Counts the frames before the button is shown pressed, and hides the display when its closing
-// animation is over.
+/**
+ * Counts the frames before the button is shown pressed, and hides the display when its closing animation is
+ * over.
+ */
 void UIPowerGauge::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -96,6 +98,7 @@ void UIPowerGauge::update() {
     }
 }
 
+/** The part of draw that follows the action command. */
 void UIPowerGauge::drawAC() {
     if (m_State == POWER_GAUGE_STATE_SHOWN || m_State == POWER_GAUGE_STATE_STOPPED ||
         m_State == POWER_GAUGE_STATE_END) {
@@ -206,16 +209,16 @@ void UIPowerGauge::drawAC() {
     }
 }
 
-// Draws the display as the action command stands.
+/** Draws the display as the action command stands. */
 void UIPowerGauge::draw() {
     drawAC();
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UIPowerGauge::show() {}
 
-// Hides the display and stops its sound.
+/** Hides the display and stops its sound. */
 void UIPowerGauge::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -229,7 +232,7 @@ void UIPowerGauge::hide() {
     }
 }
 
-// 0x7100816704
+/** Opens the display when the command starts. */
 void UIPowerGauge::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -316,6 +319,7 @@ void UIPowerGauge::start() {
     m_State = POWER_GAUGE_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UIPowerGauge::setup() {
     if (m_Base->isReady() && m_Plate->isReady() && m_Plate2->isReady() && m_Button->isReady() && m_Button2->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
@@ -333,6 +337,7 @@ void UIPowerGauge::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIPowerGauge::getType() {
     return GetStaticType();
 }

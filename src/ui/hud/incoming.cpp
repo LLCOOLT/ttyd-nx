@@ -1,4 +1,4 @@
-// ui::hud::Incoming, the "new mail" notice (unit ui/hud/incoming, 0x71009b1b1c).
+// ui::hud::Incoming, the "new mail" notice (unit ui/hud/incoming).
 
 #include "ui/hud/items.h"
 
@@ -27,8 +27,7 @@
 #include "script/field.h"
 
 namespace msg {
-// The width and height of the text with this label (0x71002a5780; until msg/text_writer.h
-// declares it so).
+/** The width and height of the text with this label (until msg/text_writer.h declares it so). */
 math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
 }  // namespace msg
 
@@ -37,7 +36,7 @@ namespace hud {
 
 namespace {
 
-// The entry of s_UIMailData called `id`, or null.
+/** The entry of s_UIMailData called `id`, or null. */
 inline const wld::fld::data::UIMailData* FindMail(const char* id) {
     if (id == nullptr) {
         return nullptr;
@@ -59,7 +58,7 @@ inline const wld::fld::data::UIMailData* FindMail(const char* id) {
     return nullptr;
 }
 
-// Prints the mail's title (and its sender) on Txt_SenderTitle, `x` from the left.
+/** Prints the mail's title (and its sender) on Txt_SenderTitle, `x` from the left. */
 inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mail, f32 x) {
     if (mail->title != nullptr) {
         layer.setText("Txt_SenderTitle", "Info_NewMail_SenderTitle", mail->title, mail->subject, nullptr, nullptr, x,
@@ -74,11 +73,11 @@ inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mai
 
 }  // namespace
 
-// The steps of Incoming::update(). They have external linkage and are not `inline`, so they stay
-// out of line before the link: ThinLTO imports Layer::findUI and Layer::show into them, then
-// internalizes them and inlines each into update() as its only caller, as in main.
+// The steps of Incoming::update. They have external linkage and are not `inline`, so they stay out of line
+// before the link: ThinLTO imports Layer::findUI and Layer::show into them, then internalizes them and
+// inlines each into update as its only caller, as in main.
 
-// Step 0: drops the mail read already or kept too long, then lets the notice open.
+/** Step 0: drops the mail read already or kept too long, then lets the notice open. */
 void UpdateWait(Incoming* self) {
     if (self->m_Items.empty()) {
         return;
@@ -102,7 +101,7 @@ void UpdateWait(Incoming* self) {
     }
 }
 
-// Step 1: fills in the notice for the first mail and brings it in.
+/** Step 1: fills in the notice for the first mail and brings it in. */
 void UpdateOpen(Incoming* self) {
     if (self->m_Items.empty()) {
         self->m_State = 0;
@@ -153,7 +152,7 @@ void UpdateOpen(Incoming* self) {
     self->m_State = 2;
 }
 
-// Step 3, scroll step 1: scrolls the sender title while it is wider than the notice.
+/** Step 3, scroll step 1: scrolls the sender title while it is wider than the notice. */
 void ScrollTitle(Incoming* self) {
     self->m_ScrollCount--;
     if (self->m_TextWidth > 430.0f && self->m_Scroll < self->m_TextWidth - 430.0f) {
@@ -171,7 +170,7 @@ void ScrollTitle(Incoming* self) {
     }
 }
 
-// Step 3: counts the mail's time down and scrolls its title, then takes the notice out.
+/** Step 3: counts the mail's time down and scrolls its title, then takes the notice out. */
 void UpdateScroll(Incoming* self) {
     if (self->m_DemoMode == 1) {
         return;
@@ -204,24 +203,21 @@ void UpdateScroll(Incoming* self) {
     }
 }
 
-// 0x71009b1b1c
 Incoming::Incoming(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Node = g_SceneNodes->addNode("Incoming");
     m_Layer.setup("Info_NewMail", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
 }
 
-// 0x71009b1cc8
-// 0x71009b1eb4: the deleting destructor
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) Incoming::~Incoming() {
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
 }
 
-// 0x71009b1ef8
+/** Asks the HUD manager to delete the notice. */
 void Incoming::close() { m_Destroy = true; }
 
-// 0x71009b1f04
+/** Builds the notice's layout once it has loaded; true when that is done. */
 bool Incoming::prepare() {
     if (m_Prepared) {
         return true;
@@ -231,12 +227,12 @@ bool Incoming::prepare() {
     }
     m_Layer.build();
     m_Layer.playAnim("Info_NewMail_Loop", 1, false, false, false);
-    m_Layer.hide();
+    m_Layer.hideOutOfLine();
     m_Prepared = true;
     return true;
 }
 
-// 0x71009b1fc8
+/** Shows the queued letters one after another, scrolling a long sender title. */
 void Incoming::update() {
     if (!prepare()) {
         return;
@@ -245,7 +241,7 @@ void Incoming::update() {
         // Put away while something else has the screen.
         if (m_State != 0) {
             m_Layer.playAnim("Info_NewMail_Off", 0, false, false, false);
-            m_Layer.hide();
+            m_Layer.hideOutOfLine();
             m_State = 0;
         }
         m_Layer.update();
@@ -281,7 +277,7 @@ void Incoming::update() {
             }
         }
         m_DemoMode = 0;
-        m_Layer.hide();
+        m_Layer.hideOutOfLine();
         m_State = 0;
         break;
     default:
@@ -290,7 +286,7 @@ void Incoming::update() {
     m_Layer.update();
 }
 
-// 0x71009b2a6c
+/** Whether the notice must wait: a cut scene holds it, a menu is open or Mario is busy. */
 bool Incoming::isBlocked() {
     if (m_DemoMode == 1) {
         return false;
@@ -334,14 +330,12 @@ inline Incoming::DisplayItem::DisplayItem(std::string id, bool first) {
     m_Time = static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME", 0)->m_Float);
 }
 
-// 0x71009b2b88
+/** Queues mail `id` for the notice. */
 void Incoming::show(const char* id) {
     bool first = m_Items.empty();
     m_Items.emplace_back(std::string(id), first);
 }
 
-// 0x71009b2f18
-// 0x71009b2f5c: the deleting destructor
 Incoming::DisplayItem::~DisplayItem() {}
 
 }  // namespace hud

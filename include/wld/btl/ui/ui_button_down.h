@@ -1,7 +1,7 @@
 #pragma once
 
-// The display of an action command that presses a row of buttons in turn (RTTI
-// wld::btl::ui::UIButtonDown, vtable 0x7100ee3ef0).
+// The display of an action command that presses a row of buttons in turn (RTTI wld::btl::ui::UIButtonDown,
+// vtable).
 
 #include <stddef.h>
 
@@ -11,7 +11,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// A button of the display and the layer that goes with it.
+/** A button of the display and the layer that goes with it. */
 struct UIButtonDownKey {
     UILayer* m_Button;  // AC_Parts_Key
     UILayer* m_Check;  // AC_Parts_Check
@@ -29,10 +29,10 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // Opens the display when the command starts (0x710081e4d8).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -50,7 +50,7 @@ static_assert(sizeof(UIButtonDown) == 0x280, "UIButtonDown layout");
 static_assert(offsetof(UIButtonDown, m_Base) == 0x1f0, "UIButtonDown layout");
 static_assert(offsetof(UIButtonDown, m_State) == 0x270, "UIButtonDown layout");
 
-// UIButtonDown::m_State: off, shown, closing.
+/** UIButtonDown::m_State: off, shown, closing. */
 const s32 BUTTON_DOWN_STATE_NONE = 0;
 const s32 BUTTON_DOWN_STATE_SHOWN = 1;
 const s32 BUTTON_DOWN_STATE_END = 2;

@@ -1,7 +1,7 @@
 #pragma once
 
 // The display of an action command that presses buttons in time with a gauge (RTTI
-// wld::btl::ui::UIGaugeTiming2, vtable 0x7100ee3e50).
+// wld::btl::ui::UIGaugeTiming2, vtable).
 
 #include <stddef.h>
 
@@ -12,7 +12,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// A button of the display and the layer that goes with it.
+/** A button of the display and the layer that goes with it. */
 struct UIGaugeTiming2Key {
     UILayer* m_Button;  // AC_Parts_Key
     UILayer* m_Check;  // AC_Parts_Check
@@ -30,12 +30,12 @@ public:
     void draw() override;
     void show() override;
     void hide() override;
-    // Slot 14: once the layouts are loaded, creates their locators and hides them.
+    // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
 
-    // The part of draw() that follows the action command.
+    // The part of draw that follows the action command.
     void drawAC();
-    // Opens the display when the command starts (0x710081c1ac).
+    // Opens the display when the command starts.
     void start();
 
     static const UIType* GetStaticType() {
@@ -56,7 +56,7 @@ static_assert(sizeof(UIGaugeTiming2) == 0x260, "UIGaugeTiming2 layout");
 static_assert(offsetof(UIGaugeTiming2, m_Base) == 0x1f0, "UIGaugeTiming2 layout");
 static_assert(offsetof(UIGaugeTiming2, m_Sound) == 0x248, "UIGaugeTiming2 layout");
 
-// UIGaugeTiming2::m_State: off, shown, closing.
+/** UIGaugeTiming2::m_State: off, shown, closing. */
 const s32 GAUGE_TIMING2_STATE_NONE = 0;
 const s32 GAUGE_TIMING2_STATE_SHOWN = 1;
 const s32 GAUGE_TIMING2_STATE_END = 2;

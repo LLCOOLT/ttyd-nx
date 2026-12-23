@@ -17,7 +17,10 @@ TProc2::~TProc2() {}
 namespace sys {
 namespace proc {
 
-// 0x71002e6a14
+/**
+ * Allocates `size` bytes for a process and fills in its manager fields (name, priority, tree links); the
+ * new process becomes m_Current.
+ */
 void* Manager::Alloc(size_t size, u32 link) {
     Proc* proc = static_cast<Proc*>(mem::g_Manager->Alloc(size, 0x10, 0));
     proc->m_FrameCount = 0;
@@ -66,11 +69,14 @@ void* Manager::Alloc(size_t size, u32 link) {
     return proc;
 }
 
-// 0x71002e6b4c
+/**
+ * Replaces the scene when one asked (m_ChangeRequest, m_HasNextEntry) and keeps the tick count below a
+ * second.
+ */
 void Manager::exec() {
     m_IsRunning = false;
-    // FAKE: __builtin_annotation: keeps &m_Lists[1] as a single add +0x20 before &m_Lists[0]
-    // (+0x10) instead of DAGCombiner folding 0x10+0x10 after +0x10.
+    // FAKE: __builtin_annotation: keeps &m_Lists[1] as a single add +0x20 before &m_Lists[0] (+0x10) instead
+    // of DAGCombiner folding 0x10+0x10 after +0x10.
     ProcList& list1 = *reinterpret_cast<ProcList*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake") +
         offsetof(Manager, m_Lists[1]));
@@ -112,7 +118,7 @@ void Manager::exec() {
     m_Current = nullptr;
 }
 
-// 0x71002e6ca4
+/** Creates a TProc2 that calls `function` every frame, as a child of the current process. */
 TProc2* Manager::CreateFunctionChild(const char* name, u16 priority, void (*function)()) {
     Proc* parent = m_Current;
     m_NextName = name;
@@ -123,7 +129,7 @@ TProc2* Manager::CreateFunctionChild(const char* name, u16 priority, void (*func
     return proc;
 }
 
-// 0x71002e6e38
+/** Releases the children of `proc`, takes it off its run list and out of the tree, and deletes it. */
 bool Manager::release(Proc* proc) {
     for (Proc* child = proc->m_FirstChild; child != nullptr;) {
         Proc* next = child->m_NextSibling;
@@ -153,7 +159,10 @@ bool Manager::release(Proc* proc) {
     return true;
 }
 
-// 0x71002e6f38
+/**
+ * Marks `proc` killed when its priority masked by `mask` equals `value` (0, 0: always), and does the
+ * same to every process in the run lists whose parent it is.
+ */
 bool Manager::kill(Proc* proc, u16 mask, u16 value) {
     if ((proc->m_Priority & mask) == value) {
         proc->m_IsKilled = true;
@@ -171,7 +180,7 @@ bool Manager::kill(Proc* proc, u16 mask, u16 value) {
     return true;
 }
 
-// Inlined into every caller at link time.
+/** Inlined into every caller at link time. */
 Proc* Manager::find(const char* name) {
     for (ProcList::iterator it = m_Lists[0].begin(); it != m_Lists[0].end(); ++it) {
         if (strcmp(it->m_Name, name) == 0) {

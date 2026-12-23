@@ -19,6 +19,7 @@ namespace party {
 
 // The partner's moves (0x7100edf910; TODO: the first slot's name is not traced, the first move
 // is named directly).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyChuchurina_weapons[] = {
     nullptr,
     "PARTY_WEAPON_PCR_MADOWASE",

@@ -438,7 +438,7 @@ static void SkipOn() {
 
 // 0x7100983bf0
 static void SkipOff() {
-    ui::g_Manager->m_Skip->m_Layer.refresh();
+    ui::g_Manager->m_Skip->m_Layer.hide();
     as::Context::current()->done();
 }
 
@@ -1810,8 +1810,8 @@ static void Show() {
 // 0x710098e880
 static void Hide() {
     ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
-    kpa->m_KeyLayer.refresh();
-    kpa->m_ButtonLayer.refresh();
+    kpa->m_KeyLayer.hide();
+    kpa->m_ButtonLayer.hide();
     as::Context::current()->done();
 }
 

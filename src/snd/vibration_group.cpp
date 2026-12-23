@@ -22,8 +22,10 @@ VibrationGroup* g_VibrationGroup;
 
 namespace {
 
-// The table at the start of a group file: the count, then each vibration's offset and size (its
-// name included).
+/**
+ * The table at the start of a group file: the count, then each vibration's offset and size (its
+ * name included).
+ */
 struct GroupFileEntry {
     s32 offset;
     s32 size;
@@ -35,14 +37,12 @@ struct GroupFileHeader {
 
 }  // namespace
 
-// 0x7100055ed0
 VibrationGroup::VibrationGroup(Manager* owner) {
     m_Owner = owner;
     m_GroupCount = 0;
     m_Initialized = false;
 }
 
-// 0x71000560ac
 VibrationGroup::~VibrationGroup() {
     if (m_Initialized) {
         for (s32 i = m_GroupCount; i > 0; i--) {
@@ -52,14 +52,12 @@ VibrationGroup::~VibrationGroup() {
     }
 }
 
-// 0x71000561fc
 VibrationGroup* VibrationGroup::Create(Manager* owner) {
     VibrationGroup* group = new (snd::Alloc(sizeof(VibrationGroup), ALLOC_ALIGNMENT)) VibrationGroup(owner);
     g_VibrationGroup = group;
     return group;
 }
 
-// 0x7100056250
 void VibrationGroup::Initialize() {
     if (m_Initialized) {
         return;
@@ -68,8 +66,7 @@ void VibrationGroup::Initialize() {
     m_Initialized = true;
 }
 
-// FAKE: the original releases the last group's files, whichever group has the name.
-// 0x7100056278
+// BUG: releases the files of the last group, whichever group has the name.
 void VibrationGroup::Unload(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
         if (std::strcmp(m_Groups[i].name, name) == 0) {
@@ -86,10 +83,8 @@ void VibrationGroup::Unload(const char* name) {
     }
 }
 
-// 0x710005633c
 bool VibrationGroup::Update() { return IsLoaded(); }
 
-// 0x7100056340
 bool VibrationGroup::IsLoaded() {
     for (s32 i = 0; i < m_GroupCount; i++) {
         Group& group = m_Groups[i];
@@ -114,7 +109,7 @@ bool VibrationGroup::IsLoaded() {
                     if (!vibration.file.isValid()) {
                         vibration.file = group.files[j];
                         vibration.name = reinterpret_cast<const char*>(name);
-                        vibration.data = name + VIBRATION_NAME_SIZE;
+                        vibration.data = reinterpret_cast<const VibrationFile*>(name + VIBRATION_NAME_SIZE);
                         vibration.size = size - VIBRATION_NAME_SIZE;
                         break;
                     }
@@ -126,7 +121,6 @@ bool VibrationGroup::IsLoaded() {
     return true;
 }
 
-// 0x7100056520
 void VibrationGroup::AddGroup(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
         if (std::strcmp(m_Groups[i].name, name) == 0) {
@@ -139,7 +133,7 @@ void VibrationGroup::AddGroup(const char* name) {
     m_GroupCount++;
 }
 
-// 0x71000565ac
+/** Starts to read the vibration group file `name` into the newest group. */
 void VibrationGroup::LoadFile(const char* name) {
     Group& group = m_Groups[m_GroupCount - 1];
     s32 index = group.fileCount;
@@ -151,8 +145,7 @@ void VibrationGroup::LoadFile(const char* name) {
     group.fileCount = index + 1;
 }
 
-// 0x7100056680
-bool VibrationGroup::FindVibration(const char* name, const u8** data, s32* size) {
+bool VibrationGroup::FindVibration(const char* name, const VibrationFile** data, s32* size) {
     *data = nullptr;
     *size = 0;
     for (s32 i = 0; i < VIBRATION_COUNT; i++) {
@@ -166,7 +159,6 @@ bool VibrationGroup::FindVibration(const char* name, const u8** data, s32* size)
     return false;
 }
 
-// 0x7100056718
 void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetRandomVolume(m_Data->m_RandomVolume[0], m_Data->m_RandomVolume[1]);
     SetRandomPan(m_Data->m_RandomPan[0], m_Data->m_RandomPan[1]);
@@ -186,7 +178,7 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetPan(m_RandomPan, 0.0f);
     SetSpan(m_RandomSpan + 0.0f, 0.0f);
     SetPitch(m_RandomPitch, Fade(0.0f));
-    SetDelay(m_Data->m_Delay + delay + m_RandomDelay + m_Owner->m_DelayOffset);
+    SetDelay(m_Data->m_Delay + delay + m_RandomDelay + m_Owner->m_Setting.vibrationDelay);
     SetPriority(m_Data->m_Priority);
     SetEnvelope(m_Data->m_Envelope.m_Attack, m_Data->m_Envelope.m_Hold, m_Data->m_Envelope.m_Decay,
                 m_Data->m_Envelope.m_Sustain, m_Data->m_Envelope.m_ReleaseTime);
@@ -202,13 +194,13 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     if (m_Data->m_SubSlotName[0] != '\0') {
         m_SubSlot = Handle(m_Owner->FindSlot(m_Data->m_SubSlotName));
     }
-    if (m_Data->m_ThirdSlotName[0] != '\0') {
-        m_SubSlot2 = Handle(m_Owner->FindSlot(m_Data->m_ThirdSlotName));
+    if (m_Data->m_SubSlot2Name[0] != '\0') {
+        m_SubSlot2 = Handle(m_Owner->FindSlot(m_Data->m_SubSlot2Name));
     }
     if (Actor* actor = m_Actor.Get<Actor>()) {
         SetFlags(actor->GetFlags());
-        actor->m_ScaleXZ = m_Data->m_ActorParamA;
-        actor->m_ScaleY = m_Data->m_ActorParamB;
+        actor->m_ScaleXZ = m_Data->m_ActorScale[0];
+        actor->m_ScaleY = m_Data->m_ActorScale[1];
         if (m_OwnsActor) {
             actor->Update();
             actor->UpdateActor(g_Proxy->GetFrameMilliSeconds());
@@ -219,9 +211,8 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     m_State = 1;
 }
 
-// 0x7100056ba8
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
-                   data::VibrationInfo* info, const data::VoiceData* data, const char* subName, Actor* actor,
+                   data::VibrationInfo* info, const data::VoiceData* data, const data::VoiceBuffer* sub, Actor* actor,
                    const PlayParam& param, VoiceBase* parent)
     : Voice(owner, name, param, parent),
       m_SlotSubNode(),
@@ -231,8 +222,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
       m_FileData(nullptr),
       m_FileSize(0),
       m_Player(nullptr),
-      m_StartDelay(0),
-      m_StopDelay(0) {
+      m_LeftDelay(0),
+      m_RightDelay(0) {
     data::VibrationBuffer* buf = m_Buffer = m_Owner->m_VibrationBuffers.Create();
     if (vibration->name != nullptr) {
         strcpy(buf->m_Name, vibration->name);
@@ -248,8 +239,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     if (data != nullptr) {
         m_Data->SetLabels(data);
     }
-    if (subName != nullptr) {
-        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    if (sub != nullptr) {
+        m_Data->Merge(sub);
     }
     {
         Handle slotHandle;
@@ -259,7 +250,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         m_Slot = slotHandle;
     }
     SetName(name);
-    m_DataName = m_Buffer->m_Name;
+    m_Label = m_Buffer->m_Name;
     m_SubLabel = data != nullptr ? m_Data->m_LabelName : m_Buffer->m_Name;
     {
         union U {
@@ -296,16 +287,15 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
             distance = maxDist + distance;
         }
     }
-    m_Length = distance;
-    m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
+    m_MaxDistance = distance;
+    m_Player = g_Proxy->CreateVibration(m_Owner, param.m_Flags);
     Setup(param.m_Volume, param.m_Delay, param.m_Fade);
     // FAKE: an empty asm reads `this` here, so that it stays live up to this point.
     FAKE_USE_VOLATILE(this);
 }
 
-// 0x7100056ed8
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
-                   data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
+                   data::VibrationInfo* info, const data::VoiceData* data, const data::VoiceBuffer* sub,
                    f32 x, f32 y, f32 z, const PlayParam& param, VoiceBase* parent)
     : Voice(owner, name, param, parent),
       m_SlotSubNode(),
@@ -315,8 +305,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
       m_FileData(nullptr),
       m_FileSize(0),
       m_Player(nullptr),
-      m_StartDelay(0),
-      m_StopDelay(0) {
+      m_LeftDelay(0),
+      m_RightDelay(0) {
     data::VibrationBuffer* buf = m_Buffer = m_Owner->m_VibrationBuffers.Create();
     if (vibration->name != nullptr) {
         strcpy(buf->m_Name, vibration->name);
@@ -332,8 +322,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     if (data != nullptr) {
         m_Data->SetLabels(data);
     }
-    if (subName != nullptr) {
-        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    if (sub != nullptr) {
+        m_Data->Merge(sub);
     }
     {
         Handle slotHandle;
@@ -343,7 +333,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         m_Slot = slotHandle;
     }
     SetName(name);
-    m_DataName = m_Buffer->m_Name;
+    m_Label = m_Buffer->m_Name;
     m_SubLabel = m_Buffer->m_Name;
     f32 distance = 0.0f;
     if (!m_Invalid) {
@@ -365,16 +355,15 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
             distance = maxDist + distance;
         }
     }
-    m_Length = distance;
-    m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
+    m_MaxDistance = distance;
+    m_Player = g_Proxy->CreateVibration(m_Owner, param.m_Flags);
     SetPos(x, y, z);
     m_Actor = m_Owner->GetActorHandle(nullptr, 0, -1);
     if (Actor* actor = m_Actor.Get<Actor>()) {
         actor->SetPos(x, y, z);
         m_OwnsActor = true;
     }
-    // FAKE: the fade passes through an asm, so param's range ends one instruction before this's and
-    // greedy queues this first: this in x19 and param in x20, as in main.
+    // FAKE: the fade passes through an empty asm, only for the choice of registers.
     const auto* fade = &param.m_Fade;
     FAKE_VALUE(fade);
     Setup(param.m_Volume, param.m_Delay, *fade);

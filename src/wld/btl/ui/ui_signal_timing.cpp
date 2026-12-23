@@ -1,4 +1,4 @@
-// The display of an action command that answers signal lights (unit wld/btl/ui/ui_signal_timing, 0x7100812154).
+// The display of an action command that answers signal lights (unit wld/btl/ui/ui_signal_timing).
 
 #include "wld/btl/ui/ui_signal_timing.h"
 
@@ -18,7 +18,7 @@ namespace ui {
 
 UISignalTiming::~UISignalTiming() {}
 
-// Loads the plates, the signal lights, the buttons and sticks, and the check marks.
+/** Loads the plates, the signal lights, the buttons and sticks, and the check marks. */
 void UISignalTiming::entry() {
     if (isEntried()) {
         return;
@@ -81,14 +81,14 @@ void UISignalTiming::entry() {
     UIBase::entry();
 }
 
-// Frees the display.
+/** Frees the display. */
 void UISignalTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
-// Readies the display once it is loaded, and hides it when its closing animation is over.
+/** Readies the display once it is loaded, and hides it when its closing animation is over. */
 void UISignalTiming::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -109,21 +109,21 @@ void UISignalTiming::update() {
     }
 }
 
-// The display's kinds (ACWork::m_Params[4]): the bomb's keys, the stick, or one key.
+/** The display's kinds (ACWork::m_Params[4]): the bomb's keys, the stick, or one key. */
 static const s32 SIGNAL_TIMING_TYPE_KEYS = 0;
 static const s32 SIGNAL_TIMING_TYPE_STICK = 1;
 
-// Whether `ac`'s time is in the window of signal `index` (m_Params[2] frames apart; m_Params[9]
-// holds the window's two edges, in ten-thousands and units).
+/**
+ * Whether `ac`'s time is in the window of signal `index` (m_Params[2] frames apart; m_Params[9] holds the
+ * window's two edges, in ten-thousands and units).
+ */
 static inline bool IsInSignalWindow(const ACWork* ac, s32 index, s32 early, s32 late) {
     s32 now = static_cast<s32>(ac->m_SignalTime);
     s32 base = ac->m_Params[2] * index;
     return base - early <= now && now <= base - late;
 }
 
-// Draws the signal lights in turn, the buttons or stick directions to answer them with, and the
-// result.
-// 0x7100813bcc
+/** Draws the signal lights in turn, the buttons or stick directions to answer them with, and the result. */
 void UISignalTiming::draw() {
     if (m_State == SIGNAL_TIMING_STATE_SHOWN || m_State == SIGNAL_TIMING_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -309,10 +309,10 @@ void UISignalTiming::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the display.
+/** Does nothing: start opens the display. */
 void UISignalTiming::show() {}
 
-// Hides the display.
+/** Hides the display. */
 void UISignalTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -332,7 +332,7 @@ void UISignalTiming::hide() {
     m_Keys[2].m_Check->hide();
 }
 
-// 0x7100814a7c
+/** Opens the display when the command starts. */
 void UISignalTiming::start() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -408,6 +408,7 @@ void UISignalTiming::start() {
     m_State = SIGNAL_TIMING_STATE_SHOWN;
 }
 
+/** Once the layouts are loaded, creates their locators and hides them. */
 void UISignalTiming::setup() {
     if (m_Base->isReady() && m_Plate->isReady() && m_Clda->isReady() && m_Bomb->isReady() && m_Button->isReady() && m_Check->isReady() && m_Signals[0].m_Layer->isReady() && m_Signals[1].m_Layer->isReady() && m_Signals[2].m_Layer->isReady() && m_Keys[0].m_Stick->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Stick->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Stick->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady()) {
         m_Base->createLocator("Lct_VVA1");
@@ -453,6 +454,7 @@ void UISignalTiming::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UISignalTiming::getType() {
     return GetStaticType();
 }

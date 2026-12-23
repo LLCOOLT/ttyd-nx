@@ -22,14 +22,14 @@ public:
     void Disable() override;
     bool IsRemovable() override;
 
-    // Moves the bands' envelopes on by `time` milliseconds, switching on the requested bands.
+    /** Moves the bands' envelopes on by `time` milliseconds, switching on the requested bands. */
     void UpdateTime(f32 time) override;
     void SetBypass(bool bypass) override;
     bool IsBypassed() const override;
     void SetData(const data::FinalMixData* data) override;
     void SetData(const char* name) override;
 
-    // Starts and stops the bands' fades: the bits of `on` and `off` are band indices.
+    /** Starts and stops the bands' fades: the bits of `on` and `off` are band indices. */
     void UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time);
 
     // The bands on, and the ones to switch on at the next update.

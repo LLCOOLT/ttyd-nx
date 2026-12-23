@@ -1,5 +1,5 @@
 // The caption, telop, save mark, explanation, counters, key guides, status bar and select window
-// of the HUD (unit ui/hud/select_window). Only their small virtual slots are decompiled so far.
+// of the HUD (unit ui/hud/select_window).
 
 #include "ui/hud/select_window.h"
 
@@ -66,18 +66,19 @@
 #include "wld/res/res_texture.h"
 
 namespace ui {
-// The playing anim's name on a part model's channel, or "" (defined in src/ui/ui.cpp).
+/** The playing anim's name on a part model's channel, or "" (defined in src/ui/ui.cpp). */
 const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
 namespace hud {
 
-// The scene called `name` of the renderer, or null (as in the HUD's natives; defined at the end of
-// the file).
+/**
+ * The scene called `name` of the renderer, or null (as in the HUD's natives; defined at the end of the file).
+ */
 gfx::SceneObj* FindScene(const char* name);
 
 namespace {
 
-// Whether the layout's animation on channel 0 is still playing.
+/** Whether the layout's animation on channel 0 is still playing. */
 inline bool IsAnimPlaying(Layer& layer, s32 channel = 0) {
     if (layer.m_Parts.empty()) {
         return false;
@@ -86,15 +87,15 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel = 0) {
     return anim != nullptr && !anim->isEnd();
 }
 
-// Prints `length` chars of `text` with `writer` using a temporary TextWriterBase cursor copy.
+/** Prints `length` chars of `text` with `writer` using a temporary TextWriterBase cursor copy. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PrintTextWriter(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer = *writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// Plays the system sound `name`.
+/** Plays the system sound `name`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlaySe(const char* name) { snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f); }
 
@@ -110,12 +111,14 @@ Caption::~Caption() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Starts the caption's closing, unless it is held open. */
 void Caption::close() {
     if (m_State < CAPTION_STATE_CLOSE && !m_Holding) {
         m_State = CAPTION_STATE_CLOSE;
     }
 }
 
+/** Builds the caption's layout once it has loaded; true when that is done. */
 bool Caption::prepare() {
     if (m_Prepared) {
         return true;
@@ -124,11 +127,12 @@ bool Caption::prepare() {
         return false;
     }
     m_Layer.build();
-    m_Layer.refresh();
+    m_Layer.hide();
     m_Prepared = true;
     return true;
 }
 
+/** Sets the message the caption shows, and the one it keeps showing. */
 void Caption::setMessage(const char* msgLabel, const char* stayMsgLabel, bool overwrite,
                          bool openRequest) {
     // Messages that replace the one shown without a new request.
@@ -176,6 +180,10 @@ void Caption::setMessage(const char* msgLabel, const char* stayMsgLabel, bool ov
     }
 }
 
+/**
+ * Opens the caption when it has a message and is not on its way in already; `useStay` shows the message it
+ * keeps, and without `force` a held caption opens only on a request.
+ */
 void Caption::open(bool holding, bool useStay, bool force) {
     if (m_Stopped || pouch::g_PouchData->side != 0) {
         return;
@@ -200,7 +208,10 @@ void Caption::open(bool holding, bool useStay, bool force) {
     m_State = 1;
 }
 
-// 0x7100991e28
+/**
+ * The message of the course the map is on: the one a script set for this map, else the map's entry in
+ * g_CaptionPlaces.
+ */
 std::string Caption::getCourseName() {
     const char* map = pouch::g_PouchData->mapName.c_str();
     if (m_CourseMap == std::string(map)) {
@@ -217,8 +228,10 @@ std::string Caption::getCourseName() {
     return name;
 }
 
-// Mario stands where the caption may open: he is not stopped by a script (or the stop lets the
-// caption through), or the system holds him for damage.
+/**
+ * Mario stands where the caption may open: he is not stopped by a script (or the stop lets the caption
+ * through), or the system holds him for damage.
+ */
 inline bool CaptionCanOpen(wld::fld::player::Player* mario) {
     wld::fld::player::StopWait* stop = mario->m_StopWait.get();
     wld::base::State<wld::fld::player::Player>* state = mario->m_StateManager->m_Current;
@@ -237,8 +250,10 @@ inline bool CaptionCanOpen(wld::fld::player::Player* mario) {
     return false;
 }
 
-// Writes the label `label` on the text node `node` of `layer`, to measure it (the caption and the
-// telop print their place this way).
+/**
+ * Writes the label `label` on the text node `node` of `layer`, to measure it (the caption and the telop print
+ * their place this way).
+ */
 inline void MeasurePlaceText(Layer& layer, const char* node, const char* label, bool white) {
     UI* ui = layer.findUI(node);
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
@@ -251,7 +266,7 @@ inline void MeasurePlaceText(Layer& layer, const char* node, const char* label, 
     writer->EndPrint();
 }
 
-// 0x71009920f8
+/** One frame of the caption: brings it in when asked, keeps it for its time and takes it out. */
 void Caption::update() {
     if (!prepare()) {
         return;
@@ -260,7 +275,7 @@ void Caption::update() {
     if (field->m_CinemaIsOut) {
         m_OpenRequest = false;
         m_State = 0;
-        m_Layer.refresh();
+        m_Layer.hide();
     }
     switch (m_State) {
         case 0:
@@ -276,12 +291,12 @@ void Caption::update() {
         case 1: {
             Telop* telop = g_Manager->m_Telop;
             if (telop != nullptr && !telop->m_Layer.m_Parts.empty()) {
-                telop->m_Layer.refresh();
+                telop->m_Layer.hide();
             }
             if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
                 m_OpenRequest = false;
                 m_State = 0;
-                m_Layer.refresh();
+                m_Layer.hide();
                 break;
             }
             wld::fld::player::Player* mario = field->m_PlayerManager->find("mario");
@@ -337,7 +352,7 @@ void Caption::update() {
             if (IsAnimPlaying(m_Layer)) {
                 break;
             }
-            m_Layer.refresh();
+            m_Layer.hide();
             m_State = 0;
             break;
     }
@@ -354,12 +369,14 @@ Telop::~Telop() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Starts the banner's closing, unless it closes by itself. */
 void Telop::close() {
     if (m_State < CAPTION_STATE_CLOSE && !m_Holding) {
         m_State = CAPTION_STATE_CLOSE;
     }
 }
 
+/** Builds the banner's layout once it has loaded; true when that is done. */
 bool Telop::prepare() {
     if (m_Prepared) {
         return true;
@@ -371,19 +388,19 @@ bool Telop::prepare() {
     if (m_Layer.m_Model != nullptr) {
         m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 20.0f, 0.0f};
     }
-    m_Layer.refresh();
+    m_Layer.hide();
     m_Prepared = true;
     return true;
 }
 
-// 0x7100992b58
+/** One frame of the banner: prints its text, brings it in, waits and takes it out. */
 void Telop::update() {
     if (!prepare()) {
         return;
     }
     if (m_State != 0) {
         if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
-            m_Layer.refresh();
+            m_Layer.hide();
         }
         switch (m_State) {
             case 1: {
@@ -427,7 +444,7 @@ void Telop::update() {
                 if (IsAnimPlaying(m_Layer)) {
                     break;
                 }
-                m_Layer.refresh();
+                m_Layer.hide();
                 m_State = 0;
                 break;
         }
@@ -435,7 +452,6 @@ void Telop::update() {
     m_Layer.update();
 }
 
-// 0x7100992fc8
 SaveEffect::SaveEffect(Manager* manager, bool skipIn) : Item(manager) {
     m_State = 0;
     m_EndRequested = false;
@@ -450,9 +466,10 @@ SaveEffect::~SaveEffect() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Does nothing: the mark ends through m_EndRequested. */
 void SaveEffect::close() {}
 
-// 0x71009934e8
+/** Builds the mark's layout and places it once it has loaded; true when that is done. */
 bool SaveEffect::prepare() {
     if (m_Prepared) {
         return true;
@@ -474,6 +491,7 @@ bool SaveEffect::prepare() {
     return true;
 }
 
+/** One frame of the mark: in, waiting, out, deleted. */
 void SaveEffect::update() {
     if (!prepare()) {
         return;
@@ -518,7 +536,7 @@ void SaveEffect::update() {
 
 // ---- The pause menu's settings page (after the GC win_*.c pattern of the other menus).
 
-// The settings page's buttons, and their explanations (0x7100ef50f0, 0x7100ef5108).
+/** The settings page's buttons, and their explanations. */
 const s32 WIN_SETTING_VIBE = 0;
 const s32 WIN_SETTING_BRIGHT = 1;
 const s32 WIN_SETTING_TITLEBACK = 2;
@@ -527,11 +545,12 @@ const char* const g_WinSettingLocators[WIN_SETTING_COUNT] = {"Lct_Vibe", "Lct_Br
 const char* const g_WinSettingExplains[WIN_SETTING_COUNT] = {
     "msg_menu_setting_vibe", "msg_menu_setting_bright", "msg_menu_setting_titleback"};
 
-// The keys of the settings page besides WIN_KEY_*: back, and the tabs before and after.
+/** The keys of the settings page besides WIN_KEY_*: back, and the tabs before and after. */
 const u32 WIN_KEY_BACK = 0x201;
 const u32 WIN_KEY_TAB_PREV = 0x5000;
 const u32 WIN_KEY_TAB_NEXT = 0xa000;
 
+/** The locator of button `cursor` of the settings page. */
 inline const char* SettingLocator(s32 cursor) {
     switch (cursor) {
     case 0:
@@ -545,23 +564,22 @@ inline const char* SettingLocator(s32 cursor) {
     }
 }
 
-// FAKE: a file-local copy of Layer::show(). Inlined in this unit before its optimisation, the
-// fade's m_Model is read again after it, as main does; Layer::show() itself is only inlined at
-// link time, where the first load is reused (WinFadeThinIn: winSettingVibeOpen,
-// winSettingTitleBackOpen).
+// FAKE: a file-local copy of Layer::show. Inlined in this unit before its optimisation, the fade's m_Model is
+// read again after it, as main does; Layer::show itself is only inlined at link time, where the first load is
+// reused (WinFadeThinIn: winSettingVibeOpen, winSettingTitleBackOpen).
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
     if (layer.m_ScissorTop != nullptr) {
-        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorTop->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (layer.m_ScissorBottom != nullptr) {
-        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+        layer.m_ScissorBottom->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     }
 }
 
-// Shows the thin black fade in front of the menu, at depth 130.
+/** Shows the thin black fade in front of the menu, at depth 130. */
 inline void WinFadeThinIn() {
     Layer& fade = g_WinModel.m_Fade;
     if (fade.m_Parts.empty()) {
@@ -576,14 +594,14 @@ inline void WinFadeThinIn() {
     fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
 }
 
-// Puts the animation on channel 0 of `layer` at frame `frame`, as the settings' gauges are.
+/** Puts the animation on channel 0 of `layer` at frame `frame`, as the settings' gauges are. */
 inline void SetGaugeFrame(Layer& layer, f32 frame) {
     if (!layer.m_Parts.empty()) {
         layer.setAnimFrame(0, frame);
     }
 }
 
-// Closes the vibration or brightness window, and saves the settings when they changed.
+/** Closes the vibration or brightness window, and saves the settings when they changed. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
     g_WinModel.m_SettingWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
@@ -597,19 +615,18 @@ __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
     }
 }
 
-// 0x71009936f0
-// FAKE: weak keeps the unused `wp`, which every caller passes in x0 (dead-argument elimination
-// drops it otherwise).
+// FAKE: weak keeps the unused `wp`, which every caller passes in x0 (dead-argument elimination drops it
+// otherwise).
 __attribute__((weak)) void winSettingVibeTextSet(WinWork* wp) {
     std::string state = "MainMenuLog_Setting_Vibe_State_" + std::to_string(pouch::g_PouchData->config.configVibe + 3);
     g_WinModel.m_Menus[WIN_MENU_SETTING].setText("Txt_Vibe_State", "MainMenuLog_Setting_State", state.c_str(),
                                                   nullptr, nullptr, nullptr);
 }
 
-// 0x7100993800
+/** Opens the window that chooses the vibration's strength. */
 void winSettingVibeOpen(WinWork* wp) {
     g_WinModel.m_SettingWindow.playAnim("Wdw_Common_In", 0, false, false, false);
-    g_WinModel.m_SettingBright.hide();
+    g_WinModel.m_SettingBright.hideOutOfLine();
     g_WinWork.flags |= WIN_CLOSING;
     WinFadeThinIn();
     Layer& vibe = g_WinModel.m_SettingVibe;
@@ -636,13 +653,15 @@ void winSettingVibeOpen(WinWork* wp) {
     wp->settingBrightOpen = pouch::g_PouchData->config.configBright;
 }
 
-// The dim event of winSettingBrightOpen. A function of its own, inlined: main puts the event above the
-// loop's strings in the frame, where an inlined callee's local goes.
+/**
+ * The dim event of winSettingBrightOpen. A function of its own, inlined: main puts the event above the loop's
+ * strings in the frame, where an inlined callee's local goes.
+ */
 static void SendBrightDimEvent(wld::GfxObj* gfx) {
     gfx::Renderer* renderer;
-    // FAKE: the scene hiding and the renderer load sit in m_Arg's initializer, so the event's pad
-    // is zeroed before them and m_Buffer/m_Name after them, as in main (MemCpyOpt then merges the
-    // two zeroings separately). Declared ahead, all zeroing lands before the hide flags.
+    // FAKE: the scene hiding and the renderer load sit in m_Arg's initializer, so the event's pad is zeroed
+    // before them and m_Buffer/m_Name after them, as in main (MemCpyOpt then merges the two zeroings
+    // separately). Declared ahead, all zeroing lands before the hide flags.
     gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
                               (gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1,
                                gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1,
@@ -657,10 +676,10 @@ static void SendBrightDimEvent(wld::GfxObj* gfx) {
     renderer->sendEvent(0xe, &ev);
 }
 
-// 0x7100994040
+/** Opens the window that chooses the brightness. */
 void winSettingBrightOpen(WinWork* wp) {
     g_WinModel.m_SettingWindow.playAnim("Wdw_Common_In", 0, false, false, false);
-    g_WinModel.m_SettingVibe.hide();
+    g_WinModel.m_SettingVibe.hideOutOfLine();
     g_WinWork.flags |= WIN_CLOSING;
     g_WinModel.m_CursorFinger.playAnim("Cursor_Finger2_Loop", 0, false, false, false);
     WinFadeThinIn();
@@ -692,8 +711,8 @@ void winSettingBrightOpen(WinWork* wp) {
         wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(partner));
     }
     wld::fld::player::Player* goldMario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    // FAKE: the model control taken before the null test: InstCombine then sinks the address only
-    // into the loop preheader, where main computes it (add x20, x0, #0x740).
+    // FAKE: the model control taken before the null test: InstCombine then sinks the address only into the
+    // loop preheader, where main computes it (add x20, x0, #0x740).
     wld::chr::ModelCtrl* goldCtrl = &goldMario->m_ModelLoads;
     if (goldMario != nullptr) {
         s32 goldCount = 0;
@@ -731,16 +750,16 @@ void winSettingBrightOpen(WinWork* wp) {
     wp->settingBrightOpen = pouch::g_PouchData->config.configBright;
 }
 
-// 0x7100994a20
+/** Opens the question whether to go back to the title. */
 void winSettingTitleBackOpen(WinWork* wp) {
     g_WinWork.flags |= WIN_CLOSING;
     WinFadeThinIn();
     g_Manager->m_Explain->out(1);
     wp->settingAnswer = 0;
     msg::MessageParam param = {};
-    param.flag = true;
+    param.clipScroll = true;
     param.label = "MainMenuLog_Setting_TitleBack_Confirm";
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    param.scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
@@ -753,7 +772,7 @@ void winSettingTitleBackOpen(WinWork* wp) {
     wp->message.get()->m_OpenRequest = true;
 }
 
-// 0x7100994d60
+/** One frame of the settings page: moves the cursor and opens the button's window. */
 s32 winSettingMain(WinWork* wp) {
     if (IsAnimPlaying(g_WinModel.m_SettingWindow)) {
         return 0;
@@ -833,7 +852,7 @@ s32 winSettingMain(WinWork* wp) {
     return 0;
 }
 
-// The finger points at the vibration or brightness window's state `state`.
+/** The finger points at the vibration or brightness window's state `state`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer& window, s32 state) {
     std::string lct = "Lct_C_State_" + std::to_string(state);
@@ -845,7 +864,7 @@ __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer
     winLogStoneCenterSet(wp, pos);
 }
 
-// Applies `level` to the vibration config and gauge animation frame.
+/** Applies `level` to the vibration config and gauge animation frame. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     pouch::g_PouchData->config.configVibe = level;
@@ -856,7 +875,7 @@ __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(index));
 }
 
-// 0x7100995230
+/** One frame of the vibration window: left and right change the strength, A tries it, B closes the window. */
 s32 winSettingVibeMain(WinWork* wp) {
     if (IsAnimPlaying(g_WinModel.m_SettingWindow)) {
         return 0;
@@ -882,8 +901,8 @@ s32 winSettingVibeMain(WinWork* wp) {
         step = prev < 0 ? prev + 1 : 1;
     apply_vibe:
         SettingVibeApplyLevel(std::max(step, -2));
-    // FAKE: branch hint: main keeps setStrength and playAnim calls here, a cold call site the
-    // inliner skips; the probability sets the block frequencies' rounding.
+    // FAKE: branch hint: main keeps setStrength and playAnim calls here, a cold call site the inliner skips;
+    // the probability sets the block frequencies' rounding.
     } else if (__builtin_expect_with_probability((trigger & WIN_KEY_A) != 0, 0, 0.75)) {
         hid::g_Manager->m_JoyVibration->setStrength(prev);
         snd::se::Play("", "VIB_Sin_80_W1_FO_V", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -904,7 +923,7 @@ s32 winSettingVibeMain(WinWork* wp) {
     return 0;
 }
 
-// Applies `level` to the brightness config, LdrCorrectionFilter level, and gauge animation frame.
+/** Applies `level` to the brightness config, LdrCorrectionFilter level, and gauge animation frame. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SettingBrightApplyLevel(s32 level) {
     pouch::g_PouchData->config.configBright = level;
@@ -916,7 +935,7 @@ __attribute__((always_inline)) inline void SettingBrightApplyLevel(s32 level) {
     SetGaugeFrame(g_WinModel.m_SettingBright, static_cast<f32>(level + 4));
 }
 
-// 0x71009959b0
+/** One frame of the brightness window: left and right change it, B closes the window. */
 s32 winSettingBrightMain(WinWork* wp) {
     if (IsAnimPlaying(g_WinModel.m_SettingWindow)) {
         return 0;
@@ -954,7 +973,7 @@ s32 winSettingBrightMain(WinWork* wp) {
     return 0;
 }
 
-// The reset event that ui::hud::Manager also sends (as in hud/manager.cpp).
+/** The reset event that ui::hud::Manager also sends (as in hud/manager.cpp). */
 static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
     gfx::SceneDrawEvent ev;
     ev.m_Width = 0.0f;
@@ -969,7 +988,7 @@ static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
     return ev;
 }
 
-// 0x7100996110
+/** One frame of the question whether to go back to the title. */
 s32 winSettingTitleBackMain(WinWork* wp) {
     switch (wp->settingAnswer) {
         case 0:
@@ -1020,13 +1039,8 @@ s32 winSettingTitleBackMain(WinWork* wp) {
                 wp->settingAnswer = (sel->getChoice() == 0) ? 5 : 6;
                 wp->settingSelector->close();
                 msg::Message* msg = wp->message.operator->();
-                *reinterpret_cast<u8*>(reinterpret_cast<u8*>(msg) + 0x268c) = 0;
-                if (msg->m_State >= 2) {
-                    msg->m_State = 0xb;
-                } else {
-                    *reinterpret_cast<u8*>(reinterpret_cast<u8*>(msg) + 0x268d) = 1;
-                }
-                *reinterpret_cast<u8*>(reinterpret_cast<u8*>(msg) + 0x268e) = 1;
+                msg->close();
+                msg->m_StopOnFinish = true;
                 if (!g_WinModel.m_Fade.m_Parts.empty()) {
                     g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
                 }
@@ -1063,14 +1077,14 @@ s32 winSettingTitleBackMain(WinWork* wp) {
         }
         case 9:
             if (!IsAnimPlaying(g_WinModel.m_Common)) {
-                if (void** p = *reinterpret_cast<void***>(wp->pad_34 + 4)) {
-                    if (*p != nullptr) {
-                        operator delete(*p);
+                if (wld::WorkBlock* block = wp->workBlock) {
+                    if (block->ptr != nullptr) {
+                        operator delete(block->ptr);
                     }
-                    *p = nullptr;
-                    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(p) + 8) = 0;
-                    *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
-                    *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
+                    block->ptr = nullptr;
+                    block->lifetime = wld::WORK_BLOCK_FREE;
+                    wp->workBlock = nullptr;
+                    wp->rootStarted = false;
                 }
                 wp->settingAnswer = 10;
             }
@@ -1091,7 +1105,7 @@ s32 winSettingTitleBackMain(WinWork* wp) {
     return 0;
 }
 
-// 0x7100996650
+/** Writes the settings page's texts as the pause menu opens. */
 void winSettingSetup(WinWork* wp) {
     wp->settingCursor = 0;
     wp->settingState = 0;
@@ -1106,7 +1120,7 @@ void winSettingSetup(WinWork* wp) {
     page.setText("Txt_Bright_State", "MainMenuLog_Setting_State", pouch::g_PouchData->config.configBright, 0, 0, 0, 0);
 }
 
-// 0x7100996790
+/** Shows the settings page's cursor and explanation as its tab opens. */
 void winSettingInit(WinWork* wp) {
     wp->settingState = 0;
     Layer& page = g_WinModel.m_Menus[WIN_MENU_SETTING];
@@ -1132,19 +1146,19 @@ Explain::~Explain() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Asks the HUD manager to delete the window. */
 void Explain::close() { m_Destroy = true; }
 
-// The stick bits of PouchData::stickTrigger that scroll the explanation up and down.
+/** The stick bits of PouchData::stickTrigger that scroll the explanation up and down. */
 const u32 EXPLAIN_SCROLL_UP = 0x100000;
 const u32 EXPLAIN_SCROLL_DOWN = 0x200000;
 
-// 0x71009968bc
 Explain::Explain(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Node = g_SceneNodes->addNode("Explain");
     m_Layer.setup("Wdw_Explain", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
 }
 
-// 0x7100996cfc
+/** Builds the window's layout once it has loaded; true when that is done. */
 bool Explain::prepare() {
     if (m_LayoutReady) {
         return true;
@@ -1164,16 +1178,14 @@ bool Explain::prepare() {
             anim->m_Speed = 0.0f;
         }
     }
-    reinterpret_cast<msg::TagProcessor*>(
-        *reinterpret_cast<void**>(
-            reinterpret_cast<u8*>(m_Layer.findUI("Txt_Explain")->m_TextPane.get()->m_Writer.get()) + 0x60))
+    static_cast<msg::TagProcessor*>(m_Layer.findUI("Txt_Explain")->m_TextPane.get()->m_Writer.get()->getTagProcessor())
         ->m_RubyScale = 0.5f;
     m_InRequested = false;
     m_LayoutReady = true;
     return true;
 }
 
-// 0x7100996e88
+/** Sets the three texts by label, and the item they explain. */
 void Explain::setTexts(const void* owner, const char* label, const char* label1, const char* label2) {
     m_Owner = owner;
     if (m_Texts[0] == std::string(label) && m_Texts[1] == label1 && m_Texts[2] == label2) {
@@ -1208,8 +1220,8 @@ void Explain::setTexts(const void* owner, const char* label, const char* label1,
             if (m_Ending) {
                 PlaySe("SE_SYS_Menu_MessageBar_On");
             }
-            // FAKE: the layer as an opaque value: the two scroll playAnim calls then differ in two
-            // arguments, so SimplifyCFG keeps them apart and codegen merges their tails as main.
+            // FAKE: the layer as an opaque value: the two scroll playAnim calls then differ in two arguments,
+            // so SimplifyCFG keeps them apart and codegen merges their tails as main.
             Layer* layer = &m_Layer;
             FAKE_VALUE(layer);
             layer->playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
@@ -1226,7 +1238,7 @@ void Explain::setTexts(const void* owner, const char* label, const char* label1,
     }
 }
 
-// 0x7100997df4
+/** Shows the texts set last in the window's parts. */
 void Explain::updateTexts() {
     if (m_Layer.m_Parts.empty() || m_Texts[0].empty()) {
         return;
@@ -1254,7 +1266,7 @@ void Explain::updateTexts() {
     m_Layer.playAnim(m_ShowShine ? "Wdw_Explain_Shine_On" : "Wdw_Explain_Shine_Off", 5, false, false, false);
 }
 
-// 0x7100997730
+/** Takes the window out; one that the pause menu holds open only when bit 0 of `mode` is set. */
 void Explain::out(s32 mode) {
     if (m_Ending) {
         // FAKE: an empty barrier before the mode test keeps main's cbz/tbz pair (no ccmp).
@@ -1281,7 +1293,7 @@ void Explain::out(s32 mode) {
 // temporary has no lifetime markers of its own, only those the inliner puts around the helper, so
 // the branches of a helper share one destructor call (and the stop sounds one Play call), as in main.
 
-// The stick scrolls the text two lines at a time.
+/** The stick scrolls the text two lines at a time. */
 inline void ScrollByStick(Explain* explain) {
     if (explain->m_ControlEnabled && explain->m_Shown) {
         u32 stick = pouch::g_PouchData->stickTrigger;
@@ -1299,7 +1311,7 @@ inline void ScrollByStick(Explain* explain) {
     }
 }
 
-// The sound of the scroll bar stopping: at either end, or short of it going down or up.
+/** The sound of the scroll bar stopping: at either end, or short of it going down or up. */
 inline void PlayScrollStopSe(s32 pos, s32 prevPos) {
     if (pos == 0) {
         snd::se::Play("", "SE_SYS_Menu_MessageBar_UpStop_L", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1312,8 +1324,10 @@ inline void PlayScrollStopSe(s32 pos, s32 prevPos) {
     }
 }
 
-// The scroll bar follows the text. Not inline: it is inlined into update() only at the link, so
-// update()'s closing m_Layer.update() stays a tail call (the sounds' fades escape here).
+/**
+ * The scroll bar follows the text. Not inline: it is inlined into update only at the link, so update's
+ * closing m_Layer.update stays a tail call (the sounds' fades escape here).
+ */
 void Explain::updateScroll() {
     ScrollByStick(this);
     if (!m_Layer.m_Parts.empty()) {
@@ -1361,7 +1375,7 @@ void Explain::updateScroll() {
     }
 }
 
-// 0x7100997938
+/** One frame of the window: the scroll of its text, then its layout. */
 void Explain::update() {
     if (!prepare()) {
         return;
@@ -1371,7 +1385,7 @@ void Explain::update() {
         updateScroll();
         m_Layer.update();
     } else {
-        m_Layer.refresh();
+        m_Layer.hide();
         updateScroll();
         m_Layer.update();
     }
@@ -1380,42 +1394,45 @@ void Explain::update() {
 // ---- The pause menu's log pages: the crystal stars, the map, the tattle log and the badge and
 // recipe lists (after GC win_log.c).
 
-// The crystal stars, in the order of the star page (0x7100ef5180).
+/** The crystal stars, in the order of the star page. */
 const char* const g_WinStoneItems[WIN_STONE_COUNT] = {
     "ITEM_KEY_DIAMOND_STAR", "ITEM_KEY_EMERALDSTAR", "ITEM_KEY_GOLD_STAR",   "ITEM_KEY_RUBYSTAR",
     "ITEM_KEY_SAPPHIRESTAR", "ITEM_KEY_GARNETSTAR",  "ITEM_KEY_CRYSTAL_STAR"};
 
-// The tattle data's enemies and their count.
-inline const WinMonosiriEntry* GetMonosiriEntries() {
-    return static_cast<const WinMonosiriEntry*>(
+/** The tattle data's enemies and their count. */
+inline const MonosiriData* GetMonosiriEntries() {
+    return static_cast<const MonosiriData*>(
         wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
 }
+/** The number of enemies in the tattle data. */
 inline s32 GetMonosiriEntryCount() {
     return *static_cast<const s32*>(
         wld::btl::data::g_EnemyDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_DataNum"));
 }
-// Whether the enemy of unit kind `kind` was tattled.
+/** Whether the enemy of unit kind `kind` was tattled. */
 inline bool IsMonosiriKnown(const char* kind) {
     char flag[128];
     std::sprintf(flag, "GSWF_BTL_MONOSIRI_UNITKIND_ENEMY_%s", kind);
     return pouch::g_Switch->getGswf(flag);
 }
-// The item table and whether the item called `id` was collected (its GSWF).
+/** The item table and whether the item called `id` was collected (its GSWF). */
 inline const wld::fld::item::ItemData* GetItemTable() {
     return static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
 }
-// The flag test is wld::fld::item::IsCollected (0x710055a2a0), out of line in the item unit: main inlines
-// its body (GetCollectedFlag, getGswf, the flag's destructor) only at the link, after this unit's own passes
-// had threaded IsCompleteBadge's empty-table path (the inlined strings' addresses block that otherwise).
+/**
+ * The flag test is wld::fld::item::IsCollected, out of line in the item unit: main inlines its body
+ * (GetCollectedFlag, getGswf, the flag's destructor) only at the link, after this unit's own passes had
+ * threaded IsCompleteBadge's empty-table path (the inlined strings' addresses block that otherwise).
+ */
 inline bool IsItemCollected(const char* id) {
     return wld::fld::item::IsCollected(as::string(id));
 }
-// The badges' item kinds (ItemData::kind 13 to 18).
+/** The badges' item kinds (ItemData::kind 13 to 18). */
 inline bool IsBadgeKind(s32 kind) { return static_cast<u32>(kind - 13) < 6; }
 const s32 ITEM_KIND_RECIPE = 11;
 
-// 0x7100997d40
+/** Counts the crystal stars found as the pause menu opens. */
 void winLogStarStoneMake(WinWork* wp) {
     wp->stoneCount = 0;
     wp->stoneCursor = 0;
@@ -1429,7 +1446,7 @@ void winLogStarStoneMake(WinWork* wp) {
     }
 }
 
-// The explanation of the crystal star at the front: its item's, or none when not found yet.
+/** The explanation of the crystal star at the front: its item's, or none when not found yet. */
 inline void SetStoneExplain(WinWork* wp) {
     s32 stone = wp->stoneCursor;
     if (stone < wp->stoneCount) {
@@ -1443,7 +1460,7 @@ inline void SetStoneExplain(WinWork* wp) {
     }
 }
 
-// 0x7100997e80
+/** Opens the crystal star page on the star under the cursor. */
 void winLogStarStoneStart(WinWork* wp) {
     wp->logState = 3;
     wp->stoneAngle = static_cast<f32>(wp->stoneCursor) * 51.42857f;
@@ -1455,7 +1472,7 @@ void winLogStarStoneStart(WinWork* wp) {
     winLogStarStoneNameSet(wp, stone, pouch::g_PouchData->checkItem(g_WinStoneItems[stone]) != 0);
 }
 
-// 0x7100997fb0
+/** One frame of the crystal star page: left and right turn the stars, B closes it. */
 s32 winLogStarStoneMain(WinWork* wp) {
     s32 prev = wp->stoneCursor;
     u32 trigger = wp->trigger;
@@ -1505,8 +1522,7 @@ s32 winLogStarStoneMain(WinWork* wp) {
     return 0;
 }
 
-// Hides locator `name` of `layer`, keeping it enabled (0x7100999df8).
-// 0x7100999df8
+/** Hides locator `name` of `layer`, keeping it enabled. */
 // FAKE: noinline: main calls it out of line from winLogMapMain.
 __attribute__((noinline)) void winLogMapHideLocator(Layer* layer, const std::string& name) {
     gfx::lct::Locator* locator = layer->findLocator(name.c_str());
@@ -1518,20 +1534,20 @@ __attribute__((noinline)) void winLogMapHideLocator(Layer* layer, const std::str
     }
 }
 
-// 0x710099b3f0
+/** Hides the map page's layouts as the log closes. */
 void winLogMapExit(WinWork* wp) {
-    g_WinModel.m_LogMap.hide();
-    g_WinModel.m_LogMapWorld.hide();
+    g_WinModel.m_LogMap.hideOutOfLine();
+    g_WinModel.m_LogMapWorld.hideOutOfLine();
     wp->logEntries.clear();
-    g_WinModel.m_LevelUpMarioChr.hide();
+    g_WinModel.m_LevelUpMarioChr.hideOutOfLine();
     g_Manager->m_Explain->m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 130.0f, 0.0f};
 }
 
-// 0x710099ba00
+/** Whether every enemy has been tattled. */
 bool IsCompleteMonosiri() {
     for (s32 i = 0; i < GetMonosiriEntryCount(); i++) {
-        const WinMonosiriEntry& entry = GetMonosiriEntries()[i];
-        if (entry.logEntry != nullptr && !IsMonosiriKnown(entry.kind)) {
+        const MonosiriData& entry = GetMonosiriEntries()[i];
+        if (entry.logText != nullptr && !IsMonosiriKnown(entry.kind)) {
             return false;
         }
     }
@@ -1539,8 +1555,7 @@ bool IsCompleteMonosiri() {
 }
 
 
-// The pencil sound of the tattle log's cursor, or its refusal (0x710099e0b0).
-// 0x710099e0b0
+/** The pencil sound of the tattle log's cursor, or its refusal. */
 void winLogEnemyCursorSe(bool ok) {
     if (ok) {
         snd::se::Play("", "SE_SYS_Menu_Pencil_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1549,10 +1564,10 @@ void winLogEnemyCursorSe(bool ok) {
     }
 }
 
-// The badge or recipe list's cursor a row down from `cursor` of `count` (seven to a row); from the
-// last row it goes to the first only when `wrap`. Plays the cursor sound when it moves
-// (0x710099f590).
-// 0x710099f590
+/**
+ * The badge or recipe list's cursor a row down from `cursor` of `count` (seven to a row); from the last row
+ * it goes to the first only when `wrap`. Plays the cursor sound when it moves.
+ */
 s32 winLogListCursorDown(s32 cursor, s32 count, bool wrap) {
     s32 next = cursor + 7;
     if (count <= next) {
@@ -1572,8 +1587,7 @@ s32 winLogListCursorDown(s32 cursor, s32 count, bool wrap) {
     return result;
 }
 
-// Opens the sort window over the badge (`list` 0) or recipe (1) list (0x710099f660).
-// 0x710099f660
+/** Opens the sort window over the badge (`list` 0) or recipe (1) list. */
 void winLogListSortOpen(WinWork* wp, s32 list) {
     s32 kind;
     if (list == 0) {
@@ -1589,9 +1603,7 @@ void winLogListSortOpen(WinWork* wp, s32 list) {
     winLogListCursorAnim(wp, list, -1);
 }
 
-// Whether item `item` is a badge of the log's list: the gold emblem only once collected
-// (0x710099f740).
-// 0x710099f740
+/** Whether item `item` is a badge of the log's list: the gold emblem only once collected. */
 bool winLogBadgeIsListed(const wld::fld::item::ItemData* item) {
     if (!IsBadgeKind(item->kind) || item->kindOrder < 0) {
         return false;
@@ -1602,7 +1614,7 @@ bool winLogBadgeIsListed(const wld::fld::item::ItemData* item) {
     return true;
 }
 
-// 0x710099f830
+/** Whether every badge has been collected. */
 bool IsCompleteBadge() {
     const wld::fld::item::ItemData* items = GetItemTable();
     // The same loops as IsCompleteCooking: main keeps the "more to come" flag (cset lo) and returns its
@@ -1629,7 +1641,7 @@ bool IsCompleteBadge() {
     return !more;
 }
 
-// 0x710099fa80
+/** Whether every recipe has been cooked. */
 bool IsCompleteCooking() {
     const wld::fld::item::ItemData* items = GetItemTable();
     // `last` is the index of the table's last entry; an empty table has none.
@@ -1652,8 +1664,7 @@ bool IsCompleteCooking() {
     return !more;
 }
 
-// Selects unit `row` of the log list (`list` 0 badges, 1 recipes), whose selected unit was
-// `*selected`.
+/** Selects unit `row` of the log list (`list` 0 badges, 1 recipes), whose selected unit was `*selected`. */
 inline void LogListSelectUnit(s32 list, u32 row) {
     s32& selected = list == 0 ? g_WinWork.logBadgeView.selected : g_WinWork.logFoodView.selected;
     u32 prev = static_cast<u32>(selected);
@@ -1670,7 +1681,7 @@ inline void LogListSelectUnit(s32 list, u32 row) {
     selected = row;
 }
 
-// 0x71009a0120
+/** Opens the log's badge list. */
 void winLogBadgeListOpen(WinWork* wp) {
     wp->logState = 4;
     winLogListPreviewSet(wp, 0, 7);
@@ -1680,7 +1691,7 @@ void winLogBadgeListOpen(WinWork* wp) {
     winLogListScrollBar(wp, wp->logBadgeView.topPrev, (wp->logBadgeCount - 1) / 7 + 1, 3);
 }
 
-// 0x71009a0260
+/** Opens the log's recipe list. */
 void winLogFoodListOpen(WinWork* wp) {
     wp->logState = 6;
     winLogListPreviewSet(wp, 1, 7);
@@ -1690,21 +1701,19 @@ void winLogFoodListOpen(WinWork* wp) {
     winLogListScrollBar(wp, wp->logFoodView.topPrev, (wp->logFoodCount - 1) / 7 + 1, 3);
 }
 
-// 0x71009a1240
 // FAKE: noinline: main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogBadgeListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 0, wp->logBadgeView.top, 7);
     winLogListScrollBar(wp, wp->logBadgeView.top, (wp->logBadgeCount - 1) / 7 + 1, 3);
 }
 
-// 0x71009a12a0
 // FAKE: noinline: main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogFoodListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 1, wp->logFoodView.top, 7);
     winLogListScrollBar(wp, wp->logFoodView.top, (wp->logFoodCount - 1) / 7 + 1, 3);
 }
 
-// 0x710099fc10
+/** Whether the log's recipe page can be opened. */
 bool winLogFoodEnabled(WinWork* wp) {
     wp->logBadgeCount = 0;
     wp->sortTypes[4] = 2;
@@ -1743,9 +1752,10 @@ bool winLogFoodEnabled(WinWork* wp) {
     return anyRecipe;
 }
 
-// Keeps the map page's scroll inside the map for the zoom position `pos`, and shows the arrows
-// towards the parts left off the screen (0x7100998350).
-// 0x7100998350
+/**
+ * Keeps the map page's scroll inside the map for the zoom position `pos`, and shows the arrows towards the
+ * parts left off the screen.
+ */
 static inline void SetMapArrow(Layer& map, const std::string& name, bool show) {
     gfx::lct::Locator* locator = map.findLocator(name.c_str());
     if (locator == nullptr) {
@@ -1766,6 +1776,7 @@ static inline void SetMapArrow(Layer& map, const std::string& name, bool show) {
     }
 }
 
+/** Moves the map to `pos`, kept inside its edges. */
 void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos) {
     // The overshoot of `pos` past the map's edge (830 across, 380 up and 180 down).
     bool zoomed = wp->logMapZoomed;
@@ -1810,15 +1821,15 @@ void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos) {
     wp->logMapZoomFrom = from;
 }
 
-// 0x7100999e40
+/** One frame of the map's zoom in or out. */
 s32 winLogMapZoomMain(WinWork* wp) {
     math::Vec3 from = wp->logMapZoomFrom;
     math::Vec3 to = wp->logMapZoomTo;
     bool zoomed = wp->logMapZoomed;
     f32 curve = math::bezier::Curve(wp->logMapZoomTime, 1.0f, math::bezier::EasingParam(4, 2));
     f32 ease = zoomed ? curve : 1.0f - curve;
-    // FAKE: __builtin_annotation: keeps preloaded logMapScroll distinct from the finished-branch
-    // pointer phi so GVN does not eliminate if (zoomed) scroll = wp->logMapScroll.
+    // FAKE: __builtin_annotation: keeps preloaded logMapScroll distinct from the finished-branch pointer phi
+    // so GVN does not eliminate if (zoomed) scroll = wp->logMapScroll.
     math::Vec3 scroll =
         reinterpret_cast<WinWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(wp), "fake"))->logMapScroll;
     f32 dt = pouch::g_PouchData->fieldTimeStep * 0.05f;
@@ -1826,7 +1837,7 @@ s32 winLogMapZoomMain(WinWork* wp) {
     math::Vec3 center;
     f32 scale;
     if (wp->logMapZoomTime >= 1.0f) {
-        reinterpret_cast<s32*>(&wp->logSubState)[1] = 0;  // the map's state (winLogMapMain)
+        wp->logMapState = 0;
         wp->logMapZooming = false;
         scale = zoomed ? 1.0f : 0.4f;
         if (zoomed) {
@@ -1854,8 +1865,8 @@ s32 winLogMapZoomMain(WinWork* wp) {
     return 0;
 }
 
-// FAKE: invented helpers (winLogMapMain): main has the code of these inline. Whether the layout's
-// own animation on channel `channel` has ended (or there is none).
+// FAKE: invented helpers: main has the code of these inline. Whether the
+// layout's own animation on channel `channel` has ended (or there is none).
 static inline bool IsLayerAnimEnd(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return true;
@@ -1867,8 +1878,10 @@ static inline bool IsLayerAnimEnd(Layer& layer, s32 channel) {
     return anim->isEnd();
 }
 
-// The share of the star pieces and of the shine sprites found in `area`, in percent; -100 for an
-// area without any.
+/**
+ * The share of the star pieces and of the shine sprites found in `area`, in percent; -100 for an area without
+ * any.
+ */
 static inline s32 GetStarpiecePercent(const std::string& area) {
     s32 index = wld::fld::data::GetAreaIndex(area);
     s32 total = wld::fld::data::GetStarpieceCount(index);
@@ -1881,6 +1894,7 @@ static inline s32 GetStarpiecePercent(const std::string& area) {
     }
     return static_cast<s32>(static_cast<f32>(got) / static_cast<f32>(total) * 100.0f);
 }
+/** How many percent of the shine sprites of area `area` are found, -100 when it has none. */
 static inline s32 GetShinePercent(const std::string& area) {
     s32 index = wld::fld::data::GetAreaIndex(area);
     s32 total = wld::fld::data::GetShineCount(index);
@@ -1894,12 +1908,12 @@ static inline s32 GetShinePercent(const std::string& area) {
     return static_cast<s32>(static_cast<f32>(got) / static_cast<f32>(total) * 100.0f);
 }
 
-// Gives `to` the x and y of `from`.
+/** Gives `to` the x and y of `from`. */
 inline void SetXY(math::Vec3& to, const math::Vec3& from) {
     to._v = vcombine_f32(vget_low_f32(from._v), vget_high_f32(to._v));
 }
 
-// 0x7100998820
+/** One frame of the map page: moves the cursor, scrolls and zooms the map and shows the place's name. */
 s32 winLogMapMain(WinWork* wp) {
     bool zoomed = wp->logMapZoomed;
     u32 trigger = wp->trigger;
@@ -1924,7 +1938,7 @@ s32 winLogMapMain(WinWork* wp) {
     } else if ((trigger & 0x800) != 0) {
         // The Y button: starts zooming in or out.
         wp->logMapZoomed = zoomed ^ 1;
-        reinterpret_cast<s32*>(&wp->logSubState)[1] = 1;
+        wp->logMapState = 1;
         wp->logMapZoomTime = 0.0f;
         math::Vec3 from = wp->logMapZoomFrom;
         math::Vec3 scroll = wp->logMapScroll;
@@ -2003,7 +2017,8 @@ s32 winLogMapMain(WinWork* wp) {
                 if (__builtin_expect_with_probability(dist < 100.0f, 1, 0.6) &&
                     (__builtin_expect_with_probability(best == nullptr, 1, 0.3) ||
                      __builtin_expect_with_probability(!(bestDist >= 0.0f), 1, 0.3) || dist < bestDist)) {
-                    // FAKE: three opaque copies: they only lengthen the stretch without `best`, for main's registers.
+                    // FAKE: three opaque copies: they only lengthen the stretch without `best`, for main's
+                    // registers.
                     bestDist = dist;
                     FAKE_VALUE_FP(bestDist);
                     FAKE_VALUE_FP(bestDist);
@@ -2040,7 +2055,8 @@ s32 winLogMapMain(WinWork* wp) {
             if (std::isnan(dist)) {
                 dist = 0.0f;
             }
-            // FAKE: branch weight: it decides the order of the blocks.
+            // FAKE: branch weights: with them the block that takes a place comes at the top of the loop, as
+            // in main.
             if (__builtin_expect_with_probability(dist < 50.0f, 1, 0.6) &&
                 (__builtin_expect_with_probability(best == nullptr, 1, 0.3) ||
                  __builtin_expect_with_probability(!(bestDist >= 0.0f), 1, 0.3) || dist < bestDist)) {
@@ -2058,17 +2074,17 @@ s32 winLogMapMain(WinWork* wp) {
                 wp->logMapCursor = bestIndex;
             }
             g_WinModel.m_LogMapWorld.playPartAnim(best->locator, "Map_Place_Select", 0, false, false, false);
-            if (reinterpret_cast<s32*>(&wp->logSubState)[0] == 0 || reinterpret_cast<s32*>(&wp->logSubState)[0] == 3) {
+            if (wp->logMapPlateState == 0 || wp->logMapPlateState == 3) {
                 snd::se::Play("", "SE_SYS_Menu_Map_Plate_Up", snd::Fade(0.0f), 0.0f, 1.0f);
                 g_WinModel.m_LogMap.playAnim("MainMenu_Log_Map_BaseKey_In", 1, false, false, false);
-                reinterpret_cast<s32*>(&wp->logSubState)[0] = 1;
-            } else if (reinterpret_cast<s32*>(&wp->logSubState)[0] == 1 && IsLayerAnimEnd(g_WinModel.m_LogMap, 1)) {
+                wp->logMapPlateState = 1;
+            } else if (wp->logMapPlateState == 1 && IsLayerAnimEnd(g_WinModel.m_LogMap, 1)) {
                 snd::se::Play("", "SE_SYS_Menu_Map_Plate_UpStop", snd::Fade(0.0f), 0.0f, 1.0f);
-                reinterpret_cast<s32*>(&wp->logSubState)[0] = 2;
+                wp->logMapPlateState = 2;
             }
 
-            // The place's title and explanation (UIMapData +0x10).
-            const char* const* texts = reinterpret_cast<const char* const*>(best->pad_10);
+            // The place's title and explanation.
+            const char* const* texts = best->texts;
             // Two places stay unnamed while the story has only just opened them.
             // FAKE: CompareNo never reads its object and main passes none.
             const pouch::GswEvent* event;
@@ -2107,13 +2123,13 @@ s32 winLogMapMain(WinWork* wp) {
             }
         } else {
             wp->logMapCursor = -999;
-            if (reinterpret_cast<s32*>(&wp->logSubState)[0] == 1 || reinterpret_cast<s32*>(&wp->logSubState)[0] == 2) {
+            if (wp->logMapPlateState == 1 || wp->logMapPlateState == 2) {
                 snd::se::Play("", "SE_SYS_Menu_Map_Plate_Down", snd::Fade(0.0f), 0.0f, 1.0f);
                 g_WinModel.m_LogMap.playAnim("MainMenu_Log_Map_BaseKey_Out", 1, false, false, false);
-                reinterpret_cast<s32*>(&wp->logSubState)[0] = 3;
-            } else if (reinterpret_cast<s32*>(&wp->logSubState)[0] == 3 && IsLayerAnimEnd(g_WinModel.m_LogMap, 1)) {
+                wp->logMapPlateState = 3;
+            } else if (wp->logMapPlateState == 3 && IsLayerAnimEnd(g_WinModel.m_LogMap, 1)) {
                 snd::se::Play("", "SE_SYS_Menu_Map_Plate_DownStop", snd::Fade(0.0f), 0.0f, 1.0f);
-                reinterpret_cast<s32*>(&wp->logSubState)[0] = 0;
+                wp->logMapPlateState = 0;
             }
             winExplainSet(wp, 0, wp->logTexts[0].text.c_str(), "", "", -1);
         }
@@ -2163,7 +2179,7 @@ end:
 
 namespace {
 
-// Hides the scroll arrow on locator `name` until the map can scroll that way.
+/** Hides the scroll arrow on locator `name` until the map can scroll that way. */
 inline void ResetArrow(Layer* layer, const std::string& name) {
     if (gfx::lct::Locator* locator = layer->findLocator(name.c_str())) {
         locator->m_IsVisible = false;
@@ -2171,7 +2187,7 @@ inline void ResetArrow(Layer* layer, const std::string& name) {
     }
 }
 
-// How many badges `id` Mario has on.
+/** How many badges `id` Mario has on. */
 inline s32 CountEquippedBadges(const char* id) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 count = 0;
@@ -2185,9 +2201,10 @@ inline s32 CountEquippedBadges(const char* id) {
 
 }  // namespace
 
-// 0x710099a140
+/** Opens the map page. */
 void winLogMapOpen(WinWork* wp) {
-    wp->logSubState = 0;
+    wp->logMapPlateState = 0;
+    wp->logMapState = 0;
     wp->logState = 1;
     wp->logMapOpen = true;
     wp->logMapScroll = math::Vec3Static::Zero();
@@ -2383,7 +2400,7 @@ void winLogMapOpen(WinWork* wp) {
     wp->logWindowOffset = 170.0f;
 }
 
-// 0x710099b540
+/** Puts the tattle log's enemy model back to its idle animation as the log closes. */
 void winLogMonosiriExit(WinWork* wp) {
     winLogMapExit(wp);
     gfx::models::DefaultObj* obj = g_WinModel.m_LevelUpMarioChr.m_Model->m_Obj;
@@ -2415,7 +2432,7 @@ void winLogMonosiriExit(WinWork* wp) {
     }
 }
 
-// 0x710099bda0
+/** Opens the tattle log's list of enemies. */
 void winLogEnemyPageStart(WinWork* wp) {
     wp->logState = 2;
     Layer* page = &g_WinModel.m_LogListEnemy;
@@ -2435,10 +2452,12 @@ void winLogEnemyPageStart(WinWork* wp) {
     g_Manager->m_Explain->out(1);
 }
 
-// The empty text of the enemy's information, a temporary whose string is never destroyed (a no-op
-// for a short string).
-// FAKE: raw storage instead of the string: main has no destructor for it after setLayerText, unlike
-// the two other strings of the call.
+/**
+ * The empty text of the enemy's information, a temporary whose string is never destroyed (a no-op for a short
+ * string).
+ */
+// FAKE: raw storage instead of the string: main has no destructor for it after setLayerText, unlike the two
+// other strings of the call.
 class UndestroyedEmptyText {
 public:
     UndestroyedEmptyText() { new (m_Storage) std::string(""); }
@@ -2448,9 +2467,9 @@ private:
     alignas(std::string) u8 m_Storage[sizeof(std::string)];
 };
 
-// 0x710099c470
+/** Shows the enemy under the cursor: name, HP, attack, defence and place. */
 void winLogEnemyInfoUpdate(WinWork* wp) {
-    const WinMonosiriEntry* entry = wp->logEnemies.at(wp->logEnemyCursor);
+    const MonosiriData* entry = wp->logEnemies.at(wp->logEnemyCursor);
     char paramName[0x40];
     sprintf(paramName, "ENEMY_%s_BASIC_PARAM", entry->kind);
     if (wld::btl::data::g_UnitDataTable.m_Sorted == nullptr) {
@@ -2508,8 +2527,8 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
         if (placeIdx != 0) {
             placeName = g_MonosiriPlaces[placeIdx].label;
         } else {
-            // FAKE: main tests the data again after the place index; without the opaque value the null
-            // path is jump-threaded through a second GetMonosiriPlaceIndex call.
+            // FAKE: main tests the data again after the place index; without the opaque value the null path
+            // is jump-threaded through a second GetMonosiriPlaceIndex call.
             FAKE_VALUE(mono);
             if (mono != nullptr && mono->place != nullptr) {
                 placeName = mono->place;
@@ -2520,7 +2539,7 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
     }
     setLayerText(layer, std::string("Lct_Status/Txt_EnemyPlace_Num"), std::string(placeFmt),
                  std::string(placeName));
-    setLayerText(layer, std::string("Txt_Enemy_Info"), std::string(static_cast<const char*>(entry->logEntry)),
+    setLayerText(layer, std::string("Txt_Enemy_Info"), std::string(entry->logText),
                  UndestroyedEmptyText().text());
 
     if (unitData->m_MaxHp == 0x3e7) {
@@ -2532,28 +2551,27 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
                      unitData->m_MaxHp);
     }
 
-    if (*reinterpret_cast<const s32*>(entry->pad_4) == 0x3e7) {
+    if (entry->attack == 0x3e7) {
         setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy16"));
-    } else if (*reinterpret_cast<const s32*>(entry->pad_4) == 0x378) {
+    } else if (entry->attack == 0x378) {
         setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy17"));
     } else {
         setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy05"),
-                     *reinterpret_cast<const s32*>(entry->pad_4));
+                     entry->attack);
     }
 
-    if (*reinterpret_cast<const s32*>(entry->pad_4 + 4) == 0x3e7) {
+    if (entry->defense == 0x3e7) {
         setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy16"));
-    } else if (*reinterpret_cast<const s32*>(entry->pad_4 + 4) == 0x378) {
+    } else if (entry->defense == 0x378) {
         setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy17"));
     } else {
         setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy05"),
-                     *reinterpret_cast<const s32*>(entry->pad_4 + 4));
+                     entry->defense);
     }
 
-    winLogEnemyThumbSet(wp, entry->no);
+    winLogEnemyThumbSet(wp, entry->picture);
 }
 
-// 0x710099d9d0
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
     s32 top = wp->logEnemyTop;
@@ -2587,12 +2605,12 @@ __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
                 }
             }
         }
-        const WinMonosiriEntry* entry = wp->logEnemies.at(i + wp->logEnemyTop * 16);
+        const MonosiriData* entry = wp->logEnemies.at(i + wp->logEnemyTop * 16);
         std::string txtName(buf);
         txtName += "/Txt_Name";
         std::string txtNumber(buf);
         txtNumber += "/Txt_Number";
-        setLayerText(&layer, txtNumber, "MainMenuLog_List_Enemy01", entry->no);
+        setLayerText(&layer, txtNumber, "MainMenuLog_List_Enemy01", entry->picture);
         char paramName[0x40];
         sprintf(paramName, "ENEMY_%s_BASIC_PARAM", entry->kind);
         if (wld::btl::data::g_UnitDataTable.m_Sorted != nullptr) {
@@ -2616,10 +2634,11 @@ __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
     }
 }
 
-// 0x710099e150
-// The cancel and page sounds are played without PlaySe (main gives their fades slots of their
-// own). The locator name is declared where it is printed, so it shares its slot with the sound
-// handles (sp+0xb0), and the top is read before the cursor.
+/**
+ * The cancel and page sounds are played without PlaySe (main gives their fades slots of their own). The
+ * locator name is declared where it is printed, so it shares its slot with the sound handles (sp+0xb0), and
+ * the top is read before the cursor.
+ */
 s32 winLogEnemyListMain(WinWork* wp) {
     s32 prevTop = wp->logEnemyTop;
     s32 prevCursor = wp->logEnemyCursor;
@@ -2726,7 +2745,7 @@ s32 winLogEnemyListMain(WinWork* wp) {
     {
         std::string lctName(locator);
         gfx::lct::Locator* lct = g_WinModel.m_LogListEnemy.findLocator(lctName.c_str());
-        pos = lct != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct->m_WorldPos)
+        pos = lct != nullptr ? static_cast<const nn::util::Vector3f&>(lct->m_WorldPos)
                              : nn::util::Vector3f::ConstantZero;
     }
     winLogStoneCenterSet(wp, pos);
@@ -2743,8 +2762,10 @@ s32 winLogEnemyListMain(WinWork* wp) {
     return 0;
 }
 
-// The cursor moves of the badge and recipe log lists. Main reads the repeat flag before working out the
-// target (the flag's load sits ahead of the column math in each case), as the argument of a call.
+/**
+ * The cursor moves of the badge and recipe log lists. Main reads the repeat flag before working out the
+ * target (the flag's load sits ahead of the column math in each case), as the argument of a call.
+ */
 static s32 LogListCursorRight(s32 cursor, s32 count, bool wrap) {
     s32 column = cursor + 1 < count ? (cursor + 1) % 7 : 0;
     s32 next = column + (cursor / 7) * 7;
@@ -2758,9 +2779,11 @@ static s32 LogListCursorRight(s32 cursor, s32 count, bool wrap) {
     return result;
 }
 
+/** The cursor one place to the left in a list of seven to a row, with its sound. */
 static s32 LogListCursorLeft(s32 cursor, s32 count, bool wrap) {
     // Main subtracts 1 apart from its `cmp cursor, #1`: the column is worked out every time and then replaced
-    // by 6 at the first cell, so the select becomes a branch and the sub sinks to the urem instead of joining the cmp.
+    // by 6 at the first cell, so the select becomes a branch and the sub sinks to the urem instead of joining
+    // the cmp.
     s32 column = static_cast<s32>(static_cast<u32>(cursor - 1) % 7);
     if (cursor < 1) {
         column = 6;
@@ -2776,6 +2799,7 @@ static s32 LogListCursorLeft(s32 cursor, s32 count, bool wrap) {
     return result;
 }
 
+/** The cursor one row up in a list of seven to a row, with its sound. */
 static s32 LogListCursorUp(s32 cursor, s32 count, bool wrap) {
     s32 next;
     if (cursor < 7) {
@@ -2796,10 +2820,12 @@ static s32 LogListCursorUp(s32 cursor, s32 count, bool wrap) {
     return result;
 }
 
-// Closes the record window. Main's stack slots show this sound's temporaries scoped to a call of its own
-// (the close's first sound keeps its slot to the end, this one shares a slot with that sound's handle).
-// The sound is a direct call: its temporaries' lifetime then ends where the inlined call returns, which
-// keeps the block after the `if` (main's single `mov w0, #-2` block on the left key's path).
+/**
+ * Closes the record window. Main's stack slots show this sound's temporaries scoped to a call of its own (the
+ * close's first sound keeps its slot to the end, this one shares a slot with that sound's handle). The sound
+ * is a direct call: its temporaries' lifetime then ends where the inlined call returns, which keeps the block
+ * after the `if` (main's single `mov w0, #-2` block on the left key's path).
+ */
 static void LogWindowOut() {
     if (!g_WinModel.m_LogList.m_Parts.empty()) {
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
@@ -2807,7 +2833,7 @@ static void LogWindowOut() {
     }
 }
 
-// The keys of the badge (`list` 0) or recipe (1) log list.
+/** The keys of the badge (`list` 0) or recipe (1) log list. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, const s32& count, WinListView& view, const s16* ids,
                                                         s32 list) {
@@ -2869,17 +2895,17 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, const s32& co
     // The finger points at the unit, placed by the list's rows.
     Layer& page = g_WinModel.m_LogList;
     gfx::lct::Locator* lct1 = page.findLocator("Lct_Unit_List1");
-    f32 first = (lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY();
+    f32 first = (lct1 != nullptr ? static_cast<const nn::util::Vector3f&>(lct1->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY();
     page.findLocator("Lct_Unit_List2");
     gfx::lct::Locator* lct3 = page.findLocator("Lct_Unit_List3");
-    f32 rowHeight = std::round((lct3 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct3->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY() - first);
+    f32 rowHeight = std::round((lct3 != nullptr ? static_cast<const nn::util::Vector3f&>(lct3->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY() - first);
     f32 offsetY = rowHeight * static_cast<f32>(row / 7) - rowHeight;
     gfx::lct::Locator* lctBase = page.findLocator("Lct_Unit_List1");
-    f32 baseY = (lctBase != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lctBase->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY();
+    f32 baseY = (lctBase != nullptr ? static_cast<const nn::util::Vector3f&>(lctBase->m_WorldPos) : nn::util::Vector3f::ConstantZero).GetY();
     nn::util::Vector3f pos;
     if (!g_WinModel.m_LogListUnits[row].m_Parts.empty()) {
         gfx::lct::Locator* lctC = g_WinModel.m_LogListUnits[row].findLocator("Lct_C_");
-        pos = lctC != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lctC->m_WorldPos)
+        pos = lctC != nullptr ? static_cast<const nn::util::Vector3f&>(lctC->m_WorldPos)
                               : nn::util::Vector3f::ConstantZero;
     } else {
         pos = math::Vec3Static::Zero();
@@ -2889,12 +2915,12 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, const s32& co
     return 0;
 }
 
-// 0x71009a03a0
+/** One frame of the log's badge list. */
 s32 winLogBadgeListMain(WinWork* wp) {
     return LogListMain(wp, wp->logBadgeCount, wp->logBadgeView, wp->logBadgeIds, 0);
 }
 
-// 0x71009a0af0
+/** One frame of the log's recipe list. */
 s32 winLogFoodListMain(WinWork* wp) {
     return LogListMain(wp, wp->logFoodCount, wp->logFoodView, wp->logFoodIds, 1);
 }
@@ -2909,8 +2935,10 @@ PuniCounter::~PuniCounter() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Plays the counter's closing animation. */
 void PuniCounter::close() { m_Layer.playAnim("Info_Puni_Out", 0, false, false, false); }
 
+/** One frame of the counter: in while the counts are asked for, out after that. */
 void PuniCounter::update() {
     if (!prepare()) {
         return;
@@ -2939,7 +2967,7 @@ void PuniCounter::update() {
             break;
         case 4:
             if (!IsAnimPlaying(m_Layer)) {
-                m_Layer.refresh();
+                m_Layer.hide();
                 m_State = 0;
             }
             break;
@@ -2947,6 +2975,7 @@ void PuniCounter::update() {
     m_Layer.update();
 }
 
+/** Builds the counter's layout once it has loaded; true when that is done. */
 bool PuniCounter::prepare() {
     if (m_Prepared) {
         return true;
@@ -2955,7 +2984,7 @@ bool PuniCounter::prepare() {
         return false;
     }
     m_Layer.build();
-    m_Layer.refresh();
+    m_Layer.hide();
     m_Layer.playAnim("Info_Puni_Off", 0, false, false, false);
     m_Prepared = true;
     return true;
@@ -2963,7 +2992,7 @@ bool PuniCounter::prepare() {
 
 void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value);
 
-// 0x71009a1884
+/** Shows the two counts for a frame, with the changing look when `change` (mri::DispPuniNum). */
 void PuniCounter::dispNum(s32 count1, s32 count2, bool change) {
     m_Count = 1;
     m_Layer.playAnim(change ? "Info_Puni_Change" : "Info_Puni_Default", 1, false, false, false);
@@ -2973,9 +3002,10 @@ void PuniCounter::dispNum(s32 count1, s32 count2, bool change) {
     SetPuniText(&m_Layer, std::string("Txt_Num2_Sdw"), std::string("Info_Puni_02"), count2);
 }
 
-// Layer::setText with a value, in the style of the message (msg::SetTextStyle): node `node`
-// ("part/node" for a part's node) prints message `msgLabel` with `value` (0x71009a1be0).
-// 0x71009a1be0
+/**
+ * Layer::setText with a value, in the style of the message (msg::SetTextStyle): node `node` ("part/node" for
+ * a part's node) prints message `msgLabel` with `value`.
+ */
 void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -3002,7 +3032,6 @@ void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLa
     msg::SetTextStyle(writer, msgLabel.c_str());
     // Printed by a copy of the writer, whose cursor the writer takes after it.
     PrintTextWriter(writer, text, length);
-    // TODO: 0x71001b8d40 (a msg::TextWriter member, not named) before EndPrint.
     writer->EndPrint();
 }
 
@@ -3016,6 +3045,7 @@ Timer::~Timer() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Plays the timer's closing animation and notes when it has ended. */
 void Timer::close() {
     m_Layer.playAnim("Info_Timer_Out", 0, false, false, false);
     bool playing = false;
@@ -3030,6 +3060,7 @@ void Timer::close() {
     }
 }
 
+/** One frame of the timer: in while the time is set, out after that. */
 void Timer::update() {
     if (!prepare()) {
         return;
@@ -3068,7 +3099,7 @@ void Timer::update() {
         case 4:
             if (!IsAnimPlaying(m_Layer)) {
                 m_Closed = true;
-                m_Layer.refresh();
+                m_Layer.hide();
                 m_State = 0;
             }
             break;
@@ -3076,6 +3107,7 @@ void Timer::update() {
     m_Layer.update();
 }
 
+/** Builds the timer's layout once it has loaded; true when that is done. */
 bool Timer::prepare() {
     if (m_Prepared) {
         return true;
@@ -3087,13 +3119,15 @@ bool Timer::prepare() {
     if (m_Layer.m_Model != nullptr) {
         m_Layer.m_Model->m_Translate = vdupq_n_f32(0.0f);
     }
-    m_Layer.refresh();
+    m_Layer.hide();
     m_Prepared = true;
     return true;
 }
 
-// Shows digit `digit` (10: none) on the digital number on locator `lct`, of kind `type`
-// ("Digital_Num_L_Type" for the seconds, "Digital_Num_S_Type" for the hundredths), held still.
+/**
+ * Shows digit `digit` (10: none) on the digital number on locator `lct`, of kind `type` ("Digital_Num_L_Type"
+ * for the seconds, "Digital_Num_S_Type" for the hundredths), held still.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetTimerDigit(Layer& layer, const char* lct, const char* type, s32 digit) {
     std::string part(lct);
@@ -3116,13 +3150,19 @@ __attribute__((always_inline)) inline void SetTimerDigit(Layer& layer, const cha
     }
 }
 
-// The last decimal digit of a two-digit count. A function of its own: simplified before it is
-// inlined, its remainder stays 8 bits wide and pairs with setTime's 8-bit division by 10
+/**
+ * The last decimal digit of a two-digit count.
+ */
+// FAKE: a function of its own: simplified before it is inlined, its remainder stays 8 bits wide and pairs with
+// setTime's 8-bit division by 10.
 inline s8 OnesDigit(s8 value) {
     return value % 10;
 }
 
-// 0x71009a272c
+/**
+ * Shows `seconds` and `hundredths` on the digits for a frame, opening the timer when `show` and closing it
+ * otherwise (wld::CountDownMain).
+ */
 void Timer::setTime(s32 seconds, s32 hundredths, bool show) {
     if (!show) {
         close();
@@ -3153,7 +3193,6 @@ void Timer::setTime(s32 seconds, s32 hundredths, bool show) {
     SetTimerDigit(m_Layer, "Lct_Digital_Num_S2", "Digital_Num_S_Type", hundredths % 10);
 }
 
-// 0x71009a3218
 KpaUI::KpaUI(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Node = g_SceneNodes->addNode("KpaUI");
     m_KeyLayer.setup("Info_kpa", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
@@ -3166,6 +3205,7 @@ KpaUI::~KpaUI() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Shows Bowser's displays, with his life if DispLife asked for it. */
 void KpaUI::show() {
     m_KeyLayer.show();
     bool life = m_LifeShown;
@@ -3184,6 +3224,7 @@ void KpaUI::show() {
     }
 }
 
+/** Sets the text and animations of the key guide on locator `lct`. */
 void KpaUI::setKey(const char* lct, const char* textNode, const char* msgLabel, const char* typeAnim,
                    const char* inAnim) {
     if (textNode != nullptr && msgLabel != nullptr) {
@@ -3199,14 +3240,16 @@ void KpaUI::setKey(const char* lct, const char* textNode, const char* msgLabel, 
     }
 }
 
+/** Hides the key guides. */
 void KpaUI::keySettingHide() {
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 1, false, false, false);
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 1, false, false, false);
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 1, false, false, false);
     m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
-    m_ButtonLayer.refresh();
+    m_ButtonLayer.hide();
 }
 
+/** The key guides of Bowser on land: ground pound, fire breath, jump. */
 void KpaUI::keySettingGround() {
     setKey("Lct_KeyAssign_1", "Txt_KeyAssign_L", "KPA_KeyAssign_Hipdrop", "Unit_Status_Key_Type_Other",
            "Unit_Status_Key_L_In");
@@ -3219,6 +3262,7 @@ void KpaUI::keySettingGround() {
     m_ButtonLayer.show();
 }
 
+/** The key guides of Bowser under water: fire breath, swim. */
 void KpaUI::keySettingSea() {
     setKey("Lct_KeyAssign_1", "Txt_KeyAssign_M", "KPA_KeyAssign_Breath", "Unit_Status_Key_Type_B",
            "Unit_Status_Key_M_In");
@@ -3230,6 +3274,7 @@ void KpaUI::keySettingSea() {
     m_ButtonLayer.show();
 }
 
+/** The key guides of the Plane Mode game: up, down, let go. */
 void KpaUI::keySettingPlane() {
     setKey("Lct_KeyAssign_3", "Txt_KeyAssign_M", "Game_Key_yuu00_Up", "Unit_Status_Key_Type_Other",
            "Unit_Status_Key_M_In");
@@ -3242,6 +3287,7 @@ void KpaUI::keySettingPlane() {
     m_ButtonLayer.show();
 }
 
+/** The key guides of the Tube Mode game: jump, small jump. */
 void KpaUI::keySettingRoll() {
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 0, false, false, false);
     setKey("Lct_KeyAssign_2", "Txt_KeyAssign_M", "Game_Key_yuu02_Jamp", "Unit_Status_Key_Type_A",
@@ -3253,6 +3299,7 @@ void KpaUI::keySettingRoll() {
     m_ButtonLayer.show();
 }
 
+/** The key guide of the Paper Mode game. */
 void KpaUI::keySettingPaper() {
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 0, false, false, false);
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
@@ -3263,8 +3310,10 @@ void KpaUI::keySettingPaper() {
     m_ButtonLayer.show();
 }
 
+/** Asks the HUD manager to delete the displays. */
 void KpaUI::close() { m_Destroy = true; }
 
+/** Builds the two layouts once they have loaded; true when that is done. */
 bool KpaUI::prepare() {
     if (m_Prepared) {
         return true;
@@ -3274,9 +3323,9 @@ bool KpaUI::prepare() {
     }
     m_KeyLayer.build();
     m_KeyLayer.playAnim("Info_kpa_Coin_Loop", 0, false, false, false);
-    m_KeyLayer.refresh();
+    m_KeyLayer.hide();
     m_ButtonLayer.build();
-    m_ButtonLayer.refresh();
+    m_ButtonLayer.hide();
     m_KeyLayer.playPartAnim("Lct_KPA", "N_WaitA1", 0, false, false, false);
     m_KeyLayer.getPartModel("Lct_KPA")->m_Obj->m_MenuDrawMode = gfx::models::DefaultObj::MENU_DRAW_MODE;
     m_LifeShown = false;
@@ -3286,11 +3335,12 @@ bool KpaUI::prepare() {
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 1, false, false, false);
     m_ButtonLayer.playPartAnim("Lct_KeyAssign_3", "Unit_Status_Key_Hide", 1, false, false, false);
     m_ButtonLayer.playAnim("Info_Status_Key_Hide", 1, false, false, false);
-    m_ButtonLayer.refresh();
+    m_ButtonLayer.hide();
     m_Prepared = true;
     return true;
 }
 
+/** One frame of the two layouts. */
 void KpaUI::update() {
     if (prepare()) {
         m_KeyLayer.update();
@@ -3298,7 +3348,6 @@ void KpaUI::update() {
     }
 }
 
-// 0x71009a4568
 Status::Status(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("Shop_Normal");
     m_Layer.setup("Shop_Normal", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
@@ -3311,8 +3360,10 @@ Status::~Status() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Does nothing: the bar stays. */
 void Status::close() {}
 
+/** Builds the two layouts once they have loaded; true when that is done. */
 bool Status::prepare() {
     if (m_Prepared) {
         return true;
@@ -3324,9 +3375,9 @@ bool Status::prepare() {
     if (m_Layer.m_Model != nullptr) {
         m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, -210.0f, 0.0f};
     }
-    m_Layer.refresh();
+    m_Layer.hide();
     m_KeyLayer.build();
-    m_KeyLayer.refresh();
+    m_KeyLayer.hide();
     m_Layer.playAnim("Shop_Normal_Name_Hide", 0, false, false, false);
     m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 1, false, false, false);
     m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Title", "Shop_Info_02");
@@ -3342,6 +3393,7 @@ bool Status::prepare() {
     return true;
 }
 
+/** Shows or hides the counter of Pianta tokens; with `onlyLayout` nothing but the counter shows. */
 void Status::monteOn(bool show, bool onlyLayout) {
     m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Monte", 0, false, false, false);
     if (!show) {
@@ -3364,7 +3416,7 @@ void Status::monteOn(bool show, bool onlyLayout) {
                      false);
 }
 
-// 0x71009a502c
+/** Moves the token count shown towards `count`, with the sound of its kind. */
 void Status::updateTokenCount(s32 count) {
     s32 shown = m_MonteChanging;
     s32 step = 0;
@@ -3395,13 +3447,14 @@ void Status::updateTokenCount(s32 count) {
             }
         }
     }
-    // FAKE: volatile read: main reads the count again after the sounds' merge instead of keeping
-    // the stored value in a register.
+    // FAKE: volatile read: main reads the count again after the sounds' merge instead of keeping the stored
+    // value in a register.
     s32 shownNow = *static_cast<volatile s32*>(&m_MonteChanging);
     m_Layer.setPartText("Lct_Info_Token", "Txt_Num", "Shop_Token_Num", shownNow, 0, 0, 0);
     m_Layer.setPartText("Lct_Info_Token", "Txt_Num_Sdw", "Shop_Token_Num", m_MonteChanging, 0, 0, 0);
 }
 
+/** Starts the item display of the shop-style info. */
 void Status::setupItem() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 have = 0;
@@ -3426,6 +3479,7 @@ void Status::setupItem() {
     m_Layer.setPartText("Lct_Info_Shop_01", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", max, 0, 0, 0);
 }
 
+/** Shows the item counts; `yuu` leaves the layout as it is (the StatusItemOn_yuu native). */
 void Status::itemOn(bool yuu) {
     if (yuu) {
         m_ShopItemOn = true;
@@ -3442,6 +3496,7 @@ void Status::itemOn(bool yuu) {
     m_Layer.playAnim("Shop_Normal_Layout_TokenOff", 1, false, false, false);
 }
 
+/** Shows the counter of shine sprites. */
 void Status::shineOn() {
     m_TokenKind = TOKEN_KIND_SHINE;
     m_MonteChanging = pouch::g_PouchData->superCoin;
@@ -3456,6 +3511,7 @@ void Status::shineOn() {
     m_Layer.playAnim("Shop_Normal_Layout_TokenOn", 1, false, false, false);
 }
 
+/** Shows the counter of star pieces. */
 void Status::starPieceOn() {
     m_TokenKind = TOKEN_KIND_STAR_PIECE;
     m_MonteChanging = pouch::g_PouchData->starPiece;
@@ -3470,6 +3526,7 @@ void Status::starPieceOn() {
     m_Layer.playAnim("Shop_Normal_Layout_TokenOn", 1, false, false, false);
 }
 
+/** One frame of the bar: counts towards the pouch's numbers, unless a script holds them. */
 void Status::update() {
     if (!prepare()) {
         return;
@@ -3507,6 +3564,7 @@ void Status::update() {
     m_KeyLayer.update();
 }
 
+/** The entry of s_UISelectWindowData for the window's kind, or null. */
 const UISelectWindowData* SelectWork::getWindowData() const {
     s32 index = getKindIndex();
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
@@ -3520,6 +3578,7 @@ const UISelectWindowData* SelectWork::getWindowData() const {
     return nullptr;
 }
 
+/** Moves the cursor towards the selected row, half the way each frame unless `immediate`. */
 void SelectWork::updateCursorPos(bool immediate) {
     s32 index = getKindIndex();
     const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
@@ -3534,6 +3593,7 @@ void SelectWork::updateCursorPos(bool immediate) {
     cursorPos.y = y;
 }
 
+/** `name` with the animation prefix of the window's kind. */
 std::string SelectWindow::getAnimName(const char* name) {
     s32 index = m_Work->getKindIndex();
     const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
@@ -3541,7 +3601,7 @@ std::string SelectWindow::getAnimName(const char* name) {
     return std::string(data[index].animPrefix) + std::string(name);
 }
 
-// Declared in ui/hud/select_window.h.
+/** Declared in ui/hud/select_window.h. */
 void ResetSelectWork(SelectWork* work) {
     work->flags = 0;
     work->kind.type = SELECT_VALUE_INT;
@@ -3552,7 +3612,6 @@ void ResetSelectWork(SelectWork* work) {
     work->hasLayout = false;
 }
 
-// 0x71009a5dfc
 SelectWindow::SelectWindow(Manager* manager)
     : Item(manager),
       m_Price(0),
@@ -3570,12 +3629,14 @@ SelectWindow::SelectWindow(Manager* manager)
     build();
 }
 
+/** Loads the cursor layout, then the window of the kind the work holds. */
 void SelectWindow::build() {
     m_Layer.setup("Cursor_Finger", m_Node, FindScene("fldScene2d"), false);
-    m_Layer.setOnLoaded([this] { m_Layer.hide(); });
+    m_Layer.setOnLoaded([this] { m_Layer.hideOutOfLine(); });
     buildWindow(m_Work->getKindIndex());
 }
 
+/** Loads the window layout of kind `kind`. */
 void SelectWindow::buildWindow(s32 kind) {
     Layer& layer = m_WindowLayer;
     SceneNode* root = m_Node;
@@ -3584,7 +3645,7 @@ void SelectWindow::buildWindow(s32 kind) {
         g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UISelectWindowData"));
     layer.setup(data[kind].layoutName, root, scene, false);
     m_WindowLayer.setOnLoaded([kind, this] {
-        m_WindowLayer.hide();
+        m_WindowLayer.hideOutOfLine();
         if (m_WindowLayer.m_Model != nullptr) {
             m_WindowLayer.m_Model->m_Translate = math::Vec3(0.0f, 0.0f, -2000.0f)._v;
         }
@@ -3606,8 +3667,10 @@ SelectWindow::~SelectWindow() {
     g_SceneNodes->removeNode(m_Node);
 }
 
+/** Whether update has built the window. */
 bool SelectWindow::prepare() { return m_Prepared; }
 
+/** The title shown with the next window. */
 void SelectWindow::setArgTitle(const char* title) {
     if (title != nullptr) {
         m_ArgTitle = std::string(title);
@@ -3619,8 +3682,7 @@ void SelectWindow::setArgTitle(const char* title) {
 }  // namespace hud
 }  // namespace ui
 
-// The requests' contents labels (src/script/gor_Irai.cpp) and the request client's label.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The requests' contents labels (src/script/gor_Irai.cpp) and the request client's label. */
 extern const wld::btl::unit::UnitWork s_IraiContents[] __attribute__((visibility("hidden")));
 namespace gor_Irai {
 const char* GetIraiClient(s32 no);
@@ -3631,7 +3693,7 @@ namespace hud {
 
 namespace {
 
-// The entry of s_UISelectWindowData for the kind `work` holds.
+/** The entry of s_UISelectWindowData for the kind `work` holds. */
 inline const UISelectWindowData& KindData(const SelectWork* work) {
     s32 index = work->getKindIndex();
     const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
@@ -3639,11 +3701,11 @@ inline const UISelectWindowData& KindData(const SelectWork* work) {
     return data[index];
 }
 
-// The part locator of row `index`: "Lct_Pos_01" to "Lct_Pos_10", the rows taking turns.
+/** The part locator of row `index`: "Lct_Pos_01" to "Lct_Pos_10", the rows taking turns. */
 inline std::string RowLocator(s32 index) {
     s32 number = index % 10 + 1;
-    // FAKE: the length is given: how `const char*` constructors are inlined depends on the number
-    // of cold calls in the unit.
+    // FAKE: the length is given: how `const char*` constructors are inlined depends on the number of cold
+    // calls in the unit.
     std::string name("Lct_Pos_", 8);
     if (number < 10) {
         name += "0";
@@ -3652,7 +3714,7 @@ inline std::string RowLocator(s32 index) {
     return name;
 }
 
-// The same for a row number kept in a byte (hideRows): the remainder and the number stay bytes.
+/** The same for a row number kept in a byte (hideRows): the remainder and the number stay bytes. */
 inline std::string RowLocator(u8 index) {
     u8 number = index % 10 + 1;
     std::string name = "Lct_Pos_";
@@ -3663,9 +3725,11 @@ inline std::string RowLocator(u8 index) {
     return name;
 }
 
-// The name the seen flags of window kind `kind` carry, empty for the kinds without them.
-// Case order matters: getSeenFlag's later `kind == JOHOYAPERFECT` test is not threaded through the
-// switch default only when the cases are listed in this order.
+/**
+ * The name the seen flags of window kind `kind` carry, empty for the kinds without them. Case order matters:
+ * getSeenFlag's later `kind == JOHOYAPERFECT` test is not threaded through the switch default only when the
+ * cases are listed in this order.
+ */
 inline std::string SeenFlagKind(s32 kind) {
     std::string name("");
     switch (kind) {
@@ -3696,7 +3760,7 @@ __attribute__((used)) static std::string KeepSeenFlagKindTable(s32 kind) {
     return SeenFlagKind(kind);
 }
 
-// Whether row `index` is inside the window's view.
+/** Whether row `index` is inside the window's view. */
 inline bool IsRowShown(const SelectWork* work, s32 index) {
     f32 y = work->rowHeight * -index + 0.0f + work->scroll;
     if (work->rowHeight + work->rowHeight > y) {
@@ -3707,12 +3771,12 @@ inline bool IsRowShown(const SelectWork* work, s32 index) {
 
 }  // namespace
 
-// 0x71009a6688
+/** Closes the window with its sound, and takes the cursor and the explanation away. */
 void SelectWindow::close() {
     snd::se::Play("", "SE_SYS_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     m_WindowLayer.playAnim(getAnimName("Out").c_str(), 0, false, false, false);
     g_Manager->m_Explain->out(1);
-    m_Layer.hide();
+    m_Layer.hideOutOfLine();
     m_ArgTitle.clear();
     if (!SeenFlagKind(m_Work->getKindIndex()).empty()) {
         setSeenFlag(m_Work->cursor);
@@ -3720,12 +3784,13 @@ void SelectWindow::close() {
     m_BuildStep = 4;
 }
 
+/** Whether item `index` was seen before. */
 inline bool IsSeenFlag(SelectWindow* self, s32 index) {
     std::string flag = self->getSeenFlag(index);
     return !flag.empty() && pouch::g_Switch->getGswf(flag.c_str());
 }
 
-// 0x71009a6a08
+/** Sets the event flag that item `index` was seen. */
 void SelectWindow::setSeenFlag(s32 index) {
     std::string flag = getSeenFlag(index);
     if (!flag.empty()) {
@@ -3736,7 +3801,7 @@ void SelectWindow::setSeenFlag(s32 index) {
     }
 }
 
-// 0x71009a753c
+/** The name of the event flag that item `index` was seen, "GSWF_EVT_<kind>_ADDED_<id>". */
 std::string SelectWindow::getSeenFlag(s32 index) {
     s32 kind = m_Work->getKindIndex();
     std::string name = SeenFlagKind(kind);
@@ -3748,6 +3813,7 @@ std::string SelectWindow::getSeenFlag(s32 index) {
     return std::string("GSWF_EVT_") + name + std::string("_ADDED_") + std::to_string(id);
 }
 
+/** Shows the rows of the list once the window has come in. */
 void SelectWindow::setupRows() {
     m_WindowLayer.playAnim(m_ShowLine != 0 ? "Wdw_Select_Item_Line_On" : "Wdw_Select_Item_Line_Off", 3,
                            false, false, false);
@@ -3794,6 +3860,7 @@ void SelectWindow::setupRows() {
     m_BuildStep++;
 }
 
+/** Takes the erased item out of the list and closes the rows up over it. */
 void SelectWindow::updateErase() {
     SelectWork* work = g_Manager->m_SelectWindow->m_Work;
     // Every step but the first draws the rows closing up over the erased one.
@@ -3817,7 +3884,7 @@ void SelectWindow::updateErase() {
         break;
     }
     case 1:
-        m_Layer.hide();
+        m_Layer.hideOutOfLine();
         playRowAnim(m_EraseIndex, "Deposit", 2, -1);
         m_EraseRequest++;
         break;
@@ -3901,7 +3968,7 @@ void SelectWindow::updateErase() {
     }
 }
 
-// 0x71009a6e54
+/** One frame of the window: loading, the rows, the erased item, closing. */
 void SelectWindow::update() {
     switch (m_BuildStep) {
     case 0:
@@ -3925,9 +3992,9 @@ void SelectWindow::update() {
                 break;
             }
         }
-        m_WindowLayer.hide();
-        g_Manager->m_SelectWindow->m_WindowLayer.hide();
-        g_Manager->m_SelectWindow->m_Layer.hide();
+        m_WindowLayer.hideOutOfLine();
+        g_Manager->m_SelectWindow->m_WindowLayer.hideOutOfLine();
+        g_Manager->m_SelectWindow->m_Layer.hideOutOfLine();
         m_Arg = -1;
         m_BuildStep = 1;
         break;
@@ -3939,7 +4006,7 @@ void SelectWindow::update() {
     m_WindowLayer.update();
 }
 
-// 0x71009a7d70
+/** Keeps the price (and the BP of a badge) of item `index` for the shop window kinds. */
 void SelectWindow::setSelectValue(s32 kind, s32 index) {
     const SelectWork::Item& item = m_Work->items[index];
     switch (kind) {
@@ -3968,7 +4035,7 @@ void SelectWindow::setSelectValue(s32 kind, s32 index) {
     }
 }
 
-// 0x71009a7e10
+/** Sets whether item `index` can be chosen; with `sameMode` every other row of the same item too. */
 void SelectWindow::setSelectable(s32 index, bool selectable, bool sameMode) {
     SelectWork* work = m_Work;
     if (!sameMode) {
@@ -3992,11 +4059,15 @@ void SelectWindow::setSelectable(s32 index, bool selectable, bool sameMode) {
     }
 }
 
+/** The name of a row's animation. */
 inline std::string RowAnimName(const char* prefix, const char* anim) {
     return std::string(prefix) + std::string(anim);
 }
 
-// 0x71009a7f80
+/**
+ * Plays animation `anim` (Default, Select, Push, or their Disable forms) on channel `channel` of row `index`,
+ * from `frame` when not negative.
+ */
 void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 frame) {
     if (m_Work->items[index].flags & ITEM_DISABLED) {
         if (strcmp(anim, "Default") == 0) {
@@ -4010,8 +4081,8 @@ void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 fra
     std::string lct = RowLocator(index);
     std::string name = RowAnimName(KindData(m_Work).rowAnimPrefix, anim).c_str();
     const char* lctName = lct.c_str();
-    // FAKE: main reads the locator's text before the empty test; without this the select is moved
-    // into the non-empty path.
+    // FAKE: main reads the locator's text before the empty test; without this the select is moved into the
+    // non-empty path.
     FAKE_VALUE(lctName);
     const char* animName = name.c_str();
     if (m_WindowLayer.m_Parts.empty()) {
@@ -4033,7 +4104,7 @@ void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 fra
     }
 }
 
-// 0x71009a8638
+/** Shows row `cursor` selected if it is in view, and row `prev` back as default. */
 void SelectWindow::updateRowSelect(s32 cursor, s32 prev) {
     if (cursor >= 0 && IsRowShown(m_Work, cursor)) {
         playRowAnim(cursor, "Select", 0, -1);
@@ -4043,7 +4114,7 @@ void SelectWindow::updateRowSelect(s32 cursor, s32 prev) {
     }
 }
 
-// 0x71009a8780
+/** Hides the ten row parts. */
 void SelectWindow::hideRows() {
     for (s32 i = 0; i < 10; i++) {
         std::string lct = RowLocator(static_cast<u8>(i));
@@ -4051,18 +4122,18 @@ void SelectWindow::hideRows() {
     }
 }
 
-// Pointers to Mario's max HP/FP/BP (src/ui/hud/selector.cpp).
+/** Pointers to Mario's max HP/FP/BP (src/ui/hud/selector.cpp). */
 extern s16* s_MarioStats[3] __attribute__((visibility("hidden")));
 
 namespace {
 
-// The partners in row order (the GC party ids; the list the selector keeps is the same).
+/** The partners in row order (the GC party ids; the list the selector keeps is the same). */
 const u16 s_RowPartyIds[7] = {1, 2, 5, 4, 6, 3, 7};
 
-// What each row of Mario's level-up window adds (HP, FP, BP).
+/** What each row of Mario's level-up window adds (HP, FP, BP). */
 const s32 s_LevelGains[3] = {5, 5, 3};
 
-// The icons of the partners, and the labels of the rows' news.
+/** The icons of the partners, and the labels of the rows' news. */
 const char* const s_PartyIcons[7] = {"ICON_ID_BATTLE_KURIBO", "ICON_ID_BATTLE_KAME",   "ICON_ID_BATTLE_CLOUD",
                                      "ICON_ID_BATTLE_YOSHI",  "ICON_ID_BATTLE_VIVIAN", "ICON_ID_BATTLE_BOMB",
                                      "ICON_ID_BATTLE_CHUCHU"};
@@ -4071,7 +4142,7 @@ __attribute__((used)) const char* const s_AfterLabels[7] = {
     "salari_after_009", "salari_after_010", "salari_after_011", "salari_after_012",
     "salari_after_013", "salari_after_014", "salari_after_015"};
 
-// An entry of s_UIAcMasterData (0x38 bytes).
+/** An entry of s_UIAcMasterData (0x38 bytes). */
 struct AcMasterData {
     const char* name;      // the master's message label
     const char* readFlag;  // 0x8: the message that is read once the master is
@@ -4080,7 +4151,7 @@ struct AcMasterData {
     u8 pad_30[0x38 - 0x30];
 };
 
-// The node of the row's locator `lct` called `node`, as long as its text pane lives.
+/** The node of the row's locator `lct` called `node`, as long as its text pane lives. */
 inline gfx::shapes::TextPane* FindRowPane(Layer& layer, const char* lct, const char* node) {
     UI* ui = layer.findUI(lct, node);
     if (ui == nullptr) {
@@ -4089,7 +4160,7 @@ inline gfx::shapes::TextPane* FindRowPane(Layer& layer, const char* lct, const c
     return ui->m_TextPane.get();
 }
 
-// The icon texture of the item called `id`, or null when it has none.
+/** The icon texture of the item called `id`, or null when it has none. */
 inline const char* GetItemIconTexture(Manager* manager, const char* id) {
     const wld::fld::item::ItemData* item = wld::fld::item::GetData(id);
     if (item == nullptr || item->icon == nullptr) {
@@ -4098,7 +4169,7 @@ inline const char* GetItemIconTexture(Manager* manager, const char* id) {
     return manager->getIconTextureName(item->icon, true);
 }
 
-// The Yoshi's icon by its colour.
+/** The Yoshi's icon by its colour. */
 inline const char* YoshiIcon(s8 color) {
     switch (color) {
     case 0:
@@ -4123,7 +4194,7 @@ __attribute__((used)) static const char* KeepYoshiIconTable(s8 color) {
     return YoshiIcon(color);
 }
 
-// The icon of the party select window's row for partner `partner`; the Yoshi's follows its colour.
+/** The icon of the party select window's row for partner `partner`; the Yoshi's follows its colour. */
 inline const char* PartyIcon(u32 partner) {
     const char* icon = s_PartyIcons[partner];
     if (strcmp(icon, "ICON_ID_BATTLE_YOSHI") == 0) {
@@ -4132,7 +4203,7 @@ inline const char* PartyIcon(u32 partner) {
     return icon;
 }
 
-// Prints `text` in the style of message `label` through a copy of the pane's writer.
+/** Prints `text` in the style of message `label` through a copy of the pane's writer. */
 inline void PrintRowText(gfx::shapes::TextPane* pane, const std::string& label, const char16_t* text,
                          s32 length) {
     msg::TextWriter writer(*pane->m_Writer);
@@ -4143,7 +4214,7 @@ inline void PrintRowText(gfx::shapes::TextPane* pane, const std::string& label, 
     writer.EndPrint();
 }
 
-// Whether the model on locator `lct` of `layer` has an animation on channel `channel`.
+/** Whether the model on locator `lct` of `layer` has an animation on channel `channel`. */
 inline bool HasPartAnim(Layer& layer, const char* lct, s32 channel) {
     BindModel* part = layer.findPartModel(lct);
     return part != nullptr && part->m_Obj->m_AnimSet->m_Anims[channel].get() != nullptr;
@@ -4151,8 +4222,10 @@ inline bool HasPartAnim(Layer& layer, const char* lct, s32 channel) {
 
 }  // namespace
 
-// Draws row `index` with its place `y` known: its texts, its icon and the animations of its parts.
-// Not static: main inlines it at the link, after its own calls (their sites are not cold in it).
+/**
+ * Draws row `index` with its place `y` known: its texts, its icon and the animations of its parts. Not
+ * static: main inlines it at the link, after its own calls (their sites are not cold in it).
+ */
 void DrawRowParts(SelectWindow* self, s32 index, const wld::fld::item::ItemData* item, u16 rowFlags, f32 y,
                          s32 price) {
     s32 kind = self->m_Work->getKindIndex();
@@ -4433,7 +4506,7 @@ void DrawRowParts(SelectWindow* self, s32 index, const wld::fld::item::ItemData*
     }
 }
 
-// 0x71009a92d8
+/** Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not negative. */
 void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     f32 rowHeight = m_Work->rowHeight;
     u16 itemId = m_Work->items[index].itemId;
@@ -4481,7 +4554,7 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     }
 }
 
-// 0x71009aac2c
+/** Shows the scroll bar when the list has more items than rows. */
 void SelectWindow::updateScrollAnim() {
     Layer& layer = m_WindowLayer;
     s32 count = m_Work->itemCount;
@@ -4492,7 +4565,7 @@ void SelectWindow::updateScrollAnim() {
     }
 }
 
-// 0x71009aad70
+/** Updates the scroll bar. */
 void SelectWindow::updateScrollBar() {
     if (m_WindowLayer.m_Parts.empty()) {
         return;
@@ -4506,7 +4579,7 @@ void SelectWindow::updateScrollBar() {
     winPlayTypeAnim(m_WindowLayer.findPartModel("Lct_Scroll"), std::string(scrollName), std::string("QuestCenter"));
 }
 
-// 0x71009ab220
+/** Prints message `label` on the window's title. */
 void SelectWindow::printTitle(const char* label) {
     if (m_WindowLayer.m_Model == nullptr || m_WindowLayer.m_Root == nullptr) {
         return;
@@ -4527,7 +4600,7 @@ void SelectWindow::printTitle(const char* label) {
     writer.EndPrint();
 }
 
-// 0x71009ab394
+/** The title of the window's kind, with its addition for a list of one item. */
 static inline std::string GetDefaultSelectTitle(SelectWindow* window) {
     const UISelectWindowData& data = KindData(window->m_Work);
     std::string title(data.title);
@@ -4537,6 +4610,7 @@ static inline std::string GetDefaultSelectTitle(SelectWindow* window) {
     return title;
 }
 
+/** The title a script set, or the kind's. */
 std::string SelectWindow::getTitle() {
     if (!m_ArgTitle.empty()) {
         return std::string(m_ArgTitle);
@@ -4544,16 +4618,17 @@ std::string SelectWindow::getTitle() {
     return GetDefaultSelectTitle(this);
 }
 
-// main has it in another unit (its sort's closure is $_0 there). Defined last, so that its
-// closure comes after SelectWindow's ($_0, $_1) in this one.
-// 0x710099bb20
+/**
+ * main has it in another unit (its sort's closure is $_0 there). Defined last, so that its closure comes
+ * after SelectWindow's ($_0, $_1) in this one.
+ */
 void winLogEnemyListMake(WinWork* wp) {
     wp->sortTypes[6] = 0;
     wp->logEnemyKnown = 0;
     wp->logEnemies.clear();
     for (s32 i = 0; i < GetMonosiriEntryCount(); i++) {
-        const WinMonosiriEntry* entry = &GetMonosiriEntries()[i];
-        if (entry->logEntry == nullptr) {
+        const MonosiriData* entry = &GetMonosiriEntries()[i];
+        if (entry->logText == nullptr) {
             continue;
         }
         wp->logEnemies.emplace_back(entry);
@@ -4563,15 +4638,17 @@ void winLogEnemyListMake(WinWork* wp) {
     }
     if (!wp->logEnemies.empty()) {
         std::sort(wp->logEnemies.begin(), wp->logEnemies.end(),
-                  [](const WinMonosiriEntry* a, const WinMonosiriEntry* b) { return a->no < b->no; });
+                  [](const MonosiriData* a, const MonosiriData* b) { return a->picture < b->picture; });
     }
     wp->logEnemyCursor = 0;
     wp->logEnemyTop = 0;
     wp->logEnemyCount = static_cast<s32>(wp->logEnemies.size());
 }
 
-// Out of line: src/script/ui/model.cpp calls it and gets it only at the link. Defined last so that
-// its lambda takes the last number of the unit's lambdas (`$_N`), after the callbacks' ones.
+/**
+ * Out of line: src/script/ui/model.cpp calls it and gets it only at the link. Defined last so that its lambda
+ * takes the last number of the unit's lambdas (`$_N`), after the callbacks' ones.
+ */
 gfx::SceneObj* FindScene(const char* name) {
     std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
     std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(

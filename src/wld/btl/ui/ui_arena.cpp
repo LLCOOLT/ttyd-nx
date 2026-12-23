@@ -1,4 +1,4 @@
-// The Glitz Pit's battle UI (unit wld/btl/ui/ui_arena, 0x7100abbac0).
+// The Glitz Pit's battle UI (unit wld/btl/ui/ui_arena).
 
 #include <cstring>
 
@@ -20,18 +20,18 @@ namespace ui {
 
 namespace {
 
-// The manager's work (Manager::m_Works) that holds the match's condition message.
+/** The manager's work (Manager::m_Works) that holds the match's condition message. */
 const s32 ARENA_WORK = 8;
-// The text panes' flags and the size of the text buffer.
+/** The text panes' flags and the size of the text buffer. */
 const u32 REQUEST_TEXT_FLAGS = 0x20004;
 const s32 REQUEST_TEXT_SIZE = 0x100;
-// The window's place while it opens.
+/** The window's place while it opens. */
 const f32 WINDOW_OPEN_Z = 20.0f;
 
-// BattleWork::m_SeqEnd: past the end's first step the record's own judgement is shown.
+/** BattleWork::m_SeqEnd: past the end's first step the record's own judgement is shown. */
 const s32 SEQ_END_JUDGED = 0x7000001;
 
-// The value of the battle parameter called `name` (the search has no end: the name must exist).
+/** The value of the battle parameter called `name` (the search has no end: the name must exist). */
 inline f32 FindParamValue(const char* name) {
     data::ParamData* param =
         static_cast<data::ParamData*>(data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -42,7 +42,7 @@ inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// The number the message's argument gives (a float is truncated; unknown types give 0).
+/** The number the message's argument gives (a float is truncated; unknown types give 0). */
 inline s32 GetArgValue(const Manager::WorkValue& arg) {
     switch (arg.m_Type) {
     case unit::UNITWORK_POINTER:
@@ -50,30 +50,30 @@ inline s32 GetArgValue(const Manager::WorkValue& arg) {
     case unit::UNITWORK_INT:
         return static_cast<s32>(arg.m_Value);
     case unit::UNITWORK_FLOAT:
+        // The value holds the float's bits.
         return static_cast<s32>(*reinterpret_cast<const f32*>(&arg.m_Value));
     default:
         return 0;
     }
 }
 
-// Plays the window's sound `flag` under `name`.
-// FAKE: always_inline: built in a helper the Fade temporaries get lifetime markers and share one slot as in main;
-// plain inline stays a call (update is over the inliner's budget).
+/** Plays the window's sound `flag` under `name`. */
+// FAKE: always_inline: built in a helper the Fade temporaries get lifetime markers and share one slot as in
+// main; plain inline stays a call (update is over the inliner's budget).
 inline __attribute__((always_inline)) void PlaySe(const char* name, const char* flag) {
     snd::se::Play(name, flag, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// How a condition stands while the battle runs (UIArena::m_RuleResult).
+/** How a condition stands while the battle runs (UIArena::m_RuleResult). */
 const s32 RULE_OPEN = 0;
 const s32 RULE_BROKEN = 1;
 const s32 RULE_LOOSE = 2;
 const s32 RULE_KEPT_TURN = 4;
 const s32 RULE_KEPT = 6;
-// The bit of m_RuleResult that shows the success.
+/** The bit of m_RuleResult that shows the success. */
 const s32 RULE_KEPT_BIT = 4;
 
-// A "fewer than" condition: broken once `n` reached m_RuleParam2, loose once it reached
-// m_RuleParam.
+/** A "fewer than" condition: broken once `n` reached m_RuleParam2, loose once it reached m_RuleParam. */
 inline s32 CheckLess(FieldBattleInfo* rec, s32 n) {
     if (n < static_cast<s32>(rec->m_RuleParam2)) {
         return n >= static_cast<s32>(rec->m_RuleParam) ? RULE_LOOSE : RULE_OPEN;
@@ -81,7 +81,7 @@ inline s32 CheckLess(FieldBattleInfo* rec, s32 n) {
     return RULE_BROKEN;
 }
 
-// An "at least" condition: kept once `n` reached m_RuleParam, loose once it reached m_RuleParam2.
+/** An "at least" condition: kept once `n` reached m_RuleParam, loose once it reached m_RuleParam2. */
 inline s32 CheckMore(FieldBattleInfo* rec, s32 n) {
     if (n < static_cast<s32>(rec->m_RuleParam)) {
         return n >= static_cast<s32>(rec->m_RuleParam2) ? RULE_LOOSE : RULE_OPEN;
@@ -89,8 +89,10 @@ inline s32 CheckMore(FieldBattleInfo* rec, s32 n) {
     return RULE_KEPT;
 }
 
-// A "wait N turns" condition at turn `turn` with `n` actions so far (`last` is m_RuleParam2,
-// `first` m_RuleParam).
+/**
+ * A "wait N turns" condition at turn `turn` with `n` actions so far (`last` is m_RuleParam2, `first`
+ * m_RuleParam).
+ */
 inline s32 CheckWaitTurn(u32 turn, u32 last, u32 first, s32 n) {
     bool late = turn <= last || last > 0xfe;
     bool acted = n != 0;
@@ -108,6 +110,7 @@ __attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
            wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
+/** The actions the partner has taken in this battle. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline s32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
@@ -115,8 +118,10 @@ __attribute__((always_inline)) inline s32 PartyActions(BattleWork* wp) {
            wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
-// How the match's condition stands from the action record so far (BtlActRec_JudgeRuleKeep's
-// conditions, leaving the record alone; `arena` holds the result shown).
+/**
+ * How the match's condition stands from the action record so far (BtlActRec_JudgeRuleKeep's conditions,
+ * leaving the record alone; `arena` holds the result shown).
+ */
 s32 JudgeRule(BattleWork* wp, UIArena* arena) {
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
     unit::BTLUNIT* mario = wp->getMario();
@@ -303,8 +308,7 @@ s32 JudgeRule(BattleWork* wp, UIArena* arena) {
 
 UIArena::~UIArena() {}
 
-// Creates the window and its check mark.
-// 0x7100abbb08
+/** Creates the window and its check mark. */
 void UIArena::entry() {
     m_State = 0;
     m_WindowState = ARENA_WINDOW_NONE;
@@ -319,15 +323,16 @@ void UIArena::entry() {
     }
 }
 
-// Frees the window.
+/** Frees the window. */
 void UIArena::release() {
     UIBase::release();
 }
 
-// Shows the condition's message until its frames run out (or until A or B, once it has been up
-// SYS_MSG_MIN_DISP_FRAME), then keeps the window standing with how the condition stands, and
-// closes it at the battle's end.
-// 0x7100abbe8c
+/**
+ * Shows the condition's message until its frames run out (or until A or B, once it has been up
+ * SYS_MSG_MIN_DISP_FRAME), then keeps the window standing with how the condition stands, and closes it at the
+ * battle's end.
+ */
 void UIArena::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -430,16 +435,15 @@ void UIArena::update() {
     }
 }
 
-// Writes the condition's message (with its number) in the window while it is open.
-// 0x7100abc90c
+/** Writes the condition's message (with its number) in the window while it is open. */
 void UIArena::draw() {
     if (m_State >= 1 && m_State <= 3 && m_WindowState != ARENA_WINDOW_NONE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
         m_Window->setText(work.m_Text, GetArgValue(work.m_Values[0]),
-                          reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request",
+                          work.m_ExpandBuffer, REQUEST_TEXT_SIZE, "Txt_Request",
                           REQUEST_TEXT_FLAGS, 1.0f);
         m_Window->setText(work.m_Text, GetArgValue(work.m_Values[0]),
-                          reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request_Sdw",
+                          work.m_ExpandBuffer, REQUEST_TEXT_SIZE, "Txt_Request_Sdw",
                           REQUEST_TEXT_FLAGS, 1.0f);
         m_Window->show();
         m_Check->show();
@@ -447,18 +451,17 @@ void UIArena::draw() {
     UIBase::draw();
 }
 
-// Does nothing: start() opens the window.
+/** Does nothing: start opens the window. */
 void UIArena::show() {}
 
-// Hides the window and its check mark.
+/** Hides the window and its check mark. */
 void UIArena::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Window->hide();
     m_Check->hide();
 }
 
-// Opens the window with the condition's message, when the message has frames to stay.
-// 0x7100abcb9c
+/** Opens the window with the condition's message, when the message has frames to stay. */
 void UIArena::start() {
     Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
     m_Position = math::Vec3();
@@ -480,6 +483,7 @@ void UIArena::start() {
     m_WindowState = ARENA_WINDOW_MESSAGE;
 }
 
+/** Once the layouts are loaded, readies the object. */
 void UIArena::setup() {
     if (m_Window->isReady()) {
         m_Window->hide();
@@ -489,6 +493,7 @@ void UIArena::setup() {
     }
 }
 
+/** The object's kind, by which Manager::getUI finds it. */
 const UIType* UIArena::getType() {
     return GetStaticType();
 }

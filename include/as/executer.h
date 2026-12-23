@@ -21,13 +21,15 @@ public:
     // The heap the executers, their threads and stacks come from (as::SCRIPT_HEAP).
     static const s32 HEAP = 4;
 
-    // Starts the thread on core `core` (0x71002fd954).
+    /** Starts the thread on core `core`. */
     Executer(Manager* manager, s32 core);
-    // Only the event is finalized here; as::Manager::finalize ends the thread and frees it and
-    // its stack first (DestroyExecuter, src/as/context.cpp).
+    /**
+     * Only the event is finalized here; as::Manager::finalize ends the thread and frees it and
+     * its stack first (DestroyExecuter, src/as/context.cpp).
+     */
     ~Executer() = default;
 
-    // The thread: waits for the event, then runs m_Context once (0x71002fda2c).
+    /** The thread: waits for the event, then runs m_Context once. */
     static void run(void* arg);
 
     Manager* m_Manager = nullptr;

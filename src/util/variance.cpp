@@ -19,7 +19,10 @@ u32 g_HandleNext[HANDLE_TYPE_COUNT];
 s32 g_HandleCounts[HANDLE_TYPE_COUNT];
 u32 g_HandleCapacity[HANDLE_TYPE_COUNT] = {0x2000, 0x2000, 0xc00, 0x400, 0x4000};
 
-// 0x71002f0cf8
+/**
+ * Names `object`, which must not be null, if it still owns its slot; leaves the handle as it is
+ * otherwise. Out of line (util/variance.cpp beside the tables).
+ */
 void HandleBase::set(HandlePtr* object) {
     u32 index = object->m_Index;
     if (index != HANDLE_INDEX_NONE) {
@@ -33,9 +36,7 @@ void HandleBase::set(HandlePtr* object) {
     }
 }
 
-// Makes every type's table, with no slot taken (0x71002f0b38). Main unrolls the loop over the
-// five types.
-// 0x71002f0b38
+/** Makes every type's table, with no slot taken. */
 void InitializeHandles() {
     for (u32 type = 0; type < HANDLE_TYPE_COUNT; type++) {
         u32 capacity = g_HandleCapacity[type];
@@ -60,7 +61,6 @@ namespace gfx {
 
 WorkerPool* g_WorkerPool;
 
-// 0x71002f0f70
 WorkerPool::WorkerPool()
     : m_Core(nn::os::GetCurrentCoreNumber()), m_CoreMask(nn::os::GetThreadAvailableCoreMask()) {
     for (u32 core = 0; core < 64; core++) {

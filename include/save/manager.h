@@ -29,22 +29,24 @@ class Config;
 class Pouch;
 }
 
-// The name the save data is mounted under ("save"; 0x7100eef1d8 holds it).
+// The name the save data is mounted under ("save").
 extern const char* g_MountName;
 
-// The paths the save thread works on. Written with the data cache flushed, since the thread
-// reads them.
+/**
+ * The paths the save thread works on. Written with the data cache flushed, since the thread
+ * reads them.
+ */
 struct Paths {
     static const size_t PATH_SIZE = 0x100;
 
-    // Sets the path of the file to work on: `path`, or the base path when it is null.
+    /** Sets the path of the file to work on: `path`, or the base path when it is null. */
     void setPath(const char* path) {
         char* dst = strncpy(m_Path, path != nullptr ? path : m_BasePath, PATH_SIZE);
         dst[PATH_SIZE - 1] = '\0';
         nn::os::FlushDataCache(dst, PATH_SIZE);
     }
 
-    // Sets the path of the file a copy reads ("" when `path` is null).
+    /** Sets the path of the file a copy reads ("" when `path` is null). */
     void setCopyPath(const char* path) {
         char* dst = strncpy(m_CopyPath, path != nullptr ? path : "", PATH_SIZE);
         m_CopyPath[PATH_SIZE - 1] = '\0';
@@ -58,8 +60,10 @@ struct Paths {
 static_assert(sizeof(Paths) == 0x300, "Paths layout");
 static_assert(offsetof(Paths, m_CopyPath) == 0x200, "Paths layout");
 
-// The task slots of the save thread (what Storage::post fills): three tasks, each with a flag
-// that is set while the slot is free.
+/**
+ * The task slots of the save thread (what Storage::post fills): three tasks, each with a flag
+ * that is set while the slot is free.
+ */
 struct StorageTasks {
     struct Slot {
         std::function<void()> m_Task;
@@ -70,13 +74,12 @@ struct StorageTasks {
     static const s32 SLOT_COUNT = 3;
     static const size_t STACK_SIZE = 0x10000;
 
-    // Starts the save thread ("SAVE_Task") with every slot free (0x710093c550).
+    /** Starts the save thread ("SAVE_Task") with every slot free. */
     StorageTasks();
-    // The save thread: runs each slot it is sent and frees it, until it is sent null
-    // (0x710093c6b0).
+    /** The save thread: runs each slot it is sent and frees it, until it is sent null. */
     static void ThreadFunc(void* arg);
 
-    // Whether the save thread has nothing left to do.
+    /** Whether the save thread has nothing left to do. */
     bool isIdle() const { return m_Slots[0].m_Free && m_Slots[1].m_Free && m_Slots[2].m_Free; }
 
     nn::os::ThreadType m_Thread;         // 0x000
@@ -91,24 +94,30 @@ static_assert(offsetof(StorageTasks, m_Slots) == 0x230, "StorageTasks layout");
 static_assert(sizeof(StorageTasks::Slot) == 0x40, "StorageTasks::Slot layout");
 static_assert(offsetof(StorageTasks::Slot, m_Free) == 0x30, "StorageTasks::Slot layout");
 
-// The files of the save mount (its code is the run of functions at 0x710093b514).
+/** The files of the save mount. */
 class Storage {
 public:
-    // Opens the preselected user and starts the save thread (0x710093b514).
+    /** Opens the preselected user and starts the save thread. */
     Storage();
 
-    // Runs `task` on the save thread in a free slot, which it returns (null when none is free)
-    // (0x710093b5ac); `untracked` leaves it out of m_Current.
+    /**
+     * Runs `task` on the save thread in a free slot, which it returns (null when none is free);
+     * `untracked` leaves it out of m_Current.
+     */
     StorageTasks::Slot* post(const std::function<void()>& task, bool untracked);
-    // Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and
-    // its directories when it is opened for writing (0x710093b764).
+    /**
+     * Mounts the save data and opens `path` with nn::fs::OpenMode `mode`, creating the file and its
+     * directories when it is opened for writing.
+     */
     void open(const char* path, int mode);
-    // Reads and decrypts the open file into `buffer` (`size` bytes); `readSize` is what the
-    // decryption gave, 0 when the file was damaged (0x710093b8b4).
+    /**
+     * Reads and decrypts the open file into `buffer` (`size` bytes); `readSize` is what the
+     * decryption gave, 0 when the file was damaged.
+     */
     nn::Result read(void* buffer, size_t size, size_t* readSize);
-    // Encrypts `size` bytes of `buffer` into the open file (0x710093bb5c).
+    /** Encrypts `size` bytes of `buffer` into the open file. */
     nn::Result write(const void* buffer, size_t size);
-    // Deletes the file `path` (0x710093bdf4).
+    /** Deletes the file `path`. */
     nn::Result remove(const char* path);
 
     void mount() {
@@ -120,7 +129,7 @@ public:
         m_Result = nn::Result();
     }
 
-    // Closes the open file, commits what was written and unmounts.
+    /** Closes the open file, commits what was written and unmounts. */
     void close() {
         if (m_Result.IsSuccess()) {
             nn::fs::CloseFile(m_File);
@@ -156,10 +165,9 @@ static_assert(offsetof(Storage, m_Unmount) == 0x61, "Storage layout");
 
 class Manager {
 public:
-    // Sets every path to "save:/data00_0.bin" and makes the storage, the pouch and the
-    // settings (0x710093c72c).
+    /** Sets every path to "save:/data00_0.bin" and makes the storage, the pouch and the settings. */
     Manager();
-    // The manager's frame task ("g_Save->main"); it has nothing to do (0x710093c8ac).
+    /** The manager's frame task; it has nothing to do. */
     void main();
 
     Paths* m_Paths;      // 0x00
@@ -170,7 +178,7 @@ public:
 static_assert(sizeof(Manager) == 0x20, "Manager layout");
 static_assert(offsetof(Manager, m_Config) == 0x18, "Manager layout");
 
-// The save system (0x7102525008). Defined in a unit not decompiled yet.
+// The save system. Defined in a unit.
 extern Manager* g_Manager;
 
 }  // namespace save

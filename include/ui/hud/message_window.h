@@ -12,6 +12,7 @@
 #include "msg/handle.h"
 #include "msg/message.h"
 #include "types.h"
+#include "wld/system.h"
 
 namespace msg {
 namespace pm2 {
@@ -25,7 +26,7 @@ namespace hud {
 class Selector;
 struct MessageWindow;
 
-// One command of a window's print list (GameCube MsgWinData's list); the names are read from ClearMain.
+/** One command of a window's print list (GameCube MsgWinData's list); the names are read from ClearMain. */
 struct MessageCommand {
     // m_Type: a character, or one of the control codes at the end of the 16-bit range.
     enum Type {
@@ -61,8 +62,10 @@ struct MessageWindowOwner;
 // and for each character (5).
 typedef void (*MessageCallback)(s32 type, MessageWindowOwner** owner);
 
-// The work of one window's message (GameCube MsgWinData).
-// FIXME: fields named m_Reserved* are written but what they mean is not traced.
+/**
+ * The work of one window's message (GameCube MsgWinData). Unknown: what the fields named reserved_*
+ * mean; they are written and never read.
+ */
 struct MessageWindowOwner {
     enum Flag {
         FLAG_STARTED = 0x2,   // the start callback has not run yet
@@ -107,7 +110,7 @@ struct MessageWindowOwner {
     s32 m_PrintSpeed;          // 0x0f254
     u8 m_Volume;           // 0x0f258
     u8 pad_f259[3];
-    s32 m_Reserved25c[4];       // 0x0f25c: {0, 0, 0, 25}
+    s32 reserved_f25c[4];  // 0x0f25c: {0, 0, 0, 25}
     s8 m_ChoiceCount;      // 0x0f26c
     s8 m_FirstChoice;      // 0x0f26d
     s8 m_CancelChoice;     // 0x0f26e: -1: cannot be cancelled, -2: closes with no choice
@@ -120,7 +123,7 @@ struct MessageWindowOwner {
     u8 pad_f27c[4];
     MessageWindow* m_Window;  // 0x0f280: the window of the work
     s32 m_TailState;       // 0x0f288: 15 when a character is spoken
-    s32 m_Reserved28c;          // 0x0f28c
+    s32 reserved_f28c;     // 0x0f28c
     char m_TalkPose[0x40];  // 0x0f290
     char m_StayPose[0x40];  // 0x0f2d0
 };
@@ -135,14 +138,17 @@ static_assert(offsetof(MessageWindowOwner, m_StayPose) == 0xf2d0, "MessageWindow
 // EntryMessage allocates 0xf320 bytes for it and clears 0xf310.
 static_assert(sizeof(MessageWindowOwner) == 0xf310, "MessageWindowOwner layout");
 
-// One slot (0xb0 bytes; GameCube WindowEntry).
+/** The work block that holds a message's work: the windows keep the address of its pointer. */
+inline wld::WorkBlock* WorkBlockOf(MessageWindowOwner** owner) { return reinterpret_cast<wld::WorkBlock*>(owner); }
+
+/** One slot (0xb0 bytes; GameCube WindowEntry). */
 struct MessageWindow {
     enum Flag {
         FLAG_OPEN = 0x1,  // the slot is used
         FLAG_BUSY = 0x2,  // the message prints on (Continue waits until it is cleared)
     };
     // The tail settings TogeSetUpdate gives the window (m_TogeStyle).
-    // FIXME: the names are read from TogeSetUpdate alone.
+    // Guess: the names, read from TogeSetUpdate alone.
     enum TogeStyle {
         TOGE_STYLE_SHOW = 0x1,
         TOGE_STYLE_FIXED = 0x2,
@@ -225,24 +231,23 @@ struct MessageWindow {
     // Run every frame by UpdateMessageWindows, and when the slot is released.
     void (*m_Main)(MessageWindow* window);    // 0x50
     void (*m_Delete)(MessageWindow* window);  // 0x58
-    // The handles are 0x20 bytes, their vtable first: ReInitMessageWindows (0x710097ae30) clears
-    // the serial at 0x68, the index and type at 0x70 and the object at 0x78 of each slot.
+    // The handles are 0x20 bytes, their vtable first: ReInitMessageWindows clears the serial at 0x68, the
+    // index and type at 0x70 and the object at 0x78 of each slot.
     msg::Handle<msg::Message> m_Message;  // 0x60: the window's message
-    // FIXME: a second handle of the same shape (cleared with the first); what it holds is not
-    // traced.
+    // Unknown: a second handle, cleared with the first; nothing here sets it.
     msg::Handle<msg::Message> m_Speaker;  // 0x80
     Selector* m_Selector;  // 0xa0: the choices the message offers, or null
     u8 pad_a8[0xb0 - 0xa8];
 };
 static_assert(sizeof(MessageWindow) == 0xb0, "MessageWindow layout");
-// ReInitMessageWindows (0x710097ae30): the owner, the message's handle and the selector.
+// ReInitMessageWindows: the owner, the message's handle and the selector.
 static_assert(offsetof(MessageWindow, m_Owner) == 0x28, "MessageWindow layout");
 static_assert(offsetof(MessageWindow, m_Message) == 0x60, "MessageWindow layout");
 static_assert(offsetof(MessageWindow, m_Selector) == 0xa0, "MessageWindow layout");
 
 const s32 MESSAGE_WINDOW_COUNT = 10;
 
-// The HUD's message windows (0x7102605298).
+/** The HUD's message windows. */
 struct MessageWindowManager {
     MessageWindow m_Windows[MESSAGE_WINDOW_COUNT];
 };
@@ -251,26 +256,32 @@ static_assert(sizeof(MessageWindowManager) == 0x6e0, "MessageWindowManager layou
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) MessageWindowManager* g_MessageWindowManager;
 
-// Makes the windows (0x710097ad00; GameCube windowInit), releases every window's work and empties
-// them (0x710097ae30; windowReInit), takes a free slot for a window of `priority`, -1 when none
-// is free (0x710097b3b0; windowEntry), and runs the open windows for a frame (0x710097b500;
-// windowMain).
+/**
+ * Makes the windows (GameCube windowInit), releases every window's work and empties them (windowReInit),
+ * takes a free slot for a window of `priority`, -1 when none is free (windowEntry), and runs the open windows
+ * for a frame (windowMain).
+ */
 void InitMessageWindows();
 void ReInitMessageWindows();
 s32 EntryMessageWindow(s16 priority);
 void UpdateMessageWindows();
 
-// Opens message `label` in a new window and returns the window (0x7100977d50; GameCube
-// msgWindow_Entry). FIXME: the second and fourth parameters are the print settings of
-// msg::pm2::PrintCore and SelectCore; their types are not traced.
+/**
+ * Opens message `label` in a new window and returns the window (GameCube msgWindow_Entry). The
+ * settings are in `param`; the second and fourth parameters come from msg::pm2::PrintCore and SelectCore.
+ */
 s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, const msg::pm2::WindowParam* param);
-// Adds the text of `param` to the message of window `window` (0x710097a250; msgWindow_Add).
-// FIXME: the first parameter is not read; `param` is a msg::pm2::WindowParam (msg/pm2.h).
+/**
+ * Adds the text of `param` to the message of window `window` (msgWindow_Add). The first parameter is
+ * not read; `param` is a msg::pm2::WindowParam (msg/pm2.h).
+ */
 void AddMessage(const void* reserved, s32 window, const void* param);
-// Lets the message of window `window` print on (0x710097a730; msgWindow_Continue).
+/** Lets the message of window `window` print on (msgWindow_Continue). */
 void ContinueMessage(s32 window);
-// Asks window `window` to close when it shows a message (name invented; main has it inlined in
-// BattleWork::end).
+/**
+ * Asks window `window` to close when it shows a message (main has it inlined in
+ * BattleWork::end).
+ */
 void ForceCloseMessage(s32 window);
 
 }  // namespace hud

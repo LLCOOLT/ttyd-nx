@@ -1,6 +1,6 @@
-// Helpers of the puni system of the Great Tree (mri): the saved local words of the punis, the
-// cloud wind, the end of a puni's mode, the map's links, the puni sounds and the puni counter's
-// texture. The file's name is not known; the GameCube game kept these in mri_puni.c.
+// Helpers of the puni system of the Great Tree (mri): the saved local words of the punis, the cloud
+// wind, the drawing of a puni, the end of its mode, the map's links and the puni sounds. The GameCube
+// game kept these in mri_puni.c.
 
 #include <cmath>
 #include <cstring>
@@ -29,21 +29,24 @@ namespace mri {
 // The group of local words the saved punis are kept in.
 static const char* const LSW_GROUP = "COURCE";
 
-// 0x7100803350
+/**
+ * The name of word `part` of the data `index` of `base`, and the data itself (the GameCube game's
+ * puniswGetindex and puniswSetindex).
+ */
 std::string MakeLswName(const std::string& base, s32 index, s32 part) {
     return "_" + base + "_id" + std::to_string(index) + "_index" + std::to_string(part) + "_";
 }
 
-// 0x7100803620
 // FAKE: pure attribute so GVN does not reload the temporary std::string after getLsw.
 extern "C" __attribute__((pure)) s32 GetLswPure(pouch::Switch* sw, const char* group, const char* name)
     __asm__("_ZN5pouch6Switch6getLswEPKcS2_");
 
+/** Reads the saved place `index` of the group `base` out of its two words. */
 void GetLswData(const std::string& base, s32 index, LswData* data) {
     s32 low = GetLswPure(pouch::g_Switch, LSW_GROUP, MakeLswName(base, index, 0).c_str());
     s32 high = GetLswPure(pouch::g_Switch, LSW_GROUP, MakeLswName(base, index, 1).c_str());
     // The seven bytes of the data: four in the first word, three in the second.
-    u8* bytes = reinterpret_cast<u8*>(data);
+    u8* bytes = data->m_Bytes;
     bytes[0] = static_cast<u8>(low);
     bytes[1] = static_cast<u8>(low >> 8);
     bytes[2] = static_cast<u8>(low >> 16);
@@ -53,9 +56,9 @@ void GetLswData(const std::string& base, s32 index, LswData* data) {
     bytes[6] = static_cast<u8>(high >> 16);
 }
 
-// 0x7100803780
+/** Saves the place `index` of the group `base` in its two words. */
 void SetLswData(const std::string& base, s32 index, const LswData* data) {
-    const u8* bytes = reinterpret_cast<const u8*>(data);
+    const u8* bytes = data->m_Bytes;
     s32 low;
     memcpy(&low, bytes, 4);
     s32 high = (bytes[6] << 16) | (bytes[5] << 8) | bytes[4];
@@ -63,7 +66,10 @@ void SetLswData(const std::string& base, s32 index, const LswData* data) {
     pouch::g_Switch->setLsw(LSW_GROUP, MakeLswName(base, index, 1).c_str(), high);
 }
 
-// 0x71008038d0
+/**
+ * How strongly the cloud wind pushes at `pos`, 0 to 100, from the angle between Mario's facing and
+ * `pos`; 0 outside the wind.
+ */
 f32 GetCloudWindRate(const math::Vec3& pos) {
     f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
@@ -82,92 +88,92 @@ f32 GetCloudWindRate(const math::Vec3& pos) {
     return rate;
 }
 
-// The pose and the drawn character of `puni` for this frame: the frame of its animation (by the
-// system's frame count, offset by its place, or by its own count with PUNI_FLAG_PoseCount), its
-// place (hidden far below while it is not shown) and its turn and scale.
-// 0x7100803b90
-void puniAnimation(Puni* puni, PuniPose* pose) {
+/**
+ * The pose and the drawn character of `puni` for this frame: the frame of its animation (by the
+ * system's frame count, offset by its place, or by its own count with PUNI_FLAG_PoseCount), its
+ * place (hidden far below while it is not shown) and its turn and scale.
+ */
+void puniAnimation(Puni* puni, PuniModel* model) {
     u32 flags = puni->m_Flags;
     if ((flags & PUNI_FLAG_DispcntOff) != 0) {
         return;
     }
     PuniSystem* system = g_PuniSystem;
     // The translation of the drawn pose, one coordinate at a time.
-    auto setPoseX = [pose](f32 v) {
-        math::Vec3 t = pose->m_Mtx->get_axis_w();
+    auto setPoseX = [model](f32 v) {
+        math::Vec3 t = model->m_Matrix->get_axis_w();
         t.set_x(v);
-        pose->m_Mtx->set_axis_w(t);
+        model->m_Matrix->set_axis_w(t);
     };
-    auto setPoseY = [pose](f32 v) {
-        math::Vec3 t = pose->m_Mtx->get_axis_w();
+    auto setPoseY = [model](f32 v) {
+        math::Vec3 t = model->m_Matrix->get_axis_w();
         t.set_y(v);
-        pose->m_Mtx->set_axis_w(t);
+        model->m_Matrix->set_axis_w(t);
     };
-    auto setPoseZ = [pose](f32 v) {
-        math::Vec3 t = pose->m_Mtx->get_axis_w();
+    auto setPoseZ = [model](f32 v) {
+        math::Vec3 t = model->m_Matrix->get_axis_w();
         t.set_z(v);
-        pose->m_Mtx->set_axis_w(t);
+        model->m_Matrix->set_axis_w(t);
     };
     if ((flags & PUNI_FLAG_Animdrv) == 0) {
         u32 anim = static_cast<u32>(puni->m_Anim);
-        PuniSystem::PathTable* paths = (flags & PUNI_FLAG_Toge) == 0 ? &system->m_PathTables[0] : &system->m_PathTables[1];
-        s32 count = paths->m_Lengths[anim];
-        const u32* table = paths->m_Paths[anim];
+        PuniSystem::MotionTable* motions = (flags & PUNI_FLAG_Toge) == 0 ? &system->m_Motions[0] : &system->m_Motions[1];
+        s32 count = motions->m_Counts[anim];
+        const u32* table = motions->m_Frames[anim];
         if ((flags & PUNI_FLAG_PoseCount) == 0) {
             s32 offset;
             if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
-                // Converted through s16: main converts back from the general register.
                 offset = static_cast<s32>(static_cast<f32>(static_cast<s16>(puni->m_MarioDistance / 0.1f)) * 0.125f);
                 if (anim == 0) {
-                    offset += puni->m_Random * (count / 3);
+                    offset += puni->m_Number * (count / 3);
                 }
             } else {
-                offset = puni->m_Random;
+                offset = puni->m_Number;
             }
-            if (anim != static_cast<u32>(puni->m_AnimTime)) {
+            if (anim != static_cast<u32>(puni->m_PrevAnim)) {
                 u32 frame = static_cast<u32>(offset) + static_cast<u32>(g_PuniRetraceCount);
-                pose->m_TexId = static_cast<s32>(table[frame % static_cast<u32>(count)]);
+                model->m_Frame = static_cast<s32>(table[frame % static_cast<u32>(count)]);
             }
         } else {
             s32 time = puni->m_JumpFrame;
-            if (anim != static_cast<u32>(puni->m_AnimTime)) {
-                u32 end = paths->m_Ends[anim];
+            if (anim != static_cast<u32>(puni->m_PrevAnim)) {
+                u32 end = motions->m_Ends[anim];
                 s32 frame = time % count;
-                if (static_cast<s32>(end) == -2 && count <= time) {
+                if (end == PuniSystem::MOTION_END_HOLD && count <= time) {
                     frame = count - 1;
                 }
-                pose->m_TexId = static_cast<s32>(table[frame]);
+                model->m_Frame = static_cast<s32>(table[frame]);
                 time = puni->m_JumpFrame;
             }
             puni->m_JumpFrame = time + 1;
         }
         if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
-            math::Vec3 tx = pose->m_Mtx->get_axis_w();
-            tx.set_x(puni->m_Pos.get_x() + puni->m_Sway);
-            pose->m_Mtx->set_axis_w(tx);
-            math::Vec3 ty = pose->m_Mtx->get_axis_w();
-            f32 y = puni->m_Pos.get_y() + puni->m_RollSpeed;
-            // FAKE: main stores the whole row after its y lane; the three assumes put the row's
-            // load and store more than 30 instructions apart, past VectorCombine's scan, so it does
-            // not narrow the store to the lane.
+            math::Vec3 tx = model->m_Matrix->get_axis_w();
+            tx.set_x(puni->m_Pos.get_x() + puni->m_OffsetX);
+            model->m_Matrix->set_axis_w(tx);
+            math::Vec3 ty = model->m_Matrix->get_axis_w();
+            f32 y = puni->m_Pos.get_y() + puni->m_OffsetY;
+            // FAKE: main stores the whole row after its y lane; the three assumes put the
+            // row's load and store more than 30 instructions apart, past VectorCombine's
+            // scan, so it does not narrow the store to the lane.
             FAKE_KEEP_VECTOR(ty._v);
             FAKE_KEEP_VECTOR(puni->m_Pos._v);
             FAKE_KEEP_VECTOR(puni->m_PrevPos._v);
             ty.set_y(y);
-            pose->m_Mtx->set_axis_w(ty);
-            math::Vec3 tz = pose->m_Mtx->get_axis_w();
-            tz.set_z(puni->m_Pos.get_z() + *reinterpret_cast<const f32*>(puni->pad_78));
-            pose->m_Mtx->set_axis_w(tz);
+            model->m_Matrix->set_axis_w(ty);
+            math::Vec3 tz = model->m_Matrix->get_axis_w();
+            tz.set_z(puni->m_Pos.get_z() + puni->m_OffsetZ);
+            model->m_Matrix->set_axis_w(tz);
         } else {
             setPoseX(0.0f);
             setPoseY(-1000.0f);
             setPoseZ(0.0f);
         }
-        pose->m_Spin = puni->m_Scale;
-        pose->m_Dir = -puni->m_Dir;
-        pose->m_ScaleX = puni->m_Roll;
-        pose->m_ScaleY = puni->m_RollScale;
-        puni->m_AnimTime = puni->m_Anim;
+        model->m_Scale = puni->m_Scale;
+        model->m_Dir = -puni->m_Dir;
+        model->m_RotZ = puni->m_Roll;
+        model->m_PivotY = puni->m_RollPivotY;
+        puni->m_PrevAnim = puni->m_Anim;
         return;
     }
 
@@ -176,27 +182,27 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
     wld::fld::npc::Npc* npc;
     const char (*names)[0x10];
     if (flags & PUNI_FLAG_Guide) {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName00.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc = wld::fld::npc::GetHandle(GUIDESTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
         npc->m_HitShape->enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[0];
     } else if (flags & PUNI_FLAG_GuideSis) {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName17.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc = wld::fld::npc::GetHandle(GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
         npc->m_HitShape->enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[1];
     } else if (flags & PUNI_FLAG_ChibiToge) {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName34.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc = wld::fld::npc::GetHandle(CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
         npc->m_HitShape->enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[2];
     } else if (flags & PUNI_FLAG_Rival) {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc = wld::fld::npc::GetHandle(RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
         npc->m_HitShape->enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[3];
     } else {
-        npc = wld::fld::npc::GetHandle(g_PuniAnimName48.c_str(), wld::fld::npc::NpcHandle()).operator->();
+        npc = wld::fld::npc::GetHandle(RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()).operator->();
         npc->m_HitShape->enabled = false;
         npc->setCheckToHitMap(false);
         names = system->m_AnimNames[3];
@@ -207,19 +213,19 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
             offset = static_cast<s32>(static_cast<f32>(static_cast<s16>(puni->m_MarioDistance / 0.1f)) * 0.125f);
             if (puni->m_Anim == 0) {
-                offset += puni->m_Random * 40;
+                offset += puni->m_Number * 40;
             }
         } else {
-            offset = puni->m_Random;
+            offset = puni->m_Number;
         }
         puni->m_JumpFrame = offset + static_cast<u32>(g_PuniRetraceCount);
     } else {
         puni->m_JumpFrame++;
     }
-    if ((flags & 0x20000) == 0 && puni->m_Anim != puni->m_AnimTime) {
+    if ((flags & PUNI_FLAG_AnimOff) == 0 && puni->m_Anim != puni->m_PrevAnim) {
         npc->changeAnime(names[static_cast<u32>(puni->m_Anim)], 0, 0.0f, false, false);
         if (puni->m_Flags & (PUNI_FLAG_Guide | PUNI_FLAG_GuideSis | PUNI_FLAG_Rival)) {
-            if (puni->m_Anim == 10) {
+            if (puni->m_Anim == POSE_HAG_NUM) {
                 npc->changeAnime("N_Light_WaitA1", 1, 0.0f, false, false);
                 f32 frame = 0.0f;
                 gfx::ModelAnimSet* animSet = g_PuniScriptWork.m_LightAnimSet;
@@ -237,7 +243,7 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
         }
     }
     if ((puni->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_NoDisp)) == PUNI_FLAG_Active) {
-        npc->m_Position = puni->m_Pos + *reinterpret_cast<const math::Vec3*>(&puni->m_Sway);
+        npc->m_Position = puni->m_Pos + puni->offset();
         wld::chr::HitShape* hit = npc->m_HitShape;
         for (wld::chr::HitShape::Part* part : hit->parts) {
             part->setGroup(0);
@@ -258,133 +264,140 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
     npc->m_Scale.set_y(puni->m_Scale);
     npc->m_Rot = math::Vec3(0.0f, puni->m_Dir, -puni->m_Roll);
     npc->m_Dir = puni->m_Dir;
-    npc->m_RotCenter.set_y(puni->m_RollScale);
-    puni->m_AnimTime = puni->m_Anim;
+    npc->m_RotCenter.set_y(puni->m_RollPivotY);
+    puni->m_PrevAnim = puni->m_Anim;
 }
 
-// Fills the puni counter's texture table (g_PuniTexEntries).
-// 0x7100804a60
+/**
+ * Fills g_PuniMotionFrames: the pictures of each motion one after the other, in the order the motion
+ * lists of the system number them. The maps with jabbies (area codes 9 and 12) have theirs in place of
+ * the punis' jump, surprise and bubble motions.
+ */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void MakePuniTexBuf() {
-    PuniTexEntry* entry = g_PuniTexEntries;
-    auto addEntries = [&](const std::string& name, const std::string& texture, s32 count) {
-        f32 index = 0.0f;
+    PuniMotionFrame* entry = g_PuniMotionFrames;
+    auto addEntries = [&](const std::string& model, const std::string& anim, s32 count) {
+        f32 frame = 0.0f;
         for (s32 i = 0; i < count; i++) {
-            strcpy(entry->m_Name, name.c_str());
-            strcpy(entry->m_Texture, texture.c_str());
-            entry->m_Index = index;
-            index += 1.0f;
+            strcpy(entry->m_Model, model.c_str());
+            strcpy(entry->m_Anim, anim.c_str());
+            entry->m_Frame = frame;
+            frame += 1.0f;
             entry++;
         }
     };
-    addEntries(g_PuniTexName00, g_PuniTexName02, 20);
-    addEntries(g_PuniTexName01, g_PuniTexName03, 20);
-    addEntries(g_PuniTexName01, g_PuniTexName12, 12);
-    addEntries(g_PuniTexName00, g_PuniTexName04, 5);
-    addEntries(g_PuniTexName01, g_PuniTexName05, 5);
-    addEntries(g_PuniTexName00, g_PuniTexName06, 5);
-    addEntries(g_PuniTexName01, g_PuniTexName07, 5);
-    addEntries(g_PuniTexName00, g_PuniTexName08, 1);
-    addEntries(g_PuniTexName00, g_PuniTexName09, 9);
-    addEntries(g_PuniTexName00, g_PuniTexName10, 1);
-    addEntries(g_PuniTexName00, g_PuniTexName11, 1);
+    addEntries(PUNIGROUP, PUNIANIM_NOM, 20);
+    addEntries(PUNIGROUP_HAGURE, PUNIANIM_NOM2, 20);
+    addEntries(PUNIGROUP_HAGURE, PUNIANIM_HAG, 12);
+    addEntries(PUNIGROUP, PUNIANIM_WLK, 5);
+    addEntries(PUNIGROUP_HAGURE, PUNIANIM_WLK2, 5);
+    addEntries(PUNIGROUP, PUNIANIM_RUN, 5);
+    addEntries(PUNIGROUP_HAGURE, PUNIANIM_RUN2, 5);
+    addEntries(PUNIGROUP, PUNIANIM_DMG, 1);
+    addEntries(PUNIGROUP, PUNIANIM_DWN, 9);
+    addEntries(PUNIGROUP, PUNIANIM_ROL, 1);
+    addEntries(PUNIGROUP, PUNIANIM_END, 1);
     if (g_PuniSystem->m_AreaCode == 12 || g_PuniSystem->m_AreaCode == 9) {
         // The longest run counts its entries before filling each.
-        f32 index = 0.0f;
+        f32 frame = 0.0f;
         s32 i = 0;
         while (i < 24) {
             i++;
-            strcpy(entry->m_Name, g_PuniTexName18.c_str());
-            strcpy(entry->m_Texture, g_PuniTexName19.c_str());
-            entry->m_Index = index;
-            index += 1.0f;
+            strcpy(entry->m_Model, TOGEGROUP.c_str());
+            strcpy(entry->m_Anim, TOGEANIM_NOM.c_str());
+            entry->m_Frame = frame;
+            frame += 1.0f;
             entry++;
         }
-        addEntries(g_PuniTexName18, g_PuniTexName20, 12);
-        addEntries(g_PuniTexName18, g_PuniTexName22, 1);
-        addEntries(g_PuniTexName18, g_PuniTexName25, 7);
-        addEntries(g_PuniTexName18, g_PuniTexName23, 1);
-        addEntries(g_PuniTexName18, g_PuniTexName24, 1);
+        addEntries(TOGEGROUP, TOGEANIM_WLK, 12);
+        addEntries(TOGEGROUP, TOGEANIM_DMG, 1);
+        addEntries(TOGEGROUP, TOGEANIM_DWN, 7);
+        addEntries(TOGEGROUP, TOGEANIM_ROL, 1);
+        addEntries(TOGEGROUP, TOGEANIM_CNF, 1);
     } else {
-        addEntries(g_PuniTexName00, g_PuniTexName13, 10);
-        addEntries(g_PuniTexName00, g_PuniTexName14, 10);
-        addEntries(g_PuniTexName00, g_PuniTexName15, 4);
-        addEntries(g_PuniTexName00, g_PuniTexName16, 4);
+        addEntries(PUNIGROUP, PUNIANIM_JPU, 10);
+        addEntries(PUNIGROUP, PUNIANIM_JPD, 10);
+        addEntries(PUNIGROUP, PUNIANIM_WON, 4);
+        addEntries(PUNIGROUP, PUNIANIM_BUB, 4);
     }
-    entry->m_Name[0] = '\0';
-    entry->m_Texture[0] = '\0';
-    entry->m_Index = 0.0f;
+    entry->m_Model[0] = '\0';
+    entry->m_Anim[0] = '\0';
+    entry->m_Frame = 0.0f;
 }
 
-// 0x71008042d0
+/** Copies the animation names into the puni system. */
 void InitPuniSystem() {
     PuniSystem* system = g_PuniSystem;
-    strcpy(system->m_AnimNames[0][0], g_PuniAnimName00.c_str());
-    strcpy(system->m_AnimNames[0][1], g_PuniAnimName01.c_str());
-    strcpy(system->m_AnimNames[0][2], g_PuniAnimName02.c_str());
-    strcpy(system->m_AnimNames[0][3], g_PuniAnimName03.c_str());
-    strcpy(system->m_AnimNames[0][4], g_PuniAnimName04.c_str());
-    strcpy(system->m_AnimNames[0][5], g_PuniAnimName05.c_str());
-    strcpy(system->m_AnimNames[0][6], g_PuniAnimName06.c_str());
-    strcpy(system->m_AnimNames[0][7], g_PuniAnimName07.c_str());
-    strcpy(system->m_AnimNames[0][8], g_PuniAnimName09.c_str());
-    strcpy(system->m_AnimNames[0][9], g_PuniAnimName08.c_str());
-    strcpy(system->m_AnimNames[0][10], g_PuniAnimName10.c_str());
-    strcpy(system->m_AnimNames[0][11], g_PuniAnimName11.c_str());
-    strcpy(system->m_AnimNames[0][12], g_PuniAnimName12.c_str());
-    strcpy(system->m_AnimNames[0][13], g_PuniAnimName13.c_str());
-    strcpy(system->m_AnimNames[0][14], g_PuniAnimName14.c_str());
+    strcpy(system->m_AnimNames[0][0], GUIDEANIM_NOM.c_str());
+    strcpy(system->m_AnimNames[0][1], GUIDEANIM_NOM2.c_str());
+    strcpy(system->m_AnimNames[0][2], GUIDEANIM_WLK.c_str());
+    strcpy(system->m_AnimNames[0][3], GUIDEANIM_WLK2.c_str());
+    strcpy(system->m_AnimNames[0][4], GUIDEANIM_RUN.c_str());
+    strcpy(system->m_AnimNames[0][5], GUIDEANIM_RUN2.c_str());
+    strcpy(system->m_AnimNames[0][6], GUIDEANIM_DMG.c_str());
+    strcpy(system->m_AnimNames[0][7], GUIDEANIM_DWN.c_str());
+    strcpy(system->m_AnimNames[0][8], GUIDEANIM_ROL.c_str());
+    strcpy(system->m_AnimNames[0][9], GUIDEANIM_END.c_str());
+    strcpy(system->m_AnimNames[0][10], GUIDEANIM_HAG.c_str());
+    strcpy(system->m_AnimNames[0][11], GUIDEANIM_JPU.c_str());
+    strcpy(system->m_AnimNames[0][12], GUIDEANIM_JPD.c_str());
+    strcpy(system->m_AnimNames[0][13], GUIDEANIM_WON.c_str());
+    strcpy(system->m_AnimNames[0][14], GUIDEANIM_BUB.c_str());
 
-    strcpy(system->m_AnimNames[1][0], g_PuniAnimName17.c_str());
-    strcpy(system->m_AnimNames[1][1], g_PuniAnimName18.c_str());
-    strcpy(system->m_AnimNames[1][2], g_PuniAnimName19.c_str());
-    strcpy(system->m_AnimNames[1][3], g_PuniAnimName20.c_str());
-    strcpy(system->m_AnimNames[1][4], g_PuniAnimName21.c_str());
-    strcpy(system->m_AnimNames[1][5], g_PuniAnimName22.c_str());
-    strcpy(system->m_AnimNames[1][6], g_PuniAnimName23.c_str());
-    strcpy(system->m_AnimNames[1][7], g_PuniAnimName24.c_str());
-    strcpy(system->m_AnimNames[1][8], g_PuniAnimName25.c_str());
-    strcpy(system->m_AnimNames[1][9], g_PuniAnimName26.c_str());
-    strcpy(system->m_AnimNames[1][10], g_PuniAnimName27.c_str());
-    strcpy(system->m_AnimNames[1][11], g_PuniAnimName28.c_str());
-    strcpy(system->m_AnimNames[1][12], g_PuniAnimName29.c_str());
-    strcpy(system->m_AnimNames[1][13], g_PuniAnimName30.c_str());
-    strcpy(system->m_AnimNames[1][14], g_PuniAnimName31.c_str());
+    strcpy(system->m_AnimNames[1][0], GUIDESISANIM_NOM.c_str());
+    strcpy(system->m_AnimNames[1][1], GUIDESISANIM_NOM2.c_str());
+    strcpy(system->m_AnimNames[1][2], GUIDESISANIM_WLK.c_str());
+    strcpy(system->m_AnimNames[1][3], GUIDESISANIM_WLK2.c_str());
+    strcpy(system->m_AnimNames[1][4], GUIDESISANIM_RUN.c_str());
+    strcpy(system->m_AnimNames[1][5], GUIDESISANIM_RUN2.c_str());
+    strcpy(system->m_AnimNames[1][6], GUIDESISANIM_DMG.c_str());
+    strcpy(system->m_AnimNames[1][7], GUIDESISANIM_DWN.c_str());
+    strcpy(system->m_AnimNames[1][8], GUIDESISANIM_ROL.c_str());
+    strcpy(system->m_AnimNames[1][9], GUIDESISANIM_END.c_str());
+    strcpy(system->m_AnimNames[1][10], GUIDESISANIM_HAG.c_str());
+    strcpy(system->m_AnimNames[1][11], GUIDESISANIM_JPU.c_str());
+    strcpy(system->m_AnimNames[1][12], GUIDESISANIM_JPD.c_str());
+    strcpy(system->m_AnimNames[1][13], GUIDESISANIM_WON.c_str());
+    strcpy(system->m_AnimNames[1][14], GUIDESISANIM_BUB.c_str());
 
-    strcpy(system->m_AnimNames[2][0], g_PuniAnimName34.c_str());
-    strcpy(system->m_AnimNames[2][1], g_PuniAnimName34.c_str());
-    strcpy(system->m_AnimNames[2][2], g_PuniAnimName35.c_str());
-    strcpy(system->m_AnimNames[2][3], g_PuniAnimName35.c_str());
-    strcpy(system->m_AnimNames[2][4], g_PuniAnimName36.c_str());
-    strcpy(system->m_AnimNames[2][5], g_PuniAnimName36.c_str());
-    strcpy(system->m_AnimNames[2][6], g_PuniAnimName37.c_str());
-    strcpy(system->m_AnimNames[2][7], g_PuniAnimName38.c_str());
-    strcpy(system->m_AnimNames[2][8], g_PuniAnimName40.c_str());
-    strcpy(system->m_AnimNames[2][9], g_PuniAnimName39.c_str());
-    strcpy(system->m_AnimNames[2][10], g_PuniAnimName41.c_str());
-    strcpy(system->m_AnimNames[2][11], g_PuniAnimName42.c_str());
-    strcpy(system->m_AnimNames[2][12], g_PuniAnimName43.c_str());
-    strcpy(system->m_AnimNames[2][13], g_PuniAnimName44.c_str());
-    strcpy(system->m_AnimNames[2][14], g_PuniAnimName45.c_str());
+    strcpy(system->m_AnimNames[2][0], CHIBITOGEANIM_NOM.c_str());
+    strcpy(system->m_AnimNames[2][1], CHIBITOGEANIM_NOM.c_str());
+    strcpy(system->m_AnimNames[2][2], CHIBITOGEANIM_WLK.c_str());
+    strcpy(system->m_AnimNames[2][3], CHIBITOGEANIM_WLK.c_str());
+    strcpy(system->m_AnimNames[2][4], CHIBITOGEANIM_RUN.c_str());
+    strcpy(system->m_AnimNames[2][5], CHIBITOGEANIM_RUN.c_str());
+    strcpy(system->m_AnimNames[2][6], CHIBITOGEANIM_DMG.c_str());
+    strcpy(system->m_AnimNames[2][7], CHIBITOGEANIM_DWN.c_str());
+    strcpy(system->m_AnimNames[2][8], CHIBITOGEANIM_ROL.c_str());
+    strcpy(system->m_AnimNames[2][9], CHIBITOGEANIM_END.c_str());
+    strcpy(system->m_AnimNames[2][10], CHIBITOGEANIM_HAG.c_str());
+    strcpy(system->m_AnimNames[2][11], CHIBITOGEANIM_JPU.c_str());
+    strcpy(system->m_AnimNames[2][12], CHIBITOGEANIM_JPD.c_str());
+    strcpy(system->m_AnimNames[2][13], CHIBITOGEANIM_WON.c_str());
+    strcpy(system->m_AnimNames[2][14], CHIBITOGEANIM_BUB.c_str());
 
-    strcpy(system->m_AnimNames[3][0], g_PuniAnimName48.c_str());
-    strcpy(system->m_AnimNames[3][1], g_PuniAnimName49.c_str());
-    strcpy(system->m_AnimNames[3][2], g_PuniAnimName50.c_str());
-    strcpy(system->m_AnimNames[3][3], g_PuniAnimName51.c_str());
-    strcpy(system->m_AnimNames[3][4], g_PuniAnimName52.c_str());
-    strcpy(system->m_AnimNames[3][5], g_PuniAnimName53.c_str());
-    strcpy(system->m_AnimNames[3][6], g_PuniAnimName54.c_str());
-    strcpy(system->m_AnimNames[3][7], g_PuniAnimName55.c_str());
-    strcpy(system->m_AnimNames[3][8], g_PuniAnimName57.c_str());
-    strcpy(system->m_AnimNames[3][9], g_PuniAnimName56.c_str());
-    strcpy(system->m_AnimNames[3][10], g_PuniAnimName58.c_str());
-    strcpy(system->m_AnimNames[3][11], g_PuniAnimName59.c_str());
-    strcpy(system->m_AnimNames[3][12], g_PuniAnimName60.c_str());
-    strcpy(system->m_AnimNames[3][13], g_PuniAnimName61.c_str());
-    strcpy(system->m_AnimNames[3][14], g_PuniAnimName62.c_str());
+    strcpy(system->m_AnimNames[3][0], RIVALANIM_NOM.c_str());
+    strcpy(system->m_AnimNames[3][1], RIVALANIM_NOM2.c_str());
+    strcpy(system->m_AnimNames[3][2], RIVALANIM_WLK.c_str());
+    strcpy(system->m_AnimNames[3][3], RIVALANIM_WLK2.c_str());
+    strcpy(system->m_AnimNames[3][4], RIVALANIM_RUN.c_str());
+    strcpy(system->m_AnimNames[3][5], RIVALANIM_RUN2.c_str());
+    strcpy(system->m_AnimNames[3][6], RIVALANIM_DMG.c_str());
+    strcpy(system->m_AnimNames[3][7], RIVALANIM_DWN.c_str());
+    strcpy(system->m_AnimNames[3][8], RIVALANIM_ROL.c_str());
+    strcpy(system->m_AnimNames[3][9], RIVALANIM_END.c_str());
+    strcpy(system->m_AnimNames[3][10], RIVALANIM_HAG.c_str());
+    strcpy(system->m_AnimNames[3][11], RIVALANIM_JPU.c_str());
+    strcpy(system->m_AnimNames[3][12], RIVALANIM_JPD.c_str());
+    strcpy(system->m_AnimNames[3][13], RIVALANIM_WON.c_str());
+    strcpy(system->m_AnimNames[3][14], RIVALANIM_BUB.c_str());
 }
 
-// 0x71008060f0
+/**
+ * Clears what the last mode left over a character as a new mode starts: kills its effect, hides its
+ * character and stops the balloon's sound (the GameCube game's puniDeleteEffect, which SetMode calls
+ * after the reset).
+ */
 void StartPuniMode(Puni* puni) {
     if (puni->m_Effect.isValid()) {
         eft::g_Manager->killEffect(puni->m_Effect.m_Effect);
@@ -398,7 +411,7 @@ void StartPuniMode(Puni* puni) {
     }
 }
 
-// 0x71008061c0
+/** The number of the map's links before the debug and save ones. */
 s32 CountMapLinks() {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     s32 count = links->m_Count;
@@ -412,12 +425,11 @@ s32 CountMapLinks() {
     return i;
 }
 
-// The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more):
-// main writes the six names out in each place it chooses one, as an if/else chain on one label.
+// The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more).
 #define PUNI_COUNT_LABEL(count, prefix, suffix) ({ const char* l_; if ((count) == 1) l_ = prefix "1" suffix; else if ((count) < 3) l_ = prefix "2" suffix; else if ((count) < 6) l_ = prefix "3" suffix; else if ((count) < 11) l_ = prefix "4" suffix; else if ((count) < 51) l_ = prefix "5" suffix; else l_ = prefix "6" suffix; l_; })
 
-// Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already;
-// with `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
+// Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already; with
+// `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
 // keeps its own stack slot for the Fade.
 // FAKE: macros instead of inline helpers.
 #define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
@@ -431,10 +443,11 @@ s32 CountMapLinks() {
         }                                                                                                         \
     } while (0)
 
-// The sounds of the punis as a crowd, on the handles of the first character: the pipe sounds
-// as punis go into or out of a pipe, the surprise jump, and the follow loop of the walking and
-// running punis, each at the middle of the punis it is played for and chosen by their number.
-// 0x71008062d0
+/**
+ * The sounds of the punis as a crowd, on the handles of the first character: the pipe sounds
+ * as punis go into or out of a pipe, the surprise jump, and the follow loop of the walking and
+ * running punis, each at the middle of the punis it is played for and chosen by their number.
+ */
 void puniSound() {
     Puni* leader = &g_Punis[0];
     math::Vec3 followPos = leader->m_Pos;

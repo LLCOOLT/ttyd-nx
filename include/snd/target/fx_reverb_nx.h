@@ -10,7 +10,6 @@ namespace target {
 
 class FxReverbNX : public fx::FxReverb {
 public:
-    // (0x71000993fc)
     FxReverbNX(Manager* owner, const char* name, s32 type, const fx::ReverbParam* param);
     ~FxReverbNX() override;
 

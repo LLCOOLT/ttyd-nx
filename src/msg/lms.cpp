@@ -4,15 +4,16 @@
 
 extern "C" {
 
-// The allocation hooks (0x7102505c58, 0x7102505c60). They belong to the library, not to
-// msg::Manager's unit: there they are only declared, so alias analysis does not know their size
-// and keeps the constructor's byte and memset stores ahead of LMS_SetMemFuncs's two stores, as in
-// main. Hidden, so every unit still reaches them directly (adrp), as main does.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/**
+ * The allocation hooks. They belong to the library, not to msg::Manager's unit: there they are only declared,
+ * so alias analysis does not know their size and keeps the constructor's byte and memset stores ahead of
+ * LMS_SetMemFuncs's two stores, as in main. Hidden, so every unit still reaches them directly (adrp), as main
+ * does.
+ */
 __attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 
-// SEARCH
+/** SEARCH */
 static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
     size_t length = 0;
     while (label[length++] != '\0') {
@@ -46,9 +47,11 @@ static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const cha
     return -1;
 }
 
-// The label search. LibMessageStudio is built at -O2 (configure.py): the label-size test of the
-// compare stays in the loop, where -O3's non-trivial unswitching versions the loop on it. The
-// length is compared as an int, the compare runs over the label's own size.
+/**
+ * The label search. LibMessageStudio is built at -O2 (configure.py): the label-size test of the compare stays
+ * in the loop, where -O3's non-trivial unswitching versions the loop on it. The length is compared as an int,
+ * the compare runs over the label's own size.
+ */
 static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
     s32 index = -1;
     for (u16 i = 0; i < binary->numBlocks; i++) {
@@ -60,7 +63,7 @@ static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
     return index;
 }
 
-// 0x7100287960
+/** Loads a message file. */
 LMS_MessageBinary* LMS_InitMessage(const void* file) {
     LMS_MessageBinary* msg = static_cast<LMS_MessageBinary*>(LMSi_Malloc(sizeof(LMS_MessageBinary)));
     msg->common.file = static_cast<const u8*>(file);
@@ -73,7 +76,7 @@ LMS_MessageBinary* LMS_InitMessage(const void* file) {
     return msg;
 }
 
-// No address in main: inlined at link into the msg::Manager callers (with the -O2 search).
+/** No address in main: inlined at link into the msg::Manager callers (with the -O2 search). */
 s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     if (msg->lbl1 == -1) {
         return -2;
@@ -92,7 +95,6 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
     return reinterpret_cast<const u8*>(table) + table[index + 1];
 }
 
-// 0x7100287b80
 // FAKE: noinline: main calls it out of line from msg::Manager callers.
 __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
@@ -155,7 +157,7 @@ __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 
     return static_cast<s32>(p - text);
 }
 
-// 0x7100287cb0
+/** The text with this label, or null. */
 const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
@@ -164,6 +166,7 @@ const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label) 
     return LMS_GetText(msg, index);
 }
 
+/** The style number of text `index`, -3 when the file has no styles. */
 static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
     if (msg->tsy1 == -1) {
         return -3;
@@ -171,7 +174,6 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
     return static_cast<const s32*>(msg->common.blocks[msg->tsy1].data)[index];
 }
 
-// 0x7100287df0
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
@@ -181,7 +183,7 @@ __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* 
     return LMS_GetStyleIndex(msg, index);
 }
 
-// 0x7100287f40
+/** Loads a project file. */
 LMS_ProjectBinary* LMS_InitProject(const void* file) {
     LMS_ProjectBinary* prj = static_cast<LMS_ProjectBinary*>(LMSi_Malloc(sizeof(LMS_ProjectBinary)));
     prj->common.file = static_cast<const u8*>(file);
@@ -201,21 +203,22 @@ LMS_ProjectBinary* LMS_InitProject(const void* file) {
     return prj;
 }
 
+/** The index of the colour with this label, -2 when the project has no colours. */
 static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* label) {
     if (prj->clb1 == -1) {
         return -2;
     }
-    // FAKE: through a copy of the header: main reads the block list before it measures the label,
-    // only here.
+    // FAKE: through a copy of the header: main reads the block list before it measures the label, only here.
     const LMS_Binary binary = prj->common;
     return LMSi_SearchLabelByName(&binary, prj->clb1, label);
 }
 
-// 0x71002883d0
+/** The colour with this label: 0, -1 not found, -5 no colours. */
 s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Color* color) {
     return LMS_GetColor(prj, LMS_GetColorIndexByLabel(prj, label), color);
 }
 
+/** The index of the attribute with this label, -2 when the project has no attributes. */
 static s32 LMS_GetAttrIndexByLabel(const LMS_ProjectBinary* prj, const char* label) {
     if (prj->alb1 == -1) {
         return -2;
@@ -247,7 +250,7 @@ static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 att
     return reinterpret_cast<const char*>(list) + list->offsets[index];
 }
 
-// 0x7100288550
+/** Item `index` of the list attribute with this label, or null. */
 const char* LMS_GetAttrListItemNameByLabel(const LMS_ProjectBinary* prj, const char* label, s32 index) {
     s32 attr = LMS_GetAttrIndexByLabel(prj, label);
     if (attr < 0) {

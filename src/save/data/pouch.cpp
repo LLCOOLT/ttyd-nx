@@ -19,7 +19,7 @@
 
 namespace pouch {
 
-// The standard maps under Switch's local word and flag maps.
+/** The standard maps under Switch's local word and flag maps. */
 template <class V>
 using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
                                         detail::scoped_allocator<std::pair<const detail::string, V> > >;
@@ -39,7 +39,7 @@ namespace {
 
 const s32 BACKUP_COUNT = 16;
 
-// The file of slot `slot`: `path` without its "_<slot>" suffix, then "_<slot>.bin" (0x71009f8af0).
+/** The file of slot `slot`: `path` without its "_<slot>" suffix, then "_<slot>.bin". */
 std::string MakeFileName(const char* path, s32 slot) {
     char name[Paths::PATH_SIZE];
     strcpy(name, path);
@@ -55,7 +55,7 @@ std::string MakeFileName(const char* path, s32 slot) {
 
 }  // namespace
 
-// 0x71009f87ec
+/** Takes the slot from the base path's "_<digit>" suffix. */
 void Pouch::initSlot() {
     {
         std::string path(g_Manager->m_Paths->m_BasePath);
@@ -65,6 +65,10 @@ void Pouch::initSlot() {
     m_WriteSlot = m_Slot;
 }
 
+/**
+ * Reads slot `slot`'s file (SLOT_CURRENT: m_Slot, which `slot` becomes otherwise) into m_Buffer on the
+ * save thread; readTask does it.
+ */
 const char* Pouch::read(s32 slot, const char* path) {
     m_IsMissing = false;
     if (slot != SLOT_CURRENT) {
@@ -75,6 +79,7 @@ const char* Pouch::read(s32 slot, const char* path) {
     return g_Manager->m_Paths->m_Path;
 }
 
+/** Reads the save file of the slot into the buffer (save thread). */
 void Pouch::readTask() {
     if (m_Slot == SLOT_TEMP) {
         return;
@@ -97,6 +102,10 @@ void Pouch::readTask() {
     g_Manager->m_Storage->close();
 }
 
+/**
+ * Deletes slot `slot`'s file and its backups `path` names (null: the base path), on the save thread;
+ * removeTask does it.
+ */
 const char* Pouch::remove(s32 slot, const char* path) {
     g_Manager->m_Paths->setPath(path);
     m_RemoveSlot = slot;
@@ -104,6 +113,7 @@ const char* Pouch::remove(s32 slot, const char* path) {
     return g_Manager->m_Paths->m_Path;
 }
 
+/** Deletes the save file of the slot and its backups (save thread). */
 void Pouch::removeTask() {
     std::string path = MakeFileName(g_Manager->m_Paths->m_Path, m_RemoveSlot);
     g_Manager->m_Storage->remove(path.c_str());
@@ -114,7 +124,10 @@ void Pouch::removeTask() {
     }
 }
 
-// 0x71009f9fb8
+/**
+ * Copies slot `fromSlot`'s file to slot `slot` (SLOT_CURRENT: m_Slot, which `slot` becomes otherwise) on
+ * the save thread; copyTask does it.
+ */
 const char* Pouch::copy(s32 slot, s32 fromSlot) {
     static std::string s_FromPath;
     static std::string s_ToPath;
@@ -134,6 +147,10 @@ const char* Pouch::copy(s32 slot, s32 fromSlot) {
     return g_Manager->m_Paths->m_Path;
 }
 
+/**
+ * Checks on the save thread that slot `slot` (SLOT_CURRENT: m_Slot) has a file; checkTask does it and
+ * sets m_IsMissing when it has not.
+ */
 const char* Pouch::check(s32 slot, const char* path) {
     m_IsMissing = false;
     m_CheckSlot = slot != SLOT_CURRENT ? slot : m_Slot;
@@ -142,6 +159,7 @@ const char* Pouch::check(s32 slot, const char* path) {
     return g_Manager->m_Paths->m_Path;
 }
 
+/** Finds out whether the slot has a save file (save thread). */
 void Pouch::checkTask() {
     if (m_CheckSlot == SLOT_TEMP) {
         return;
@@ -153,6 +171,7 @@ void Pouch::checkTask() {
     g_Manager->m_Storage->close();
 }
 
+/** Reads a text field; an empty or missing one gives an empty string or changes nothing. */
 template <>
 void JsonReader::load<std::string>(NameValue<std::string>& field) {
     MpObject* object = find(field);
@@ -163,6 +182,7 @@ void JsonReader::load<std::string>(NameValue<std::string>& field) {
             value->clear();
             return;
         }
+        // FAKE: the string moved by its bytes, as main has it.
         void* s_ptr;
         u8 s_b0;
         u8 s_b1;
@@ -224,7 +244,7 @@ namespace data {
 
 namespace {
 
-// Reads `data` as the document's root.
+/** Reads `data` as the document's root. */
 static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
     reader & NameValue<pouch::PouchData>("", data);
 }
@@ -232,17 +252,20 @@ static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
 
 }  // namespace
 
-// The story event the settings remember.
+/** The story event the settings remember. */
 static inline void SetGswEvent(pouch::PouchData::SaveConfig& config, const std::string& event) {
     config.configGswEvent = event;
 }
 
-// Writes the settings on the storage thread.
+/** Writes the settings on the storage thread. */
 static inline void PostConfigSave() {
     g_Manager->m_Config->requestSave();
 }
 
-// 0x71009f8cb4
+/**
+ * Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread; writeTask does it (name
+ * invented).
+ */
 const char* Pouch::save(s32 slot, const char* path) {
     m_IsMissing = false;
     s32 saveSlot;
@@ -284,8 +307,7 @@ const char* Pouch::save(s32 slot, const char* path) {
         if (!config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
             config.configJoinChuchurina = true;
-            // FAKE: FAKE_BARRIER: main keeps this branch apart and reads the pouch pointer again
-            // after it.
+            // FAKE: FAKE_BARRIER: main keeps this branch apart and reads the pouch pointer again after it.
             FAKE_BARRIER();
         }
         if (!config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
@@ -308,7 +330,7 @@ const char* Pouch::save(s32 slot, const char* path) {
     return g_Manager->m_Paths->m_Path;
 }
 
-// 0x71009f90c0
+/** Writes the pouch as JSON into the save file of the slot (save thread). */
 void Pouch::writeTask() {
     // FAKE: the generator settings as a plain u32 declared first. Main keeps the 4-byte object in
     // the callee-save hole at +4 (x29+0x1c): it is the first alloca and only 4-aligned, where a
@@ -336,7 +358,10 @@ void Pouch::writeTask() {
     g_Manager->m_Storage->close();
 }
 
-// 0x71009f9ab8
+/**
+ * Copies a save file to another slot: the pouch is read and written again, with its own title sequence
+ * kept (save thread).
+ */
 void Pouch::copyTask() {
     Paths* paths = g_Manager->m_Paths;
     const char* toPath = paths->m_Path;
@@ -378,7 +403,6 @@ void Pouch::copyTask() {
     delete[] buffer;
 }
 
-// 0x71009fa4a4
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Pouch::revert() {
     if (m_IsMissing || !m_IsLoaded) {
@@ -392,7 +416,7 @@ __attribute__((noinline)) void Pouch::revert() {
     }
 }
 
-// 0x71009fa634
+/** Reads the pouch back from m_TempBuffer when it holds one. */
 void Pouch::revertTemp() {
     if (!m_HasTemp) {
         return;

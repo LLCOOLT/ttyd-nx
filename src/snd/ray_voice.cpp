@@ -22,14 +22,11 @@ namespace snd {
 // The collision the segments are tested against (everything that blocks sound).
 static const u64 RAY_VOICE_COLLISION_MASK = 0x210b6e080110b1dULL;
 
-// 0x710083a8b0
-// Everything is set by the members' initializers.
+/** Everything is set by the members' initializers. */
 RayVoice::RayVoice() {}
 
-// 0x710083b028
 RayVoice::~RayVoice() {}
 
-// 0x710083b054
 void RayVoice::Update() {
     m_Length = 0.0f;
     for (Entry& entry : m_Entries) {
@@ -40,7 +37,6 @@ void RayVoice::Update() {
     m_LastLength = m_Count > 0 ? m_Length : 0.0f;
 }
 
-// 0x710083bc40
 void RayVoice::Trace(Entry& entry, bool immediate) {
     if (m_Length >= m_LengthMax) {
         return;
@@ -53,8 +49,8 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
         entry.m_State = 0;
         return;
     }
-    // FIXME: slot 40 of the voice, GetStopTime (the f32 at 0x9a4), taken as its volume.
-    if (voice->GetStopTime() < 0.01f) {
+    // A voice that cannot be heard anyway.
+    if (voice->GetCurrentVolume() < 0.01f) {
         return;
     }
     // The eye and the look-at point of the current camera.
@@ -101,7 +97,6 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
     param->SetLpf(occlusion, time);
 }
 
-// 0x710083bf7c
 void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 height, f32 strength, s32 count) {
     if (!m_Enabled) {
         return;
@@ -152,8 +147,8 @@ void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 heig
     }
     Entry* entry = &m_Entries[idx];
     // FAKE: the voice's handle is copied member by member, with the height of the first point computed
-    // between the load and the store of its serial: main's instruction order needs 0.2 to be used
-    // first there.
+    // between the load and the store of its serial: the original's instruction order needs
+    // 0.2 to be used first there.
     u64 serial = voiceHandle.m_Serial;
     f32 bottom = (height * 0.0f) / 3.0f + 0.2f;
     entry->m_Voice.m_Serial = serial;

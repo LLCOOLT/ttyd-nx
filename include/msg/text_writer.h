@@ -1,7 +1,7 @@
 #pragma once
 
 // msg::TextWriter (RTTI): the writer a text pane prints a message with; nn::font::TextWriterBase
-// for UTF-16 after the writer's own vtable. Its code is not decompiled yet.
+// for UTF-16 after the writer's own vtable.
 
 #include "nn/font/font_TagProcessorBase.h"
 #include "nn/font/font_TextWriterBase.h"
@@ -19,8 +19,16 @@ struct Vec2;
 
 namespace msg {
 
-// The tag processor of the message texts (RTTI msg::TagProcessor; vtable 0x7100ebe7a0): it
-// handles the game's tags (colours, icons, sizes, ...) while a text is printed or measured.
+/** The units of a text: the font library calls them u16, the expanded texts and the literals char16_t. */
+inline const u16* AsU16(const char16_t* text) { return reinterpret_cast<const u16*>(text); }
+inline u16* AsU16(char16_t* text) { return reinterpret_cast<u16*>(text); }
+inline const char16_t* AsChar16(const u16* text) { return reinterpret_cast<const char16_t*>(text); }
+inline char16_t* AsChar16(u16* text) { return reinterpret_cast<char16_t*>(text); }
+
+/**
+ * The tag processor of the message texts (RTTI msg::TagProcessor; vtable): it handles the game's tags
+ * (colours, icons, sizes, ...) while a text is printed or measured.
+ */
 class TagProcessor : public nn::font::TagProcessorBase<u16> {
 public:
     TagProcessor()
@@ -32,11 +40,11 @@ public:
           m_RubyEnabled(true),
           m_RubyScale(1.0f) {}
     // The key function: defined in src/msg/tag_processor.cpp, so message.cpp reaches the vtable through
-    // the GOT, as main does. The deleting destructor is 0x71002a69c0.
+    // the GOT, as main does.
     ~TagProcessor() override;
-    Operation Process(u32 code, nn::font::PrintContext<u16>* context) override;  // 0x71002a5e84
+    Operation Process(u32 code, nn::font::PrintContext<u16>* context) override;
     Operation CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
-                            u32 code) override;  // 0x71002a65ec
+                            u32 code) override;
 
     // An alignment tag placed the line, at m_LineX.
     bool m_Aligned;
@@ -62,7 +70,7 @@ public:
           m_BaseScaleX(1.0f),
           m_BaseScaleY(1.0f),
           m_WidthRatio(1.0f) {}
-    virtual ~TextWriter();  // 0x71002a4a84
+    virtual ~TextWriter();
 
     // Puts the cursor and the origin lines start from at (x, y).
     void setOrigin(f32 x, f32 y) {
@@ -76,6 +84,9 @@ public:
     // A copy of the writer's base, which the measuring helpers print into so that the writer's
     // own cursor does not move.
     nn::font::TextWriterBase<u16> copyBase() const { return *this; }
+
+    // What handles the tags of the text: a msg::TagProcessor for the game's texts.
+    auto* getTagProcessor() const { return m_pTagProcessor; }
 
     gfx::shapes::TextPane* m_Pane;  // 0x70: the pane the writer prints
     // Where printing starts: the cursor goes back to it before a text is printed, and a line
@@ -91,31 +102,36 @@ static_assert(sizeof(TextWriter) == 0x90, "TextWriter layout");
 static_assert(offsetof(TextWriter, m_Pane) == 0x70, "TextWriter layout");
 static_assert(offsetof(TextWriter, m_WidthRatio) == 0x88, "TextWriter layout");
 
-// Sets the writer's font, size, colour and baseline from the style of the text with this label
-// (0x71002a2f38), or makes its colour the project's "WHITE" (0x71002a5854).
+/**
+ * Sets the writer's font, size, colour and baseline from the style of the text with this label, or makes its
+ * colour the project's "WHITE".
+ */
 void SetTextStyle(TextWriter* writer, const char* label);
 void SetTextColorWhite(TextWriter* writer);
-// The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text
-// setters; no copy of its own in main).
+/**
+ * The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text setters; no copy of
+ * its own in main).
+ */
 nn::util::Color4u8 GetBlackOrWhite(bool black);
-// The project's colour `label`.
-// FAKE: out of line so that the LMS_Color it passes by address stays in this unit until the link
-// inlines it into ui::SetupTextUI (no copy of its own in main); there the escape before the link
-// would keep EndPrint from being a tail call.
+/** The project's colour `label`. */
+// FAKE: out of line so that the LMS_Color it passes by address stays in this unit until the link inlines it
+// into ui::SetupTextUI (no copy of its own in main); there the escape before the link would keep EndPrint
+// from being a tail call.
 nn::util::Color4u8 GetColorByLabel(const char* label);
 
-// Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text`
-// (`length` units) from line `first` (0x71002a4ce8); the same of the text with this label
-// expanded with the two texts (0x71002a4ee4); page `page` (0x71002a5210); the whole text with
-// this label in its style (0x71002a53ac); character `index` of the text with this label
-// expanded with the number `value` (0x71002a55bc).
+/**
+ * Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text` (`length` units)
+ * from line `first`; the same of the text with this label expanded with the two texts; page `page`; the whole
+ * text with this label in its style; character `index` of the text with this label expanded with the number
+ * `value`.
+ */
 f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s32 count);
-f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* arg0,
-                        const char* arg1);
+f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* text0,
+                        const char* text1);
 f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page);
 f32 CalcLabelWidth(TextWriter* writer, const char* label);
 f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value);
-// The width and height of the text with this label (0x71002a5780).
+/** The width and height of the text with this label. */
 math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
 
 }  // namespace msg

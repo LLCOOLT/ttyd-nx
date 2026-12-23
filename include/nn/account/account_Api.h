@@ -10,14 +10,14 @@
 namespace nn {
 namespace account {
 
-// An open user, 0x18 bytes.
+/** An open user, 0x18 bytes. */
 struct UserHandle {
     uint64_t _data[3];
 };
 static_assert(sizeof(UserHandle) == 0x18, "UserHandle layout");
 
 void Initialize();
-// Opens the user the application was started with; false when there is none.
+/** Opens the user the application was started with; false when there is none. */
 bool TryOpenPreselectedUser(UserHandle* handle);
 Result GetUserId(Uid* uid, const UserHandle& handle);
 

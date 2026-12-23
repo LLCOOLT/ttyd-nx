@@ -5,12 +5,12 @@
 
 namespace mri {
 
-// 0x7100855870
+/** One frame of waiting. */
 void puniModeNormal(Puni* puni) {
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
         ResetPuni(puni);
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_Opponent = g_PuniSystem->m_Mario;
         puni->m_Mode = PUNI_MODE_WIND;
         if (!(puni->m_Flags & PUNI_FLAG_ChibiToge)) {
             puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(),

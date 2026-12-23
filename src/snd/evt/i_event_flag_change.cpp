@@ -10,7 +10,7 @@ namespace evt {
 
 namespace {
 
-// Gives `pool` storage for `count` objects, every slot free.
+/** Gives `pool` storage for `count` objects, every slot free. */
 template <typename T>
 void InitPool(fnd::FastAlloc<T, 0>& pool, u16 count) {
     pool.m_List.Destroy();
@@ -26,13 +26,10 @@ void InitPool(fnd::FastAlloc<T, 0>& pool, u16 count) {
 
 }  // namespace
 
-// 0x710008d50c
-// TODO: the pool sizes come from three IProxyMem methods (vtable offsets 0x78, 0x80, 0x88,
-// ProxyMemSnd 0x71003c02d0, 0x71003c02d8, 0x71003c02e0) that include/snd/proxy.h does not declare
-// yet; the names below are placeholders for them.
+/** The game says how many events, event flags and scripts there can be at once. */
 Manager::Manager(snd::Manager* owner)
     : m_Owner(owner), m_Events(offsetof(Event, m_Link)), m_Flags(offsetof(EventFlag, m_Link)),
-      m_Scripts(offsetof(Script, m_Link)), m_ScriptFuncs(offsetof(ScriptFuncBase, m_Owner)) {
+      m_Scripts(offsetof(Script, m_Link)), m_ScriptParsers(offsetof(IScriptParser, m_Link)) {
     InitPool(m_EventPool, g_ProxyMem->GetEventCount());
     InitPool(m_FlagPool, g_ProxyMem->GetEventFlagCount());
     InitPool(m_ScriptPool, g_ProxyMem->GetScriptCount());
