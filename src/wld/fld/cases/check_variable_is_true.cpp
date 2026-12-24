@@ -69,24 +69,25 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
         if (param->m_Getter == nullptr) {
             return false;
         }
-        // The getter runs once per change: a context is made while none runs.
-        if (!param->m_Value) {
+        // The getter runs again whenever its last run is over; until then its last result counts.
+        if (!param->m_GetterRunning) {
             as::Script* script = param->m_Script.get();
             if (script != nullptr) {
                 param->m_Context = as::g_Manager->createContext(script->m_Name, param->m_Script,
                                                                 param->m_GetterDecl,
-                                                                param->m_Getter, 0, RUN_CTRL_SYSTEM, 2);
-                as::g_Manager->executeContext(param->m_Context, &param->m_Changed);
-                param->m_Value = true;
+                                                                param->m_Getter, 0, RUN_CTRL_SYSTEM,
+                                                                as::CONTEXT_MAIN_THREAD);
+                as::g_Manager->executeContext(param->m_Context, &param->m_GetterResult);
+                param->m_GetterRunning = true;
             }
         }
-        if (param->m_Value) {
+        if (param->m_GetterRunning) {
             as::Context* context = param->m_Context.get();
             if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
-                param->m_Value = false;
+                param->m_GetterRunning = false;
             }
         }
-        if (!param->m_Changed) {
+        if (!param->m_GetterResult) {
             param->m_Done = false;
             return false;
         }

@@ -815,14 +815,14 @@ void winOpen() {
         });
     }
 
-    model.m_LevelUpMarioChr.setup(IsMarioDot() ? "Menu_Chr_Mario_Dot" : "Menu_Chr_Mario", root, scene);
-    Layer* levelUpChr = &model.m_LevelUpMarioChr;
-    levelUpChr->setOnLoaded([levelUpChr] {
-        levelUpChr->playAnim("N_WalkA1", 0, false, false, false);
-        if (levelUpChr->m_Model != nullptr) {
-            levelUpChr->m_Model->m_Scale = float32x4_t{20.0f, 20.0f, 20.0f, 0.0f};
+    model.m_LogMapMarioChr.setup(IsMarioDot() ? "Menu_Chr_Mario_Dot" : "Menu_Chr_Mario", root, scene);
+    Layer* mapChr = &model.m_LogMapMarioChr;
+    mapChr->setOnLoaded([mapChr] {
+        mapChr->playAnim("N_WalkA1", 0, false, false, false);
+        if (mapChr->m_Model != nullptr) {
+            mapChr->m_Model->m_Scale = float32x4_t{20.0f, 20.0f, 20.0f, 0.0f};
         }
-        levelUpChr->hide();
+        mapChr->hide();
     });
 
     for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
@@ -871,7 +871,7 @@ void winOpenFinalize() {
         model.m_PartyChrs[id].finalize();
     }
     model.m_MarioChr.finalize();
-    model.m_LevelUpMarioChr.finalize();
+    model.m_LogMapMarioChr.finalize();
     for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
         model.m_Stones[i].finalize();
     }
@@ -1840,9 +1840,9 @@ void winModelUpdate() {
     model.m_CursorFinger.update();
     model.m_ItemWindow.update();
 
-    if (model.m_LevelUpMarioChr.m_Parts.empty() && model.m_LevelUpMarioChr.isLoaded()) {
-        model.m_LevelUpMarioChr.build();
-        model.m_LevelUpMarioChr.hide();
+    if (model.m_LogMapMarioChr.m_Parts.empty() && model.m_LogMapMarioChr.isLoaded()) {
+        model.m_LogMapMarioChr.build();
+        model.m_LogMapMarioChr.hide();
     }
 
     for (const auto& entry : g_Manager->m_Binds) {
@@ -2003,7 +2003,7 @@ void winMain() {
                 break;
             }
         }
-        if (!loaded || !g_WinModel.m_MarioChr.isLoaded() || !g_WinModel.m_LevelUpMarioChr.isLoaded()) {
+        if (!loaded || !g_WinModel.m_MarioChr.isLoaded() || !g_WinModel.m_LogMapMarioChr.isLoaded()) {
             break;
         }
         for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
@@ -2065,7 +2065,8 @@ void winMain() {
     case WIN_OPEN_STEP_CHANGE_PARTY_RUN: {
         {
             as::ContextHandle ctx = as::g_Manager->createNamedContext(
-                "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
+                "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()",
+                0, wld::fld::RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
             u32 id = wp->partyIds[wp->partyCursor];
             as::string name(id > 7 ? "\xe4\xb8\x8d\xe6\x98\x8e" : wld::fld::party::g_PartyNames[id]);
             if (as::Context* c = ctx.get()) {
@@ -2085,8 +2086,9 @@ void winMain() {
         return;
     case WIN_OPEN_STEP_DIARY: {
         as::ContextHandle ctx = as::g_Manager->createNamedContext(
-            "evt_diary", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()", 0, 0x40,
-            2);
+            "evt_diary", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()",
+            0, wld::fld::RUN_CTRL_MENU,
+            as::CONTEXT_MAIN_THREAD);
         wp->openStep++;
         break;
     }
@@ -2145,8 +2147,8 @@ inline f32 MeasureMenuText(msg::TextWriter* writer, const char16_t* text, s32 le
 }
 
 /**
- * The width that message `msgLabel` would print with `text` for its value on node `node` of `part` of `layer`
- * (the node's style), 0 for no node.
+ * Prints message `msgLabel` with `text` for its value on node `node` of `part` of `layer` and returns the width.
+ * Without a message the node is emptied; that and a missing node return 0.
  */
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      const char* text) {
@@ -2156,7 +2158,6 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
         return 0;
     }
     if (msgLabel == nullptr) {
-        // The node's text is emptied and no width returned.
         msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
         writer->StartPrint();
         writer->EndPrint();
@@ -2175,7 +2176,7 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
     return width;
 }
 
-/** The width that message `msgLabel` would print with the two values on node `node` of `part`, 0 for no node. */
+/** The same with two values. */
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1) {
     (void)wp;
@@ -2237,8 +2238,8 @@ __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char*
 }
 
 /**
- * The width message `msgLabel` with `text` for its value takes on node `node` of part `part` of `layer`
- * (winCalcTextWidth), 0 while the layer is not built.
+ * Prints message `msgLabel` with `text` for its value on node `node` of part `part` of `layer` and returns the
+ * width (winCalcTextWidth); nothing and 0 while the layer is not built.
  */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text) {
@@ -2248,7 +2249,7 @@ s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node
     return winCalcTextWidth(wp, layer, part, node, msgLabel, text);
 }
 
-/** winCalcTextWidth with two values, 0 while the layer is not built. */
+/** The same with two values. */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    s32 value0, s32 value1) {
     if (layer->m_Parts.empty()) {
@@ -3273,10 +3274,9 @@ void winBadgeBpGauge(WinWork* wp, s32 on, s32 off) {
     }
 }
 
-/**
- * Shows the icon of item number `id` on the material "Cmn_Dummy_AM" of `layer`'s model. Not in the anonymous
- * namespace: the compiler would then pass the model instead of the layer and read g_Manager later.
- */
+/** Shows the icon of item number `id` on the material "Cmn_Dummy_AM" of `layer`'s model. */
+// FAKE: not in the anonymous namespace: the compiler would then pass the model instead of the layer and read g_Manager
+// later.
 inline void SetItemIcon(Layer& layer, s32 id) {
     Manager* manager = g_Manager;
     void* g3dModel = layer.m_Model->m_Obj->getG3dModel();

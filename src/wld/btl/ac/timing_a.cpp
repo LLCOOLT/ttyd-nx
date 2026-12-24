@@ -52,7 +52,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 TIMING_A_STEP_STOP = 1000;  // hides the display
 const s32 TIMING_A_STEP_CLOSE_WAIT = 1001;  // waits a while
 const s32 TIMING_A_STEP_CLOSED = 1002;
@@ -99,11 +99,11 @@ void TimingASetup() {
 /** Runs a frame of the command: 0 once it has closed, 1 otherwise. The result is judged by TimingAResult. */
 s32 TimingAMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
         case AC_STEP_INIT:
             g_BattleWork->m_UIManager->getUI<ui::UITimingA>()->start();
             ac->m_ResultAC = ACRESULT_NONE;
-            ac->m_Timer = AC_STEP_READY;
+            ac->m_Step = AC_STEP_READY;
             ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = 0;
             ac->m_TimingFlags &= ~0xdu;
             return 1;
@@ -112,13 +112,13 @@ s32 TimingAMain() {
             ui::UITimingA* display = g_BattleWork->m_UIManager->getUI<ui::UITimingA>();
             display->hide();
             display->m_State = ui::UITIMINGA_STATE_NONE;
-            ac->m_Timer = TIMING_A_STEP_CLOSE_WAIT;
+            ac->m_Step = TIMING_A_STEP_CLOSE_WAIT;
         }
             // fallthrough
         case TIMING_A_STEP_CLOSE_WAIT:
             ac->m_EndWait -= FrameStep();
             if (ac->m_EndWait <= 0.0f) {
-                ac->m_Timer = TIMING_A_STEP_CLOSED;
+                ac->m_Step = TIMING_A_STEP_CLOSED;
             }
             return 1;
         case TIMING_A_STEP_CLOSED:
@@ -210,9 +210,9 @@ s32 TimingAResult() {
     return result;
 }
 
-/** Stops the action command: moves its step (ACWork::m_Timer) to the closing one. */
+/** Stops the action command: moves its step (ACWork::m_Step) to the closing one. */
 void TimingAStop() {
-    g_BattleWork->m_AC->m_Timer = TIMING_A_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = TIMING_A_STEP_STOP;
 }
 
 }  // namespace ac

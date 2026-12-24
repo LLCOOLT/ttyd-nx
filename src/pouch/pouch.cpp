@@ -1316,17 +1316,17 @@ void PouchData::initWork() {
     s64 smOff = offsetof(PouchData, startMode);
     // FAKE: an empty asm, so that the offset of startMode stays a value of its own; with FAKE_BARRIER below it fixes
     // where startMode is set.
-    asm("" : "+r"(smOff) : "r"(yearPtr));
+    FAKE_VALUE_DEP(smOff, yearPtr);
     std::memset(yearPtr + 3, 0, 4);
     gobjItemCount = 0;
     countDown.state = 0;
-    countDown.result = 0;
+    countDown.cnt = 0;
     countDown.elapsed = 0;
     countDown.startTime = 0;
     countDown.msec = 0;
     countDown.msec2 = 0;
-    countDown.maxAngle = 0.0f;
-    countDown.minAngle = 0.0f;
+    countDown.px = 0.0f;
+    countDown.py = 0.0f;
     countDown.lastTick = 0;
     reinterpret_cast<u8*>(this)[smOff] = START_LOAD_GAME;
     // FAKE: an empty asm: startMode is set before the story event (see above).
@@ -1427,7 +1427,7 @@ void PouchData::initStatus() {
     shopPointExchanged = 0;
     majinaiCount = 0;
     majinaiLeft = 0;
-    majinaiUsed = 0;
+    majinaiEffect = 0;
     yoshiName[0] = 0;
     for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
         keyItems[i] = ITEM_NULL;
@@ -1515,11 +1515,11 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     pouch->countDown.startTime = 0;
     pouch->countDown.msec = 0;
     pouch->countDown.msec2 = 0;
-    pouch->countDown.maxAngle = 0.0f;
-    pouch->countDown.minAngle = 0.0f;
+    pouch->countDown.px = 0.0f;
+    pouch->countDown.py = 0.0f;
     pouch->countDown.lastTick = 0;
     pouch->countDown.state = 0;
-    pouch->countDown.result = 0;
+    pouch->countDown.cnt = 0;
     initWork();
     pp = 0;
     coin = 100;

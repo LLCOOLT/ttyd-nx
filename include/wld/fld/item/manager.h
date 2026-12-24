@@ -52,7 +52,7 @@ static_assert(sizeof(DisposData) == 0x98 && offsetof(DisposData, entryFlag) == 0
 
 /**
  * Uses the item `id` on Mario at once, with `item` as the script's owner: the recovery items run
- * "player_recovery_item", the coins and the star pieces add to their counts.
+ * "player_recovery_item", IC_STAR asks for the star, and the two coins of Bowser do nothing. Anything else adds a coin.
  */
 void UseItem(ItemHandle item, const std::string& id);
 
@@ -67,7 +67,7 @@ public:
         as::string funcName;
     };
 
-    /** Sets the use event of item `id` with no function. */
+    /** Takes the use event of the item `id` away again. The name is that of the script's item::SetUseEvent. */
     void setUseEvent(const as::string& id);
     /** Makes an item from `param` and sets it up. */
     ItemHandle entry(const SetupParam* param);

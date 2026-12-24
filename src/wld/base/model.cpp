@@ -1,3 +1,5 @@
+// The model of a world object: wld::base::Model.
+
 #include "wld/base/model.h"
 
 #include <algorithm>
@@ -25,11 +27,9 @@
 
 namespace gfx {
 
-// 0x71003c91bc
-// 0x71003c91c0
 UpdateObj::~UpdateObj() {}
 
-// 0x71003c8eac
+/** Copies at most 31 characters of `name` ("<noname>" for null) into m_Name. */
 void UpdateObj::setName(const char* name) {
     const char* src = name != nullptr ? name : "<noname>";
     char* dst = m_Name;
@@ -47,7 +47,10 @@ void UpdateObj::setName(const char* name) {
 namespace wld {
 namespace base {
 
-// 0x71003c7354
+/**
+ * A model without render objects in the scene `scene`. Outside a battle it keeps the scene's camera manager for
+ * getCameraAngle. The sound and the effect signal are created with it.
+ */
 Model::Model(gfx::SceneObj* scene)
     : gfx::HandlePtr(0), gfx::UpdateObj(nullptr), m_Scene(scene), m_CamManager(nullptr), m_CurrentObj(0) {
     m_Visible = true;
@@ -67,15 +70,13 @@ Model::Model(gfx::SceneObj* scene)
     enableSoundSignal(true, true);
 }
 
-// 0x71003c767c
-// 0x71003c7a90
 Model::~Model() {
     SoundSignalTarget* target = m_SoundSignalTarget;
     m_SoundSignalTarget = nullptr;
     delete target;
 }
 
-// 0x71003c7544
+/** Creates the sound signal, the effect signal or both, unless they exist, and the target they follow. */
 void Model::enableSoundSignal(bool sound, bool effect) {
     if (!sound && !effect) {
         return;
@@ -92,7 +93,7 @@ void Model::enableSoundSignal(bool sound, bool effect) {
     }
 }
 
-// 0x71003c805c
+/** Releases the sound signal, the effect signal or both; the target goes with the last of them. */
 void Model::disableSoundSignal(bool sound, bool effect) {
     if ((!sound && !effect) || m_SoundSignalTarget == nullptr) {
         return;
@@ -114,9 +115,8 @@ void Model::disableSoundSignal(bool sound, bool effect) {
     }
 }
 
-// 0x71003c7f00
-// FAKE: always_inline so the `_ZThn16_` thunk (0x71003c815c) holds a copy of the body as in main; the inline cost
-// (340) is over the hinted threshold (325) by a little. Nothing calls it directly, so only the thunk changes.
+/** Releases the signals and the render objects, takes the model out of its scene and deletes it. */
+// FAKE: always_inline: in the game the function for calls through the gfx::UpdateObj base holds a copy of the body.
 __attribute__((always_inline)) void Model::destroy() {
     disableSoundSignal(true, true);
     for (Node* node : m_Objs) {
@@ -143,8 +143,7 @@ __attribute__((always_inline)) void Model::destroy() {
     delete static_cast<gfx::UpdateObj*>(this);
 }
 
-// Updates the transform, then places every render object at the world matrix.
-// 0x71003c82b8
+/** The model's frame: shows the current render object, updates the transform and places every render object by it. */
 void Model::calc() {
     updateShow();
     update();
@@ -157,11 +156,9 @@ void Model::calc() {
     }
 }
 
-// 0x71003c8404
-// FAKE: noinline, so that it stays a call, as in main.
+/** Shows the current render object while m_Visible is set; hides the others and stops their light animations. */
+// FAKE: noinline: the game calls it; calc would inline it otherwise.
 __attribute__((noinline)) void Model::updateShow() {
-    // Only the current model object is shown, and only while the model is; the others are hidden
-    // and their light animations stopped.
     bool hidden = !m_Visible;
     s32 index = -1;
     for (auto it = m_Objs.begin(), end = m_Objs.end(); it != end; ++it) {
@@ -187,13 +184,13 @@ __attribute__((noinline)) void Model::updateShow() {
     }
 }
 
-// 0x71003c871c
+/** Adds a render object called `name`, built from `res` (`type` 1: a PeraChara). `option` has no effect. */
 void Model::addObj(const char* name, res::ResModel* res, s32 type, const s32& option) {
     Node* node = new (g_Wld->m_NodeAlloc.Alloc()) Node(this, name, res, type, option);
     m_Objs.emplace_back(node);
 }
 
-// 0x71003c8890
+/** Plays the animation `name` in slot `index` of the current render object, with its sounds and effects. */
 void Model::changeAnime(const char* name, s32 index, u64 flags) {
     if (m_SoundSignal.isValid()) {
         snd::SoundSignal::StartAnime(m_SoundSignal.Get<snd::SoundSignal>(), m_SoundSignalTarget, name, index);
@@ -205,15 +202,14 @@ void Model::changeAnime(const char* name, s32 index, u64 flags) {
     getObj()->m_AnimSet->play(name, index, static_cast<u32>(flags));
 }
 
-// The name of the animation in slot `index` of the render object shown now, "" for none (name invented; declared
-// in ModelCtrl's unit). No copy in main: ModelCtrl::changeAnime gets it inlined at link time.
-// FAKE: out of line here so that its "" is this unit's string.
+/** The name of the animation in slot `index` of the render object shown now, "" for none (name invented). */
+// FAKE: a function of this file, which ModelCtrl::changeAnime calls, so that the "" is this file's string.
 const char* GetAnimeNameOf(Model* model, s32 index) {
     gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[index].get();
     return anim != nullptr ? anim->m_Name : "";
 }
 
-// 0x71003c8950
+/** Removes the animation in slot `index` and stops its sounds and effects. */
 void Model::destroyAnime(s32 index) {
     if (m_SoundSignal.isValid()) {
         snd::SoundSignal::StopAnime(m_SoundSignal.Get<snd::SoundSignal>(), index, false, 33.0f);
@@ -229,7 +225,7 @@ void Model::destroyAnime(s32 index) {
     }
 }
 
-// 0x71003c8a34
+/** Does what destroyAnime does, for every slot. */
 void Model::destroyAllAnime() {
     s32 count = static_cast<s32>(getObj()->m_AnimSet->m_Anims.size());
     for (s32 i = 0; i < count; i++) {
@@ -248,7 +244,7 @@ void Model::destroyAllAnime() {
     }
 }
 
-// 0x71003c8b58
+/** Moves the animation in slot `index`, its sounds and its effects to `frame`. */
 void Model::setAnimeFrame(f32 frame, s32 index) {
     if (m_SoundSignal.isValid()) {
         snd::SoundSignal::SetAnimeFrame(m_SoundSignal.Get<snd::SoundSignal>(), index, frame);
@@ -265,6 +261,7 @@ void Model::setAnimeFrame(f32 frame, s32 index) {
     }
 }
 
+/** Whether the animation in slot `index` has ended; also true when the slot is empty. */
 bool Model::isAnimeEnd(s32 index) const {
     gfx::ModelAnim* anim = getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -273,7 +270,7 @@ bool Model::isAnimeEnd(s32 index) const {
     return true;
 }
 
-// 0x71003c8c30
+/** Plays the light animation `name` in slot `index` with its sounds; nothing for a model without lights. */
 void Model::changeLightAnime(const char* name, s32 index) {
     if (getObj()->m_LightAnim == nullptr) {
         return;
@@ -285,7 +282,7 @@ void Model::changeLightAnime(const char* name, s32 index) {
     getObj()->m_LightAnim->play(name, index);
 }
 
-// 0x71003c8cdc
+/** The heading of the camera that sees the model, in degrees: the camera manager's, else the scene camera's. */
 f32 Model::getCameraAngle() {
     if (m_CamManager != nullptr) {
         return -m_CamManager->current()->m_ViewAngleY;
@@ -297,10 +294,9 @@ f32 Model::getCameraAngle() {
     return math::CalcDir(diff[0], diff[2]);
 }
 
-// 0x71003c8e18
 const gfx::RuntimeTypeInfo* Model::getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
 
-// Fades out the model's sound signal; the chr script natives call it from another unit.
+/** Stops the sounds of the model's sound signal over `fade` milliseconds. */
 void FadeOutSoundSignal(Model* model, f32 fade) {
     if (model->hasCurrentObj()) {
         snd::Handle signal = model->m_SoundSignal;

@@ -562,6 +562,7 @@ void Init() {
     StockShop<&pouch::BadgeShopWork::badgeItemTableBteresa>("badge_bteresa_table");
 }
 
+/** Adds `add` to the count of `item` in `bits`, kept between 0 and KIND_MAX; the new count. */
 s16 AddCount(u8* bits, const ItemKey& item, s32 add) { return AddKind(bits, ItemIndex(item), add); }
 
 const s32 BADGE_TABLE_BYTES = 0x80;
@@ -926,7 +927,7 @@ void BunnyTeresaInc(const ItemKey& item) { IncKind(g_Data->badgeItemTableBteresa
 /** Takes a badge off the stock of the bunny Boo. */
 void BunnyTeresaDec(const ItemKey& item) { DecKind(g_Data->badgeItemTableBteresa, ItemIndex(item)); }
 
-/** Charlieton's shelf slots that hold goods. */
+/** How many of Charlieton's four shelf slots hold goods. */
 s32 GetBottakuruKinds() {
     s32 itemCount = wld::fld::data::GetShopItemCount("badge_bottakuru_table");
     char name[0x40];
@@ -1229,7 +1230,7 @@ static void nannpc_senin_event_init() {
     }
 }
 
-/** Lets the Embers of the crowd fade. */
+/** Lets the Embers of the crowd fade in (updateElmosAlpha). */
 static void set_elmosalpha_func() {
 // Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll_count(3)
@@ -1265,7 +1266,10 @@ s32 GetKindAt(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
-/** The shop points a badge costs, from the first of the shop's four price tables that has it. */
+/**
+ * The price of badge `item` at the bunny Boo's: from the first of his five tables (his own goods and those of the
+ * four casino cards) that has it, else two thirds of the item's own price, rounded up.
+ */
 // FAKE: always_inline: ui::hud::OpenSelectWindow has it built in, which the compiler does not do by itself.
 __attribute__((always_inline)) s32 GetBteresaPrice(s32 item) {
     s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", item);

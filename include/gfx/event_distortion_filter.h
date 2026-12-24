@@ -64,6 +64,7 @@ public:
      */
     void exchangeParams(ParamArchive& archive) override;
 
+    /** Sets how often the horizontal distortion repeats, in u and v. */
     void setHorizontalDistortionCycle(f32 u, f32 v) {
         m_HorizontalDistortionCycleU = u;
         m_HorizontalDistortionCycleV = v;

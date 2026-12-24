@@ -55,8 +55,9 @@ public:
     // Releases the sound signal and its target.
     virtual ~BindModel();
 
-    // The locator on the bone called `name` of the model, or null; createLocator makes one.
+    // The locator on the bone called `name` of the model, or null.
     gfx::lct::Locator* findLocator(const char* name) { return m_Obj->m_Locators->findLocator(name); }
+    // The same locator, made when there is none yet, and enabled.
     gfx::lct::Locator* createLocator(const char* name) { return m_Obj->m_Locators->createLocator(name); }
 
     gfx::models::DefaultObj* m_Obj;  // 0x8
@@ -69,6 +70,7 @@ public:
     SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
     snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
 
+    // Keeps `signal`, the snd::SoundSignal that plays the sounds of the animations.
     void setSoundSignal(snd::Handle signal) { m_SoundSignal = signal; }
 };
 static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
@@ -113,7 +115,6 @@ public:
     void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
                  const char* text1, const char* text2, const char* text3);
     // Prints message `msgLabel` at (x, y) of node `node`, and message `msgLabel2` (if any) on the line below.
-    // Guess: which of the two floats comes first.
     void setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y);
     // The four-text setText and its `part` form, printed from (x, y).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,

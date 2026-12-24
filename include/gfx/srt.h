@@ -61,6 +61,7 @@ public:
             *m_OwnerDirty = true;
         }
     }
+    /** Set y or z the same way. */
     void setY(f32 y) {
         if (m_Vec[1] != y) {
             m_Vec[1] = y;
@@ -145,15 +146,22 @@ static_assert(offsetof(SrtOrderMtx43, m_Mtx) == 0x40, "SrtOrderMtx43 layout");
 class SrtOrderModelObjBind : public SrtOrder {
 public:
     /** Follows nothing yet: the derived class's constructor sets the rest. */
-    explicit SrtOrderModelObjBind(Srt* owner) : SrtOrder(owner) { m_BindFlags = 7; }
+    explicit SrtOrderModelObjBind(Srt* owner) : SrtOrder(owner) { m_BindFlags = BIND_ALL; }
     ~SrtOrderModelObjBind() override;
 
     Handle<ModelObj> m_Model;  // 0x40
     s32 m_BoneIndex;           // 0x60: -1 follows the model's root
     u8 pad_64[0x68 - 0x64];
-    u8 m_BindFlags : 3;  // 0x68: set by eft::Srt's bind
+    // m_BindFlags bits: the parts of the bone's matrix that are followed.
+    static const u8 BIND_TRANSLATION = 1 << 0;
+    static const u8 BIND_ROTATION = 1 << 1;
+    static const u8 BIND_SCALE = 1 << 2;
+    static const u8 BIND_ALL = BIND_TRANSLATION | BIND_ROTATION | BIND_SCALE;
+
+    u8 m_BindFlags : 3;        // 0x68: set by eft::Srt's bind
     bool m_IsBound;            // 0x69
-    bool m_IsUpdated;          // 0x6a
+    // The model, bone or character followed is gone: nothing is followed until unbind() clears this.
+    bool m_IsLost;             // 0x6a
     bool m_FollowsChr;         // 0x6b: the model is the one a character shows (eft::SrtBind)
     u8 pad_6c[0x70 - 0x6c];
 };
@@ -225,6 +233,7 @@ public:
         }
     }
 
+    /** Whether the world matrix changes nothing. */
     bool isIdentity() const {
         float32x4_t r0 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[0]));
         float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[1]));

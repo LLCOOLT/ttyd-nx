@@ -51,12 +51,12 @@ const chr::ActionBalloonData* FindActionBalloon(u32 type) {
 }  // namespace
 
 /**
- * Whether the player turns towards `chr` to take its access: not for the doors among the mobjs
- * ("Mobj_Door..." or the Japanese name), and only for characters that are shown.
+ * Whether the access of `chr` can't be taken because `chr` is hidden or inside a closed house. Never for the doors
+ * among the mobjs ("Mobj_Door..." or the Japanese name).
  */
 // FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline))
-static bool IsTurnToAccess(chr::Chr* chr) {
+static bool IsAccessHidden(chr::Chr* chr) {
     mobj::Mobj* mobj = nullptr;
     if (chr != nullptr) {
         const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
@@ -455,7 +455,7 @@ static inline bool IsNearer(Player* player, const math::Vec3& chrPos, const math
     return otherDist > dist;
 }
 
-/** Follows the Y access offered by `chr`: whether it is still offered. */
+/** Offers the access of `chr` as the one the button takes, in place of one lower or farther away; whether it did. */
 // FAKE: noinline keeps the call in entryAccess, as in the game.
 bool PlayerParam::updateYAccess(chr::Chr* chr) {
     if (m_YAccess) {
@@ -675,7 +675,7 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
 
 /**
  * Looks for the character Goombella can tell something about: the one whose access is offered, when it has a help
- * text and she follows and is free. While she speaks, the balloon of her tattle is hidden.
+ * text and she follows and is free. While her damage event runs, the balloon of her tattle is hidden.
  */
 void PlayerParam::updateAccessWait() {
     chr::Chr* target = nullptr;
@@ -765,7 +765,7 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
 
 /** Whether the access `name` is the one offered. */
 bool PlayerParam::hasAccess(std::string_view name) {
-    // FAKE: an int hidden from the compiler, for the same reason.
+    // FAKE: a number, 0 or 1, that the compiler does not know.
     int same = 0;
     if (!m_YAccess) {
         return false;
@@ -898,7 +898,7 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
     bool hit = true;
     bool hasLimit = chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f;
     s32 dirType = chr->m_AccessDirType;
-    if (IsTurnToAccess(chr)) {
+    if (IsAccessHidden(chr)) {
         return false;
     }
     if (hasLimit) {
@@ -1040,7 +1040,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
         return IsAccessBoxHit(chr, player, chrAccessBox, chrDotBox);
     } else if (std::string_view(chrAccess->m_Name) == "access" && std::string_view(playerDot->m_Name) == "." &&
                !hasAccessBox) {
-        if (IsTurnToAccess(chr)) {
+        if (IsAccessHidden(chr)) {
             return false;
         }
         if (chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f) {

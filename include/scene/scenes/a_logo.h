@@ -17,9 +17,9 @@ class A_Logo : public Scene {
 public:
     /** Makes the logo camera and scene. */
     explicit A_Logo(Manager* manager);
-    /** Takes the logos, the camera and the scene down. */
+    /** Frees the logos and their files, and removes the camera and the scene. */
     ~A_Logo() override;
-    /** Shows the logos, loads the common data meanwhile, and goes on to the title or the demo. */
+    /** Shows the logos, loads the common data meanwhile, and goes on to the title or the demo; a button skips the demo. */
     bool exec() override;
 
     /** Creates the scene under the scene manager. */

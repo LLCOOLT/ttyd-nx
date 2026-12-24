@@ -1,3 +1,5 @@
+// eft::Srt, the transform under every emitter, and eft::SrtBind, its step that follows a bone of a model.
+
 #include "eft/srt.h"
 
 #include <math.h>
@@ -79,9 +81,12 @@ void Srt::bind(const gfx::Handle<gfx::models::DefaultObj>& model, const char* bo
     m_Bind->m_BindFlags = flags;
 }
 
-/** Follows the bound model or character; false once it is gone. */
+/**
+ * Reads the matrix of the bone once a frame and shows or hides the emitter with the model; false when nothing
+ * is bound or once the model or character is gone.
+ */
 bool SrtBind::update() {
-    if (!m_IsBound || m_IsUpdated) {
+    if (!m_IsBound || m_IsLost) {
         return false;
     }
     if (m_HasMatrix && m_KeepsMatrix) {
@@ -103,7 +108,7 @@ bool SrtBind::update() {
                 (index = obj->m_Locators->findBoneIndex(m_BoneName)) < 0) {
                 m_Model.m_Index = util::HANDLE_INDEX_NONE;
                 m_Model.m_Type = util::HANDLE_TYPE_NONE;
-                m_IsUpdated = true;
+                m_IsLost = true;
                 m_Model.m_Serial = 0;
                 m_Model.m_Object = nullptr;
                 m_BoneIndex = -1;
@@ -207,9 +212,8 @@ inline void SetYBits(nn::util::Float3* row, u32 bits) {
 }  // namespace
 
 /**
- * Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0 the
- * translation, bit 1 the rotation, bit 2 the scale. The scale parts are one over each axis' length (the axes
- * are the columns of the 3x3 part).
+ * Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks (BIND_*). The scale
+ * parts are one over each axis' length (the axes are the columns of the 3x3 part).
  */
 void SrtBind::apply() {
     if (!m_IsBound) {
@@ -218,7 +222,7 @@ void SrtBind::apply() {
     // FAKE: the whole byte that holds m_BindFlags, not the 3-bit field.
     u8 flags = *(reinterpret_cast<const u8*>(&m_IsBound) - 1);
     *m_OwnerDirty = true;
-    if ((m_BindFlags & 7) == 0) {
+    if ((m_BindFlags & BIND_ALL) == 0) {
         return;
     }
     // FAKE: alignas(8) decides where the four rows lie on the stack.
@@ -244,12 +248,12 @@ void SrtBind::apply() {
     nn::util::Float3 w;
     // FAKE: the test is written on the inverted flags; __builtin_annotation has no effect.
     s32 missing = __builtin_annotation(~static_cast<s32>(flags), "fake");
-    if ((missing & 7) != 0) {
-        switch (static_cast<u64>(flags) & 7) {
+    if ((missing & BIND_ALL) != 0) {
+        switch (static_cast<u64>(flags) & BIND_ALL) {
         case 0:
             return;
-        case 1: {  // translation
-            // FAKE: w's y comes from the row's vector here and from the stored row in case 5.
+        case BIND_TRANSLATION: {
+            // FAKE: w's y comes from the row's vector here and from the stored row with BIND_SCALE | BIND_TRANSLATION.
             u64 xy = GetXy(row3);
             x.x = 1.0f;
             y.x = 0.0f;
@@ -265,7 +269,7 @@ void SrtBind::apply() {
             w.z = boneW.z;
             break;
         }
-        case 2: {  // rotation
+        case BIND_ROTATION: {
             AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
             x.x = boneX.x * scales.x;
             y.x = boneY.x * scales.x;
@@ -281,7 +285,7 @@ void SrtBind::apply() {
             w.y = 0.0f;
             break;
         }
-        case 3: {  // rotation and translation
+        case BIND_ROTATION | BIND_TRANSLATION: {
             AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
             w = boneW;
             x.x = boneX.x * scales.x;
@@ -295,7 +299,7 @@ void SrtBind::apply() {
             z.z = boneZ.z * scales.z;
             break;
         }
-        case 4: {  // scale
+        case BIND_SCALE: {
             AxisScales scales = InverseAxisLengths(boneX, boneY, boneZ);
             x.x = scales.x;
             x.y = 0.0f;
@@ -311,7 +315,7 @@ void SrtBind::apply() {
             w.y = 0.0f;
             break;
         }
-        case 5: {  // scale and translation
+        case BIND_SCALE | BIND_TRANSLATION: {
             AxisScales scales;
             scales.x = InverseLength(boneX.x, boneY.x, boneZ.x);
             // FAKE: read here, between the lengths.
@@ -332,7 +336,7 @@ void SrtBind::apply() {
             w.z = boneW.z;
             break;
         }
-        case 6:  // scale and rotation
+        case BIND_SCALE | BIND_ROTATION:
             x = boneX;
             y = boneY;
             z = boneZ;
@@ -340,7 +344,7 @@ void SrtBind::apply() {
             w.x = 0.0f;
             w.y = 0.0f;
             break;
-        default:  // 7 keeps the bone matrix as it is
+        default:  // BIND_ALL keeps the bone matrix as it is
             __builtin_unreachable();
         }
         axisX = &x;

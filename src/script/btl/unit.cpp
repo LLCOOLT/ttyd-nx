@@ -165,7 +165,7 @@ static void SetUnitKindMonosiri(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
 
-/** The number of a unit's kind (KIND_ID_*), or 0. */
+/** The number of a unit's kind (UNITKIND_*), or 0. */
 static s32 GetUnitKindId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 kind;
@@ -403,7 +403,7 @@ static void ChangeKind(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
 
-/** Changes the number of a unit's kind (KIND_ID_*). */
+/** Changes the number of a unit's kind (UNITKIND_*). */
 static void ChangeKindId(s32 id, s32 kind) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {

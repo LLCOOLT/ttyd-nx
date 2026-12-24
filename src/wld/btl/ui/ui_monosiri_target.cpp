@@ -92,7 +92,7 @@ void UIMonosiriTarget::drawAC() {
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             math::Vec2 cursor(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriCursorPos._v)));
             m_Point->m_Position = math::Vec3(cursor.get_x(), cursor.get_y(), 1.0f);
-            if (ac->m_Timer >= AC_STEP_WAIT) {
+            if (ac->m_Step >= AC_STEP_WAIT) {
                 m_Point->show();
                 if (!m_Sound.isValid() && ac->m_Result == ac::ACSTATUS_WAIT) {
                     m_Sound = snd::se::Play("cursor_move", "SE_BTL_SYS_KURS_Target", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -117,7 +117,7 @@ void UIMonosiriTarget::drawAC() {
             }
             m_Aim->m_Position =
                 math::Vec3(math::Vec2(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriTargetPos._v))));
-            if (ac->m_Timer >= AC_STEP_WAIT) {
+            if (ac->m_Step >= AC_STEP_WAIT) {
                 m_Aim->show();
             } else {
                 m_Aim->hide();
@@ -152,7 +152,7 @@ void UIMonosiriTarget::drawAC() {
                 }
                 m_OnTarget = false;
             }
-            if (ac->m_Timer >= AC_STEP_WAIT) {
+            if (ac->m_Step >= AC_STEP_WAIT) {
                 m_Button->show();
                 m_ButtonBase->show();
             } else {

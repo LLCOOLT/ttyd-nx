@@ -260,8 +260,10 @@ inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable
     return count;
 }
 
+/** How many fortunes about star pieces are left to tell. */
 s32 GetStarpieceCountRemain() { return GetCollectCountRemain(GetStarpieceTable, "un_starpiece"); }
 
+/** How many fortunes about shine sprites are left to tell. */
 s32 GetSupercoinCountRemain() { return GetCollectCountRemain(GetShineTable, "un_supercoin"); }
 
 /**
@@ -367,8 +369,10 @@ inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*ge
     }
 }
 
+/** MakeCollectTable for the star pieces. */
 s32 MakeStarpieceTable(bool fill) { return MakeCollectTable(fill, GetStarpieceTable); }
 
+/** MakeCollectTable for the shine sprites. */
 s32 MakeSupercoinTable(bool fill) { return MakeCollectTable(fill, GetShineTable); }
 
 }  // namespace uranaisi

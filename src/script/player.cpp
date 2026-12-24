@@ -1556,7 +1556,7 @@ static bool IsEnableReaction() {
         return true;
     }
     s32 timer = ui::hud::g_WinWork.openStep;
-    if (timer != 0 && timer < 200) {
+    if (timer != ui::hud::WIN_OPEN_STEP_CLOSED && timer < ui::hud::WIN_OPEN_STEP_USE_ITEM) {
         return false;
     }
     return !ui::hud::g_WinWork.openRequested;
@@ -1835,7 +1835,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
         std::memcpy(&a, &result.m_Hit.m_Pos, 8);
         std::memcpy(&b, reinterpret_cast<const char*>(&result.m_Hit.m_Pos) + 8, 8);
         // FAKE: no code; keeps a branch for the hit.
-        __asm__ volatile("");
+        FAKE_BARRIER_VOLATILE();
     } else {
         std::memcpy(&a, &to, 8);
         std::memcpy(&b, reinterpret_cast<const char*>(&to) + 8, 8);
@@ -2146,7 +2146,7 @@ static void SetStickLimit(f32 dir) {
     as::Context::current()->done();
 }
 
-/** Whether Mario has run for most of the last frames. */
+/** Whether Mario has run in more than a fifth of the last frames. */
 static bool CheckRun() {
     Player* mario = GetMario();
     as::Context::current()->done();

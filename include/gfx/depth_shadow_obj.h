@@ -88,7 +88,10 @@ public:
     s32 getMapSizePreset() const;
     /** The side of the blur textures: half the first cascade's map, 256 at least. */
     s32 getBlurMapSize() const;
-    /** The side cascade `index`'s own maps are created with. */
+    /**
+     * The side of cascade `index`'s map: `size`, its own, or `blurSize`, the blur maps', when the map is
+     * blurred and then scaled up.
+     */
     s32 getCascadeMapSize(s32 index, s32 size, s32 blurSize) const;
     /**
      * Writes the shadow's constants for the receivers into the renderer; the arguments are the automatic
@@ -199,7 +202,8 @@ public:
     // The camera the cascades are fitted to.
     const Camera* m_Camera = nullptr;   // 0x5d8
     s32 m_UseCascadeCount = CASCADE_COUNT;  // 0x5e0
-    bool m_IncludesHiddenShapes = false;    // 0x5e4: also draws the shapes that hide their depth shadow ("ignoreNonBase")
+    // One pass draws every caster; without it the shapes with m_HidesDepthShadow are only in a second pass.
+    bool m_IgnoresNonBase = false;          // 0x5e4: "ignoreNonBase"
     bool m_DisablesBase = false;            // 0x5e5
     bool m_DisablesNonBase = false;         // 0x5e6
     u8 pad_5e7[0x5e8 - 0x5e7];
@@ -251,7 +255,7 @@ public:
         std::vector<f32> m_BoxRadii;                              // 0xa8
         f32 m_ExtrudeDist = 0.0f;    // 0xc0: m_Params.m_VolumeExtrudeDist, how far the casters reach towards the light
         bool m_IsActive = false;     // 0xc4: set by calc
-        bool m_SkipsNegativeLayers = false;  // 0xc5: m_SkipsNegativeLayers
+        bool m_BaseMeshIsReceiver = false;  // 0xc5: m_BaseMeshIsReceiver
         u8 pad_c6[0xd0 - 0xc6];
 
         /** Empties the box and every list. */
@@ -349,7 +353,8 @@ public:
     s32 m_UseUpScale = -1;          // 0x1634
     // A shader option of the blur passes; with m_PreFilters it also picks m_BlurShader for the filter.
     bool m_BlurOption = false;              // 0x1638
-    bool m_SkipsNegativeLayers = false;     // 0x1639: elements of a negative layer cast no shadow ("baseMeshIsReceiver")
+    // The elements of a negative layer are drawn after the others, and only when one of those was drawn.
+    bool m_BaseMeshIsReceiver = false;      // 0x1639: "baseMeshIsReceiver"
     u8 pad_163a[0x1640 - 0x163a];
     Aabb m_FixedShadowVolume{};       // 0x1640: the box the cascades cover with m_UsesFixedSceneAabb
 };
@@ -374,7 +379,7 @@ static_assert(offsetof(DepthShadowObj::Params, m_CascadeAutoSplitRate) == 0x10, 
 static_assert(offsetof(DepthShadowObj::Params, m_CascadePreset) == 0x20, "DepthShadowObj::Params layout");
 static_assert(sizeof(DepthShadowObj::CasterVolume) == 0xd0, "DepthShadowObj::CasterVolume layout");
 static_assert(offsetof(DepthShadowObj::CasterVolume, m_BoxLengths) == 0x60, "DepthShadowObj::CasterVolume layout");
-static_assert(offsetof(DepthShadowObj::CasterVolume, m_SkipsNegativeLayers) == 0xc5,
+static_assert(offsetof(DepthShadowObj::CasterVolume, m_BaseMeshIsReceiver) == 0xc5,
               "DepthShadowObj::CasterVolume layout");
 
 }  // namespace gfx

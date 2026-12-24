@@ -467,7 +467,7 @@ static void elmos1000tai_wait_start() {
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
-            if ((u32)table[i].mode < 2) {
+            if ((u32)table[i].mode < muj_20::MODE_FADE_IN) {
                 as::Context::running()->wait();
                 return;
             }
@@ -604,8 +604,8 @@ static void elmos1000tai_leave_start(f32 nDistance) {
     // the table.
     s32 num = wld::fld::nannpc::g_Work.tableSize;
     for (s32 i = 0; i < num; i++) {
-        if (wld::fld::nannpc::g_Work.table[i].mode == 3) {
-            wld::fld::nannpc::g_Work.table[i].mode = 200;
+        if (wld::fld::nannpc::g_Work.table[i].mode == muj_20::MODE_STAY) {
+            wld::fld::nannpc::g_Work.table[i].mode = muj_20::MODE_LEAVE;
             num = wld::fld::nannpc::g_Work.tableSize;
         }
     }

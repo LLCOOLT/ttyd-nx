@@ -121,7 +121,7 @@ inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
 }
 
 /** Shows the layer and its parts (a copy of Layer::show). */
-// A copy in this header is inlined earlier, so that the callers read the layer's model again after it.
+// FAKE: a copy in this header is inlined earlier, so that the callers read the layer's model again after it.
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;

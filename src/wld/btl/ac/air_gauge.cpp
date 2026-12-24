@@ -30,7 +30,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 AIR_GAUGE_STEP_RUN = 1000;  // presses fill the gauge
 const s32 AIR_GAUGE_STEP_CONFUSED = 1001;  // a confused unit's result, after a delay
 const s32 AIR_GAUGE_STEP_STOP = 1002;  // keeps the display up for a while
@@ -72,11 +72,11 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
  */
 s32 AirGaugeMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT:
         g_BattleWork->m_UIManager->getUI<ui::UIAirGauge>()->start();
         ac->m_AirTime = 0.0f;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 0;
         ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_ADJUST] = 0;
         ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_GAUGE_RATE] = 0;
@@ -119,10 +119,10 @@ s32 AirGaugeMain() {
                 ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_GAUGE_RATE] = 0;
             }
             // FAKE: hides the number, which keeps this store the last one.
-            ac->m_Timer = __builtin_annotation(AIR_GAUGE_STEP_CONFUSED, "sched");
+            ac->m_Step = __builtin_annotation(AIR_GAUGE_STEP_CONFUSED, "sched");
             return 1;
         }
-        ac->m_Timer = AIR_GAUGE_STEP_RUN;
+        ac->m_Step = AIR_GAUGE_STEP_RUN;
         // fallthrough
     case AIR_GAUGE_STEP_RUN: {
         f32 remaining = FrameStep();
@@ -191,7 +191,7 @@ s32 AirGaugeMain() {
                 ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_GAUGE_RATE] = 0;
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_MISS;
-                ac->m_Timer = AIR_GAUGE_STEP_STOP;
+                ac->m_Step = AIR_GAUGE_STEP_STOP;
                 return 1;
             }
             ac->m_ResultCountAC++;
@@ -204,60 +204,64 @@ s32 AirGaugeMain() {
                 acMiss->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_GAUGE_RATE] = 0;
                 acMiss->m_ResultAC = ACRESULT_MISS;
                 acMiss->m_Result = ACSTATUS_FAILED;
-                acMiss->m_Timer = AIR_GAUGE_STEP_STOP;
-                goto set_op2;
+                acMiss->m_Step = AIR_GAUGE_STEP_STOP;
+                goto set_gauge_rate;
             }
             ac->m_Result = ACSTATUS_SUCCESS;
             ac->m_ResultAC = ACRESULT_SUCCESS;
+            // The level reached: 1 below m_Params[3], then one more for each start in m_Params[3] to [6] that the
+            // gauge is not below, up to the m_Params[2] levels there are.
+            // FAKE: the gotos and the pointer hidden for the last level of each case keep the stores of the levels
+            // apart, which the compiler would merge.
             if (gauge < static_cast<f32>(ac->m_Params[3])) {
                 ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 1;
-                goto set_op2;
+                goto set_gauge_rate;
             }
             {
-                s32 p2 = ac->m_Params[2];
-                if (p2 > 2) {
-                    goto chk4;
+                s32 levelNum = ac->m_Params[2];
+                if (levelNum > 2) {
+                    goto check_level_3;
                 }
-                // FAKE: hides the pointer, so that the branches of this and the next levels stay apart.
+                // FAKE: hides the pointer (see above).
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r2"))
                     ->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 2;
-                goto set_op2;
-            chk4:
+                goto set_gauge_rate;
+            check_level_3:
                 if (gauge < static_cast<f32>(ac->m_Params[4])) {
                     ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 2;
-                    goto set_op2;
+                    goto set_gauge_rate;
                 }
-                if (p2 > 3) {
-                    goto chk5;
+                if (levelNum > 3) {
+                    goto check_level_4;
                 }
-                // FAKE: see level 2 above.
+                // FAKE: hides the pointer (see above).
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r3"))
                     ->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 3;
-                goto set_op2;
-            chk5:
+                goto set_gauge_rate;
+            check_level_4:
                 if (gauge < static_cast<f32>(ac->m_Params[5])) {
                     ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 3;
-                    goto set_op2;
+                    goto set_gauge_rate;
                 }
-                if (p2 > 4) {
-                    goto chk6;
+                if (levelNum > 4) {
+                    goto check_level_5;
                 }
-                // FAKE: see level 2 above.
+                // FAKE: hides the pointer (see above).
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r4"))
                     ->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 4;
-                goto set_op2;
-            chk6:
+                goto set_gauge_rate;
+            check_level_5:
                 if (gauge < static_cast<f32>(ac->m_Params[6])) {
                     ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 4;
-                    goto set_op2;
+                    goto set_gauge_rate;
                 }
-                // FAKE: see level 2 above.
+                // FAKE: hides the pointer (see above).
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r5"))
                     ->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_LV] = 5;
             }
-        set_op2:
+        set_gauge_rate:
             ac->m_OutputParams[ACOUTPUTPARAM_AIRGAUGE_GAUGE_RATE] = static_cast<s32>(gauge);
-            ac->m_Timer = AIR_GAUGE_STEP_STOP;
+            ac->m_Step = AIR_GAUGE_STEP_STOP;
         }
         return 1;
     }
@@ -274,11 +278,11 @@ s32 AirGaugeMain() {
             ac->m_ResultAC = ACRESULT_SUCCESS;
             ac->m_ResultCountAC++;
         }
-        ac->m_Timer = AIR_GAUGE_STEP_STOP;
+        ac->m_Step = AIR_GAUGE_STEP_STOP;
         return 1;
     case AIR_GAUGE_STEP_STOP:
         ac->m_AirEndWait = 30.0f;
-        ac->m_Timer = AIR_GAUGE_STEP_CLOSE_WAIT;
+        ac->m_Step = AIR_GAUGE_STEP_CLOSE_WAIT;
         // fallthrough
     case AIR_GAUGE_STEP_CLOSE_WAIT:
         ac->m_AirEndWait -= FrameStep();
@@ -289,7 +293,7 @@ s32 AirGaugeMain() {
             ui::UIAirGauge* disp = g_BattleWork->m_UIManager->getUI<ui::UIAirGauge>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::AIR_GAUGE_STATE_END;
-            ac->m_Timer = AIR_GAUGE_STEP_CLOSED;
+            ac->m_Step = AIR_GAUGE_STEP_CLOSED;
         }
         return 1;
     case AIR_GAUGE_STEP_CLOSED:
@@ -310,7 +314,7 @@ s32 AirGaugeResult() {
 
 /** Stops the command: moves its step to the stopping one. */
 void AirGaugeStop() {
-    g_BattleWork->m_AC->m_Timer = AIR_GAUGE_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = AIR_GAUGE_STEP_STOP;
 }
 
 }  // namespace ac

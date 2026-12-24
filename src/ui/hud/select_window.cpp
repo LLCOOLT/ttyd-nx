@@ -1123,7 +1123,8 @@ s32 winSettingTitleBackMain(WinWork* wp) {
         case TITLEBACK_STEP_WAIT_LOAD:
             if (wld::res::g_ResManager->isLoaded()) {
                 as::g_Manager->createNamedContext("gameover_to_title_from_menu", as::ScriptHandle(),
-                                                  "void gameover::to_title_from_menu()", 0, 0x8000, 2);
+                                                  "void gameover::to_title_from_menu()",
+                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                 wp->settingTitleBackStep = TITLEBACK_STEP_LEAVING;
             }
             break;
@@ -1555,7 +1556,7 @@ void winLogMapExit(WinWork* wp) {
     g_WinModel.m_LogMap.hideOutOfLine();
     g_WinModel.m_LogMapWorld.hideOutOfLine();
     wp->logEntries.clear();
-    g_WinModel.m_LevelUpMarioChr.hideOutOfLine();
+    g_WinModel.m_LogMapMarioChr.hideOutOfLine();
     g_Manager->m_Explain->m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 130.0f, 0.0f};
 }
 
@@ -2333,11 +2334,11 @@ void winLogMapOpen(WinWork* wp) {
         area = 0;
     }
     if (const wld::fld::data::UIMapData* place = wld::fld::data::GetUIMapPlace(area)) {
-        g_WinModel.m_LevelUpMarioChr.show();
-        g_WinModel.m_LogMapWorld.attach(place->locator, &g_WinModel.m_LevelUpMarioChr, math::Vec3(0.0f, 0.0f, 10.0f));
+        g_WinModel.m_LogMapMarioChr.show();
+        g_WinModel.m_LogMapWorld.attach(place->locator, &g_WinModel.m_LogMapMarioChr, math::Vec3(0.0f, 0.0f, 10.0f));
     }
 
-    gfx::models::DefaultObj* obj = g_WinModel.m_LevelUpMarioChr.m_Model->m_Obj;
+    gfx::models::DefaultObj* obj = g_WinModel.m_LogMapMarioChr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
     // Every material takes its own textures back.
     nn::g3d::ModelObj* g3dModel = &obj->m_G3dModel;
@@ -2404,13 +2405,13 @@ void winLogMapOpen(WinWork* wp) {
         pera->m_YFlipBits[6] = goldCount > 0;
     }
 
-    if (!g_WinModel.m_LevelUpMarioChr.m_Parts.empty()) {
-        if (g_WinModel.m_LevelUpMarioChr.m_Model->m_SoundSignal.GetPtr() != nullptr) {
+    if (!g_WinModel.m_LogMapMarioChr.m_Parts.empty()) {
+        if (g_WinModel.m_LogMapMarioChr.m_Model->m_SoundSignal.GetPtr() != nullptr) {
             snd::SoundSignal::StartAnime(
-                g_WinModel.m_LevelUpMarioChr.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
-                g_WinModel.m_LevelUpMarioChr.m_Model->m_SignalTarget, "N_WaitA1", 0);
+                g_WinModel.m_LogMapMarioChr.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
+                g_WinModel.m_LogMapMarioChr.m_Model->m_SignalTarget, "N_WaitA1", 0);
         }
-        g_WinModel.m_LevelUpMarioChr.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
+        g_WinModel.m_LogMapMarioChr.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
     }
 
     g_Manager->m_Explain->m_Layer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 170.0f, 0.0f};
@@ -2423,7 +2424,7 @@ void winLogMapOpen(WinWork* wp) {
  */
 void winLogMonosiriExit(WinWork* wp) {
     winLogMapExit(wp);
-    gfx::models::DefaultObj* obj = g_WinModel.m_LevelUpMarioChr.m_Model->m_Obj;
+    gfx::models::DefaultObj* obj = g_WinModel.m_LogMapMarioChr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
     nn::g3d::ModelObj& g3dModel = obj->m_G3dModel;
     s32 matCount = g3dModel.GetMaterialCount();
@@ -2434,7 +2435,7 @@ void winLogMonosiriExit(WinWork* wp) {
             mat->SetTexture(j, mat->GetResource()->GetTexture(j));
         }
     }
-    Layer& model = g_WinModel.m_LevelUpMarioChr;
+    Layer& model = g_WinModel.m_LogMapMarioChr;
     if (!model.m_Parts.empty()) {
         if (model.m_Model->m_SoundSignal.GetPtr() != nullptr) {
             snd::SoundSignal::StartAnime(model.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
@@ -2477,6 +2478,7 @@ void winLogEnemyPageStart(WinWork* wp) {
 class UndestroyedEmptyText {
 public:
     UndestroyedEmptyText() { new (m_Storage) std::string(""); }
+    // The empty string.
     const std::string& text() const { return *reinterpret_cast<const std::string*>(m_Storage); }
 
 private:
@@ -3693,10 +3695,11 @@ void SelectWindow::setArgTitle(const char* title) {
 }  // namespace hud
 }  // namespace ui
 
-/** The requests' contents labels (src/script/gor_Irai.cpp) and the request client's label. */
+/** The requests' contents labels (src/script/gor_Irai.cpp). */
 // Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern const wld::btl::unit::UnitWork s_IraiContents[] __attribute__((visibility("hidden")));
 namespace gor_Irai {
+/** The label of the client of request `no`. */
 const char* GetIraiClient(s32 no);
 }  // namespace gor_Irai
 

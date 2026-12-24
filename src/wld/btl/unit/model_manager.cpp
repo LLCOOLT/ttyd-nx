@@ -17,7 +17,7 @@ namespace unit {
 // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 
-/** Inlined into ModelManager::entry. */
+/** Sets the members of a new model of `manager`. */
 inline Model::Model(ModelManager* manager)
     : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
       m_StateManager(this) {

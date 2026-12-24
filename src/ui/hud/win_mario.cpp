@@ -93,18 +93,18 @@ __attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
 void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
     if (from != to) {
         Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
-        if (from == WIN_MARIO_CURSOR_SKILLS) {
+        if (from == WIN_MARIO_CURSOR_CONTROLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Default", 0, false, false, false);
         } else if (static_cast<u32>(from - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
-            std::string part = "Lct_Sp_Skill" + std::to_string(from - WIN_MARIO_CURSOR_SKILLS);
+            std::string part = "Lct_Sp_Skill" + std::to_string(from - WIN_MARIO_CURSOR_SKILL + 1);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
         }
         // The special moves' buttons play their own cursor sound instead of the common one.
         bool skillSe = false;
-        if (to == WIN_MARIO_CURSOR_SKILLS) {
+        if (to == WIN_MARIO_CURSOR_CONTROLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false, false);
         } else if (static_cast<u32>(to - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
-            std::string part = "Lct_Sp_Skill" + std::to_string(to - WIN_MARIO_CURSOR_SKILLS);
+            std::string part = "Lct_Sp_Skill" + std::to_string(to - WIN_MARIO_CURSOR_SKILL + 1);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Select", 0, false, false, false);
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
             skillSe = true;
@@ -280,7 +280,7 @@ inline void HoldAnimFrame(Layer* layer, f32 frame) {
 }
 
 /** Hides locator `name` of `layer` and what is on it. */
-inline void EnableLocator(Layer* layer, const char* name) {
+inline void HideLocatorNode(Layer* layer, const char* name) {
     gfx::lct::Locator* locator = layer->findLocator(name);
     if (!locator->m_IsEnabled) {
         locator->m_IsEnabled = true;
@@ -551,7 +551,7 @@ inline void ShowLocatorNode(Layer* layer, const char* name) {
 /** Hides the small Mario on locator `fromPart`, shows the one on `toPart` and plays `anim` on it. */
 inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char* toPart, const char* anim) {
     layer->removeAnime(fromPart, 0);
-    EnableLocator(layer, fromPart);
+    HideLocatorNode(layer, fromPart);
     ShowLocatorNode(layer, toPart);
     layer->playPartAnim(toPart, anim, 0, false, false, false);
 }
@@ -625,7 +625,7 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
     }
     for (;;) {
         next = raw & 0x7f;
-        if (next == 11) {
+        if (next == WIN_MARIO_CURSOR_STAR_POWER) {
             if (WinMarioSkillCount(wp) != 0) {
                 break;
             }
@@ -643,7 +643,11 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
                 }
             } else {
                 // The places that need no item, one bit each.
-                const u64 noReqMask = 0x03fff873ull;
+                const u64 noReqMask =
+                    ((1ull << WIN_MARIO_CURSOR_COUNT) - 1) &
+                    ~(1ull << WIN_MARIO_CURSOR_HAMMER | 1ull << WIN_MARIO_CURSOR_BOOTS |
+                      1ull << WIN_MARIO_CURSOR_SLIT | 1ull << WIN_MARIO_CURSOR_PLANE |
+                      1ull << WIN_MARIO_CURSOR_SHIP | 1ull << WIN_MARIO_CURSOR_ROLL);
                 if (((noReqMask >> next) & 1) != 0 ||
                     pouch::g_PouchData->checkItem(MarioCursorReqItem(static_cast<s32>(next))) != 0) {
                     break;
@@ -661,7 +665,8 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
 
 /**
  * Runs the three small Marios of the controller window, which show the hammer, the spin and the jumps in a loop:
- * each waits a second, then plays its animations one after the other (their states count them).
+ * each waits a second, then plays its animations one after the other. A state is the number of the animation that
+ * is playing, 0 while it waits: every case starts the next one, the last case the wait.
  */
 inline void UpdateControllerDemos(WinWork* wp) {
     Layer* controller = g_Manager->findBind("MainMenu_MAR_Controller");
@@ -697,7 +702,7 @@ inline void UpdateControllerDemos(WinWork* wp) {
     case 2:
         if (IsPartAnimEnded(controller, "Lct_MAR_1")) {
             controller->removeAnime("Lct_MAR_1", 0);
-            EnableLocator(controller, "Lct_MAR_1");
+            HideLocatorNode(controller, "Lct_MAR_1");
             ShowLocatorNode(controller, "Lct_MAR_1_1");
             controller->playPartAnim("Lct_MAR_1_1", hammerLv == 3 ? "N_HammerJ_UIall" : "N_HammerH_UIall", 0, false,
                                          false, false);
@@ -817,7 +822,7 @@ inline void UpdateControllerDemos(WinWork* wp) {
 
 /**
  * One frame of the Mario menu: moves the cursor, and opens the controller window or a special move's
- * picture. Returns -2 to close the menu.
+ * picture. Returns 0 while it stays, -1 and 1 for the tab before and after it, -2 to close the menu.
  */
 s32 winMarioMain(WinWork* wp) {
     s32& state = wp->marioState;
@@ -827,7 +832,7 @@ s32 winMarioMain(WinWork* wp) {
             u32 trigger = wp->trigger;
             if (trigger & WIN_KEY_A) {
                 s32 cursor = wp->marioCursor;
-                if (cursor == WIN_MARIO_CURSOR_SKILLS) {
+                if (cursor == WIN_MARIO_CURSOR_CONTROLS) {
                     g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Push", 0, true, false,
                                                                     false);
                     state = WIN_MARIO_STATE_CTRL_LOAD;
@@ -910,10 +915,10 @@ s32 winMarioMain(WinWork* wp) {
                             }
                         }
                         controller->playPartAnim("Lct_MAR_1", "N_WaitA1", 0, false, false, false);
-                        EnableLocator(controller, "Lct_MAR_1_1");
+                        HideLocatorNode(controller, "Lct_MAR_1_1");
                         controller->playPartAnim("Lct_MAR_2", "N_WaitA1", 0, false, false, false);
                         controller->playPartAnim("Lct_MAR_3", "N_WaitA1", 0, false, false, false);
-                        EnableLocator(controller, "Lct_MAR_3_1");
+                        HideLocatorNode(controller, "Lct_MAR_3_1");
                         controller->hide();
                     });
                 } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
@@ -1067,7 +1072,7 @@ s32 winMarioMain(WinWork* wp) {
                                                                                false);
                 g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false,
                                                                 false);
-                wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
+                wp->marioCursor = WIN_MARIO_CURSOR_CONTROLS;
                 snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
             } else if (trigger & WIN_KEY_CLOSE) {
                 winFadeThinOut();

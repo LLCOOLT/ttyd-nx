@@ -72,7 +72,7 @@ void UIPowerGaugeLv2::draw() {
     if (m_State == POWER_GAUGE_LV2_STATE_SHOWN || m_State == POWER_GAUGE_LV2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-            s32 timer = ac->m_Timer;
+            s32 timer = ac->m_Step;
             if (static_cast<u32>(timer - POWER_LV2_STEP_JUDGED) < 3 || static_cast<u32>(timer - AC_STEP_READY) < 2) {
                 m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
             } else if (timer == AC_STEP_WAIT) {

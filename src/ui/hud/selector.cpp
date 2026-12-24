@@ -2191,7 +2191,10 @@ inline bool IsEquipBadge(pouch::PouchData* data, s32 index) {
     return data->equipBadges[index] != pouch::ITEM_NULL;
 }
 
-/** Sets Mario's level stats. */
+/**
+ * Sets Mario's base HP and FP and his BP, and fills his HP and FP up. When the badges he wears need more BP, all are
+ * taken off; `badgeClear` tells it.
+ */
 void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear) {
     pouch::PouchData* pouch = g_PouchData;
     pouch->maxHpBase = hp;
@@ -3215,7 +3218,7 @@ void ReInitMessageWindows() {
         window.m_Flags = 0;
         window.m_Priority = 0;
         window.m_Alpha = 0;
-        window.m_Type = 0;
+        window.m_Type = MessageWindow::TYPE_NORMAL;
         window.m_PosX = 0.0f;
         window.m_PosY = 0.0f;
         window.m_Width = 0.0f;

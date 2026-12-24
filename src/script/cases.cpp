@@ -151,7 +151,7 @@ static ObjHandle GetHandle(const as::string& name) {
 /** Runs the case at once. */
 static void ForceExecute(ObjHandle& handle) {
     as::Context::current()->done();
-    handle->m_Done = true;
+    handle->m_ForceHit = true;
 }
 
 /** Makes a test case. With `class_obj` the function is a method of that object, and `arg` is handed to it. */

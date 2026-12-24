@@ -258,7 +258,7 @@ bool CommandWork::mainMonosiriList() {
         m_EventStarted = 0;
     }
     CommandWork* command = g_BattleWork->m_Command;
-    if (command->m_EventStarted == 0 && !command->m_RingTurning) {
+    if (command->m_EventStarted == 0 && !command->m_InputReady) {
         return false;
     }
     CommandCursor* cursor = &m_SpecialCursor;
@@ -325,7 +325,7 @@ bool CommandWork::mainMonosiriList() {
     }
     if (startAudienceAttack()) {
         m_EventStarted = 1;
-        closeSubListAndRing();
+        closeOperationListAndRing();
     }
     return false;
 }

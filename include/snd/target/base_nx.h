@@ -795,7 +795,10 @@ public:
     /** The back end. */
     static BaseNX* GetInstance();
 
-    /** Set, get and address of each of the five switches that send every voice to one bus alone. */
+    /**
+     * Set, get and address of each of the five switches. While one is on, the voices whose own switch of that
+     * number is fixed leave the main bus and go at full to that effect or sub mix bus. The mixing never reads the third.
+     */
     void SetSwitch0(bool on);
     bool GetSwitch0();
     bool* GetSwitch0Address();

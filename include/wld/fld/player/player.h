@@ -851,7 +851,7 @@ public:
     u8 updateHeight();
     /** Moves the player by the stick. */
     void updateStickMove();
-    /** The boots level and the stick's direction in the air. */
+    /** With the third boots: counts the stick's turns in the air, for the spring jump. */
     void updateAirStick();
     /** Whether there is room to end the roll mode (player::IsRollNarrowArea). */
     bool canEndRollMode();
@@ -885,9 +885,12 @@ public:
     void setSwimJumpData(bool swim);
     /** The jump of the style, the moon or the roll mode. */
     void updateJumpData();
-    /** Starts the plane, roll or slit mode when its key item and room allow. */
+    /**
+     * Starts what the buttons ask for: a jump, the hammer, Bowser's breath, or the plane, roll or slit mode when its
+     * key item and room allow.
+     */
     void checkModeChange();
-    /** The walk or run animation from the move speed. */
+    /** Changes to the Stay, Walk or Run state by the move speed and the stick. */
     void updateMoveLevel();
     /** The jump, hammer and hip attack buttons start their action now. */
     bool isStartJump();
@@ -896,9 +899,9 @@ public:
     /** There is room to begin and to end the slit mode. */
     bool canBeginSlitMode();
     bool canEndSlitMode();
-    /** The move of the ground under the player (conveyors). */
+    /** Moves the player along the ground: by the move speed or the slide on ice, and by outside powers. */
     void updateGroundMove();
-    /** The areas of the map the player is in. */
+    /** Looks for the down pipe the player stands over. */
     void checkArea(Player* player);
 
     RollWork m_Roll;  // 0x5c
@@ -998,7 +1001,10 @@ public:
     void forEachModelLoads(const std::function<void(chr::ModelCtrl&)>& func) override;
     /** The hits of Bowser's 2D stages (blocks, coins and enemies from below and above). */
     void updateKoopa2DHit();
-    /** Free to act: no stop, no damage event or system control script, alive, and no party change. */
+    /**
+     * Free to act: no stop, no damage event or system control script, alive, no party change, no window opening, no
+     * event, and not leaving by a map link.
+     */
     bool isFree();
     void* getChrType() override;  // The type node (GetStaticType)
     void onUpdateBegin() override;  // empty
@@ -1043,7 +1049,10 @@ public:
      * lecture's lock, the jabara grab or the encount-free outside.
      */
     bool isEnableEncount();
-    /** Stopped (or in the stop state) by a stop below priority 200. */
+    /**
+     * Stopped (or in the stop state) by a stop that may be interrupted: not the damage's, not one with
+     * STOP_WAIT_NO_INTERRUPT nor of priority 200; below 200 while a system control runs.
+     */
     bool isLowPriorityStop();
     /** isFree under the name the NPCs' EventWait and Talking states use. */
     bool isFreeMove() { return isFree(); }
@@ -1059,12 +1068,13 @@ public:
     /** The animation of the approach to a gap (MoveWork::slitDepth). */
     void setSlitEnterAnime();
     /**
-     * Whether the player stands at an edge: 1 at one, 2 while leaving it, 0 when not (the walk state counts
-     * SystemCtrl::edgeCount by it).
+     * 1 when the player stands at an edge and the stick leads over it, 2 when not, 0 when edges are not looked for (no
+     * control, a stop, not in the plain form, or KEY_WALK not held). The walk and run states count
+     * SystemCtrl::edgeCount by it.
      */
     s32 checkEdge();
-    /** The ground below the edge ahead of the player, in `pos`; whether there is some. */
-    bool checkEdgeGround(math::Vec3* pos);
+    /** Whether the player touches an edge's wall, or teeters with one in front; `normal` gets its (mean) normal. */
+    bool checkEdgeGround(math::Vec3* normal);
     /** At an edge, or leaving one after ActionParam::ototoCount frames on it. */
     bool isOtotoEdge();
     /**
@@ -1079,7 +1089,7 @@ public:
      * 2D water, the moon).
      */
     f32 getMoveSpeedMax();
-    /** Records the frame's position and run in the histories. */
+    /** Works out the slide (m_SlideVec, m_SlideVecPrev) from the frame's move and adds that to m_MoveHistory. */
     void updatePosHistory(f32 speed, const math::Vec3& move);
 
     /** The state machine, as the player's own manager. */
@@ -1143,7 +1153,7 @@ public:
      * ACTION_CLOUDA_WIND is set.
      */
     bool isEnablePartyAbility();
-    /** Puts the player in the form the map is entered in (the pouch's entry mode: paper, roll or boat). */
+    /** Puts the player in the form the map is entered in (the pouch's entry mode: paper, roll, boat or on Yoshi). */
     void applyEntryMode();
     /**
      * Hurts the player by `damage` and starts the damage event of `type`: the script function `func`
@@ -1233,7 +1243,7 @@ public:
     as::ContextHandle getDamageEvent();
     /** In the jabara grab state, changing style towards it, or stopped out of it. */
     bool isJabaraGrabAll();
-    s32 damageOnlyHP(s32 damage, bool hpLimit1);   // Returns the HP left
+    s32 damageOnlyHP(s32 damage, bool hpLimit1);   // Returns the HP left; `hpLimit1` is not read
     /** The moon's gravity holds (MoveWork::moonGravity or a moo_* map); does not read the player. */
     bool isMoonGravity();
     f32 getWalkSpeed();
@@ -1567,8 +1577,7 @@ gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name);
 
 /**
  * Yoshi's model file names (body, back, dot) for each color. One table, shared by Player::init,
- * Player::applyYoshiColor and Npc::entry . Its entries
- * are not const, so applyYoshiColor reads names[0] again after the deleter's calls.
+ * Player::applyYoshiColor and Npc::entry.
  */
 extern __attribute__((visibility("hidden"))) const char* g_YoshiModels[7][3];
 

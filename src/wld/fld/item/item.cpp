@@ -315,7 +315,7 @@ void Item::updateBefore() {
     }
 }
 
-/** Notes whether the item may be shown (the books always may), then moves it. */
+/** Notes that an item is no longer on display (without ITEM_FLG_NO_GET; never the books), then moves it. */
 void Item::updateMove() {
     if (!m_UpdateEnabled) {
         return;
@@ -544,7 +544,7 @@ void Item::setup(const SetupParam* param) {
         }
     }
 
-    if (param->noHitBox) {
+    if (param->noRelateEffect) {
         m_ItemFlags |= ITEM_FLG_NO_RELATE_EFFECT;
     }
 
@@ -665,7 +665,7 @@ void Item::setup(const SetupParam* param) {
         as::ContextHandle ctx;
         ctx = as::g_Manager->createNamedContext(
             ContextName(m_Name, "init").c_str(), itemDefault, VoidFuncDecl(m_Data->initFunc).c_str(), 0,
-            RUN_CTRL_FIELD_ENV, 2);
+            RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         if (ctx.get() != nullptr) {
             ctx.get()->m_Item = ItemHandle(this);
             ctx.get()->m_Gmap = gmap::GmapHandle(gmap);
@@ -710,7 +710,8 @@ void Item::runGetEvent(const char* name, bool async) {
     }
     m_GetEvent = as::g_Manager->createNamedContext(ContextName(m_Name, "get").c_str(),
                                                    gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
-                                                   VoidFuncDecl(name).c_str(), 0, RUN_CTRL_MENU, 2);
+                                                   VoidFuncDecl(name).c_str(),
+                                                   0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     if (m_GetEvent.get() != nullptr) {
         m_GetEvent.get()->m_Item = ItemHandle(this);
         as::g_Manager->executeContext(m_GetEvent);
@@ -730,7 +731,7 @@ __attribute__((noinline)) void Item::runGetFuncForMobj() {
     m_GetFuncForMobjEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "get_mobj").c_str(),
         as::ScriptHandle(static_cast<mobj::Mobj*>(m_Mobj)->m_Script.get()),
-        VoidFuncDecl("item_get_func_mobj").c_str(), 0, RUN_CTRL_MENU, 2);
+        VoidFuncDecl("item_get_func_mobj").c_str(), 0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     if (m_GetFuncForMobjEvent.get() != nullptr) {
         m_GetFuncForMobjEvent.get()->m_Item = ItemHandle(this);
         m_GetFuncForMobjEvent.get()->m_Mobj = mobj::MobjHandle(static_cast<mobj::Mobj*>(m_Mobj));
@@ -782,7 +783,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
                 return as::string(ctxName);
             }().c_str(),
             gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
-            VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, RUN_CTRL_MENU, 2);
+            VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
         if (ctx.get() != nullptr) {
             ctx.get()->m_Item = ItemHandle(this);
             as::g_Manager->executeContext(ctx);
@@ -911,6 +912,7 @@ void Item::setEscapeJump() {
 __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
     math::Vec3 marioPos = mario->m_Position;
+    // BUG: setEscapeJump takes this angle from 180 degrees; without that the item goes towards Mario in z.
     m_Dir = AngleXZ(m_Position.get_x() - marioPos.get_x(), m_Position.get_z() - marioPos.get_z());
 }
 

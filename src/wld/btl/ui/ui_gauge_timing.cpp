@@ -66,7 +66,7 @@ void UIGaugeTiming::update() {
         setup();
     }
     if (m_State == GAUGE_TIMING_STATE_SHOWN) {
-        switch (g_BattleWork->m_AC->m_Timer) {
+        switch (g_BattleWork->m_AC->m_Step) {
         case AC_STEP_READY:
             m_PressDelay = 15.0f;
             // fall through
@@ -140,7 +140,7 @@ void UIGaugeTiming::draw() {
                     m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
                 }
             }
-            switch (ac->m_Timer) {
+            switch (ac->m_Step) {
             case AC_STEP_READY:
             case AC_STEP_START:
                 if (ac->m_Params[0] == 2) {
@@ -158,13 +158,13 @@ void UIGaugeTiming::draw() {
                             } else {
                                 m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
                             }
-                            if (ac->m_Timer == AC_STEP_HOLD) {
+                            if (ac->m_Step == AC_STEP_HOLD) {
                                 m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
                             }
                         }
                     } else if (stick) {
                         m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
-                        if (ac->m_Timer == AC_STEP_HOLD) {
+                        if (ac->m_Step == AC_STEP_HOLD) {
                             m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
                         }
                     }

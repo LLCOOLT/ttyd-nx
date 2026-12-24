@@ -203,17 +203,17 @@ public:
         bool m_TestsStencil = false;     // 0x21
     };
     /**
-     * The "kururin" states. drawEx draws with the first two when it uses the receive mask, marks the mask
-     * with the third, and clears it with the last four. They are one object: the constructor and the
-     * destructor address them from its start.
+     * The "kururin" states. With the receive mask drawEx draws with the first two (the second keeps the decals
+     * inside the mask), _drawReceiveMask sets the mask with the third, and drawEx clears it with the last four.
+     * They are one object: the constructor and the destructor address them from its start.
      */
     struct KururinStates {
         nn::gfx::RasterizerState m_Rasterizer;      // 0x00
-        nn::gfx::DepthStencilState m_MaskWrite;     // 0x30
-        nn::gfx::DepthStencilState m_MaskTest;      // 0x4c
-        nn::gfx::BlendState m_Blend;                // 0x68
-        nn::gfx::RasterizerState m_DrawRasterizer;  // 0x90
-        nn::gfx::DepthStencilState m_Draw;          // 0xc0
+        nn::gfx::DepthStencilState m_MaskTest;      // 0x30
+        nn::gfx::DepthStencilState m_MaskWrite;     // 0x4c
+        nn::gfx::BlendState m_MaskClearBlend;       // 0x68
+        nn::gfx::RasterizerState m_MaskClearRasterizer;  // 0x90
+        nn::gfx::DepthStencilState m_MaskClear;     // 0xc0
         // The shader of the screen triangle that clears the receive mask.
         std::shared_ptr<Shader> m_MaskClearShader;  // 0xe0
     };
@@ -252,8 +252,8 @@ public:
         }
     }
     /**
-     * Marks the elements that receive the decals in the stencil bit 1 of the depth buffer of the frame buffer
-     * (`onFrameBuffer`) or of the G-buffer; returns how many there are.
+     * Marks the elements that receive the decals in bit 0 of the stencil, in the depth buffer of the frame
+     * buffer (`onFrameBuffer`) or of the G-buffer; returns how many there are.
      */
     s32 _drawReceiveMask(CommandBuffer& buffer, bool onFrameBuffer);
 

@@ -1851,7 +1851,8 @@ void HitFaceBounds::checkFace(const math::Vec3& normal, u64 attribute, bool behi
     CheckFaceBounds(this, normal, attribute, behind, grounded);
 }
 
-/** Passes the points as SDK vectors by value; a math::Vec3 would be passed by its address. */
+/** Whether the box of half size `halfSize` at `center` meets the triangle a, b, c of normal `normal`. */
+// FAKE: the points are SDK vectors, which are passed by value; a math::Vec3 would be passed by its address.
 bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn::util::Vector3fType b,
                      nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal) {
     nn::util::Vector3fType va = {vsubq_f32(a._v, center._v)};
@@ -1880,13 +1881,13 @@ void FindTreeNode(f32 size, f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTr
         f32 half = child->m_Size;
         const math::Vec3& c = child->m_Center;
         bool holds;
-        if (plane == 2) {
+        if (plane == COcTree::DIMENSION_ZY) {
             holds = c.get_z() - half <= z && z <= c.get_z() + half && c.get_y() - half <= y &&
                     y <= c.get_y() + half;
-        } else if (plane == 1) {
+        } else if (plane == COcTree::DIMENSION_XY) {
             holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_y() - half <= y &&
                     y <= c.get_y() + half;
-        } else if (plane == 0) {
+        } else if (plane == COcTree::DIMENSION_XZ) {
             holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_z() - half <= z &&
                     z <= c.get_z() + half;
         } else {

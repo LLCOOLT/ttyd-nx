@@ -474,8 +474,8 @@ void BattleBreakSlot_Main() {
                 g_BattleWork->m_Camera->setMode(0, camera::BTL_CAMERA_MODE_AUDIENCE);
                 BattleCamera* camera = g_BattleWork->m_Camera;
                 if (camera->m_PriLimit <= 0) {
-                    camera->m_MoveSpeedLv = 2;
-                    camera->m_ZoomSpeedLv = 2;
+                    camera->m_MoveSpeedLv = camera::CAMERA_SPEEDLV_FAST;
+                    camera->m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_FAST;
                 }
                 break;
             }
@@ -634,7 +634,10 @@ void BattleBreakSlot_End() {
     as::g_Manager->stopScript(script->getScript(), true);
 }
 
-/** Spins the next reel after a well-timed attack, once Mario has a Crystal Star. */
+/**
+ * Fills the next reel of the bingo slot with an item, once Mario has a Crystal Star: the first reel by the weights
+ * in the battle parameters.
+ */
 void BattleBreakSlot_PointInc() {
     BattleWork* battle = g_BattleWork;
     unit::BTLUNIT* mario = battle->getMario();
@@ -840,8 +843,8 @@ bool BattleBreakSlot_CheckReaction() {
     g_BattleWork->m_Camera->setMode(0, camera::BTL_CAMERA_MODE_DEFAULT);
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit < 1) {
-        camera->m_MoveSpeedLv = 2;
-        camera->m_ZoomSpeedLv = 2;
+        camera->m_MoveSpeedLv = camera::CAMERA_SPEEDLV_FAST;
+        camera->m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_FAST;
     }
     AudienceWork* audience = g_BattleWork->m_Audience;
     if (!(audience->m_BaseFlags & (audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE |
@@ -1063,7 +1066,7 @@ void UIBreakSlot::update() {
                 reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
                 reel->m_Count += GetFieldTimeStep();
                 if (reel->m_Count > 40.0f) {
-                    if (reel->m_Kind == 2) {
+                    if (reel->m_Kind == BREAKSLOT_REEL_NUM - 1) {
                         reel->m_State = BREAKSLOT_REEL_STATE_WAIT;
                         reel->m_Count = 0.0f;
                     } else {

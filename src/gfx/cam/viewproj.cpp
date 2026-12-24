@@ -355,7 +355,7 @@ void Shake::calc(f32 step) {
         f32 chW = channel.m_Width;
         f32 chH = channel.m_Height;
         f32 rate = 1.0f;
-        if (channel.m_Type == 1) {
+        if (channel.m_Type == TYPE_FADE) {
             // Fades out over its last frames.
             if (channel.m_Count < channel.m_Frames) {
                 rate = channel.m_Count / channel.m_Frames * 0.5f;

@@ -44,6 +44,7 @@ __attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline f32 FxDegToRad(f32 degree) { return degree * 3.1415927f / 180.0f; }
 
+/** Bends a rate from 0 to 1 upwards: the sine of a quarter turn, taken twice. */
 __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
     f32 scale = SinEstNoDebug(FxDegToRad(rate * 90.0f));
     return SinEstNoDebug(FxDegToRad(scale * 90.0f));

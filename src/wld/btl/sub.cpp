@@ -97,7 +97,7 @@ u32 BtlPadCheckNow(u32 keys) {
 // FAKE: defined here, away from CommandWork::mainRing, which calls it, so that the compiler inlines it late.
 bool BtlIsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
-    return command->m_EventStarted != 0 || command->m_RingTurning;
+    return command->m_EventStarted != 0 || command->m_InputReady;
 }
 
 /**
@@ -478,8 +478,8 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     g_BattleAllocator.Free(h);
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** The point at `t` on the spline through `n` points, whose times and table SplineMakeTable made. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     if (n == 2) {
         out->set_x(points[0].get_x() + (points[1].get_x() - points[0].get_x()) * t);
@@ -734,6 +734,7 @@ inline GfxObj::Scene* GetScene(GfxObj* gfxObj, s32 index) {
     GfxObj::Scene* scene = &gfxObj->m_Scenes[index];
     return scene;
 }
+/** The 3D camera of scene `index`. */
 inline gfx::Camera* GetCamera3d(GfxObj* gfxObj, s32 index) {
     GfxObj::Scene* scene = GetScene(gfxObj, index);
     gfx::Camera* camera = scene->m_Camera3d;
@@ -859,7 +860,7 @@ inline bool GetMoveDivisor(s32 lv, f32* divisor) {
 
 void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ,
                           f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
-    // Declared here, not in the clamp: as in the original.
+    // Kept (possibly original): declared here, not in the clamp.
     f32 half;
     f32 right;
     f32 left;

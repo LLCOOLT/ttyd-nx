@@ -357,14 +357,27 @@ void SetBodyPos(HitObj* obj, const math::Vec3& pos);
 // The kinds of wall test PushOutOfWalls makes (four-character codes).
 const u32 WALL_PASS_STEP = 0x73746570;   // 'step': a small sphere from 0.45 to the step height
 const u32 WALL_PASS_FRONT = 0x66726e74;  // 'frnt': the body, from the step height up
+/**
+ * Finds the push across that takes the body, or for WALL_PASS_STEP the small sphere at its feet, out of the walls it
+ * stands in: swept once, and once more after a first push. `*blocked` is set when the walls keep it from walking on.
+ */
 bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* prevPos,
                     const HitFaceSelection* selection, f32 dy, f32 fall, f32 floorY, const u64& exclude,
                     math::Vec3* push, bool* blocked, u32 pass);
+/**
+ * Moves the object across. First it gets the body out of the walls it is stuck in: with the smaller stuck size, then
+ * without the faces of FACE_STUCK_PASS, then with the water walls only. Then the move goes in up to 8 steps, and after
+ * each the walls push the body out.
+ */
 void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CCollisionSceneWiiU* scene,
                   u64* passExclude, u64* ceilingExclude, u64* groundExclude, bool* slopeWall,
                   HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
                   u64 slopeWallAttribute, f32 moveLength, f32 dy, f32 fall, f32 floorY, math::Vec3 from,
                   math::Vec3 flatMove, math::Vec3 moveDir, bool moved);
+/**
+ * The last pushes of a move: on the ground the walls push the feet off, and an object that did not move is pushed out
+ * where it stands, or put back at `from`.
+ */
 void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionSceneWiiU* scene,
                  const HitFaceSelection* walls, bool* pushed, u64 passExclude, u64 ceilingExclude,
                  u64 groundExclude, bool waterOnly, math::Vec3 from, bool moved);

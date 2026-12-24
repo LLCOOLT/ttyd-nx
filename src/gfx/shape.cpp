@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string_view>
 
+#include "gfx/element.h"
 #include "gfx/manager.h"
 #include "gfx/memory_pool_set.h"
 #include "gfx/models/default_obj.h"
@@ -416,26 +417,29 @@ void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
 
 ModelMaterial::~ModelMaterial() {}
 
-/** The translucency class of the draw type: 0 opaque, 1-6 the translucent kinds. */
+/**
+ * How the material is drawn over what is behind it, an element::BlendType: the draw type set for it, or its own
+ * one.
+ */
 s32 ModelMaterial::getDrawType() const {
     s32 type = m_DrawType;
     if (type == DRAW_TYPE_DEFAULT) {
-        type = 0;
+        type = element::BLEND_TYPE_OPAQUE;
         switch (m_DefaultDrawType) {
         case BLEND_TRANSLUCENT:
-            type = m_WritesDepth ? 1 : 2;
+            type = m_WritesDepth ? element::BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE : element::BLEND_TYPE_TRANSLUCENT;
             break;
         case BLEND_OTHER:
-            type = 3;
+            type = element::BLEND_TYPE_OTHER;
             break;
         case BLEND_MUL:
-            type = 4;
+            type = element::BLEND_TYPE_MUL;
             break;
         case BLEND_ADD_MUL:
-            type = 5;
+            type = element::BLEND_TYPE_ADD_MUL;
             break;
         case BLEND_G_TRANS:
-            type = 6;
+            type = element::BLEND_TYPE_G_TRANS;
             break;
         default:
             break;

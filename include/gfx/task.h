@@ -39,6 +39,7 @@ public:
     explicit TaskEvent(ZeroTag) : m_Event() {}
     ~TaskEvent() { nn::os::FinalizeLightEvent(&m_Event); }
 
+    /** Makes the event. */
     void initialize(bool signaled, nn::os::EventClearMode clearMode) {
         nn::os::InitializeLightEvent(&m_Event, signaled, clearMode);
     }
@@ -177,6 +178,7 @@ public:
         FlushEvent() { nn::os::InitializeEvent(this, false, nn::os::EventClearMode_ManualClear); }
     };
     QueueMutex m_Mutex;                          // 0x5e8
+    // Both are signalled each time a task is done; nothing waits for them.
     TaskEvent m_TaskDone{false, nn::os::EventClearMode_AutoClear};   // 0x608
     TaskEvent m_TaskDone2{false, nn::os::EventClearMode_AutoClear};  // 0x614
     FlushEvent m_Flushed;                        // 0x620: cleared while kick waits for the workers

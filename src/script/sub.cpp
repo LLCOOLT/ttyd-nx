@@ -67,11 +67,11 @@ static void StartCountDown(s32 msec, s32 msec2) {
     countDown.angle = 0.0f;
     countDown.scale = 1.0f;
     countDown.state = 0;
-    countDown.result = 0;
+    countDown.cnt = 0;
     countDown.elapsed = 0;
     countDown.startTime = g_PouchData->fieldTime;
-    countDown.maxAngle = 180.0f;
-    countDown.minAngle = -180.0f;
+    countDown.px = 180.0f;
+    countDown.py = -180.0f;
     countDown.lastTick = 0;
     countDown.flags = pouch::COUNTDOWN_RUNNING;
     as::Context::current()->done();
@@ -80,7 +80,7 @@ static void StartCountDown(s32 msec, s32 msec2) {
 /** Ends the countdown, if one runs. */
 static void EndCountDown() {
     if (g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
-        g_PouchData->countDown.state = 2;
+        g_PouchData->countDown.state = 2;  // COUNTDOWN_STATE_OUT in src/wld/system.cpp
     }
     as::Context::current()->done();
 }

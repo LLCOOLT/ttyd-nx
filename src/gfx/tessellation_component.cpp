@@ -130,7 +130,8 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     nn::gfx::GpuAddress address;
     m_Constants.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
-    if ((shaderType & ~1ull) != 0x1a) {
+    // Not for MODEL_SHADER_COMBINE and MODEL_SHADER_COMBINE_SHADING.
+    if ((shaderType & ~1ull) != MODEL_SHADER_COMBINE) {
         SetCameraConstants(buffer, m_Model->m_Scene->m_Camera);
     }
 }

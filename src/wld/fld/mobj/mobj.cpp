@@ -1,4 +1,5 @@
-// The field's map objects: wld::fld::mobj::Mobj.
+// The field's map objects: wld::fld::mobj::Mobj. The second half of the file is the battle's start, its frame and
+// its end (wld::btl::BattleWork).
 
 #include "wld/fld/mobj/mobj.h"
 
@@ -237,11 +238,11 @@ void ReleaseMobjScripts(Mobj* mobj) {
         as::g_Manager->stopContext(mobj->m_MainContext, true);
     }
     mobj->m_MainContext.reset();
-    as::Context* end = mobj->m_EndContext.get();
-    if (end != nullptr && end->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->stopContext(mobj->m_EndContext, true);
+    as::Context* action = mobj->m_ActionContext.get();
+    if (action != nullptr && action->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(mobj->m_ActionContext, true);
     }
-    mobj->m_EndContext.reset();
+    mobj->m_ActionContext.reset();
 }
 
 Mobj::~Mobj() {
@@ -257,8 +258,8 @@ static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
     }
 }
 
-/** Starts a fade of the model (`type`: FADE_IN or FADE_OUT) by `step` a frame, unless its fade is locked. */
-static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 step) {
+/** Starts a fade of the model (`type`: FADE_IN or FADE_OUT) of `length` seconds, unless its fade is locked. */
+static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 length) {
     s32 prev = obj->m_FadeType;
     if (prev == gfx::models::DefaultObj::FADE_LOCKED) {
         return;
@@ -270,7 +271,7 @@ static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 step) {
     gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
     obj->m_PrevFadeType = prev;
     obj->m_FadeType = type;
-    fade->m_Length = step;
+    fade->m_Length = length;
     if (type == gfx::models::DefaultObj::FADE_IN) {
         if (prev == gfx::models::DefaultObj::FADE_NONE) {
             fade->m_Time = 0.0f;
@@ -331,13 +332,13 @@ static void UpdateDistErase(Mobj* mobj) {
         if (parent == nullptr) {
             StartFade(mobj->m_ModelLoads.m_Model->getObj(), fadeType, 0.12f);
         } else {
-            f32 step = 0.0f;
+            f32 length = 0.0f;
             gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
             auto parentIt = parentObj->m_Components.find(gfx::ModelFadeComponent::KIND);
             if (parentIt != parentObj->m_Components.end() && parentIt->second != nullptr) {
-                step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Length;
+                length = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Length;
             }
-            StartFade(mobj->m_ModelLoads.m_Model->getObj(), fadeType, step);
+            StartFade(mobj->m_ModelLoads.m_Model->getObj(), fadeType, length);
         }
         mobj->m_DistErased = fade;
     }
@@ -1047,7 +1048,7 @@ void Mobj::init(const EntryParam& param) {
                             idx = 0;
                         }
                         const char* itemId = lot->entries[idx].itemId;
-                        if (itemId != nullptr && item::GetType(itemId) == 4) {
+                        if (itemId != nullptr && item::GetType(itemId) == item::ITEM_TYPE_KEY_ITEM) {
                             m_ItemSetFromData = true;
                             if (!item::IsCollected(as::string(lot->entries[idx].itemId))) {
                                 dbg::mobj::SetFlag(m_Dispos, false);
@@ -1282,34 +1283,20 @@ static std::string ItemCountName(const data::DisposMobj* dispos) {
     return name;
 }
 
-/** An entry of "wld::fld::data::s_data" (0x60 bytes): an item set chosen by weight or by count. */
-struct ItemSetData {
-    const char* id;
-    u8 pad_8[0x10 - 0x8];
-    struct Entry {
-        const char* item;
-        u32 weight;
-    } entries[4];  // 0x10
-    s32 entryNum;  // 0x50
-    s32 mode;      // 0x54: positive to choose by weight
-    s32 count;     // 0x58
-    u8 pad_5c[0x60 - 0x5c];
-};
-
 /**
- * The entry of `data` to give: the first by count, or the first whose weight `r` runs past; null
- * if none.
+ * The entry of the item lot `data` to give, as if the number drawn were 0: the first of the fixed entries, else the
+ * first with a weight; null if there is none.
  */
-static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data,
-                                                         const MobjItemSet*& fallback) {
-    if (data->mode >= 1) {
-        if (data->entryNum < 1) {
+static inline const item::ItemLotData::Entry* PickItemSetEntry(const item::ItemLotData* data,
+                                                               const MobjItemSet*& fallback) {
+    if (static_cast<s32>(data->totalWeight) >= 1) {
+        if (static_cast<s32>(data->entryNum) < 1) {
             return nullptr;
         }
         u32 r = 0;
         s64 index = 0;
         for (;;) {
-            if (index < data->count) {
+            if (index < data->fixedNum) {
                 if (index == 0) {
                     break;
                 }
@@ -1321,7 +1308,7 @@ static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data
                     break;
                 }
             }
-            if (++index == data->entryNum) {
+            if (++index == static_cast<s32>(data->entryNum)) {
                 // FAKE: the annotation hides `fallback` from the optimiser.
                 fallback = reinterpret_cast<const MobjItemSet*>(
                     __builtin_annotation(reinterpret_cast<uintptr_t>(fallback), "fake"));
@@ -1329,7 +1316,7 @@ static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data
             }
         }
         return &data->entries[index];
-    } else if (data->count < 1) {
+    } else if (data->fixedNum < 1) {
         return nullptr;
     }
     return &data->entries[0];
@@ -1341,6 +1328,8 @@ static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 /** Whether all five are true. */
 // FAKE: the tests are put together by a function, which keeps their order.
 static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) { return a && b && c && d && e; }
+
+/** Whether both are true, as AllOf. */
 static inline bool Both(bool a, bool b) { return a && b; }
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
@@ -1349,8 +1338,8 @@ __attribute__((noinline)) bool Mobj::canReact() {
     u32 hitPlaces = m_HitPlaceFlags;
     u32 reactionFlags = m_ReactionFlags;
     bool changed = ((hitPlaces ^ lastHitBits) & reactionFlags) != 0;
-    bool reactionsPaused = fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled;
-    bool hit = Both(!reactionsPaused, changed);
+    bool reactionsDisabled = fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled;
+    bool hit = Both(!reactionsDisabled, changed);
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && !m_ReactionNoCheckPlayer) {
         bool playable = true;
@@ -1403,21 +1392,21 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
         return sets;
     }
     res::ResHandle* dataRes = &g_Wld->m_FldData;
-    const ItemSetData* data = static_cast<const ItemSetData*>(
+    const item::ItemLotData* data = static_cast<const item::ItemLotData*>(
         dataRes->getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
     const MobjItemSet* fallback = &s_DefaultItemSet;
     if (data != nullptr) {
-        for (; data->id != nullptr; data++) {
-            if (strcmp(data->id, id) == 0) {
+        for (; data->name != nullptr; data++) {
+            if (strcmp(data->name, id) == 0) {
                 break;
             }
         }
-        if (data->id != nullptr) {
-            const ItemSetData::Entry* entry = PickItemSetEntry(data, fallback);
-            if (entry != nullptr && entry->item != nullptr) {
-                const item::ItemData* itemData = item::GetData(entry->item);
+        if (data->name != nullptr) {
+            const item::ItemLotData::Entry* entry = PickItemSetEntry(data, fallback);
+            if (entry != nullptr && entry->itemId != nullptr) {
+                const item::ItemData* itemData = item::GetData(entry->itemId);
                 if (itemData != nullptr && static_cast<u32>(itemData->kind - item::ITEM_KIND_KEY_NORMAL) <= 3) {
-                    bool collected = GetGswf(item::GetCollectedFlag(as::string(entry->item)).c_str());
+                    bool collected = GetGswf(item::GetCollectedFlag(as::string(entry->itemId)).c_str());
                     if (!collected) {
                         return sets;
                     }
@@ -1499,9 +1488,9 @@ void Mobj::runAction() {
         m_ReactionEndRequest = true;
         return;
     }
-    if (!(m_EndContext == as::ContextHandle()) && m_ReactionPermitted) {
-        as::g_Manager->stopContext(m_EndContext, true);
-        m_EndContext.reset();
+    if (!(m_ActionContext == as::ContextHandle()) && m_ReactionPermitted) {
+        as::g_Manager->stopContext(m_ActionContext, true);
+        m_ActionContext.reset();
     }
     std::string decl;
     // FAKE: a branch hint.
@@ -1519,38 +1508,40 @@ void Mobj::runAction() {
         std::string text(buf);
         decl = text;
     }
-    if (m_EndContext == as::ContextHandle() && m_ScriptFuncs[1].m_Context.get() == nullptr) {
+    if (m_ActionContext == as::ContextHandle() && m_ScriptFuncs[1].m_Context.get() == nullptr) {
         as::ScriptHandle script(m_ScriptFuncs[2].m_Script.get());
         as::ScriptHandle mapScript =
             gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
         as::string name = EventContextName(m_Name, "action");
-        // FAKE: `m_EndContext = createNamedContext(...)` written out, so that its pointer is stored once, after
+        // FAKE: `m_ActionContext = createNamedContext(...)` written out, so that its pointer is stored once, after
         // both cases.
         as::Context* running;
         if (as::g_Manager->findFunction(script, decl.c_str()) != nullptr) {
             const as::ContextHandle& context =
-                as::g_Manager->createNamedContext(name.c_str(), script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
-            m_EndContext.m_Serial = context.m_Serial;
-            m_EndContext.m_Index = context.m_Index;
-            running = m_EndContext.get();
+                as::g_Manager->createNamedContext(name.c_str(), script, decl.c_str(),
+                                                  0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
+            m_ActionContext.m_Serial = context.m_Serial;
+            m_ActionContext.m_Index = context.m_Index;
+            running = m_ActionContext.get();
         } else {
             const as::ContextHandle& context =
-                as::g_Manager->createNamedContext(name.c_str(), mapScript, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
-            m_EndContext.m_Serial = context.m_Serial;
-            m_EndContext.m_Index = context.m_Index;
-            running = m_EndContext.get();
+                as::g_Manager->createNamedContext(name.c_str(), mapScript, decl.c_str(),
+                                                  0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
+            m_ActionContext.m_Serial = context.m_Serial;
+            m_ActionContext.m_Index = context.m_Index;
+            running = m_ActionContext.get();
         }
-        m_EndContext.m_Ptr = running;
+        m_ActionContext.m_Ptr = running;
     }
-    if (!(m_EndContext == as::ContextHandle())) {
+    if (!(m_ActionContext == as::ContextHandle())) {
         if (as::Context* mainCtx = m_MainContext.get()) {
             if (mainCtx->m_State == as::Context::STATE_RUNNING) {
                 mainCtx->m_PauseCount++;
             }
         }
         m_ReactionPermitted = false;
-        m_EndContext->m_Mobj = GetHandle(m_Name, MobjHandle(this));
-        as::g_Manager->executeContext(m_EndContext);
+        m_ActionContext->m_Mobj = GetHandle(m_Name, MobjHandle(this));
+        as::g_Manager->executeContext(m_ActionContext);
         m_ReactionCount++;
     }
 }
@@ -1587,7 +1578,7 @@ void Mobj::runInit() {
                 sprintf(name, "%s_%s", m_Name, "init");
                 return as::string(name);
             }().c_str(),
-            script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+            script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         if (as::Context* ctx = m_InitContext.get()) {
             ctx->m_Mobj = MobjHandle(this);
             m_InitContext->m_Gmap = gmap::GmapHandle(fld::g_Manager->m_GmapManager->getGmap());
@@ -1652,7 +1643,7 @@ void Mobj::runMain() {
             sprintf(name, "%s_%s", m_Name, "main");
             return as::string(name);
         }().c_str(),
-        script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (as::Context* ctx = m_MainContext.get()) {
         ctx->m_Mobj = MobjHandle(this);
         m_MainContext->m_Gmap = gmap::GmapHandle(fld::g_Manager->m_GmapManager->getGmap());
@@ -1735,7 +1726,7 @@ void Mobj::runExit() {
             sprintf(name, "%s_%s", m_Name, "exit");
             return as::string(name);
         }().c_str(),
-        script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (context == as::ContextHandle()) {
         return;
     }
@@ -1764,21 +1755,24 @@ math::Vec3 Mobj::getItemLct(s32 index) {
 
 void Mobj::onSetup() {}
 
+// Every run control bit that a system flag can hold.
+static const s32 RUN_CTRL_ALL = RUN_CTRL_SYSTEM - 1;
+
 void Mobj::releaseScripts() {
     if (as::Context* context = m_MainContext.get()) {
-        context->m_HeldRunCtrl &= ~0x7fff;
+        context->m_HeldRunCtrl &= ~RUN_CTRL_ALL;
     }
     if (as::Context* context = as::ContextHandle(m_SubActionScripts.m_Current.get()).get()) {
-        context->m_HeldRunCtrl &= ~0x7fff;
+        context->m_HeldRunCtrl &= ~RUN_CTRL_ALL;
     }
 }
 
 void Mobj::holdScripts() {
     if (as::Context* context = m_MainContext.get()) {
-        context->m_HeldRunCtrl |= 0x7fff;
+        context->m_HeldRunCtrl |= RUN_CTRL_ALL;
     }
     if (as::Context* context = as::ContextHandle(m_SubActionScripts.m_Current.get()).get()) {
-        context->m_HeldRunCtrl |= 0x7fff;
+        context->m_HeldRunCtrl |= RUN_CTRL_ALL;
     }
 }
 
@@ -1914,8 +1908,11 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
 }  // namespace fld
 }  // namespace wld
 
-// The rest of the file is the battle system (wld::btl::BattleWork and its frame), not map objects.
+// ---------------------------------------------------------------------------------------------------------------------
+// The battle: its start, its frame and its end (wld::btl::BattleWork). It stands in this file because the code only
+// matches the game's when it is compiled together with the map objects.
 // Unknown: where the game's own file ends.
+// ---------------------------------------------------------------------------------------------------------------------
 
 namespace wld {
 namespace btl {
@@ -2058,7 +2055,7 @@ bool BattleWork::main() {
 
     UpdateBattleManagersAndUI(this, true);
 
-    return g_BattleWork->m_SeqStage != 4;
+    return g_BattleWork->m_SeqStage != BATTLE_STAGE_DONE;
 }
 
 /** Ends the battle system: its windows, camera and pools. */
@@ -2110,7 +2107,7 @@ void BattleWork::onExitField() {
     if (set == nullptr) {
         return;
     }
-    // The badges the partners held go back into the pouch's badge list.
+    // The badges that the enemies stole from the party go into the stock of the badge shop.
     for (s32 i = 0; i < 8; i++) {
         std::string& item = set->m_StolenItem[i];
         if (item == "ITEM_NULL") {
@@ -2126,6 +2123,7 @@ void BattleWork::onExitField() {
     }
 }
 
+/** Empties an entry of the command ring. */
 static inline void ClearRing(CommandRingItem& p) {
     p.m_Kind = 0;
     p.m_Enable = false;
@@ -2243,7 +2241,7 @@ inline void CommandWork::reset() {
     m_EventEnded = false;
     m_RestoreCursor = 0;
     m_EventStarted = 0;
-    m_RingTurning = false;
+    m_InputReady = false;
     m_RingWork = 0.0f;
     m_RingFlag = false;
     m_CmdError = 0;
@@ -2414,7 +2412,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_Running = false;
     m_Turn = 0;
     m_FireCheckStep = 0;
-    m_SeqStage = 0;
+    m_SeqStage = BATTLE_STAGE_INIT;
     // Kept (possibly original): the loop is unrolled in the game.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 3; i++) {
@@ -2517,7 +2515,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     ac->m_ResultACDefence = 0;
     ac->m_ResultCountAC = 0;
     ClearACMove(ac);
-    ac->m_Timer = 0;
+    ac->m_Step = 0;
     ac->m_Unit = nullptr;
     ac->m_Flags = 0;
     ac->m_Delay = 0.0f;
@@ -2733,6 +2731,12 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_FrameCount = 0;
 }
 
+// What a request to slide Mario's status bar in or out leaves of ui::hud::StatusWork::flags.
+static const u16 STATUS_KEEP_ON_CLOSE =
+    static_cast<u16>(~(::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_OPEN_PENDING |
+                       ::ui::hud::STATUS_CLOSE_PENDING));
+static const u16 STATUS_KEEP_ON_OPEN = STATUS_KEEP_ON_CLOSE & ~::ui::hud::STATUS_COINS_ALONE;
+
 /** Starts the battle of the field's set: the cursors of the menus, the reels, the stage and the units. */
 void BattleWork::start() {
     static const s32 s_Reel0Cards[8] = {0, 1, 2, 1, 2, 0, 3, 4};
@@ -2740,7 +2744,7 @@ void BattleWork::start() {
     static const s32 s_Reel2Cards[5] = {0, 1, 2, 3, 4};
 
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
-    g_BattleWork->m_SeqStage = 0;
+    g_BattleWork->m_SeqStage = BATTLE_STAGE_INIT;
     g_BattleWork->m_SeqInit = BTLSEQ_INIT_START;
     CommandWork* command = m_Command;
     command->m_Flags = 0;
@@ -2834,25 +2838,25 @@ void BattleWork::start() {
     if (side == pouch::SIDE_MARIO || __builtin_constant_p(side)) {
         u16 flags = ::ui::hud::g_StatusWork.flags;
         if (flags & ::ui::hud::STATUS_OPENED) {
-            flags = (flags & 0xfde0) | (::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & (STATUS_KEEP_ON_OPEN & ~::ui::hud::STATUS_OPENED)) | (::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
             ::ui::hud::g_StatusWork.flags = flags;
         } else if (flags & ::ui::hud::STATUS_OPENING) {
-            flags = (flags & 0xfdf0) | (::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & STATUS_KEEP_ON_OPEN) | (::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
             ::ui::hud::g_StatusWork.flags = flags;
         }
         if (flags & ::ui::hud::STATUS_CLOSED) {
             ::ui::hud::g_StatusWork.flags =
-                (flags & 0xffd0) | (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
+                (flags & (STATUS_KEEP_ON_CLOSE & ~::ui::hud::STATUS_CLOSED)) | (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
         } else if (flags & ::ui::hud::STATUS_CLOSING) {
             ::ui::hud::g_StatusWork.flags =
-                (flags & 0xfff0) | (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
+                (flags & STATUS_KEEP_ON_CLOSE) | (::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
         }
     }
     if (side == pouch::SIDE_MARIO) {
         bool lesson = g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER;
         u16 set = lesson ? ::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING
                          : ::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING;
-        u16 mask = lesson ? 0xfff0 : 0xfdf0;
+        u16 mask = lesson ? STATUS_KEEP_ON_CLOSE : STATUS_KEEP_ON_OPEN;
         // FAKE: both values pass an empty asm, the mask's volatile, so that the flags stored above are
         // stored and read again.
         FAKE_VALUE(set);
@@ -3319,15 +3323,15 @@ u8 BattleWork::checkMajinai() {
         return ret;
     }
     if (pouch->majinaiLeft < 0) {
-        pouch->majinaiUsed = 0;
+        pouch->majinaiEffect = 0;
         s32 base = static_cast<s32>(data::GetParamData("MAJINAI_TURN_BASE", 0)->m_Value);
         s32 rnd = static_cast<s32>(data::GetParamData("MAJINAI_TURN_RND", 0)->m_Value);
         s32 extra = (rnd != 0) ? std::uniform_int_distribution<s32>(0, std::abs(rnd) - 1)(math::g_RandomEngine) : 0;
         pouch->majinaiLeft = static_cast<s8>(base + extra - 1);
         return ret;
     }
-    if (pouch->majinaiUsed != 0) {
-        return pouch->majinaiUsed;
+    if (pouch->majinaiEffect != 0) {
+        return pouch->majinaiEffect;
     }
     pouch->majinaiLeft--;
     if (pouch->majinaiLeft > 0) {
@@ -3342,11 +3346,11 @@ u8 BattleWork::checkMajinai() {
         s32 total = powerRate + defRate + static_cast<s32>(expRate);
         s32 r = (total != 0) ? std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine) : 0;
         if (r < powerRate) {
-            return pouch->majinaiUsed = MAJINAI_POWER_UP;
+            return pouch->majinaiEffect = MAJINAI_POWER_UP;
         } else if (r < powerRate + defRate) {
-            return pouch->majinaiUsed = MAJINAI_DEFENCE_UP;
+            return pouch->majinaiEffect = MAJINAI_DEFENCE_UP;
         } else {
-            return pouch->majinaiUsed = MAJINAI_EXP_UP;
+            return pouch->majinaiEffect = MAJINAI_EXP_UP;
         }
     } else {
         s32 powerRate = static_cast<s32>(data::GetParamData("MJEFF_POWER_UP_RATE_NORMAL", 0)->m_Value);
@@ -3359,13 +3363,13 @@ u8 BattleWork::checkMajinai() {
         s32 total = powerRate + defRate + static_cast<s32>(expRate) + coinRate;
         s32 r = (total != 0) ? std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine) : 0;
         if (r < powerRate) {
-            return pouch->majinaiUsed = MAJINAI_POWER_UP;
+            return pouch->majinaiEffect = MAJINAI_POWER_UP;
         } else if (r < powerRate + defRate) {
-            return pouch->majinaiUsed = MAJINAI_DEFENCE_UP;
+            return pouch->majinaiEffect = MAJINAI_DEFENCE_UP;
         } else if (r < powerRate + defRate + coinRate) {
-            return pouch->majinaiUsed = MAJINAI_COIN_UP;
+            return pouch->majinaiEffect = MAJINAI_COIN_UP;
         } else {
-            return pouch->majinaiUsed = MAJINAI_EXP_UP;
+            return pouch->majinaiEffect = MAJINAI_EXP_UP;
         }
     }
 }
@@ -3670,9 +3674,8 @@ __attribute__((noinline)) void AudienceMember::clear() {
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
-    // Returns whether the window is to be shown (false while nothing talks).
-    // Only while something talks: a field event, an NPC that starts a battle, the battle's start
-    // or the pouch's battle entry.
+    // Returns whether the window is to be shown. It is only used in a battle or while one starts: the field is in a
+    // battle, an NPC has started one or it is being started, or the pouch says that there is one.
     fld::Manager* field = fld::g_Manager;
     if (field != nullptr && !field->m_InBattle &&
         static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 && !field->m_BattleStarting &&
@@ -3698,12 +3701,12 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
         if (opened != 0 || pouch::g_PouchData->side != pouch::SIDE_MARIO) {
             return true;
         }
-        ::ui::hud::StatusChangeFlags(0xfdf0, ::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
+        ::ui::hud::StatusChangeFlags(STATUS_KEEP_ON_OPEN, ::ui::hud::STATUS_OPENING | ::ui::hud::STATUS_OPEN_PENDING);
     } else {
         if (opened == 0 || pouch::g_PouchData->side != pouch::SIDE_MARIO) {
             return false;
         }
-        ::ui::hud::StatusChangeFlags(0xfff0, ::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
+        ::ui::hud::StatusChangeFlags(STATUS_KEEP_ON_CLOSE, ::ui::hud::STATUS_CLOSING | ::ui::hud::STATUS_CLOSE_PENDING);
     }
     return show;
 }

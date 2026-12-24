@@ -309,7 +309,8 @@ void UseItem(ItemHandle item, const std::string& id) {
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         as::ContextHandle ctx =
             as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
-                                              "void player_recovery_item(string, int, int)", 0, RUN_CTRL_MENU, 2);
+                                              "void player_recovery_item(string, int, int)",
+                                              0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
         ctx->m_Item = item;
         SetArgString(ctx.get(), 0, as::string(id.c_str()));
         SetArgDWord(ctx.operator->(), 1, 0);
@@ -324,7 +325,8 @@ void UseItem(ItemHandle item, const std::string& id) {
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         as::ContextHandle ctx =
             as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
-                                              "void player_recovery_item(string, int, int)", 0, RUN_CTRL_MENU, 2);
+                                              "void player_recovery_item(string, int, int)",
+                                              0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
         ctx->m_Item = item;
         SetArgString(ctx.get(), 0, as::string(id.c_str()));
         SetArgDWord(ctx.operator->(), 1, 0);
@@ -339,7 +341,8 @@ void UseItem(ItemHandle item, const std::string& id) {
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         as::ContextHandle ctx =
             as::g_Manager->createNamedContext(MakeContextName(prefix, "item_recovery").c_str(), script,
-                                              "void player_recovery_item(string, int, int)", 0, RUN_CTRL_MENU, 2);
+                                              "void player_recovery_item(string, int, int)",
+                                              0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
         ctx->m_Item = item;
         SetArgString(ctx.get(), 0, as::string(id.c_str()));
         SetArgDWord(ctx.operator->(), 1, 0);

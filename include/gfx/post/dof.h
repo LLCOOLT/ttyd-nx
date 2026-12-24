@@ -58,6 +58,7 @@ public:
         f32 m_FarDiagonal;   // 0x1c: the far start times 1.4142
     };
 
+    /** Sets where the blur in front of the focus, and the one behind it, starts and ends. */
     void setNearRange(f32 start, f32 end) {
         m_NearStart = start;
         m_NearEnd = end;

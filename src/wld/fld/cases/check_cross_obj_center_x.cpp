@@ -112,28 +112,28 @@ bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     if (point == nullptr || !ContactHasAll(point->m_Flags, ContactStayMask(obj, point))) {
-        param->m_Left = false;
-        param->m_Right = false;
-        param->m_Side = 0;
+        param->m_SideKnown = false;
+        param->m_WasNegative = false;
+        param->m_Crossed = 0;
         return false;
     }
     KeepContactChr(obj, point);
     bool negative = IsOnNegativeSide(obj->m_Locate, chr);
-    if (param->m_Left && param->m_Right == !negative) {
-        param->m_Side = 1;
+    if (param->m_SideKnown && param->m_WasNegative == !negative) {
+        param->m_Crossed = 1;
     }
-    param->m_Left = true;
+    param->m_SideKnown = true;
     if (negative) {
-        param->m_Right = true;
+        param->m_WasNegative = true;
     } else {
-        param->m_Right = false;
+        param->m_WasNegative = false;
     }
-    return param->m_Side != 0;
+    return param->m_Crossed != 0;
 }
 
-/** Runs the case and forgets the side Mario was on. */
+/** Runs the case; the crossing is used up. */
 void Check_CrossObjCenterX::run(Obj* obj, chr::Chr* chr) {
-    obj->m_Param.get<Param>()->m_Side = 0;
+    obj->m_Param.get<Param>()->m_Crossed = 0;
     // FAKE: the argument is not set, as in the original: ObjCheck::run does not read it.
     chr::Chr* unspecified;
     ObjCheck::run(obj, unspecified);

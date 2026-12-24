@@ -221,7 +221,7 @@ public:
     void exit(Npc* npc) override;
 };
 
-/** Waits for the init script. */
+/** Waits for the init script, then picks the state the NPC starts in. */
 class Prepare : public NpcState {
 public:
     Prepare(const char* name, s32 id);

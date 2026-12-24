@@ -202,6 +202,7 @@ public:
 
     /** A voice an element left playing for the next element of the same id. */
     struct KeepVoice {
+        /** Forgets the voice, which goes on. */
         void Clear() {
             m_Voice.clear();
             m_Id = 0;

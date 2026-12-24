@@ -465,9 +465,9 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         math::MoveDir(startX, startZ, 3.0f, angle);
         system = mri::g_PuniSystem;
     }
-    system->m_WinState = 2;
-    system->m_WinStartSpeed = (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) != 0 ? 0.1f : 100.0f;
-    system->m_WinEndSpeed = 0.1f;
+    system->m_WinState = 2;  // nothing reads it
+    system->m_WinStartReachSq = (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) != 0 ? 0.1f : 100.0f;
+    system->m_WinEndReachSq = 0.1f;
     math::Vec3 start;
     start.set_x(startX);
     start.set_y(endY);
@@ -1384,7 +1384,7 @@ static void AllFallCheck() {
         segment.m_End = start + down;
         segment.m_Start = start;
         // FAKE: no code; m_End is made after m_Start, so that set_z clears the fourth component again.
-        asm("" : "+w"(segment.m_End._v) : "w"(segment.m_Start._v));
+        FAKE_VALUE_FP_DEP(segment.m_End._v, segment.m_Start._v);
         segment.m_End.set_z(segment.m_End.get_z());
         CollisionResult result;
         if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {

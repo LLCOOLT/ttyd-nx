@@ -753,7 +753,7 @@ static void SetMajinaiInit(s32 count) {
     if (pouch->majinaiCount < count) {
         pouch->majinaiCount = count;
         pouch->majinaiLeft = 0xff;
-        pouch->majinaiUsed = 0;
+        pouch->majinaiEffect = 0;
     }
     as::Context::current()->done();
 }

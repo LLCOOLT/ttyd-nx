@@ -189,7 +189,7 @@ void AirUp::postCollision(Player* player) {
         }
     }
     if (!hitGrab && player->isJabaraJumpData()) {
-        // The places around Mario where a super jump looks for a bar to hang on to.
+        // The places around Mario where a spring jump looks for a bar to hang on to.
         static constexpr float32x4_t s_Offsets[17] = {
             {0.0f, 0.0f, 0.0f, 0.0f},   {0.0f, 0.0f, -0.25f, 0.0f},
             {0.0f, 0.0f, 0.25f, 0.0f},  {0.0f, 0.0f, -0.5f, 0.0f},
@@ -254,7 +254,7 @@ void AirUp::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-/** Ends the super jump's time. */
+/** Ends the spring jump's time. */
 void AirUp::exit(Player* player) {
     g_MoveWork.waterRange = 0.0f;
     m_JabaraTime = -1.0f;

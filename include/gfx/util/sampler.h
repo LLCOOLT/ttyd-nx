@@ -34,6 +34,7 @@ public:
         }
     }
 
+    /** Frees the sampler. */
     void finalize() {
         nn::gfx::Device* device = &g_Manager->m_Device;
         m_Sampler.Finalize(device);

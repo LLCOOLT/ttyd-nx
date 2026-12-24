@@ -13,8 +13,8 @@ namespace state {
 Reaction::Reaction(const char* name, s32 id) : MobjState(name, id) {}
 
 /**
- * Runs the reaction and goes back to the state before it. Where the reaction is no event of its own, only
- * while Mario can act.
+ * Runs the reaction. An object with m_ReactionPlayable does so only while Mario can act; otherwise it changes to the
+ * state that was asked for last, mostly this one, and the next update goes back to Wait.
  */
 void Reaction::enter(Mobj* mobj) {
     player::Player* mario = player::g_Manager->find("mario");
@@ -26,7 +26,7 @@ void Reaction::enter(Mobj* mobj) {
     mobj->m_StateManager->change(id);
 }
 
-/** Back to Wait once the end script is done (or at once on request). */
+/** Back to Wait once the reaction's script is done (or at once on request). */
 void Reaction::update(Mobj* mobj) {
     if (mobj->m_ReactionEndRequest) {
         mobj->m_ReactionHitPlace = -1;
@@ -39,8 +39,8 @@ void Reaction::update(Mobj* mobj) {
         mobj->m_ReactionEndRequest = false;
         return;
     }
-    as::Context* end = mobj->m_EndContext.get();
-    if (end != nullptr && end->m_State == as::Context::STATE_RUNNING && !mobj->m_ReactionPermitted) {
+    as::Context* action = mobj->m_ActionContext.get();
+    if (action != nullptr && action->m_State == as::Context::STATE_RUNNING && !mobj->m_ReactionPermitted) {
         return;
     }
     mobj->m_ReactionHitPlace = -1;

@@ -1,27 +1,29 @@
 #pragma once
 
 // The base of the field's and the battle's map objects (RTTI wld::mobj::MobjBase, a character).
-// Only its node in the characters' type tree is mapped.
 
 #include "wld/chr/chr.h"
 
 namespace wld {
 namespace mobj {
 
+/** What the map objects of the field and the battle share: a character that is updated once its model is set up. */
 class MobjBase : public chr::Chr {
 public:
+    /** The node of MobjBase in the characters' type tree. */
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<MobjBase, chr::Chr>(); }
 
-    // Inlined into the field's and the battle's map object constructors (no model data).
+    /** A map object without a model yet (setupModel). */
     MobjBase(chr::Owner* owner, void* data) : chr::Chr(owner, data) {}
 
-    // The base updates run only while m_UpdateEnabled is set (0x71005135dc, 0x71005135ec,
-    // 0x71005135fc).
+    /** Chr's updates, which run only once the object is set up (m_UpdateEnabled). */
     void updateModel() override;
     void updateMove() override;
     void updateHit() override;
-    // Names the object and loads the model `modelId` once (Mobj::init; 0x710051360c).
-    // `isAobj` is passed on to data::FindModelMobj.
+    /**
+     * Names the object, loads the model `modelId` and builds it, once (Mobj::init). `group` and `isAobj`
+     * have no effect.
+     */
     void setupModel(const char* name, const char* group, const char* modelId, bool isAobj);
 };
 

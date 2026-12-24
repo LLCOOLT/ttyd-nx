@@ -54,7 +54,7 @@ void puniModeExit(Puni* puni) {
         if (std::isnan(distance)) {
             distance = 0.0f;
         }
-        if (distance > system->m_WinStartSpeed) {
+        if (distance > system->m_WinStartReachSq) {
             math::Vec3 dir = FlatDirection(offset);
             if (distance > 5.0f) {
                 puni->m_Dash = true;
@@ -92,7 +92,7 @@ void puniModeExit(Puni* puni) {
         if (std::isnan(distance)) {
             distance = 0.0f;
         }
-        if (distance > system->m_WinEndSpeed) {
+        if (distance > system->m_WinEndReachSq) {
             puni->m_Velocity = puni->m_Velocity + Scale(FlatDirection(offset), PUNI_EXIT_SPEED2);
             puni->m_Dash = false;
         } else {

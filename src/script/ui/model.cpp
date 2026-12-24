@@ -62,6 +62,19 @@ const s32 UseItemResult_Decide = 1;
 const s32 UseItemResult_Cancel = 2;
 const s32 UseItemResult_Menu = 3;
 
+// The bits of a slide of the status bar (StatusWork::flags), and the masks that keep all bits but those named.
+const u16 STATUS_SLIDE_BITS = STATUS_OPENING | STATUS_CLOSING | STATUS_OPEN_PENDING | STATUS_CLOSE_PENDING;
+const u16 KEEP_BUT_SLIDE = static_cast<u16>(~STATUS_SLIDE_BITS);
+const u16 KEEP_BUT_SLIDE_CLOSED = static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_CLOSED));
+const u16 KEEP_BUT_SLIDE_COINS = static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_COINS_ALONE));
+const u16 KEEP_BUT_SLIDE_COINS_OPENED =
+    static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_COINS_ALONE | STATUS_OPENED));
+// What StatusForceOpen and StatusForceClose keep: not the other slide, nor a hold.
+const u16 KEEP_ON_FORCE_OPEN = static_cast<u16>(~(STATUS_CLOSING | STATUS_CLOSE_PENDING | STATUS_OPENED |
+                                                  STATUS_CLOSED | STATUS_FORCE_OPEN | STATUS_FORCE_CLOSE));
+const u16 KEEP_ON_FORCE_CLOSE = static_cast<u16>(~(STATUS_OPENING | STATUS_OPEN_PENDING | STATUS_OPENED |
+                                                   STATUS_CLOSED | STATUS_FORCE_OPEN | STATUS_FORCE_CLOSE));
+
 /** The numbers the status bar would show now (src/ui/hud/status_bar.cpp). */
 void GetStatusValues(StatusValues* values);
 
@@ -187,7 +200,8 @@ static bool WinCheck() {
     if (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) {
         return false;
     }
-    if (ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200) {
+    if (ui::hud::g_WinWork.openStep != ui::hud::WIN_OPEN_STEP_CLOSED &&
+        ui::hud::g_WinWork.openStep < ui::hud::WIN_OPEN_STEP_USE_ITEM) {
         return true;
     }
     return ui::hud::g_WinWork.openRequested;
@@ -253,38 +267,41 @@ static void StatusCoinHold(bool flag) {
     as::Context::current()->done();
 }
 
-/** Shows the status bar at once. */
+/** Shows the status bar and holds it open. */
 static void StatusForceOpen() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ui::hud::KEEP_ON_FORCE_OPEN) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
     }
     as::Context::current()->done();
 }
 
-/** Lets the status bar open anew. */
+/**
+ * Ends a hold of the status bar (StatusForceOpen, StatusForceClose): from then on it slides in and out by itself
+ * again.
+ */
 static void StatusForceOff() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         u32 flags = ui::hud::g_StatusWork.flags;
         if (flags & ui::hud::STATUS_OPENED) {
-            flags = (flags & 0xfde0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & ui::hud::KEEP_BUT_SLIDE_COINS_OPENED) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
             ui::hud::g_StatusWork.flags = flags;
         } else if (flags & ui::hud::STATUS_OPENING) {
-            flags = (flags & 0xfdf0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & ui::hud::KEEP_BUT_SLIDE_COINS) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
             ui::hud::g_StatusWork.flags = flags;
         }
         if (flags & ui::hud::STATUS_CLOSED) {
-            ui::hud::g_StatusWork.flags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & ui::hud::KEEP_BUT_SLIDE_CLOSED) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         } else if (flags & ui::hud::STATUS_CLOSING) {
-            ui::hud::g_StatusWork.flags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & ui::hud::KEEP_BUT_SLIDE) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         }
     }
     as::Context::current()->done();
 }
 
-/** Hides the status bar at once. */
+/** Hides the status bar and holds it closed. */
 static void StatusForceClose() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff0a) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ui::hud::KEEP_ON_FORCE_CLOSE) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
     }
     as::Context::current()->done();
 }
@@ -356,7 +373,7 @@ static void StatusMonteOn(bool onlyLayout) {
 static void StatusMonteOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Monte", 0, false, false, false);
-    if (status->m_TokenState != 0) {
+    if (status->m_TokenState != ui::hud::TOKEN_STATE_NONE) {
         status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
         status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
     }
@@ -379,7 +396,7 @@ static void StatusShineOn() {
 /** Hides the number of Shine Sprites. */
 static void StatusShineOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
-    if (status->m_TokenState != 0) {
+    if (status->m_TokenState != ui::hud::TOKEN_STATE_NONE) {
         status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
         status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
     }
@@ -395,7 +412,7 @@ static void StatusStarPieceOn() {
 /** Hides the number of Star Pieces. */
 static void StatusStarPieceOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
-    if (status->m_TokenState != 0) {
+    if (status->m_TokenState != ui::hud::TOKEN_STATE_NONE) {
         status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Out", 1, false, false, false);
         status->m_TokenState = ui::hud::TOKEN_STATE_OUT;
     }
@@ -765,7 +782,7 @@ static s32 GetAcMasterPictureIndex(s32 dex) {
     return data->pictureIndex;
 }
 
-/** Shows the world map and notes that the area of `mapId` is known. */
+/** Opens the log's world map up to the area of `mapId` (GSW_LOG_MAP_OPEN, never lowered); shows nothing itself. */
 static void OpenMap(const as::string& mapId) {
     {
         std::string area(mapId.c_str());

@@ -93,6 +93,7 @@ public:
     /** Whether the file is ready only after _setupTask. */
     virtual bool _needsSetup() { return false; }
 
+    /** The flags of m_Flags: whether one of `flag` is set, and setting all, adding some and taking some away. */
     bool isFlag(u32 flag) const { return (m_Flags & flag) != 0; }
     void setFlags(u32 flags) {
         m_Lock.AcquireWriteLock();

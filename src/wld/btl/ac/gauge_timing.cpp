@@ -34,7 +34,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 GAUGE_TIMING_STEP_WAIT_HOLD = 1000;  // waits for the stick to be held
 const s32 GAUGE_TIMING_STEP_RUN = 1001;  // the gauge runs
 const s32 GAUGE_TIMING_STEP_CONFUSED = 1002;  // a confused unit's result, after a delay
@@ -76,10 +76,10 @@ inline bool IsGaugePast(const ACWork* ac, f32 gauge) {
  */
 s32 GaugeTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         s32 kind = ac->m_Params[0];
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_StickTime = 0.0f;
         ac->m_StickPauseTime = 0.0f;
         ac->m_StickLoopCount = 0;
@@ -130,11 +130,11 @@ s32 GaugeTimingMain() {
             std::uniform_int_distribution<s32> dist(0, 99);
             s32 roll = dist(math::g_RandomEngine);
             ac->m_Delay = 30.0f;
-            ac->m_Timer = GAUGE_TIMING_STEP_CONFUSED;
+            ac->m_Step = GAUGE_TIMING_STEP_CONFUSED;
             ac->m_StickAutoResult = roll < AUTO_SUCCESS_RATE ? 1 : 0;
             return 1;
         }
-        ac->m_Timer = ac->m_StickReleased == AC_STEP_INIT ? GAUGE_TIMING_STEP_WAIT_HOLD : GAUGE_TIMING_STEP_RUN;
+        ac->m_Step = ac->m_StickReleased == AC_STEP_INIT ? GAUGE_TIMING_STEP_WAIT_HOLD : GAUGE_TIMING_STEP_RUN;
     }
         // fallthrough
     case GAUGE_TIMING_STEP_WAIT_HOLD:
@@ -144,7 +144,7 @@ s32 GaugeTimingMain() {
         case 0:
             if (ac->m_StickReleased == 0 && (ac->m_StickKey & g_BtlPads[0].m_Hold[0])) {
                 ac->m_StickStep = 1;
-                ac->m_Timer = GAUGE_TIMING_STEP_RUN;
+                ac->m_Step = GAUGE_TIMING_STEP_RUN;
                 ac->m_StickTime = 0.0f;
                 ac->m_OutputParams[0] = 1;
             }
@@ -163,12 +163,12 @@ s32 GaugeTimingMain() {
         }
 
         // Waiting for the first press: a miss after two seconds.
-        if (ac->m_Timer == GAUGE_TIMING_STEP_WAIT_HOLD) {
+        if (ac->m_Step == GAUGE_TIMING_STEP_WAIT_HOLD) {
             if (ac->m_StickTime > 120.0f) {
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
                 ac->m_StickGauge = 0.0f;
-                ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
+                ac->m_Step = GAUGE_TIMING_STEP_JUDGED;
                 ac->m_OutputParams[0] = 2;
             }
             return 1;
@@ -176,7 +176,7 @@ s32 GaugeTimingMain() {
         if (static_cast<s32>(ac->m_StickTime) > ac->m_StickMaxFrames) {
             ac->m_Result = ACSTATUS_FAILED;
             ac->m_ResultAC = ACRESULT_FAILED_LATE;
-            ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
+            ac->m_Step = GAUGE_TIMING_STEP_JUDGED;
             return 1;
         }
 
@@ -330,7 +330,7 @@ s32 GaugeTimingMain() {
                     ac->m_ResultAC = ACRESULT_FAILED_EARLY;
                 }
             }
-            ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
+            ac->m_Step = GAUGE_TIMING_STEP_JUDGED;
         }
         return 1;
     }
@@ -351,7 +351,7 @@ s32 GaugeTimingMain() {
     case GAUGE_TIMING_STEP_STOP:
         ac->m_StickEndWait = 30.0f;
         ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
-        ac->m_Timer = GAUGE_TIMING_STEP_CLOSE_WAIT;
+        ac->m_Step = GAUGE_TIMING_STEP_CLOSE_WAIT;
         if (ac->m_StickSound.isValid()) {
             snd::se::Stop(ac->m_StickSound, snd::Fade(0.0f));
         }
@@ -362,7 +362,7 @@ s32 GaugeTimingMain() {
             ui::UIGaugeTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::GAUGE_TIMING_STATE_END;
-            ac->m_Timer = GAUGE_TIMING_STEP_CLOSED;
+            ac->m_Step = GAUGE_TIMING_STEP_CLOSED;
         }
         return 1;
     case GAUGE_TIMING_STEP_CLOSED:
@@ -385,7 +385,7 @@ s32 GaugeTimingResult() {
 void GaugeTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
-        ac->m_Timer = GAUGE_TIMING_STEP_STOP;
+        ac->m_Step = GAUGE_TIMING_STEP_STOP;
     }
 }
 

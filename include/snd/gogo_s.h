@@ -130,6 +130,7 @@ public:
 
     /** Lowers the music, ambience and sound effects to the targets over `fade` milliseconds. */
     struct Silent {
+        /** Starts the move to the targets; with 0 they are reached at once. */
         void Start(f32 fade) {
             if (fade == 0.0f) {
                 m_BGM.m_Value = m_BGM.m_Target;

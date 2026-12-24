@@ -656,12 +656,12 @@ s32 CommandWork::makePartyTable() {
     return num;
 }
 
-// FAKE: always_inline: the original inlines the target count into updateSelectWeaponTable and keeps the
-// function for its other callers.
 /**
  * How many targets `weapon` can reach from `unit`: 0 without an attack event, -1 when the FP or the star
  * power is short.
  */
+// FAKE: always_inline: the original inlines the target count into updateSelectWeaponTable and keeps the
+// function for its other callers.
 __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* unit, data::WEAPON* weapon) {
     if (weapon == nullptr || weapon->m_AttackEvent == nullptr || strcmp(weapon->m_AttackEvent, "NULL") == 0) {
         return 0;

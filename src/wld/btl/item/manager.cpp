@@ -18,7 +18,7 @@ __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline ItemHandle::ItemHandle(Item* object) : Handle<Item>(object) {}
 
-/** Inlined into every entry: the item's members, then its link at the end of the manager's list. */
+/** Sets the members of a new item of `manager`. */
 inline Item::Item(Manager* manager)
     : ItemBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
       m_StateManager(this), m_NextState(ITEM_STATE_MAIN), m_GetOnLand(false), m_Landed(false), m_EntryFrame(0.0f),

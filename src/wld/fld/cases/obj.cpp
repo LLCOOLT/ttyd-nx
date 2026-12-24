@@ -33,12 +33,12 @@ const std::type_info& any_unique::type() const {
 namespace {
 
 /**
- * After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
- * its running function holds it (FLG_UNIQUE) or is stopped for it (FLG_OVER_WRITE).
+ * After the check: a case met (or forced by m_ForceHit) becomes FLAG_HIT with `chr` kept, unless
+ * its function still runs and FLG_UNIQUE is set. With FLG_OVER_WRITE the running function is stopped instead.
  */
 inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
-    if (obj->m_Done) {
-        obj->m_Done = false;
+    if (obj->m_ForceHit) {
+        obj->m_ForceHit = false;
     } else if (!met) {
         goto miss;
     }
@@ -131,25 +131,25 @@ __attribute__((noinline)) void Obj::run() {
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script, m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
                 makeDecl(m_Func).c_str(),
-                m_Priority, runCtrl, 2);
+                m_Priority, runCtrl, as::CONTEXT_MAIN_THREAD);
         } else {
             m_Running = as::g_Manager->createNamedMethodContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(), m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
                 makeDecl(m_Func).c_str(),
-                m_Priority, runCtrl, 2);
+                m_Priority, runCtrl, as::CONTEXT_MAIN_THREAD);
         }
     } else {
         if (as::g_Manager->findFunction(m_Script, makeDecl(m_Func).c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script,
                 makeDecl(m_Func).c_str(),
-                m_Priority, runCtrl, 2);
+                m_Priority, runCtrl, as::CONTEXT_MAIN_THREAD);
         } else {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(),
                 makeDecl(m_Func).c_str(),
-                m_Priority, runCtrl, 2);
+                m_Priority, runCtrl, as::CONTEXT_MAIN_THREAD);
         }
     }
     if (m_Arg2 != nullptr && m_Running.get() != nullptr) {
@@ -251,7 +251,7 @@ void Obj::reset() {
     m_HasPos = false;
     m_PrevPos = math::Vec3Static::Zero();
     m_Text = "";
-    m_Done = false;
+    m_ForceHit = false;
     ReleaseArg(m_Arg);
     ReleaseArg(m_Arg2);
 }

@@ -253,8 +253,9 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
             break;
         }
     }
+    // BUG: when no entry is free, the one after the last is written.
     entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
-    entry->state = 0;
+    entry->state = ui::hud::COUNTER_STATE_IDLE;
     entry->timer = 0;
     entry->desc = desc;
     entry->rect[0] = desc->rect[0];
@@ -469,7 +470,8 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
     }
 
     work.m_MainEvt = as::g_Manager->createNamedContext(
-        "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
+        "shop_main", as::Context::current()->m_Script, "void shop::main_evt()",
+        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
 
     /**
      * The shop's three windows: name, list and points. Not const: the game reads the rectangles from the
@@ -495,8 +497,8 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         wld::fld::cases::Check_Access::Param* access = new wld::fld::cases::Check_Access::Param(1);
         std::string caseName = "a_shop_keihin";
         wld::fld::cases::EntryData data;
-        data.m_Type = 2;
-        data.m_Flags = 0x20;
+        data.m_Type = collision::hit::HIT_PLACE_FRONT;
+        data.m_Flags = wld::fld::cases::Obj::FLG_LOCK;
         data.m_Name = caseName.c_str();
         data.m_Locate = "map/a_shop_keihin";
         data.m_Func = work.m_Mri07 ? "mri_07::custom_shop::evt_shoplist" : "shop::evt_shoplist";
@@ -1101,7 +1103,7 @@ static void ItemLctMain() {
     }
 }
 
-/** Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
+/** Opens one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
 static inline void OpenCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
     if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
@@ -1186,7 +1188,7 @@ static void ShopMain() {
     bool access = wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0);
     wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
     if (access) {
-        // FAKE: no code; keeps the settings' two reads (here for m_Unk13c, below for m_ShellTime) from being
+        // FAKE: no code; keeps the settings' two reads (here for m_BalloonShown, below for m_ShellTime) from being
         // merged into one above the test.
         __builtin_assume(mario->m_StatusFlags != 0xffffffffu);
     } else {
@@ -1254,12 +1256,15 @@ static void ShopMain() {
                     as::Manager* manager = as::g_Manager;
                     g_ShopWork.m_SubEvt = manager->createNamedContext(
                         "shop_buy", manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop"),
-                        g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
-                        2);
+                        g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()",
+                        0, wld::fld::RUN_CTRL_SYSTEM,
+                        as::CONTEXT_MAIN_THREAD);
                 } else if (g_ShopWork.m_StandingGoods == -2) {
                     as::Manager* manager = as::g_Manager;
                     g_ShopWork.m_SubEvt =
-                        manager->createNamedContext("shop_buy", manager->findScript("gor_01"), "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
+                        manager->createNamedContext("shop_buy", manager->findScript("gor_01"),
+                                                    "void gor_01::evt_PopSoldout()",
+                                                    0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                 }
                 g_ShopWork.m_StandingGoods = -1;
                 g_ShopWork.m_Flags |= SHOP_FLAG_SUB_EVENT;

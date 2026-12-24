@@ -57,7 +57,7 @@ static inline void StartList(UICommandList* list, CommandWork* command, CommandC
     list->m_Entries = cursor;
     list->m_ScrollState = COMMAND_LIST_SCROLL_NONE;
     list->m_ScrollFrame = 0;
-    command->m_RingTurning = false;
+    command->m_InputReady = false;
     list->m_OpenIndex = cursor->m_Index;
     list->m_Scroll = 0.0f;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
@@ -322,7 +322,7 @@ void UICommandList::draw() {
         cursor = m_Entries;
         kind = &m_Kind;
         *kind = COMMAND_LIST_KIND_OPERATION;
-        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_SUB_LIST) {
+        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_OPERATION_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
             m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -332,7 +332,7 @@ void UICommandList::draw() {
         cursor = m_Entries;
         kind = &m_Kind;
         *kind = COMMAND_LIST_KIND_CHANGE_PARTY;
-        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_KEY_ASSIGN_LIST) {
+        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_CHANGE_PARTY_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
             m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -342,7 +342,7 @@ void UICommandList::draw() {
         cursor = m_Entries;
         kind = &m_Kind;
         *kind = COMMAND_LIST_KIND_MULTI_ITEM;
-        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_RING_LIST) {
+        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_MULTI_ITEM_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
             m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -1093,7 +1093,7 @@ void UICommandList::updateScroll() {
 
     switch (m_ScrollState) {
     case COMMAND_LIST_SCROLL_NONE: {
-        command->m_RingTurning = false;
+        command->m_InputReady = false;
         m_Scroll = (f32)cursor->m_Top;
         // Settled once the ring's buttons have gone and every button is in.
         UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<UIRingCommand>();
@@ -1112,7 +1112,7 @@ void UICommandList::updateScroll() {
         break;
     }
     case COMMAND_LIST_SCROLL_SETTLED:
-        command->m_RingTurning = true;
+        command->m_InputReady = true;
         m_Scroll = (f32)cursor->m_Top;
         break;
     case COMMAND_LIST_SCROLL_DOWN:
@@ -1132,7 +1132,7 @@ void UICommandList::updateScroll() {
     // Starts a scroll when the top moved.
     command = g_BattleWork->m_Command;
     s32 buttonState;
-    bool turning;
+    bool inputReady;
     f32 to;
     if (num >= 6) {
         if (cursor->m_Num >= 7 && cursor->m_Num - 6 == top && cursor->m_Top == 0 && cursor->m_Index != 1) {
@@ -1142,7 +1142,7 @@ void UICommandList::updateScroll() {
             m_ScrollFrom = (f32)(cursor->m_Num - 6);
             buttonState = COMMAND_LIST_BUTTON_SCROLL_TOP;
             to = 0.0f;
-            turning = false;
+            inputReady = false;
             goto start_scroll;
         }
         if (cursor->m_Num >= 7 && top == 0 && cursor->m_Top == cursor->m_Num - 6 && cursor->m_Index != 5) {
@@ -1152,7 +1152,7 @@ void UICommandList::updateScroll() {
             m_ScrollFrom = 0.0f;
             buttonState = COMMAND_LIST_BUTTON_SCROLL_BOTTOM;
             to = (f32)(cursor->m_Num - 6);
-            turning = false;
+            inputReady = false;
             goto start_scroll;
         }
     }
@@ -1162,14 +1162,14 @@ void UICommandList::updateScroll() {
         m_ScrollFrom = (f32)top;
         buttonState = COMMAND_LIST_BUTTON_SCROLL_DOWN;
         to = (f32)(top + 1);
-        turning = true;
+        inputReady = true;
     } else if (cursor->m_Top == top - 1) {
         m_ScrollState = COMMAND_LIST_SCROLL_UP;
         m_ScrollFrame = 0;
         m_ScrollFrom = (f32)top;
         buttonState = COMMAND_LIST_BUTTON_SCROLL_UP;
         to = (f32)(top - 1);
-        turning = true;
+        inputReady = true;
     } else {
         updateButtons();
         return;
@@ -1181,7 +1181,7 @@ start_scroll:
         m_ButtonState[i] = buttonState;
         m_ButtonTimer[i] = 0.0f;
     }
-    command->m_RingTurning = turning;
+    command->m_InputReady = inputReady;
     updateButtons();
 }
 

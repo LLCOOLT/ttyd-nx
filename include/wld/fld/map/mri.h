@@ -771,14 +771,15 @@ struct PuniSystem {
     snd::Handle m_DokanSe;
     u8 pad_7b0[0x7c0 - 0x7b0];
     snd::Handle m_SurpriseSe;
-    s32 m_WinState;
+    s32 m_WinState;  // set to 2 with the points below; nothing reads it
     u8 pad_7d4[0x7e0 - 0x7d4];
-    // Where the winning punis come from and go (PuniWinAttack), and how fast.
+    // The two points the punis go to one after the other: when they have won (PuniWinAttack) and when they leave
+    // the map (puniModeExit). A point is reached at a squared distance of m_WinStartReachSq, m_WinEndReachSq.
     nn::util::Vector3f m_WinStart;
     nn::util::Vector3f m_WinEnd;
     u8 pad_800[0x820 - 0x800];
-    f32 m_WinStartSpeed;
-    f32 m_WinEndSpeed;
+    f32 m_WinStartReachSq;
+    f32 m_WinEndReachSq;
     u8 pad_828[0x830 - 0x828];
     // The jabbi fight sounds of a rebound played this frame (SFX_STG2_FIGHT_TOGE1, _TOGE2; at
     // most six of each).
@@ -995,7 +996,7 @@ struct PuniScriptWork {
     // The crowd model of each name.
     std::map<std::string, gfx::models::ExtObj*> m_Models;  // 0x60
     // The animation set of the last "N_Light_WaitA1" character CreatePunis posed (puniAnimation
-    // reads the frame of its channel 1); CreatePunis clears both first. Unknown: m_LightWork's use.
+    // reads the frame of its channel 1). CreatePunis clears it and m_LightWork first; nothing reads m_LightWork.
     gfx::ModelAnimSet* m_LightAnimSet;  // 0x78
     void* m_LightWork;                  // 0x80
 };

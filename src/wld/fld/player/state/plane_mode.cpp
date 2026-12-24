@@ -94,7 +94,7 @@ void PlaneMode::enter(Player* player) {
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~(STATUS_IN_AIR_MASK | chr::STATUS_GROUND)) | chr::STATUS_JUMP;
 
-    // The plane's hit is half the size of the style's.
+    // The plane is half as high as the style.
     PlayerStyle* style = player->m_Style.get();
     f32 width = style->m_HitSize.get_x() * 2.0f;
     f32 height = (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * 0.5f;
@@ -816,7 +816,7 @@ void PlaneMode::update(Player* player) {
         m_Step = PLANE_STEP_LEAVE;
         return;
     case PLANE_STEP_LEAVE:
-        // A plane that met the ground or a wall lets Mario jump off, any other lets him fall.
+        // A plane that met the ground or a wall lets Mario jump off (with m_EndToJump), any other lets him fall.
         switch (m_EndReason) {
         case PLANE_END_CEILING:
         case PLANE_END_CANCEL:
@@ -892,6 +892,7 @@ void PlaneMode::postCollision(Player* player) {
     }
 }
 
+/** The sound ends, and Mario gets his style's size back. */
 void PlaneMode::exit(Player* player) {
     if (m_Se.isValid()) {
         m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);

@@ -628,12 +628,12 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         m_Manager->m_Renderer->clearDrawCache();
         buffer.current().SetDepthStencilState(&m_StencilWriteState);
         m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
     std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 2);
     eft::g_Manager->draw(&buffer.current(), 1 << 9, true, this);
     if (count >= 1) {
-        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
         {
             nn::gfx::GpuAddress viewAddress;

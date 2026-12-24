@@ -981,8 +981,8 @@ inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* w
 /**
  * The spin landing behind SpinLandMSec and SpinLandFrame, timed in frames: over `spin_frame` frames of the
  * field timer the character's rotation turns from its own to stand on the up vector at `dest_pos` (the map's
- * normal under it when `dest_up_pos` is zero), spinning `spin_num` turns about that vector on the way, by
- * the interpolation `interp_type` blended with the linear one under `interp_pow`. The paper turning is off
+ * normal under it when `dest_up_pos` is zero), turning `spin_num` somersaults on the way, about the level
+ * axis across the direction to the landing point, by the interpolation `interp_type` blended with the linear one under `interp_pow`. The paper turning is off
  * meanwhile. The native works: the frame (m_NativeWork), the frame count (m_NativeWork2), the spin in
  * degrees (0), the start rotation (1 to 4: w, x, y, z), the end rotation (5 to 8), the spin axis (9 to 11)
  * and the pera type (12).

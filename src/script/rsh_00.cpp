@@ -125,14 +125,14 @@ static void ExtEntry() {
 }
 
 /**
- * Makes little Smorg `no` appear at `pos` (step 3), with its sound; the first time, its crowd NPC is turned to
+ * Makes little Smorg `no` appear at `pos`, with its sound; the first time, its crowd NPC is turned to
  * -45 degrees.
  */
 static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
     rsh_00::Moamoa* moamoas = rsh_00::g_MoamoaWork->m_Moamoas;
     rsh_00::Moamoa* moamoa = &moamoas[no];
     wld::fld::nannpc::MassNpc* npc = &wld::fld::nannpc::GetMassWork().table[no];
-    moamoa->m_Seq = 3;
+    moamoa->m_Seq = rsh_00::MOAMOA_SEQ_APPEAR;
     moamoa->m_Pos = math::Vec3(pos);
     moamoa->m_SeqTimer = 0;
     moamoa->m_Phase = 0;
@@ -140,8 +140,8 @@ static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
                      snd::fnd::Vec3(moamoas->m_Pos.get_x(), moamoas->m_Pos.get_y(),
                                     moamoas->m_Pos.get_z()),
                      snd::Fade(0.0f), 0.0f, 1.0f);
-    if (!(moamoa->m_Flags & 1)) {
-        moamoa->m_Flags |= 1;
+    if (!(moamoa->m_Flags & rsh_00::MOAMOA_FLAG_APPEARED)) {
+        moamoa->m_Flags |= rsh_00::MOAMOA_FLAG_APPEARED;
         npc->angle = -45.0f;
     }
     as::Context::current()->done();

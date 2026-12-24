@@ -2198,16 +2198,16 @@ void Renderer::calc() {
         ExtraMaterials::Entry& chara = m_ExtraMaterials->m_Entries[slot];
         chara.m_Specular = m_PeraCharaIndirectIntensity;
         chara.m_Direction = m_PeraCharaDirection;
-        chara.m_Threshold = m_PeraCharaShadingType;
+        chara.m_HalfLambert = m_PeraCharaShadingType;
         chara.m_Intensity = m_PeraCharaLightingRatio * 0.01f;
         chara.m_UsesMask = true;
         chara.m_NoLighting = true;
         chara.m_Softness = m_PeraCharaSoftness;
         chara.m_Emission = m_PeraCharaAddColorParam;
         chara.m_HasEmission = m_PeraCharaEnableAddColorParam;
-        chara.m_Front[2] = m_PeraCharaDirectIntensity;
+        chara.m_TransFsPow = m_PeraCharaDirectIntensity;
         chara.m_Alpha = m_PeraCharaDirectSpecularScale;
-        chara.m_Type = 0;
+        chara.m_ColcorNo = 0;
     }
 
     // The items' extra materials. With "reduceSceneEV" the IBL colours are taken back by the
@@ -2235,7 +2235,7 @@ void Renderer::calc() {
         ExtraMaterials::Entry& metal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_METAL];
         metal.m_HasColor = true;
         metal.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemMetalIBLIntensity._v, inverseExposure));
-        metal.m_Value = m_ItemMetalIBLToGray * 0.01f;
+        metal.m_ToGray = m_ItemMetalIBLToGray * 0.01f;
         metal.m_BloomMask = 1.0f;
         if (metal.m_Texture.empty()) {
             metal.m_Texture = "Env0_Specular-CC";
@@ -2245,7 +2245,7 @@ void Renderer::calc() {
         ExtraMaterials::Entry& coat = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_COAT];
         coat.m_HasColor = true;
         coat.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemCoatIBLIntensity._v, inverseExposure));
-        coat.m_Value = m_ItemCoatIBLToGray * 0.01f;
+        coat.m_ToGray = m_ItemCoatIBLToGray * 0.01f;
         coat.m_BloomMask = 1.0f;
         if (coat.m_Texture.empty()) {
             coat.m_Texture = "Env0_Specular-CC";
@@ -2256,24 +2256,24 @@ void Renderer::calc() {
         starstone.m_HasColor = true;
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(nn::util::Vector3f::One()._v, inverseExposure));
-        starstone.m_Value = 0.0f;
+        starstone.m_ToGray = 0.0f;
         starstone.m_BloomMask = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }
-        starstone.m_Front[0] = 0.0f;
+        starstone.m_TransHdr = 0.0f;
     }
     {
         ExtraMaterials::Entry& starstone = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_STARSTONE];
         starstone.m_HasColor = true;
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemStarstoneIBLIntensity._v, inverseExposure));
-        starstone.m_Value = 0.0f;
+        starstone.m_ToGray = 0.0f;
         starstone.m_BloomMask = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }
-        starstone.m_Front[0] = 0.0f;
+        starstone.m_TransHdr = 0.0f;
     }
 
     // The effects' extra materials (slots 18 to 20), the same way from the effect parameters.
@@ -2294,22 +2294,22 @@ void Renderer::calc() {
         nonMetal.m_Intensity = effectIntensity;
         effectExposure = Lerp(0.0f, effectExposureOnUnlit - sceneExposureBias, sunShare);
         nonMetal.m_Exposure = effectExposure;
-        nonMetal.m_Front[0] = 0.0f;
+        nonMetal.m_TransHdr = 0.0f;
         nonMetal.m_Softness = 0.2f;
     }
     {
         ExtraMaterials::Entry& metal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_EFFECT_METAL];
         metal.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(effectMetalIntensity._v, inverseExposure));
-        metal.m_Front[0] = 0.0f;
+        metal.m_TransHdr = 0.0f;
         metal.m_HasColor = true;
         metal.m_Softness = 0.2f;
-        metal.m_Value = effectMetalToGray * 0.01f;
+        metal.m_ToGray = effectMetalToGray * 0.01f;
     }
     {
         ExtraMaterials::Entry& other = m_ExtraMaterials->m_Entries[EXTRA_SLOT_EFFECT_OTHER];
         other.m_Intensity = effectIntensity;
         other.m_Exposure = effectExposure;
-        other.m_Front[0] = 0.0f;
+        other.m_TransHdr = 0.0f;
         other.m_Softness = 0.2f;
     }
     m_ExtraMaterials->update();

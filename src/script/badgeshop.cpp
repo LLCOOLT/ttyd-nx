@@ -91,7 +91,6 @@ struct ShopWork {
 static math::Vec3 s_BalloonSize(2.5f, 3.0f, 1.25f);
 static math::Vec3 s_BalloonOffset(0.0f, 0.0f, 3.0f);
 
-// Its destructor is registered with atexit by the unit's initialiser.
 static ShopWork s_Work;
 
 /** The data of the goods the cursor is on. */
@@ -351,8 +350,9 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
             break;
         }
     }
+    // BUG: when no entry is free, the one after the last is written.
     entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
-    entry->state = 0;
+    entry->state = ui::hud::COUNTER_STATE_IDLE;
     entry->timer = 0;
     entry->desc = desc;
     entry->rect[0] = desc->rect[0];
@@ -801,7 +801,7 @@ static void PointWinDisp(ui::hud::CounterEntry* win) {
     }
 }
 
-/** Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
+/** Opens one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
 static inline void OpenCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
     if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
@@ -956,10 +956,14 @@ static void ShopMain() {
             mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
             if (s_Work.selected >= 0) {
                 as::Manager* manager = as::g_Manager;
-                s_Work.mainEvt = manager->createNamedContext("shop_buy", FindScript(manager, "evt_badgeshop"), "void badgeshop::buy_evt()", 0, 0x8000, 2);
+                s_Work.mainEvt = manager->createNamedContext("shop_buy", FindScript(manager, "evt_badgeshop"),
+                                                             "void badgeshop::buy_evt()",
+                                                             0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             } else if (s_Work.selected == badgeshop::SELECTED_BOX) {
                 as::Manager* manager = as::g_Manager;
-                s_Work.mainEvt = manager->createNamedContext("shop_buy", manager->findScript("evt_badgeshop"), "void badgeshop::badge_box_evt()", 0, 0x8000, 2);
+                s_Work.mainEvt = manager->createNamedContext("shop_buy", manager->findScript("evt_badgeshop"),
+                                                             "void badgeshop::badge_box_evt()",
+                                                             0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             }
             s_Work.selected = badgeshop::SELECTED_NONE;
             s_Work.flags |= badgeshop::SHOP_FLAG_BUYING;

@@ -89,6 +89,7 @@ const Mtx44& Mtx44::Identity() {
 
 namespace math {
 
+/** Exchanges the rows and columns of the rotation part; the translation becomes 0. */
 void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
 
 /** The matrix that rotates by a quaternion. */
@@ -162,6 +163,7 @@ bool Mtx44::InverseTranspose() {
     return determinant != 0.0f;
 }
 
+/** A matrix with the rows and columns of `value` exchanged. */
 Mtx44 Mtx44::MakeTranspose(const Mtx44& value) { return Mtx44(nn::util::neon::MatrixTranspose4x4(value._m)); }
 
 /** The matrix for a view in perspective, with the size of the picture at the near end. */

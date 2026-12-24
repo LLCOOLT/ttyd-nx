@@ -129,11 +129,12 @@ struct CountDown {
     u16 flags;  // COUNTDOWN_* ("flag")
     u8 pad_2[0x8 - 0x2];
     s64 elapsed;    // os ticks counted so far ("time")
-    s64 startTime;  // PouchData::fieldTime when it started ("time_t")
+    s64 startTime;  // PouchData::fieldTime of the last step ("time_t")
     u32 msec;       // the length
-    u32 msec2;
-    f32 maxAngle;  // "px"
-    f32 minAngle;  // "py"
+    u32 msec2;      // Unknown: StartCountDown's second argument; nothing reads it
+    // Where the display slid in from on the GameCube, (180, -180); nothing reads the two here.
+    f32 px;
+    f32 py;
     /** The position ("x", "y"); StartCountDown clears both as one word (lastTick). */
     union {
         struct {
@@ -145,7 +146,7 @@ struct CountDown {
     f32 angle;
     f32 scale;
     s32 state;   // 2: EndCountDown asked to end it ("seq")
-    s32 result;  // "cnt"
+    s32 cnt;     // the frames of the slide in or out
 };
 
 // flags of a CountDown.
@@ -279,7 +280,7 @@ struct PouchStatus {
     u32 shopPointExchanged;
     u8 majinaiCount;
     s8 majinaiLeft;  // "majinai_turn_count"
-    u8 majinaiUsed;  // "majinai_effect_type"
+    u8 majinaiEffect;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
     // FAKE: names the padding at the end, which only changes how a pouch is copied (C_Load::setupSlot).
     s32 : 32;
@@ -352,6 +353,7 @@ static_assert(sizeof(EncountEntry) == 0x30, "EncountEntry layout");
 static_assert(offsetof(EncountEntry, flag) == 0x28, "EncountEntry layout");
 
 struct EncountFlags {
+    // The coin charm was drawn: the battle leaves twice the coins.
     bool battleFlag;
     // Set by btl::DisableMajinaiCoinUp.
     bool majinaiCoinUpDisabled;

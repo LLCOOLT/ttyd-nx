@@ -596,7 +596,7 @@ void las_05::PushMario(wld::fld::player::Player* mario) {
         wld::fld::player::PlayerStateManager* manager = mario->getStateManager();
         f32 speed = 0.0f;
         if (!(manager->m_Player->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) &&
-            manager->m_Player->m_Hammer->m_State == 0 && !g_Senkaron->m_JabaraJump) {
+            manager->m_Player->m_Hammer->m_State == wld::fld::player::HAMMER_STATE_NONE && !g_Senkaron->m_JabaraJump) {
             if (wld::fld::player::GetMoveLevel(manager) == 1) {
                 speed = RandRange(3.0f, 3.5f);
             } else if (wld::fld::player::GetMoveLevel(mario->getStateManager()) == 2) {

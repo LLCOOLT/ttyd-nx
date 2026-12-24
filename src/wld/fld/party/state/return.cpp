@@ -34,7 +34,7 @@ void Return::enter(Party* party) {
                            chr::STATUS_GROUND;
 }
 
-/** Moves the partner to the place, faster the longer it takes. */
+/** Moves the partner to the place step by step; after m_ReturnLimit steps it is put there. */
 void Return::update(Party* party) {
     math::Vec3 dest = party->m_ReturnPos;
     math::Vec3 pos = party->m_Position;
@@ -77,7 +77,7 @@ void Return::update(Party* party) {
     party->changeState(STATE_STAY);
 }
 
-/** Follows again, facing Mario's side. */
+/** Follows again, facing its target. */
 void Return::exit(Party* party) {
     party->m_FollowReset.m_Current = true;
     party->m_Returned = true;

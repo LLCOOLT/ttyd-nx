@@ -944,7 +944,7 @@ static bool IsExist(s32 no) {
            BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
-/** A member that is there, not hidden or crossed out, and not under event control. */
+/** Whether member `no` is there, not hidden or crossed out, and not under event control. */
 static bool GetSysCtrl(s32 no) {
     as::Context::current()->done();
     u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
@@ -1413,7 +1413,7 @@ static void ActCheer() {
 
 /**
  * Wakes each sleeping member with a chance of `rate` in a hundred; the fever loop is played again when one
- * woke.
+ * woke. Step 1 of a sleeping member is the sleep itself, step 2 the waking.
  */
 static void RefleshSleepNaturalAll(s32 rate) {
     s32 woken = 0;
@@ -2463,7 +2463,7 @@ static void _get_item_announce() {
     if (timer > 0.0f) {
         timer -= FrameStep();
     }
-    if (timer <= 0.0f || g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->m_Explains[1].m_State == 0) {
+    if (timer <= 0.0f || g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->m_Explains[1].m_State == wld::btl::ui::UIMessage::EXPLAIN_STATE_CLOSED) {
         as::Context::current()->done();
         return;
     }

@@ -518,17 +518,17 @@ static void DamageHP(s32 num, f32 x, f32 y, f32 z, bool is_player) {
 static void AudienceAttackButtonStart() {
     btlui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<btlui::UIAudienceAttack>();
     attack->m_Position = math::Vec3();
-    attack->m_State = 1;
+    attack->m_State = btlui::AUDIENCE_ATTACK_STATE_SHOWN;
     as::Context::current()->done();
 }
 
 /** Hides the button to press against a member of the audience who throws. */
 static void AudienceAttackButtonEnd() {
     btlui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<btlui::UIAudienceAttack>();
-    if (attack->m_State != 0 && attack->m_State != 3) {
+    if (attack->m_State != btlui::AUDIENCE_ATTACK_STATE_NONE && attack->m_State != btlui::AUDIENCE_ATTACK_STATE_END) {
         attack->m_Button->hide();
         attack->m_Button->deleteAnime(0);
-        attack->m_State = 0;
+        attack->m_State = btlui::AUDIENCE_ATTACK_STATE_NONE;
     }
     as::Context::current()->done();
 }

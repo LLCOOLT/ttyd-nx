@@ -76,9 +76,9 @@ void FallDir::postCollision(Party* party) {
     }
 }
 
-/** Shows the model again, unless it stays hidden. */
+/** Lands, unless the partner goes straight for its target. */
 void FallDir::exit(Party* party) {
-    if (party->m_KeepHidden) {
+    if (party->m_DirectFollow) {
         return;
     }
     party->playLanding(true);

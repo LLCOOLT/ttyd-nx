@@ -69,7 +69,7 @@ const size_t HEADER_SIZE = 0x30;
 
 }  // namespace
 
-/** Nothing mounted yet; makes the thread that reads and writes. */
+/** Opens the preselected user and starts the thread that reads and writes; nothing is mounted yet. */
 Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Current(nullptr) {
     m_Result = nn::Result();
     m_File.handle = nullptr;

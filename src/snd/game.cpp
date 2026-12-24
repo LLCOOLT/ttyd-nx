@@ -188,7 +188,7 @@ void Game::Update() {
     }
     m_FF->Update();
     m_BGM->Update();
-    m_GroupCtrl->Initialize();
+    m_GroupCtrl->Initialize();  // empty; the game calls it every frame
     UpdateMasterSlots();
     if (m_FinalMix.DynamicCast<fx::FxFinalMix>() == nullptr) {
         return;

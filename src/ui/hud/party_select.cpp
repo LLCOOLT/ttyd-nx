@@ -83,7 +83,7 @@ void PartySelect::open() {
         silhouette->m_FadeAlpha = 1.0f;
         silhouette->m_FadeTime = 0.0f;
         silhouette->m_FadeElapsed = 0.0f;
-        silhouette->m_FadeState = 2;
+        silhouette->m_FadeState = 2;  // any state from 1 on: at full strength at once
     }
     silhouette->setHiddenByScript(false);
     mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true, true);
@@ -421,7 +421,8 @@ void UpdateWheel(PartySelect& p) {
 /** Changes the partner to the one with party id `id`, by the script function party::ui_party_change. */
 void ChangeParty(u32 id) {
     as::ContextHandle context = as::g_Manager->createNamedContext(
-        "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
+        "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()",
+        0, wld::fld::RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     as::string name(id >= pouch::PARTY_COUNT ? "不明" : wld::fld::party::g_PartyNames[id]);
     if (as::Context* ctx = context.get()) {
         ctx->m_LocalWork[0] = name;

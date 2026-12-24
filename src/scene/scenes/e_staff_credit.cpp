@@ -97,7 +97,8 @@ bool IsRunning(const ScriptThread& thread) {
 
 /** Runs `decl` of the ending's script in the context `name`. */
 void RunScript(ScriptThread& thread, const char* name, const char* decl) {
-    as::ContextHandle context = as::g_Manager->createNamedContext(name, s_ScriptHandle, decl, 0, 0x8000, 2);
+    as::ContextHandle context = as::g_Manager->createNamedContext(name, s_ScriptHandle, decl,
+        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     thread.serial = context.m_Serial;
     thread.index = context.m_Index;
     thread.object = context.get();
@@ -191,7 +192,7 @@ bool E_StaffCredit::exec() {
         return true;
     }
     case STEP_RUN: {
-        if (wld::fld::g_Manager->isMapReady()) {
+        if (wld::fld::g_Manager->isMapLoading()) {
             return true;
         }
         wld::fld::g_Manager->disposMap();

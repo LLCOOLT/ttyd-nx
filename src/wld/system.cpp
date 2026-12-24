@@ -137,10 +137,10 @@ void CountDownMain() {
     switch (work.state) {
     case COUNTDOWN_STATE_IN:
         // After 30 frames it runs.
-        work.result += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-        if (work.result >= 30) {
+        work.cnt += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+        if (work.cnt >= 30) {
             work.state = COUNTDOWN_STATE_RUN;
-            work.result = 0;
+            work.cnt = 0;
         }
         break;
     case COUNTDOWN_STATE_RUN:
@@ -152,10 +152,10 @@ void CountDownMain() {
         break;
     case COUNTDOWN_STATE_OUT:
         // After 30 frames it stops.
-        work.result += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-        if (work.result >= 30) {
+        work.cnt += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+        if (work.cnt >= 30) {
             work.state = COUNTDOWN_STATE_DONE;
-            work.result = 0;
+            work.cnt = 0;
             work.flags &= ~pouch::COUNTDOWN_RUNNING;
             snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
         }
@@ -394,7 +394,7 @@ f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     return 360.0f - angle;
 }
 
-/** The sine and cosine of `degree`. */
+/** The sine of `degree` and its cosine with the sign turned. */
 void SinCosf(f32 degree, f32* outSin, f32* outCos) {
     f32 rad = degree * 3.1415927f / 180.0f;
     *outSin = nn::util::SinEst(rad);

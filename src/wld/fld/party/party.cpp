@@ -215,7 +215,7 @@ void Party::stop(bool waitGround, bool noMove, std::string stopName) {
 }
 
 /** The name of the context that runs function `func` of the partner called `name`. */
-// FAKE: always_inline, so that its buffer comes after the handles of SetupScripts in the frame of init.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline as::string ActionContextName(const char* name, const char* func) {
     char buf[256];
     sprintf(buf, "%s_%s", name, func);
@@ -262,13 +262,15 @@ as::ContextHandle Party::runAction(const char* decl) {
     as::ScriptHandle mapScript =
         gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
     if (as::g_Manager->findFunction(m_Script, decl) != nullptr) {
-        m_ActionContext = as::g_Manager->createNamedContext(name, m_Script, decl, 0, RUN_CTRL_PARTY, 2);
+        m_ActionContext = as::g_Manager->createNamedContext(name, m_Script, decl,
+                                                            0, RUN_CTRL_PARTY, as::CONTEXT_MAIN_THREAD);
     } else if (as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(), decl) !=
                nullptr) {
         m_ActionContext = as::g_Manager->createNamedContext(
-            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl, 0, RUN_CTRL_PARTY, 2);
+            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl, 0, RUN_CTRL_PARTY, as::CONTEXT_MAIN_THREAD);
     } else if (as::g_Manager->findFunction(mapScript, decl) != nullptr) {
-        m_ActionContext = as::g_Manager->createNamedContext(name, mapScript, decl, 0, RUN_CTRL_PARTY, 2);
+        m_ActionContext = as::g_Manager->createNamedContext(name, mapScript, decl,
+                                                            0, RUN_CTRL_PARTY, as::CONTEXT_MAIN_THREAD);
     }
     return as::ContextHandle(m_ActionContext.get());
 }
@@ -284,7 +286,7 @@ void Party::callParty() {
     if (as::g_Manager->findFunction(m_EventFuncs[1].m_Script, decl.c_str()) != nullptr) {
         m_Command =
             as::g_Manager->createNamedContext(name.c_str(), m_EventFuncs[1].m_Script, decl.c_str(), 0, RUN_CTRL_PARTY,
-                                              2);
+                                              as::CONTEXT_MAIN_THREAD);
         if (m_Command.get() != nullptr) {
             as::g_Manager->executeContext(m_Command);
         }
@@ -307,7 +309,7 @@ void Party::cancelAction() {
     if (as::g_Manager->findFunction(m_EventFuncs[2].m_Script, decl.c_str()) != nullptr) {
         m_CancelAction =
             as::g_Manager->createNamedContext(name.c_str(), m_EventFuncs[2].m_Script, decl.c_str(), 0, RUN_CTRL_PARTY,
-                                              2);
+                                              as::CONTEXT_MAIN_THREAD);
         if (m_CancelAction.get() != nullptr) {
             as::g_Manager->executeContext(m_CancelAction);
         }
@@ -328,7 +330,7 @@ void Party::startStayEvent() {
     if (as::g_Manager->findFunction(m_EventFuncs[3].m_Script, decl.c_str()) != nullptr) {
         m_StayEvent =
             as::g_Manager->createNamedContext(name.c_str(), m_EventFuncs[3].m_Script, decl.c_str(), 0,
-                                              RUN_CTRL_FIELD_ENV, 2);
+                                              RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     }
 }
 
@@ -349,7 +351,7 @@ void Party::forceCancelAction() {
     if (as::g_Manager->findFunction(m_EventFuncs[2].m_Script, decl.c_str()) != nullptr) {
         m_CancelAction =
             as::g_Manager->createNamedContext(name.c_str(), m_EventFuncs[2].m_Script, decl.c_str(), 0, RUN_CTRL_PARTY,
-                                              2);
+                                              as::CONTEXT_MAIN_THREAD);
         if (m_CancelAction.get() != nullptr) {
             as::g_Manager->executeContext(m_CancelAction);
         }
@@ -385,19 +387,19 @@ void Party::forceCancelAction() {
     }                                                                                                          \
     if (m_Script.get() != nullptr && as::g_Manager->findFunction(m_Script, decl.c_str()) != nullptr) {         \
         m_DamageEvent = as::g_Manager->createNamedContext(name, m_Script, decl.c_str(), 0,        \
-                                                              RUN_CTRL_FIELD_ENV, 2);                          \
+                                                              RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);    \
     } else if (m_ScriptRes.get() != nullptr &&                                                                 \
                as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str()) !=  \
                    nullptr) {                                                                                  \
         m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
             name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, RUN_CTRL_FIELD_ENV,    \
-            2);                                                                                                \
+            as::CONTEXT_MAIN_THREAD);                                                                          \
     } else if (as::g_Manager->findFunction(                                                                    \
                    res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),     \
                    decl.c_str()) != nullptr) {                                                                 \
         m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
             name, res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),      \
-            decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);                                                           \
+            decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);                                     \
     }                                                                                                          \
     if (as::Context* context = m_DamageEvent.get()) {                                                          \
         context->m_Party = PartyHandle(this);                                                                  \
@@ -667,7 +669,7 @@ static void CheckWallBetween(const math::Vec3& from, const math::Vec3& to) {
     CheckMapSegment(AssignedSegment(from + math::Vec3(0.0f, 2.5f, 0.0f), to + math::Vec3(0.0f, 2.5f, 0.0f)), &high);
 }
 
-bool Party::isHiddenFollowing() {
+bool Party::isFallingWhileFollowing() {
     if (isGrounded() || !m_Following) {
         return false;
     }
@@ -1223,7 +1225,7 @@ Party::Party(Manager* manager)
       m_Command(), m_SubCommand(), m_CancelAction(), m_StayEvent(), m_Tired(false),
       m_Data(nullptr), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f),
       m_FollowDest(), m_HomePosCandidate(), m_ValidHomePos(), m_GroundY(0.0f), m_StepDistance(0.0f),
-      m_FollowHeight(0.0f), m_NowDir(0.0f), m_FollowOffsetPosition(), m_KeepHidden(false),
+      m_FollowHeight(0.0f), m_NowDir(0.0f), m_FollowOffsetPosition(), m_DirectFollow(false),
       m_JumpDisabled(false), m_FollowPointJump(false), m_SlimTimer(0.0f), m_FollowHistory(),
       m_Trace(1), m_PrevStateId(0), m_StateTime(0), m_FollowJumpCount(0), m_StayCount(0),
       m_StepJump(false), m_StepJumpUp(false), m_BaseSpeed(0.0f), m_JumpWait(0), m_StepCount(0),
@@ -1232,7 +1234,7 @@ Party::Party(Manager* manager)
       m_FollowReset{true, true, true}, m_StopRequest{}, m_StopWaitGround{}, m_Action{}, m_ActionWait{},
       m_StopNoMove(false), m_NoFollowMove(false), m_Following(false), m_FollowJump(false), reserved_262c(0),
       m_LostLevel(0), m_StepEffectWhileStop(false), reserved_2635(false), m_NoStuckAction(false), reserved_2637(false),
-      m_StopFall(false), m_StopResolve(false), m_StrongStopResolve(false), m_NearFollow(false), m_LostTime(0.0f),
+      m_StopFall(false), m_StopResolve(false), m_StrongStopResolve(false), m_NearFollow(false), m_FollowMinDistance(0.0f),
       m_FollowTakingPlayer(false), m_CheckToHitMapUpper(true), m_CheckToHitMapLower(true),
       m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false),
       m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(),
@@ -1282,6 +1284,7 @@ static const char* const s_YoshiColorFiles[7][3] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
+/** The shape `name` of `root`. */
 static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* root, std::string_view name) {
     return root->FindShape(name);
 }
@@ -1715,7 +1718,7 @@ void Party::init(const EntryParam& param) {
         chr::ScriptFunc* eventFuncs = m_EventFuncs;
         if (as::g_Manager->findFunction(eventFuncs[0].m_Script, decl.c_str()) != nullptr) {
             m_Command = as::g_Manager->createNamedContext(name.c_str(), eventFuncs[0].m_Script, decl.c_str(), 0,
-                                                          RUN_CTRL_FIELD_ENV, 2);
+                                                          RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         }
     }
 
@@ -1826,6 +1829,8 @@ static inline f32 FlatDistance(const math::Vec3& pos, const math::Vec3& to) {
     flat.set_y(pos.get_y());
     return math::Vec3Static::Distance(flat, pos);
 }
+
+/** The position of `chr`, one number at a time. */
 static inline f32 PosX(const chr::Chr* chr) { return chr->m_Position.get_x(); }
 static inline f32 PosY(const chr::Chr* chr) { return chr->m_Position.get_y(); }
 static inline f32 PosZ(const chr::Chr* chr) { return chr->m_Position.get_z(); }
@@ -1978,7 +1983,7 @@ void Party::update() {
     if (chr::Chr* target = m_Target.get()) {
         math::Vec3 pos;
         pos._v = m_Position._v;
-        if (m_KeepHidden) {
+        if (m_DirectFollow) {
             math::Vec3 destVec;
             destVec = m_FollowDest;
             m_TargetDistance = FlatDistance(pos, destVec) + 1.0f;
@@ -2251,7 +2256,7 @@ after_damage_check:
                     !fld::g_Manager->m_BattleStarting && !pouch::g_PouchData->inBattle) {
                     f32 savedPrevDir = m_PrevMoveDir;
                     m_PrevMoveDir = moveDir;
-                    if (m_KeepHidden) {
+                    if (m_DirectFollow) {
                         m_FollowDest = target->getPos();
                         updateDir(math::Vec3(m_Target.get()->m_Position));
                     }
@@ -2507,7 +2512,7 @@ after_follow_move:
                                 if (--m_JumpWait == 0) {
                                     m_StepJump = true;
                                 }
-                            } else if (static_cast<Party*>(m_Target.first)->isHiddenFollowing() &&
+                            } else if (static_cast<Party*>(m_Target.first)->isFallingWhileFollowing() &&
                                        static_cast<Party*>(m_Target.first)->m_PrevStateId == STATE_JUMP) {
                                 u32 wait = static_cast<u32>(3.0f / dt);
                                 m_JumpWait = (wait == 0) ? 3 : wait;
@@ -2540,7 +2545,7 @@ after_follow_move:
     if (player::g_Manager->find("mario") != nullptr) {
         chr::Chr* target = m_Target.get();
         player::Player* targetPlayer = static_cast<player::Player*>(m_Target.second);
-        if (target != nullptr && !m_KeepHidden &&
+        if (target != nullptr && !m_DirectFollow &&
             (!m_Target.isSecond || targetPlayer == nullptr ||
              (!targetPlayer->isDamageEvent(true) && targetPlayer->canAct())) &&
             m_ActionId == -1) {
@@ -3061,7 +3066,8 @@ static inline bool FindBoxSurface(const math::Vec3& local, f32 radius, const mat
         f32 best = std::numeric_limits<f32>::max();
         bool near = false;
         for (u64 i = 0; i < 12; i++) {
-            // The original projects on the corner and not on the edge's direction (its bug).
+            // BUG: the point is projected on the corner's vector, not on the way along the edge, and divided by the
+            // length of `toPos`, so `nearest` is not the nearest point of the edge.
             math::Vec3 toPos = local - edges[i].start;
             f32 t = edges[i].start.Dot(toPos) / toPos.LengthSquared();
             t = std::fmin(std::fmax(t, 0.0f), 1.0f);
@@ -3316,6 +3322,7 @@ static inline collision::hit::ShapeObj* FindShape(Party* party, std::string_view
     return party->m_HitShape->FindShape(name);
 }
 
+/** Sets how the map's small objects (grass, scraps) answer to what touches them. */
 static inline void SetInfluenceMode(gfx::GobjManager* gobj, s32 mode) { gobj->m_InfluenceMode = mode; }
 
 /** Empties the path of `trace` and frees all its points. */
@@ -3393,30 +3400,30 @@ void Party::updateHit() {
         }
     }
 
-    // The partner stays hidden with the one it follows, and starts its path again meanwhile and
-    // while that one is in an event.
+    // The partner goes straight for its target, and its path is emptied, while the target does so itself, stands in a
+    // "Party" area or is in its damage event.
     bool resetPath = false;
     const bool isSecond = m_Target.isSecond;
     if (!isSecond) {
         if (Party* target = static_cast<Party*>(m_Target.first)) {
-            m_KeepHidden = target->m_KeepHidden;
+            m_DirectFollow = target->m_DirectFollow;
             resetPath = player::Player::isRunning(target->m_DamageEvent);
         }
     } else {
         if (player::Player* target = static_cast<player::Player*>(m_Target.second)) {
-            m_KeepHidden = target->m_InPartyArea;
+            m_DirectFollow = target->m_InPartyArea;
             resetPath = target->m_InDamageEvent || player::Player::isRunning(target->m_DamageEvent) ||
                         player::Player::isRunning(target->m_SystemCtrlEvent);
         }
     }
 
     if (resetPath) {
-        m_KeepHidden = true;
+        m_DirectFollow = true;
         ResetTrace(m_Trace);
     } else {
-        // FAKE: keeps the loads of the target and of m_KeepHidden apart from those above.
+        // FAKE: keeps the loads of the target and of m_DirectFollow apart from those above.
         FAKE_BARRIER();
-        if (m_KeepHidden) {
+        if (m_DirectFollow) {
             ResetTrace(m_Trace);
         } else if (isSecond) {
             if (m_Target.second != nullptr) {

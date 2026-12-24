@@ -22,7 +22,7 @@ void SystemEvent::run(std::string name) {
     // `name` is the function's whole declaration; its context is "SystemEvent_<name>".
     std::string contextName = "SystemEvent_" + name;
     as::ContextHandle context = as::g_Manager->createNamedContext(
-        contextName.c_str(), as::ScriptHandle(), name.c_str(), 0, RUN_CTRL_MENU, 2);
+        contextName.c_str(), as::ScriptHandle(), name.c_str(), 0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     // A function started again replaces its entry.
     auto it = FindEntry(m_Entries, name);
     if (it == m_Entries.end()) {

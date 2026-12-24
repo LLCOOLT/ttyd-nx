@@ -15,10 +15,10 @@ static_assert(sizeof(SoftwareKeyboardResult) == 0x20, "SoftwareKeyboardResult la
 static_assert(offsetof(SoftwareKeyboardResult, decided) == 0x18, "SoftwareKeyboardResult layout");
 
 /**
- * Shows the system keyboard for a word of up to `maxLength` characters. Unknown: the meaning
- * of `mode`.
+ * Shows the system keyboard for a name of `minLength` to `maxLength` characters: the text, undecided when the
+ * keyboard was cancelled.
  */
-SoftwareKeyboardResult ShowSoftwareKeyboard(s32 mode, s32 maxLength);
+SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength);
 
 /** The language Yoshi's name is typed in (who sets it is not traced). */
 // Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.

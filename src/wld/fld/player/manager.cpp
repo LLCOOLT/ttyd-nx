@@ -252,7 +252,7 @@ inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* pla
 /**
  * The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
  * a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
- * `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
+ * `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only).
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inlineSlit) {
@@ -300,7 +300,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-/** Starts the jump: the plain one, the one out of Paper Mode, or the super jump. */
+/** Starts the jump: the plain one, the one out of Paper Mode, or the spring jump. */
 void Jump::enter(Player* player) {
     if (player->m_StateManager->m_Prev == nullptr ||
         (player->m_StateManager->m_Prev->m_Id & ~1) != STATE_WATER_UP) {
@@ -316,7 +316,7 @@ void Jump::enter(Player* player) {
         paperRelease = true;
     }
 
-    // The other tests call the member: at this one the paper release flag would be threaded through it.
+    // FAKE: the other tests call the member; here it is written out, as in the game.
     if (IsJabaraJumpInlined(player)) {
         base::Model* model = player->m_ModelLoads.m_Model.get();
         model->disableSoundSignal(true, true);
@@ -523,7 +523,7 @@ void Jump::enter(Player* player) {
 
 }  // namespace state
 
-bool Player::checkEdgeGround(math::Vec3* pos) {
+bool Player::checkEdgeGround(math::Vec3* normal) {
     math::Vec3 sum = math::Vec3::Zero();
     s32 count = 0;
     for (const collision::hit::HitInfo* info : m_HitShape->m_HitInfos.m_Units) {
@@ -536,7 +536,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
         }
     }
     if (count > 0) {
-        *pos = sum / static_cast<f32>(count);
+        *normal = sum / static_cast<f32>(count);
         return true;
     }
     if (m_StateManager->m_Current == nullptr || m_StateManager->m_Current->m_Id != STATE_OTOTO) {
@@ -555,7 +555,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
     if ((result.m_Hit.m_Attribute & ATTRIBUTE_EDGE) == 0) {
         return false;
     }
-    *pos = result.m_Hit.m_Normal;
+    *normal = result.m_Hit.m_Normal;
     return true;
 }
 
@@ -576,12 +576,12 @@ s32 Player::checkEdge() {
     if ((getKey().keys.hold & KEY_WALK) == 0) {
         return 0;
     }
-    math::Vec3 ground(0.0f, 0.0f, 0.0f);
-    if (checkEdgeGround(&ground)) {
+    math::Vec3 edgeNormal(0.0f, 0.0f, 0.0f);
+    if (checkEdgeGround(&edgeNormal)) {
         math::Vec3 up(0.0f, 1.0f, 0.0f);
         math::Vec3 side;
-        side = EdgeCross(up, ground);
-        math::Vec3 normal = ground;
+        side = EdgeCross(up, edgeNormal);
+        math::Vec3 normal = edgeNormal;
         side *= m_HitWidth * 0.5f;
         math::Vec3 center = m_Position;
         center.set_y(center.get_y() + m_HitHeight * 0.5f);
@@ -645,16 +645,16 @@ void Ototo::enter(Player* player) {
         player->m_OtotoDepth = true;
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
-    math::Vec3 ground(0.0f, 0.0f, 0.0f);
+    math::Vec3 edgeNormal(0.0f, 0.0f, 0.0f);
     f32 offset = g_ActionParam.ototoOffset;
-    bool hasGround = player->checkEdgeGround(&ground);
+    bool atEdge = player->checkEdgeGround(&edgeNormal);
     player->m_SystemCtrl->edgeFrame = 0;
-    if (hasGround) {
+    if (atEdge) {
         math::Vec3 side = player->getCameraSideVec();
         math::Vec3 pos = player->m_Position;
         CollisionSegment seg;
-        f32 sx = pos.get_x() - offset * ground.get_x();
-        f32 sz = pos.get_z() - offset * ground.get_z();
+        f32 sx = pos.get_x() - offset * edgeNormal.get_x();
+        f32 sz = pos.get_z() - offset * edgeNormal.get_z();
         CollisionResult result;
         math::Vec3 start(sx, pos.get_y() + player->m_HitHeight * 0.5f, sz);
         seg.m_Start = start;
@@ -663,8 +663,8 @@ void Ototo::enter(Player* player) {
         g_CollisionScene->checkSegment(&result, seg, nullptr, mask);
         player->m_SystemCtrl->edgeCount = 0;
         player->m_MoveSpeed = 0.0f;
-        player->m_SystemCtrl->dispOffsetPos.set_x(offset * -ground.get_x());
-        player->m_SystemCtrl->dispOffsetPos.set_z(offset * -ground.get_z());
+        player->m_SystemCtrl->dispOffsetPos.set_x(offset * -edgeNormal.get_x());
+        player->m_SystemCtrl->dispOffsetPos.set_z(offset * -edgeNormal.get_z());
     } else {
         player->m_SystemCtrl->edgeCount = 0;
         player->m_MoveSpeed = 0.0f;
@@ -1663,7 +1663,7 @@ void Stop::postCollision(Player* player) {
     }
 }
 
-/** Moves Mario by the jump and the stick. The super jump goes to its own state. */
+/** Moves Mario by the jump and the stick. The spring jump goes to its own state. */
 void Jump::update(Player* player) {
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
@@ -1741,7 +1741,7 @@ void Stop::enter(Player* player) {
     player->m_Flags->event |= EVENT_FIELD_STOP;
     g_Manager->m_Param->reset();
     player->m_SystemCtrl->stopTime = 0.0f;
-    if (player->m_StopWait->keepFlags == 1 && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
+    if (player->m_StopWait->keepFlags == STOP_KEEP_FALL && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
         player->getStateManager()->updateHeight();
         player->getStateManager()->updateStickMove();
     }

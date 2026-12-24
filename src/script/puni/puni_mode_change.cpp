@@ -6,6 +6,7 @@
 #include "as/context.h"
 #include "as/manager.h"
 #include "math/random.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/map/mri.h"
 
 namespace as {
@@ -125,7 +126,8 @@ void puniModeChangeAway() {
         if (talk == nullptr || talk->m_State != as::Context::STATE_RUNNING) {
             as::Manager* manager = as::g_Manager;
             g_PuniSystem->m_Talk1Event = manager->createNamedContext(
-                "puni_talk1", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk1()", 0, 0x8000, 2);
+                "puni_talk1", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk1()",
+                0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             Puni* follower = g_Punis[MARIO_NUM].m_Follower;
             if (follower != nullptr) {
                 g_PuniSystem->m_Talk1Id = follower->m_Number;
@@ -140,7 +142,8 @@ void puniModeChangeAway() {
         }
         as::Manager* manager = as::g_Manager;
         g_PuniSystem->m_Talk2Event = manager->createNamedContext(
-            "puni_talk2", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk2()", 0, 0x8000, 2);
+            "puni_talk2", as::FindScriptAtLink(manager, "evt_puni"), "void puni::puni_talk2()",
+            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
         Puni* target = g_Punis[MARIO_NUM].m_Target;
         if (target != nullptr) {
             g_PuniSystem->m_Talk2Id = target->m_Number;

@@ -345,7 +345,7 @@ void Hammer::enter(Player* player) {
         player->setDirFromCamera(true);
     }
     struct : HammerDir {
-        f32 pad[2];  // FAKE: makes the result larger, for its place on the stack
+        f32 pad[2];  // FAKE: makes the result larger; nothing uses these
     } dir;
     player->updateHammerDir(&dir, true);
     player->m_SystemCtrl->stopTime = dir.stickPower;
@@ -397,12 +397,12 @@ void Hammer::reset() {
     m_HitHeadDir = math::Vec3::Zero();
     reserved_90[0] = 0;
     reserved_90[1] = 0;
-    m_Silent = false;
+    m_HitPlayed = false;
     m_AnimeStarted = false;
     reserved_98 = 0;
     reserved_a0 = 0;
     reserved_a4 = -1;
-    m_SilentStarted = false;
+    m_EffectPlayed = false;
     reserved_95 = 0;
     reserved_a8 = 0;
     reserved_b0 = math::Vec3::Zero();
@@ -674,8 +674,8 @@ void Hammer::update(Player* player) {
 
 void Player::updateHammerHit() {
     Hammer* hammer = m_Hammer.get();
-    if (hammer->m_Silent && !hammer->m_SilentStarted) {
-        hammer->m_SilentStarted = true;
+    if (hammer->m_HitPlayed && !hammer->m_EffectPlayed) {
+        hammer->m_EffectPlayed = true;
     }
     collision::hit::ShapeObj* hammerPart = chr::FindPart(m_HitShape, "hammer");
     collision::hit::HitInfoList& infos = m_HitShape->m_HitInfos;
@@ -850,7 +850,7 @@ void Player::updateHammerHit() {
     }
 
     if (triggerHit) {
-        if (!hammer->m_Silent) {
+        if (!hammer->m_HitPlayed) {
             f32 hitFrame = hammer->m_HitFrame;
             std::string stopAnime("");
             f32 threshMin;
@@ -941,7 +941,7 @@ void Player::updateHammerHit() {
                 m_ModelLoads.m_Model->setAnimeFrame(hammer->m_HitFrame, 1);
             }
         }
-        if (!hammer->m_SilentStarted) {
+        if (!hammer->m_EffectPlayed) {
             if (!(stopped & 1) && getStateManager()->canHammerHitEffect()) {
                 gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
                 shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -987,9 +987,9 @@ void Player::updateHammerHit() {
                 mtx.set_axis_w(hammer->m_HitHeadPos);
                 playHammerHitEffect(mtx, onSlope);
             }
-            hammer->m_SilentStarted = true;
+            hammer->m_EffectPlayed = true;
         }
-        if ((hitFlags & HAMMER_HIT) && !hammer->m_Silent) {
+        if ((hitFlags & HAMMER_HIT) && !hammer->m_HitPlayed) {
             m_Hammer->m_State = HAMMER_STATE_END;
 
             {
@@ -1024,7 +1024,7 @@ void Player::updateHammerHit() {
             gfx::GrassDrawObj* grass =
                 gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
-                FAKE_USE_VOLATILE(gobjManager);  // FAKE: live on this path too.
+                FAKE_USE_VOLATILE(gobjManager);  // FAKE: one more use of the pointer; no code.
                 grass->addInfluencer(AsFloat3(hammer->m_HitHeadPos), grassRadius, 4);
             }
 
@@ -1061,7 +1061,7 @@ void Player::updateHammerHit() {
                         }
                         math::Vec3 hitFrom = hammer->m_HitHeadPos;
                         f32 extraRadius = collision::dbg::g_DebugFlag.m_HammerCrushRadius;
-                        FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the ranges here.
+                        FAKE_VALUE_FP(extraRadius);  // FAKE: one more use of the number; no code.
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if ((instPos - hitFrom).LengthSquared() <
                             (shapeRadius + extraRadius) * (shapeRadius + extraRadius)) {
@@ -1075,7 +1075,7 @@ void Player::updateHammerHit() {
                 }
             }
 
-            hammer->m_Silent = true;
+            hammer->m_HitPlayed = true;
         }
     }
 
@@ -1147,7 +1147,7 @@ struct GobjSetupParam {
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;
     u8 pad_5a = 0;
-    bool noHitBox = false;
+    bool noRelateEffect = false;
     u8 pad_5c[0x60 - 0x5c];
     void* dispos = nullptr;
     f32 reserved_68 = 0.0f;

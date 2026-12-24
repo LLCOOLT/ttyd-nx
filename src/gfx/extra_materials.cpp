@@ -31,16 +31,16 @@ ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager
         } else if (variation == 2) {
             entry.m_BloomMask = 1.0f;
         }
-        entry.m_Type = static_cast<u8>(i) / 3;
+        entry.m_ColcorNo = static_cast<u8>(i) / 3;
         // FAKE: a store that is overwritten below; it decides how the type is tested.
-        entry.m_Front[0] = 0.0f;
-        // The last three slots are the custom ones.
+        entry.m_TransHdr = 0.0f;
+        // The last three slots are the ones of the materials that ignore the silhouette pass.
         if (i >= 27) {
-            entry.m_IsCustom = true;
-            entry.m_Type = 0;
-            entry.m_Front[0] = 0.0f;
+            entry.m_IgnoresSilhouette = true;
+            entry.m_ColcorNo = 0;
+            entry.m_TransHdr = 0.0f;
         } else {
-            entry.m_Front[0] = entry.m_Type >= 4 ? 1.0f : 0.0f;
+            entry.m_TransHdr = entry.m_ColcorNo >= 4 ? 1.0f : 0.0f;
         }
     }
     m_Sampler.initialize([](nn::gfx::SamplerInfo&) {});
@@ -59,29 +59,29 @@ void ExtraMaterials::update() {
     GpuEntry* out = m_Buffer.map<GpuEntry>();
     for (s32 i = 0; i < m_Count + FIXED_COUNT; i++, out++) {
         const Entry& entry = m_Entries[i];
-        out->m_Front[1] = entry.m_Front[0];
-        out->m_Front[0] = entry.m_Front[1];
-        out->m_FrontZ = entry.m_Front[2];
+        out->m_TransHdr = entry.m_TransHdr;
+        out->m_TransAmb = entry.m_TransAmb;
+        out->m_TransFsPow = entry.m_TransFsPow;
         out->m_Alpha = entry.m_Alpha;
         out->m_Scale = entry.m_Scale;
         // FAKE: the sum is taken before the test, where nothing needs it yet.
-        f32 frontSum = entry.m_Front[0] + entry.m_Front[1];
+        f32 transSum = entry.m_TransHdr + entry.m_TransAmb;
         out->m_BloomMask = entry.m_BloomMask;
         out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;
-        out->m_FacesFront = (entry.m_Direction < 0.0f) & (frontSum > 0.0f) ? 0.0f : 1.0f;
+        out->m_TakesBakedSunShadow = (entry.m_Direction < 0.0f) & (transSum > 0.0f) ? 0.0f : 1.0f;
         out->m_Intensity = entry.m_Intensity;
-        out->m_Threshold = entry.m_Threshold;
+        out->m_HalfLambert = entry.m_HalfLambert;
         out->m_Specular = entry.m_Specular;
         out->m_Direction = entry.m_Direction;
-        out->m_Mode = static_cast<f32>(entry.m_UsesMask << 1 | entry.m_Mode % 2);
-        out->m_Layer = static_cast<f32>(entry.m_Layer);
+        out->m_FishSilhouetteColorType = static_cast<f32>(entry.m_UsesMask << 1 | entry.m_FishSilhouetteColorType % 2);
+        out->m_ReceiveCloudShadowType = static_cast<f32>(entry.m_ReceiveCloudShadowType);
         f32 value;
         if (entry.m_HasColor) {
             nn::util::Vector3fType color = entry.m_Color;
             nn::util::VectorStore(&out->m_Color, color);
-            value = entry.m_Value;
+            value = entry.m_ToGray;
         } else {
-            u32 type = entry.m_Type % 4;
+            u32 type = entry.m_ColcorNo % 4;
             f32 color = 1.0f;
             if (type < 4) {
                 color = m_Renderer->m_SpecularGroupIntensity[type];
@@ -97,12 +97,12 @@ void ExtraMaterials::update() {
                 value = m_Renderer->m_SpecularGroupToGray[type];
             }
         }
-        out->m_Value = value;
+        out->m_ToGray = value;
         out->m_SpecularMaskByAlbedo = entry.m_SpecularMaskByAlbedo;
         out->m_Exposure = exp2f(entry.m_Exposure);
         f32 lit = entry.m_NoLighting ? 0.0f : 1.0f;
         out->m_IsLit = lit;
-        if (entry.m_IsCustom) {
+        if (entry.m_IgnoresSilhouette) {
             lit = 0.0f;
         }
         out->m_IsLit = lit;
@@ -136,14 +136,14 @@ s32 ExtraMaterials::add(const Entry& entry) {
     s32 slot = entry.m_Slot;
     bool found = true;
     if (slot < 0) {
-        if (entry.m_IsCustom) {
+        if (entry.m_IgnoresSilhouette) {
             return entry.m_IsVariation ? 28 : 27;
         }
         if (!entry.m_IsChara) {
             s32 variation = entry.m_IsVariation ? 1 : (entry.m_HasNoBloom ? 2 : 0);
-            slot = variation + entry.m_Type * 3;
-        } else if (entry.m_HasCharaSlot) {
-            slot = entry.m_CharaSlot * 2 + 21;
+            slot = variation + entry.m_ColcorNo * 3;
+        } else if (entry.m_HasAutoTranslucentSlot) {
+            slot = entry.m_AutoTranslucentSlot * 2 + 21;
         } else {
             // A slot after the fixed ones: the one this key had, else the next one.
             found = false;
@@ -172,9 +172,9 @@ s32 ExtraMaterials::add(const Entry& entry) {
         Entry& back = m_Entries[backSlot];
         back = entry;
         back.m_Name.append("_bs");
-        back.m_Front[0] = entry.m_Back[0];
-        back.m_Front[1] = entry.m_Back[1];
-        back.m_Front[2] = entry.m_Back[2];
+        back.m_TransHdr = entry.m_TransHdrBack;
+        back.m_TransAmb = entry.m_TransAmbBack;
+        back.m_TransFsPow = entry.m_TransFsPowBack;
         back.m_Alpha = entry.m_Alpha;
         back.m_Scale = entry.m_Scale;
     }

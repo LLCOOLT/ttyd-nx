@@ -465,7 +465,7 @@ void EnvObj::apply() {
         nn::util::VectorSet(&entry.m_Color, Clamp(nn::util::VectorGetX(params), 0.0f, 100.0f),
                             Clamp(nn::util::VectorGetY(params), 0.0f, 100.0f),
                             Clamp(nn::util::VectorGetZ(params), 0.0f, 100.0f));
-        entry.m_Value = Clamp(nn::util::VectorGetW(params), 0.0f, 1.0f);
+        entry.m_ToGray = Clamp(nn::util::VectorGetW(params), 0.0f, 1.0f);
     }
 
     // A visible cube-type ReflectionMap shape of the reflection scene replaces the IBL cubes

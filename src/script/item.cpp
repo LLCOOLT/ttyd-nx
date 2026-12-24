@@ -365,7 +365,7 @@ struct RecycleSetupParam {
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;
     u8 pad_5a = 0;
-    bool noHitBox = false;
+    bool noRelateEffect = false;
     u8 pad_5c[0x60 - 0x5c];
     void* dispos = nullptr;
     f32 reserved_68 = 0.0f;
@@ -776,7 +776,7 @@ static bool GetItemTable(const as::string& name, s32 index, as::string& item_id,
     if (!found) {
         item_id = "";
         // FAKE: an empty asm hides `value` from the optimiser and reads `found`, which keeps it live up to here.
-        asm("" : "+w"(value) : "r"(found));
+        FAKE_VALUE_FP_DEP_INT(value, found);
     }
     rate = value;
     as::Context::current()->done();
@@ -991,7 +991,8 @@ static void GetFieldItem(ItemHandle handle) {
     const ui::hud::WinWork& win = ui::hud::g_WinWork;
     if ((item->m_GetEventType == wld::fld::item::GET_EVENT_NONE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) == 0) &&
         pouch::g_PouchData->hp > 0 &&
-        ((win.flags & ui::hud::WIN_HIDDEN) != 0 || ((win.openStep == 0 || win.openStep > 199) && !win.openRequested))) {
+        ((win.flags & ui::hud::WIN_HIDDEN) != 0 || ((win.openStep == ui::hud::WIN_OPEN_STEP_CLOSED || win.openStep >= ui::hud::WIN_OPEN_STEP_USE_ITEM) &&
+                                                        !win.openRequested))) {
         item->getItem(true, true);
         if (item->m_GroundInfo != nullptr) {
             item->m_GroundInfo->isResolved = false;

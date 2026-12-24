@@ -71,6 +71,7 @@ public:
         f32 m_HeightFogAltitude;       // 0x44
     };
 
+    /** Sets where the distance fog starts and ends. */
     void setDistFogRange(f32 start, f32 end) {
         m_Params.m_DistFogStart = start;
         m_Params.m_DistFogEnd = end;

@@ -54,7 +54,7 @@ void PouchStatus::serialize(Archive& archive) {
             & NameValue("shop_point_flag", shopPointExchanged)
             & NameValue("majinai_count", majinaiCount)
             & NameValue("majinai_turn_count", majinaiLeft)
-            & NameValue("majinai_effect_type", majinaiUsed)
+            & NameValue("majinai_effect_type", majinaiEffect)
             & NameValue("yoshiName", yoshiName);
     font::g_Manager->registerText(yoshiName, -1);
 }
@@ -79,9 +79,9 @@ template <class Archive>
 void CountDown::serialize(Archive& archive) {
     using save::data::NameValue;
     archive & NameValue("flag", flags) & NameValue("time", elapsed) & NameValue("time_t", startTime)
-            & NameValue("msec", msec) & NameValue("msec2", msec2) & NameValue("px", maxAngle)
-            & NameValue("py", minAngle) & NameValue("x", x) & NameValue("y", y)
-            & NameValue("seq", state) & NameValue("cnt", result);
+            & NameValue("msec", msec) & NameValue("msec2", msec2) & NameValue("px", px)
+            & NameValue("py", py) & NameValue("x", x) & NameValue("y", y)
+            & NameValue("seq", state) & NameValue("cnt", cnt);
 }
 
 template <class Archive>

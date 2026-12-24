@@ -210,11 +210,6 @@ const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
 // The buttons that start the change to the command menu's music (CommandWork::m_ChangeRequested).
 const u32 BTLPAD_HOLD_INTERRUPT_WAIT = PAD_KEY_LEFT | PAD_KEY_RIGHT | BTLPAD_A;
 
-// ui::UIAudienceAttack::m_State. Names invented.
-const s32 AUDIENCE_ATTACK_STATE_OFF = 0;
-const s32 AUDIENCE_ATTACK_STATE_ON = 1;
-const s32 AUDIENCE_ATTACK_STATE_END = 3;
-
 // ui::UICommandList::m_SelectCostType: what the cost shown is paid in. Names invented.
 const s32 SELECT_COST_FP = 1;
 const s32 SELECT_COST_SP = 2;
@@ -254,7 +249,7 @@ inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
 
 /** Hides the button over the audience member that Mario can strike; the display goes to `state`. */
 inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
-    if (attack->m_State != AUDIENCE_ATTACK_STATE_OFF && attack->m_State != AUDIENCE_ATTACK_STATE_END) {
+    if (attack->m_State != ui::AUDIENCE_ATTACK_STATE_NONE && attack->m_State != ui::AUDIENCE_ATTACK_STATE_END) {
         attack->m_Button->hide();
         attack->m_Button->deleteAnime(0);
         attack->m_State = state;
@@ -334,13 +329,13 @@ __attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* 
         g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->endKeepPinch(0, 0);
     } else {
         g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
-        HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), AUDIENCE_ATTACK_STATE_OFF);
+        HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), ui::AUDIENCE_ATTACK_STATE_NONE);
     }
 }
 
+/** The handle of the danger sound. */
 // FAKE: a handle whose constructor is not constexpr, so that the static below is initialised at run time
 // under a guard as in the original (snd::Handle's constructor is constexpr in snd/handle_ptr.h).
-/** The handle of the danger sound. */
 struct DangerVoiceHandle : snd::VoiceHandle {
     DangerVoiceHandle() {}
     using snd::VoiceHandle::operator=;
@@ -425,7 +420,7 @@ inline void StartEnemyHPGauges() {
         enemyHp->m_Gauges[i].m_Model->setAnimeFrame(999.0f, 1);
         enemyHp->m_Gauges[i].m_Model->hide();
     }
-    enemyHp->m_State = 1;
+    enemyHp->m_State = ui::ENEMY_HP_STATE_SHOWN;
 }
 
 }  // namespace
@@ -465,7 +460,7 @@ void CommandWork::startCommandInput() {
     if (audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW_RIN_COMMAND) {
         g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND;
         ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
-        attack->m_State = AUDIENCE_ATTACK_STATE_ON;
+        attack->m_State = ui::AUDIENCE_ATTACK_STATE_SHOWN;
         attack->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         const data::ParamData* param = static_cast<const data::ParamData*>(
             data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -585,7 +580,7 @@ bool CommandWork::commandInput() {
             if (m_ActWaitTime > 0.0f) {
                 m_ActWaitTime -= pouch::g_PouchData->fieldTimeStep;
             } else if (startAudienceAttack()) {
-                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), AUDIENCE_ATTACK_STATE_OFF);
+                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), ui::AUDIENCE_ATTACK_STATE_NONE);
             }
             break;
 
@@ -641,7 +636,7 @@ bool CommandWork::commandInput() {
             break;
 
         case COMMAND_STATE_WEAPON:
-            if (mainOperationList(m_ActKind)) {
+            if (mainWeaponList(m_ActKind)) {
                 loop = 1;
             }
             break;
@@ -733,7 +728,7 @@ bool CommandWork::commandInput() {
                 } else {
                     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
                 }
-                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), AUDIENCE_ATTACK_STATE_OFF);
+                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), ui::AUDIENCE_ATTACK_STATE_NONE);
                 EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
                 if (actKind == seq::ACTCLASS_ITEM && actUnit->m_MultiItemState == UNIT_MOVE_STATE_NORMAL) {
                     if (m_MultiItemKind == 2) {
@@ -785,7 +780,7 @@ bool CommandWork::commandInput() {
         openMultiItem: {
             makeMultiItemTable();
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(back);
-            m_Flags |= COMMAND_FLAG_RING_LIST;
+            m_Flags |= COMMAND_FLAG_MULTI_ITEM_LIST;
             m_State = COMMAND_STATE_MULTI_ITEM;
             UpdateRestoreCursor();
             break;
@@ -797,7 +792,7 @@ bool CommandWork::commandInput() {
             break;
 
         case COMMAND_STATE_MULTI_ITEM:
-            if (mainRingList()) {
+            if (mainMultiItemList()) {
                 loop = 1;
             }
             break;
@@ -820,7 +815,7 @@ bool CommandWork::commandInput() {
             s32 back = m_State == COMMAND_STATE_OPERATION_OPEN;
             makeOperationTable();
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openOperation(back);
-            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_SUB_LIST;
+            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
             m_State = COMMAND_STATE_OPERATION;
             UpdateRestoreCursor();
             break;
@@ -832,7 +827,7 @@ bool CommandWork::commandInput() {
             break;
 
         case COMMAND_STATE_OPERATION:
-            if (mainSubListOverRing()) {
+            if (mainOperationList()) {
                 loop = 1;
             }
             break;
@@ -859,14 +854,14 @@ bool CommandWork::commandInput() {
             } else {
                 g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openChangeParty(back);
             }
-            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_KEY_ASSIGN_LIST;
+            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_CHANGE_PARTY_LIST;
             m_State = COMMAND_STATE_PARTY;
             UpdateRestoreCursor();
             break;
         }
 
         case COMMAND_STATE_PARTY:
-            if (mainSubList()) {
+            if (mainChangePartyList()) {
                 loop = 1;
             }
             break;
@@ -948,15 +943,15 @@ bool CommandWork::commandInput() {
 const u32 COMMAND_FLAG_20 = 1 << 20;
 
 void CommandWork::endCommandInput() {
-    m_Flags &= ~(COMMAND_FLAG_RING | COMMAND_FLAG_OPERATION_LIST | COMMAND_FLAG_SUB_LIST | COMMAND_FLAG_KEY_ASSIGN_LIST |
+    m_Flags &= ~(COMMAND_FLAG_RING | COMMAND_FLAG_WEAPON_LIST | COMMAND_FLAG_OPERATION_LIST | COMMAND_FLAG_CHANGE_PARTY_LIST |
                  COMMAND_FLAG_SELECT_TARGET | COMMAND_FLAG_20);
     ui::Manager* ui = g_BattleWork->m_UIManager;
     ui->getUI<ui::UIRingCommand>()->end(0, 0);
     ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
-    if (attack->m_State != AUDIENCE_ATTACK_STATE_OFF && attack->m_State != AUDIENCE_ATTACK_STATE_END) {
+    if (attack->m_State != ui::AUDIENCE_ATTACK_STATE_NONE && attack->m_State != ui::AUDIENCE_ATTACK_STATE_END) {
         attack->m_Button->hide();
         attack->m_Button->deleteAnime(0);
-        attack->m_State = AUDIENCE_ATTACK_STATE_OFF;
+        attack->m_State = ui::AUDIENCE_ATTACK_STATE_NONE;
     }
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->end();
@@ -1362,8 +1357,8 @@ __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     AddAudienceRate(g_BattleWork->m_Audience, static_cast<f32>(bonus) * 5.0f);
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Runs the event that takes Koops' shell away after a won battle. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void RunKouraDeleteEvent() {
     BTLUNIT* mario = g_BattleWork->getMario();
     as::ContextHandle handle = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_koura_delete_event", 0,
@@ -1373,8 +1368,8 @@ __attribute__((noinline)) static void RunKouraDeleteEvent() {
     }
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Runs every unit's event for the end of the battle (BATTLEDATAINDEX_EVT_BATTLE_END). */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void RunBattleEndEvents() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         // FAKE: makes the compiler read g_BattleWork again in every pass.
@@ -1404,8 +1399,8 @@ __attribute__((noinline)) static void RunBattleEndEvents() {
     }
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Clears the work of the battle's end and of the level-up in the CommandWork. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     struct SeqEndWork {
         s32 endStep;
@@ -1491,8 +1486,8 @@ __attribute__((noinline)) static void ResetSeqEndWork(void* work) {
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(obj2) + 0x3d) = __builtin_annotation(0ULL, "fake");
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Whether the unit kind is Koops'. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static bool IsNokotarou(const std::string& kind) {
     return kind == "UNITKIND_PARTY_NOKOTAROU";
 }
@@ -1674,11 +1669,11 @@ void CommandWork::phaseFirstProcess() {
     MakePhaseEventTable();
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /**
  * Makes the table of the units that act in a phase, in the order of their place from left to right and of
  * their priority.
  */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void MakePhaseEventTable() {
     // FAKE: reaches BattleWork::m_PhaseMoveTable without the union in battle.h, so that each access is one
     // address computation without a cast of the union.
@@ -2507,8 +2502,8 @@ void CommandWork::seqFirstAct() {
     }
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
 /** Runs an event of `u`'s script and marks its context as the unit's; false when it does not start. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
                                                                  const char* funcName, as::ContextHandle& out) {
     as::ContextHandle handle =
@@ -2934,7 +2929,7 @@ void CommandWork::seqEnd() {
     case BTLSEQ_END_STEP_6:
         break;
     case BTLSEQ_END_WIN_START: {
-        if (pouch::g_PouchData->majinaiUsed != MAJINAI_EXP_UP) {
+        if (pouch::g_PouchData->majinaiEffect != MAJINAI_EXP_UP) {
             SetWinCamera(setData);
         }
         if (info->m_ArenaMatch != 0 && g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
@@ -3883,9 +3878,9 @@ static data::WEAPON* GetFirstAttackWeapon(s32 kind) {
 
 namespace wld {
 namespace btl {
+/** Clears the results of the last action command. */
 // FAKE: two parts of the action command work's reset (BattleWork::init) that stand in this file only so that
 // their callers' file does not see their code.
-/** Clears the results of the last action command. */
 __attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac) {
     std::memset(&ac->m_Result, 0, offsetof(ACWork, pad_898) - offsetof(ACWork, m_Result));
 }

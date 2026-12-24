@@ -70,7 +70,7 @@ void Dash::update(Party* party) {
         party->changeState(STATE_STAY);
     } else {
         f32 distance = party->m_TargetDistance;
-        if (distance > party->m_LostTime) {
+        if (distance > party->m_FollowMinDistance) {
             bool nearFollow = party->m_NearFollow;
             f32 radius = FollowRadius(party);
             if (nearFollow) {

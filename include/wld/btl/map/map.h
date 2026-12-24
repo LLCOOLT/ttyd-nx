@@ -130,7 +130,7 @@ static_assert(offsetof(Map, m_InitDone) == 0x10a0, "Map layout");
 class MapHandle : public Handle<Map> {
 public:
     MapHandle() {}
-    /** Out of line in its own unit (src/wld/btl/map/map_handle.cpp), which keeps the vtable. */
+    /** In src/wld/btl/map/map_handle.cpp. */
     ~MapHandle() override;
 };
 

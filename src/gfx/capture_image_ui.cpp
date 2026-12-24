@@ -53,7 +53,8 @@ void CaptureImageUI::draw(CommandBuffer& buffer) {
         return;
     }
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return (e->m_CollectType & element::COLLECT_CAPTURE_UI) != 0; }, 1);
+        [](const element::Element* e) { return (e->m_CollectType & element::COLLECT_CAPTURE_UI) != 0; },
+        element::Manager::PICKUP_SORTED);
     if (count >= 1) {
         CaptureImage* capture = m_Manager->m_Renderer->find<CaptureImage>("CaptureImage");
         if (capture != nullptr) {

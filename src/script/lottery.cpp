@@ -153,8 +153,10 @@ static Lottery* GetLottery() { return &g_PouchData->lottery; }
 
 namespace lottery {
 
+/** When the lottery was last checked in the way `index` (LOTTERY_ACCESS_TYPE_*). Guess: from the names. */
 u64 Lottery::get_accesstime(s32 index) const { return accesstime[index]; }
 
+/** Sets when the lottery was last checked in the way `index`. */
 void Lottery::set_accesstime(s32 index, u64 v) { accesstime[index] = v; }
 
 }  // namespace lottery

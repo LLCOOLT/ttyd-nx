@@ -12,13 +12,15 @@
 namespace wld {
 namespace base {
 
-// One state of the owner's machine. The manager calls enter when it changes to the state, update
-// and postCollision every frame (before and after the owner's collision), and exit when it
-// leaves it.
+/**
+ * One state of the owner's machine. The manager calls enter when it changes to the state, update and postCollision
+ * every frame (before and after the owner's collision), and exit when it leaves it.
+ */
 template <class T>
 class State {
 public:
     State() {}
+    /** The state `name` with the id `id`. */
     State(const char* name, s32 id) {
         for (u32 i = 0; i < sizeof(m_Name); i++) {
             m_Name[i] = 0;
@@ -38,11 +40,12 @@ public:
     bool m_Locked;      // 0x4c: no change away from the state while set
 };
 
+/** The state machine of a `T`; `Id` is the enum of the states' ids. */
 template <class T, class Id>
 class StateManager {
 public:
     StateManager() {}
-    // A machine of `num` empty state slots.
+    /** A machine of `num` empty state slots. */
     StateManager(T* owner, u32 num)
         : m_States(num), m_Owner(owner), m_Current(nullptr), m_Prev(nullptr), m_Changed(false),
           m_Request(-1) {
@@ -52,10 +55,8 @@ public:
     }
     virtual ~StateManager();
 
-    // Leaves the current state for the state `id` (none while the current one is locked or is
-    // already `id`).
-    // FAKE: always_inline: main inlines change(Id) at all call sites (e.g. Mobj::directReaction,
-    // Stay::update) and has no out-of-line 1-arg instantiation.
+    /** Leaves the current state for the state `id`, unless the current one is locked or is `id` already. */
+    // FAKE: always_inline: the game has it inlined at every call.
     __attribute__((always_inline)) inline void change(Id id) {
         m_Request = -1;
         State<T>* current = m_Current;
@@ -72,8 +73,10 @@ public:
         m_Changed = true;
     }
 
-    // The same, returning whether it changed; with `force` also away from a locked state or to
-    // the current one again. Out of line in the player's states (Player's instance 0x7100516a30).
+    /**
+     * The same, returning whether it changed; with `force` also away from a locked state or to the current one
+     * again.
+     */
     bool change(Id id, bool force) {
         m_Request = -1;
         State<T>* current = m_Current;
@@ -91,7 +94,7 @@ public:
         return true;
     }
 
-    // Runs the current state's update.
+    /** Runs the current state's update. */
     void update() {
         m_Changed = false;
         if (m_Current != nullptr) {
@@ -99,7 +102,7 @@ public:
         }
     }
 
-    // Runs the current state's postCollision.
+    /** Runs the current state's postCollision. */
     void postCollision() {
         m_Changed = false;
         if (m_Current != nullptr) {
@@ -115,7 +118,7 @@ public:
     s32 m_Request;         // 0x3c: the Id being changed to, -1 when none
 };
 
-// Deletes the states, then frees their table.
+/** Deletes the states, then frees their table. */
 template <class T, class Id>
 StateManager<T, Id>::~StateManager() {
     for (u32 i = 0; i < m_States.capacity(); i++) {

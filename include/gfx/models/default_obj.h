@@ -156,11 +156,11 @@ struct ModelMaterial {
         CAMERA_TYPE_OWN = 1,       // a non-zero value: the material draws with its own camera
         CAMERA_TYPE_DEFAULT = 2,   // the value 0
     };
-    /** m_DisplayType values: the path the material is drawn by. */
+    /** m_RenderPath values: the path the material is drawn by, also the element::COLLECT_* of its elements. */
     enum RenderPath : s32 {
-        RENDER_PATH_DEFERRED = 1,  // the G-buffer
-        RENDER_PATH_FORWARD = 2,   // forward, after the deferred scene (DefaultObj::DISPLAY_TYPE_LAYER)
-        RENDER_PATH_CAMERA = 8,    // the camera-type path (CAMERA_TYPE_OWN)
+        RENDER_PATH_DEFERRED = 1,  // the G-buffer (COLLECT_DEFAULT)
+        RENDER_PATH_FORWARD = 2,   // forward, after the deferred scene (COLLECT_LAYER)
+        RENDER_PATH_CAMERA = 8,    // the camera-type path (CAMERA_TYPE_OWN; COLLECT_PERSPECTIVE_2D)
     };
 
     /** Whether `drawType`, a Blend, draws the material as translucent. */
@@ -199,8 +199,7 @@ struct ModelMaterial {
     // takes the alpha-test half of its programs).
     bool m_UsesAltProgram = false;  // 0x2c0
     u8 pad_2c1[0x2c4 - 0x2c1];
-    // The RenderPath (compared with DefaultObj::DISPLAY_TYPE_LAYER, the forward one).
-    s32 m_DisplayType = RENDER_PATH_DEFERRED;  // 0x2c4
+    s32 m_RenderPath = RENDER_PATH_DEFERRED;  // 0x2c4: a RenderPath
     // The slot of the material's settings in the renderer's table (ExtraMaterials::add returns it);
     // calcModelWorld hands it to the shapes' constants.
     s32 m_SettingSlot = 0;  // 0x2c8
@@ -213,7 +212,7 @@ static_assert(offsetof(ModelMaterial, m_CullMode) == 0x298, "ModelMaterial layou
 static_assert(offsetof(ModelMaterial, m_ModelName) == 0x2a0, "ModelMaterial layout");
 static_assert(offsetof(ModelMaterial, m_PostProcessType) == 0x2b8, "ModelMaterial layout");
 static_assert(offsetof(ModelMaterial, m_UsesAltProgram) == 0x2c0, "ModelMaterial layout");
-static_assert(offsetof(ModelMaterial, m_DisplayType) == 0x2c4, "ModelMaterial layout");
+static_assert(offsetof(ModelMaterial, m_RenderPath) == 0x2c4, "ModelMaterial layout");
 static_assert(offsetof(ModelMaterial, m_SettingSlot) == 0x2c8, "ModelMaterial layout");
 static_assert(offsetof(ModelMaterial, m_Extra) == 0x2d0, "ModelMaterial layout");
 static_assert(sizeof(ModelMaterial) == ModelMaterial::ALLOC_SIZE, "ModelMaterial size");

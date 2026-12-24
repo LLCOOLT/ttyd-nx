@@ -1,5 +1,5 @@
 // The end of the player's ship mode (wld::fld::player::state::EndShipMode): the boat unfolds into
-// paper and Mario jumps off it. Its postCollision, exit and destructor are in states.cpp.
+// paper and the paper into Mario.
 
 #include <cstring>
 #include <cmath>

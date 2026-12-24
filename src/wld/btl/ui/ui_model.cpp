@@ -1391,7 +1391,8 @@ void UIModel::disableSoundSignal() {
     }
 }
 
-/** The helper keeps the model's lookup (and its null tests) apart from the handle's use. */
+/** Gives the sounds of `signal` the added name `name`, if the handle is valid. */
+// FAKE: a helper: it keeps the model's lookup (and its null tests) apart from the handle's use.
 static void AddSignalName(snd::Handle& signal, const char* name) {
     if (signal.isValid()) {
         snd::SoundSignal::SetAddName(signal.Get<snd::SoundSignal>(), name);

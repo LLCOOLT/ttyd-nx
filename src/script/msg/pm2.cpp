@@ -262,7 +262,7 @@ static void MsgCallback(s32 type) {
     as::ContextHandle handle = as::g_Manager->createNamedContext(
         "msg_callback",
         wld::fld::g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<wld::res::ResScript>()->getScript(), decl, 0,
-        0x8000, 2);
+        wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::Context* context = handle.get();
     if (context == nullptr) {
         return;
@@ -1167,42 +1167,42 @@ static void UpdateToge(ui::hud::MessageWindow& slot) {
                 if ((style & right) == right) {
                     msg::Message* message = slot.m_Message.get();
                     if (corner) {
-                        message->m_Toge.m_Fix = 0xb;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_UP_RIGHT;
                     } else {
-                        message->m_Toge.m_Fix = 0xd;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_UP_MIDDLE_RIGHT;
                     }
                 } else if ((style & fixed) == fixed) {
                     msg::Message* message = slot.m_Message.get();
                     if (corner) {
-                        message->m_Toge.m_Fix = 0xa;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_UP_LEFT;
                     } else {
-                        message->m_Toge.m_Fix = 0xc;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_UP_MIDDLE_LEFT;
                     }
                 }
             } else if ((style & right) == right) {
                 if (corner) {
-                    slot.m_Message->m_Toge.m_Fix = 3;
+                    slot.m_Message->m_Toge.m_Fix = msg::Toge::FIX_RIGHT;
                 } else {
                     bool side = style & MessageWindow::TOGE_STYLE_SIDE;
                     msg::Message* message = slot.m_Message.get();
                     if (side) {
-                        message->m_Toge.m_Fix = 9;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_SIDE_RIGHT;
                     } else {
-                        message->m_Toge.m_Fix = 5;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_MIDDLE_RIGHT;
                     }
                 }
             } else if ((style & autoFixed) == autoFixed) {
-                slot.m_Message->m_Toge.m_Fix = 7;
+                slot.m_Message->m_Toge.m_Fix = msg::Toge::FIX_AUTO;
             } else if ((style & fixed) == fixed) {
                 if (corner) {
-                    slot.m_Message->m_Toge.m_Fix = 2;
+                    slot.m_Message->m_Toge.m_Fix = msg::Toge::FIX_LEFT;
                 } else {
                     bool side = style & MessageWindow::TOGE_STYLE_SIDE;
                     msg::Message* message = slot.m_Message.get();
                     if (side) {
-                        message->m_Toge.m_Fix = 8;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_SIDE_LEFT;
                     } else {
-                        message->m_Toge.m_Fix = 4;
+                        message->m_Toge.m_Fix = msg::Toge::FIX_MIDDLE_LEFT;
                     }
                 }
             }

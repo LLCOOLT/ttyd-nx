@@ -232,13 +232,13 @@ public:
     u8 pad_1c8[0x1d0 - 0x1c8];
     // Where the character the case's contact was with stood (Check_HitObjTrigger).
     math::Vec3 m_HitPos;  // 0x1d0
-    bool m_Done;  // 0x1e0: the next check meets the case whatever its condition
+    bool m_ForceHit;  // 0x1e0: the next check meets the case whatever its condition
 };
 static_assert(sizeof(Obj) == 0x1f0, "Obj layout");
 static_assert(offsetof(Obj, m_CaseType) == 0x10, "Obj layout");
 static_assert(offsetof(Obj, m_Script) == 0xe8, "Obj layout");
 static_assert(offsetof(Obj, m_Arg) == 0x170, "Obj layout");
-static_assert(offsetof(Obj, m_Done) == 0x1e0, "Obj layout");
+static_assert(offsetof(Obj, m_ForceHit) == 0x1e0, "Obj layout");
 
 /** A handle to a case (RTTI wld::fld::cases::ObjHandle). */
 class ObjHandle : public Handle<Obj> {

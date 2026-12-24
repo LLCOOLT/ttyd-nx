@@ -18,7 +18,7 @@ __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
 
-/** Inlined into Manager::entry. */
+/** Sets the members of a new object of `manager`. */
 inline Mobj::Mobj(Manager* manager)
     : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
       m_StateManager(this), m_NextState(MOBJ_STATE_MAIN), m_ModelData(nullptr), m_RideRotate(math::Vec3()),

@@ -22,7 +22,7 @@ namespace sunlight {
 
 /**
  * An order of a character's transform that keeps the emitters of the effect `m_Id` between the camera and
- * the character: `m_Dist` along the camera's sight from its eye, moved by `m_Offset`, and no lower than
+ * the character: `m_Dist` along the camera's sight from its eye, moved by `m_Offset`, with a z of at least
  * `m_LimitZ`.
  */
 class SunlightObj : public gfx::SrtOrder {
@@ -39,7 +39,7 @@ public:
 };
 
 /**
- * Keeps the effect called `m_Id` at the distance `m_Dist` in front of the camera, no nearer than `m_LimitZ`.
+ * Keeps the effect called `m_Id` at the distance `m_Dist` in front of the camera, but with a z of at least `m_LimitZ`.
  */
 void SunlightObj::apply() {
     eft::Manager* manager = eft::g_Manager;

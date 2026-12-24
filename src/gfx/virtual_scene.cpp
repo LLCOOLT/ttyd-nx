@@ -431,7 +431,7 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                     bool inMask = (e->m_CollectType & m_CollectMask) != 0;
                     return inMask && onMonitor;
                 }),
-                1);
+                element::Manager::PICKUP_SORTED);
         } else {
             picked = m_ElementManager->pickup(
                 element::MakeFilter([this, i](const element::Element* e) {

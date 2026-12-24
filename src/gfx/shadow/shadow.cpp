@@ -1147,11 +1147,11 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
                           nn::util::MatrixRowMajor4x4fType* viewProj, bool flag, const void* volume) {
     m_Params.m_Current ^= 1;
     m_SecondParams.m_Current ^= 1;
-    m_UsesFilter = true;
+    m_HasView = true;
     if (m_Index != 3) {
         LiSPSMState state;
-        state.m_UsesPerspective = !m_IsUpdated;
-        m_UsesFilter = CalcLiSPSMMatrices(&state, m_Index, &m_View, &m_Projection, &lightDir,
+        state.m_UsesPerspective = !m_UsesExtNewMethod;
+        m_HasView = CalcLiSPSMMatrices(&state, m_Index, &m_View, &m_Projection, &lightDir,
                                           reinterpret_cast<const nn::util::Vector4fType*>(range),
                                           &cameraView, &cameraProjection,
                                           reinterpret_cast<const nn::util::Vector4fType*>(&eye), volume);

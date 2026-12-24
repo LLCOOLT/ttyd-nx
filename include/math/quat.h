@@ -139,7 +139,7 @@ inline Quat Quat::FromEulerianAngle(f32 yaw, f32 pitch, f32 roll) {
     v = vsetq_lane_f32(fx, v, 0);
     v = vsetq_lane_f32(fy, v, 1);
     // FAKE: an empty asm hides `v` and `cosPitch` from the optimiser.
-    asm("" : "+w"(v), "+w"(cosPitch));
+    FAKE_VALUE2_FP(v, cosPitch);
     f32 fz = static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch);
     f32 fw = static_cast<f32>(w);
     v = vsetq_lane_f32(fz, v, 2);

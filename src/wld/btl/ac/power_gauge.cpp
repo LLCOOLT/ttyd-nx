@@ -30,7 +30,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 POWER_GAUGE_STEP_WAIT_HOLD = 1000;  // waits for the button to be held
 const s32 POWER_GAUGE_STEP_RUN = 1001;  // the gauge fills
 const s32 POWER_GAUGE_STEP_CONFUSED = 1002;  // a confused unit's result, after a delay
@@ -59,10 +59,10 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
  */
 s32 PowerGaugeMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT:
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>()->start();
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         std::memset(&ac->m_PowerTime, 0, offsetof(ACWork, m_PowerMaxFrames) - offsetof(ACWork, m_PowerTime));
         ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGE_INPUT_START] = 0;
         ac->m_Result = ACSTATUS_WAIT;
@@ -107,12 +107,12 @@ s32 PowerGaugeMain() {
             std::uniform_int_distribution<s32> dist(0, 99);
             s32 r = dist(math::g_RandomEngine);
             ac->m_Delay = 30.0f;
-            ac->m_Timer = POWER_GAUGE_STEP_CONFUSED;
+            ac->m_Step = POWER_GAUGE_STEP_CONFUSED;
             ac->m_PowerAutoResult = r < AUTO_SUCCESS_RATE ? 1 : 0;
             ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGE_INPUT_START] = 1;
             return 1;
         }
-        ac->m_Timer = ac->m_PowerHoldMode == AC_STEP_INIT ? POWER_GAUGE_STEP_WAIT_HOLD : POWER_GAUGE_STEP_RUN;
+        ac->m_Step = ac->m_PowerHoldMode == AC_STEP_INIT ? POWER_GAUGE_STEP_WAIT_HOLD : POWER_GAUGE_STEP_RUN;
     }
         // fallthrough
     case POWER_GAUGE_STEP_WAIT_HOLD:
@@ -127,7 +127,7 @@ s32 PowerGaugeMain() {
             if (g_BtlPads[0].m_Hold[0] & ac->m_PowerKeys) {
                 ac->m_PowerTime = 0.0f;
                 ac->m_PowerStep = 1;
-                ac->m_Timer = POWER_GAUGE_STEP_RUN;
+                ac->m_Step = POWER_GAUGE_STEP_RUN;
                 ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGE_INPUT_START] = 1;
             }
             break;
@@ -155,13 +155,13 @@ s32 PowerGaugeMain() {
             step.u = __builtin_annotation(step.u, "fake");
             ac->m_PowerFillTime += rate * step.f;
         }
-        if (ac->m_Timer == POWER_GAUGE_STEP_WAIT_HOLD) {
+        if (ac->m_Step == POWER_GAUGE_STEP_WAIT_HOLD) {
             if (ac->m_PowerTime > 120.0f) {
                 ac->m_PowerTime = 0.0f;
                 ac->m_PowerGauge = 0.0f;
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
-                ac->m_Timer = POWER_GAUGE_STEP_JUDGED;
+                ac->m_Step = POWER_GAUGE_STEP_JUDGED;
                 ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGE_INPUT_START] = 2;
                 return 1;
             }
@@ -178,7 +178,7 @@ s32 PowerGaugeMain() {
                 ac->m_PowerGauge = 101.0f;
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
-                ac->m_Timer = POWER_GAUGE_STEP_JUDGED;
+                ac->m_Step = POWER_GAUGE_STEP_JUDGED;
                 return 1;
             }
             if (ac->m_PowerTime <= static_cast<f32>(ac->m_Params[1])) {
@@ -219,7 +219,7 @@ s32 PowerGaugeMain() {
                 ac->m_ResultAC = ACRESULT_SUCCESS;
                 ac->m_ResultCountAC++;
             }
-            ac->m_Timer = POWER_GAUGE_STEP_JUDGED;
+            ac->m_Step = POWER_GAUGE_STEP_JUDGED;
         }
         return 1;
     }
@@ -236,16 +236,16 @@ s32 PowerGaugeMain() {
         }
         ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
         ac->m_PowerEndWait = 60.0f;
-        ac->m_Timer = POWER_GAUGE_STEP_CLOSE_WAIT;
+        ac->m_Step = POWER_GAUGE_STEP_CLOSE_WAIT;
         return 0;
     case POWER_GAUGE_STEP_JUDGED:
-        ac->m_Timer = POWER_GAUGE_STEP_STOP;
+        ac->m_Step = POWER_GAUGE_STEP_STOP;
         // fallthrough
     case POWER_GAUGE_STEP_STOP:
         ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>()->m_State = ui::POWER_GAUGE_STATE_STOPPED;
         ac->m_PowerEndWait = 30.0f;
-        ac->m_Timer = POWER_GAUGE_STEP_CLOSE_WAIT;
+        ac->m_Step = POWER_GAUGE_STEP_CLOSE_WAIT;
         // fallthrough
     case POWER_GAUGE_STEP_CLOSE_WAIT:
         ac->m_PowerEndWait -= FrameStep();
@@ -256,7 +256,7 @@ s32 PowerGaugeMain() {
             ui::UIPowerGauge* disp = g_BattleWork->m_UIManager->getUI<ui::UIPowerGauge>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::POWER_GAUGE_STATE_END;
-            ac->m_Timer = POWER_GAUGE_STEP_CLOSED;
+            ac->m_Step = POWER_GAUGE_STEP_CLOSED;
         }
         return 1;
     case POWER_GAUGE_STEP_CLOSED:
@@ -279,7 +279,7 @@ s32 PowerGaugeResult() {
 void PowerGaugeStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
-        ac->m_Timer = POWER_GAUGE_STEP_STOP;
+        ac->m_Step = POWER_GAUGE_STEP_STOP;
     }
 }
 

@@ -167,8 +167,9 @@ public:
     void onEvent(const chr::ChrEvent& event) override;
     void forEachModelLoads(const std::function<void(chr::ModelCtrl&)>& func) override;
     /**
-     * Pushes the partner out of `chr`'s hit width times `range`, at `rate` of the way (all of it when not
-     * above 0 or while m_StrongStopResolve); `keepCount` keeps m_SeparateTime.
+     * Keeps the partner apart from `chr` by the sum of their hit widths times `range`. With `rate` above 0, `chr`
+     * moves that part of the way and the partner the rest (`chr` all of it while m_StrongStopResolve). Otherwise the
+     * partner moves alone; with `keepCount` only a fifth of the way in each of the first 30 frames (m_SeparateTime).
      */
     void separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount);
     /**
@@ -211,13 +212,13 @@ public:
     void* getKeyControl() override;
     void* getChrType() override;  // The type node (GetStaticType)
     /**
-     * The collision kinds the partner's segment tests use: the field's, less what Koops's shell or Flurrie
-     * pass through, and the slit mode's.
+     * The attributes of the map's faces that the partner passes through: every partner's, and more for Koops's
+     * shell, for Flurrie and in the slit mode.
      */
     u64 getCollisionMask() override;
     /**
-     * Reacts to the animation event `event`: 0 sets the direction mode and the model's "Export" bone, 3 and 8
-     * the hit size and direction mode.
+     * Sets the partner up for its new form: 0 the plain one (direction mode and the model's "Export" bone),
+     * PERA_SLIT the thin one (hit size and direction mode), PERA_DOT the 8-bit one (motion and direction mode).
      */
     void onAnimeEvent(s32 event) override;
     /** In the slit mode these play on the slit model. */
@@ -236,11 +237,11 @@ public:
      * the newest point of the path.
      */
     bool checkFollowJump();
-    /** Not drawn while it follows, on the ground and culled. */
-    bool isHiddenFollowing();
+    /** Whether the partner falls while it follows its target; a floating one never does. */
+    bool isFallingWhileFollowing();
     /** All four corners of the hit box project off the screen. */
     bool isOutOfScreen();
-    /** Farther from its target than both their hit widths and 10. */
+    /** Farther from its target than half of both hit widths and 0.5 (at least 2.5), and 10 more. */
     bool isFarFromTarget();
     /**
      * Sets the reset of the follow path; when set, the path restarts at the partner's position
@@ -267,12 +268,13 @@ public:
     /** Ends the stop called `stopName` (party::Restart; "#no_name" for an unnamed one). */
     void restart(std::string stopName);
     /**
-     * Ends the partner's action; `forceResetFollow` also resets its following (party::StopWait's
-     * force_reset_follow; party::CancelDamage passes false).
+     * Stops the partner's damage event and shows its model whole again; does nothing when no damage event runs.
+     * `forceResetFollow` also runs the script's "force_reset_follow" and ends the partner's action
+     * (party::StopWait's force_reset_follow; party::CancelDamage passes false).
      */
     void resetAction(bool forceResetFollow);
 
-    /** Runs the action's "call_party" after ending the action in progress. */
+    /** Runs the partner's "call_party" as its command, after stopping a damage event (resetAction). */
     void callParty();
     /**
      * Stops the partner's command and runs its action's "cancel_action", unless a cancel is already running;
@@ -353,9 +355,10 @@ public:
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
     u8 pad_1384[0x1390 - 0x1384];
     math::Vec3 m_FollowOffsetPosition;  // 0x1390 (SetFollowOffsetPosition)
-    // Copied each frame from the character the partner follows; while set, leaving the Fall and FallDir
-    // states does not show the model again.
-    bool m_KeepHidden;            // 0x13a0
+    // The partner goes straight for its target instead of along the path (m_Trace, which stays empty): the target is
+    // Mario in a "Party" area, one in its damage event, or a partner for which this is set. While set, the Fall and
+    // FallDir states end without a landing.
+    bool m_DirectFollow;          // 0x13a0
     bool m_JumpDisabled;          // 0x13a1 (party::DisableJump)
     // The follow point reached was a jump point (FollowPoint::mode 1): the partner jumps there.
     bool m_FollowPointJump;       // 0x13a2
@@ -411,7 +414,7 @@ public:
     Flag m_ActionWait;            // 0x2623: m_Current cleared by stopActionScript
     bool m_StopNoMove;            // 0x2626: no_move
     bool m_NoFollowMove;          // 0x2627: the partner neither jumps nor returns to its target
-    bool m_Following;             // 0x2628: the partner follows its target (isHiddenFollowing)
+    bool m_Following;             // 0x2628: the partner follows its target
     // The partner is to jump after its target (the Dash and Walk states change to Jump).
     bool m_FollowJump;            // 0x2629
     u8 pad_262a[0x262c - 0x262a];
@@ -425,8 +428,9 @@ public:
     bool m_StopResolve;           // 0x2639
     bool m_StrongStopResolve;     // 0x263a
     bool m_NearFollow;            // 0x263b
-    // The moving states compare it with m_TargetDistance; checkStep and ResetLostLevel clear it.
-    f32 m_LostTime;               // 0x263c
+    // The partner stands until its target is farther away than this: checkStep sets it when a wall is ahead, and Stay
+    // lets it shrink while nothing lies between the two.
+    f32 m_FollowMinDistance;      // 0x263c
     bool m_FollowTakingPlayer;    // 0x2640 (EnableFollowTakingPlayer)
     // Which sides of the map the partner collides with (setCheckToHitMapUpper, ...).
     bool m_CheckToHitMapUpper;    // 0x2641

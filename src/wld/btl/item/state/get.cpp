@@ -1,5 +1,4 @@
-// The Get state of a battle item (wld::btl::item::state::Get): the coin jumps up, and is got as it
-// comes down.
+// The Get state of a battle item (wld::btl::item::state::Get): the coin rises, waits at the top and is got.
 
 #include <algorithm>
 #include <cmath>
@@ -20,18 +19,18 @@ namespace state {
 
 Get::Get(const char* name, s32 id) : ItemState(name, id) {}
 
-/** Makes the coin that was got hop up; it waits 30 frames once it comes down again. */
+/** Starts the rise of the coin that was got. */
 void Get::enter(Item* item) {
     chr::Bound& bound = item->getBound();
     bound.fallGravity = 0.07f;
     bound.speedY = 0.8f;
-    // The frames it waits once it starts to come down.
+    // Here not a count of landings but the frames left to wait at the top.
     bound.landCount = 30.0f;
     item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
 }
 
 /**
- * A frame of the hop. At its end the coins are added to Mario's (up to the most he can hold) with a sparkle
+ * A frame of the rise, then of the wait. After it the coins are added to Mario's (up to the most he can hold) with a sparkle
  * and a sound, and the item goes away.
  */
 void Get::update(Item* item) {

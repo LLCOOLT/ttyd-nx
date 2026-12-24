@@ -49,7 +49,8 @@ T Getter<G>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
         return value;
     }
     const char* decl = getter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter,
+                                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(handle, &value);
     for (;;) {
         as::Context* context = handle.get();
@@ -70,7 +71,8 @@ template <class T>
 __attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
     G* value = nullptr;
     const char* decl = getter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter,
+                                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(handle, &value);
     for (;;) {
         as::Context* context = handle.get();
@@ -122,7 +124,8 @@ __attribute__((always_inline)) inline void CallSetter(asIScriptFunction* setter,
         return;
     }
     const char* decl = setter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, setter, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, setter,
+                                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     SetArg(ArgScriptContext(handle), value);
     as::g_Manager->executeContext(handle);
     for (;;) {
@@ -142,7 +145,8 @@ math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const
     math::Vec3 value = math::Vec3Static::Zero();
     if (script.get() != nullptr) {
         const char* decl = getter->GetDeclaration(true, true, false);
-        as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+        as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter,
+                                                                0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
         as::g_Manager->executeContext(handle, &value);
         for (;;) {
             as::Context* context = handle.get();
@@ -170,7 +174,8 @@ std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, con
     if (script.get() != nullptr) {
         const char* decl = getter->GetDeclaration(true, true, false);
         as::ContextHandle handle =
-            as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+            as::g_Manager->createContext(script.get()->m_Name, script, decl, getter,
+                                         0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
         as::g_Manager->executeContext(handle, &value);
         for (;;) {
             as::Context* context = handle.get();
@@ -191,7 +196,8 @@ template <>
 __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
     as::string* value = nullptr;
     const char* decl = getter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter,
+                                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(handle, &value);
     for (;;) {
         as::Context* context = handle.get();
@@ -256,7 +262,8 @@ void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, Deb
         return;
     }
     const char* decl = func->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, func, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, func,
+                                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     static_cast<as::Context*>(as::g_HandleTable[handle.m_Index].ptr)->m_ScriptContext->SetArgAddress(0, window);
     static_cast<as::Context*>(as::g_HandleTable[handle.m_Index].ptr)->m_ScriptContext->SetArgObject(1, arg);
     as::g_Manager->executeContext(handle);
@@ -496,6 +503,7 @@ void DebugWindow::Release() {
     }
 }
 
+/** Does nothing in the release build. */
 // FAKE: `used` keeps the empty member, which the game has too, though nothing refers to it.
 __attribute__((used)) void DebugWindow::Update() {}
 
@@ -580,7 +588,8 @@ inline void DebugWindow::AddSimpleButton(const as::string& button_name, asIScrip
                                asIScriptFunction* func = (*button)->m_Func;
                                const char* decl = func->GetDeclaration(true, true, false);
                                as::ContextHandle handle = as::g_Manager->createContext(
-                                   root->get()->m_Name, *root, decl, func, 0, 0x8000, 2);
+                                   root->get()->m_Name, *root, decl, func,
+                                   0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                                as::g_Manager->executeContext(handle);
                                as::Context* made = handle.get();
                                if (made != nullptr) {
@@ -2149,7 +2158,7 @@ static inline void SetLineStyle(const math::Vec4& color) {
     dbg::g_DrawManager->m_Style->m_Color._v = color._v;
 }
 
-/** The release build draws nothing: the natives only set the style of the line. */
+/** Draws a line in space. The release build only sets its style and draws nothing. */
 static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     float32x4_t value = color._v;
     dbg::g_DrawManager->m_Style->m_Enabled = true;
@@ -2158,7 +2167,7 @@ static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     dbg::g_DrawManager->m_Style->m_Color._v = value;
 }
 
-/** Draws a line on the screen. */
+/** Draws a line on the screen. The release build only sets its style and draws nothing. */
 static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     float32x4_t value = color._v;
     dbg::g_DrawManager->m_Style2D->m_Enabled = false;
@@ -2166,7 +2175,10 @@ static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     dbg::g_DrawManager->m_Style2D->m_Color._v = value;
 }
 
-/** False when the arrow has no length. */
+/**
+ * Draws the head of an arrow; false when the arrow has no length. The release build only sets the style of its
+ * lines and draws nothing.
+ */
 static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 scale, f32 dirDeg) {
     math::Vec3 dir = end - start;
     f32 angle = fmodf(fmodf(dirDeg, 360.0f) + 360.0f, 360.0f);
@@ -2179,9 +2191,10 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
     return has;
 }
 
-// Adds an entry of the calling script to the system root menu: a new script root window of the
-// script, held by a child window entry that runs `func` with `funcArg`. The entries of the script
-// "dbg_common" go to their own list.
+/**
+ * Adds an entry of the calling script to the system root menu: a new script root window of the script, held by a
+ * child window entry that runs `func` with `funcArg`. The entries of the script "dbg_common" go to their own list.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void AddSystemRootEntry(
     const char* name, const as::string* buttonName, asIScriptFunction* func, CScriptAny* funcArg,

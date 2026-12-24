@@ -241,7 +241,7 @@ struct DisposMobj {
     // The locator items come out of (mobj::CheckItemAppearLct).
     const char* itemAppearLct;  // 0xc0
     u8 pad_c8[0xc9 - 0xc8];
-    // The object is erased by the house the camera is in (Mobj::update).
+    // The object fades out while the camera is near it, or together with its parent (Mobj::update).
     bool distErase;  // 0xc9
     u8 pad_ca[0xd0 - 0xca];
     // Chr::m_DistEraseParent, or null.

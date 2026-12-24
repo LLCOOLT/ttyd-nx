@@ -36,6 +36,7 @@ public:
     /** Creates the color buffer and its sampler with the usual descriptions. */
     void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory);
 
+    /** Frees the sampler and the texture, if they were made. */
     void finalize() {
         if (m_Texture != nullptr) {
             m_Sampler.Finalize(&g_Manager->m_Device);

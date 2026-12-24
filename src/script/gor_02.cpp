@@ -11,31 +11,49 @@
 #include "ui/hud/hud.h"
 #include "ui/hud/monosiri.h"
 
+namespace ui {
+namespace hud {
+
+// The bits of a slide of the status bar (StatusWork::flags), and the masks that keep all bits but those named.
+const u16 STATUS_SLIDE_BITS = STATUS_OPENING | STATUS_CLOSING | STATUS_OPEN_PENDING | STATUS_CLOSE_PENDING;
+const u16 KEEP_BUT_SLIDE = static_cast<u16>(~STATUS_SLIDE_BITS);
+const u16 KEEP_BUT_SLIDE_CLOSED = static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_CLOSED));
+const u16 KEEP_BUT_SLIDE_COINS = static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_COINS_ALONE));
+const u16 KEEP_BUT_SLIDE_COINS_OPENED =
+    static_cast<u16>(~(STATUS_SLIDE_BITS | STATUS_COINS_ALONE | STATUS_OPENED));
+// What evt_StatusOpen keeps: not the other slide, nor a hold.
+const u16 KEEP_ON_FORCE_OPEN = static_cast<u16>(~(STATUS_CLOSING | STATUS_CLOSE_PENDING | STATUS_OPENED |
+                                                  STATUS_CLOSED | STATUS_FORCE_OPEN | STATUS_FORCE_CLOSE));
+
+}  // namespace hud
+}  // namespace ui
+
 /** Opens the status bar and keeps it open, when Mario is the one playing. */
 static void evt_StatusOpen() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ui::hud::KEEP_ON_FORCE_OPEN) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
     }
     as::Context::current()->done();
 }
 
 /**
- * Closes the status display at the top of the screen, but only while Mario is played, not Peach or Bowser.
+ * Ends the hold that evt_StatusOpen puts on the status bar, or a hold that keeps it closed: from then on it slides
+ * in and out by itself again. Only while Mario is played, not Peach or Bowser.
  */
 static void evt_StatusClose() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         u32 flags = ui::hud::g_StatusWork.flags;
         if (flags & ui::hud::STATUS_OPENED) {
-            flags = (flags & 0xfde0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & ui::hud::KEEP_BUT_SLIDE_COINS_OPENED) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
             ui::hud::g_StatusWork.flags = flags;
         } else if (flags & ui::hud::STATUS_OPENING) {
-            flags = (flags & 0xfdf0) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
+            flags = (flags & ui::hud::KEEP_BUT_SLIDE_COINS) | (ui::hud::STATUS_OPENING | ui::hud::STATUS_OPEN_PENDING);
             ui::hud::g_StatusWork.flags = flags;
         }
         if (flags & ui::hud::STATUS_CLOSED) {
-            ui::hud::g_StatusWork.flags = (flags & 0xffd0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & ui::hud::KEEP_BUT_SLIDE_CLOSED) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         } else if (flags & ui::hud::STATUS_CLOSING) {
-            ui::hud::g_StatusWork.flags = (flags & 0xfff0) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
+            ui::hud::g_StatusWork.flags = (flags & ui::hud::KEEP_BUT_SLIDE) | (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSE_PENDING);
         }
     }
     as::Context::current()->done();

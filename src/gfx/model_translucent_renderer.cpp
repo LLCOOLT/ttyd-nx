@@ -58,7 +58,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
                 }
                 return !noOwner && drawn;
             },
-            1);
+            element::Manager::PICKUP_SORTED);
         if (count == 0) {
             continue;
         }

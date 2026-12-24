@@ -71,7 +71,7 @@ extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride[OVER
 extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride[OVERRIDE_HISTORY];
 extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;
 extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;
-// The point the sailors' places are measured from, built by the static initialiser.
+// The point the sailors' places are measured from.
 // FAKE: `used` keeps the reads in muj_00_suifu_random_sub: link-time optimisation would fold its value into them.
 __attribute__((visibility("hidden"), used)) math::Vec3 g_SuifuOrigin(-141.0f, -3.5f, 0.0f);
 // The camera's eye and line of sight that the flying NPCs keep clear of.

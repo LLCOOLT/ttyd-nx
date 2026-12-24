@@ -13,7 +13,7 @@ namespace state {
 
 Reaction::Reaction(const char* name, s32 id) : NpcState(name, id) {}
 
-/** Starts the reaction to a hit, or goes back when Mario can't fight or act. */
+/** Starts the reaction to a hit; goes back at once when Mario can't fight (an enemy) or act (the others). */
 void Reaction::enter(Npc* npc) {
     player::Player* mario = player::GetMario();
     if (npc->m_IsEnemy) {

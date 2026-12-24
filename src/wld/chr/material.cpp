@@ -285,7 +285,7 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
             TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)
         },
         play, this, name, suffix, material, s_Base);
-    // FAKE: FAKE_USE_VOLATILE: keeps `ray` live to the end so greedy allocates it before `result`.
+    // FAKE: counts as a last use of `ray`, so that it is held to the end and gets its register before `result`.
     FAKE_USE_VOLATILE(ray);
     return result;
 }

@@ -1134,7 +1134,7 @@ static void SetCaptureExtMaskType(s32 extMaskType) {
     as::Context::current()->done();
 }
 
-/** Sets the mask made with the captured picture. */
+/** Sets how the capture's stencil mask is drawn: 0 with the depth test, anything else without it. */
 static void SetCaptureCreateMaskType(s32 createMaskType) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_CreateMaskType = createMaskType;

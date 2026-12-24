@@ -40,7 +40,7 @@ struct WEAPON;
 // Beside the ac::ACCOMMONFLAG_*, ac::ACPROPERTY_*, ac::ACSTATUS_*, ac::ACRESULT_* and ac::DFACRESULT_* of
 // wld/btl/ac/constants.h.
 
-// ACWork::m_Timer, the step of a command: the first three are the same in every command, which goes on to
+// ACWork::m_Step, the step of a command: the first three are the same in every command, which goes on to
 // steps of its own (its AC*_STEP_* from 1000 on). Names invented.
 const s32 AC_STEP_INIT = 0;     // reads the parameters and opens the display
 const s32 AC_STEP_READY = 99;   // waits for the script's btl::ac::Start
@@ -535,12 +535,12 @@ class ACWork {
 public:
     // The unit that performs the action.
     unit::BTLUNIT* m_Unit;
-    // AC_FLAG_*
+    // ac::ACPROPERTY_*
     u32 m_Flags;  // 0x8
     // With ac::ACPROPERTY_CONFUSE_ACT_WAIT: the frames the command waits before a confused unit's result.
     f32 m_Delay;  // 0xc
     // The step of the command (AC_STEP_* and its own from 1000 on; Stop moves it to a closing one).
-    s32 m_Timer;
+    s32 m_Step;
     u8 pad_14[0x18 - 0x14];
     // The command's setup, main, result and display, from its entry of the action command
     // table (Setup; main and result are cleared with m_StopFunc when TimingAMain ends, and the
@@ -555,12 +555,12 @@ public:
     s32 m_ResultACDefence;
     s32 m_ResultCountAC;
     s32 m_AttackAC;
-    // AC_RESULT_* (ac::ACSTATUS_WAIT while the command runs)
+    // ac::ACSTATUS_* (ACSTATUS_WAIT while the command runs)
     s32 m_Result;
     // The level SetDifficulty was given; m_Difficulty is it with the unit's badges.
     s32 m_DifficultyLv;  // 0x54
     s32 m_Difficulty;
-    // AC_DISP_FLAG_*
+    // ac::ACCOMMONFLAG_*
     u32 m_DispFlags;
     s32 m_Flag;
     s32 m_Params[10];

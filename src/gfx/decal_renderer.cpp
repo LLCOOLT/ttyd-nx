@@ -85,7 +85,7 @@ static_assert(offsetof(DecalRenderer, m_DecalTableCount) == 0xd614, "");
 static_assert(offsetof(DecalRenderer, m_DrawCache) == 0xd618, "");
 static_assert(offsetof(DecalRenderer, m_OnForwardShadowOpacity) == 0xd610, "");
 static_assert(offsetof(DecalRenderer, m_Kururin.m_Rasterizer) == 0xd640, "");
-static_assert(offsetof(DecalRenderer, m_Kururin.m_Draw) == 0xd700, "");
+static_assert(offsetof(DecalRenderer, m_Kururin.m_MaskClear) == 0xd700, "");
 static_assert(offsetof(DecalRenderer, m_Kururin.m_MaskClearShader) == 0xd720, "");
 static_assert(offsetof(DecalRenderer, m_KururinEdgeColor) == 0xd730, "");
 static_assert(offsetof(DecalRenderer, m_UsesKindShaders) == 0xd734, "");
@@ -774,7 +774,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
     // addresses are computed again.
     KururinStates& kururin = (&m_Kururin)[__builtin_constant_p(reinterpret_cast<uintptr_t>(this))];
     util::InitializeDepthStencilState(
-        &kururin.m_MaskWrite,
+        &kururin.m_MaskTest,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(1);
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
@@ -788,7 +788,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
         },
         &m_Finalizer);
     util::InitializeDepthStencilState(
-        &kururin.m_MaskTest,
+        &kururin.m_MaskWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(1);
             info.SetDepthWriteEnabled(false);
@@ -802,10 +802,10 @@ DecalRenderer::DecalRenderer(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilRef(1);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&kururin.m_Blend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+    util::InitializeBlendState(&kururin.m_MaskClearBlend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
                                &m_Finalizer);
     InitializeSolidRasterizerState(
-        &kururin.m_DrawRasterizer,
+        &kururin.m_MaskClearRasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
             info.SetDefault();
             info.SetCullMode(nn::gfx::CullMode_Back);
@@ -816,7 +816,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
         },
         &m_Finalizer);
     util::InitializeDepthStencilState(
-        &kururin.m_Draw,
+        &kururin.m_MaskClear,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(1);
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
@@ -963,7 +963,7 @@ void SetShader(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const std
  * - The decals are picked by kind and pass (s_KindInfos; with m_UsesKindShaders clear, only in the default
  *   and forward passes), by their receiver flags, and by `filter`.
  * - With `usesReceiveMask` the receivers (elements of RENDER_CATEGORY_DECAL_RECEIVER) are first drawn into
- *   stencil bit 1 and the decals only there; the bit is cleared at the end.
+ *   stencil bit 0 and the decals only there; the bit is cleared at the end.
  * - The forward pass draws the forward receivers (RENDER_CATEGORY_DECAL_RECEIVER_ON_FORWARD) into the stencil
  *   of a copy of the frame buffer's depth ("full_d24s8").
  * - The targets are the G-buffer (default, after grass, override), the shadow target "full_r8g8b8a8" (shadow
@@ -990,7 +990,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
             {decal.m_PasteType, inside, entry.m_OnForward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten})
             ->m_Program->Load(&buffer.current());
         if (m_DrawCache.m_UsesReceiveMask) {
-            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskWrite);
+            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskTest);
         } else {
             const nn::gfx::DepthStencilState* depthStencil;
             s32 variant = m_DrawCache.m_TestsStencil ? (inside ? 3 : 2) : inside;
@@ -1310,7 +1310,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
 
         // The stencil keeps the decal on its receivers.
         if (m_DrawCache.m_UsesReceiveMask) {
-            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskWrite);
+            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskTest);
         } else {
             const nn::gfx::DepthStencilState* depthStencil;
             // Variants: 0 tests the depth (the box from outside), 1 does not (from inside); 2 and 3
@@ -1353,9 +1353,9 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         }
         m_Manager->setScreenViewport(buffer);
         m_Kururin.m_MaskClearShader->m_Program->Load(&buffer.current());
-        buffer.current().SetBlendState(&m_Kururin.m_Blend);
-        buffer.current().SetDepthStencilState(&m_Kururin.m_Draw);
-        buffer.current().SetRasterizerState(&m_Kururin.m_DrawRasterizer);
+        buffer.current().SetBlendState(&m_Kururin.m_MaskClearBlend);
+        buffer.current().SetDepthStencilState(&m_Kururin.m_MaskClear);
+        buffer.current().SetRasterizerState(&m_Kururin.m_MaskClearRasterizer);
         m_Manager->m_Renderer->clearDrawCache();
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
@@ -1394,7 +1394,7 @@ s32 DecalRenderer::_drawReceiveMask(CommandBuffer& buffer, bool onFrameBuffer) {
     }
     m_Manager->setScreenViewport(buffer);
     m_Camera->setConstantBuffer(buffer, true, true, false, false);
-    buffer.current().SetDepthStencilState(&m_Kururin.m_MaskTest);
+    buffer.current().SetDepthStencilState(&m_Kururin.m_MaskWrite);
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_DECAL_RECEIVE_MASK);
     return count;

@@ -112,9 +112,9 @@ public:
     math::Vec3 m_HitHeadPos;  // 0x70: where the hammer's head was at the hit
     math::Vec3 m_HitHeadDir;  // 0x80: and the way it moved
     u8 reserved_90[2];
-    bool m_Silent;            // 0x92: no shake, impact or effects
+    bool m_HitPlayed;         // 0x92: the hit has had its shake, impact and damage; the next frames make none
     bool m_AnimeStarted;      // 0x93
-    bool m_SilentStarted;     // 0x94
+    bool m_EffectPlayed;      // 0x94: the hit's camera shake, sound and effect have been started
     u8 reserved_95;
     u8 pad_96[0x98 - 0x96];
     u64 reserved_98;
@@ -139,7 +139,7 @@ public:
 };
 static_assert(sizeof(Hammer) == 0x110, "Hammer layout");
 static_assert(offsetof(Hammer, m_HitFlags) == 0x40, "Hammer layout");
-static_assert(offsetof(Hammer, m_Silent) == 0x92, "Hammer layout");
+static_assert(offsetof(Hammer, m_HitPlayed) == 0x92, "Hammer layout");
 static_assert(offsetof(Hammer, m_ShakeHeight) == 0x100, "Hammer layout");
 
 }  // namespace player

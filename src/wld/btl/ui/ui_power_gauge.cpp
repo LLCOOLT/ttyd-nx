@@ -57,7 +57,7 @@ void UIPowerGauge::release() {
 /** Counts down the press delay while the action command takes input; holding the keys ends it. */
 void UIPowerGauge::updatePress() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_READY:
         m_PressDelay = 15.0f;
         break;
@@ -155,29 +155,29 @@ void UIPowerGauge::drawAC() {
                 m_Button->setAnimeFrame(5.0f, 0);
                 break;
             }
-            if (ac->m_Timer == AC_STEP_READY || ac->m_Timer == AC_STEP_START) {
+            if (ac->m_Step == AC_STEP_READY || ac->m_Step == AC_STEP_START) {
                 m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-            } else if (ac->m_Timer == AC_STEP_WAIT || ac->m_Timer == AC_STEP_HOLD) {
+            } else if (ac->m_Step == AC_STEP_WAIT || ac->m_Step == AC_STEP_HOLD) {
                 if (ac->m_PowerHoldMode == 0) {
                     if ((ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4]) && ac->m_PowerGauge <= 100.0f) ||
                         ac->m_OutputParams[0] == 0) {
                         if (ac->m_Params[0] != 0) {
                             m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                            if (ac->m_Timer == AC_STEP_WAIT) {
+                            if (ac->m_Step == AC_STEP_WAIT) {
                                 if (m_PressDelay > 0.0f) {
                                     m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                                 } else {
                                     m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                                 }
                                 m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
-                            } else if (ac->m_Timer == AC_STEP_HOLD) {
+                            } else if (ac->m_Step == AC_STEP_HOLD) {
                                 m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                                 m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                             }
                         }
                     } else if (ac->m_Params[0] != 0) {
                         m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-                        if (ac->m_Timer == AC_STEP_HOLD) {
+                        if (ac->m_Step == AC_STEP_HOLD) {
                             m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                         }
                     }

@@ -134,7 +134,7 @@ void UIShotTarget::drawAC() {
                 m_Aim->changeAnime("AC_CLDA1_Cursor_Glow_Off", 2, 0, 0.0f);
             }
             // The stick moves only while it can be pushed.
-            switch (ac->m_Timer) {
+            switch (ac->m_Step) {
             case AC_STEP_WAIT:
                 if (m_StickPushed) {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);

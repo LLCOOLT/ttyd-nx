@@ -1,6 +1,5 @@
 // The start of the player's ship mode (wld::fld::player::state::BeginShipMode): Mario jumps,
-// turns into paper and folds into the boat. Its postCollision, exit and destructor are in
-// states.cpp.
+// turns into paper and folds into the boat.
 
 #include <cmath>
 #include <cstring>

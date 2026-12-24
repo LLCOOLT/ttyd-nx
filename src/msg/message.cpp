@@ -65,6 +65,16 @@ namespace msg {
 
 /** The timer that the page timer and the scrolling follow (sys::time::TimeManager::m_Timers). */
 static const s32 MESSAGE_TIMER = 1;
+/** The usual speed of the print, in milliseconds a letter (Message::m_PrintSpeed). */
+static const s32 NORMAL_PRINT_SPEED = 24;
+/**
+ * The frames the key does nothing after a page of a style that prints at once: signs, the ancient tablets and scraps,
+ * unless their text can be skipped, and the others. Styles that print by letter use Manager::m_KeyLockFrames.
+ */
+static const s32 KEY_LOCK_SIGN = 30;
+static const s32 KEY_LOCK_AT_ONCE = 16;
+/** The frames a window waits after a selection and around a change of the speaker's motion (Message::m_StateDelay). */
+static const s32 STATE_CHANGE_DELAY = 8;
 
 /** The parameter of a tag that starts at `params`. */
 template <typename T>
@@ -160,7 +170,10 @@ bool Toge::getTargetPos(math::Vec3* pos) {
 /** How far the star sits from the window when the window has no locator for it. */
 static const math::Vec3 STAR_OFFSET(450.0f, -140.0f, 0.0f);
 
-/** Looks for the star's locator in the window until the window has its model, and hides it. */
+/**
+ * Looks for the star's locator in the window, once the window has its model, and hides it. Runs every frame until the
+ * window shows the star.
+ */
 void Message::Star::stateSetup() {
     if (m_Owner->m_Model == nullptr) {
         return;
@@ -425,6 +438,7 @@ void Message::stateNextPage() {
         if (m_Skippable && !m_SkipLocked) {
             bool key = (hid::g_Manager->m_PadTrigger &
                         (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
+            // Both states of the hint mode are tested, with the same answer, as in isNext.
             if (((!m_HintMode || key) && m_HintMode) || key) {
                 m_Skip = true;
             }
@@ -479,7 +493,7 @@ void Message::stateSelectWait() {
         return;
     }
     m_State = STATE_SELECT;
-    m_StateDelay = 8;
+    m_StateDelay = STATE_CHANGE_DELAY;
 }
 
 /** Takes the choice made, closes the selection and goes on with the text. */
@@ -569,7 +583,7 @@ void Message::stateScrollOutWait() {
         m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
     if (m_AnimeLines.count != 0) {
-        m_StateDelay = 8;
+        m_StateDelay = STATE_CHANGE_DELAY;
     }
     m_State = STATE_SCROLL;
 }
@@ -587,7 +601,7 @@ void Message::stateScroll() {
         }
     }
     m_AnimeLines.count = 0;
-    m_StateDelay = 8;
+    m_StateDelay = STATE_CHANGE_DELAY;
     m_State = STATE_SCROLL_IN;
 }
 
@@ -795,7 +809,7 @@ void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     if (chr.get() == nullptr) {
         return;
     }
-    // A copy of the checked handle, so that the second lookup reads its fields again.
+    // FAKE: a copy of the checked handle, so that the second lookup reads its fields again.
     wld::chr::ChrHandle handle = chr;
     m_Toge.m_TargetChr = handle;
     if (handle.get() != nullptr) {
@@ -932,6 +946,8 @@ void Message::Lines::load(const char* label) {
 
 /** Sets the speaker's motion; a character starts it at once. */
 void Message::setMotion(const std::string& motion) {
+    // FAKE: whether the speaker is there (its character or unit still lives, or the position was set) is written out in
+    // each function: as an inline function the switch compiles differently.
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -963,8 +979,7 @@ void Message::setMotion(const std::string& motion) {
 
 /** The animations the speaker plays while talking and while waiting. */
 void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
-    // Whether the speaker is there: its character or unit still lives, or the position was set.
-    // (Written out in each function: as an inline function the switch compiles differently.)
+    // Whether the speaker is there; written out as in setMotion.
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -988,8 +1003,7 @@ void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
 
 /** Stops the speaker's talk animation and the voice. */
 void Message::stopTalk() {
-    // Whether the speaker is there: its character or unit still lives, or the position was set.
-    // (Written out in each function: as an inline function the switch compiles differently.)
+    // Whether the speaker is there; written out as in setMotion.
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -1432,6 +1446,7 @@ inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
  * Starts the speaker's talk animation: the character's or battle unit's, or the paper model's in the window.
  */
 void Message::startTalk() {
+    // Whether the speaker is there; written out as in setMotion.
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -1800,7 +1815,7 @@ static void RunCallback(as::Context* context, const char* decl) {
     as::ContextHandle child;
     {
         as::ContextHandle created = as::g_Manager->createContext(
-            target->m_Name, script, decl, context->m_Priority, context->m_RunCtrl, 2);
+            target->m_Name, script, decl, context->m_Priority, context->m_RunCtrl, as::CONTEXT_MAIN_THREAD);
         memcpy(&child, &created, sizeof(child));
     }
     as::Context* run = child.get();
@@ -2274,10 +2289,12 @@ namespace pm2 {
 /** Destroys the values' texts, last first. */
 InsertValuesBase::~InsertValuesBase() = default;
 
-/** All values empty. Defined here, not in the class: see include/msg/message.h. */
+/** All values empty. */
+// FAKE: defined here, not in the class: see include/msg/message.h.
 InsertValues::InsertValues() : InsertValuesBase() {}
 
-/** All values empty. Defined here, not in the class: see include/msg/pm2.h. */
+/** All values empty. */
+// FAKE: defined here, not in the class: see include/msg/pm2.h.
 PrintValues::PrintValues() : values() {}
 
 /** Whether the language writes digits full width: Japanese and Chinese. */
@@ -2319,7 +2336,7 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
         u16 c = s[i];
         if (c == LMS_CHAR_TAG) {
             i += 3;
-            i += s[i];
+            i += s[i];  // BUG: the size is in bytes, but as many units are skipped
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {
@@ -2352,7 +2369,7 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
         u16 c = s[i];
         if (c == LMS_CHAR_TAG) {
             i += 3;
-            i += s[i];
+            i += s[i];  // BUG: the size is in bytes, but as many units are skipped
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {
@@ -2545,7 +2562,7 @@ static inline u16* ReadParamString(const u16** q) {
     u16* text = static_cast<u16*>(mem::g_Manager->Alloc((size / 2 + 1) * sizeof(u16), 0x10, 0));
     std::memset(text, 0, (size / 2 + 1) * sizeof(u16));
     std::memcpy(text, *q, size);
-    text[size] = 0;
+    text[size] = 0;  // BUG: `size` is in bytes: this is behind the buffer, which has size / 2 + 1 units
     *q = reinterpret_cast<const u16*>(reinterpret_cast<const u8*>(*q) + size);
     return text;
 }
@@ -3192,6 +3209,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 p[1] = LMS_CHAR_TAG;
                 p[2] = TAG_GROUP_VALUE;
                 p[3] = TAG_GROW;
+                // BUG: the factor has four bytes, but the tag counts two and the next character overwrites the others.
                 p[4] = 2;
                 std::memcpy(&p[5], &grow, sizeof(f32));
                 p += 5;
@@ -3584,7 +3602,7 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_Rot(0.0f, 0.0f, 0.0f),
       m_Priority(false),
       m_TextColor(nn::util::Color4u8::ConstantWhite),
-      m_PrintSpeed(24),
+      m_PrintSpeed(NORMAL_PRINT_SPEED),
       m_PrintAccum(0.0f),
       m_WindowIndex(-1),
       m_Callback(param.callback),
@@ -3614,8 +3632,8 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_ScrollFrameNum(12),
       m_TalkScript(),
       m_StayScript(),
-      m_TalkState(0),
-      m_TalkEndState(0),
+      m_TalkState(TALK_NONE),
+      m_TalkEndState(TALK_NONE),
       m_OpenSE(),
       m_CloseSE(),
       m_PageSE(),
@@ -3920,7 +3938,9 @@ const char* const s_YoshiColorModels[7][3] = {
 };
 
 /**
- * Sets up the tail of a new message window: its locators, and no balloon stretch for styles without a voice.
+ * Sets up the tail of a new message window: finds its locators and hides those of a fixed tail's four directions.
+ * Outside a battle a speech window whose voice is on but has no name gets the height scale 0 on the balloon's
+ * locator ("Bln").
  */
 // FAKE: a helper on the tail: the original reaches the window through the tail's m_Owner here.
 inline void SetUpToge(Toge& toge) {
@@ -4130,7 +4150,7 @@ void Message::stateCreate() {
     }
     SetUpToge(m_Toge);
     m_Toge.m_Created = true;
-    updateToge();
+    updateWindowPos();
     if (m_OpenRequest) {
         m_State = STATE_OPEN;
     } else if (m_CloseRequest) {
@@ -4338,7 +4358,7 @@ void Message::stateOpen() {
         m_Model->m_AnimSet->play(m_Style->inAnime, 0, 0);
     }
 
-    updateToge();
+    updateWindowPos();
     m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
 
     s32 page = m_Page;
@@ -4425,7 +4445,7 @@ static inline bool IsSilentMark(u16 c) {
 
 /**
  * Whether the page goes on after the character `ch`: when it is a pause mark, the marks and tags that follow
- * it in `lookahead` are skipped to see if the page ends (or waits) there.
+ * it in `lookahead` are skipped to see if the text ends there. A page break and a change of the font count as the end.
  */
 static inline bool HasTextAhead(nn::font::CharStrmReader lookahead, u32 ch) {
     if (ch == '.' || ch == 0x2026 || ch == 0x30fb || ch == 0x3000) {
@@ -4528,7 +4548,7 @@ static inline void SetUpIcons(Message& message, bool& iconSePlayed) {
                     f32 x = static_cast<f32>(iconX);
                     f32 y = static_cast<f32>(iconY);
                     f32 posZ = message.m_Pos.get_z() + 50.0f;
-                    f32 posX = x - 350.0f + x;
+                    f32 posX = x - 350.0f + x;  // BUG: x twice; nothing reads the place, so it does no harm
                     f32 posY = y - 150.0f;
                     for (s32 i = 0; i < 2; i++) {
                         if (message.m_Icons[i].name.empty()) {
@@ -4599,10 +4619,10 @@ static inline void SetSelectorKeyWait(ui::hud::Selector* selector, s32 keyLock, 
 }
 
 /**
- * The choice the cursor tag names, as its place among the offered choices. A negative `choice` is kept as it
- * is.
+ * Makes B pick the choice `choice`, which is turned into its place among the offered choices; with a negative one B
+ * does nothing.
  */
-static inline void SetSelectorDefaultChoice(ui::hud::Selector* selector, s32 choice) {
+static inline void SetSelectorCancelChoice(ui::hud::Selector* selector, s32 choice) {
     selector->m_CanCancel = choice >= 0;
     if (choice >= 0) {
         u32 mask = selector->m_Choices;
@@ -4638,6 +4658,7 @@ void Message::statePrint() {
         if (m_Skippable && !m_SkipLocked) {
             bool key = (hid::g_Manager->m_PadTrigger &
                         (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
+            // Both states of the hint mode are tested, with the same answer, as in isNext.
             if (((!m_HintMode || key) && m_HintMode) || key) {
                 m_Skip = true;
             }
@@ -4669,10 +4690,10 @@ void Message::statePrint() {
 
         f32 step = 1.0f;
         if (printSpeed != 0) {
-            if (printSpeed == 24) {
+            if (printSpeed == NORMAL_PRINT_SPEED) {
                 step = g_Manager->m_DefaultStep;
-            } else if (printSpeed <= 24) {
-                step = 24.0f / static_cast<f32>(printSpeed);
+            } else if (printSpeed <= NORMAL_PRINT_SPEED) {
+                step = static_cast<f32>(NORMAL_PRINT_SPEED) / static_cast<f32>(printSpeed);
             }
         }
         if (printAccum < step) {
@@ -4704,9 +4725,9 @@ void Message::statePrint() {
                             if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                  strcmp(name, "Scrap") == 0) &&
                                 !m_Skippable) {
-                                keyLock = 30;
+                                keyLock = KEY_LOCK_SIGN;
                             } else {
-                                keyLock = 16;
+                                keyLock = KEY_LOCK_AT_ONCE;
                             }
                         } else {
                             keyLock = g_Manager->m_KeyLockFrames;
@@ -4740,7 +4761,7 @@ void Message::statePrint() {
                             } else {
                                 if (!IsSilentMark(ch)) {
                                     if (iswgraph(c)) {
-                                        if (m_TalkState == 0) {
+                                        if (m_TalkState == TALK_NONE) {
                                             startTalk();
                                         }
                                         playVoice();
@@ -4780,212 +4801,215 @@ void Message::statePrint() {
                 }
 
                 if (ch == LMS_CHAR_TAG) {
+                    u32 group = reader.Next();
+                    u32 type = reader.Next();
+                    u32 byteSize = reader.Next();
+                    const u16* params = static_cast<const u16*>(reader.GetCurrentPos());
+                    for (u32 i = 0; i < byteSize / 2; i++) {
+                        reader.Next();
+                    }
 
-                u32 group = reader.Next();
-                u32 type = reader.Next();
-                u32 byteSize = reader.Next();
-                const u16* params = static_cast<const u16*>(reader.GetCurrentPos());
-                for (u32 i = 0; i < byteSize / 2; i++) {
-                    reader.Next();
-                }
-
-                if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
-                    m_VoiceCount = 0;
-                    if (lines.count <= 0 && !isEchoOrEnding()) {
-                        stopTalk();
-                        if (m_Model != nullptr) {
-                            nn::util::Vector3fType min;
-                            nn::util::Vector3fType max;
-                            getTextPane()->m_Locator->getShapeBounds(&min, &max);
-                            f32 height = max._v[1] - min._v[1];
-                            if (m_ScrollTo != height) {
-                                s32 addFrames = g_Manager->m_AddScrollFrames;
-                                bool hold = hid::g_Manager->m_Hold.b;
-                                s32 frames = std::min(m_ScrollFrameNum, addFrames);
-                                if (hold) {
-                                    frames = 0;
+                    if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
+                        m_VoiceCount = 0;
+                        if (lines.count <= 0 && !isEchoOrEnding()) {
+                            stopTalk();
+                            if (m_Model != nullptr) {
+                                nn::util::Vector3fType min;
+                                nn::util::Vector3fType max;
+                                getTextPane()->m_Locator->getShapeBounds(&min, &max);
+                                f32 height = max._v[1] - min._v[1];
+                                if (m_ScrollTo != height) {
+                                    s32 addFrames = g_Manager->m_AddScrollFrames;
+                                    bool hold = hid::g_Manager->m_Hold.b;
+                                    s32 frames = std::min(m_ScrollFrameNum, addFrames);
+                                    if (hold) {
+                                        frames = 0;
+                                    }
+                                    m_ScrollFrame = 0.0f;
+                                    m_ScrollInterp = math::MOVE_TYPE_SIN;
+                                    f32 scrollFrames = static_cast<f32>(frames);
+                                    m_ScrollFrames = scrollFrames;
+                                    m_ScrollFrom = m_ScrollY;
+                                    m_ScrollTo = height;
                                 }
-                                m_ScrollFrame = 0.0f;
-                                m_ScrollInterp = math::MOVE_TYPE_SIN;
-                                f32 scrollFrames = static_cast<f32>(frames);
-                                m_ScrollFrames = scrollFrames;
-                                m_ScrollFrom = m_ScrollY;
-                                m_ScrollTo = height;
+                                m_VoiceCount = 0;
                             }
-                            m_VoiceCount = 0;
-                        }
-                        if (m_NextKeyWait && m_Style->nextKeyWait && !m_Star.m_KeyWaitDisabled) {
+                            if (m_NextKeyWait && m_Style->nextKeyWait && !m_Star.m_KeyWaitDisabled) {
+                                s32 keyLock;
+                                if (m_Style->printAtOnce) {
+                                    const char* name = m_Style->name;
+                                    if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
+                                         strcmp(name, "Scrap") == 0) &&
+                                        !m_Skippable) {
+                                        keyLock = KEY_LOCK_SIGN;
+                                    } else {
+                                        keyLock = KEY_LOCK_AT_ONCE;
+                                    }
+                                } else {
+                                    keyLock = g_Manager->m_KeyLockFrames;
+                                }
+                                m_Star.m_KeyLock = keyLock;
+                                m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
+                            }
+                            m_State = STATE_NEXT_KEY;
+                        } else {
+                            stopTalk();
                             s32 keyLock;
                             if (m_Style->printAtOnce) {
                                 const char* name = m_Style->name;
                                 if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                      strcmp(name, "Scrap") == 0) &&
                                     !m_Skippable) {
-                                    keyLock = 30;
+                                    keyLock = KEY_LOCK_SIGN;
                                 } else {
-                                    keyLock = 16;
+                                    keyLock = KEY_LOCK_AT_ONCE;
                                 }
                             } else {
                                 keyLock = g_Manager->m_KeyLockFrames;
                             }
                             m_Star.m_KeyLock = keyLock;
-                            m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
-                        }
-                        m_State = STATE_NEXT_KEY;
-                    } else {
-                        stopTalk();
-                        s32 keyLock;
-                        if (m_Style->printAtOnce) {
-                            const char* name = m_Style->name;
-                            if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
-                                 strcmp(name, "Scrap") == 0) &&
-                                !m_Skippable) {
-                                keyLock = 30;
-                            } else {
-                                keyLock = 16;
+                            if (!m_Star.m_KeyWaitDisabled) {
+                                m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
                             }
-                        } else {
-                            keyLock = g_Manager->m_KeyLockFrames;
+                            m_State = STATE_SCROLL_KEY;
                         }
-                        m_Star.m_KeyLock = keyLock;
-                        if (!m_Star.m_KeyWaitDisabled) {
-                            m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
-                        }
-                        m_State = STATE_SCROLL_KEY;
+                        goto CharLoopEnd;
                     }
-                    goto CharLoopEnd;
-                }
 
-                if (group == TAG_GROUP_CONTROL) {
-                    switch (type) {
-                    case TAG_WAIT: {
-                        m_NextKeyWait = false;
-                        if (!m_Skip) {
-                            stopTalk();
-                            s32 wait = TagParam<s32>(params);
-                            m_PageTimerMsec = isSmallTalk() ? static_cast<s32>(static_cast<f32>(wait) * 1.3f) : wait;
-                        }
-                        goto CharLoopEnd;
-                    }
-                    case TAG_STOP:
-                        m_NextKeyWait = false;
-                        stopTalk();
-                        m_State = STATE_IDLE;
-                        goto CharLoopEnd;
-                    case TAG_CALLBACK: {
-                        if (m_Callback) {
-                            m_Callback(TagParam<s32>(params));
-                        }
-                        break;
-                    }
-                    case TAG_SPEED: {
-                        s32 speed = TagParam<s32>(params);
-                        printSpeed = speed < 0 ? 0x18 : speed;
-                        break;
-                    }
-                    case TAG_NO_KEY_WAIT:
-                        m_NextKeyWait = false;
-                        goto CharLoopEnd;
-                    default:
-                        if (type == TAG_SELECT) {
-                        stopTalk();
-                        u16 strBytes = *params++;
-                        char labelBuf[0x100] = {};
-                        nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params, strBytes >> 1);
-                        const s32* afterStr =
-                            reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(params) + strBytes);
-                        s32 defaultChoice = afterStr[0];
-                        s32 cursorRow = m_SelectDefaultCursorSet ? m_SelectDefaultCursor : afterStr[1];
-                        const MessageStyle* style = m_Style;
-                        math::Vec3 pos = m_Pos + math::Vec3(style->selectX, style->selectY, 0.0f);
-                        s32 ix = static_cast<s32>(pos.get_x());
-                        if (ix < -0x293) {
-                            ix = -0x294;
-                        }
-                        if (ix > 0x293) {
-                            ix = 0x294;
-                        }
-                        math::Vec3 selPos = pos;
-                        selPos.set_x(static_cast<f32>(ix));
-
-                        ui::hud::Manager* uiMgr = ui::g_Manager;
-                        ui::hud::Selector* selector = new ui::hud::Selector(uiMgr);
-                        uiMgr->m_Items.push_back(*selector);
-                        m_Selector = selector;
-                        selector->setup(labelBuf, &m_Values, m_SelectFilter);
-
-                        // m_Selector is read again for each of these.
-                        SetSelectorPos(m_Selector, selPos);
-                        SetSelectorKeyWait(m_Selector, g_Manager->m_KeyLockFrames, m_SelectWaitFrame);
-                        SetSelectorDefaultChoice(m_Selector, defaultChoice);
-                        SetSelectorCursorRow(m_Selector, cursorRow);
-                        SetSelectorScrolls(m_Selector);
-                        m_Toge.m_Shrink = true;
-                        m_Toge.m_ShrinkDelay = TOGE_SHRINK_DELAY;
-                        m_State = STATE_SELECT_WAIT;
-                        goto CharLoopEnd;
-                        }
+                    if (group == TAG_GROUP_CONTROL) {
                         switch (type) {
-                    case TAG_KEY: {
-                        m_NextKeyWait = false;
-                        stopTalk();
-                        s32 keyLock;
-                        if (m_Style->printAtOnce) {
-                            const char* name = m_Style->name;
-                            if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
-                                 strcmp(name, "Scrap") == 0) &&
-                                !m_Skippable) {
-                                keyLock = 30;
-                            } else {
-                                keyLock = 16;
+                        case TAG_WAIT: {
+                            m_NextKeyWait = false;
+                            if (!m_Skip) {
+                                stopTalk();
+                                s32 wait = TagParam<s32>(params);
+                                m_PageTimerMsec =
+                                    isSmallTalk() ? static_cast<s32>(static_cast<f32>(wait) * 1.3f) : wait;
                             }
-                        } else {
-                            keyLock = g_Manager->m_KeyLockFrames;
+                            goto CharLoopEnd;
                         }
-                        m_Star.m_KeyLock = keyLock;
-                        if (!m_Star.m_KeyWaitDisabled) {
-                            m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
-                        }
-                        m_State = STATE_KEY;
-                        goto CharLoopEnd;
-                    }
-                    case TAG_MOTION: {
-                        u16 strBytes = *params++;
-                        char buf[0x100] = {};
-                        nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
-                        lines.load(buf);
-                        break;
-                    }
-                    case TAG_KEY_X:
-                        m_KeyX = true;
-                        goto CharLoopEnd;
-                    case TAG_NO_CLOSE_SE:
-                        m_CloseSE = "";
-                        goto CharLoopEnd;
-                    case TAG_NO_SKIP:
-                        m_Skip = false;
-                        m_SkipLocked = true;
-                        goto CharLoopEnd;
-                    case TAG_VOICE: {
-                        u16 strBytes = *params++;
-                        s32 len = 0;
-                        nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&len, params, strBytes >> 1);
-                        char buf[0x40];
-                        nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
-                        buf[len] = '\0';
-                        if (buf[0] != '\0') {
-                            setVoice(buf);
-                        }
-                        goto CharLoopEnd;
-                    }
-                        default:
+                        case TAG_STOP:
+                            m_NextKeyWait = false;
+                            stopTalk();
+                            m_State = STATE_IDLE;
+                            goto CharLoopEnd;
+                        case TAG_CALLBACK: {
+                            if (m_Callback) {
+                                m_Callback(TagParam<s32>(params));
+                            }
                             break;
                         }
-                        break;
+                        case TAG_SPEED: {
+                            s32 speed = TagParam<s32>(params);
+                            printSpeed = speed < 0 ? NORMAL_PRINT_SPEED : speed;
+                            break;
+                        }
+                        case TAG_NO_KEY_WAIT:
+                            m_NextKeyWait = false;
+                            goto CharLoopEnd;
+                        default:
+                            // FAKE: the choice is tested before the other tags, outside their switch.
+                            if (type == TAG_SELECT) {
+                                stopTalk();
+                                u16 strBytes = *params++;
+                                char labelBuf[0x100] = {};
+                                nn::util::ConvertStringUtf16NativeToUtf8(labelBuf, sizeof(labelBuf), params,
+                                                                         strBytes >> 1);
+                                const s32* afterStr =
+                                    reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(params) + strBytes);
+                                s32 cancelChoice = afterStr[0];
+                                s32 cursorRow = m_SelectDefaultCursorSet ? m_SelectDefaultCursor : afterStr[1];
+                                const MessageStyle* style = m_Style;
+                                math::Vec3 pos = m_Pos + math::Vec3(style->selectX, style->selectY, 0.0f);
+                                s32 ix = static_cast<s32>(pos.get_x());
+                                // The selection stays within 660 units of the middle of the screen.
+                                if (ix < -659) {
+                                    ix = -660;
+                                }
+                                if (ix > 659) {
+                                    ix = 660;
+                                }
+                                math::Vec3 selPos = pos;
+                                selPos.set_x(static_cast<f32>(ix));
+
+                                ui::hud::Manager* uiMgr = ui::g_Manager;
+                                ui::hud::Selector* selector = new ui::hud::Selector(uiMgr);
+                                uiMgr->m_Items.push_back(*selector);
+                                m_Selector = selector;
+                                selector->setup(labelBuf, &m_Values, m_SelectFilter);
+
+                                // m_Selector is read again for each of these.
+                                SetSelectorPos(m_Selector, selPos);
+                                SetSelectorKeyWait(m_Selector, g_Manager->m_KeyLockFrames, m_SelectWaitFrame);
+                                SetSelectorCancelChoice(m_Selector, cancelChoice);
+                                SetSelectorCursorRow(m_Selector, cursorRow);
+                                SetSelectorScrolls(m_Selector);
+                                m_Toge.m_Shrink = true;
+                                m_Toge.m_ShrinkDelay = TOGE_SHRINK_DELAY;
+                                m_State = STATE_SELECT_WAIT;
+                                goto CharLoopEnd;
+                            }
+                            switch (type) {
+                            case TAG_KEY: {
+                                m_NextKeyWait = false;
+                                stopTalk();
+                                s32 keyLock;
+                                if (m_Style->printAtOnce) {
+                                    const char* name = m_Style->name;
+                                    if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
+                                         strcmp(name, "Scrap") == 0) &&
+                                        !m_Skippable) {
+                                        keyLock = KEY_LOCK_SIGN;
+                                    } else {
+                                        keyLock = KEY_LOCK_AT_ONCE;
+                                    }
+                                } else {
+                                    keyLock = g_Manager->m_KeyLockFrames;
+                                }
+                                m_Star.m_KeyLock = keyLock;
+                                if (!m_Star.m_KeyWaitDisabled) {
+                                    m_Star.m_State = std::bind(&Star::stateIn, &m_Star);
+                                }
+                                m_State = STATE_KEY;
+                                goto CharLoopEnd;
+                            }
+                            case TAG_MOTION: {
+                                u16 strBytes = *params++;
+                                char buf[0x100] = {};
+                                nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
+                                lines.load(buf);
+                                break;
+                            }
+                            case TAG_KEY_X:
+                                m_KeyX = true;
+                                goto CharLoopEnd;
+                            case TAG_NO_CLOSE_SE:
+                                m_CloseSE = "";
+                                goto CharLoopEnd;
+                            case TAG_NO_SKIP:
+                                m_Skip = false;
+                                m_SkipLocked = true;
+                                goto CharLoopEnd;
+                            case TAG_VOICE: {
+                                u16 strBytes = *params++;
+                                s32 len = 0;
+                                nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&len, params, strBytes >> 1);
+                                char buf[0x40];
+                                nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
+                                buf[len] = '\0';
+                                if (buf[0] != '\0') {
+                                    setVoice(buf);
+                                }
+                                goto CharLoopEnd;
+                            }
+                            default:
+                                break;
+                            }
+                            break;
+                        }
+                    } else if (group == TAG_GROUP_ALIGN && type == TAG_ALIGN_MIDDLE) {
+                        m_CenteringY = true;
                     }
-                } else if (group == TAG_GROUP_ALIGN && type == TAG_ALIGN_MIDDLE) {
-                    m_CenteringY = true;
-                }
                 } else if (ch == LMS_CHAR_TAG_END) {
                     u32 group = reader.Next();
                     u32 type = reader.Next();
@@ -5128,7 +5152,7 @@ void Message::update() {
         return;
     }
     m_VoicePlayed = false;
-    updateToge();
+    updateWindowPos();
 
     if (m_State >= STATE_READY && m_CloseRequest) {
         m_CloseRequest = false;
@@ -5413,7 +5437,7 @@ void Message::update() {
             sprintf(decl, "void %s(void)", m_StayScript.c_str());
             RunCallback(m_ScriptContext, decl);
         }
-        m_TalkState = 0;
+        m_TalkState = TALK_NONE;
     }
 
     if (m_Style->eventIcon) {
@@ -5490,7 +5514,7 @@ void Message::update() {
                     GetTalkParts(unit)->changeTalkPose(anime, false, false);
                 }
             }
-            m_TalkEndState = 0;
+            m_TalkEndState = TALK_NONE;
         } else if (m_PeraChara != nullptr && m_PeraTalkWait <= 0) {
             gfx::ModelAnim* anim = m_PeraChara->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->m_IsLooped) {
@@ -5500,7 +5524,7 @@ void Message::update() {
                     m_PeraChara->m_AnimSet->play("N_WaitA1", 0, 0);
                     m_PeraAnime = "N_WaitA1";
                 }
-                m_TalkEndState = 0;
+                m_TalkEndState = TALK_NONE;
             }
         }
     }
@@ -5670,12 +5694,13 @@ inline void CalcTextSize(TextWriter* writer, const u16* text, s32 length, s32* w
  * Places the window's model: at its target when it follows one, shaking, or out of sight for a small talk while the
  * menu is open; then the speaker's icon and paper model in it.
  */
-void Message::updateToge() {
+void Message::updateWindowPos() {
     if (m_Model == nullptr) {
         return;
     }
     if (strcmp(m_Style->name, "small_3d") == 0) {
         if (m_Follow) {
+            // Whether the target is there; written out as in setMotion.
             bool valid = true;
             switch (m_Toge.m_TargetType) {
             case TARGET_POS:
@@ -5705,6 +5730,7 @@ void Message::updateToge() {
         }
     } else {
         if (m_Follow) {
+            // Whether the target is there; written out as in setMotion.
             bool valid = true;
             switch (m_Toge.m_TargetType) {
             case TARGET_POS:

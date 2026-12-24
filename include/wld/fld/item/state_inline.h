@@ -65,7 +65,8 @@ inline bool IsTouchedByMarioUnblocked(Item* item) {
     if ((item->m_ItemFlags & ITEM_FLG_NO_GET) != 0) {
         return false;
     }
-    // In the plane mode Mario takes only the items used at once, unless the item takes any state.
+    // In the plane mode Mario takes only the items got at once and those of the kind ITEM_KIND_USE_NORMAL, unless the
+    // item takes any state.
     if ((item->m_ItemFlags & ITEM_FLG_FORCE_TOUCH_GET) == 0 && item->m_GetEventType != GET_EVENT_NONE) {
         player::Player* mario = player::g_Manager->find("mario");
         if (mario != nullptr) {

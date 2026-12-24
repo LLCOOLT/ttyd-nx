@@ -476,7 +476,9 @@ void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* d
 /** The default view of the stage, moved closer by the camera's zoom. */
 void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     f32 zoom = work->m_Zoom;
-    camera->moveTo(1, 1, work->m_DefaultPos[0], work->m_DefaultPos[1], work->m_DefaultPos[2] - zoom * 0.5f, work->m_DefaultAt[0], work->m_DefaultAt[1], work->m_DefaultAt[2] - zoom * 0.5f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    camera->moveTo(1, 1, work->m_DefaultPos[0], work->m_DefaultPos[1], work->m_DefaultPos[2] - zoom * 0.5f,
+                   work->m_DefaultAt[0], work->m_DefaultAt[1], work->m_DefaultAt[2] - zoom * 0.5f,
+                   dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　でふぉるとズーム");
 }
 
@@ -532,7 +534,14 @@ void CameraModeAudienceZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f
 void CameraModeHomingAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[work->m_HomingAudience];
     u32 kind = member->m_Kind;
-    camera->moveTo(1, 0, member->m_Position.get_x(), (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY) + 49.0f, member->m_Position.get_z() + 200.0f, member->m_Position.get_x(), (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY), member->m_Position.get_z(), dX, dY, dZ, dAtX, dAtY, dAtZ);
+    camera->moveTo(1, 0,
+                   member->m_Position.get_x(),
+                   (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY) + 49.0f,
+                   member->m_Position.get_z() + 200.0f,
+                   member->m_Position.get_x(),
+                   (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY),
+                   member->m_Position.get_z(),
+                   dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　かんきゃくついび");
 }
 

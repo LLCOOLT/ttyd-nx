@@ -152,7 +152,7 @@ void UITimingWide::draw() {
                 s32 start = ac->m_Params[5];
                 s32 wide = static_cast<s32>(ac->m_TimingWideTime);
                 if (ac->m_Params[2] - start > wide) {
-                    if (ac->m_Timer <= AC_STEP_WAIT) {
+                    if (ac->m_Step <= AC_STEP_WAIT) {
                         m_StickTime += pouch::g_PouchData->fieldTimeStep;
                         if (m_StickTime <= 45.0f) {
                             m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
@@ -160,7 +160,7 @@ void UITimingWide::draw() {
                             m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
                         }
                         m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
-                    } else if (ac->m_Timer == AC_STEP_HOLD) {
+                    } else if (ac->m_Step == AC_STEP_HOLD) {
                         m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
                         m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
                     }
@@ -168,7 +168,7 @@ void UITimingWide::draw() {
                     m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
                     m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
                 }
-                if (ac->m_Timer != AC_STEP_HOLD) {
+                if (ac->m_Step != AC_STEP_HOLD) {
                     if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                         m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
                     } else {

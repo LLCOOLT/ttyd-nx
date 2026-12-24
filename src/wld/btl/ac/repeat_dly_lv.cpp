@@ -32,7 +32,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 REPEAT_LV_STEP_MASH = 1000;  // presses fill the gauge
 const s32 REPEAT_LV_STEP_STOP = 1002;  // keeps the display up for a while
 const s32 REPEAT_LV_STEP_CLOSE_WAIT = 1003;  // then closes it
@@ -58,7 +58,7 @@ void RepeatDlyLvStop();
  */
 s32 RepeatDlyLvMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->start();
         ac->m_ResultAC = ACRESULT_NONE;
@@ -130,7 +130,7 @@ s32 RepeatDlyLvMain() {
         cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = 0;
         cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_GAUGE_RATE] = 0;
         cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_INPUT_START] = 0;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         return 1;
     }
     case AC_STEP_START: {
@@ -141,13 +141,13 @@ s32 RepeatDlyLvMain() {
                     ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = 0;
                     ac->m_ResultAC = ACRESULT_FAILED_LATE;
                     ac->m_Result = (ac->m_Result & ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS)) | ACSTATUS_SUCCESS;
-                    ac->m_Timer = REPEAT_LV_STEP_STOP;
+                    ac->m_Step = REPEAT_LV_STEP_STOP;
                 }
                 return 1;
             }
         }
         ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_INPUT_START] = 1;
-        ac->m_Timer = REPEAT_LV_STEP_MASH;
+        ac->m_Step = REPEAT_LV_STEP_MASH;
     }
         // fallthrough
     case REPEAT_LV_STEP_MASH: {
@@ -348,12 +348,12 @@ s32 RepeatDlyLvMain() {
             ac->m_ResultAC = resultAC;
         }
         RepeatDlyLvStop();
-        ac->m_Timer = REPEAT_LV_STEP_STOP;
+        ac->m_Step = REPEAT_LV_STEP_STOP;
         return 1;
     }
     case REPEAT_LV_STEP_STOP:
         ac->m_RepeatLvEndWait = 30.0f;
-        ac->m_Timer = REPEAT_LV_STEP_CLOSE_WAIT;
+        ac->m_Step = REPEAT_LV_STEP_CLOSE_WAIT;
         return 1;
     case REPEAT_LV_STEP_CLOSE_WAIT:
         ac->m_RepeatLvEndWait -= FrameStep();
@@ -361,7 +361,7 @@ s32 RepeatDlyLvMain() {
             ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
-            ac->m_Timer = REPEAT_LV_STEP_CLOSED;
+            ac->m_Step = REPEAT_LV_STEP_CLOSED;
         }
         return 1;
     case REPEAT_LV_STEP_CLOSED:
@@ -390,7 +390,7 @@ void RepeatDlyLvStop() {
             disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
         }
     }
-    ac->m_Timer = REPEAT_LV_STEP_STOP;
+    ac->m_Step = REPEAT_LV_STEP_STOP;
 }
 
 }  // namespace ac

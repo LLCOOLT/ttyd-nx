@@ -1,6 +1,6 @@
 #pragma once
 
-// The constants registered in script namespace shop, in the order main stores them (.rodata).
+// The constants registered in script namespace shop, in the order the original stores them.
 
 #include "types.h"
 

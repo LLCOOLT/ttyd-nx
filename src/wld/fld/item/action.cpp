@@ -13,8 +13,6 @@ namespace item {
 
 // The bit of Chr::m_StatusFlags setupStatus sets on every field item.
 const u32 ITEM_STATUS_FIELD_ITEM = 0x8000000;
-// The bit of Chr::m_StatusFlags set for an item whose model gives it no collision box.
-const u32 ITEM_STATUS_NO_HIT_BOX = 0x2000;
 
 void Action::setupModel(Item* item) {
     const data::ModelSet* model = data::FindModelItem(item->m_Data->model);
@@ -28,9 +26,9 @@ void Action::setupModel(Item* item) {
     item->m_HitDepth = depth;
     item->refreshHitShape();
     if (width * height == 0.0f) {
-        item->m_StatusFlags |= ITEM_STATUS_NO_HIT_BOX;
+        item->m_StatusFlags |= chr::STATUS_NO_HIT_SIZE;
     } else {
-        item->m_StatusFlags &= ~ITEM_STATUS_NO_HIT_BOX;
+        item->m_StatusFlags &= ~chr::STATUS_NO_HIT_SIZE;
     }
     item->m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
     item->m_HitShapeKind = model->m_HitShapeKind;

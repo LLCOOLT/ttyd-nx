@@ -84,7 +84,7 @@ public:
     /** Sets the volume of the battle music. */
     void SetVolume(f32 vol, f32 fade);
     /**
-     * Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the
+     * Play or prepare the voice `name` in slot `slot`, with the suffix of the battle's stage set when the
      * sound data has that variant.
      */
     Handle PlayVariant(const char* slot, const char* name);

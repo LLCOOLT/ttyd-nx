@@ -963,7 +963,8 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
                     if (player->m_Pera->m_Type != wld::chr::PERA_ROLL && !player->isYoshiRide()) {
                         g_Moamoa->m_StampPos = pos;
                         g_Moamoa->m_JumpContext = as::g_Manager->createNamedContext(
-                            "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::moamoa_hit_jump()", 0, 0x8000, 2);
+                            "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(),
+                            "void rsh::moamoa_hit_jump()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                     }
                     return PART_HIT_JUMP;
                 }

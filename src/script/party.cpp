@@ -189,7 +189,7 @@ static void SetValidHomePos(PartyHandle handle, const math::Vec3& pos) {
 static void ResetLostLevel(PartyHandle handle) {
     as::Context::current()->done();
     handle->m_LostLevel = 0;
-    handle->m_LostTime = 0;
+    handle->m_FollowMinDistance = 0;
 }
 
 /** Sets whether the partner's steps raise dust while it is stopped. */

@@ -79,7 +79,7 @@ void UITimingA::update() {
     }
     if (m_State == UITIMINGA_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        switch (ac->m_Timer) {
+        switch (ac->m_Step) {
         case AC_STEP_READY:
             m_ResultCount = ac->m_ResultCountAC;
             break;

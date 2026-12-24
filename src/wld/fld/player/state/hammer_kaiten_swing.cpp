@@ -835,7 +835,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
         pair.m_Pos.m_XY = 0;
         std::vector<ResultPair>* results = check.m_Results;
         // FAKE: a last use of `other` that makes no code.
-        asm("" : "+r"(results) : "r"(other));
+        FAKE_VALUE_DEP(results, other);
         results->push_back(pair);
         return true;
     }

@@ -118,6 +118,7 @@ public:
     /** clear(), for the code that clears or destroys a whole array of variables. */
     // FAKE: out of line (src/as/context.cpp), so that it is inlined only after such a loop is unrolled.
     void reset();
+    /** The setters: each frees the old value and holds the new one with its type. */
     void setInt(s32 value) {
         clear();
         m_Type = TYPE_INT;
@@ -134,6 +135,7 @@ public:
      * `?&in`).
      */
     void setAny(const CScriptAny& any);
+    /** The same for the value of type `typeId` at `ref`. */
     void setRef(void* ref, s32 typeId);
 
     void setHex(u32 value) {

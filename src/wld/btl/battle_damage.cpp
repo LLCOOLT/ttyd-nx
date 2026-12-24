@@ -52,9 +52,9 @@ UIAC* Manager::getUI<UIAC>() {
 
 namespace {
 
+// The result of the attack worked out last (its low byte is the BTL_CODE_DMG_* of its element), kept by
+// BattleCalculateDamage before the defence: a hit without damage still shows the element's effect.
 static u32 s_DamageElement;
-
-
 
 // A bit of a damage result, next to the BTL_CODE_FLAG_* ones: the attack had power before the defence was
 // taken off. A blocked hit then still shows its effect.
@@ -224,7 +224,8 @@ static inline void RunDirectDamageEvent(unit::BTLUNIT* target, s32 code) {
 }
 
 /**
- * Damages part `part` of `target` by `damage` HP and `fpDamage` FP from the unit `attackerId` (-5 for none):
+ * Damages part `part` of `target` by `damage` HP and `fpDamage` FP from the unit `attackerId` (BTLID_SYSTEM
+ * for none):
  * the hit effects by the element of `result`, the numbers, the sounds (BattleDamageSound), the HP and FP,
  * waking a sleeping target and the audience.
  */
@@ -643,7 +644,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
 
 namespace {
 
-/** The rank of a partner, -1 for any other unit. */
+/** The rank of the partner `unit` is, an enemy by the name of its kind too; -1 for any other unit. */
 inline s32 PartyLv(unit::BTLUNIT* unit) {
     if (unit->m_KindId == UNITKIND_PARTY) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
@@ -700,7 +701,7 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
         }
         return;
     } else if (kind == data::WEAPON_ELEMENT_PARTY) {
-        // The party id is looked up here and not through PartyLv: the original's stack is laid out so.
+        // Kept (possibly original): the look-up written out, not through PartyLv: the stack is then laid out alike.
         s32 id;
         if (attacker->m_KindId == UNITKIND_PARTY) {
             id = g_BattleWork->getPartyId(attacker->m_Kind);
@@ -817,7 +818,7 @@ struct SoundNameBuffer {
     ~SoundNameBuffer() { m_Name.~basic_string(); }
 };
 
-/** Where `part` of `target` is hit (BTLUNIT::getHitPos). */
+/** Where `part` of `target` is hit (BTLUNIT::getHitPos): the part's position with its hit offsets. */
 static inline math::Vec3 PartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part) {
     s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -840,11 +841,12 @@ static inline math::Vec3 PartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part
 __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage,
                                                  s32 fpDamage, s32 statusResult, u32 result, u32 pattern, u32 soundKind, u32 soundFlags) {
     math::Vec3 pos = PartHitPos(target, part) * ui::g_DispScale;
-    if ((pattern & ~8u) == BTL_CODE_HIT) {
+    if (pattern == weapon::ATTACKPATTERN_ULTRA_HAMMER_FINISH || pattern == weapon::ATTACKPATTERN_NO_DAMAGE_FINISH) {
         return;
     }
 
-    switch (result & 0x7000000) {
+    // The three bits of the BTL_CODE_FLAG_PIKKYORO_* values.
+    switch (result & (7 << 24)) {
     case BTL_CODE_FLAG_PIKKYORO_A:
         snd::se::PlayPos("", "SE_MAR_Badge_PikkyoronA", pos.get_x(), pos.get_y(), pos.get_z(),
                          snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1116,9 +1118,10 @@ static inline __attribute__((always_inline)) f32 FindParamValue(const char* name
 }
 
 /**
- * Gives `target` the statuses of `weapon` (the charge badges, the confusion hammer, the soft stomp, the
- * sleepy stomp, the ice smash, the tiny stomp; MAJINAI_UP_POWER, _DEFENCE) through BattleSetStatusDamage; the
- * result flags.
+ * Gives `target` every status that `weapon` sets, through BattleSetStatusDamage with the weapon's turns, strength
+ * and chance. More than one of the badge the attack comes from (Tiny Stomp, Sleepy Stomp, Soft Stomp, Head Rattle,
+ * Ice Smash) makes the status last longer; more than one Charge badge makes the charge stronger, up to 9. None with
+ * BTL_CODE_FLAG_ACFAIL_NO_EFFECT in `flags`. Returns STATUS_RESULT_*.
  */
 // FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
@@ -1449,9 +1452,9 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
 }
 
 /**
- * Gives `unit` the status `type` with chance `rate` (lowered by its resistance and the level difference), for
- * `turn` turns at `strength`; the effects (Eff_CMN_BTL_Condition_*), the announcements and the result flags
- * in `result`.
+ * Gives `unit` the status `type` for `turn` turns at `strength`, with a chance of `rate` in a hundred times its
+ * resistance plus `levelDiff`: the effect (Eff_CMN_BTL_Condition_*), the sound and the announcement, or the miss
+ * effect. Adds STATUS_RESULT_* to `result`. False when the unit is safe from the status or the chance failed.
  */
 bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* unit, unit::UNITPARTS* part,
                            u32 special, u32 type, s32 rate, s32 levelDiff, s32 turn, u32 strength) {
@@ -1738,7 +1741,8 @@ applied_status: {
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
         unit->getStatus(STATUS_CHARGE, &curTurn, &curStrength);
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(0, curStrength, ex, ey + 40.0f, ez);
+        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+            ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, curStrength, ex, ey + 40.0f, ez);
         break;
     case STATUS_BOMB_COUNTER:
         effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Bomb",
@@ -1754,25 +1758,25 @@ applied_status: {
         effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = 0;
+        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
         goto ui_updown_size_pow;
     case STATUS_SMALL:
         effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = 2;
+        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
         goto ui_updown_size_pow;
     case STATUS_TUYOTUYO:
         effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = 0;
+        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
         goto ui_updown_size_pow;
     case STATUS_YOWAYOWA:
         effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Yowayowa",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = 2;
+        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
     ui_updown_size_pow:
         g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(markKind, strength, ex, ey + 40.0f, ez);
         break;
@@ -1780,13 +1784,15 @@ applied_status: {
         effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(1, strength, ex, ey + 40.0f, ez);
+        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
         break;
     case STATUS_SOFT:
         effect::Entry(g_BattleWork->m_EffectManager, "soft", "Eff_CMN_BTL_Condition_Soft",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(3, strength, ex, ey + 40.0f, ez);
+        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_DOWN, strength, ex, ey + 40.0f, ez);
         break;
     case STATUS_QUICK:
         effect::Entry(g_BattleWork->m_EffectManager, "quick", "Eff_CMN_BTL_Condition_Fast",
@@ -1847,13 +1853,15 @@ applied_status: {
         effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(0, strength, ex, ey + 40.0f, ez);
+        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+            ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, strength, ex, ey + 40.0f, ez);
         break;
     case STATUS_MAJINAI_DEFENSEUP:
         effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
                       math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
                       math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(1, strength, ex, ey + 40.0f, ez);
+        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
         break;
     default:
         break;
@@ -2367,7 +2375,7 @@ static inline void ResetGuardWindowTimes(ACWork* ac, unit::BTLUNIT* target) {
     }
 }
 
-/** Notes in the result whether the guard buttons were mashed. */
+/** Notes in the result whether the guard failed because a button was pressed too early, or for want of one. */
 static inline void CheckSuperguardMash(unit::BTLUNIT* target) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = ac::DFACRESULT_FAILED_LATE;
@@ -2392,8 +2400,8 @@ static inline void CheckSuperguardMash(unit::BTLUNIT* target) {
     }
 }
 
-// FAKE: always_inline: the original has it inlined in BattleCheckDamage.
 /** Takes status `status` out of the changes the unit still has to show. */
+// FAKE: always_inline: the original has it inlined in BattleCheckDamage.
 static inline __attribute__((always_inline)) void ClearStatusChangeInfo(unit::BTLUNIT* unit, s32 status) {
     for (s32 i = 0; i < 6; i++) {
         if (unit->m_StatusChangeInfo[i].m_Status == status) {
@@ -2468,8 +2476,11 @@ static inline void StepStatusTurn(unit::BTLUNIT* target, s32 status) {
     }
 }
 
+/**
+ * Takes a turn off status `status` of `target` with a chance of `rate` in a hundred; `turnField` is the turns the
+ * status has left, set to 1 first, so that it ends.
+ */
 // FAKE: always_inline: the original has it inlined in BattleCheckDamage.
-/** Takes status `status` off `target` with a chance of `rate` in a hundred. */
 static inline __attribute__((always_inline)) void TryCureStatus(unit::BTLUNIT* target, s32 status, s32 rate, s32& turnField) {
     if (HasStatus(target, status) && Rand100() < rate) {
         turnField = 1;
@@ -2477,6 +2488,10 @@ static inline __attribute__((always_inline)) void TryCureStatus(unit::BTLUNIT* t
     }
 }
 
+/**
+ * Where `part` of `target` is hit, as PartHitPos and BTLUNIT::getHitPos, with the part's position worked out here
+ * instead of by UNITPARTS::getPosition. (LoadPartPosition above gives that position alone, without the hit's offset.)
+ */
 static inline math::Vec3 GetPartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part) {
     s32 dir = g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -2521,8 +2536,8 @@ static inline void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code) {
     }
 }
 
-// FAKE: always_inline: the original has it inlined in BattleCheckDamage.
 /** Starts the ring of ten sparks of a cured status. */
+// FAKE: always_inline: the original has it inlined in BattleCheckDamage.
 static inline __attribute__((always_inline)) void SpawnCureRotateEffects(const math::Vec3& pos) {
     for (s32 i = 0; i < 10; i++) {
         effect::EffectHandle eff = effect::Entry(g_BattleWork->m_EffectManager, "recovery_rotate",
@@ -2539,19 +2554,23 @@ static inline bool IsBasabasa(const std::string& kind) {
 }
 
 /**
- * Hits part `part` of `target` with `weapon`: the checks of BattlePreCheckDamage, the guards, the damage
- * (BattleCalculateDamage), the counters (BattleCheckCounter), the status damage
- * (BattleSetStatusDamageFromWeapon) and the damage itself (BattleDamageDirect); the result.
+ * Hits part `part` of `target` with `weapon`: the Superguard, the counters (BattleCheckCounter), the guard, the damage
+ * (BattleCalculateDamage), the statuses (BattleSetStatusDamageFromWeapon) and the blow itself (BattleDamageDirect),
+ * then the statuses the weapon cures and the damage of the counter. Whether the attack misses is not decided here: the
+ * scripts ask BattlePreCheckDamage first.
+ * Returns BTL_CODE_HIT when the attack hit, BTL_CODE_NOTHING when it had no effect, BTL_CODE_AC_COUNTER when it was
+ * Superguarded without a counter, and -1 when the attacker was countered.
  */
 s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,
                       u32 flags) {
     u32 result;
-    u32 resCopy = 0;
+    u32 calcResult = 0;
     s32 statusRes;
     s32 ret;
     s32 damage;
     s32 fpDamage;
-    bool dummyTurnCheck = false;
+    // The attack flips the target, or brings it down from the air.
+    bool flipsTarget = false;
 
     s_DamageElement = 0;
     CounterWork counter = {};
@@ -2574,7 +2593,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         target->m_TurnAttackedCount++;
     }
 
-    u32 stayOut;
+    u32 hitFlags;
     if (CanGuardAttack(target, weapon)) {
         s32 acDefence = g_BattleWork->m_AC->m_ResultACDefence;
         if (!(weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_UNGUARDABLE)) {
@@ -2731,24 +2750,24 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
 
     if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_TURN) && (part->m_Attribute & unit::PARTSATTR_Turn)) {
         flags |= BTL_CODE_FLAG_TURN;
-        dummyTurnCheck = true;
+        flipsTarget = true;
     } else {
-        dummyTurnCheck = false;
+        flipsTarget = false;
     }
     if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_TURN_ROCK) &&
         (part->m_Attribute & unit::PARTSATTR_Rock)) {
         flags |= BTL_CODE_FLAG_TURN;
-        dummyTurnCheck = true;
+        flipsTarget = true;
     }
     if ((weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_LOSE_FEATHER) &&
         (part->m_Attribute & unit::PARTSATTR_Feather)) {
         flags |= BTL_CODE_FLAG_LOST_FEATHER;
-        dummyTurnCheck = true;
+        flipsTarget = true;
     }
-    stayOut = flags;
+    hitFlags = flags;
     if (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) {
-        stayOut |= BTL_CODE_FLAG_SINGLE;
-        flags = stayOut;
+        hitFlags |= BTL_CODE_FLAG_SINGLE;
+        flags = hitFlags;
     }
     if (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_PIKKYORO) {
         u32 badges = g_BattleWork->m_BadgeEquippedFlags;
@@ -2774,7 +2793,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             kind = (badges & BATTLE_BADGE_PIKKYORO_G) ? 3 : kind;
             stepE = 0;
             if (num == 0) {
-                goto done_stay;
+                goto pikkyoro_done;
             }
         } else {
             num++;
@@ -2785,23 +2804,23 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             switch (kind) {
             case 0:
             pik_a:
-                stayOut |= BTL_CODE_FLAG_PIKKYORO_A;
+                hitFlags |= BTL_CODE_FLAG_PIKKYORO_A;
                 break;
             case 1:
             pik_b:
-                stayOut |= BTL_CODE_FLAG_PIKKYORO_B;
+                hitFlags |= BTL_CODE_FLAG_PIKKYORO_B;
                 break;
             case 2:
             pik_c:
-                stayOut |= BTL_CODE_FLAG_PIKKYORO_C;
+                hitFlags |= BTL_CODE_FLAG_PIKKYORO_C;
                 break;
             case 3:
             pik_d:
-                stayOut |= BTL_CODE_FLAG_PIKKYORO_D;
+                hitFlags |= BTL_CODE_FLAG_PIKKYORO_D;
                 break;
             case 4:
             pik_e:
-                stayOut |= BTL_CODE_FLAG_PIKKYORO_E;
+                hitFlags |= BTL_CODE_FLAG_PIKKYORO_E;
                 break;
             }
         } else {
@@ -2823,12 +2842,12 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
             }
             goto pik_b;
         }
-    done_stay:;
+    pikkyoro_done:;
     }
-    flags = stayOut;
+    flags = hitFlags;
 
-    damage = BattleCalculateDamage(attacker, target, part, weapon, &result, stayOut);
-    resCopy = result;
+    damage = BattleCalculateDamage(attacker, target, part, weapon, &result, hitFlags);
+    calcResult = result;
     fpDamage = 0;
     if (!(result & BTL_CODE_FLAG_ABSORB) && weapon->m_FPDamageFunction != nullptr &&
         !(part->m_Attribute & unit::PARTSATTR_Invincible)) {
@@ -2842,11 +2861,11 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 fp = fn(attacker, weapon, target, part);
             }
             fpDamage = fp + ((curFlags & BTL_CODE_FLAG_DEFENCE_AC_SUCCESS) ? -1 : 0);
-            resCopy = result;
+            calcResult = result;
             if (fpDamage >= 1) {
                 if ((result & 0xff) == BTL_CODE_DMG_NOTHING) {
                     result = (result & ~0xffu) | BTL_CODE_DMG_NORMAL;
-                    resCopy = result;
+                    calcResult = result;
                 }
             } else {
                 fpDamage = 0;
@@ -2872,9 +2891,9 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     }
 
     {
-        u32 absorbFlag = resCopy & RESULT_FLAG_HAD_POWER;
-        if (dummyTurnCheck & ((result & 0xff) == BTL_CODE_DMG_NOTHING)) {
-            result = absorbFlag | flags | BTL_CODE_DMG_NORMAL;
+        u32 hadPower = calcResult & RESULT_FLAG_HAD_POWER;
+        if (flipsTarget & ((result & 0xff) == BTL_CODE_DMG_NOTHING)) {
+            result = hadPower | flags | BTL_CODE_DMG_NORMAL;
         }
         if ((result & 0xff) == BTL_CODE_DMG_NOTHING &&
             (weapon->m_DamagePattern == weapon::ATTACKPATTERN_ULTRA_HAMMER_FINISH ||
@@ -2887,7 +2906,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                     result = flags | BTL_CODE_DMG_SUPPORT;
                 }
             } else if (statusRes & STATUS_RESULT_BAD) {
-                result = absorbFlag | flags | BTL_CODE_DMG_NORMAL;
+                result = hadPower | flags | BTL_CODE_DMG_NORMAL;
             } else {
                 result = flags | BTL_CODE_DMG_SUPPORT;
             }
@@ -2912,6 +2931,8 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     }
 
     if ((flags & BTL_CODE_FLAG_LASTATTACK) && (weapon->m_SpecialFlags & data::WEAPON_SPECIAL_FLAG_CRUSH_ICE)) {
+        // BUG: a roll of 0 to 99 is never below 0, so an attack with WEAPON_SPECIAL_FLAG_CRUSH_ICE never breaks the
+        // ice and defeats the frozen target at once.
         if (HasStatus(target, STATUS_FREEZE) && Rand100() < 0) {
             u32 dmgCode = BTL_CODE_FLAG_CRUSH_ICE_DEAD | BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL |
                           BTL_CODE_FLAG_FATAL_UNDEAD | BTL_CODE_DMG_NORMAL;
@@ -2922,7 +2943,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         }
     }
 
-    if (!(statusRes != 0 || damage != 0 || fpDamage != 0 || dummyTurnCheck)) {
+    if (!(statusRes != 0 || damage != 0 || fpDamage != 0 || flipsTarget)) {
         ret = BTL_CODE_NOTHING;
         if (target->m_KindId == UNITKIND_ENEMY && weapon->m_DamagePattern != weapon::ATTACKPATTERN_NO_DAMAGE_FINISH) {
             g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE;
@@ -3124,7 +3145,7 @@ after_damage:
 /**
  * Fills `work` with the counter part `part` of `target` gives `attacker`'s attack with `weapon` (the spikes,
  * fire, ice, electricity, poison, the payback statuses and badges); sets BTL_CODE_FLAG_LASTATTACK in `flags`
- * for one. Returns BTL_CODE_PRECOUNTER_*, 0 for no counter.
+ * for one. Returns BTL_CODE_PRECOUNTER_*, 0 for no counter (and for electricity that stops the attack).
  */
 // FAKE: noinline: BattleCheckDamage calls it out of line in the original, and clang would inline it.
 __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
@@ -3600,7 +3621,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
         finalDmg += static_cast<s32>(ParamValue("ADD_DAMAGE_VALUE_WEAK"));
         break;
     case unit::DEFENCE_ATTR_IMMUNE_EXCEPT_GULP:
-        if (static_cast<s32>(outFlags) < 0) {
+        if (outFlags & BTL_CODE_FLAG_IRON_BREAK) {
             break;
         }
         // fallthrough
@@ -3623,7 +3644,10 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     return finalDmg;
 }
 
-/** Runs the attack declaration of the unit `*unitId` (its data event "attackDeclare"). */
+/**
+ * Runs the attack declaration of the unit `*unitId`: its event "attackDeclare", the function of
+ * BATTLEDATAINDEX_ATTACK_DECLARE_EVENT in its data.
+ */
 void BattleAttackDeclare(s32* unitId, s32* parts) {
     (void)parts;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(*unitId);
@@ -3668,7 +3692,7 @@ static inline bool IsEventRunningLocal(const as::ContextHandle& handle, as::Hand
            context->m_State == as::Context::STATE_RUNNING;
 }
 
-/** Runs the attack declaration of every unit the weapon targets. */
+/** Runs the attack declaration (BattleAttackDeclare) of every unit the weapon targets. */
 // FAKE: local copies of FindUnitData and the test for a running event; the probability and annotation
 // builtins keep the cases of the event's name apart.
 void BattleAttackDeclareAll(s32 index) {
@@ -3707,7 +3731,6 @@ void BattleAttackDeclareAll(s32 index) {
         default:
             break;
         }
-        // Taken before the tests below, as in the original.
         res::ResHandle& script = unit->m_ScriptRes;
         if (IsEventRunningLocal(unit->m_AttackEventContext, as::g_HandleTable)) {
             continue;
@@ -3738,10 +3761,9 @@ void BattleAttackDeclareAll(s32 index) {
 }  // namespace wld
 
 /**
- * Plays the miss effect of status `status` over `unit` (Eff_CMN_BTL_Condition_*_Miss, the _L ones for Mario
- * and partners); the bats' effect is placed under them. The cases are in the original's order (their result
- * slots follow it); the upward branch is written twice, inside and outside the ceiling test, as the original
- * keeps it.
+ * Shows that status `status` failed on `unit`: the miss effect over it (Eff_CMN_BTL_Condition_*_Miss, the _L ones for
+ * Mario and partners; under a bat on the ceiling) with its sound, and a vibration for Mario and partners. Nothing for
+ * a status without a miss effect.
  */
 // FAKE: noinline: BattleSetStatusDamage calls it out of line.
 __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNIT* unit, s32 status) {
@@ -4125,7 +4147,6 @@ __attribute__((noinline)) static s32 GetRegistStatus(const s32* regist, s32 stat
     }
 }
 
-
 namespace wld {
 namespace btl {
 
@@ -4140,8 +4161,7 @@ UIUpDown* Manager::getUI<UIUpDown>() {
 
 namespace {
 
-
-
+/** Whether the script `handle` names runs. */
 static inline bool IsContextRunning(const as::ContextHandle& handle) {
     as::ContextHandle running(handle.get());
     as::Context* context = running.get();
@@ -4151,8 +4171,9 @@ static inline bool IsContextRunning(const as::ContextHandle& handle) {
 }  // namespace
 
 /**
- * Ends the attack on every unit the weapon targets: runs each target's data event 10 (the end of being
- * attacked; GameCube TTYD's BattleAttackDeclareAll has the declaring side).
+ * Tells every unit the weapon targets that the attack is over: starts its event "attackEnd", the function of
+ * BATTLEDATAINDEX_ATTACK_END_EVENT in its data. Not for a unit without one, a defeated one, or one whose attack or
+ * damage event still runs. BattleAttackDeclareAll is the counterpart for the start of an attack.
  */
 // FAKE: noinline: the original calls it out of line, and clang would inline it;
 // `__builtin_expect_with_probability` and `__builtin_annotation` preserve branch layout and empty-check
@@ -4188,7 +4209,6 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
         if (empty) {
             continue;
         }
-        // Taken before the tests below, as in the original.
         res::ResHandle& script = unit->m_ScriptRes;
         if (IsContextRunning(unit->m_AttackEventContext)) {
             continue;

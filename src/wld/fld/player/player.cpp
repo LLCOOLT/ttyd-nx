@@ -571,7 +571,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
     m_DamageEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "field_damage").c_str(),
         script != nullptr ? as::ScriptHandle(script->get()) : m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl(func).c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        FunctionDecl(func).c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (m_DamageEvent.get() != nullptr) {
         m_DamageEvent.get()->m_Player = PlayerHandle(this);
         m_DamageEvent.get()->m_LocalWork[0].setInt(m_DamageType);
@@ -909,6 +909,7 @@ bool Player::isPlainStage() const {
     return type != chr::PERA_BACKGROUND && !koopa;
 }
 
+/** Whether Bowser is in the water of a 2D stage. */
 bool IsKoopaSwimming(Player* player) {
     return IsKoopaInWater(player);
 }
@@ -1091,7 +1092,7 @@ void Player::startTogeFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::toge::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        FunctionDecl("damage::toge::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -1102,7 +1103,8 @@ void Player::startStayEvent() {
         return;
     }
     m_StayEvent = as::g_Manager->createNamedContext(
-        "player_stay", m_ScriptRes.getAs<res::ResScript>()->getScript(), "void player_stay()", 0, RUN_CTRL_SYSTEM, 2);
+        "player_stay", m_ScriptRes.getAs<res::ResScript>()->getScript(), "void player_stay()",
+        0, RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_StayEvent);
 }
 
@@ -1116,7 +1118,8 @@ void Player::startPartyHello() {
         m_PartyByeEvent.reset();
     }
     m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
-                                                     "void party::system_party_hello()", 0, RUN_CTRL_PARTY, 2);
+                                                     "void party::system_party_hello()",
+                                                     0, RUN_CTRL_PARTY, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
@@ -1131,7 +1134,7 @@ void Player::startPartyHelloImmediate() {
     }
     m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
                                                      "void party::system_party_hello_immediate()", 0, RUN_CTRL_PARTY,
-                                                         2);
+                                                         as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
@@ -1145,7 +1148,8 @@ void Player::startPartyBye() {
         m_PartyEvent.reset();
     }
     m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
-                                                        "void party::system_party_bye()", 0, RUN_CTRL_PARTY, 2);
+                                                        "void party::system_party_bye()",
+                                                        0, RUN_CTRL_PARTY, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
@@ -1160,7 +1164,7 @@ void Player::startPartyByeImmediate() {
     }
     m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
                                                         "void party::system_party_bye_immediate()", 0, RUN_CTRL_PARTY,
-                                                            2);
+                                                            as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
@@ -1777,10 +1781,12 @@ __attribute__((noinline)) void Player::applyEntryMode() {
     // The partner leaves while the player is in a paper mode, and comes back otherwise.
     if (bye) {
         m_PartyByeEvent = as::g_Manager->createNamedContext("updatePartyIsBye", as::ScriptHandle(),
-                                                            "void party::updatePartyIsBye()", 0, RUN_CTRL_MENU, 2);
+                                                            "void party::updatePartyIsBye()",
+                                                            0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     } else {
         m_PartyByeEvent = as::g_Manager->createNamedContext("updatePartyIsHello", as::ScriptHandle(),
-                                                            "void party::updatePartyIsHello()", 0, RUN_CTRL_MENU, 2);
+                                                            "void party::updatePartyIsHello()",
+                                                            0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
     }
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
@@ -3934,8 +3940,8 @@ static inline math::Vec3 GetPosition(const chr::Chr* chr) {
 }
 
 /** A test without an effect. */
-// FAKE: a branch on the string's first byte around an assume. It leaves no code (code generation drops the assume,
-// then the branch), but gives the string's destructor two more ways in, so its `& 1` stays after the join.
+// FAKE: a test of the string's first byte around a promise to the compiler. It makes no code; the string's end stays
+// apart from what comes before it.
 static inline void FakeFlagTest(const std::string& name) {
     if ((*reinterpret_cast<const u8*>(&name) & 2) != 0) {
         __builtin_assume(fld::g_Manager != nullptr);
@@ -3992,20 +3998,20 @@ static inline void SetScenePlayerPosition(GfxObj* gfxObj, const math::Vec3& posi
     math::Vec3 pos = position;
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     static_cast<nn::util::Vector3f&>(renderer->m_PlayerPosition) = pos;
-    if (renderer->m_LightCastShadowMode == 1) {
+    if (renderer->m_LightCastShadowMode == gfx::Renderer::LIGHT_CAST_SHADOW_FIX_NEXT) {
         static_cast<nn::util::Vector3f&>(renderer->m_LightCastShadowPos) = renderer->m_PlayerPosition;
-        renderer->m_LightCastShadowMode = 2;
+        renderer->m_LightCastShadowMode = gfx::Renderer::LIGHT_CAST_SHADOW_FIXED;
     }
     gfxObj->m_DistortionFilter->m_Center._v = pos._v;
     renderer = gfx::g_Manager->m_Renderer;
-    if (renderer->m_ProbeFollowMode == 2) {
+    if (renderer->m_ProbeFollowMode == gfx::Renderer::PROBE_FOLLOW_PLAYER) {
         renderer->m_ProbeFollowPosition._v = pos._v;
-    } else if (renderer->m_ProbeFollowMode == 0) {
+    } else if (renderer->m_ProbeFollowMode == gfx::Renderer::PROBE_FOLLOW_NOTHING) {
         renderer->m_ProbeFollowPosition = nn::util::Vector3f::ConstantZero;
     }
 }
 
-/** Sets SystemCtrl::floorOffset to the middle of the highest of the `floorCount` floors, if there is one. */
+/** Sets SystemCtrl::floorOffset to how far the middle of the highest of the `floorCount` floors is from the player. */
 static inline void UpdateFloorOffset(Player* player, const chr::MapContact* floor, s32 floorCount) {
     f32 maxY = -std::numeric_limits<f32>::max();
     math::Vec3 sum(0.0f, 0.0f, 0.0f);
@@ -5224,7 +5230,7 @@ void Player::startWaterFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::water::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        FunctionDecl("damage::water::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -5238,7 +5244,7 @@ void Player::startAbyssFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::abyss::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        FunctionDecl("damage::abyss::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -5252,7 +5258,7 @@ void Player::startLavaFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::lava::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+        FunctionDecl("damage::lava::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }

@@ -498,7 +498,7 @@ static void SetWorkVariable(MobjHandle handle, u32 index, as::Variable& value) {
 static bool CheckReaction(MobjHandle handle) {
     CheckHandle(handle);
     as::Context::current()->done();
-    as::Context* reaction = handle->m_EndContext.get();
+    as::Context* reaction = handle->m_ActionContext.get();
     return reaction != nullptr && reaction->m_State == as::Context::STATE_RUNNING;
 }
 
@@ -506,7 +506,7 @@ static bool CheckReaction(MobjHandle handle) {
 static void WaitReaction(MobjHandle handle) {
     CheckHandle(handle);
     as::NativeResult result = as::NATIVE_DONE;
-    as::Context* reaction = handle->m_EndContext.get();
+    as::Context* reaction = handle->m_ActionContext.get();
     if (reaction != nullptr && reaction->m_State == as::Context::STATE_RUNNING) {
         result = as::NATIVE_SUSPEND;
     }

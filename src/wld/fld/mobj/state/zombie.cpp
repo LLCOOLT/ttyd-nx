@@ -15,9 +15,9 @@ void Zombie::postCollision(Mobj* mobj) {}
 
 void Zombie::exit(Mobj* mobj) {}
 
-/** Once the last script is over, removes the object, or turns it into the kind that follows it. */
+/** Once the reaction's script is over, removes the object, or turns it into the kind that follows it. */
 void Zombie::update(Mobj* mobj) {
-    as::Context* context = mobj->m_EndContext.get();
+    as::Context* context = mobj->m_ActionContext.get();
     if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
         if (mobj->m_NextData == nullptr) {
             mobj->m_StatusFlags |= chr::STATUS_REMOVABLE;

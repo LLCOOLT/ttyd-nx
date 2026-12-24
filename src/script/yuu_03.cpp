@@ -1630,6 +1630,7 @@ static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& 
     date = as::string(g_PouchData->yuugijouWork.yuu03Ranking[idx].date.c_str());
 }
 
+/** Mario's place at the finish; 0 while he runs. */
 static s32 getRanking() { return yuu_03::g_Race.m_Ranking; }
 
 /** Writes entry `idx` of the race's ranking. */
@@ -1641,6 +1642,7 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
     as::Context::current()->done();
 }
 
+/** Mario's place at this moment of the race. */
 static s32 getNowRanking() { return yuu_03::g_Race.m_NowRanking; }
 
 /** Ends the race. */

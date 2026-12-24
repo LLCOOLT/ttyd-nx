@@ -233,11 +233,11 @@ void Manager::setup() {
     countDown.startTime = 0;
     countDown.msec = 0;
     countDown.msec2 = 0;
-    countDown.maxAngle = 0.0f;
-    countDown.minAngle = 0.0f;
+    countDown.px = 0.0f;
+    countDown.py = 0.0f;
     countDown.lastTick = 0;
     countDown.state = 0;
-    countDown.result = 0;
+    countDown.cnt = 0;
     ui::hud::StatusReset();
     m_GameOverEnd = false;
     m_GobjItemParam = nullptr;

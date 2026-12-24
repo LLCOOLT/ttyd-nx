@@ -15,9 +15,9 @@
 
 #if MATCHING
 
-// A barrier: the optimiser moves and merges nothing across it. It may drop or copy the barrier itself.
+// A barrier: the optimiser moves and merges nothing across it, and it never drops the barrier.
 #define FAKE_BARRIER() asm("")
-// The same, but the barrier itself is never dropped or copied.
+// The same: Clang takes every asm without a result as volatile.
 #define FAKE_BARRIER_VOLATILE() asm volatile("")
 // A barrier that also counts as reading and writing all memory.
 #define FAKE_CLOBBER() asm("" ::: "memory")
@@ -42,14 +42,23 @@
 #define FAKE_VALUE_VOLATILE(x) asm volatile("" : "+r"(x))
 #define FAKE_VALUE2(a, b) asm("" : "+r"(a), "+r"(b))
 #define FAKE_VALUE2_VOLATILE(a, b) asm volatile("" : "+r"(a), "+r"(b))
+#define FAKE_VALUE5_VOLATILE(a, b, c, d, e) asm volatile("" : "+r"(a), "+r"(b), "+r"(c), "+r"(d), "+r"(e))
+// The same, and the asm also counts as reading and writing all memory.
+#define FAKE_VALUE2_CLOBBER(a, b) asm volatile("" : "+r"(a), "+r"(b) : : "memory")
+// The same as FAKE_VALUE, and the floating-point register d0 does not keep its contents across it.
+#define FAKE_VALUE_CLOBBER_D0(x) asm("" : "+r"(x) : : "d0")
 // The same for a floating-point number or a vector.
 #define FAKE_VALUE_FP(x) asm("" : "+w"(x))
+#define FAKE_VALUE2_FP(a, b) asm("" : "+w"(a), "+w"(b))
 // `x` is read here, but not changed. Keeps a value that nothing else uses.
 #define FAKE_USE_VOLATILE(x) asm volatile("" : : "r"(x))
 // The same for a floating-point number or a vector.
 #define FAKE_USE_FP_VOLATILE(x) asm volatile("" : : "w"(x))
 // `x` may have changed here and `dep` is read: what computes `dep` stays before every later use of `x`.
+#define FAKE_VALUE_DEP(x, dep) asm("" : "+r"(x) : "r"(dep))
+// The same for a floating-point number or a vector `x`; `dep` is one too, or in the second a whole number or pointer.
 #define FAKE_VALUE_FP_DEP(x, dep) asm("" : "+w"(x) : "w"(dep))
+#define FAKE_VALUE_FP_DEP_INT(x, dep) asm("" : "+w"(x) : "r"(dep))
 // The whole number or pointer `x` may have changed here, and the vectors `a` and `b` are read.
 #define FAKE_VALUE_USE2_FP(x, a, b) asm("" : "+r"(x) : "w"(a), "w"(b))
 // Only sets `x`, a local nothing reads.
@@ -79,7 +88,11 @@
 #define FAKE_VALUE_VOLATILE(x) ((void)(x))
 #define FAKE_VALUE2(a, b) ((void)(a), (void)(b))
 #define FAKE_VALUE2_VOLATILE(a, b) ((void)(a), (void)(b))
+#define FAKE_VALUE5_VOLATILE(a, b, c, d, e) ((void)(a), (void)(b), (void)(c), (void)(d), (void)(e))
+#define FAKE_VALUE2_CLOBBER(a, b) ((void)(a), (void)(b))
+#define FAKE_VALUE_CLOBBER_D0(x) ((void)(x))
 #define FAKE_VALUE_FP(x) ((void)(x))
+#define FAKE_VALUE2_FP(a, b) ((void)(a), (void)(b))
 #define FAKE_USE_VOLATILE(x) ((void)(x))
 #define FAKE_USE_FP_VOLATILE(x) ((void)(x))
 #define FAKE_KEEP_VECTOR(v) ((void)0)
@@ -87,7 +100,9 @@
 #define FAKE_ASSUME_NONNEG(x) ((void)(x))
 #define FAKE_ASSUME_NOT_NULL(p) ((void)(p))
 #define FAKE_ORDER_FLAG(x) (x)
+#define FAKE_VALUE_DEP(x, dep) ((void)(x), (void)(dep))
 #define FAKE_VALUE_FP_DEP(x, dep) ((void)(x), (void)(dep))
+#define FAKE_VALUE_FP_DEP_INT(x, dep) ((void)(x), (void)(dep))
 #define FAKE_VALUE_USE2_FP(x, a, b) ((void)(x), (void)(a), (void)(b))
 #define FAKE_SET_VOLATILE(x) ((x) = 0)
 

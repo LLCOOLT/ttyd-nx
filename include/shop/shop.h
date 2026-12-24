@@ -23,14 +23,14 @@ class Npc;
 
 namespace shop {
 
-// The shopkeeper (script type shop::ShopperInfo).
+/** The shopkeeper (script type shop::ShopperInfo). */
 class ShopperInfo {
 public:
     ShopperInfo() : m_MsgLabel(nullptr), m_RefCount(0) {}
 
-    // 0x710067b7bc
+    /** Adds a reference. */
     void AddRef() { asAtomicInc(m_RefCount); }
-    // 0x710067b7c4
+    /** Gives a reference up; the object goes with the last one and gives up its messages. */
     void Release() {
         if (asAtomicDec(m_RefCount) == 0) {
             if (m_MsgLabel != nullptr) {
@@ -47,14 +47,14 @@ public:
     s32 m_RefCount;
 };
 
-// A map object that shows one of the goods (script type shop::ObjInfo).
+/** A map object that shows one of the goods (script type shop::ObjInfo). */
 class ObjInfo {
 public:
     ObjInfo() : m_RefCount(0) {}
 
-    // 0x710067b948
+    /** Adds a reference. */
     void AddRef() { asAtomicInc(m_RefCount); }
-    // 0x710067b950
+    /** Gives a reference up; the object goes with the last one. */
     void Release() {
         if (asAtomicDec(m_RefCount) == 0) {
             delete this;
@@ -65,14 +65,14 @@ public:
     s32 m_RefCount;
 };
 
-// One of the goods (script type shop::GoodsInfo).
+/** One of the goods (script type shop::GoodsInfo). */
 class GoodsInfo {
 public:
     GoodsInfo() : m_RefCount(0) {}
 
-    // 0x710067ba90
+    /** Adds a reference. */
     void AddRef() { asAtomicInc(m_RefCount); }
-    // 0x710067ba98
+    /** Gives a reference up; the object goes with the last one. */
     void Release() {
         if (asAtomicDec(m_RefCount) == 0) {
             delete this;
@@ -86,14 +86,14 @@ public:
     s32 m_RefCount;
 };
 
-// One of the goods traded for shop points (script type shop::TradeGoodsInfo).
+/** One of the goods traded for shop points (script type shop::TradeGoodsInfo). */
 class TradeGoodsInfo {
 public:
     TradeGoodsInfo() : m_RefCount(0) {}
 
-    // 0x710067bbdc
+    /** Adds a reference. */
     void AddRef() { asAtomicInc(m_RefCount); }
-    // 0x710067bbe4
+    /** Gives a reference up; the object goes with the last one. */
     void Release() {
         if (asAtomicDec(m_RefCount) == 0) {
             delete this;
@@ -106,9 +106,10 @@ public:
     s32 m_RefCount;
 };
 
-// One window of a shop's window set: the shops' window table (0x7100edbb18 for the badge shop,
-// 0x7100edbca8 for the others) gives each a main and a display callback, which get it. Only what
-// the callbacks use is mapped.
+/**
+ * One window of a shop's window set: the shops' window tables (one for the badge shop, one for the others) give each
+ * a main and a display callback, which get it. Only what the callbacks use is mapped.
+ */
 struct WinEntry {
     u32 flags;  // 0x00: WIN_ENTRY_CLOSING while it closes
     u8 pad_4[0x40 - 0x4];
@@ -129,7 +130,7 @@ const u16 SHOP_FLAG_SELECT_MSG = 0x4000;
 const u16 GOODS_FLAG_GONE = 0x1;
 const u16 GOODS_FLAG_SOLD_OUT = 0x2;
 
-// The shop in use (0x71025adf48).
+/** The state of the shop in use (g_ShopWork). */
 struct ShopWork {
     u16 m_Flags;
     std::vector<ObjInfo*> m_Objs;
@@ -163,12 +164,13 @@ struct ShopWork {
 static_assert(sizeof(ShopWork) == 0x168, "ShopWork layout");
 static_assert(offsetof(ShopWork, m_Closing) == 0x162, "ShopWork layout");
 
+/** The shop in use. */
 extern ShopWork g_ShopWork;
 
-// The map the shop was set up in (Setup_core copies the pouch's map name; 0x71025ae0b0).
+/** The map the shop was set up in (Setup_core copies the pouch's map name). */
 extern char g_ShopMapName[0x10];
 
-// A reward for shop points (g_ShopPointItems, ended by point -1).
+/** A reward for shop points. */
 struct ShopPointItem {
     s32 m_Point;
     as::string m_ItemId;
@@ -176,11 +178,11 @@ struct ShopPointItem {
 
 const s32 SHOP_POINT_ITEM_MAX = 11;
 
-// 0x71025ae0c0.
+/** The rewards for shop points, ended by point -1. */
 extern ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX];
 
 }  // namespace shop
 
-// Sets up the shop: Setup and Mri07Setup (`mri07` true) forward here (0x710067c500).
+/** Sets up the shop: Setup and Mri07Setup (`mri07` true) forward here. */
 void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
                 const as::string& tradeList, const as::string& houseMobjId, bool mri07);

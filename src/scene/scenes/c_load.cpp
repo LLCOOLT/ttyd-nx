@@ -148,7 +148,8 @@ inline bool IsText(const std::string& str, const char* text) {
 /** Starts `decl` of the "load" script on a thread of its own. */
 // FAKE: always_inline, here and on PutCursor, OpenSelector and CancelDelete: the original has a copy at every use.
 __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const char* decl) {
-    as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl, 0, 0x8000, 2);
+    as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl,
+        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     thread.serial = context.m_Serial;
     thread.index = context.m_Index;
     thread.object = context.get();

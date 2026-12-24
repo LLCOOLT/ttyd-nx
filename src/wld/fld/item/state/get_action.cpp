@@ -18,8 +18,8 @@ void GetAction::enter(Item* item) {}
 void GetAction::update(Item* item) {}
 
 /**
- * Waits for the get event. If the item was not taken then, it goes back to the field once nothing holds the
- * player.
+ * Waits for the get event. An item that was not taken then goes back to the field; the notice for it is given only
+ * while nothing holds the field.
  */
 void GetAction::postCollision(Item* item) {
     if (item->m_GetEventName.empty()) {

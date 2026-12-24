@@ -988,7 +988,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         ac->m_BakuHeiho->m_CurrentObj = 0;
         gfx::SrtOrderRotateVec3* rotate = ModelSrt(ac->m_BakuHeiho.operator->()).m_Rotate1;
         if (rotate->m_AxisOrder != 3) {
-            rotate->m_AxisOrder = 3;
+            rotate->m_AxisOrder = 3;  // chr::ROTATE_ZXY
             *rotate->m_OwnerDirty = true;
         }
         ModelSrt(ac->m_BakuHeiho.operator->()).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));

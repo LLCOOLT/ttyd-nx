@@ -326,7 +326,7 @@ s32 puniModeWind_sub(Puni* puni) {
             segment.m_End = end;
             CollisionResult result;
             if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) ||
-                !(result.m_Hit.m_Attribute & 8)) {
+                !(result.m_Hit.m_Attribute & 8)) {  // Unknown: what bit 3 of a mesh stands for
                 math::Vec3 v = puni->m_Velocity;
                 puni->m_LastVelocity = math::Vec3(v.get_x(), 0.0f, v.get_z());
             } else {

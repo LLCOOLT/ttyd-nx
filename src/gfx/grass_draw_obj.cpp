@@ -590,7 +590,7 @@ void GrassDrawObjOnForward::draw(CommandBuffer& buffer) {
     if (owner->isHidden() || !owner->m_Manager->m_GobjManager->m_DrawsModel) {
         return;
     }
-    nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     {
         // The grass is drawn into the scene's frame buffer.
         std::shared_ptr<FrameBuffer> frameBuffer = owner->m_Manager->m_FrameBuffer;

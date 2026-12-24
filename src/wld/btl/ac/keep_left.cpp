@@ -26,7 +26,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 KEEP_LEFT_STEP_WAIT_HOLD = 1000;  // waits for the stick to be held
 const s32 KEEP_LEFT_STEP_HOLD = 1001;  // the lights go on until it is let go
 const s32 KEEP_LEFT_STEP_DONE = 1003;
@@ -46,7 +46,7 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 /** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
 s32 KeepLeftMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    s32 step = ac->m_Timer;
+    s32 step = ac->m_Step;
     bool running;
     ac->m_Params[ACPARAM_STICKKEEPLEFT_LECTURE_PAUSE_ENABLE] = 0;
     if (step != 0) {
@@ -86,13 +86,13 @@ s32 KeepLeftMain() {
                 for (s32 i = 0; i < 12; i++) {
                     ac->m_KeepLeftSounds[i] = snd::Handle();
                 }
-                ac->m_Timer = AC_STEP_READY;
+                ac->m_Step = AC_STEP_READY;
                 return 1;
             }
             case AC_STEP_START:
                 ac->m_KeepLeftTime = 120.0f;
                 ac->m_KeepLeftStarTime = 0.0f;
-                ac->m_Timer = KEEP_LEFT_STEP_WAIT_HOLD;
+                ac->m_Step = KEEP_LEFT_STEP_WAIT_HOLD;
                 // fallthrough
             case KEEP_LEFT_STEP_WAIT_HOLD: {
                 if ((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -124,14 +124,14 @@ s32 KeepLeftMain() {
                 } else {
                     ac->m_OutputParams[ACOUTPUTPARAM_STICKKEEPLEFT_COUNT_START] = 1;
                     ac->m_OutputParams[ACOUTPUTPARAM_STICKKEEPLEFT_COUNT] = 0;
-                    ac->m_Timer = KEEP_LEFT_STEP_HOLD;
+                    ac->m_Step = KEEP_LEFT_STEP_HOLD;
                     ac->m_KeepLeftLights = 1;
                     return 1;
                 }
                 // The stick was never held.
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
-                ac->m_Timer = KEEP_LEFT_STEP_DONE;
+                ac->m_Step = KEEP_LEFT_STEP_DONE;
                 changed = true;
                 ac->m_KeepLeftStepChanged = true;
                 ac->m_KeepLeftPrevStep = KEEP_LEFT_STEP_DONE;
@@ -146,7 +146,7 @@ s32 KeepLeftMain() {
                 if (autoCount > 0) {
                     ac->m_AutoSuccessCount = autoCount - 1;
                     ac->m_Result = ACSTATUS_SUCCESS;
-                    ac->m_Timer = KEEP_LEFT_STEP_DONE;
+                    ac->m_Step = KEEP_LEFT_STEP_DONE;
                     ac->m_ResultAC = ACRESULT_SUCCESS;
                 }
                 if (changed) {
@@ -163,7 +163,7 @@ s32 KeepLeftMain() {
                     s32 star = ac->m_Params[ACPARAM_STICKKEEPLEFT_COUNT_MAX];
                     if (lit > star) {
                         // Held past the star.
-                        ac->m_Timer = KEEP_LEFT_STEP_DONE;
+                        ac->m_Step = KEEP_LEFT_STEP_DONE;
                         ac->m_OutputParams[ACOUTPUTPARAM_STICKKEEPLEFT_RESULT] = 2;
                         ac->m_ResultAC = ACRESULT_FAILED_LATE;
                         ac->m_Result &= ~ACSTATUS_WAIT;
@@ -205,7 +205,7 @@ s32 KeepLeftMain() {
                         ac->m_OutputParams[ACOUTPUTPARAM_STICKKEEPLEFT_RESULT] = 3;
                         ac->m_ResultAC = ACRESULT_SUCCESS;
                         ac->m_Result = (ac->m_Result & ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS)) | ACSTATUS_SUCCESS;
-                        ac->m_Timer = KEEP_LEFT_STEP_DONE;
+                        ac->m_Step = KEEP_LEFT_STEP_DONE;
                         goto next;
                     } else if (!(ac->m_Flag & ACFLAG_STICKKEEPLEFT_LECTURE_SUCCESS)) {
                         // Let go before the star.
@@ -214,7 +214,7 @@ s32 KeepLeftMain() {
                         ac->m_OutputParams[ACOUTPUTPARAM_STICKKEEPLEFT_RESULT] = result;
                         ac->m_ResultAC = result;
                         ac->m_Result &= ~ACSTATUS_WAIT;
-                        ac->m_Timer = KEEP_LEFT_STEP_DONE;
+                        ac->m_Step = KEEP_LEFT_STEP_DONE;
                         goto next;
                     }
                 }
@@ -226,11 +226,11 @@ s32 KeepLeftMain() {
                 return 1;
             }
             case KEEP_LEFT_STEP_DONE:
-                ac->m_Timer = KEEP_LEFT_STEP_WAIT_STOP;
+                ac->m_Step = KEEP_LEFT_STEP_WAIT_STOP;
                 return 1;
             case KEEP_LEFT_STEP_STOP:
                 ac->m_KeepLeftEndWait = 30.0f;
-                ac->m_Timer = KEEP_LEFT_STEP_CLOSE_WAIT;
+                ac->m_Step = KEEP_LEFT_STEP_CLOSE_WAIT;
                 return 1;
             case KEEP_LEFT_STEP_CLOSE_WAIT: {
                 ac->m_KeepLeftEndWait -= FrameStep();
@@ -240,7 +240,7 @@ s32 KeepLeftMain() {
                 ui::UIKeepLeft* disp = g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>();
                 disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
                 disp->m_State = ui::KEEP_LEFT_STATE_END;
-                ac->m_Timer = KEEP_LEFT_STEP_CLOSED;
+                ac->m_Step = KEEP_LEFT_STEP_CLOSED;
                 return 1;
             }
             case KEEP_LEFT_STEP_CLOSED:
@@ -255,7 +255,7 @@ s32 KeepLeftMain() {
             }
             break;
         }
-        step = ac->m_Timer;
+        step = ac->m_Step;
         changed = step != ac->m_KeepLeftPrevStep;
         ac->m_KeepLeftPrevStep = step;
         ac->m_KeepLeftStepChanged = changed;
@@ -280,7 +280,7 @@ void KeepLeftStop() {
             disp->m_State = ui::KEEP_LEFT_STATE_END;
         }
     }
-    ac->m_Timer = KEEP_LEFT_STEP_STOP;
+    ac->m_Step = KEEP_LEFT_STEP_STOP;
 }
 
 }  // namespace ac

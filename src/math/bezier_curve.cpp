@@ -419,6 +419,7 @@ T BounceEaseInOut(f32 t, T start, T end, s32 count) {
 template <typename T>
 struct CurveExit {
     static const bool SHARED = false;
+    /** Nothing to do for this type. */
     static void KeepStart(const T& start) {}
 };
 template <>

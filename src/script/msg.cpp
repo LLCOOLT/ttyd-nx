@@ -1126,7 +1126,7 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
         f32 waited = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate +
                      as::Context::current()->m_NativeWork.getFloat();
         as::Context::current()->m_NativeWork.setFloat(waited);
-        if (handle->m_State >= 2 && waited >= msec / 16.666666f) {
+        if (handle->m_State >= msg::Message::STATE_READY && waited >= msec / 16.666666f) {
             as::Context::current()->done();
             return -2;
         }

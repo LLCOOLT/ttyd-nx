@@ -749,7 +749,7 @@ public:
     // Two ITEM_BADGE_2KAI_ITEM count as one ITEM_BADGE_3KAI_ITEM.
     u32 m_Badge2kaiItem;
     u32 m_Badge3kaiItem;
-    s32 m_BadgeFlowerSetuyaku;
+    s32 m_BadgeFlowerSetuyaku;  // Flower Saver: lowers the FP cost of moves
     s32 m_BadgeItumoGenki;
     // Nonzero while a badge keeps the unit electrified (CheckStatus counts it as STATUS_BIRIBIRI).
     s32 m_BadgeBiribiri;

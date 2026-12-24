@@ -75,7 +75,7 @@ void UIRepeatDlyLv::update() {
     }
     if (m_State == REPEAT_DLY_LV_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (ac->m_Timer != AC_STEP_WAIT) {
+        if (ac->m_Step != AC_STEP_WAIT) {
             return;
         }
         f32 step = pouch::g_PouchData->fieldTimeStep;
@@ -202,7 +202,7 @@ void UIRepeatDlyLv::draw() {
                 }
                 switch (ac->m_Params[0]) {
                 case REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT:
-                    if (ac->m_Timer <= AC_STEP_HOLD) {
+                    if (ac->m_Step <= AC_STEP_HOLD) {
                         m_Stick->changeAnime("AC_Parts_Stick_LR_Mash", 1, 0, 0.0f);
                         if (m_KeyGlow > 0.0f) {
                             m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
@@ -236,7 +236,7 @@ void UIRepeatDlyLv::draw() {
                             m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                             m_Key->changeAnime("AC_Parts_Key_Dark", 10, 0, 0.0f);
                         }
-                    } else if (ac->m_Timer <= AC_STEP_HOLD) {
+                    } else if (ac->m_Step <= AC_STEP_HOLD) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         if (m_KeyGlow > 0.0f) {
                             m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
@@ -252,7 +252,7 @@ void UIRepeatDlyLv::draw() {
                     m_Key->show();
                     break;
                 case REPEAT_DLY_LV_KEY_STICK_FLICK:
-                    if (ac->m_Timer <= AC_STEP_HOLD) {
+                    if (ac->m_Step <= AC_STEP_HOLD) {
                         m_Stick->changeAnime("AC_Parts_Stick_Left_Mash", 1, 0, 0.0f);
                         if (m_KeyGlow > 0.0f) {
                             m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
@@ -286,7 +286,7 @@ void UIRepeatDlyLv::draw() {
                 }
                 break;
             case REPEAT_DLY_LV_KEY_A_B:
-                if (ac->m_Timer <= AC_STEP_HOLD) {
+                if (ac->m_Step <= AC_STEP_HOLD) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 0);
                     if (m_KeyGlow > 0.0f) {
@@ -318,7 +318,7 @@ void UIRepeatDlyLv::draw() {
                 }
                 break;
             case REPEAT_DLY_LV_KEY_L_R:
-                if (ac->m_Timer <= AC_STEP_HOLD) {
+                if (ac->m_Step <= AC_STEP_HOLD) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(4.0f, 0);
                     if (m_KeyGlow > 0.0f) {

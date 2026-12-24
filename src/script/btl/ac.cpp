@@ -152,7 +152,7 @@ static void HelpDispOff() {
 
 /** Starts the action command without its help text. */
 static void Start2() {
-    g_BattleWork->m_AC->m_Timer = AC_STEP_START;
+    g_BattleWork->m_AC->m_Step = AC_STEP_START;
     as::Context::current()->done();
 }
 
@@ -193,7 +193,7 @@ static void SetCounterButtonMode(bool flag) {
     g_BattleWork->m_AC->m_CounterButtonMode = flag;
 }
 
-/** The result of the action command that is running or was last run (AC_RESULT_*). */
+/** The result of the action command that is running or was last run (ACSTATUS_*). */
 static s32 GetResult() {
     as::Context::current()->done();
     return g_BattleWork->m_AC->m_Result;
@@ -438,7 +438,7 @@ static void ACHelpSetDispType(s32 type) {
 /** Starts the action command. With `help` its help text is opened too, but not for a confused unit. */
 static void Start(bool help) {
     ACWork* ac = g_BattleWork->m_AC;
-    ac->m_Timer = AC_STEP_START;
+    ac->m_Step = AC_STEP_START;
     if (help && ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
         g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
         g_ACHelpDisp.m_Closing = false;
@@ -676,7 +676,7 @@ static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weap
         ACWork* ac = g_BattleWork->m_AC;
         ac->m_Unit = unit;
         ac->m_Flags = flags;
-        ac->m_Timer = 0;
+        ac->m_Step = 0;
         ac->m_ResultCountAC = 0;
         ac->m_Result = ac::ACSTATUS_WAIT;
         ac->m_DispFlags = 0;

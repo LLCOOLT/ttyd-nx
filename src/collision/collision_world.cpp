@@ -1034,7 +1034,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         math::Vec3 dir = moveNorm;
                         dir.Normalize();
                         // FAKE: an empty asm without effect: the two vectors only have to exist here.
-                        asm("" : "+w"(faceNorm._v), "+w"(dir._v));
+                        FAKE_VALUE2_FP(faceNorm._v, dir._v);
                         rayHit = !(faceNorm.Dot(dir) > -0.06f);
                     }
                     if (rayHit) {

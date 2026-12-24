@@ -112,12 +112,14 @@ public:
             m_Hold = hold;
         }
 
+        /** Takes `view`, the value the camera has now, as the target if something else changed it. */
         void follow(const f32& view) {
             if (view != m_Value) {
                 m_Target = view;
                 reset();
             }
         }
+        /** Drops the adjustment, so that the value is the target. */
         void reset() {
             f32 target = m_Target;
             f32 moved = target + 0.0f;

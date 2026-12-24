@@ -193,6 +193,7 @@ static_assert(offsetof(RenderParams, m_SsrColorIntensityLinearRatio) == 0x240, "
 static_assert(offsetof(RenderParams, m_SsrFaceTargetEye) == 0x2e0, "RenderParams layout");
 static_assert(offsetof(RenderParams, m_IblNameMetal) == 0x42d, "RenderParams layout");
 
+/** Sets every parameter to its default. */
 inline void RenderParams::init() {
     m_IsLoaded = false;
     m_BakeSunIntensityMultiplier = {1.0f, 1.0f, 1.0f};

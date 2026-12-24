@@ -355,7 +355,7 @@ void Battle::SetVolume(f32 vol, f32 fade) {
 }
 
 /**
- * Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the
+ * Plays the voice `name` in slot `slot`, with the suffix of the battle's stage set when the
  * sound data has that variant.
  */
 Handle Battle::PlayVariant(const char* slot, const char* name) {

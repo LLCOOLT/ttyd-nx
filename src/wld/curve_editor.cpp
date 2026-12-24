@@ -163,7 +163,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-/** The util::Property slots of PlaneMode::Params, emitted in this file. */
+/** The names that the debug menu would show the parameters under; both are empty. */
 const char* PlaneMode::Params::GetName() const { return ""; }
 
 const char* PlaneMode::Params::GetGroup() const { return ""; }

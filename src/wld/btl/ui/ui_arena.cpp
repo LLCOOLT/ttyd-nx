@@ -338,6 +338,7 @@ void UIArena::update() {
     if (!m_Ready) {
         setup();
     }
+    // No code sets a state above UI_STATE_READY, here and in draw.
     if (m_State != UI_STATE_READY && m_State != 2) {
         return;
     }

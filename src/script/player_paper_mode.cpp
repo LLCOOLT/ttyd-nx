@@ -506,7 +506,10 @@ static s32 GetJabaraJumpChargeLevel() {
     return step == -1 ? 0 : step;
 }
 
-/** Whether the hammer spin is at a charged step. */
+/**
+ * Whether Mario is winding up the hammer spin, charged or not yet (while he does, the step is never -1).
+ * IsKaitenHammerCharge tests for a charge.
+ */
 static bool IsKaitenHammerChargeState() {
     Player* mario = GetMario();
     as::Context::current()->done();

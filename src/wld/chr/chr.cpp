@@ -1121,8 +1121,8 @@ void Chr::updateHitChr(collision::object::ObjRoot*) {
 }
 
 /**
- * Pushes the character out of the partner. With `checkMode`, unless Mario's action flags 0xa00 are set or the
- * partner runs its command or cancel action, it only halves the sub offset's x and z.
+ * Keeps the character's paper and the partner's apart in depth (correctOverlap). With `checkMode` only while Mario hides
+ * with Vivian or uses the shell, or the partner runs its command or cancel action; else the offset halves.
  */
 void Chr::correctOverlapParty(bool a, f32 range, f32 push, bool b, bool c, bool checkMode) {
     fld::party::Party* party = fld::party::g_Manager->m_Following;
@@ -1865,10 +1865,10 @@ void Chr::updatePlayerActionCount() {
 }
 
 /**
- * Keeps the character from walking into `other`: when the two overlap within `range` across the camera's
- * view, the sideways part of the character's move is pushed out by a third of the overlap. The move is halved
- * first. Without `force` the character must collide, not ride, and with `onlyInEvent` the event flag must be
- * on.
+ * Moves the character's model in the depth of the view (m_SubOffsetPos), so that its paper and `other`'s don't lie in one
+ * another: while the two are closer than `range` in depth, the offset goes a third of the way toward `range` in front of
+ * `other` or behind it. Else it halves. Without `force` the character must collide and ride nothing, and with
+ * `onlyInEvent` an item must be shown.
  */
 void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, bool half, bool force) {
     if (other == nullptr || other == this) {
@@ -1910,27 +1910,27 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     if (std::fabs(relPos.get_z() - relOther.get_z()) > range) {
         return;
     }
-    f32 side = relPos.get_z() - relOther.get_z();
-    math::Vec3 localMove = prevOffset;
-    math::RotateDir(localMove, -camDir);
-    // Moves the sideways part a third of the way to `target`.
-    auto approach = [&localMove](f32 target) {
-        localMove.set_z(localMove.get_z() + (target - localMove.get_z()) / 3.0f);
+    f32 depth = relPos.get_z() - relOther.get_z();
+    math::Vec3 localOffset = prevOffset;
+    math::RotateDir(localOffset, -camDir);
+    // Moves the depth a third of the way to `target`.
+    auto approach = [&localOffset](f32 target) {
+        localOffset.set_z(localOffset.get_z() + (target - localOffset.get_z()) / 3.0f);
     };
     if (half) {
-        if (side < range * 0.5f) {
+        if (depth < range * 0.5f) {
             approach(-range);
         } else {
             approach(0.0f);
         }
-    } else if (side >= 0.0f) {
+    } else if (depth >= 0.0f) {
         approach(range);
     } else {
         approach(-range);
     }
-    math::RotateDir(localMove, camDir);
-    m_SubOffsetPos.set_x(localMove.get_x());
-    m_SubOffsetPos.set_z(localMove.get_z());
+    math::RotateDir(localOffset, camDir);
+    m_SubOffsetPos.set_x(localOffset.get_x());
+    m_SubOffsetPos.set_z(localOffset.get_z());
 }
 
 /**
@@ -3446,7 +3446,7 @@ void Chr::checkHit(void* data, bool react) {
     bool accessFront = false;
     if (self->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         self->MarkChanged();
-        accessFront = (m_AccessDirType != 12);  // chr::AccessDirType_NpcLike
+        accessFront = (m_AccessDirType != fld::ACCESS_DIR_TYPE_NPC_LIKE);
     }
 
     auto checkAccess = [&]() -> bool {
@@ -3505,7 +3505,7 @@ void Chr::checkHit(void* data, bool react) {
             info->m_Place = collision::hit::HIT_PLACE_KOURAHIT;
             if (otherIsParty) {
                 if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
-                    if (selfGroup != 0x200) {
+                    if (selfGroup != collision::hit::SHAPE_GROUP_AREA) {
                         party->m_KouraHitChr.reset();
                         party->m_KouraHitChr.set(this);
                     }
@@ -3559,7 +3559,8 @@ void Chr::checkHit(void* data, bool react) {
         }
     } else {
         u32 group = self->m_Group;
-        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK) && group != 8 && group != 0x800 &&
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK) &&
+            group != collision::hit::SHAPE_GROUP_MOBJ_MESH && group != collision::hit::SHAPE_GROUP_MOBJ &&
             otherChr == mario) {
             bool koopa = mario->m_Koopa2D;
             fld::player::PlayerStateManager* states = mario->getStateManager();
@@ -3569,7 +3570,9 @@ void Chr::checkHit(void* data, bool react) {
                     const fld::player::state::HipAttack* hip = static_cast<const fld::player::state::HipAttack*>(
                         states->m_States[fld::player::STATE_HIP_ATTACK].get());
                     s32 step = hip->m_Step;
-                    if (step == 1 || step == 2 || (step == 3 && hip->m_Time <= 50)) {
+                    if (step == fld::player::state::HIP_ATTACK_STEP_FALL ||
+                        step == fld::player::state::HIP_ATTACK_STEP_LAND ||
+                        (step == fld::player::state::HIP_ATTACK_STEP_WAIT && hip->m_Time <= 50)) {
                         info->m_Place = collision::hit::HIT_PLACE_HIPATTACK;
                         goto post_reaction;
                     }
@@ -3771,7 +3774,7 @@ static inline void UpdateShapes(const nn::util::MatrixRowMajor4x3fType& mtx,
     math::Vec3 axisZ(world._m.val[2]);
     for (u32 i = 0; i < shapes.CountAabbs(); i++) {
         ShapeCopy shape = GetAabb(shapes, i);
-        if (*shape.m_Mark == 0xff) {
+        if (*shape.m_Mark == CBShapeData::MARK_ON) {
             CBShapeData::Aabb* aabb = shape.m_Aabb;
             // FAKE: the cast: m_Center is three floats in c_b_shape_data.h, but the whole vector is stored.
             *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = reinterpret_cast<const math::Mtx43&>(mtx).Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&aabb->m_Extent)));
@@ -3779,7 +3782,7 @@ static inline void UpdateShapes(const nn::util::MatrixRowMajor4x3fType& mtx,
     }
     for (u32 i = 0; i < shapes.CountObbs(); i++) {
         ShapeCopy shape = GetObb(shapes, i);
-        if (*shape.m_Mark == 0xff) {
+        if (*shape.m_Mark == CBShapeData::MARK_ON) {
             CBShapeData::Obb* obb = shape.m_Obb;
             obb->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
             float32x4_t row0 = mtx._m.val[0];
@@ -4406,8 +4409,9 @@ void Chr::updateHit() {
 
         m_ModelName = "";
         for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
-            if (contact->m_State != collision::hit::HIT_STATE_LEAVE && contact->m_Place == 0 &&
-                contact->m_Other != nullptr && contact->m_Other->m_Group == 8 &&
+            if (contact->m_State != collision::hit::HIT_STATE_LEAVE &&
+                contact->m_Place == collision::hit::HIT_PLACE_FOOT && contact->m_Other != nullptr &&
+                contact->m_Other->m_Group == collision::hit::SHAPE_GROUP_MOBJ_MESH &&
                 contact->m_Other->m_Owner != nullptr) {
                 m_ModelName = contact->m_Other->m_Owner->m_Name;
             }
@@ -4417,11 +4421,12 @@ void Chr::updateHit() {
 
         for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
             collision::hit::HitInfo* info = contact;
-            u32 group = info->m_Place;
+            u32 place = info->m_Place;
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             u64 flags = (mesh != nullptr) ? mesh->flags : 0;
             bool stopsSearch = ((flags >> 6) & 1);
-            if (info->m_State != collision::hit::HIT_STATE_LEAVE && group == 2 && stopsSearch) {
+            if (info->m_State != collision::hit::HIT_STATE_LEAVE && place == collision::hit::HIT_PLACE_FRONT &&
+                stopsSearch) {
                 break;
             }
         }

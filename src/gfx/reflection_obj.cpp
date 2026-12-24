@@ -1740,7 +1740,7 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
             }
             return false;
         },
-        1);
+        element::Manager::PICKUP_SORTED);
     {
         s32 current = buffer.m_Current;
         nn::gfx::ColorTargetView* target = m_RealPlaneColor->m_Targets.get();

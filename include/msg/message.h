@@ -264,7 +264,9 @@ struct InsertValuesBase {
 };
 
 struct InsertValues : InsertValuesBase {
-    // Defined in src/msg/message.cpp: inline, a holder's own zeroed members would be merged with the values'.
+    // All values empty.
+    // FAKE: defined in src/msg/message.cpp: inline, a holder's own zeroed members would be merged
+    // with the values'.
     InsertValues();
     explicit InsertValues(InsertValuesBase base) : InsertValuesBase(base) {}
 
@@ -310,13 +312,14 @@ public:
         STATE_COUNT
     };
 
-    // A picture placed by a tag in the text, with the name of its effect.
+    // A picture that a tag in the text shows: the name of its IconData, and two parameters of the tag that nothing
+    // reads.
     struct Icon {
         Icon() {}
         std::string name;
         u8 pad_18[0x20 - 0x18];
-        math::Vec3 pos = {0.0f, 0.0f, 0.0f};  // where the icon is drawn (16 bytes)
-        f32 param;  // the icon tag's parameter
+        math::Vec3 pos = {0.0f, 0.0f, 0.0f};  // a place from the tag; the icon stands on the window's icon locator
+        f32 param;
         u8 pad_34[0x40 - 0x34];
     };
 
@@ -356,7 +359,7 @@ public:
             }
         }
 
-        void stateSetup();    // find the star's locator in the window
+        void stateSetup();    // find the star's locator in the window and hide it, each frame until the star shows
         void stateIn();       // show the star and play its in animation
         void stateNone();     // nothing to do
         void stateInWait();   // wait for the in animation, then play the wait one
@@ -436,9 +439,11 @@ public:
     };
     // m_TalkState values.
     enum TalkState {
+        TALK_NONE = 0,
         TALK_PLAY = 1,
         TALK_STOP = 2,
     };
+    // Asks update to stop the talk animation.
     void stopTalkAnime() {
         if (m_TalkEndState == TALK_PLAY) {
             m_TalkEndState = TALK_STOP;
@@ -485,9 +490,9 @@ public:
     void stateLoad();
     void stateCreate();
     void stateOpen();
-    // Places the tail: points it at the target's screen position and shrinks or hides it (called by update,
-    // stateCreate and stateOpen).
-    void updateToge();
+    // Places the window's model: at its target when it follows one, shaking, or out of sight for a small talk while
+    // the menu is open; then the speaker's icon and paper model in it.
+    void updateWindowPos();
     void stateReady();
     void stateOpenWait();
     void statePrint();
@@ -528,6 +533,7 @@ public:
     // The window shows the speaker's face on one side.
     bool hasSpeakerIcon() const { return m_FaceLeft || m_FaceRight; }
 
+    // Shows no icon any more.
     void clearIcons() {
         m_Icons[0].name.clear();
         m_Icons[1].name.clear();
@@ -618,7 +624,8 @@ public:
     void setSpeaker(const char* name);
     // Points the tail at the character `chr` and takes its voice.
     void setTargetChr(const wld::chr::ChrHandle& chr);
-    // Defined in src/msg/message.cpp, so that its temporaries are not part of the calling native.
+    // The value `no` that the text's tags insert: the text `text`.
+    // FAKE: defined in src/msg/message.cpp, so that its temporaries are not part of the calling native.
     void setValue(s32 no, const char* text);
     void setTargetOffset(math::Vec3 offset) { m_Toge.m_TargetOffset = offset; }
     void setScale(math::Vec3 scale) { m_Scale = scale; }
@@ -749,7 +756,7 @@ public:
     bool m_Skip;  // the rest of the text prints at once
     bool m_Skippable;  // the text can be skipped
 
-    bool m_HintMode;
+    bool m_HintMode;  // set by EnableHintMode; it makes no difference (isNext)
     bool m_TextOnly;  // the window itself is hidden
     bool m_TextClip;  // 0x28e4
     bool m_AutoHide;  // a small talk leaves the screen while the menu is open

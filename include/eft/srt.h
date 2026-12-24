@@ -26,8 +26,8 @@ public:
     ~SrtBind() override;
     void apply() override;
     /**
-     * Reads the matrix of the bone once a frame and shows or hides the emitter with the model; false once the
-     * model or character is gone.
+     * Reads the matrix of the bone once a frame and shows or hides the emitter with the model; false when
+     * nothing is bound or once the model or character is gone.
      */
     bool update();
     virtual void finalize();
@@ -37,7 +37,7 @@ public:
 
     /** The model or character is gone: the order follows nothing from now on. */
     bool lose() {
-        m_IsUpdated = true;
+        m_IsLost = true;
         m_Model.m_Index = util::HANDLE_INDEX_NONE;
         m_Model.m_Type = util::HANDLE_TYPE_NONE;
         m_Model.m_Serial = 0;
@@ -48,7 +48,7 @@ public:
 
     /** Forgets the model and bone this order follows. */
     void unbind() {
-        m_IsBound = m_IsUpdated = false;
+        m_IsBound = m_IsLost = false;
         m_Model = gfx::Handle<gfx::ModelObj>();
         m_BoneIndex = -1;
         m_HasMatrix = false;
@@ -125,7 +125,7 @@ public:
     virtual void updateBind() {}
     /**
      * Makes the transform follow a bone of a character's model or of a model; `flags` tells which parts it
-     * takes: bit 0 the translation, bit 1 the rotation, bit 2 the scale.
+     * takes (SrtBind::BIND_*).
      */
     void bind(const wld::chr::ChrHandle& chr, const char* bone, u8 flags);
     void bind(const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone, u8 flags);
@@ -153,7 +153,7 @@ static_assert(offsetof(Srt, m_Matrix) == 0xa0, "Srt layout");
 
 inline SrtBind::SrtBind(Srt* owner) : gfx::SrtOrderModelObjBind(owner), m_Srt(owner) {
     m_IsBound = false;
-    m_IsUpdated = false;
+    m_IsLost = false;
     m_HasMatrix = false;
     m_KeepsMatrix = false;
     m_Model.reset();

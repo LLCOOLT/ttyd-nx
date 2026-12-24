@@ -376,21 +376,22 @@ T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list);
 
 inline f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list) { return EvaluateLoop<f32>(time, time_s, list); }
 
-/** The point of a closed curve through the points of `list`. */
+/** The same for a point. */
 inline Vec2 Vec2CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return EvaluateLoop<Vec2>(time, time_s, list);
 }
 
-/** The point of a closed curve through the points of `list`. */
+/** The same for a point in space. */
 inline Vec3 Vec3CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return EvaluateLoop<Vec3>(time, time_s, list);
 }
 
-/** The position of `time` in a loop: past `time_s` it answers `time_s` itself. */
+/** How much of a loop of length `time_s` has passed at `time`, from 0 to 1. */
 inline f32 LoopRate(f32 time, f32 time_s) {
     if (time < 0.0f) {
         return 0.0f;
     }
+    // BUG: past the end it answers `time_s` instead of 1, so a loop shorter than 1 ends inside the curve.
     return time > time_s ? time_s : time / time_s;
 }
 
@@ -403,7 +404,7 @@ inline f32 CurveLoop(f32 time, f32 time_s, const EasingParam& p) {
     return Curve(0.5f, 0.5f, p) - Curve(rate - 0.5f, 0.5f, p);
 }
 
-/** The point of a closed curve through the points of `list`. */
+/** The same for a point. */
 inline Vec2 Vec2CurveLoop(f32 time, f32 time_s, const EasingParam& p) {
     f32 rate = LoopRate(time, time_s);
     if (rate < 0.5f) {
@@ -412,7 +413,7 @@ inline Vec2 Vec2CurveLoop(f32 time, f32 time_s, const EasingParam& p) {
     return Vec2Curve(0.5f, 0.5f, p) - Vec2Curve(rate - 0.5f, 0.5f, p);
 }
 
-/** The point of a closed curve through the points of `list`. */
+/** The same for a point in space. */
 inline Vec3 Vec3CurveLoop(f32 time, f32 time_s, const EasingParam& p) {
     f32 rate = LoopRate(time, time_s);
     if (rate < 0.5f) {

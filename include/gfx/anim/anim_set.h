@@ -259,14 +259,16 @@ struct ModelAnimSet {
     void calc();
     /** Whether the model has an animation called `name`. */
     bool hasAnime(const char* name);
-    /** The animation on channel `index`. */
+    /** The animation playing on channel `index`, null when there is none. */
     ModelAnim* getAnime(s32 index) const;
     /**
      * Plays the animation called `name` on channel `index` (bits 0-4 of `flags` keep the resource frame range
      * and flags instead of the table ones).
      */
     ModelAnim* play(const char* name, s32 index, u64 flags);
-    /** Whether the first channel animation has collect box `index`, and the box. */
+    /**
+     * Whether the animation on the first channel has collect box `index`; getCollectBox reads the box's corners.
+     */
     bool hasCollectBox(s32 index) const;
     void getCollectBox(math::Vec3* box, s32 index) const;
     /** Resizes the channels. */

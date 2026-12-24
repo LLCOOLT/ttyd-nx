@@ -235,7 +235,7 @@ static inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
  */
 static void ShowTrain00() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    if (zone == 0) {
+    if (zone == TRAIN_TIME_NOON) {
         ChangeTrainAnime("C1_noon");
         pouch::GswEvent event;
         if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
@@ -244,7 +244,7 @@ static void ShowTrain00() {
                 ChangeTrainAnime("C5_moamoa");
             }
         }
-    } else if (zone == 1) {
+    } else if (zone == TRAIN_TIME_EVENING) {
         ChangeTrainAnime("C2_evening");
     } else {
         ChangeTrainAnime("C3_night");
@@ -258,7 +258,7 @@ static void ShowTrain00() {
  */
 static void ShowTrain02() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    if (zone == 0) {
+    if (zone == TRAIN_TIME_NOON) {
         bool moamoa;
         {
             pouch::GswEvent event;
@@ -269,7 +269,7 @@ static void ShowTrain02() {
         } else {
             ChangeTrainAnime("C1_noon");
         }
-    } else if (zone == 1) {
+    } else if (zone == TRAIN_TIME_EVENING) {
         ChangeTrainAnime("C2_evening");
     } else {
         ChangeTrainAnime("C3_night");
@@ -283,8 +283,8 @@ static void ShowTrain02() {
  */
 static void ShowTrain07() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-    if (zone != 1) {
-        if (zone == 0) {
+    if (zone != TRAIN_TIME_EVENING) {
+        if (zone == TRAIN_TIME_NOON) {
             ChangeTrainAnime("C1_noon");
             HideTrainNode("Evt_night");
         } else {
@@ -471,7 +471,7 @@ void CaptureFloor::findFloorMobjs() {
         }
     }
     if (m_FloorCount != 0) {
-        m_State = 1;
+        m_State = STATE_LOOK_DOWN;
     }
 }
 

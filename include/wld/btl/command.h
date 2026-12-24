@@ -35,14 +35,14 @@ const s32 COMMAND_CURSOR_MAX = 13;
 // CommandWork::m_Flags.
 // The ring menu is open (closeRing clears it).
 const u32 COMMAND_FLAG_RING = 0x1;
-// The list of the operation menu is open (closeOperationList clears it).
-const u32 COMMAND_FLAG_OPERATION_LIST = 0x10;
-// The list of a ring entry (items, skills) is open (closeSubList clears it).
-const u32 COMMAND_FLAG_SUB_LIST = 0x100;
-// A list opened over the ring with its own closing.
-const u32 COMMAND_FLAG_RING_LIST = 0x20;
-// A list shown with the key assignment (closeSubListAndKeyAssign clears it).
-const u32 COMMAND_FLAG_KEY_ASSIGN_LIST = 0x1000;
+// The list of the weapons or items of a class is open.
+const u32 COMMAND_FLAG_WEAPON_LIST = 0x10;
+// The tactics list (m_Operations) is open.
+const u32 COMMAND_FLAG_OPERATION_LIST = 0x100;
+// The multi-item list (m_MultiItems) is open.
+const u32 COMMAND_FLAG_MULTI_ITEM_LIST = 0x20;
+// The partner change's list (m_ChangeParty) is open.
+const u32 COMMAND_FLAG_CHANGE_PARTY_LIST = 0x1000;
 const u32 COMMAND_FLAG_SELECT_TARGET = 0x10000;
 // A menu is open (openRing and openWeaponList set it, closing the menu clears it).
 const u32 COMMAND_FLAG_OPENED = 0x1000000;
@@ -236,30 +236,31 @@ public:
     inline void reset();
     /** Sorts the order the units act in this phase; the natives pass -1. */
     void sortPhaseMoveTable(s32 unit);
-    /**
-     * Close the ring menu, the list of a ring entry (with the ring as well) and the operation menu's list
-     * (with the ring), clearing the menu's flag.
-     */
+    /** Closes the ring menu and clears its flag. */
     void closeRing();
     /**
      * End the ring menu with its closing animation, the key assignment's and the audience attack button's:
-     * the button's state becomes 2 or 0.
+     * endRingKeepAttack's button comes back with the ring (openRing), endRing's does not.
      */
     void endRingKeepAttack();
     void endRing();
-    void closeSubList();
-    void closeSubListAndRing();
-    void closeOperationList();
-    void closeOperationListAndRing();
-    /** closeSubList and closing the key assignment window too. */
-    void closeSubListAndKeyAssign();
     /**
-     * Play the list's closing (its buttons slide out) for the list of a ring entry, the operation menu's list
-     * and a list over the ring, which closes the ring as well.
+     * Close a list and clear its flag; the ones named AndRing close the ring too. closeChangePartyList clears the
+     * flag of the tactics list, which the partner change is chosen from, not that of its own.
      */
-    void cancelSubList();
-    void cancelOperationList();
-    void cancelRingList();
+    void closeChangePartyList();
+    void closeOperationListAndRing();
+    void closeWeaponList();
+    void closeWeaponListAndRing();
+    /** Closes the partner change's list, the ring and the key assignment window. */
+    void endChangePartyList();
+    /**
+     * Play a list's closing (its buttons slide out) and clear its flag, cancelChangePartyList as
+     * closeChangePartyList; cancelMultiItemList closes the ring as well.
+     */
+    void cancelChangePartyList();
+    void cancelWeaponList();
+    void cancelMultiItemList();
 
     /**
      * The levels of the battle's sequence below the turn, run each frame (after GameCube TTYD's btlseqPhase,
@@ -270,7 +271,7 @@ public:
     void seqMove();
     void seqAct();
     /**
-     * Whether no unit in the order can still act this phase, only the units of kind 1 when `kindOneOnly`
+     * Whether no unit in the order can still act this phase, only the units of UNITKIND_ENEMY when `kindOneOnly`
      * (GameCube TTYD's BattlePhaseEndCheck).
      */
     bool isPhaseEnd(bool kindOneOnly);
@@ -306,14 +307,14 @@ public:
      */
     void setAttackEvent(unit::BTLUNIT* unit, CommandWork* command);
     /**
-     * The frames of the ring, the partner change's list, the multi-item list, a list over the ring and the
-     * operation list; true (1) once the menu's state moved on.
+     * The frames of the ring, the partner change's list, the multi-item list, the tactics list and the list of
+     * the weapons or items of class `kind`; true (1) once the menu's state moved on.
      */
     bool mainRing();
-    bool mainSubList();
-    bool mainRingList();
-    bool mainSubListOverRing();
-    bool mainOperationList(s32 kind);
+    bool mainChangePartyList();
+    bool mainMultiItemList();
+    bool mainOperationList();
+    bool mainWeaponList(s32 kind);
     /**
      * The frame of the tattle list (COMMAND_STATE_MONOSIRI_SELECT; name invented); true once the menu's state
      * moved on.
@@ -406,11 +407,11 @@ public:
     s32 m_ActKind;
     // The m_ActKind saved before an audience present interrupts commandInput.
     s32 m_PrevActKind;  // 0x1d68
-    // The m_Kind of the operation chosen (mainSubListOverRing).
+    // The m_Kind of the operation chosen (mainOperationList).
     s32 m_OperationKind;  // 0x1d6c
-    // The UNITKIND_PARTY_* of the partner chosen in the partner change's list (mainSubList).
+    // The UNITKIND_PARTY_* of the partner chosen in the partner change's list (mainChangePartyList).
     CommandUnitKind m_ChangePartyKind;  // 0x1d70
-    // The m_Kind of the multi-item entry chosen (mainRingList).
+    // The m_Kind of the multi-item entry chosen (mainMultiItemList).
     s32 m_MultiItemKind;  // 0x1d88
     // The m_Id of the tattle list's entry chosen (mainMonosiriList).
     s32 m_MonosiriId;  // 0x1d8c
@@ -421,8 +422,8 @@ public:
     // m_EventStarted, unless a multi-item use is under way).
     s32 m_RestoreCursor;  // 0x1d94
     s32 m_EventStarted;  // 0x1d98
-    // Set while the ring menu stands still, cleared while it turns or opens (UIRingCommand).
-    bool m_RingTurning;  // 0x1d9c
+    // Set while the open menu takes input: the ring or the list is in place (UIRingCommand, UICommandList).
+    bool m_InputReady;  // 0x1d9c
     u8 pad_1d9d[0x1da0 - 0x1d9d];
     // The ring menu's idle timer (mainRing): cleared when it opens, counts the field clock's steps
     // while no key is held.

@@ -57,6 +57,7 @@ public:
      */
     void setString(const char* name, const char* value, size_t size);
 
+    /** The entry of the number, text or four numbers called `hash`, or null. */
     Entry* find(u32 hash) {
         for (s32 i = 0; i < ENTRY_COUNT; i++) {
             if (m_Entries[i].m_Hash == hash) {
@@ -152,8 +153,7 @@ public:
     }
 
     /**
-     * Reads `*value` (keeping it when the name is missing) or writes it; `defaultValue` is what a table write
-     * stores.
+     * Reads `*value`, which becomes `defaultValue` when the name is missing, or writes it.
      */
     void exchange(const char* name, f32* value, f32 defaultValue);
     void exchange(const char* name, nn::util::Vector3fType* value, nn::util::Vector3fType defaultValue);
@@ -185,6 +185,7 @@ static_assert(offsetof(ParamArchive, m_IsReading) == 0x10, "ParamArchive layout"
  */
 class StartupParamArchive : public ParamArchive {
 public:
+    /** Adds `name` and a slash to the prefix of the names, and takes the last part off it again. */
     void pushPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = m_Property;
         if (property != nullptr) {

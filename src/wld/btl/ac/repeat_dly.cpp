@@ -33,7 +33,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 REPEAT_STEP_MASH = 1000;  // presses fill the gauge
 const s32 REPEAT_STEP_STOP = 1002;  // keeps the display up for a while
 const s32 REPEAT_STEP_CLOSE_WAIT = 1003;  // then closes it
@@ -72,7 +72,7 @@ void RepeatDlyStop();
 s32 RepeatDlyMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UIRepeatDly>()->start();
         ac->m_MashTimeLeft = 0.0f;
@@ -148,7 +148,7 @@ s32 RepeatDlyMain() {
             cur->m_MashFull = 0;
         }
         cur->m_OutputParams[0] = 0;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         return 1;
     }
     case AC_STEP_START:
@@ -157,7 +157,7 @@ s32 RepeatDlyMain() {
                 return 1;
             }
         }
-        ac->m_Timer = REPEAT_STEP_MASH;
+        ac->m_Step = REPEAT_STEP_MASH;
         ac->m_OutputParams[0] = 1;
         // fallthrough
     case REPEAT_STEP_MASH: {
@@ -260,13 +260,13 @@ s32 RepeatDlyMain() {
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
             }
             RepeatDlyStop();
-            ac->m_Timer = REPEAT_STEP_STOP;
+            ac->m_Step = REPEAT_STEP_STOP;
         }
         return 1;
     }
     case REPEAT_STEP_STOP:
         ac->m_MashEndWait = 30.0f;
-        ac->m_Timer = REPEAT_STEP_CLOSE_WAIT;
+        ac->m_Step = REPEAT_STEP_CLOSE_WAIT;
         return 1;
     case REPEAT_STEP_CLOSE_WAIT:
         ac->m_MashEndWait -= FrameStep();
@@ -274,7 +274,7 @@ s32 RepeatDlyMain() {
             ui::UIRepeatDly* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDly>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::REPEAT_DLY_STATE_END;
-            ac->m_Timer = REPEAT_STEP_CLOSED;
+            ac->m_Step = REPEAT_STEP_CLOSED;
         }
         return 1;
     case REPEAT_STEP_CLOSED:
@@ -295,7 +295,7 @@ s32 RepeatDlyResult() {
 
 /** Stops the command: moves its step to the stopping one. */
 void RepeatDlyStop() {
-    g_BattleWork->m_AC->m_Timer = REPEAT_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = REPEAT_STEP_STOP;
 }
 
 }  // namespace ac

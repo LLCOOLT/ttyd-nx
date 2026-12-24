@@ -53,10 +53,10 @@ static_assert(offsetof(Check_HitObjTrigger::Param, m_Pending) == 0x1, "Check_Hit
 class Check_CrossObjCenterX : public ObjCheck {
 public:
     struct Param {
-        Param() : m_Left(false), m_Right(false), m_Side(0) {}
-        bool m_Left;   // 0x0
-        bool m_Right;  // 0x1
-        u8 m_Side;     // 0x2
+        Param() : m_SideKnown(false), m_WasNegative(false), m_Crossed(0) {}
+        bool m_SideKnown;    // 0x0: m_WasNegative holds the side of the last frame
+        bool m_WasNegative;  // 0x1: it was the negative side of X
+        u8 m_Crossed;        // 0x2: the crossing waits for the case to run (cleared by run)
     };
 
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -67,7 +67,7 @@ public:
     }
 };
 static_assert(sizeof(Check_CrossObjCenterX::Param) == 0x3, "Check_CrossObjCenterX::Param layout");
-static_assert(offsetof(Check_CrossObjCenterX::Param, m_Side) == 0x2, "Check_CrossObjCenterX::Param layout");
+static_assert(offsetof(Check_CrossObjCenterX::Param, m_Crossed) == 0x2, "Check_CrossObjCenterX::Param layout");
 
 /** A character leaves a hit object. */
 class Check_HitObjRelease : public ObjCheck {
@@ -110,7 +110,7 @@ public:
     }
 };
 
-/** The script opens the pause menu. */
+/** The player may open the pause menu. */
 class Check_CallMenu : public ObjCheck {
 public:
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -202,8 +202,8 @@ public:
               m_GetterDecl(nullptr),
               m_Script(),
               m_Context(),
-              m_Value(false),
-              m_Changed(false),
+              m_GetterRunning(false),
+              m_GetterResult(false),
               m_Done(false) {}
         virtual ~Param() {
             if (m_Getter != nullptr) {
@@ -221,8 +221,8 @@ public:
         char* m_GetterDecl;            // 0x20: a copy of the declaration of m_Getter
         as::ScriptHandle m_Script;     // 0x28: the script the getter runs in
         as::ContextHandle m_Context;   // 0x40: the context that runs the getter
-        bool m_Value;    // 0x58
-        bool m_Changed;  // 0x59
+        bool m_GetterRunning;  // 0x58
+        bool m_GetterResult;   // 0x59: what the getter returned last
         // Set when the case has run; ResetVariableIsTrue clears it.
         bool m_Done;  // 0x5a
     };

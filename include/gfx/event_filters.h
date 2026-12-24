@@ -61,6 +61,7 @@ public:
         m_Sampling = 8;
     }
 
+    /** Sets the centre of the blur. */
     void setCenter(f32 x, f32 y) {
         m_CenterX = x;
         m_CenterY = y;
@@ -94,6 +95,7 @@ static_assert(offsetof(EventRadialBlurFilter::Params, m_Sampling) == 0x10, "Even
  */
 class EventMonitorFilter : public ScreenSpaceObj {
 public:
+    /** Sets the shift of the red and of the blue picture, in u and v. */
     void setCromaticAberration(f32 ur, f32 vr, f32 ub, f32 vb) {
         m_CromaticAberrationUR = ur;
         m_CromaticAberrationVR = vr;

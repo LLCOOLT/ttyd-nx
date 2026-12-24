@@ -19,10 +19,7 @@ void Check_Door::onEntry(Obj* obj) {
     }
 }
 
-/**
- * The free player touches the door; true on the frame the touch starts, and while it lasts once
- * it started after the last change.
- */
+/** Whether the player touches the door while he is free. */
 bool Check_Door::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.

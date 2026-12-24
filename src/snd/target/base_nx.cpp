@@ -326,35 +326,47 @@ void SoundHandleNX::ResetLooped() {
 /** How many milliseconds the sound has played so far. */
 f32 SoundHandleNX::GetPlayTime() { return m_PlayTime; }
 
-/** Turns the first switch on or off: every voice goes to the first effect bus alone. */
+/**
+ * Turns the first switch on or off: the voices whose own first switch is fixed leave the main bus and go at full
+ * to the first effect bus.
+ */
 void BaseNX::SetSwitch0(bool on) { m_Switches[0] = on; }
 /** Whether the first switch is on. */
 bool BaseNX::GetSwitch0() { return m_Switches[0]; }
 /** Where the first switch is kept. */
 bool* BaseNX::GetSwitch0Address() { return &m_Switches[0]; }
 
-/** Turns the second switch on or off: every voice goes to the second effect bus alone. */
+/**
+ * Turns the second switch on or off: the voices whose own second switch is fixed leave the main bus and go at full
+ * to the second effect bus.
+ */
 void BaseNX::SetSwitch1(bool on) { m_Switches[1] = on; }
 /** Whether the second switch is on. */
 bool BaseNX::GetSwitch1() { return m_Switches[1]; }
 /** Where the second switch is kept. */
 bool* BaseNX::GetSwitch1Address() { return &m_Switches[1]; }
 
-/** Turns the third switch on or off: every voice goes to the third effect bus alone. */
+/** Turns the third switch on or off. The mixing never reads it, only the voice's own. */
 void BaseNX::SetSwitch2(bool on) { m_Switches[2] = on; }
 /** Whether the third switch is on. */
 bool BaseNX::GetSwitch2() { return m_Switches[2]; }
 /** Where the third switch is kept. */
 bool* BaseNX::GetSwitch2Address() { return &m_Switches[2]; }
 
-/** Turns the fourth switch on or off: every voice goes to the first sub mix bus alone. */
+/**
+ * Turns the fourth switch on or off: the voices whose own fourth switch is fixed leave the main bus and go at full
+ * to the first sub mix bus.
+ */
 void BaseNX::SetSwitch3(bool on) { m_Switches[3] = on; }
 /** Whether the fourth switch is on. */
 bool BaseNX::GetSwitch3() { return m_Switches[3]; }
 /** Where the fourth switch is kept. */
 bool* BaseNX::GetSwitch3Address() { return &m_Switches[3]; }
 
-/** Turns the fifth switch on or off: every voice goes to the second sub mix bus alone. */
+/**
+ * Turns the fifth switch on or off: the voices whose own fifth switch is fixed leave the main bus and go at full
+ * to the second sub mix bus.
+ */
 void BaseNX::SetSwitch4(bool on) { m_Switches[4] = on; }
 /** Whether the fifth switch is on. */
 bool BaseNX::GetSwitch4() { return m_Switches[4]; }

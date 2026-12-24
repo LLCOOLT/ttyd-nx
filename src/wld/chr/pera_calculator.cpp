@@ -636,7 +636,7 @@ u32 Direction::calcSide(f32 angle) const {
     return cos < limit ? (!(sin >= 0.0f) ? 1 : 0) : (!(sin >= 0.0f) ? 2 : 3);
 }
 
-/** The sign tests are also true for a NaN. */
+/** Sets the flip from the angle's and the target angle's sides. The sign tests are also true for a NaN. */
 void Direction::updateFlip() {
     f32 prev = m_FlipScale;
     if (m_Flags & DIRECTION_SIDE_FROM_ANGLE) {
@@ -2413,10 +2413,7 @@ bool ResSlot<res::ResLight>::isReady() {
 }
 
 
-/**
- * The move constructor is inline in the files' constructor: the empty slot takes the other's handle and name,
- * and leaves the other empty. The texture slot's goes through its assignment.
- */
+/** Takes the handle and the name of `other`, whose handle is empty then. */
 template <class T>
 ResSlot<T>::ResSlot(ResSlot&& other) {
     if (&other != this) {
@@ -2443,7 +2440,7 @@ ResSlot<T>::ResSlot(ResSlot&& other, bool isSelf) {
     }
 }
 
-/** Whether a files' move takes from itself (the light's and the extra model's test). */
+/** Whether `other` is `self`: a move of a load's files from itself, which has to change nothing. */
 // FAKE: a zero hidden from the compiler: the vector's growth loop then compares the entries themselves.
 static inline bool IsSameLoad(const ModelSet::Load* self, const ModelSet::Load* other) {
     return other + __builtin_annotation(0L, "fake") == self;
@@ -2672,7 +2669,7 @@ inline void SetPeraFlag(gfx::models::PeraChara* pera, bool flag) {
 
 /** Flips the paper model with the ride (Chr::applyRideMtx). */
 void ModelCtrl::setFlip(bool flip) {
-    if (m_ModelKind != 1) {
+    if (m_ModelKind != KIND_PAPER) {
         return;
     }
     base::Model* model = m_Model.get();
@@ -2719,7 +2716,7 @@ void ModelCtrl::reload(bool) {
 
 /**
  * Makes `name` the motion; with `check`, nothing changes when it already is. The animations of every channel
- * are removed. Whether the model follows motions.
+ * are removed. Returns whether the motion was set.
  */
 bool ModelCtrl::setMotion(const char* name, bool check) {
     if (m_MotionSource == nullptr) {
@@ -2739,7 +2736,7 @@ bool ModelCtrl::setMotion(const char* name, bool check) {
     return true;
 }
 
-/** The number of animation channels (chr::ResizeCh, the battle set-ups). */
+/** Sets the number of animation channels (chr::ResizeCh, the battle set-ups). */
 void ModelCtrl::resizeCh(s32 count) {
     m_AnimeNames.resize(count);
     m_AnimeNames.shrink_to_fit();

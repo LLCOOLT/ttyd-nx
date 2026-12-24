@@ -10,6 +10,7 @@ using math::Vec2;
 using math::Vec3;
 using math::Vec4;
 
+// The members that the tables name, one table for each signature.
 __attribute__((used)) Vec2& (Vec2::*const sVec2Assign)(const Vec3&) = &Vec2::operator=;
 __attribute__((used)) f32 (Vec2::*const sVec2Angle)(const Vec2&) const = &Vec2::Angle;
 

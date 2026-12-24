@@ -36,8 +36,6 @@ const s32 ACTCLASS_OPERATION = 5;
 const s32 ACTCLASS_PARTY_TECH = 6;
 const s32 ACTCLASS_CHANGE_POSITION = 7;
 const s32 ACTCLASS_CHANGE_PARTY = 8;
-// The item menu again for the next item of a Double or Triple Dip (CommandWork::m_ActKind). Name invented.
-const s32 ACTCLASS_MULTI_ITEM_SELECT = 11;
 const s32 ACTCLASS_LECTURE_END = 12;
 const s32 ACTCLASS_GUARD = 13;
 const s32 ACTCLASS_SUPER_GUARD = 14;

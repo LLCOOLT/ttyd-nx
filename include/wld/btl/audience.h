@@ -656,8 +656,9 @@ public:
     unit::BTLUNIT* findTargetEnemy();
     /** The member a Piranha Plant member `no` eats. */
     s32 detectPakkunEatTarget(s32 no);
-    /** The audience's sounds, each by how many members are awake to make it. */
+    /** The sound of the audience coming in, by how many members sit and are not leaving. */
     void soundEnter();
+    /** The audience's sounds, each by how many members are awake to make it. */
     void soundCheer();
     void soundBooing();
     void soundEscape();

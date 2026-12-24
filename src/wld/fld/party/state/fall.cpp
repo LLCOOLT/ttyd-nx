@@ -83,9 +83,9 @@ void Fall::update(Party* party) {
     ApplyMoonAnimeSpeed(party);
 }
 
-/** Shows the model again after a fall of some length, unless it stays hidden or the partner is stopped. */
+/** Lands after a fall of some length, unless the partner goes straight for its target or is stopped. */
 void Fall::exit(Party* party) {
-    if (!party->m_KeepHidden && m_AnimeTime > 4.0f && !party->m_StopRequest.get()) {
+    if (!party->m_DirectFollow && m_AnimeTime > 4.0f && !party->m_StopRequest.get()) {
         party->playLanding(true);
     }
 }

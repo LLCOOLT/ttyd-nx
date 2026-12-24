@@ -498,16 +498,16 @@ public:
      */
     void changeState(NpcStateId id, bool force);
 
-    /** Makes `type` the NPC's action and runs its script, unless it is the action already. */
-    void runAction(s32 type, s32 stopMode) {
+    /** Makes `type` the NPC's action and runs its script by ACTION_RUN_CTRL_*, unless it is the action already. */
+    void runAction(s32 type, s32 runCtrl) {
         if (m_ActionWork.m_ActionType == type) {
             return;
         }
         m_ActionWork.m_ActionType = type;
-        m_ActionScripts.run(type, stopMode);
+        m_ActionScripts.run(type, runCtrl);
     }
 
-    /** The same, stopping the running actions the NPC's own way. */
+    /** The same with the NPC's own run control (m_ActionRunCtrl). */
     void runAction(s32 type) {
         if (m_ActionWork.m_ActionType == type) {
             return;

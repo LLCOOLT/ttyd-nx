@@ -86,7 +86,8 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         } else {
             continue;
         }
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     }
     m_FrameBuffer->setRenderTargets(buffer);
     m_Manager->setSceneViewport(buffer);
@@ -100,7 +101,8 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         nn::gfx::DescriptorSlot slot = target->getSlot();
         buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     }
     m_Manager->m_Renderer->clearDrawCache();
 }

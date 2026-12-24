@@ -119,7 +119,7 @@ public:
     void drawCore(CommandBuffer& buffer);
     /** Marks the stencil where the masking elements are; returns whether there are any. */
     bool _writeStencilOnDrawMask(CommandBuffer& buffer);
-    /** Marks the stencil where the elements of layer `layer` are. */
+    /** Writes the layer of each model that has an EventFilterComponent into the stencil. `layer` is not used. */
     void _writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer);
 
     // The size of the constant buffers.
@@ -565,6 +565,7 @@ public:
     static const s32 FIX_RELEASED = 2;  // counts down to FIX_NONE, one a frame
     static const s32 FIX_FIXED = 3;
 
+    /** Sets the threshold: the range starts at it and is 0.01 wide. */
     void setThreshold(f32 threshold) {
         m_ThresholdBegin = threshold;
         m_ThresholdEnd = threshold + 0.01f;

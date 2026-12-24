@@ -1,5 +1,4 @@
-// wld::base::Srt, a model's scale/rotate/translate order. A unit of its own in main: after the node unit's
-// vector throw stub, and Model::Model calls the constructor out of line.
+// The transform of a world model: wld::base::Srt.
 
 #include "wld/base/srt.h"
 
@@ -8,7 +7,7 @@
 namespace wld {
 namespace base {
 
-// 0x71003c9d08
+/** The identity, with the orders that build the matrix in their fixed sequence, each under its Japanese name. */
 Srt::Srt() : m_Pos(nullptr), m_Scale(nullptr), m_Rotate1(nullptr), m_Rotate2(nullptr), m_RotateOffset(nullptr), pad_a0() {
     m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     m_Scale = createSrtOrder_MulScaleVec3(nullptr);
@@ -26,8 +25,6 @@ Srt::Srt() : m_Pos(nullptr), m_Scale(nullptr), m_Rotate1(nullptr), m_Rotate2(nul
     memset(pad_a0, 0, sizeof(pad_a0));
 }
 
-// 0x71003ca0b4
-// 0x71003ca148
 Srt::~Srt() {}
 
 }  // namespace base

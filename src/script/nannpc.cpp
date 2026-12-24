@@ -548,7 +548,7 @@ static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 he
 /** Puts the shadow of a member of the crowd at a height of its own. */
 static void SetShadowPos(s32 index, f32 shadowY) {
     NanNpc* npc = Find(index);
-    npc->paper->flags |= 0x10;
+    npc->paper->flags |= EXTPOSE_FLAG_ShadowFix;
     npc->paper->shadowY = shadowY;
     as::Context::current()->done();
 }
@@ -638,7 +638,7 @@ static void Look(s32 index, s32 codeLook, bool direct) {
     f32 dir = WrapDir(base - camRy);
     npc->dir = dir;
     MassNpc* paper = npc->paper;
-    if (direct && (paper->flags & 2) != 0) {
+    if (direct && (paper->flags & EXTPOSE_FLAG_Pera) != 0) {
         paper->dir = -dir;
         f32 yaw = CameraYaw();
         f32 diff = yaw - paper->dir + 90.0f;

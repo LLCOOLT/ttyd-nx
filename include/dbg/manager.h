@@ -1,14 +1,13 @@
 #pragma once
 
-// dbg::Manager: the debug tools' manager. The start-up runs its main every frame as the process
-// "dbg->main" (through a std::bind of the member, as main's RTTI names it); in this build main
-// does nothing.
+// dbg::Manager: the debug tools' manager. The start-up runs its main every frame as the process "dbg->main"; in the
+// released game main does nothing.
 
 namespace dbg {
 
 class Manager {
 public:
-    // Runs the debug tools of the frame; returns whether the frame goes on (0x7100329608).
+    /** The frame's step of the debug tools: does nothing and returns true, so that it goes on running. */
     bool main();
 };
 

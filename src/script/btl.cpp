@@ -408,7 +408,7 @@ static bool IsFirstAttack() {
     return first != 0;
 }
 
-/** Whether every action command works by itself. */
+/** Whether this battle is the practice of action commands. */
 static bool IsACMasterMode() {
     u32 flags = g_BattleWork->m_BattleFlags;
     as::Context::current()->done();
@@ -465,7 +465,7 @@ static bool MajinaiPowerupCheck() {
     if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
         powerup = false;
     } else {
-        powerup = pouch::g_PouchData->majinaiUsed == 1;
+        powerup = pouch::g_PouchData->majinaiEffect == 1;
     }
     as::Context::current()->done();
     return powerup;
@@ -886,7 +886,7 @@ static void Drop(NpcHandle handle) {
         if (step == COIN_BONUS_START) {
             // The coin bonus only for a won battle with Merlee's coin charm used.
             s32 result = pouch::g_PouchData->encount.battleInfo.m_Result;
-            s32 used = pouch::g_PouchData->majinaiUsed;
+            s32 used = pouch::g_PouchData->majinaiEffect;
             bool won = result == BATTLERESULT_WIN;
             bool lucky = used == MAJINAI_COIN_UP;
             step = lucky && won ? COIN_BONUS_GIVE : COIN_BONUS_OVER;
@@ -895,7 +895,7 @@ static void Drop(NpcHandle handle) {
             if (step == COIN_BONUS_GIVE) {
                 pouch::g_PouchData->majinaiCount--;
                 pouch::g_PouchData->majinaiLeft = -1;
-                pouch::g_PouchData->majinaiUsed = 0;
+                pouch::g_PouchData->majinaiEffect = 0;
                 if (pouch::g_PouchData->majinaiCount == 0) {
                     g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
                 }
@@ -912,7 +912,7 @@ static void Drop(NpcHandle handle) {
             }
             pouch::g_PouchData->majinaiCount--;
             pouch::g_PouchData->majinaiLeft = -1;
-            pouch::g_PouchData->majinaiUsed = 0;
+            pouch::g_PouchData->majinaiEffect = 0;
             step = COIN_BONUS_OVER;
         }
     } else {
@@ -1369,7 +1369,7 @@ __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const ch
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->majinaiCount--;
     pouch->majinaiLeft = -1;
-    pouch->majinaiUsed = 0;
+    pouch->majinaiEffect = 0;
     if (pouch->majinaiCount == 0) {
         g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
     }

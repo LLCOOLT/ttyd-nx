@@ -220,7 +220,7 @@ static bool OnTrapFloor(const math::Vec3& pos) {
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return false;
     }
-    if (result.m_Hit.m_Attribute & 8) {
+    if (result.m_Hit.m_Attribute & 8) {  // Unknown: what bit 3 of a mesh stands for
         return false;
     }
     if (static_cast<char>(result.m_Hit.m_PartWord) == collision::hit::MATERIAL_WATERDEEP) {

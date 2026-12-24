@@ -72,6 +72,7 @@ struct MapLinkData {
 /** The links of the map called `map` in the data module `file`, or null. */
 const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map);
 
+/** A link of the loaded map, with the settings of its LinkData. */
 class LinkNode : public HandlePtr {
 public:
     // An empty link.
@@ -247,6 +248,7 @@ class Manager;
 // field's initialisation sets it).
 extern __attribute__((visibility("hidden"))) Manager* g_Instance;
 
+/** The links of the loaded map, and the player's way in and out by them. */
 class Manager {
 public:
     // m_Flags bits.
@@ -384,7 +386,7 @@ public:
     void update();
     /** Loads and builds the script of the links' default functions. */
     void loadScript();
-    /** Leaves the map by the link called `name`, starting the map change when `start` is set (gmap::Exit). */
+    /** Leaves the map by the link called `name`; `start` is true for a link the player walked into (gmap::Exit). */
     void exit(const char* name, bool start);
     /** The same, then runs the link's exit function as a script of `gmap` (gmap::ExitEvent). */
     void exitEvent(gmap::Gmap* gmap, const char* name, s32 priority);
@@ -394,7 +396,7 @@ public:
     void enterEvent();
     // The priority of the script context enterEvent starts.
     static const s32 ENTER_EVENT_PRIORITY = 1;
-    /** Selects the links that share the locator of the link called `name`. */
+    /** Of the links that share the locator of the link called `name` only that one stays open. */
     void selectSameLocateLink(const char* name);
     /** The fades of the map change by the link called `name`, or null. */
     const char* getExitFadeOut(const char* name);
@@ -415,8 +417,8 @@ public:
     bool m_OwnsScript;  // 0x8
     u8 pad_9[0xc - 0x9];
     u32 m_Flags;
-    // The side of the map the player arrives on: SIDE_FRONT, or SIDE_BACK when the link the exit
-    // leads to is a background one.
+    // How the player arrives: ARRIVE_*, or the side of the map he comes out on: SIDE_FRONT, or SIDE_BACK when the
+    // link the exit leads to is a background one. 0 after reset.
     s32 m_ArriveSide;  // 0x10
     s32 m_Step;  // 0x14: STEP_*
     LinkNode* m_Links[0x80];

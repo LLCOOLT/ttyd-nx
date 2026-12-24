@@ -8,6 +8,7 @@
 namespace snd {
 namespace fnd {
 
+/** Destroys an object and gives its memory back to the sound heap. */
 template <typename T>
 inline void Delete(T* ptr) {
     ptr->~T();
@@ -26,6 +27,7 @@ public:
     T& operator*() const { return *m_Ptr; }
     T& operator[](size_t index) const { return m_Ptr[index]; }
 
+    /** Destroys the object; with `ptr`, owns that one from then on. */
     void reset() {
         if (m_Ptr != nullptr) {
             T* ptr = m_Ptr;

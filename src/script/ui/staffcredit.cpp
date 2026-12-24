@@ -369,8 +369,8 @@ void Manager::load() {
 }
 
 /**
- * The time an entry of `type` takes before the next, and where its name goes: a pair of names (TWOPERSONS)
- * shares one line, the left name first.
+ * Adds the entry `label` of `type` at the load time and moves that time on by the interval of the type. Two names
+ * (TWOPERSONS) share one line: the first moves the time on only with the second.
  */
 void Manager::addCredit(s32 type, const char* label, f32 scale, u32 channel, f32 scaleRegion1, f32 baseX) {
     Credit credit;

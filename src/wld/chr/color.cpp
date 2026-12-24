@@ -105,7 +105,7 @@ bool StartsWith(std::string_view name, std::string_view prefix) {
 
 /**
  * Gives the paper model's plane, ship and transform objects the "_gold" textures while the gold emblem badge
- * is equipped (the state that starts the ship mode).
+ * is equipped.
  */
 void SetGoldTexture(ChrHandle handle) {
     Chr* chr = handle.get();

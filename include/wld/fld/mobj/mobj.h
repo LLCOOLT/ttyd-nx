@@ -121,16 +121,17 @@ public:
     /** Reacts as if hit at `hitPlace` (mobj::DirectReaction). */
     void directReaction(s32 hitPlace, bool direct);
     /**
-     * Whether the map object reacts to what hit it this frame: its hit bits changed under its reaction mask
-     * and, unless m_ReactionNoCheckPlayer, Mario may set it off; never while the game is paused
-     * (Wait::postCollision).
+     * Whether the map object reacts to what hit it this frame: its hit bits changed under its reaction mask and,
+     * unless m_ReactionNoCheckPlayer, Mario may set it off. Never while a script has turned that off for all of
+     * them (Manager::m_AccessFromPartyDisabled) or while the player leaves the map.
      */
     bool canReact();
     void setSwitchAction(const std::string& action) { m_SwitchAction = action; }
     /**
-     * Run the kind's script functions "init", "main" and "action" (the dispos record's own functions first,
-     * then the kind's, then "<name>_init" ... of the map's script). runMain first stops the main script still
-     * running.
+     * Run the init, main and action functions: the one the dispos record names, else the one its kind names, else
+     * "init" and "action" (runMain does nothing without a name). A switch action comes before all of them in
+     * runAction. The function is taken from the kind's script or, if it has none, from the script "mobj_default"
+     * (init and main) or the map's script (action). runMain first stops the main script still running.
      */
     void runInit();
     void runMain();
@@ -186,7 +187,7 @@ public:
     as::ScriptHandle m_OwnScript;  // 0xf88: a script of the map object's own, released with it
     as::ContextHandle m_InitContext;  // 0xfa0: the "init" script (runInit)
     as::ContextHandle m_MainContext;  // 0xfb8: the "main" script (runMain)
-    as::ContextHandle m_EndContext;  // 0xfd0: the script the Zombie state waits for
+    as::ContextHandle m_ActionContext;  // 0xfd0: the script of runAction
     u8 pad_fe8[0xff0 - 0xfe8];
     std::string m_SwitchAction;  // 0xff0 (mobj::SwitchAction, resetSwitchAction)
     // The functions mobj::SetReserveScriptFunc keeps for later, by number.
@@ -217,7 +218,7 @@ public:
 static_assert(sizeof(Mobj) == 0x1420, "Mobj layout");
 static_assert(offsetof(Mobj, m_ReactionHitPlace) == 0xf20, "Mobj layout");
 static_assert(offsetof(Mobj, m_Data) == 0xf48, "Mobj layout");
-static_assert(offsetof(Mobj, m_EndContext) == 0xfd0, "Mobj layout");
+static_assert(offsetof(Mobj, m_ActionContext) == 0xfd0, "Mobj layout");
 static_assert(offsetof(Mobj, m_StateId) == 0x1278, "Mobj layout");
 static_assert(offsetof(Mobj, m_ReactionNoCheckPlayer) == 0x1411, "Mobj layout");
 

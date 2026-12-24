@@ -11,15 +11,16 @@
 namespace wld {
 namespace base {
 
-// One state of a sequence manager. The manager calls enter when it changes to the state and exit
-// when it leaves it; the owner calls update every frame. m_Step is a state's own progress, reset
-// to 0 by every change.
+/**
+ * One state of a sequence manager. The manager calls enter when it changes to the state and exit when it leaves it;
+ * the owner calls update every frame. m_Step is a state's own progress, reset to 0 by every change.
+ */
 class Seq {
 public:
+    /** The state `name` with the id `id`. */
     Seq(const char* name, s32 id) {
         std::strcpy(m_Name, name);
-        // The step before the id: fld::StateManager's 7-byte "Battle" copy then stores its
-        // overlapping half first, as main.
+        // FAKE: the step is set before the id, which gives the copy of a short name its order.
         m_Step = 0;
         m_Id = id;
         m_Locked = false;
@@ -37,9 +38,11 @@ public:
 static_assert(sizeof(Seq) == 0x58, "Seq layout");
 static_assert(offsetof(Seq, m_Locked) == 0x50, "Seq layout");
 
+/** A machine of sequence states; `Id` is the enum of their ids. */
 template <class Id>
 class SeqManager {
 public:
+    /** A machine of `num` empty state slots. */
     explicit SeqManager(u32 num) : m_Seqs(num), m_Current(nullptr), m_Changed(false) {
         for (u32 i = 0; i < num; i++) {
             m_Seqs[i] = nullptr;
@@ -47,7 +50,7 @@ public:
     }
     virtual ~SeqManager();
 
-    // Leaves the current state for the state `id` (none while it is already `id`).
+    /** Leaves the current state for the state `id`; nothing happens when it is the current one already. */
     void change(Id id) {
         Seq* current = m_Current;
         if (current != nullptr) {
@@ -67,7 +70,7 @@ public:
     bool m_Changed;            // 0x28: set by a change
 };
 
-// Deletes the states, then frees their table.
+/** Deletes the states, then frees their table. */
 template <class Id>
 SeqManager<Id>::~SeqManager() {
     for (u32 i = 0; i < m_Seqs.capacity(); i++) {

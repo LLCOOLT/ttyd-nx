@@ -28,6 +28,7 @@ public:
             nn::os::FinalizeMutex(&m_Mutex);
         }
 
+        /** Frees the entries. */
         void Destroy() {
             if (m_Entries != nullptr) {
                 snd::Free(m_Entries);

@@ -51,6 +51,10 @@ const s32 SCRIPT_HEAP = 4;
 const s32 PRIORITY_COUNT = 32;
 const s32 CONTEXT_STACK_DEPTH = 16;
 
+// createContext's `flags`. The names are invented.
+const u64 CONTEXT_LATE = 1;         // a late context (Context::FLAG_LATE)
+const u64 CONTEXT_MAIN_THREAD = 2;  // stays on the main thread (no Context::FLAG_MULTI_THREAD)
+
 class Manager {
 public:
     /** The members cleared, the mutexes and pools made; g_ManagerExists is set. */
@@ -183,9 +187,9 @@ public:
     void setGlobalSearch(const ScriptHandle& script, bool global);
     /**
      * Starts a context running the function `decl` of `script` in the list `priority`, named `name` with its address
-     * appended. `runCtrl` says which run control bits hold it (AS_RUNCTRL_* in src/as/variable_api.cpp; 0x8000 is
-     * never set in a frame's value, so nothing holds the context). Bit 0 of `flags` makes it a late context
-     * (Context::FLAG_LATE), and bit 1 keeps it on the main thread (no Context::FLAG_MULTI_THREAD).
+     * appended. `runCtrl` says which run control bits hold it (AS_RUNCTRL_* in src/as/variable_api.cpp;
+     * wld::fld::RUN_CTRL_SYSTEM is never set in a frame's value, so nothing holds the context). `flags` are
+     * CONTEXT_LATE and CONTEXT_MAIN_THREAD.
      */
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);

@@ -34,6 +34,7 @@ public:
     T* Back() const { return *m_TailRef; }
     T* GetNext(T* obj) const { return NodeOf(obj).next; }
 
+    /** Adds `obj` at the end. */
     void PushBack(T* obj) {
         NodeOf(obj).prev = nullptr;
         NodeOf(obj).next = nullptr;
@@ -47,6 +48,7 @@ public:
         }
     }
 
+    /** Takes `obj` out of the list. */
     void Erase(T* obj) {
         if (NodeOf(obj).prev == nullptr) {
             m_Head = NodeOf(obj).next;

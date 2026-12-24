@@ -11,6 +11,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/camera/constants.h"
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/event.h"
@@ -242,7 +243,6 @@ void UIRingCommand::update() {
 }
 
 /** The component that draws `model` in grey, or null. */
-// The gray scale component of a button's model.
 // FAKE: a function of its own, so that getCurrentObj's empty test stays apart from the search (as in
 // ui_command_list.cpp).
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
@@ -292,8 +292,7 @@ static void DrawChangeButton(UIRingCommand* ui) {
     }
 }
 
-/** The text (once) and the gray scale of a button's icon. */
-// Sets the face of button `index` of the ring.
+/** Sets the face of button `index` of the ring: its text, once, and its icon, grey for an entry that is not enabled. */
 // FAKE: not static, which gives draw's loop over the ring the original's code.
 void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
     if (!button.m_TextSet) {
@@ -311,8 +310,7 @@ void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) 
     }
 }
 
-/** UIRingCommand::draw's body after its state test. */
-// Draws the ring's buttons.
+/** Draws the ring's buttons, from the back to the front (UIRingCommand::draw's body after its state test). */
 // FAKE: not static, which gives its loops the original's code.
 void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
@@ -506,7 +504,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
     if (!back) {
         // The buttons come in one after the other from the one after the cursor.
         m_OpenState = RING_COMMAND_OPEN_IN;
-        command->m_RingTurning = false;
+        command->m_InputReady = false;
         m_PrevIndex = cursor->m_Index;
         s32 index = cursor->m_Index;
         for (s32 i = 0; i < cursor->m_Num; i++) {
@@ -521,7 +519,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
         // The ring comes back from a list: the cursor's button from the moved locator, the others
         // grow back in place.
         m_OpenState = RING_COMMAND_OPEN_BACK;
-        command->m_RingTurning = false;
+        command->m_InputReady = false;
         m_PrevIndex = cursor->m_Index;
         s32 index = cursor->m_Index;
         for (s32 i = -1; i + 1 < cursor->m_Num; i++) {
@@ -596,11 +594,11 @@ void UIRingCommand::updateOpen() {
         break;
     }
     case RING_COMMAND_OPEN_STAND: {
-        command->m_RingTurning = true;
+        command->m_InputReady = true;
         s32 step = m_Cursor->m_Index - m_PrevIndex;
         if (step == 1 || step == 1 - m_Cursor->m_Num) {
             m_OpenState = RING_COMMAND_OPEN_TURN;
-            command->m_RingTurning = false;
+            command->m_InputReady = false;
             m_PrevIndex = m_Cursor->m_Index;
             for (s32 i = 0; i < cursor->m_Num; i++) {
                 s32 slot = m_ButtonSlot[i];
@@ -620,7 +618,7 @@ void UIRingCommand::updateOpen() {
             }
         } else if (step == -1 || step == m_Cursor->m_Num - 1) {
             m_OpenState = RING_COMMAND_OPEN_TURN;
-            command->m_RingTurning = false;
+            command->m_InputReady = false;
             m_PrevIndex = m_Cursor->m_Index;
             for (s32 i = 0; i < cursor->m_Num; i++) {
                 s32 slot = m_ButtonSlot[i];
@@ -655,7 +653,7 @@ void UIRingCommand::updateOpen() {
     }
     case RING_COMMAND_OPEN_BACK:
         m_OpenState = RING_COMMAND_OPEN_STAND;
-        command->m_RingTurning = true;
+        command->m_InputReady = true;
         break;
     }
     m_Moved = 0;
@@ -1064,8 +1062,8 @@ void UIRingCommand::getRingCenter(math::Vec3* center) {
     f32 speedX = speed.get_x();
     f32 speedY = speed.get_y();
     f32 speedZ = speed.get_z();
-    if (camera->m_Mode == 0 && !(std::sqrt(speedX * speedX + speedY * speedY + speedZ * speedZ) > 0.2f) &&
-        !m_CenterShiftSet) {
+    if (camera->m_Mode == camera::BTL_CAMERA_MODE_DEFAULT &&
+        !(std::sqrt(speedX * speedX + speedY * speedY + speedZ * speedZ) > 0.2f) && !m_CenterShiftSet) {
         m_CenterShift._v = ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)
                                 ? math::Vec3(-100.0f, 43.0f, -5.0f)
                                 : math::Vec3(-100.0f, 0.0f, -5.0f))._v;

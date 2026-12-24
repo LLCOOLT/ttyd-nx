@@ -81,8 +81,8 @@ public:
 
     /** Sets the loaded map up: its script, camera, collision, cases, map object and graphics. */
     void setupMap();
-    /** Whether the map or one of the queued loads is NOT done yet, in spite of the name. */
-    bool isMapReady();
+    /** Whether the map or one of the queued loads is not done yet. */
+    bool isMapLoading();
     /** Places the map's characters, objects and items. */
     void disposMap();
     /** Loads the data of the map that the exit's link leads to. */

@@ -90,8 +90,7 @@ void BeginSlitMode::update(Party* party) {
         party->m_StateManager->change(STATE_STAY);
         return;
     }
-    // While Mario's own slit mode has not begun, the partner holds the transformation's last
-    // frames back.
+    // The change goes on while Mario can turn into paper or is paper; else the partner turns back from here.
     if (mario->getStateManager()->canBeginSlitMode()) {
         return;
     }

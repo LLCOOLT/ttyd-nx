@@ -1,7 +1,7 @@
 #pragma once
 
-// The parts of the zstd library's public API (zstd.h, 1.4/1.5) that the game calls. The library
-// itself is linked into main (0x710000xxxx) and is not decompiled here.
+// The parts of the zstd library's public API (zstd.h, 1.4/1.5) that the game calls. The library itself is part of the
+// game's program file, but its code is not in this repository.
 
 #include <stddef.h>
 
@@ -33,11 +33,16 @@ typedef ZSTD_DCtx ZSTD_DStream;
 
 #define ZSTD_FRAMEHEADERSIZE_MAX 18
 
-unsigned long long ZSTD_getFrameContentSize(const void* src, size_t srcSize);  // 0x710000df50
-size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);  // 0x710000e8b0
-ZSTD_DStream* ZSTD_createDStream_advanced(ZSTD_customMem customMem);           // 0x710000f1e0
-size_t ZSTD_freeDStream(ZSTD_DStream* zds);                                    // 0x710000f2d0
-size_t ZSTD_initDStream(ZSTD_DStream* zds);                                    // 0x710000f380
-size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output,
-                             ZSTD_inBuffer* input);                            // 0x710000f3d0
+/** The unpacked size that the header of the frame at `src` gives. */
+unsigned long long ZSTD_getFrameContentSize(const void* src, size_t srcSize);
+/** Unpacks all of `src` into `dst` at once; the size written, or an error code. */
+size_t ZSTD_decompress(void* dst, size_t dstCapacity, const void* src, size_t compressedSize);
+/** Makes a stream for unpacking piece by piece, with its memory from `customMem`. */
+ZSTD_DStream* ZSTD_createDStream_advanced(ZSTD_customMem customMem);
+/** Frees a stream. */
+size_t ZSTD_freeDStream(ZSTD_DStream* zds);
+/** Starts a stream over for a new frame. */
+size_t ZSTD_initDStream(ZSTD_DStream* zds);
+/** Unpacks as much of `input` as fits into `output` and moves both positions on; 0 at the end of a frame. */
+size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inBuffer* input);
 }

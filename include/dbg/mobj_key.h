@@ -22,25 +22,24 @@ struct CollectKey {
 static_assert(sizeof(CollectKey) == 0x98, "CollectKey layout");
 static_assert(offsetof(CollectKey, firstInvisible) == 0x30, "CollectKey layout");
 
-// The table of collected map objects (the global g_CollectedManager, 0x7102579ac8).
+// What notes the items taken from the maps. It has no data of its own.
 class CollectedManager {
 public:
-    // 0x7100558890
+    /**
+     * Sets the flag that says the item placed in the map was taken: the item's own GSWF or LSWF, else one named
+     * after the map and the item (src/wld/fld/item/manager.cpp).
+     */
     void collect(const CollectKey* key);
 };
 
-// Hidden: defined by the unit that sets it up (not written yet), reached directly.
-// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
+// Kept (possibly original): hidden visibility: other files reach it directly.
 extern __attribute__((visibility("hidden"))) CollectedManager* g_CollectedManager;
 
-// The lookups behind the natives (not decompiled yet).
-// 0x7100569f00
+/** The flag saved for the map object `key` names, and setting it. */
 bool GetFlag(const wld::fld::data::DisposMobj* key);
-// 0x7100569ac0
 void SetFlag(const wld::fld::data::DisposMobj* key, bool value);
-// 0x710056a500
+/** The number saved for the map object `key` names, and setting it. */
 s32 GetSwitch(const wld::fld::data::DisposMobj* key);
-// 0x710056a1b0
 void SetSwitch(const wld::fld::data::DisposMobj* key, s32 value);
 
 }  // namespace mobj

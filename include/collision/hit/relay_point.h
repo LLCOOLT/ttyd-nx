@@ -70,11 +70,11 @@ public:
 
     /** Rebuilds the points from the player's hit records. */
     void update();
-    /** The first point of place `place` that `path` names. */
+    /** The last point of place `place` that `path` names, or the first lasting one (RELAY_FLAG_STAY) of them. */
     RelayPoint* find(u32 place, const wld::chr::Chr* chr, const char* path);
-    /** The next such point after `prev`, or the first when `prev` is null. */
+    /** The same among the points after `prev`, or among all when `prev` is null. */
     RelayPoint* findNext(const RelayPoint* prev, u32 place, const wld::chr::Chr* chr, const char* path);
-    /** The first point of place `place` whose other side is of the kind `objType`. */
+    /** The last point of place `place` whose other side is of the kind `objType`, or the first lasting one of them. */
     RelayPoint* findObjType(u32 place, s32 objType);
 
     RelayPoint m_Points[POINT_MAX];     // 0x0000

@@ -42,8 +42,8 @@ public:
     u8 pad_52[0x54 - 0x52];
     f32 m_DrawDebugRange = 800.0f;  // 0x54
     f32 m_DrawDebugHeight = 10.0f;  // 0x58
-    // The partners' field abilities cannot reach the map objects
-    // (mobj::SetDisableAccessFromPartyAbility).
+    // Meant for the partners' field abilities (mobj::SetDisableAccessFromPartyAbility): while it is set, no map
+    // object reacts to any hit (Mobj::canReact).
     bool m_AccessFromPartyDisabled;  // 0x5c
 };
 static_assert(sizeof(Manager) == 0x60, "Manager layout");

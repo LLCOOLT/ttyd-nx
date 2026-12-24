@@ -931,8 +931,8 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     context->m_ScriptContext->SetCustomFlag(true);
     context->m_RunCtrl = runCtrl;
     context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
-                       ((flags & 1) ? Context::FLAG_LATE : 0) |
-                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+                       ((flags & CONTEXT_LATE) ? Context::FLAG_LATE : 0) |
+                       ((flags & CONTEXT_MAIN_THREAD) ? 0 : Context::FLAG_MULTI_THREAD);
 
     m_ScriptMutex.Lock();
     Context** link = &m_ContextLists[context->m_Priority];
@@ -1884,8 +1884,8 @@ inline __attribute__((always_inline)) ContextHandle Manager::startContext(Contex
     context->m_ScriptContext->SetCustomFlag(true);
     context->m_RunCtrl = runCtrl;
     context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
-                       ((flags & 1) ? Context::FLAG_LATE : 0) |
-                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+                       ((flags & CONTEXT_LATE) ? Context::FLAG_LATE : 0) |
+                       ((flags & CONTEXT_MAIN_THREAD) ? 0 : Context::FLAG_MULTI_THREAD);
     m_ScriptMutex.Lock();
     Context** link = &m_ContextLists[context->m_Priority];
     Context* last = *link;
@@ -1978,8 +1978,8 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
     context->m_ScriptContext->SetCustomFlag(true);
     context->m_RunCtrl = runCtrl;
     context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
-                       ((flags & 1) ? Context::FLAG_LATE : 0) |
-                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+                       ((flags & CONTEXT_LATE) ? Context::FLAG_LATE : 0) |
+                       ((flags & CONTEXT_MAIN_THREAD) ? 0 : Context::FLAG_MULTI_THREAD);
 
     m_ScriptMutex.Lock();
     Context** link = &m_ContextLists[context->m_Priority];

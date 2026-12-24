@@ -27,7 +27,10 @@
 namespace collision {
 namespace hit {
 
-/** Whether something of the map stands in the wind's way beside Mario, within `scale` times the width of its shape. */
+/**
+ * Whether the map shape "A_hako_hako" is the first thing in the wind's way beside Mario, within `scale` times the width
+ * of its shape.
+ */
 // FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) bool ShapeObj::isHitMap(f32 scale, ShapeObj* wind) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
@@ -646,7 +649,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     }
     onSlopeWall = false;
     slopeWallAttribute = 0;
-    // Three flags of the frame not traced yet, and headBlocked.
+    // Unknown: what the first three are for; nothing else reads them.
     reserved_12ce2 = false;
     reserved_12ce3 = false;
     reserved_12ce4 = false;

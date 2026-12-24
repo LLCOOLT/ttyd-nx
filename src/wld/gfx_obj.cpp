@@ -345,7 +345,7 @@ __attribute__((always_inline)) static inline void SetDepthTest(gfx::SceneObj* sc
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void CreateCommandBuffer(gfx::RenderObj* obj, size_t commandSize, size_t controlSize) {
     gfx::CommandBuffer::InitArg arg;
-    arg.m_Type = 1;
+    arg.m_Type = nn::gfx::CommandBufferType_Nested;
     arg.m_CommandSize = commandSize;
     arg.m_ControlSize = controlSize;
     arg.m_Name = obj->m_Name;
@@ -479,7 +479,7 @@ __attribute__((always_inline)) static inline void SetFrameBuffer(gfx::EffectDraw
     obj->m_FrameBuffer = frameBuffer;
 }
 
-/** The copies of the screen the forward effects read: the colour and the depth. */
+/** Gives an effect pass the colour buffer `name` to read. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void SetColorCapture(gfx::EffectDrawObj* obj, const char* name) {
     obj->m_ColorCapture = obj->m_Manager->findColorBuffer(name);
@@ -491,19 +491,19 @@ __attribute__((always_inline)) static inline void SetDepthCapture(gfx::EffectDra
     obj->m_DepthCapture = obj->m_Manager->findDepthBuffer(name);
 }
 
-/** The depth buffer `obj` binds in place of its frame buffer's. */
+/** Makes `obj` bind `depth` in place of its frame buffer's depth. */
 __attribute__((always_inline)) static inline void SetReplacementDepth(gfx::EffectDrawObj* obj,
                                                                       gfx::DepthBuffer* depth) {
     obj->m_ReplacementDepth = depth;
 }
 
-/** The light group `scene` is lit with. */
+/** Lights `scene` with the lights of `group`. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void SetLightGroup(gfx::SceneObj* scene, gfx::LightGroup* group) {
     scene->m_LightGroup = group;
 }
 
-/** The decal pass whose opacity `decal` reads. */
+/** Makes `decal` read the opacity that the decal pass `source` drew. */
 __attribute__((always_inline)) static inline void SetOpacitySource(gfx::DecalRendererOnOcclusion* decal,
                                                                    gfx::DecalRendererOnOcclusion* source) {
     decal->m_OpacitySource = source;
@@ -620,7 +620,9 @@ void GfxObj::initialize() {
     camera2d->m_Projection->m_Far = 2000.0f;
     camera2d->m_Projection->setTypeToOrtho(false);
     m_Scenes[0].m_Camera2d = camera2d;
-    gfx::SceneObj* fldScene2d = Create2dScene("fldScene2d", 0xe8, camera2d, 0x33f, false);
+    gfx::SceneObj* fldScene2d = Create2dScene(
+        "fldScene2d", 0xe8, camera2d,
+        gfx::element::COLLECT_ALL & ~(gfx::element::COLLECT_AFTER_PP_2D | gfx::element::COLLECT_CAPTURE_UI), false);
     CreateCommandBuffer(fldScene2d, 0x100000, 0xc000);
     m_Scenes[0].m_SceneObj2d = fldScene2d;
     m_Scenes[0].m_Camera2dEarly = m_Scenes[0].m_Camera2d;
@@ -1070,7 +1072,7 @@ void GfxObj::initialize() {
         math::Vec3* pworld = reinterpret_cast<math::Vec3*>(worldBuf);
         // FAKE: the empty asm has no effect; it hides the pointers from the compiler, which keeps the order
         // of the code.
-        asm volatile("" : "+r"(self), "+r"(py), "+r"(px), "+r"(pscreen), "+r"(pworld));
+        FAKE_VALUE5_VOLATILE(self, py, px, pscreen, pworld);
         gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         FAKE_BARRIER();
         new (worldBuf) math::Vec3(renderer->m_PlayerPosition + math::Vec3(0.0f, 2.0f, 0.0f));
@@ -1979,7 +1981,10 @@ u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep)
     return loaded;
 }
 
-/** Resets part `what` of the field's scene: 0 clears the lights, 1 hides the monitor scene. */
+/**
+ * Resets part `what` of the field's scene: 0 clears the lights, 1 hides the monitor scene. Does nothing for
+ * another `category`.
+ */
 void GfxObj::resetScene(Category category, s32 what) {
     if (category != CATEGORY_FLD) {
         return;

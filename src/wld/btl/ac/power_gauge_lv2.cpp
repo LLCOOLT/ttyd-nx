@@ -29,7 +29,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 POWER_LV2_STEP_RUN = 1000;  // holding A fills the gauge
 const s32 POWER_LV2_STEP_CONFUSED = 1001;  // a confused unit's result, after a delay
 const s32 POWER_LV2_STEP_JUDGED = 1002;
@@ -55,10 +55,10 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
  */
 s32 PowerGaugeLv2Main() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGaugeLv2>()->start();
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGELV2_LV] = 0;
         ac->m_ResultAC = ACRESULT_NONE;
         ac->m_Result = ACSTATUS_WAIT;
@@ -95,11 +95,11 @@ s32 PowerGaugeLv2Main() {
                 out = Irand(ac->m_Params[3] - 1) + 1;
             }
             ac->m_Delay = 30.0f;
-            ac->m_Timer = POWER_LV2_STEP_CONFUSED;
+            ac->m_Step = POWER_LV2_STEP_CONFUSED;
             ac->m_OutputParams[ACOUTPUTPARAM_POWERGAUGELV2_LV] = out;
             return 1;
         }
-        ac->m_Timer = POWER_LV2_STEP_RUN;
+        ac->m_Step = POWER_LV2_STEP_RUN;
     }
         // fallthrough
     case POWER_LV2_STEP_RUN: {
@@ -117,7 +117,7 @@ s32 PowerGaugeLv2Main() {
                 }
                 ac->m_ResultCountAC++;
             }
-            ac->m_Timer = POWER_LV2_STEP_JUDGED;
+            ac->m_Step = POWER_LV2_STEP_JUDGED;
             return 1;
         }
         u32 held = ac->m_PowerLv2Key & g_BtlPads[0].m_Hold[0];
@@ -182,7 +182,7 @@ s32 PowerGaugeLv2Main() {
     case POWER_LV2_STEP_STOP:
         ac->m_PowerLv2EndWait = 30.0f;
         ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
-        ac->m_Timer = POWER_LV2_STEP_CLOSE_WAIT;
+        ac->m_Step = POWER_LV2_STEP_CLOSE_WAIT;
         // fallthrough
     case POWER_LV2_STEP_CLOSE_WAIT:
         ac->m_PowerLv2EndWait -= FrameStep();
@@ -193,7 +193,7 @@ s32 PowerGaugeLv2Main() {
             ui::UIPowerGaugeLv2* disp = g_BattleWork->m_UIManager->getUI<ui::UIPowerGaugeLv2>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::POWER_GAUGE_LV2_STATE_END;
-            ac->m_Timer = POWER_LV2_STEP_CLOSED;
+            ac->m_Step = POWER_LV2_STEP_CLOSED;
         }
         return 1;
     case POWER_LV2_STEP_CLOSED:
@@ -216,7 +216,7 @@ s32 PowerGaugeLv2Result() {
 void PowerGaugeLv2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
-        ac->m_Timer = POWER_LV2_STEP_STOP;
+        ac->m_Step = POWER_LV2_STEP_STOP;
     }
 }
 

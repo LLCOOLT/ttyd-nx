@@ -46,6 +46,8 @@ SceneRegistrar s_Registrar(&s_Entry);
 
 // The frames each logo stays up.
 const f32 LOGO_FRAMES = 70.0f;
+// PouchData::buttonHold with any button, the d-pad included. Bits 1 to 3 are never set.
+const s32 ANY_BUTTON = 0xfff1;
 
 /** Fades channel `ch` with `name` unless a fade was queued for it. */
 inline void RunFade(s32 ch, const char* name, s32 msec) {
@@ -166,8 +168,9 @@ Scene* A_Logo::Create(Manager* manager, const char* name) {
 }
 
 /**
- * Shows one logo after the other and loads the common data between them, then waits for it and for the sounds. Once a
- * game has been saved, a button skips to the title.
+ * Shows one logo after the other and loads the common data between them, then waits for it and for the sounds. Then comes
+ * the title, or the title demo once a game past the opening has been saved. With the demo next, a button skips to the
+ * title.
  */
 bool A_Logo::exec() {
     // Once the save system's tasks are idle, preload the first map's files: the title demo's
@@ -177,8 +180,8 @@ bool A_Logo::exec() {
         fs::g_Manager->preLoad(m_IsDemo ? "dmo_00" : "sys_03", true, false, false);
         m_Started = true;
     }
-    // With the demo next, any button but the d-pad skips the logos.
-    if (m_Step <= 6 && m_Step != STEP_IS_LOGO && m_IsDemo && (pouch::g_PouchData->buttonHold[0] & 0xfff1) != 0) {
+    // With the demo next, any button skips the logos; the sticks do not.
+    if (m_Step <= 6 && m_Step != STEP_IS_LOGO && m_IsDemo && (pouch::g_PouchData->buttonHold[0] & ANY_BUTTON) != 0) {
         RunFade(5, "black_out", 500);
         m_Step = STEP_SKIP;
     }
@@ -318,7 +321,7 @@ bool A_Logo::exec() {
     return false;
 }
 
-/** Frees the logos and their files. */
+/** Frees the logos and their files, and removes the camera and the scene. */
 A_Logo::~A_Logo() {
     for (s32 i = 0; i < LOGO_COUNT; i++) {
         if (m_Logos[i] != nullptr) {

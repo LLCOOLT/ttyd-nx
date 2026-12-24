@@ -108,12 +108,15 @@ static inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
     }
 }
 
+// UIAudienceAttack::m_State besides the values of ui.h: hidden because the ring closed.
+const s32 AUDIENCE_ATTACK_STATE_RING_CLOSED = 2;
+
 /**
- * Hides the audience attack button while it is up and gives it the state `state`: 0 for good, 2 until the
- * ring opens again (openRing).
+ * Hides the audience attack button while it is up and gives it the state `state`: AUDIENCE_ATTACK_STATE_NONE
+ * for good, AUDIENCE_ATTACK_STATE_RING_CLOSED until the ring opens again (openRing).
  */
 static inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
-    if (attack->m_State != 0 && attack->m_State != 3) {
+    if (attack->m_State != ui::AUDIENCE_ATTACK_STATE_NONE && attack->m_State != ui::AUDIENCE_ATTACK_STATE_END) {
         attack->m_Button->hide();
         attack->m_Button->deleteAnime(0);
         attack->m_State = state;
@@ -140,59 +143,59 @@ void CommandWork::endRing() {
     m_Flags &= ~COMMAND_FLAG_RING;
 }
 
+/** Closes the partner change's list. */
 // FAKE: noinline: the original calls it out of line, and clang would inline it.
-/** Closes the partner list. */
-__attribute__((noinline)) void CommandWork::closeSubList() {
+__attribute__((noinline)) void CommandWork::closeChangePartyList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
-    m_Flags &= ~COMMAND_FLAG_SUB_LIST;
+    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
 /** Closes the tactics list and the ring. */
-void CommandWork::closeSubListAndRing() {
+void CommandWork::closeOperationListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
-    m_Flags &= ~COMMAND_FLAG_SUB_LIST;
+    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-void CommandWork::closeSubListAndKeyAssign() {
+void CommandWork::endChangePartyList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
-    m_Flags &= ~COMMAND_FLAG_KEY_ASSIGN_LIST;
+    m_Flags &= ~COMMAND_FLAG_CHANGE_PARTY_LIST;
 }
 
 // FAKE: noinline: the original calls it out of line, and clang would inline it.
-__attribute__((noinline)) void CommandWork::cancelSubList() {
+__attribute__((noinline)) void CommandWork::cancelChangePartyList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
-    m_Flags &= ~COMMAND_FLAG_SUB_LIST;
+    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-/** Slides the item use list out and closes the ring. */
-void CommandWork::cancelRingList() {
+/** Slides the multi-item list out and closes the ring. */
+void CommandWork::cancelMultiItemList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
-    m_Flags &= ~COMMAND_FLAG_RING_LIST;
+    m_Flags &= ~COMMAND_FLAG_MULTI_ITEM_LIST;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Closes the weapon or item list. */
-__attribute__((noinline)) void CommandWork::closeOperationList() {
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+__attribute__((noinline)) void CommandWork::closeWeaponList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
-    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
+    m_Flags &= ~COMMAND_FLAG_WEAPON_LIST;
 }
 
 /** Slides the weapon or item list out. */
-void CommandWork::cancelOperationList() {
+void CommandWork::cancelWeaponList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
-    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
+    m_Flags &= ~COMMAND_FLAG_WEAPON_LIST;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Closes the weapon or item list and the ring. */
-__attribute__((noinline)) void CommandWork::closeOperationListAndRing() {
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
+__attribute__((noinline)) void CommandWork::closeWeaponListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
-    m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
+    m_Flags &= ~COMMAND_FLAG_WEAPON_LIST;
 }
 
 /** The keys of the battle's pad 0 pressed this frame. */
@@ -236,7 +239,7 @@ static inline void PushDisabledButtons(ui::UICommandList* list) {
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline bool IsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
-    return command->m_EventStarted != 0 || command->m_RingTurning;
+    return command->m_EventStarted != 0 || command->m_InputReady;
 }
 
 // The battle pad key that opens the tattle list from the ring (bit 0 of the battle pad's keys).
@@ -259,9 +262,9 @@ void CommandWork::openRing(s32 mode) {
     }
     wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
     ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
-    if (attack->m_State == 2) {
+    if (attack->m_State == AUDIENCE_ATTACK_STATE_RING_CLOSED) {
         attack->m_Position = {0.0f, 0.0f, 0.0f};
-        attack->m_State = 1;
+        attack->m_State = ui::AUDIENCE_ATTACK_STATE_SHOWN;
     }
     m_RingFlag = false;
     m_RingWork = 0.0f;
@@ -576,7 +579,7 @@ bool CommandWork::mainRing() {
  * One frame of the partner list: moves the cursor and takes A (change to the partner) or B (back). True once
  * the choice is made.
  */
-bool CommandWork::mainSubList() {
+bool CommandWork::mainChangePartyList() {
     if (!IsCommandInputReady()) {
         return false;
     }
@@ -590,7 +593,7 @@ bool CommandWork::mainSubList() {
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 0);
             EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
-            m_Flags &= ~COMMAND_FLAG_KEY_ASSIGN_LIST;
+            m_Flags &= ~COMMAND_FLAG_CHANGE_PARTY_LIST;
             return true;
         }
         if (m_EventStarted == 0) {
@@ -625,17 +628,17 @@ bool CommandWork::mainSubList() {
     if (PadTrigger() & BTLPAD_B) {
         snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-            closeSubList();
+            closeChangePartyList();
             m_State = COMMAND_STATE_RING_REOPEN;
             return true;
         }
-        cancelSubList();
+        cancelChangePartyList();
         m_State = COMMAND_STATE_OPERATION_REOPEN;
         return true;
     }
     if (startAudienceAttack()) {
         m_EventStarted = 1;
-        closeSubListAndKeyAssign();
+        endChangePartyList();
     }
     return false;
 }
@@ -708,7 +711,7 @@ void CommandWork::makeMultiItemTable() {
 }
 
 /** One frame of the item use list (one item, Double Dip, Triple Dip). True once the choice is made. */
-bool CommandWork::mainRingList() {
+bool CommandWork::mainMultiItemList() {
     CommandCursor* cursor = &m_MultiItemCursor;
     // With the menu's event started, the cursor kept is taken at once when it can be (the event
     // stays started for it).
@@ -728,7 +731,7 @@ bool CommandWork::mainRingList() {
             m_MultiItemKind = m_MultiItems[cursor->m_Index].m_Kind;
             m_State = COMMAND_STATE_WEAPON_OPEN;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
-            m_Flags &= ~COMMAND_FLAG_RING_LIST;
+            m_Flags &= ~COMMAND_FLAG_MULTI_ITEM_LIST;
             return true;
         }
         if (m_EventStarted == 0) {
@@ -770,12 +773,12 @@ bool CommandWork::mainRingList() {
         snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
         m_State = COMMAND_STATE_RING_REOPEN;
-        m_Flags &= ~COMMAND_FLAG_RING_LIST;
+        m_Flags &= ~COMMAND_FLAG_MULTI_ITEM_LIST;
         return true;
     }
     if (startAudienceAttack()) {
         m_EventStarted = 1;
-        cancelRingList();
+        cancelMultiItemList();
     }
     return false;
 }
@@ -784,7 +787,7 @@ bool CommandWork::mainRingList() {
  * One frame of the tactics list (m_Operations): an operation with an event of its own, or the change of
  * partner. True once the choice is made.
  */
-bool CommandWork::mainSubListOverRing() {
+bool CommandWork::mainOperationList() {
     if (m_EventStarted != 0) {
         m_RestoreCursor = 0;
         m_EventStarted = 0;
@@ -824,7 +827,7 @@ bool CommandWork::mainSubListOverRing() {
                 g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 0);
                 EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
             }
-            m_Flags &= ~COMMAND_FLAG_SUB_LIST;
+            m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
             return true;
         }
         snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -864,12 +867,12 @@ bool CommandWork::mainSubListOverRing() {
         snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
         m_State = COMMAND_STATE_RING_REOPEN;
-        m_Flags &= ~COMMAND_FLAG_SUB_LIST;
+        m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
         return true;
     }
     if (startAudienceAttack()) {
         m_EventStarted = 1;
-        closeSubListAndRing();
+        closeOperationListAndRing();
     }
     return false;
 }
@@ -1019,14 +1022,14 @@ void CommandWork::openWeaponList(s32 kind, s32 mode) {
     CommandCursor* cursor = GetMenuCursor(this, kind, unit);
     wp->m_UIManager->getUI<ui::UICommandList>()->open(cursor, m_Weapons, mode);
     updateSelectWeaponTable(kind);
-    m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
+    m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_WEAPON_LIST;
 }
 
 /**
  * One frame of the weapon or item list of class `kind` (ACTCLASS_*): the entry chosen goes on to the choice
  * of its target. True once the choice is made.
  */
-bool CommandWork::mainOperationList(s32 kind) {
+bool CommandWork::mainWeaponList(s32 kind) {
     unit::BTLUNIT* act = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     if (m_EventStarted != 0) {
         m_RestoreCursor = 0;
@@ -1052,7 +1055,7 @@ bool CommandWork::mainOperationList(s32 kind) {
             }
             ring->m_ChangeButton->hide();
             ring->m_ChangeButton->deleteAnime(0);
-            m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
+            m_Flags &= ~COMMAND_FLAG_WEAPON_LIST;
             selectWeaponDecide(kind, cursor->m_Index);
             startTargetSelect();
             m_State = COMMAND_STATE_TARGET_OPEN;
@@ -1100,21 +1103,21 @@ bool CommandWork::mainOperationList(s32 kind) {
             // The items with a Double or Triple Dip: back to the multi-item list.
             if (act->m_MultiItemState == UNIT_MOVE_STATE_NORMAL) {
                 snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-                cancelOperationList();
+                cancelWeaponList();
                 m_State = COMMAND_STATE_MULTI_ITEM_REOPEN;
             } else {
-                cancelOperationList();
+                cancelWeaponList();
                 m_State = COMMAND_STATE_MULTI_ITEM_CANCEL_OPEN;
             }
             return true;
         }
         snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-        closeOperationList();
+        closeWeaponList();
         m_State = COMMAND_STATE_RING_REOPEN;
         return true;
     }
     if (startAudienceAttack()) {
-        closeOperationListAndRing();
+        closeWeaponListAndRing();
         m_EventStarted = 1;
     }
     return false;
@@ -1571,9 +1574,9 @@ static inline __attribute__((always_inline)) bool IsGuestReady(const AudienceMem
 /** detectPakkunEatTarget for PHASE_REACTION_PICK (audience_status.cpp). */
 s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no);
 
+/** Whether the event `src` names runs. */
 // FAKE: always_inline, and the callers pass an empty handle by value only so that each call has a copy of its
 // own.
-/** Whether the event `src` names runs. */
 static inline __attribute__((always_inline)) bool IsRunningEventCopy(as::ContextHandle ev, const as::ContextHandle& src) {
     ev = src;
     return unit::IsRunningEvent(ev);
@@ -4540,7 +4543,7 @@ as::ContextHandle AudienceWork::runMemberEvent(s32 no, bool back, const char* na
     if (as::g_Manager->findFunction(module, format("void %s(int no, int front)", func).c_str()) != nullptr) {
         member->m_Event = as::g_Manager->createNamedContext(format("aud_%d_%s", no, name).c_str(), script->getScript(),
                                                             format("void %s(int no, int front)", func).c_str(), 0,
-                                                            0x80, 2);
+                                                            0x80, as::CONTEXT_MAIN_THREAD);  // 0x80: AS_RUNCTRL_BATTLE
         if (member->m_Event.get() != nullptr) {
             member->m_Event.get()->m_ScriptContext->SetArgDWord(0, no);
             as::Context* context = member->m_Event.get();
@@ -5569,9 +5572,9 @@ void AudienceWork::settingAudience() {
     }
 }
 
+/** The member's model, or null once it is gone, with its first animation in `anime`. */
 // FAKE: the look-up of the model's handle written out, so that the animation's name is read before its serial
 // is tested.
-/** The member's model, or null once it is gone, with its first animation in `anime`. */
 inline base::Model* ModelWithAnime(const AudienceMember* member, const char*& anime) {
     u32 slotIndex = member->m_Model.m_Index;
     ::util::HandleSlot* slots = ::util::g_HandleSlots[member->m_Model.m_Type];
@@ -5676,7 +5679,7 @@ void AudienceWork::mainEvent() {
             member->m_Model->m_CurrentObj = 0;
             gfx::SrtOrderRotateVec3* rotate = member->m_Model->getSrt().m_Rotate1;
             if (rotate->m_AxisOrder != 3) {
-                rotate->m_AxisOrder = 3;
+                rotate->m_AxisOrder = 3;  // chr::ROTATE_ZXY
                 *rotate->m_OwnerDirty = true;
             }
             member->m_Model->getSrt().m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
@@ -5907,6 +5910,7 @@ void AudienceWork::mainMember() {
                 !(g_BattleWork->m_Audience->m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) {
                 break;
             }
+            // BUG: this waits for the model of the item in slot 0, not for this item's.
             if (chr::Chr* item0Chr = m_Items[0].m_Mobj.get()) {
                 if (!item0Chr->m_StateReady) {
                     break;
@@ -8573,8 +8577,7 @@ void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit) {
 }
 
 /**
- * The state of sequence `type` of the battle (GameCube TTYD's BattleGetSeq). Out of line as
- * BattleGetUnitPtr: seqTurn reads its state through it, so the battle work is read again after it.
+ * The state of sequence `type` of the battle (GameCube TTYD's BattleGetSeq).
  */
 s32 BattleGetSeq(BattleWork* work, s32 type) {
     switch (type) {

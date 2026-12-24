@@ -1,5 +1,5 @@
-// The node of a model that holds one object built from a resource model, and the model's sound signal
-// target (wld::base::SoundSignalTarget): one unit in main, after wld/base/model's throw stubs.
+// The node of a model that holds one object built from a resource model (wld::base::Node), and what the model's sound
+// and effect signals follow (wld::base::SoundSignalTarget).
 
 #include "wld/base/model.h"
 
@@ -32,7 +32,10 @@
 namespace wld {
 namespace base {
 
-// 0x71003c91dc
+/**
+ * Builds the render object `name` from `res` in the model's scene (a PeraChara for `type` 1, else a DefaultObj)
+ * and adds it to the scene. `option` is not used.
+ */
 Node::Node(Model* model, const char* name, res::ResModel* res, s32 type, const s32& option) {
     (void)option;
     obj = nullptr;
@@ -59,12 +62,15 @@ Node::Node(Model* model, const char* name, res::ResModel* res, s32 type, const s
 
 namespace {
 
-// The point table of a light animation file's external data (fs::LightResFile::m_ExternalFile
-// and m_ExternalData): a count, then 0x60-byte named points.
+/**
+ * The point table of a light animation file: the header (fs::LightResFile::m_ExternalFile) with the number of points,
+ * and the named points (m_ExternalData).
+ */
 struct LightPointHeader {
     u32 m_Version;
     u32 m_Count;  // 0x4
 };
+/** A named point of a light animation file. */
 struct LightPoint {
     char m_Name[0x24];
     nn::util::Float3 m_Pos;  // 0x24
@@ -73,13 +79,13 @@ struct LightPoint {
 
 }  // namespace
 
-// 0x71003c92a8
+/** Always true: the target goes with its model. */
 bool SoundSignalTarget::isAlive() { return true; }
 
-// 0x71003c92b0
+/** Whether the current render object is shown. */
 bool SoundSignalTarget::isDisp() { return (m_Model->getObj()->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
 
-// 0x71003c92d4
+/** The frame of the animation in slot `index`, 0 for none. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -88,7 +94,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x71003c930c
+/** The last frame of the animation in slot `index`, 0 for none. */
 f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -97,7 +103,7 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x71003c9344
+/** The frame of the light animation in slot `index`, 0 while none plays. */
 f32 SoundSignalTarget::getLightAnimeFrame(s32 index) {
     gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
     if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
@@ -106,7 +112,7 @@ f32 SoundSignalTarget::getLightAnimeFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x71003c938c
+/** The last frame of the light animation in slot `index`, 0 while none plays. */
 f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) {
     gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
     if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
@@ -115,13 +121,13 @@ f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x71003c93d4
+/** Always true for a model. */
 bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
 
-// 0x71003c93dc
+/** The name of the current render object. */
 const char* SoundSignalTarget::getName() { return m_Model->getCurrentObj()->m_Name; }
 
-// 0x71003c940c
+/** Despite its name, the name of the first model in the current render object's file; null without models. */
 const char* SoundSignalTarget::getAnimeName() {
     const nn::g3d::ResDic* dic = m_Model->getObj()->m_G3dFile->GetModelDic();
     if (dic == nullptr) {
@@ -130,13 +136,16 @@ const char* SoundSignalTarget::getAnimeName() {
     return dic->GetKeyString(0);
 }
 
-// 0x71003c9440
+/** The position of the current render object. */
 snd::fnd::Vec3 SoundSignalTarget::getPosition() {
     const float32x4_t& pos = m_Model->getObj()->m_Translate->m_Vec;
     return snd::fnd::Vec3(pos[0], pos[1], pos[2]);
 }
 
-// 0x71003c9478
+/**
+ * The place of the bone `bone` of the current render object, or of the light point `bone` for a name that starts with
+ * "*" (setupPoints). The origin when there is none.
+ */
 snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     if (bone[0] == '*') {
         u32 hash = snd::fnd::CalcCrc32(bone, 0);
@@ -164,15 +173,18 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
 }
 
-// 0x71003c95e4
+/** Runs the animations of the current render object, unless they already ran this frame. */
 void SoundSignalTarget::updateBones() {
     m_Model->getObj()->calcAnimOnce();
 }
 
-// 0x71003c9628
+/** Does nothing. */
 void SoundSignalTarget::update() {}
 
-// 0x71003c962c
+/**
+ * A signal started `voice` for the model: while m_IsActive, the map between the camera and `actor` muffles it
+ * (snd::RayVoice). An owner, a battle map object, keeps it among the sounds of its opening.
+ */
 void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     if (m_IsActive) {
         snd::g_GogoS->m_RayVoice->Add(voice, actor, 2.5f, 2.5f, 1.0f, 3);
@@ -183,7 +195,7 @@ void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     }
 }
 
-// 0x71003c98b4
+/** Collects the named points of the current render object's light animation file, once. */
 void SoundSignalTarget::setupPoints() {
     if (m_Points.size() != 0) {
         return;
@@ -206,11 +218,9 @@ void SoundSignalTarget::setupPoints() {
     }
 }
 
-// 0x71003c9b20
-// 0x71003c9bf0
 SoundSignalTarget::~SoundSignalTarget() {}
 
-// 0x71003c9cd4
+/** Always false: a model is no effect. */
 bool SoundSignalTarget::isEffect() { return false; }
 
 }  // namespace base

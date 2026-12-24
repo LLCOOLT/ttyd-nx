@@ -196,8 +196,8 @@ __attribute__((noinline)) void Npc::resetSwitch() {
 }
 
 /**
- * A flag of the NPC's pre-entry: map id, NPC id, `suffix` ("_FLAG" while it may run,
- * "_FIN_FLAG" once it ran).
+ * A flag of the NPC's pre-entry: map id, NPC id, `suffix` ("_FIN_FLAG": the entry is over; "_FLAG": isPreEntry only
+ * reads it).
  */
 static std::string PreEntryFlag(Npc* npc, const char* suffix) {
     std::string flag;
@@ -207,7 +207,7 @@ static std::string PreEntryFlag(Npc* npc, const char* suffix) {
     return flag;
 }
 
-/** Whether the NPC's entry script has not run yet. */
+/** Whether the NPC has an id and its "_FLAG" flag is not set: its entry script is still to run. */
 bool Npc::isPreEntry() {
     if (m_Dispos.npcId == nullptr) {
         return false;
@@ -1013,6 +1013,7 @@ static inline as::string GetActionFuncName(const char* prefix, const char* categ
     return prefix != nullptr ? as::string(as::string(prefix) + "::" + category) : as::string(category);
 }
 
+/** SetScriptFunc with `name` by reference. */
 static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
                                      const char* defaultFuncName, as::ScriptHandle script) {
     SetScriptFunc(func, name, funcName, defaultFuncName, script);
@@ -1673,6 +1674,7 @@ inline const btl::data::UNITFIXDATA* FindUnitFixData(const char* name) {
     return (*btl::data::g_UnitFixDataTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
 }
 
+/** The battle data of the unit `name`, which must exist. */
 inline const btl::data::UNITDATA* FindUnitData(const char* name) {
     return (*btl::data::g_UnitDataTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
 }
@@ -1928,7 +1930,8 @@ static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const
         npc->m_Gmap != nullptr ? npc->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript() : as::ScriptHandle();
     as::string ctxName = RangeActionName(npc, suffix);
     std::string decl = func.empty() ? std::string() : RangeActionDecl(func);
-    as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, ACTION_RUN_CTRL_NPC, 2);
+    as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(),
+                                                              0, ACTION_RUN_CTRL_NPC, as::CONTEXT_MAIN_THREAD);
     if (as::Context* context = ctx.get()) {
         context->m_Npc = NpcHandle(npc);
     }
@@ -2034,10 +2037,8 @@ static inline as::HandlePtr* Registered(as::HandlePtr* object) {
     return nullptr;
 }
 
-// FAKE: switchAll's handle to its script, made as a handle to the base class: the pointer the table
-// gives is then stored without a cast. With the cast, code generation keeps one block for the
-// constructor's failed tests, and the allocator loads the table's address again for the serial
-// number.
+// FAKE: switchAll's handle to its script, made as a handle to the base class, so that the pointer from the table is
+// stored without a cast.
 class RegisteredScript {
 public:
     explicit RegisteredScript(as::Script* script) : m_Handle(Registered(script)) {}
@@ -2214,7 +2215,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
                      (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) &
                       collision::hit::SHAPE_GROUP_PLAYER) != 0;
         // FAKE: an empty barrier: the place is read after the tests of the owner.
-        asm volatile("" ::: "memory");
+        FAKE_CLOBBER();
         bool hit = ((flags >> info.m_Place) & 1) != 0;
         return hit & match;
     });
@@ -2304,8 +2305,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     }
 
     if ((flags & static_cast<u64>(PLACES_HAMMER_RANGE)) != 0) {
-        // FAKE: `self` is `this`, written so that the compiler does not know it can't be null; the compare of an
-        // empty entry with it stays.
+        // FAKE: `self` is `this`, written as a value that might be null.
         const Npc* self = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ? nullptr : this;
         bool inEntries = false;
         for (const NpcHandle& entry : npc::g_Manager->m_BattleEntries) {

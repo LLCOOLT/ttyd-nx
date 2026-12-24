@@ -145,7 +145,7 @@ public:
     /** The light group of the current scene. */
     gfx::LightGroup* getLightGroup() const { return m_LightGroups[m_SceneIndex].get(); }
 
-    /** Loads the render parameters `id` ahead of their use. */
+    /** Loads the light probes `id` ahead of the render parameters that use them. */
     void preLoadRenderParams(const char* id);
     /** Switches to the render parameters `id`. */
     void changeRenderParams(const char* id, bool inheritProbe);
@@ -173,7 +173,10 @@ public:
      * (`label` when null), trying `preferred` first.
      */
     void setupMapGfx(Category category, const char* label, const char* params, const char* preferred);
-    /** Resets part `what` of `category`'s scene: 0 clears the lights, 1 hides the monitor scene. */
+    /**
+     * Resets part `what` of the field's scene: 0 clears the lights, 1 hides the monitor scene. Does nothing for
+     * another `category`.
+     */
     void resetScene(Category category, s32 what);
 
     /** The scene object of the scene in use. */

@@ -135,16 +135,17 @@ public:
     nn::util::Vector3fType m_Vectors[8];        // 0x470: zero after initialize
     /** The texture slot the map is bound to for a shadow number (by default 8 past it). */
     std::function<int(int)> m_GetTextureSlot;   // 0x4f0
-    // Set by DepthShadowObj's update; the second makes _drawCommon draw through another path.
-    bool m_IsUpdated = false;                   // 0x520
-    bool m_UsesFilter = false;                  // 0x521
+    // DepthShadowObj's "extNewMethod": calcMatrices leaves out the light space perspective.
+    bool m_UsesExtNewMethod = false;            // 0x520
+    // calcMatrices could work out the light's view; without it no element is drawn into the map.
+    bool m_HasView = false;                  // 0x521
     u8 pad_522[0x530 - 0x522];
 };
 static_assert(sizeof(Shadow) == 0x530, "Shadow layout");
 static_assert(offsetof(Shadow, m_Manager) == 0x18, "Shadow layout");
 static_assert(offsetof(Shadow, m_Viewport) == 0xa8, "Shadow layout");
 static_assert(offsetof(Shadow, m_SecondParams) == 0x2a8, "Shadow layout");
-static_assert(offsetof(Shadow, m_UsesFilter) == 0x521, "Shadow layout");
+static_assert(offsetof(Shadow, m_HasView) == 0x521, "Shadow layout");
 static_assert(offsetof(Shadow::Params, m_Direction) == 0x1d0, "Shadow::Params layout");
 
 }  // namespace shadow

@@ -28,7 +28,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 SIGNAL_STEP_NEXT = 1000;  // the next signal
 const s32 SIGNAL_STEP_RUN = 1001;  // judges the presses
 const s32 SIGNAL_STEP_DONE = 1002;
@@ -65,7 +65,7 @@ s32 SignalTimingMain() {
     bool loop;
     do {
         loop = false;
-        switch (ac->m_Timer) {
+        switch (ac->m_Step) {
         case AC_STEP_INIT: {
             ac->m_ResultAC = ACRESULT_NONE;
             ac->m_Result = ACSTATUS_WAIT;
@@ -117,7 +117,7 @@ s32 SignalTimingMain() {
                 break;
             }
             ac->m_SignalCurrentKey = ac->m_SignalKeys[0];
-            ac->m_Timer = AC_STEP_READY;
+            ac->m_Step = AC_STEP_READY;
             break;
         }
         case AC_STEP_START: {
@@ -133,7 +133,7 @@ s32 SignalTimingMain() {
                 ac->m_Result = ACSTATUS_SUCCESS;
                 ac->m_ResultAC = ACRESULT_SUCCESS;
                 ac->m_AutoSuccessCount--;
-                ac->m_Timer = SIGNAL_STEP_DONE;
+                ac->m_Step = SIGNAL_STEP_DONE;
                 loop = true;
                 break;
             }
@@ -142,7 +142,7 @@ s32 SignalTimingMain() {
         case SIGNAL_STEP_NEXT: {
             s32 interval = ac->m_Params[2];
             ac->m_SignalJudged = 0;
-            ac->m_Timer = SIGNAL_STEP_RUN;
+            ac->m_Step = SIGNAL_STEP_RUN;
             ac->m_SignalIndex++;
             ac->m_SignalNextFrame = ac->m_SignalIndex * interval - 1;
             // fall through
@@ -200,7 +200,7 @@ s32 SignalTimingMain() {
                             ac->m_SignalResults[ac->m_SignalStep - ac->m_Params[6]] = 1;
                             ac->m_ResultAC = ACRESULT_SUCCESS;
                             if (ac->m_SignalIndex >= ac->m_Params[0] + ac->m_Params[6]) {
-                                ac->m_Timer = SIGNAL_STEP_DONE;
+                                ac->m_Step = SIGNAL_STEP_DONE;
                                 ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                                 ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
                                                                                            : ACSTATUS_FAILED;
@@ -211,7 +211,7 @@ s32 SignalTimingMain() {
                             }
                         }
                         if (ac->m_Flag & ACFLAG_SIGNALTIMING_SUCCESS_QUICK_END) {
-                            ac->m_Timer = SIGNAL_STEP_DONE;
+                            ac->m_Step = SIGNAL_STEP_DONE;
                             ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                             ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
                                                                                        : ACSTATUS_FAILED;
@@ -264,9 +264,9 @@ s32 SignalTimingMain() {
             s32 time = static_cast<s32>(ac->m_SignalTime);
             if (ac->m_SignalIndex * ac->m_Params[2] <= time) {
                 if (ac->m_SignalIndex < ac->m_Params[0] + ac->m_Params[6]) {
-                    ac->m_Timer = SIGNAL_STEP_NEXT;
+                    ac->m_Step = SIGNAL_STEP_NEXT;
                 } else {
-                    ac->m_Timer = SIGNAL_STEP_DONE;
+                    ac->m_Step = SIGNAL_STEP_DONE;
                     ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                     ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
                                                                                : ACSTATUS_FAILED;
@@ -276,7 +276,7 @@ s32 SignalTimingMain() {
             break;
         }
         case SIGNAL_STEP_DONE:
-            ac->m_Timer = SIGNAL_STEP_WAIT_STOP;
+            ac->m_Step = SIGNAL_STEP_WAIT_STOP;
             break;
         case SIGNAL_STEP_WAIT_STOP:
             // Waits for SignalTimingStop (SIGNAL_STEP_STOP).
@@ -285,7 +285,7 @@ s32 SignalTimingMain() {
             ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
             ac->m_SignalInWindow = false;
             ac->m_SignalEndWait = 30.0f;
-            ac->m_Timer = SIGNAL_STEP_CLOSE_WAIT;
+            ac->m_Step = SIGNAL_STEP_CLOSE_WAIT;
             break;
         case SIGNAL_STEP_CLOSE_WAIT:
             ac->m_SignalEndWait -= FrameStep();
@@ -296,7 +296,7 @@ s32 SignalTimingMain() {
                 ui::UISignalTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UISignalTiming>();
                 disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
                 disp->m_State = ui::SIGNAL_TIMING_STATE_END;
-                ac->m_Timer = SIGNAL_STEP_CLOSED;
+                ac->m_Step = SIGNAL_STEP_CLOSED;
             }
             break;
         case SIGNAL_STEP_CLOSED:
@@ -319,7 +319,7 @@ s32 SignalTimingResult() {
 
 /** Stops the command: moves its step to the stopping one. */
 void SignalTimingStop() {
-    g_BattleWork->m_AC->m_Timer = SIGNAL_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = SIGNAL_STEP_STOP;
 }
 
 }  // namespace ac

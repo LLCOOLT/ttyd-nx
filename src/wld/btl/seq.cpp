@@ -25,7 +25,7 @@
 #include "ui/hud/message_window.h"
 #include "ui/hud/monosiri.h"
 #include "version.h"
-// Not needed here, but the compiler's choices depend on SyncBones being defined.
+// Kept (possibly original): nothing here uses it, but without it the code compiles differently.
 #include "wld/chr/sync_bones.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/audience.h"
@@ -1210,8 +1210,8 @@ static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit)
     return turn != 0;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Whether the unit kind is Vivian's. */
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 __attribute__((noinline)) static bool IsVivian(const std::string& kind) {
     return kind == "UNITKIND_PARTY_VIVIAN";
 }
@@ -1316,7 +1316,7 @@ void CommandWork::seqMove() {
                 BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_UNISON_PHASE_EVENT);
                 continue;
             }
-            if (pouch->majinaiUsed != MAJINAI_DEFENCE_UP) {
+            if (pouch->majinaiEffect != MAJINAI_DEFENCE_UP) {
                 BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_UNISON_PHASE_EVENT);
                 continue;
             }
@@ -1803,9 +1803,9 @@ void CommandWork::seqAct() {
                 g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
             }
         }
-        if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && startAudienceAttack()) {
-            // An attack on the audience between the items of a Double or Triple Dip: the dip goes on to the
-            // next item.
+        if (m_ActKind == ACTKIND_PRESENT_LOOK && startAudienceAttack()) {
+            // While the unit looks at a member of the audience about to throw something, X attacks the member.
+            // A Double or Triple Dip under way goes on to its next item.
             g_BattleWork->m_Audience->m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL;
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
             unit->reserved_1068 = 0;

@@ -87,7 +87,7 @@ void SetBellowsVolume(Player* player, f32 volume) {
 
 }  // namespace
 
-/** Starts to crouch for the super jump. */
+/** Starts to charge the spring jump. */
 void JabaraJump::enter(Player* player) {
     player->setDirFromCamera(true);
     player->changeAnime("睨む", 0, 0.0f, false, false);

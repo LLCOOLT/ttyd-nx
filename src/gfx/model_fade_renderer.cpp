@@ -120,7 +120,7 @@ void ModelFadeRenderer::_initializeState() {
     util::InitializeBlendState(
         reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
                                                offsetof(ModelFadeRenderer, m_TranslucentBlend)),
-        1, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
+        util::BLEND_MODE_ALPHA, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
         info.SetDefault();
         info.SetBlendEnabled(true);
         info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
@@ -133,7 +133,7 @@ void ModelFadeRenderer::_initializeState() {
     });
     util::InitializeBlendState(reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
                                                                       offsetof(ModelFadeRenderer, m_OpaqueBlend)),
-                               0, 1, 0xf, false);
+                               util::BLEND_MODE_OPAQUE, 1, 0xf, false);
 }
 
 ModelFadeRenderer::~ModelFadeRenderer() {}

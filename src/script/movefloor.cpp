@@ -41,7 +41,8 @@ static const s32 MOVE_FLOOR_KIND_UZU = 2;
 static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
     as::Context* context = as::g_Manager
                                ->createNamedContext(("MoveFloor_" + mapobj).c_str(), as::Context::current()->m_Script,
-                                                    "void movefloor::moving_floor()", 0, 0x10, 2)
+                                                    "void movefloor::moving_floor()",
+                                                    0, wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD)
                                .get();
     if (context != nullptr) {
         context->m_LocalWork[0].refString() = mapobj;
@@ -140,7 +141,8 @@ static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f3
                                        const as::string& seid_down, CScriptAny* shareValue) {
     as::Context* context = as::g_Manager
                                ->createNamedContext(("MoveFloor_" + mobjname).c_str(), as::Context::current()->m_Script,
-                                                    "void movefloor::ridedown_floor()", 0, 0x10, 2)
+                                                    "void movefloor::ridedown_floor()",
+                                                    0, wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD)
                                .get();
     if (context != nullptr) {
         *context->m_LocalWork[0].refAny() = *shareValue;

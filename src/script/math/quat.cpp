@@ -21,6 +21,7 @@ static void DestructQuat(Quat* self) { self->~Quat(); }
 
 namespace math {
 
+/** The rotation that a matrix holds. */
 Quat Quat::FromRotationMatrix(const Mtx43& value) { return Quat(nn::util::neon::QuaternionFromMatrix(value._m)); }
 
 /** The rotation by an angle about an axis. */
@@ -38,7 +39,7 @@ Quat Quat::MakeVectorRotation(const Vec3& from, const Vec3& to) {
     return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }
 
-/** The quaternion whose parts are all 0. */
+/** The rotation that turns nothing. Despite its name its parts are not all 0: w is 1. */
 const Quat& Quat::Zero() {
     static const Quat identity(nn::util::Quaternion::ConstantIdentity);
     return identity;

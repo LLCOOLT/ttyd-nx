@@ -605,7 +605,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
 
         // The point the elements are sorted by (the model's position by default), and the bounds
         // the view tests.
-        bool cullsShape = (shape->m_SpecialMask & REFLECTION_FLAG_FACE_TARGET) == 0 && culls;
+        bool cullsShape = (shape->m_SpecialMask & Shape::SPECIAL_MASK_REFLECTION_FACE_TARGET) == 0 && culls;
         // FAKE: the translation is copied as a struct.
         math::Vec3 position = reinterpret_cast<const math::Vec3&>(m_Translate->m_Vec);
         if (m_BoundingType == BOUNDING_TYPE_FIXED) {
@@ -714,9 +714,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         if (isMainPass || type == COLLECT_TYPE_REFLECTION || type == COLLECT_TYPE_VIRTUAL ||
             type == COLLECT_TYPE_PLANAR_SHADOW) {
             // The scene layer: the model's render pass when it is shown as a layer, else the
-            // material's display type; the after-reflection shapes get their own.
+            // material's render path (a RenderPath is an element::COLLECT_* bit); the after-reflection shapes get their own.
             s32 blendType = drawType;
-            s32 collectType = material->m_DisplayType;
+            s32 collectType = material->m_RenderPath;
             if (m_DisplayType == DISPLAY_TYPE_LAYER) {
                 collectType = m_RenderPass;
                 if (collectType == RENDER_PASS_LAYER) {
@@ -1075,6 +1075,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                     RENDER_CATEGORY_PLAYER_SILHOUETTE);
                     manager.add(std::move(draw), arg);
                 }
+                // The passes below store the silhouette in place of the flags; here it is taken out.
                 if (renderFlags == SILHOUETTE_PLAYER) {
                     renderFlags = 0;
                 }
@@ -1091,6 +1092,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     manager.add(std::move(draw), arg);
                 }
                 elementCategory = RENDER_CATEGORY_DEFAULT;
+                // As with SILHOUETTE_PLAYER.
                 if (renderFlags == SILHOUETTE_EVENT) {
                     renderFlags = 0;
                 }
@@ -1159,6 +1161,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             CopiedElementArg copy(base);
             element::ElementArg& arg = copy.m_Arg;
             u32 flags = shape->m_SpecialMask | m_ReflectionFlags;
+            // DepthShadowObj reads the low byte as a signed layer: a SILHOUETTE_* makes it negative.
             s32 renderFlags = m_IsScenery ? element::RENDER_FLAG_SCENERY : m_PlayerSilhouette;
             SetShapeElement(arg, material, shapeObj, &position, element::COLLECT_DEFAULT, drawType,
                             offscreenCategory);
@@ -1187,7 +1190,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                                                shapeIndex);
                 };
                 element::ElementArg arg;
-                SetShapeElement(arg, material, shapeObj, &position, material->m_DisplayType, drawType,
+                SetShapeElement(arg, material, shapeObj, &position, material->m_RenderPath, drawType,
                                 RENDER_CATEGORY_OTHERS_NO_DRAW);
                 manager.add(std::move(draw), arg);
             }
@@ -1399,12 +1402,12 @@ lct::Locator* DefaultObj::addLocator(s32 boneIndex) {
 void DefaultObj::setDepthWriteTranslucentOpacity(f32 opacity) {
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(getG3dModel());
     if (opacity < 1.0f) {
-        // The opaque shapes shown as a layer are drawn by the component, with depth writes.
+        // The opaque shapes of the forward path are drawn by the component, with depth writes.
         s32 shapeCount = model->GetShapeCount();
         for (s32 i = 0; i < shapeCount; i++) {
             s32 materialIndex = model->GetShape(i)->GetResource()->GetMaterialIndex();
             ModelMaterial* material = m_Materials[materialIndex];
-            if (material->m_DisplayType == DISPLAY_TYPE_LAYER &&
+            if (material->m_RenderPath == ModelMaterial::RENDER_PATH_FORWARD &&
                 (material->m_DrawType == ModelMaterial::DRAW_TYPE_OPAQUE ||
                  (material->m_DrawType == ModelMaterial::DRAW_TYPE_DEFAULT &&
                   !ModelMaterial::IsTranslucentDrawType(material->m_DefaultDrawType)))) {
@@ -1414,7 +1417,7 @@ void DefaultObj::setDepthWriteTranslucentOpacity(f32 opacity) {
         s32 materialCount = m_G3dModel.GetMaterialCount();
         for (s32 i = 0; i < materialCount; i++) {
             ModelMaterial* material = m_Materials[i];
-            if (material->m_DisplayType == DISPLAY_TYPE_LAYER ||
+            if (material->m_RenderPath == ModelMaterial::RENDER_PATH_FORWARD ||
                 (m_DisplayType == DISPLAY_TYPE_LAYER && m_RenderPass == RENDER_PASS_LAYER)) {
                 material->m_DrawType = ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
             }
@@ -1590,32 +1593,32 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     // side's transmission (a second row) and the auto-translucent slot.
     m_Extra.m_IsChara = false;
     m_Extra.m_HasBackSide = false;
-    m_Extra.m_IsCustom = false;
-    m_Extra.m_Type = 0;
-    m_Extra.m_Front[0] = 0.0f;
-    m_Extra.m_Front[1] = 0.0f;
-    m_Extra.m_Front[2] = 1.0f;
+    m_Extra.m_IgnoresSilhouette = false;
+    m_Extra.m_ColcorNo = 0;
+    m_Extra.m_TransHdr = 0.0f;
+    m_Extra.m_TransAmb = 0.0f;
+    m_Extra.m_TransFsPow = 1.0f;
     m_Extra.m_Alpha = 1.0f;
     m_Extra.m_Scale = 1.0f;
-    m_Extra.m_Back[0] = 0.0f;
-    m_Extra.m_Back[1] = 0.0f;
-    m_Extra.m_Back[2] = 1.0f;
-    m_Extra.m_HasCharaSlot = false;
-    m_Extra.m_CharaSlot = 0;
+    m_Extra.m_TransHdrBack = 0.0f;
+    m_Extra.m_TransAmbBack = 0.0f;
+    m_Extra.m_TransFsPowBack = 1.0f;
+    m_Extra.m_HasAutoTranslucentSlot = false;
+    m_Extra.m_AutoTranslucentSlot = 0;
     m_Extra.m_HasColor = false;
     m_Extra.m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};
-    m_Extra.m_Value = 0.0f;
+    m_Extra.m_ToGray = 0.0f;
     m_Extra.m_Emission = {{1.0f, 1.0f, 1.0f, 0.0f}};
     m_Extra.m_SpecularMaskByAlbedo = 0.0f;
     m_Extra.m_BloomMask = 0.0f;
     m_Extra.m_HasNoBloom = false;
     m_Extra.m_Specular = 1.0f;
     m_Extra.m_Direction = -1.0f;
-    m_Extra.m_Mode = 0;
+    m_Extra.m_FishSilhouetteColorType = 0;
     m_Extra.m_UsesMask = false;
-    m_Extra.m_Layer = 0;
+    m_Extra.m_ReceiveCloudShadowType = 0;
     m_Extra.m_Intensity = 1.0f;
-    m_Extra.m_Threshold = 0.0f;
+    m_Extra.m_HalfLambert = 0.0f;
     m_Extra.m_Exposure = 0.0f;
     m_Extra.m_NoLighting = false;
     m_Extra.m_Softness = 0.0f;
@@ -1634,25 +1637,25 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     }
     info = res->FindRenderInfo("ext_useIgnoreSilh");
     if (info != nullptr) {
-        m_Extra.m_IsCustom = info->GetInt()[0] > 0;
+        m_Extra.m_IgnoresSilhouette = info->GetInt()[0] > 0;
     }
     if (extra != 0) {
         info = res->FindRenderInfo("ext_colcorNo");
         if (info != nullptr) {
-            m_Extra.m_Type = info->GetInt()[0];
+            m_Extra.m_ColcorNo = info->GetInt()[0];
         }
         if (extra >= 2) {
             info = res->FindRenderInfo("ext_transHDR");
             if (info != nullptr) {
-                m_Extra.m_Front[0] = info->GetFloat()[0];
+                m_Extra.m_TransHdr = info->GetFloat()[0];
             }
             info = res->FindRenderInfo("ext_transAmb");
             if (info != nullptr) {
-                m_Extra.m_Front[1] = info->GetFloat()[0];
+                m_Extra.m_TransAmb = info->GetFloat()[0];
             }
             info = res->FindRenderInfo("ext_transFSPow");
             if (info != nullptr) {
-                m_Extra.m_Front[2] = info->GetFloat()[0];
+                m_Extra.m_TransFsPow = info->GetFloat()[0];
                 m_Extra.m_Alpha = info->GetFloat()[0];
             }
             info = res->FindRenderInfo("ext_bloomMask");
@@ -1661,11 +1664,11 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
             }
             info = res->FindRenderInfo("ext_fishSilhouetteColorType");
             if (info != nullptr) {
-                m_Extra.m_Mode = info->GetInt()[0];
+                m_Extra.m_FishSilhouetteColorType = info->GetInt()[0];
             }
             info = res->FindRenderInfo("ext_receiveCloudShadowType");
             if (info != nullptr) {
-                m_Extra.m_Layer = info->GetInt()[0];
+                m_Extra.m_ReceiveCloudShadowType = info->GetInt()[0];
             }
             info = res->FindRenderInfo("ext_specularMaskByAlbedo");
             if (info != nullptr) {
@@ -1673,29 +1676,29 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
             }
             info = res->FindRenderInfo("ext_halfLambert");
             if (info != nullptr) {
-                m_Extra.m_Threshold = info->GetFloat()[0];
+                m_Extra.m_HalfLambert = info->GetFloat()[0];
             }
             if (extra == 3) {
                 info = res->FindRenderInfo("ext_transHDR_back");
                 if (info != nullptr) {
-                    m_Extra.m_Back[0] = info->GetFloat()[0];
+                    m_Extra.m_TransHdrBack = info->GetFloat()[0];
                 }
                 info = res->FindRenderInfo("ext_transAmb_back");
                 if (info != nullptr) {
-                    m_Extra.m_Back[1] = info->GetFloat()[0];
+                    m_Extra.m_TransAmbBack = info->GetFloat()[0];
                 }
                 info = res->FindRenderInfo("ext_transFSPow_back");
                 if (info != nullptr) {
-                    m_Extra.m_Back[2] = info->GetFloat()[0];
+                    m_Extra.m_TransFsPowBack = info->GetFloat()[0];
                 }
                 // A value n >= 1 puts the row at the character slot n - 1.
                 info = res->FindRenderInfo("ext_auto_translucent");
                 if (info != nullptr) {
-                    m_Extra.m_HasCharaSlot = false;
-                    m_Extra.m_CharaSlot = 0;
+                    m_Extra.m_HasAutoTranslucentSlot = false;
+                    m_Extra.m_AutoTranslucentSlot = 0;
                     if (info->GetInt()[0] >= 1) {
-                        m_Extra.m_HasCharaSlot = true;
-                        m_Extra.m_CharaSlot = info->GetInt()[0] - 1;
+                        m_Extra.m_HasAutoTranslucentSlot = true;
+                        m_Extra.m_AutoTranslucentSlot = info->GetInt()[0] - 1;
                     }
                 }
             }
@@ -1749,28 +1752,28 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     // The render path, by the shader archive (and the shading model for chara and ext).
     const char* archive = m_ShaderAssign->GetShaderArchiveName();
     if (std::strcmp(archive, "base") == 0 || std::strcmp(archive, "base_ex") == 0) {
-        m_DisplayType = RENDER_PATH_DEFERRED;
+        m_RenderPath = RENDER_PATH_DEFERRED;
     } else if (std::strcmp(archive, "forward") == 0 || std::strcmp(archive, "pm2_forward") == 0) {
-        m_DisplayType = RENDER_PATH_FORWARD;
+        m_RenderPath = RENDER_PATH_FORWARD;
     } else if (m_CameraType == CAMERA_TYPE_OWN) {
-        m_DisplayType = RENDER_PATH_CAMERA;
+        m_RenderPath = RENDER_PATH_CAMERA;
     } else if (m_DefaultDrawType == BLEND_TRANSLUCENT || m_DefaultDrawType == BLEND_OTHER) {
-        m_DisplayType = RENDER_PATH_FORWARD;
+        m_RenderPath = RENDER_PATH_FORWARD;
     } else if (std::strcmp(archive, "ui") == 0) {
-        m_DisplayType = RENDER_PATH_FORWARD;
+        m_RenderPath = RENDER_PATH_FORWARD;
     } else if (std::strcmp(archive, "aurora_sheet") == 0) {
-        m_DisplayType = RENDER_PATH_DEFERRED;
+        m_RenderPath = RENDER_PATH_DEFERRED;
     } else if (std::strcmp(archive, "tracing_paper") == 0 || std::strcmp(archive, "vat") == 0) {
-        m_DisplayType = RENDER_PATH_FORWARD;
+        m_RenderPath = RENDER_PATH_FORWARD;
     } else if (std::strcmp(archive, "chara") == 0) {
         if (std::strcmp(m_ShaderAssign->GetShadingModelName(), "kag") == 0) {
-            m_DisplayType = RENDER_PATH_FORWARD;
+            m_RenderPath = RENDER_PATH_FORWARD;
         }
     } else if (std::strcmp(archive, "ext") == 0 &&
                std::strcmp(m_ShaderAssign->GetShadingModelName(), "ex_emission_trans") == 0) {
-        m_DisplayType = RENDER_PATH_FORWARD;
+        m_RenderPath = RENDER_PATH_FORWARD;
     } else {
-        m_DisplayType = RENDER_PATH_DEFERRED;
+        m_RenderPath = RENDER_PATH_DEFERRED;
     }
 }
 

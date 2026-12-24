@@ -40,7 +40,7 @@ public:
     void exit(Mobj* mobj) override;  // empty
 };
 
-/** Waits for the init script. */
+/** Runs the object's init and main functions, once none of its action scripts runs. */
 class Prepare : public MobjState {
 public:
     Prepare(const char* name, s32 id);

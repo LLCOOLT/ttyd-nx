@@ -125,7 +125,7 @@ static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec
 /** Follows again once the target has gone far enough. */
 static inline void FollowWhenFar(Party*& party, bool canFollow) {
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != LOST_LEVEL_LOST &&
-        party->m_TargetDistance > party->m_LostTime) {
+        party->m_TargetDistance > party->m_FollowMinDistance) {
         f32 distance = party->m_TargetDistance;
         bool nearFollow = party->m_NearFollow;
         f32 radius = FollowRadius(party);
@@ -175,7 +175,7 @@ void Stay::update(Party* party) {
     }
 
     // The lost distance fades while nothing lies between the partner and Mario.
-    if (party->m_LostTime > 0.0f) {
+    if (party->m_FollowMinDistance > 0.0f) {
         bool hit0 = HitsToMario(party, mario, math::Vec3(0.0f, 1.0f, 0.0f));
         f32 rad = GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 sin = std::sin(rad);
@@ -192,7 +192,7 @@ void Stay::update(Party* party) {
         offset2.set_z(sin * 0.0f + cos * 0.5f);
         bool hit2 = HitsToMarioSide(party, mario, offset2);
         if (!hit0 && !hit1 && !hit2) {
-            party->m_LostTime *= 0.9f;
+            party->m_FollowMinDistance *= 0.9f;
         }
     }
 

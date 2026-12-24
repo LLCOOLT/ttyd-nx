@@ -115,7 +115,7 @@ public:
 
     /**
      * Takes the default actor, once. Static like the functions below that take a `signal`: the signal comes from a
-     * handle and may be null as far as the compiler knows.
+     * handle and may be null.
      */
     static void Start(SoundSignal* signal);
     /** Follows `target` with the signal data called `name`. */

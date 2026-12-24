@@ -205,8 +205,8 @@ public:
     /** The per-frame update. */
     virtual void Update();
     /**
-     * Sets the volume of one channel of the current music over `fade` frames. The music under the timer's takes it
-     * only while it is muted or paused.
+     * Sets the second volume of one channel of the current music over `fade` milliseconds. The music under the
+     * timer's takes it only while it is muted or paused.
      */
     virtual void SetTrackVolume(s32 ch, f32 vol, f32 fade);
     /** The same with a second volume, which multiplies the first. */

@@ -73,7 +73,7 @@ void Walk::update(Party* party) {
     } else {
         f32 distance = party->m_TargetDistance;
         s32 nextState = -1;
-        if (distance > party->m_LostTime) {
+        if (distance > party->m_FollowMinDistance) {
             bool near = party->m_NearFollow;
             f32 radius = FollowRadius(party);
             if (near) {

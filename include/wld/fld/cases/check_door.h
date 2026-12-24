@@ -19,8 +19,8 @@ public:
      */
     struct Param {
         u32 reserved_0[2] = {};
-        bool m_Touching = false;  // 0x8: touched last frame
-        u8 m_Entered = 0;         // 0x9: the touch that started at the last change
+        bool m_Touching = false;  // 0x8: he touches it
+        u8 m_Entered = 0;         // 0x9: set as the touch starts, cleared as it ends
     };
 
     void onEntry(Obj* obj) override;

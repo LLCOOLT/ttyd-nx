@@ -236,10 +236,10 @@ public:
     /** A handle to the manager's first player (the HUD's notifications). */
     PlayerHandle getPlayer();
     /**
-     * Stops the player `name` for an encounter ("Encount Stop"), keeping its position, or with `restart`
-     * restarts it and puts it back there.
+     * With `stop`, stops the player `name` for an encounter ("Encount Stop") and keeps its position; without, restarts
+     * it and puts it back there.
      */
-    void encountStop(bool restart, const char* name);
+    void encountStop(bool stop, const char* name);
 
     util::FastAllocLite<Player, 0> m_Pool;  // 0x28: the players' storage (one slot)
     std::unique_ptr<PlayerParam> m_Param;  // 0x50

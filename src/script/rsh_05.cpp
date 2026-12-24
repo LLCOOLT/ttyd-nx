@@ -830,7 +830,8 @@ static inline as::ScriptHandle GetMapScript() {
 
 /** Runs the map script's event `decl` (one of the targets' escapes). */
 static inline void RunEscape(const char* decl) {
-    as::ContextHandle context = as::g_Manager->createNamedContext("rsh_05", GetMapScript(), decl, 0, 0x8000, 2);
+    as::ContextHandle context = as::g_Manager->createNamedContext("rsh_05", GetMapScript(), decl,
+        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(context);
 }
 
@@ -906,7 +907,8 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
                     if (player->m_Pera->m_Type != wld::chr::PERA_ROLL && !player->isYoshiRide()) {
                         g_Moamoa->m_StampPos = pos;
                         g_Moamoa->m_JumpContext = as::g_Manager->createNamedContext(
-                            "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::moamoa_hit_jump()", 0, 0x8000, 2);
+                            "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(),
+                            "void rsh::moamoa_hit_jump()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                     }
                     moamoa = g_Moamoa;
                     moamoa->m_JumpCount++;
@@ -1406,7 +1408,8 @@ void rsh_05::updateCrowd() {
         }
         if (moamoa->m_EscapeContext.get() == nullptr) {
             g_Moamoa->m_EscapeContext =
-                as::g_Manager->createNamedContext("rsh_05", GetMapScript(), "void rsh_05::evt_moamoa_escape()", 0, 0x8000, 2);
+                as::g_Manager->createNamedContext("rsh_05", GetMapScript(), "void rsh_05::evt_moamoa_escape()",
+                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             moamoa = g_Moamoa;
             as::g_Manager->executeContext(moamoa->m_EscapeContext);
             moamoa = g_Moamoa;

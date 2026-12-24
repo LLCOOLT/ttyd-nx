@@ -32,7 +32,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 PENDULUM_STEP_SWING = 1000;  // swings until A is pressed
 const s32 PENDULUM_STEP_STOP = 1002;  // keeps the display up for a while
 const s32 PENDULUM_STEP_CLOSE_WAIT = 1003;  // then closes it
@@ -109,7 +109,7 @@ s32 PendulumCraneTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[1]);
     (void)unit->getParts(ac->m_Params[2]);
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT:
         g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>()->start();
         ac->m_PendulumPhaseOffset = 0;
@@ -125,7 +125,7 @@ s32 PendulumCraneTimingMain() {
         (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
         ac->m_OutputParams[ACOUTPUTPARAM_PENDULUMCRANETIMING_MIN_HP] = 2;
         ac->m_PendulumFrame = 50.0f;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = ACRESULT_NONE;
         // FAKE: Invalidate instead of clear, for the original's order of the two stores.
@@ -144,7 +144,7 @@ s32 PendulumCraneTimingMain() {
         // FAKE: clears a W that is 0 already, as the original does.
         ac->m_PendulumTarget._v = nn::util::neon::VectorZeroW(ac->m_PendulumOrigin._v);
         unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
-        ac->m_Timer = PENDULUM_STEP_SWING;
+        ac->m_Step = PENDULUM_STEP_SWING;
     }
         // fallthrough
     case PENDULUM_STEP_SWING: {
@@ -255,11 +255,11 @@ s32 PendulumCraneTimingMain() {
                                      : (prevFrame < pct ? ACRESULT_FAILED_LATE : ACRESULT_FAILED_EARLY);
             }
             ac->m_ResultCountAC++;
-            ac->m_Timer = PENDULUM_STEP_STOP;
+            ac->m_Step = PENDULUM_STEP_STOP;
         } else if (static_cast<s32>(ac->m_PendulumTime) > ac->m_Params[5]) {
             ac->m_Result = ACSTATUS_FAILED;
             ac->m_ResultAC = ACRESULT_FAILED_LATE;
-            ac->m_Timer = PENDULUM_STEP_STOP;
+            ac->m_Step = PENDULUM_STEP_STOP;
         }
         return 1;
     }
@@ -270,7 +270,7 @@ s32 PendulumCraneTimingMain() {
             snd::se::Stop(ac->m_PendulumSound, snd::Fade(0.0f));
             ac->m_PendulumSound.clear();
         }
-        ac->m_Timer = PENDULUM_STEP_CLOSE_WAIT;
+        ac->m_Step = PENDULUM_STEP_CLOSE_WAIT;
         // fallthrough
     case PENDULUM_STEP_CLOSE_WAIT:
         ac->m_PendulumEndWait -= GetFrameStep();
@@ -278,7 +278,7 @@ s32 PendulumCraneTimingMain() {
             ui::UIPendulumCraneTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::PENDULUM_CRANE_TIMING_STATE_END;
-            ac->m_Timer = PENDULUM_STEP_CLOSED;
+            ac->m_Step = PENDULUM_STEP_CLOSED;
         }
         return 1;
     case PENDULUM_STEP_CLOSED:
@@ -301,7 +301,7 @@ s32 PendulumCraneTimingResult() {
 void PendulumCraneTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
-        ac->m_Timer = PENDULUM_STEP_STOP;
+        ac->m_Step = PENDULUM_STEP_STOP;
     }
 }
 

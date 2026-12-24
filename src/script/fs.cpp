@@ -64,7 +64,7 @@ static void PreLoadFileDecomped(const as::string& path) {
     as::Context::current()->done();
 }
 
-/** Turns the file cache off or on; the cache starts over either way. */
+/** Turns the file cache off and empties it. */
 static void DisableCache() {
     {
         fs::Manager* manager = fs::g_Manager;
@@ -238,8 +238,9 @@ void Config::requestLoad(const char* path) {
     g_Manager->m_Storage->post(std::bind(&Config::load, this, path), false);
 }
 
-/** Inlined into their callers (Pouch::save, the settings windows, C_Load). */
+/** Writes the settings file in the background. */
 void Config::requestSave() { g_Manager->m_Storage->post(std::bind(&Config::save, this), false); }
+
 /** Deletes the settings file in the background. */
 void Config::requestRemove() { g_Manager->m_Storage->post(std::bind(&Config::remove, this), false); }
 

@@ -103,6 +103,7 @@ namespace wld {
 namespace fld {
 
 namespace {
+/** No fiber. */
 sys::fiber::Fiber* NoFiber() { return nullptr; }
 }  // namespace
 
@@ -114,8 +115,7 @@ namespace {
 // nothing uses the handles.
 const s32 BATTLE_NPC_MAX = 64;
 npc::NpcHandle s_BattleNpcHandles[BATTLE_NPC_MAX];
-// FAKE: the array's destructor, an empty function. The game's compiler lists it in a record of the static
-// objects, which ours does not write.
+// FAKE: the array's destructor, an empty function that the game has and our compiler does not write.
 __attribute__((used)) void s_BattleNpcHandlesDtor() __asm__("__cxx_global_array_dtor");
 void s_BattleNpcHandlesDtor() {}
 as::ContextHandle s_MajinaiContext;  // the event of the charm's extra coins
@@ -603,7 +603,7 @@ void StateEnterField::update() {
         return;
     }
     case ENTER_STEP_WAIT_MAP:
-        if (m_Field->isMapReady()) {
+        if (m_Field->isMapLoading()) {
             return;
         }
         m_Step = ENTER_STEP_DISPOS;
@@ -1089,9 +1089,9 @@ void StateFieldMain::update() {
     }
     if (player->isEnableMenu() && canOpenFieldMenu()) {
         ui::hud::Incoming* incoming = ui::g_Manager->m_MailNotice;
-        // While the notice of a new mail is up, the menu opens at that mail.
+        // While the notice of a new mail opens or shows, the menu opens at that mail.
         std::string item =
-            (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string("");
+            (incoming->m_State & ~1) == ui::hud::INCOMING_STATE_OPENING ? incoming->m_Items[0].m_Id : std::string("");
         if (!item.empty()) {
             // FAKE: an as::string is a std::string with the script's own constructors.
             ui::g_Manager->openItemMenu(reinterpret_cast<const as::string&>(item));
@@ -1125,7 +1125,7 @@ void StateFieldMain::update() {
     }
 }
 
-/** A battle starts: stops everyone, and runs the enemies' scripts and the fade. */
+/** A battle starts: stops Mario, puts its enemies in their Encount state and changes to the battle's music. */
 void StateFieldEncount::update() {
     switch (m_Step) {
     case ENCOUNT_STEP_START: {
@@ -1149,7 +1149,7 @@ void StateFieldEncount::update() {
         if (s_BattleNpcCount != 0) {
             npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.entry.handle.get());
 
-            // Where the music starts: 0 as usual, 1 for Mario's first strike, 2 for the enemy's.
+            // Where the music starts: 0 as usual, 1 for Mario's first strike, 2 for the enemy's or one of Mario's on spikes.
             s32 start = 0;
             switch (npcMgr->m_BattleEncountType) {
             case btl::ENCOUNTTYPE_STAMP:
@@ -1957,7 +1957,7 @@ void StateBattle::update() {
             pouchData->countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
         }
         bool runMajinai = false;
-        if (pouchData->majinaiUsed == btl::MAJINAI_COIN_UP &&
+        if (pouchData->majinaiEffect == btl::MAJINAI_COIN_UP &&
             pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN &&
             !s_HasStolenItem) {
             if (pouchData->encount.flags.majinaiCoinUpDisabled) {
@@ -1987,7 +1987,7 @@ void StateBattle::update() {
         if (runMajinai) {
             u8 count = --pouch::g_PouchData->majinaiCount;
             pouch::g_PouchData->majinaiLeft = -1;
-            pouch::g_PouchData->majinaiUsed = 0;
+            pouch::g_PouchData->majinaiEffect = 0;
             if (count == 0) {
                 btl::g_BattleWork->m_BattleFlags |= btl::BATTLEFLAG_MAJINAI_EFFECT_END;
             }

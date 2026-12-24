@@ -364,7 +364,7 @@ inline util::HandleBase::NoInit ClearHandleFields(util::HandleBase& handle) {
     return util::HandleBase::NoInit();
 }
 
-/** Inlined into BattleUnitEntry. */
+/** Clears the move, the handles and the events. */
 // FAKE: always_inline: the original inlines it as the only call of a local function.
 __attribute__((always_inline)) BTLUNIT::BTLUNIT()
     : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_ScriptRes(ClearHandleFields(m_ScriptRes)), m_InitEventContext(nullptr),
@@ -373,7 +373,7 @@ __attribute__((always_inline)) BTLUNIT::BTLUNIT()
       m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr),
       m_DataEventChildContext(nullptr) {}
 
-/** Inlined into BattleUnitEntry. Clears the link to the next part, the data and the name. */
+/** Clears the link to the next part, the data and the name. */
 // FAKE: always_inline: the original inlines it as the only call of a local function.
 __attribute__((always_inline)) UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD), m_Move() {
     std::memset(&m_Next, 0, offsetof(UNITPARTS, pad_28) - offsetof(UNITPARTS, m_Next));
@@ -2304,8 +2304,8 @@ const char* BTLUNIT::getDeadSound() const {
 }
 
 // The run controls and flags every unit event starts with.
-static const s32 EVENT_RUN_CTRL = 0x80;
-static const u32 EVENT_CREATE_FLAGS = 2;
+static const s32 EVENT_RUN_CTRL = 0x80;  // as::AS_RUNCTRL_BATTLE
+static const u32 EVENT_CREATE_FLAGS = as::CONTEXT_MAIN_THREAD;
 
 /** The script module of `handle` as a script handle, empty when it names none. */
 static inline as::ScriptHandle GetScriptOf(const res::ResHandle& handle) {

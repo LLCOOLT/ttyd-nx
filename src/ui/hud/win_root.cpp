@@ -530,7 +530,7 @@ s32 winRootMain(WinWork* wp) {
             }
         }
 
-        wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
+        wp->marioCursor = WIN_MARIO_CURSOR_CONTROLS;
         winPartyListMake(wp);
         winItemListMake(wp);
         winBadgeListMake(wp);
@@ -1206,7 +1206,7 @@ inline u32 MailKindOrder(const wld::fld::data::UIMailData* data) {
 }  // namespace
 
 /** Writes a letter's title in UTF-8, or nothing when it has none. */
-// Not in the anonymous namespace: the compiler would then read the title before the manager.
+// FAKE: not in the anonymous namespace: the compiler would then read the title before the manager.
 inline void GetMailTitle(char* out, s32 size, const wld::fld::data::UIMailData* data) {
     msg::Manager* manager = msg::g_Manager;
     u16 text[0x400];

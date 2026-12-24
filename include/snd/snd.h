@@ -129,6 +129,7 @@ namespace bgm {
 
 /** Up to six names for the functions that take several tracks, ended by a null entry. */
 struct NameList {
+    /** Adds `name` and moves the null entry behind it. */
     void Add(const char* name) {
         m_Names[m_Count] = name;
         m_Names[m_Count + 1] = nullptr;

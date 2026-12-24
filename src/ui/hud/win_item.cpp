@@ -1321,7 +1321,7 @@ s32 winItemMain(WinWork* wp) {
         break;
     case WIN_ITEM_STATE_USE: {
         UseItem* use = g_Manager->m_UseItem;
-        if (use->m_Busy == 0) {
+        if (use->m_Busy == USE_ITEM_CLOSED) {
             switch (use->m_Result) {
             case USE_ITEM_RESULT_CANCEL:
                 wp->itemState = WIN_ITEM_STATE_LIST;

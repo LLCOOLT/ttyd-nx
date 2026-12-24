@@ -129,7 +129,8 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
             continue;
         }
         std::string reaction = std::string("MobjBreakReaction_npc_") + npc->m_Name;
-        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl, 0, 0x10, 2);
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl,
+            0, wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         if (as::GetContextAtLink(ctx) != nullptr) {
             as::GetContextAtLink(ctx)->m_Mobj = break_mobj;
             as::GetContextAtLink(ctx)->m_Npc = wld::fld::npc::NpcHandle(npc);
@@ -143,7 +144,8 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
             continue;
         }
         std::string reaction = std::string("MobjBreakReaction_item_") + item->m_Name;
-        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl, 0, 0x10, 2);
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl,
+            0, wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         if (as::GetContextAtLink(ctx) != nullptr) {
             as::GetContextAtLink(ctx)->m_Mobj = break_mobj;
             as::GetContextAtLink(ctx)->m_Item = wld::fld::item::ItemHandle(item);

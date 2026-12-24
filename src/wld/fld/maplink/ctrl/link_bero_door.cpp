@@ -1,5 +1,5 @@
 // What the links of the background door exits (背景ドアベロ) do
-// (wld::fld::maplink::ctrl::LinkBeroDoor).
+// (wld::fld::maplink::ctrl::LinkBeroDoor). Most of the file is the memo and the art gallery of the pause menu.
 
 #include "wld/fld/maplink/ctrl/link_bero_door.h"
 

@@ -501,7 +501,8 @@ bool Manager::NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 nu
                 }
                 m_NoticeContext = as::g_Manager->createContext(target->m_Name, script, decl, entry.func,
                                                                as::Context::current()->m_Priority,
-                                                               as::Context::current()->m_RunCtrl, 2);
+                                                               as::Context::current()->m_RunCtrl,
+                                                               as::CONTEXT_MAIN_THREAD);
 
                 // The callback runs with the characters and the work of the calling context.
                 as::Context* source = as::Context::running();

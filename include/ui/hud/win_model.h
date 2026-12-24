@@ -57,6 +57,7 @@ extern __attribute__((visibility("hidden"))) const char* const g_WinPartyLocator
  * keeps them.
  */
 struct WinSlot {
+    // Whether the effect is still the one that was started.
     bool isValid() const { return ptr != nullptr && ptr->m_Id == count; }
 
     eft::Effect* ptr = nullptr;
@@ -103,7 +104,7 @@ struct WinModel {
     Layer m_MarioChr;                                  // 0x157d0: Menu_Chr_Mario(_Dot)
     // Menu_Chr_*, by party id (0x15930); the first is not used.
     Layer m_PartyChrs[1 + WIN_PARTY_CHR_COUNT];
-    Layer m_LevelUpMarioChr;                           // 0x16430: Menu_Chr_Mario(_Dot)
+    Layer m_LogMapMarioChr;                            // 0x16430: Menu_Chr_Mario(_Dot), on the log's map
     Layer m_Stones[WIN_STONE_COUNT];                   // 0x16590: Menu_Model_Stone
     // Two resources that the menu holds.
     wld::res::ResHandle m_Res0;                        // 0x16f30
@@ -144,7 +145,7 @@ void winLogListCursorAnim(WinWork* wp, s32 list, s32 row);
 void winMemoStarPieceSelect(WinWork* wp, s32 index);
 void winMemoShineSelect(WinWork* wp, s32 index);
 
-/** Records where the crystal star page's centre locator is, while the page is shown. */
+/** Sends the cursor finger to the crystal star page's locator for it, while the page is shown. */
 void winLogStarStoneCursorUpdate(WinWork* wp);  // wp is not read
 /**
  * Points the menu's cursor finger at `pos`, unless it points there already or `pos` is not a number; one far
@@ -159,8 +160,8 @@ void winMailListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
 /** Moves the selected mail unit to `index`. */
 void winMailUnitSelect(WinWork* wp, s32 index);
 /**
- * Puts the scroll bar of the log's list or of the memo's list on locator `part` at row `top` of `count`,
- * `visible` rows shown.
+ * Puts the scroll bar of the log's badge and recipe list, or the memo page's on locator `part`, at row `top` of
+ * `count`, `visible` rows shown.
  */
 void winLogListScrollBar(WinWork* wp, s32 top, s32 count, s32 visible);
 void winMemoScrollBar(WinWork* wp, const std::string& part, s32 top, s32 count, s32 visible);
@@ -179,7 +180,7 @@ void winModelHide(WinWork* wp);
 void winMailUnitsHide(WinWork* wp);
 /** Sheet `sheet` is in place: the cursor finger shows, unless the sheet is a badge list without badges. */
 void winSheetIn(s32 sheet);
-/** Opens the item window with the letter book over a thin black fade. */
+/** Opens the item window with the Luigi book over a thin black fade. */
 void winLugBookOpen(WinWork* wp);
 
 /**
@@ -277,12 +278,15 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top);
 /** Clears the new mark of the tune under the cursor. */
 void winSoundNewClear(WinWork* wp);
 /**
- * Puts the tattle log's enemy model back to its idle animation and the art gallery's picture viewer away, as
- * the log closes.
+ * As the log closes: hides the map page and puts its Mario model back to its own textures and idle animation
+ * (not the tattle log, as the name says); puts the art gallery's picture viewer away.
  */
 void winLogMonosiriExit(WinWork* wp);
 void winArtViewExit(WinWork* wp);  // wp is not read
-/** Whether the log's recipe page can be opened. */
+/**
+ * Fills and sorts the log's badge and recipe lists as the pause menu opens. Returns whether any dish has been
+ * collected, without which the recipe page can't be opened.
+ */
 bool winLogFoodEnabled(WinWork* wp);
 /**
  * Opens the item window at `pos` with nothing in it, and hides what it showed once its animation has ended,
@@ -310,12 +314,15 @@ void winMain();
  * Where locator `lct` of part `part` of menu `menu`'s layout is; where the part itself is without `lct`.
  */
 math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct);
-/** The width message `msgLabel` prints on node `node` of `part` of `layer`, with a text or two values. */
+/**
+ * Prints message `msgLabel`, with a text or two values, on node `node` of `part` of `layer` and returns its width;
+ * empties the node without a message.
+ */
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      const char* text);
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1);
-/** winCalcTextWidth, but 0 while the layer is not built. */
+/** winCalcTextWidth, but nothing and 0 while the layer is not built. */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text);
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,

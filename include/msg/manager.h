@@ -36,8 +36,8 @@ static_assert(sizeof(UIStyleData) == 0x70, "UIStyleData layout");
 /** The message files of the game's language, the open message windows, and the settings both share. */
 class Manager {
 public:
-    // Sets the window parameters to their defaults, hands LibMessageStudio the allocator and opens the
-    // project file of the language.
+    // Sets the window parameters to their defaults, hands LibMessageStudio the allocator and opens the project and
+    // message files of the language.
     Manager();
 
     // A loaded message file and its slot; the files of the map's slot (slot not 0) are replaced

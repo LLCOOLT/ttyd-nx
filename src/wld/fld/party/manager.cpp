@@ -83,6 +83,7 @@ std::list<Party*> Manager::getActivePartyList() {
     return list;
 }
 
+/** The first of the partners that are out, or null. */
 Party* GetFirstActiveParty() {
     std::list<Party*> list = fld::g_Manager->m_PartyManager->getActivePartyList();
     return list.begin() == list.end() ? nullptr : list.front();
@@ -469,6 +470,7 @@ void Manager::startCloudWind() {
     }
     // The wind's reach shrinks until it no longer hits the map.
     while (true) {
+        // FAKE: isHitMap never reads its object and the game passes none.
         collision::hit::ShapeObj* unused;
         if (!unused->isHitMap(power, wind)) {
             m_CloudWindPowerMax = power;

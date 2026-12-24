@@ -553,9 +553,10 @@ static inline void RemoveAll(chr::Manager* manager) {
 }
 
 /** Starts the function `decl` of the shared field script as the context `name`. */
-// FAKE: a function of its own, because that places the two handles on the stack as in the game.
+// FAKE: a function of its own, only so that the two handles lie in memory as in the game.
 static inline void StartMapDefault(res::ResHandle& script, const char* name, const char* decl) {
-    as::g_Manager->createNamedContext(name, script.getAs<res::ResScript>()->getScript(), decl, 0, 0x10, 2);
+    as::g_Manager->createNamedContext(name, script.getAs<res::ResScript>()->getScript(), decl,
+                                      0, wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
 }
 
 /**
@@ -1391,7 +1392,7 @@ void Manager::setupMap() {
     if (!m_SceneMap && m_MapDefaultScript.get() != nullptr) {
         as::ContextHandle context = as::g_Manager->createNamedContext(
             "map_default_init", m_MapDefaultScript.getAs<res::ResScript>()->getScript(), "void map_default_init()", 0,
-            0x10, 2);
+            wld::fld::RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         as::g_Manager->executeContext(context);
     }
 
@@ -1496,7 +1497,7 @@ void Manager::setupMap() {
  * Whether something of the map is still missing: its "prepare" script runs or its textures are being loaded.
  * In viewer mode only the textures count.
  */
-bool Manager::isMapReady() {
+bool Manager::isMapLoading() {
     gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
     auto isQueueReady = [](const std::vector<gfx::TextureLibrary::Entry>& entries) {
         return std::all_of(entries.begin(), entries.end(), [](const gfx::TextureLibrary::Entry& entry) {
@@ -2503,6 +2504,7 @@ void Manager::recordMapChange() {
     }
 }
 
+/** Starts the effect `label` on `joint` of `chr` in `outHandle`. */
 // FAKE: chr::ChrHandle is taken by value, so that each of the three handles keeps its own place on the stack.
 static inline void EntryEffectWithChr(eft::Handle& outHandle, const char* label, eft::Manager* mgr,
                                         wld::chr::ChrHandle chr, const char* joint,

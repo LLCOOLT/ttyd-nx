@@ -85,8 +85,7 @@ bool IsInWater(Player* player, f32 scale) {
 }
 
 /**
- * The same check at the height MoveWork sets. The position is copied before the scale is read, so
- * the scale ranks after the height and the multiply keeps the height first (reset).
+ * The same check at the height MoveWork sets.
  */
 bool IsInWater(Player* player) {
     PlayerStyle* style = player->m_Style.get();
@@ -291,13 +290,13 @@ void KoopaBreath::postCollision(Player* player) {
                                                        chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
     player->playLanding(false);
     switch (player->getKoopa2DLevel()) {
-    case KOOPA_BREATH_STEP_READY:
+    case 0:
         player->playSE("SE_KPA_Landing_Small_Water", 1.0f, 0.0f);
         break;
-    case KOOPA_BREATH_STEP_START:
+    case 1:
         player->playSE("SE_KPA_Landing_Water", 1.0f, 0.0f);
         break;
-    case KOOPA_BREATH_STEP_FIRE: {
+    case 2: {
         player->playSE("SE_KPA_Landing_Large1_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -307,7 +306,7 @@ void KoopaBreath::postCollision(Player* player) {
         shake.m_Frames = 6.0f;
         break;
     }
-    case KOOPA_BREATH_STEP_END: {
+    case 3: {
         player->playSE("SE_KPA_Landing_Large2_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;

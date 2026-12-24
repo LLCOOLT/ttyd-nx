@@ -1057,7 +1057,7 @@ static void SetObjectDrawTranslucent(s32 index) {
         s32 count = obj->m_G3dModel.GetMaterialCount();
         for (s32 i = 0; i < count; i++) {
             gfx::models::ModelMaterial* material = obj->m_Materials[i];
-            if (material->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER ||
+            if (material->m_RenderPath == gfx::models::ModelMaterial::RENDER_PATH_FORWARD ||
                 (obj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER && obj->m_RenderPass == gfx::models::DefaultObj::RENDER_PASS_LAYER)) {
                 material->m_DrawType = gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
             }
@@ -1114,7 +1114,7 @@ public:
             }
         }
         *m_OwnerDirty = true;
-        if (g_BattleWork->m_SeqEnd < 0x7000017) {
+        if (g_BattleWork->m_SeqEnd < BTLSEQ_END_LEVEL_UP_CURTAIN) {
             return;
         }
         if (m_Effect.isValid()) {

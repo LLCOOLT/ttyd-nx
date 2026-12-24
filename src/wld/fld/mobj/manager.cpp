@@ -175,7 +175,7 @@ inline std::string ToUpper(std::string name) {
     return name;
 }
 
-/** The flag or switch of a map object with no flag group: the map's name and the dispos name. */
+/** Whether the name `group` of a flag or a switch starts with `prefix`. */
 inline bool HasGroupPrefix(const char* group, const char* prefix) {
     return strncmp(group, prefix, strlen(prefix)) == 0;
 }
@@ -251,6 +251,7 @@ void SetSwitch(const wld::fld::data::DisposMobj* key, s32 value) {
             return;
         }
         if (HasGroupPrefix(group, "LSWF_")) {
+            // BUG: this sets the number of that name; setLswf would set the flag, which GetFlag reads.
             pouch::g_Switch->setLsw("COURCE", group, value != 0);
         }
         return;

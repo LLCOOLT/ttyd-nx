@@ -146,7 +146,7 @@ void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 heig
         oldest->m_State = 0;
     }
     s32 idx = -1;
-    for (s32 i = 0; i < 16; i++) {
+    for (s32 i = 0; i < ENTRY_MAX; i++) {
         if (m_Entries[i].m_State == 0) {
             m_Entries[i].m_State = 1;
             idx = i;

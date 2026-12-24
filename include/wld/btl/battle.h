@@ -82,7 +82,7 @@ const u32 BATTLE_FLAG2_NO_GFX_SUB_PARAM = 0x40000;
 // The warnings that Mario or the partner is low on HP are off.
 const u32 BATTLE_FLAG2_NO_PINCH_DANGER = 0x80000;
 
-// The charm that Merlee's magic works in a battle (PouchData::majinaiUsed; BattleWork::m_MajinaiDone once it
+// The charm that Merlee's magic works in a battle (PouchData::majinaiEffect; BattleWork::m_MajinaiDone once it
 // has shown): more attack, more defense, more star points, more coins; 0 for none.
 const u8 MAJINAI_POWER_UP = 1;
 const u8 MAJINAI_DEFENCE_UP = 2;
@@ -567,7 +567,7 @@ public:
     bool main();
     /** Resets the field battle info when a map is entered. */
     void onEnterField();
-    /** The map is left: the caption goes and the badges the partners held return to the pouch. */
+    /** The map is left: the caption goes, and badges that enemies stole and kept go to the badge shop. */
     void onExitField();
     /** The UNITKIND_PARTY_* name of party id `partyId`. */
     std::string getPartyKind(s32 partyId);
@@ -679,10 +679,11 @@ namespace sac {
 item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect);
 }  // namespace sac
 
-/** Declares the attacks of every unit for the unit with index `index`, and ends them. */
+/** Declares the attack of the acting unit's weapon to every unit it targets. `index` is not used. */
 void BattleAttackDeclareAll(s32 index);
-/** Declares an attack on the part `parts` of the unit with index `*unit`. */
+/** Declares an attack on the unit with index `*unit`. `parts` is not used. */
 void BattleAttackDeclare(s32* unit, s32* parts);
+/** Ends the declared attack for every unit. `index` is not used. */
 void BattleAttackEndAll(s32 index);
 
 namespace data {
@@ -727,7 +728,7 @@ void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags);
 u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags);
 bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
-                          u32 special, u32 type, s32 rate, s32 turn, s32 strength, u32 levelDiff);
+                          u32 special, u32 type, s32 rate, s32 levelDiff, s32 turn, u32 strength);
 s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                          data::WEAPON* weapon, u32 flags);
 s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,

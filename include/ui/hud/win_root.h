@@ -44,13 +44,27 @@ void winTabPrev(WinWork* wp);
 void winTabNext(WinWork* wp);
 /** Shows the tabs' buttons with tab `menu` selected (src/ui/hud/win_main.cpp). */
 void winTabSelect(WinWork* wp, s32 menu);
-/**
- * The Mario menu's cursor places (WinWork::marioCursor) of the hammer, the boots and the first special move; the
- * other seven moves follow it (Lct_Sp_Skill1 to 8).
- */
+/** The Mario menu's cursor places (WinWork::marioCursor), the indices of g_WinMarioCursors. */
+const s32 WIN_MARIO_CURSOR_LV = 0;
+const s32 WIN_MARIO_CURSOR_RANK = 1;
 const s32 WIN_MARIO_CURSOR_HAMMER = 2;
 const s32 WIN_MARIO_CURSOR_BOOTS = 3;
-const s32 WIN_MARIO_CURSOR_SKILL = 0x12;
+const s32 WIN_MARIO_CURSOR_HP = 4;
+const s32 WIN_MARIO_CURSOR_FP = 5;
+const s32 WIN_MARIO_CURSOR_BP = 6;
+const s32 WIN_MARIO_CURSOR_SLIT = 7;         // the curses: ITEM_KEY_SLIT, ITEM_KEY_PLANE, ...
+const s32 WIN_MARIO_CURSOR_PLANE = 8;
+const s32 WIN_MARIO_CURSOR_SHIP = 9;
+const s32 WIN_MARIO_CURSOR_ROLL = 10;
+const s32 WIN_MARIO_CURSOR_STAR_POWER = 11;  // needs a special move learned
+const s32 WIN_MARIO_CURSOR_MOVES = 12;       // the special moves as a whole; no place leads to it
+const s32 WIN_MARIO_CURSOR_STAR_POINT = 13;
+const s32 WIN_MARIO_CURSOR_COIN = 14;
+const s32 WIN_MARIO_CURSOR_STAR_PIECE = 15;
+const s32 WIN_MARIO_CURSOR_SHINE = 16;
+const s32 WIN_MARIO_CURSOR_CONTROLS = 17;    // the button (Lct_Btn) that opens the window of the controls
+const s32 WIN_MARIO_CURSOR_SKILL = 18;       // the first special move; the other seven follow (Lct_Sp_Skill1 to 8)
+const s32 WIN_MARIO_CURSOR_COUNT = 26;
 const s32 WIN_MARIO_SKILL_COUNT = 8;
 /**
  * The weapon (wld::btl::data::g_WeaponTable name) of each special move. Not a const array: winMarioDisp reads
@@ -251,11 +265,11 @@ void winBadgeOnSe();
 void winBadgeOffSe();
 
 // ---- The pause menu's root, sort window and menus. The winXxxMain functions run a menu for a frame: they return
-// 0 while it stays, -2 to close it and -3 to close the whole pause menu.
+// 0 while it stays, -1 and 1 for the tab before and after it and -2 to close the pause menu.
 
 /**
- * Runs the pause menu for a frame and draws its sheets back to front (`camera` is passed on to each menu's
- * draw).
+ * Runs the pause menu for a frame: 0 while it is open, then -1, or -2 to change the partner and -3 to use an item.
+ * winRootDisp draws its sheets back to front (`camera` is passed on to each menu's draw).
  */
 s32 winRootMain(WinWork* wp);
 void winRootDisp(s32 camera, WinWork* wp);
@@ -321,7 +335,7 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet);
 struct WinMarioCursor {
     s32 selectFrame;      // the frame of the selection's animation (MainMenu_MAR_Select) that shows it
     const char* part;     // 0x8: the part the cursor finger points at ("Txt_Lv", ...)
-    u8 pad_10[0x30 - 0x10];
+    u8 pad_10[0x30 - 0x10];  // names of poses, which no code reads
     const char* reqItem;  // 0x30: the item the place needs, if any
     const char* explain;  // 0x38: its explanation (winExplainSet)
     // The place up, down, left and right of it, plus 0x80 where only a new press of the stick goes on.
@@ -329,11 +343,12 @@ struct WinMarioCursor {
     u8 pad_44[0x48 - 0x44];
 };
 static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
-/** The Mario menu's cursor places, by WIN_MARIO_CURSOR_*. */
+/**
+ * The Mario menu's cursor places, by WIN_MARIO_CURSOR_*. No source file defines the table yet: the build takes it
+ * from the original game (`direct` in data/lto_symbols.txt).
+ */
 // Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
-/** The Mario menu's cursor place of the special moves' button (Lct_Btn). */
-const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;
 
 /**
  * The item menu (GC win_item.c): its lists made when the pause menu opens, the item-use windows opened and

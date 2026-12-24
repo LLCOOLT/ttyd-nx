@@ -221,11 +221,12 @@ void ActionScripts::start(s32 mode) {
         if (words[0] != nullptr) {
             m_Last->m_Context = as::g_Manager->createNamedMethodContext(
                 JoinName(std::string(chrName), m_Last->m_Category).c_str(), m_Last->m_Script, words[0],
-                (const char*)words[1], (const char*)words[2], MakeDecl(m_Last->m_FuncName).c_str(), 0, mode, 2);
+                (const char*)words[1], (const char*)words[2], MakeDecl(m_Last->m_FuncName).c_str(), 0,
+                mode, as::CONTEXT_MAIN_THREAD);
         } else {
             m_Last->m_Context = as::g_Manager->createNamedContext(
                 JoinName(std::string(chrName), m_Last->m_Category).c_str(), m_Last->m_Script,
-                MakeDecl(m_Last->m_FuncName).c_str(), 0, mode, 2);
+                MakeDecl(m_Last->m_FuncName).c_str(), 0, mode, as::CONTEXT_MAIN_THREAD);
         }
         as::Context* ctx = m_Last->m_Context.get();
         if (ctx != nullptr) {

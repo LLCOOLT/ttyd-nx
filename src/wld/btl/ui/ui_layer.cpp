@@ -213,7 +213,7 @@ void UILayer::release() {
     UIModel::release();
 }
 
-/** Places the followers, then draws. */
+/** Draws the model, then places what follows its locators. */
 void UILayer::draw() {
     UIModel::draw();
     if (!m_ModelCreated) {

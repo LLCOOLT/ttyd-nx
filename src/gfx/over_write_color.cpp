@@ -137,7 +137,8 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     if (count == 0) {
         return;
     }
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     m_Manager->m_Renderer->clearDrawCache();
     {
         std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
@@ -152,7 +153,8 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     buffer.current().SetDepthStencilState(&m_DepthEqual);
     buffer.current().SetBlendState(&m_CoreBlend);
     m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_FILTER);
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 }
 
 /** Draws the "owc_mask" decals and the elements with a blend type of their own over the picture. */

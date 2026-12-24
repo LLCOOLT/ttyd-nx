@@ -82,7 +82,7 @@ static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
 /** CheckStepRay with its two ends the other way round. */
 static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) { return CheckStepRay(from, to); }
 
-/** Whether a wall stands before `from` in the direction `dir`, `width` away. */
+/** Whether a wall stands within three quarters of `width` of `from` in the direction `dir`. */
 static inline bool IsWall(const math::Vec3& from, const math::Vec3& dir, f32 width) {
     return CheckStepRay(from, from + dir * (width * 0.75f));
 }
@@ -98,7 +98,7 @@ void Party::checkStep() {
     if (m_Data != nullptr && m_Data->floating) {
         return;
     }
-    m_LostTime = 0.0f;
+    m_FollowMinDistance = 0.0f;
     f32 rate = player::GetMario()->isMoonGravity() ? 0.3f : 1.0f;
     if (m_StepJump) {
         math::Vec3 dir = GetDirVec(m_Dir);
@@ -132,7 +132,8 @@ void Party::checkStep() {
             }
             break;
         }
-        // A steep wall right ahead that is not flat stops the jump.
+        // A steep wall right ahead that is not flat is to stop the jump.
+        // BUG: the second ray is the same as the first, so the two distances never differ and nothing stops here.
         pos = m_Position;
         {
             math::Vec3 start = pos + math::Vec3(0.0f, 1.2f, 0.0f);
@@ -232,12 +233,12 @@ void Party::checkStep() {
         bool rightWall = CheckStepRay(rightFrom, rightTo);
         if (wall || leftWall || rightWall) {
             if (math::Vec3Static::XZ_Distance(player::GetMario()->m_Position, m_Position) < 8.0f) {
-                m_LostTime = 8.0f;
+                m_FollowMinDistance = 8.0f;
                 return;
             }
             if (m_StepCount >= 3) {
                 m_StepCheckRecursive = true;
-                m_LostTime = 12.0f;
+                m_FollowMinDistance = 12.0f;
                 return;
             }
             if (m_MoveVec.XZ_Length() > 0.0f) {

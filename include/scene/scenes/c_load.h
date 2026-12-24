@@ -30,7 +30,7 @@ public:
     // The pouches read from the save files: one per slot and two more.
     static const s32 POUCH_COUNT = 6;
 
-    /** Inlined into Create. */
+    /** Starts at the first step, without a mode, with the save slot in use as the current one. */
     explicit C_Load(Manager* manager);
     ~C_Load() override;
     bool exec() override;

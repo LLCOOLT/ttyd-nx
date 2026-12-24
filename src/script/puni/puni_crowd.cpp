@@ -27,7 +27,7 @@
 
 namespace mri {
 
-// The work's definition: its destructor is the one the static initialiser registers.
+// The work of the crowd's natives.
 PuniScriptWork g_PuniScriptWork;
 
 /**
@@ -236,7 +236,8 @@ __attribute__((noinline)) void UpdatePuniSystem() {
     }
     PuniScriptWork& work = g_PuniScriptWork;
     if (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN)) {
-        bool opening = ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200;
+        bool opening = ui::hud::g_WinWork.openStep != ui::hud::WIN_OPEN_STEP_CLOSED &&
+                       ui::hud::g_WinWork.openStep < ui::hud::WIN_OPEN_STEP_USE_ITEM;
         if (opening || ui::hud::g_WinWork.openRequested) {
             goto draw;
         }

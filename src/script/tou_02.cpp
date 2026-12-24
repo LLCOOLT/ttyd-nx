@@ -457,7 +457,7 @@ static inline math::Vec3 AtHeight(const math::Vec3& pos, f32 y) {
 void tou_02::ext_fan_main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if ((mario->getStateManager()->m_Player->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) == 0 &&
-        mario->getStateManager()->m_Player->m_Hammer->m_State == 0) {
+        mario->getStateManager()->m_Player->m_Hammer->m_State == wld::fld::player::HAMMER_STATE_NONE) {
         g_FanWork->hammerTimer = 0.0f;
     } else {
         g_FanWork->hammerTimer += pouch::g_PouchData->fieldTimeStep;

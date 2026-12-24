@@ -106,9 +106,9 @@ const s32 DEBUG_HEAP = 5;
 
 class DebugWindow;
 
-// Empties the system root menu's entries (0x71008805f0; wld::fld::Manager::releaseMap).
+/** Empties the system root menu (wld::fld::Manager::releaseMap calls it). */
 void ClearEntries();
-// Runs `func` with (window, arg) in a new context of `script` until it ends (0x7100898b40).
+/** Runs `func` with (window, arg) in a new context of `script` until it ends. */
 void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, DebugWindow* const& window,
                     CScriptAny* const& arg);
 
@@ -127,7 +127,7 @@ struct ChildWindow {
     // An entry for a simple callback, which takes no argument.
     ChildWindow(asIScriptFunction* func, ui::ColorType displayColorType, DebugWindow* window, const as::string& name,
                 u32 windowId);
-    // Releases the references (0x7100880b44).
+    /** Releases the references. */
     ~ChildWindow();
 
     asIScriptFunction* m_Func;
@@ -181,9 +181,8 @@ struct ScriptCallback {
     // The entry's name.
     as::string m_Name;
     s32 m_Kind;
-    // FIXME: was declared as an as::ScriptHandle; AddSimpleButton tests the object it refers to
-    // for Context::STATE_RUNNING (its word at 0x34), so it is taken to be the context the entry's
-    // function runs in. AddCallback leaves it empty.
+    // The context the function of an AddSimpleButton entry runs in; while it runs, the button does nothing. Empty
+    // for every other entry.
     as::ContextHandle m_Context;
 };
 static_assert(sizeof(ScriptCallback) == 0x50, "ScriptCallback layout");
@@ -225,21 +224,30 @@ public:
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, DEBUG_HEAP); }
     static void operator delete(void* ptr) { mem::g_Manager->GetAllocator(DEBUG_HEAP)->Free(ptr); }
 
-    // A script root window (Create()), and a window named `windowName` (0x7100880c78).
+    /** A script root window (Create()), and a window named `windowName`. */
     DebugWindow();
     DebugWindow(const as::string& windowName, u32 windowId);
-    // Deletes the child windows and callbacks (0x7100899110).
+    /** Deletes the child windows and callbacks. */
     ~DebugWindow();
-    // Does nothing in the release build (0x7100880b30). StartGame takes its address through the GOT.
+    /** The frame's step of the debug menu. Does nothing in the released game. */
     __attribute__((visibility("default"))) static void Update();
 
+    /** Makes a debug window; the one with a name is a window of its own. */
     static DebugWindow* Create();
     static DebugWindow* Create(const as::string& windowName);
+    /** The count of the window's users: Release deletes the window with the last one. */
     void AddRef();
     void Release();
+    /** The name of the window. */
     as::string GetWindowName() const;
+    /** Adds a button that calls a script function with an argument. */
     void AddButton(const as::string& button_name, asIScriptFunction* func, CScriptAny* func_arg, ui::ColorType displayColorType);
+    /** Adds a button that calls a script function without arguments. */
     void AddSimpleButton(const as::string& button_name, asIScriptFunction* simple_func, ui::ColorType displayColorType);
+    /**
+     * Adds one of several buttons of which the pressed one sets a number: in a variable, or through script functions,
+     * with an overload for every way in which these can hand the number over.
+     */
     void AddRadioButton(const as::string& button_name, s32 index, s32& value, ui::ColorType displayColorType);
     void AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType);
     void AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType);
@@ -257,22 +265,33 @@ public:
     void AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetConstS32* setter, ui::ColorType displayColorType);
     void AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetPtrS32* setter, ui::ColorType displayColorType);
     void AddRadioButton(const as::string& button_name, s32 index, Callback::GetConstPtrS32* getter, Callback::SetConstPtrS32* setter, ui::ColorType displayColorType);
+    /** Adds a line of text. */
     void AddLabel(const as::string& button_name);
     void AddLabel(const as::string& button_name, ui::ColorType displayColorType);
+    /** The same in a colour and a size. The label shows the last part of the name, after its last '/'. */
     void AddLabelEx(const as::string& button_name, nn::util::Color4f color, f32 scale);
+    /** Adds a line between rows. Does nothing in the released game, like the next two. */
     void AddSeparator(const as::string& path_name);
     void AddSeparator(const as::string& path_name, ui::ColorType displayColorType);
+    /** Adds a long line between rows. */
     void AddSeparatorLong(const as::string& path_name);
     void AddSeparatorLong(const as::string& path_name, ui::ColorType displayColorType);
+    /** Starts a new line. */
     void AddBr(const as::string& path_name);
     void AddBr(const as::string& path_name, ui::ColorType displayColorType);
+    /** Adds a row that shows a value, kept in a variable. */
     void AddWatch(const as::string& button_name, bool& value, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, s32& value, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, f32& value, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, as::string& value, ui::ColorType displayColorType);
+    /** Adds a row that shows how much of a maximum is used, in the format `fmt` if there is one. */
     void AddUsage(const as::string& button_name, s32& value, s32& max_value, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const as::string& fmt, s32& value, s32& max_value, ui::ColorType displayColorType);
+    /**
+     * Adds a row that shows what a script function returns: an overload for each kind of value and every way in which
+     * the function can hand it over.
+     */
     void AddWatch(const as::string& button_name, Callback::GetBool* getter, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, Callback::GetConstBool* getter, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, Callback::GetPtrBool* getter, ui::ColorType displayColorType);
@@ -293,6 +312,7 @@ public:
     void AddWatch(const as::string& button_name, Callback::GetConstString* getter, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, Callback::GetPtrString* getter, ui::ColorType displayColorType);
     void AddWatch(const as::string& button_name, Callback::GetConstPtrString* getter, ui::ColorType displayColorType);
+    /** Adds a row that shows how much of a maximum is used, through script functions. */
     void AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType);
@@ -325,6 +345,10 @@ public:
     void AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetConstS32* max_getter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetPtrS32* max_getter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetConstPtrS32* getter, Callback::GetConstPtrS32* max_getter, ui::ColorType displayColorType);
+    /**
+     * Adds a row that edits a value, between `min` and `max` if they are given: in a variable, or through script
+     * functions, with an overload for each kind of value and every way in which these can hand it over.
+     */
     void AddEdit(const as::string& button_name, bool& value, ui::ColorType displayColorType);
     void AddEdit(const as::string& button_name, s32& value, ui::ColorType displayColorType);
     void AddEdit(const as::string& button_name, f32& value, ui::ColorType displayColorType);
@@ -444,6 +468,10 @@ public:
     void AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType);
     void AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType);
     void AddEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType);
+    /**
+     * Adds a row that edits a colour: in a variable, or through script functions, with an overload for every way in
+     * which these can hand it over. `is_editable` or `editableChecker` says whether it can be changed.
+     */
     void AddFColorEdit(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType, bool& is_editable);
     void AddFColorEdit(const as::string& button_name, math::Vec3& value, bool& is_editable);
     void AddFColorEdit(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType, asIScriptFunction* editableChecker);
@@ -512,12 +540,22 @@ public:
     void AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetPtrVec3* setter, Callback::GetBool* editableChecker);
     void AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, ui::ColorType displayColorType, Callback::GetBool* editableChecker);
     void AddFColorEdit(const as::string& button_name, Callback::GetConstPtrVec3* getter, Callback::SetConstPtrVec3* setter, Callback::GetBool* editableChecker);
+    /**
+     * Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the window
+     * cannot be a child.
+     */
     u32 AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg, asIScriptFunction* destructor_callback, ui::ColorType displayColorType);
+    /** Takes the window out of the debug menu. Does nothing in the released game. */
     void DeleteWindow();
+    /** Whether the window is in the debug menu; never in the released game. */
     bool IsCreateWindow();
+    /** The path of the window's menu: the path names of its parents and its own, joined by '>'. */
     as::string GetFullPath() const;
+    /** The path of the row `button_name` in the debug menu. */
     as::string GetButtonPath(const as::string& button_name) const;
+    /** The next window ID of the script root, skipping the root's ID and the invalid one. */
     u32 GenerateWindowID();
+    /** Whether this is the scripts' own root window. */
     bool IsScriptRoot() const;
 
     // Registers `func` for the entry `name` (an entry's callback of the same kind is replaced).
@@ -563,6 +601,7 @@ public:
     void AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                            ui::ColorType displayColorType, bool& is_editable);
 
+    // The same rows with functions of the game code in place of script functions.
     void AddRadioButton(const as::string& button_name, s32 index, const std::function<s32()>& getter,
                         const std::function<void(const s32&)>& setter, ui::ColorType displayColorType);
     void AddUsage(const as::string& button_name, const std::function<s32()>& getter,

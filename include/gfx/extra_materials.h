@@ -2,7 +2,8 @@
 
 // gfx::ExtraMaterials: the material constants that the scenes' pixel shaders read from a storage buffer (slot
 // 3). The renderer keeps one (Renderer::m_ExtraMaterials) and updates it every frame;
-// gfx::models::ModelMaterial registers its material with add. Member names are invented.
+// gfx::models::ModelMaterial registers its material with add. Members that a render info of the material
+// sets have its name (m_HalfLambert: ext_halfLambert); the others are invented.
 
 #include <string>
 
@@ -36,26 +37,30 @@ public:
         bool m_IsChara = false;         // 0x08
         // Also writes the "_bs" variation into the next slot (use_extra 3)
         bool m_HasBackSide = false;     // 0x09
-        // Slot 27, or 28 with m_IsVariation (ext_useIgnoreSilh > 0: the material ignores the
-        // silhouette pass)
-        bool m_IsCustom = false;        // 0x0a
+        // ext_useIgnoreSilh > 0: the material ignores the silhouette pass; it gets slot 27, or 28 with
+        // m_IsVariation
+        bool m_IgnoresSilhouette = false;  // 0x0a
         bool m_IsVariation = false;     // 0x0b: the shader option metal_mask "1"
-        s32 m_Type = 0;                 // 0x0c: three slots per type (ext_colcorNo)
-        // The light transmission: ext_transHDR, ext_transAmb, ext_transFSPow
-        f32 m_Front[3] = {0.0f, 0.0f, 1.0f};  // 0x10
+        s32 m_ColcorNo = 0;             // 0x0c: ext_colcorNo, the type of the material; three slots per type
+        // The light transmission. Renderer::calc gives the characters' slots m_PeraCharaDirectIntensity as
+        // m_TransFsPow and m_PeraCharaDirectSpecularScale as m_Alpha.
+        f32 m_TransHdr = 0.0f;          // 0x10: ext_transHDR
+        f32 m_TransAmb = 0.0f;          // 0x14: ext_transAmb
+        f32 m_TransFsPow = 1.0f;        // 0x18: ext_transFSPow
         f32 m_Alpha = 1.0f;             // 0x1c: ModelMaterial gives it ext_transFSPow as well
         f32 m_Scale = 1.0f;             // 0x20
-        // The "_bs" variation's m_Front (ext_transHDR_back, ext_transAmb_back,
-        // ext_transFSPow_back).
-        f32 m_Back[3] = {0.0f, 0.0f, 1.0f};  // 0x24
-        // Placed at the character slot m_CharaSlot (ext_auto_translucent n >= 1: slot n - 1)
-        bool m_HasCharaSlot = false;    // 0x30
-        s32 m_CharaSlot = 0;            // 0x34
+        // The light transmission of the "_bs" variation.
+        f32 m_TransHdrBack = 0.0f;      // 0x24: ext_transHDR_back
+        f32 m_TransAmbBack = 0.0f;      // 0x28: ext_transAmb_back
+        f32 m_TransFsPowBack = 1.0f;    // 0x2c: ext_transFSPow_back
+        // ext_auto_translucent n >= 1: placed at a slot of its own, 21 + 2 * m_AutoTranslucentSlot (n - 1)
+        bool m_HasAutoTranslucentSlot = false;  // 0x30
+        s32 m_AutoTranslucentSlot = 0;  // 0x34
         u8 pad_38[0x40 - 0x38];
-        bool m_HasColor = false;        // 0x40: uses m_Color instead of the type's colour
+        bool m_HasColor = false;        // 0x40: uses m_Color and m_ToGray instead of the type's
         u8 pad_41[0x50 - 0x41];
-        nn::util::Vector3fType m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};  // 0x50
-        f32 m_Value = 0.0f;             // 0x60: with m_HasColor, instead of the type's value
+        nn::util::Vector3fType m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};  // 0x50: the IBL's intensity
+        f32 m_ToGray = 0.0f;            // 0x60: how grey the IBL is made (0 to 1)
         u8 pad_64[0x70 - 0x64];
         bool m_HasEmission = false;     // 0x70
         u8 pad_71[0x80 - 0x71];
@@ -67,14 +72,14 @@ public:
         // makes the bloom mask 1
         bool m_HasNoBloom = false;         // 0x98
         u8 pad_99[0x9c - 0x99];
-        f32 m_Specular = 1.0f;          // 0x9c
-        f32 m_Direction = -1.0f;        // 0xa0
-        s32 m_Mode = 0;                 // 0xa4: written modulo 2 (ext_fishSilhouetteColorType)
+        f32 m_Specular = 1.0f;          // 0x9c: the characters' m_PeraCharaIndirectIntensity
+        f32 m_Direction = -1.0f;        // 0xa0: the characters' m_PeraCharaDirection
+        s32 m_FishSilhouetteColorType = 0;  // 0xa4: ext_fishSilhouetteColorType, written modulo 2
         bool m_UsesMask = false;        // 0xa8
         u8 pad_a9[0xac - 0xa9];
-        s32 m_Layer = 0;                // 0xac: ext_receiveCloudShadowType
+        s32 m_ReceiveCloudShadowType = 0;  // 0xac: ext_receiveCloudShadowType
         f32 m_Intensity = 1.0f;         // 0xb0
-        f32 m_Threshold = 0.0f;         // 0xb4: ext_halfLambert
+        f32 m_HalfLambert = 0.0f;       // 0xb4: ext_halfLambert; the characters' m_PeraCharaShadingType
         f32 m_Exposure = 0.0f;          // 0xb8: written as a power of two
         bool m_NoLighting = false;      // 0xbc
         u8 pad_bd[0xc0 - 0xbd];
@@ -89,20 +94,21 @@ public:
     /** What update writes for each slot (0x80 bytes). */
     struct GpuEntry {
         f32 m_IsVariation;   // 0x00
-        f32 m_FacesFront;    // 0x04
+        f32 m_TakesBakedSunShadow;  // 0x04: 0 with light transmission and a negative m_Direction
         f32 m_BloomMask;     // 0x08
-        f32 m_Layer;         // 0x0c
-        f32 m_Front[2];      // 0x10: swapped
-        f32 m_FrontZ;        // 0x18
+        f32 m_ReceiveCloudShadowType;  // 0x0c
+        f32 m_TransAmb;      // 0x10
+        f32 m_TransHdr;      // 0x14
+        f32 m_TransFsPow;    // 0x18
         f32 m_Alpha;         // 0x1c
         f32 m_Scale;         // 0x20
         f32 m_Intensity;     // 0x24
         f32 m_Exposure;      // 0x28
-        f32 m_Threshold;     // 0x2c
+        f32 m_HalfLambert;   // 0x2c
         nn::util::Float3 m_Color;  // 0x30
         f32 m_Specular;      // 0x3c
-        f32 m_Mode;          // 0x40
-        f32 m_Value;         // 0x44
+        f32 m_FishSilhouetteColorType;  // 0x40: and 2 with m_UsesMask
+        f32 m_ToGray;        // 0x44
         f32 m_SpecularMaskByAlbedo;     // 0x48
         f32 m_IsLit;         // 0x4c
         f32 m_Softness;      // 0x50
@@ -139,7 +145,7 @@ static_assert(offsetof(ExtraMaterials::Entry, m_SpecularMaskByAlbedo) == 0x90, "
 static_assert(offsetof(ExtraMaterials::Entry, m_Intensity) == 0xb0, "ExtraMaterials::Entry layout");
 static_assert(offsetof(ExtraMaterials::Entry, m_Name) == 0xf8, "ExtraMaterials::Entry layout");
 static_assert(sizeof(ExtraMaterials::GpuEntry) == 0x80, "ExtraMaterials::GpuEntry layout");
-static_assert(offsetof(ExtraMaterials::GpuEntry, m_FrontZ) == 0x18, "ExtraMaterials::GpuEntry layout");
+static_assert(offsetof(ExtraMaterials::GpuEntry, m_TransFsPow) == 0x18, "ExtraMaterials::GpuEntry layout");
 static_assert(offsetof(ExtraMaterials::GpuEntry, m_Specular) == 0x3c, "ExtraMaterials::GpuEntry layout");
 static_assert(offsetof(ExtraMaterials::GpuEntry, m_MaskTextureHandle) == 0x78, "ExtraMaterials::GpuEntry layout");
 

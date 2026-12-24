@@ -26,7 +26,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 BUTTON_DOWN_STEP_PRESS = 1000;  // the buttons are pressed
 const s32 BUTTON_DOWN_STEP_DONE = 1001;
 const s32 BUTTON_DOWN_STEP_WAIT_STOP = 1002;  // waits for ButtonDownStop
@@ -66,9 +66,9 @@ s32 ButtonDownMain() {
     for (;;) {
         // Set when a wrong button ends the command: its next step runs in this same frame.
         bool again = false;
-        switch (ac->m_Timer) {
+        switch (ac->m_Step) {
         case AC_STEP_START:
-            ac->m_Timer = BUTTON_DOWN_STEP_PRESS;
+            ac->m_Step = BUTTON_DOWN_STEP_PRESS;
             ac->m_ButtonDownIndex = 0;
             ac->m_ButtonDownTimeLeft = static_cast<f32>(ac->m_Params[0]);
             // fallthrough
@@ -92,7 +92,7 @@ s32 ButtonDownMain() {
                 ac->m_AutoSuccessCount--;
                 ac->m_Result = ACSTATUS_SUCCESS;
                 ac->m_ResultAC = ACRESULT_SUCCESS;
-                ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                ac->m_Step = BUTTON_DOWN_STEP_DONE;
                 continue;
             }
             {
@@ -120,12 +120,12 @@ s32 ButtonDownMain() {
                     } else if (trig & ANY_KEY) {
                         ac->m_ButtonDownResults[i] = -1;
                         ac->m_Result = ACSTATUS_FAILED;
-                        ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                        ac->m_Step = BUTTON_DOWN_STEP_DONE;
                         if (ac->m_Flag & ACFLAG_BUTTONDOWN_SUCCESS_LINE_1) {
                             if (ac->m_OutputParams[ACOUTPUTPARAM_BUTTON_DOWN_INPUT_BUTTON] >= 1) {
                                 ac->m_Result |= ACSTATUS_SUCCESS;
                                 ac->m_ResultAC = ACRESULT_SUCCESS;
-                                ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                                ac->m_Step = BUTTON_DOWN_STEP_DONE;
                                 again = true;
                                 break;
                             }
@@ -151,7 +151,7 @@ s32 ButtonDownMain() {
                                       ac->m_OutputParams[ACOUTPUTPARAM_BUTTON_DOWN_INPUT_BUTTON] == 5)
                                          ? ACRESULT_PERFECT
                                          : ACRESULT_SUCCESS;
-                    ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                    ac->m_Step = BUTTON_DOWN_STEP_DONE;
                     continue;
                 }
                 ac->m_ButtonDownTimeLeft -= FrameStep();
@@ -160,22 +160,22 @@ s32 ButtonDownMain() {
                 }
                 ac->m_Result = ACSTATUS_FAILED;
                 ac->m_ResultAC = ACRESULT_FAILED_LATE;
-                ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                ac->m_Step = BUTTON_DOWN_STEP_DONE;
                 if (ac->m_Flag & ACFLAG_BUTTONDOWN_SUCCESS_LINE_1) {
                     if (ac->m_Params[3] == ACBUTTONTYPE_RANDOM_ABXY) {
                         ac->m_Result = ACSTATUS_SUCCESS;
                         if (ac->m_OutputParams[ACOUTPUTPARAM_BUTTON_DOWN_INPUT_BUTTON] >= 1) {
                             ac->m_ResultAC = ACRESULT_SUCCESS;
-                            ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                            ac->m_Step = BUTTON_DOWN_STEP_DONE;
                             continue;
                         }
                         ac->m_ResultAC = ACRESULT_MISS;
-                        ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                        ac->m_Step = BUTTON_DOWN_STEP_DONE;
                         continue;
                     } else if (ac->m_OutputParams[ACOUTPUTPARAM_BUTTON_DOWN_INPUT_BUTTON] >= 1) {
                         ac->m_Result = ACSTATUS_SUCCESS;
                         ac->m_ResultAC = ACRESULT_MISS;
-                        ac->m_Timer = BUTTON_DOWN_STEP_DONE;
+                        ac->m_Step = BUTTON_DOWN_STEP_DONE;
                     }
                 } else {
                     if (ac->m_Params[3] == ACBUTTONTYPE_RANDOM_BX) {
@@ -187,13 +187,13 @@ s32 ButtonDownMain() {
                 continue;
             }
         case BUTTON_DOWN_STEP_DONE:
-            ac->m_Timer = BUTTON_DOWN_STEP_WAIT_STOP;
+            ac->m_Step = BUTTON_DOWN_STEP_WAIT_STOP;
             break;
         case BUTTON_DOWN_STEP_WAIT_STOP:
             break;
         case BUTTON_DOWN_STEP_STOP:
             ac->m_ButtonDownEndWait = 30.0f;
-            ac->m_Timer = BUTTON_DOWN_STEP_CLOSE_WAIT;
+            ac->m_Step = BUTTON_DOWN_STEP_CLOSE_WAIT;
             break;
         case BUTTON_DOWN_STEP_CLOSE_WAIT:
             ac->m_ButtonDownEndWait -= FrameStep();
@@ -201,7 +201,7 @@ s32 ButtonDownMain() {
                 ui::UIButtonDown* disp = g_BattleWork->m_UIManager->getUI<ui::UIButtonDown>();
                 disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
                 disp->m_State = ui::BUTTON_DOWN_STATE_END;
-                ac->m_Timer = BUTTON_DOWN_STEP_CLOSED;
+                ac->m_Step = BUTTON_DOWN_STEP_CLOSED;
             }
             break;
         case BUTTON_DOWN_STEP_CLOSED:
@@ -306,7 +306,7 @@ s32 ButtonDownMain() {
                 }
                 }
             }
-            ac->m_Timer = AC_STEP_READY;
+            ac->m_Step = AC_STEP_READY;
             break;
         }
         }
@@ -332,7 +332,7 @@ void ButtonDownStop() {
             disp->m_State = ui::BUTTON_DOWN_STATE_END;
         }
     }
-    ac->m_Timer = BUTTON_DOWN_STEP_STOP;
+    ac->m_Step = BUTTON_DOWN_STEP_STOP;
 }
 
 }  // namespace ac

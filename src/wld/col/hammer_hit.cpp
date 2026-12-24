@@ -760,7 +760,8 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
     math::Vec3 firstPos;
     math::Vec3 firstDir;
     GetHead(*this, frame, &firstPos, &firstDir);
-    if ((other->m_Owner->m_Group & 0xc002) != 0) {
+    if ((other->m_Owner->m_Group & (collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT |
+                                    collision::hit::SHAPE_GROUP_NPC_BODY)) != 0) {
         // A character: where the head's last point comes down to the character's top is the frame of
         // the hit, and the player is shaken by how far the character's top lies above him.
         fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");

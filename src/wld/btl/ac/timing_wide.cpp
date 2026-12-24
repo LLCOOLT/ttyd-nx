@@ -25,7 +25,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 TIMING_WIDE_STEP_WAIT_KEY = 1000;  // waits for the stick to be held
 const s32 TIMING_WIDE_STEP_RUN = 1001;  // judges the press
 const s32 TIMING_WIDE_STEP_CONFUSED = 1002;  // a confused unit's press
@@ -42,7 +42,7 @@ const s32 TIMING_WIDE_STEP_CLOSED = 1006;
  */
 s32 TimingWideMain() {
     ACWork* ac = g_BattleWork->m_AC;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UITimingWide>()->start();
         ac->m_TimingWideTime = 0.0f;
@@ -84,14 +84,14 @@ s32 TimingWideMain() {
         ac->m_OutputParams[ACOUTPUTPARAM_TIMINGWIDE_RESULT] = 0;
         ac->m_OutputParams[ACOUTPUTPARAM_TIMINGWIDE_RELEASE_BUTTON_INPUT] = 0;
         ac->m_OutputParams[ACOUTPUTPARAM_TIMINGWIDE_OK_TIMING] = 0;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_Result = ACSTATUS_WAIT;
         return 1;
     }
     case AC_STEP_START:
         if (!(ac->m_Flags & ACPROPERTY_CONFUSE_ACT) || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             ac->m_TimingWideDisp = 1;
-            ac->m_Timer = ac->m_Params[0] == ACTIMINGWIDE_INPUTTYPE_STICK_LEFT_RELEASE_INPUT_WAIT
+            ac->m_Step = ac->m_Params[0] == ACTIMINGWIDE_INPUTTYPE_STICK_LEFT_RELEASE_INPUT_WAIT
                               ? TIMING_WIDE_STEP_WAIT_KEY
                               : TIMING_WIDE_STEP_RUN;
             return 1;
@@ -109,7 +109,7 @@ s32 TimingWideMain() {
                     ac->m_Delay = ac->m_Params[1] + 2;
                 }
             }
-            ac->m_Timer = TIMING_WIDE_STEP_CONFUSED;
+            ac->m_Step = TIMING_WIDE_STEP_CONFUSED;
             ac->m_TimingWideDisp = 2;
             return 1;
         }
@@ -118,7 +118,7 @@ s32 TimingWideMain() {
         // Kind 4 waits for the key first.
         if (ac->m_TimingWideKey & g_BtlPads[0].m_Trigger[0]) {
             ac->m_OutputParams[ACOUTPUTPARAM_TIMINGWIDE_RELEASE_BUTTON_INPUT] = 1;
-            ac->m_Timer = TIMING_WIDE_STEP_RUN;
+            ac->m_Step = TIMING_WIDE_STEP_RUN;
         }
         return 1;
     case TIMING_WIDE_STEP_RUN: {
@@ -128,12 +128,12 @@ s32 TimingWideMain() {
         if (frame > ac->m_Params[1]) {
             ac->m_Result = ACSTATUS_FAILED;
             ac->m_ResultAC = ACRESULT_FAILED_LATE;
-            ac->m_Timer = TIMING_WIDE_STEP_STOP;
+            ac->m_Step = TIMING_WIDE_STEP_STOP;
             ac->m_TimingWideDisp = 4;
             if (!(ac->m_Flag & ACFLAG_TIMINGWIDE_NO_FADE_OUT)) {
                 return 1;
             }
-            ac->m_Timer = TIMING_WIDE_STEP_WAIT_STOP;
+            ac->m_Step = TIMING_WIDE_STEP_WAIT_STOP;
             ac->m_TimingWideDisp = 3;
             return 1;
         } else {
@@ -174,12 +174,12 @@ s32 TimingWideMain() {
                 ac->m_ResultAC = ACRESULT_SUCCESS;
             }
         }
-        ac->m_Timer = TIMING_WIDE_STEP_STOP;
+        ac->m_Step = TIMING_WIDE_STEP_STOP;
         ac->m_TimingWideDisp = 4;
         if (!(ac->m_Flag & ACFLAG_TIMINGWIDE_NO_FADE_OUT)) {
             return 1;
         }
-        ac->m_Timer = TIMING_WIDE_STEP_WAIT_STOP;
+        ac->m_Step = TIMING_WIDE_STEP_WAIT_STOP;
         ac->m_TimingWideDisp = 3;
         return 1;
     }
@@ -213,7 +213,7 @@ s32 TimingWideMain() {
         return 1;
     case TIMING_WIDE_STEP_STOP: {
         ac->m_TimingWideEndWait = 60.0f;
-        ac->m_Timer = TIMING_WIDE_STEP_CLOSE_WAIT;
+        ac->m_Step = TIMING_WIDE_STEP_CLOSE_WAIT;
         ui::UITimingWide* display = g_BattleWork->m_UIManager->getUI<ui::UITimingWide>();
         if (g_BattleWork->m_AC->m_Params[4] < 0) {
             display->m_CloseSpeed = 12.0f;
@@ -227,7 +227,7 @@ s32 TimingWideMain() {
         if (!(ac->m_TimingWideEndWait <= 0.0f)) {
             return 1;
         }
-        ac->m_Timer = TIMING_WIDE_STEP_CLOSED;
+        ac->m_Step = TIMING_WIDE_STEP_CLOSED;
         ac->m_TimingWideDisp = 6;
         return 1;
     case TIMING_WIDE_STEP_CLOSED:
@@ -247,9 +247,9 @@ s32 TimingWideResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
+/** Stops the action command: moves its step (ACWork::m_Step) to the stopping one. */
 void TimingWideStop() {
-    g_BattleWork->m_AC->m_Timer = TIMING_WIDE_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = TIMING_WIDE_STEP_STOP;
 }
 
 /** The field clock's step this frame. */

@@ -30,7 +30,7 @@ static_assert(offsetof(DepthShadowObj, m_Elements) == 0x5c0, "");
 static_assert(offsetof(DepthShadowObj, m_PassMaps) == 0xf60, "");
 static_assert(offsetof(DepthShadowObj, m_NoDepth) == 0x14b8, "");
 static_assert(offsetof(DepthShadowObj, m_BorderPointSampler) == 0x1588, "");
-static_assert(offsetof(DepthShadowObj, m_SkipsNegativeLayers) == 0x1639, "");
+static_assert(offsetof(DepthShadowObj, m_BaseMeshIsReceiver) == 0x1639, "");
 static_assert(offsetof(DepthShadowObj, m_Camera) == 0x5d8, "");
 static_assert(offsetof(DepthShadowObj, m_ShadowColor) == 0x9e0, "");
 static_assert(offsetof(DepthShadowObj, m_CascadeViewProj) == 0xa20, "");
@@ -126,7 +126,7 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
         }
     }
     cascade->beginDraw(buffer, target, skips);
-    bool includesHidden = m_IncludesHiddenShapes;
+    bool ignoresNonBase = m_IgnoresNonBase;
     bool hasLate = false;
     if (skips) {
         cascade->m_IsDone = true;
@@ -136,19 +136,19 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
         bool isDrawn = false;
         bool drawsNonBase = false;
         if (!m_DisablesBase) {
-            if (cascade->m_UsesFilter) {
+            if (cascade->m_HasView) {
                 baseCount = elements->pickup(
-                    [this, includesHidden, &hasLate](const element::Element* e) {
-                        if (!includesHidden) {
+                    [this, ignoresNonBase, &hasLate](const element::Element* e) {
+                        if (!ignoresNonBase) {
                             Shape* shape = e->m_Owner.get<Shape>();
                             if (shape != nullptr && shape->m_HidesDepthShadow) {
                                 return false;
                             }
                         }
-                        bool skipsNegative = m_SkipsNegativeLayers;
+                        bool baseMeshIsReceiver = m_BaseMeshIsReceiver;
                         Shape* shape = e->m_Owner.get<Shape>();
                         bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                        if (skipsNegative && e->m_Layer < 0) {
+                        if (baseMeshIsReceiver && e->m_Layer < 0) {
                             isLate = true;
                         }
                         if (isLate) {
@@ -172,17 +172,17 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
                 }
                 if (hasLate && isDrawn) {
                     s32 lateCount = elements->pickup(
-                        [this, includesHidden](const element::Element* e) {
-                            if (!includesHidden) {
+                        [this, ignoresNonBase](const element::Element* e) {
+                            if (!ignoresNonBase) {
                                 Shape* shape = e->m_Owner.get<Shape>();
                                 if (shape != nullptr && shape->m_HidesDepthShadow) {
                                     return false;
                                 }
                             }
-                            bool skipsNegative = m_SkipsNegativeLayers;
+                            bool baseMeshIsReceiver = m_BaseMeshIsReceiver;
                             Shape* shape = e->m_Owner.get<Shape>();
                             bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                            if (skipsNegative && e->m_Layer < 0) {
+                            if (baseMeshIsReceiver && e->m_Layer < 0) {
                                 isLate = true;
                             }
                             return isLate;
@@ -200,15 +200,15 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
             m_IsBaseDrawn[index] = isDrawn;
             _drawBlur(buffer, index, isDrawn, false, false);
         }
-        if (cascade->m_FrameBuffer1 != nullptr && !includesHidden && !m_DisablesNonBase) {
+        if (cascade->m_FrameBuffer1 != nullptr && !ignoresNonBase && !m_DisablesNonBase) {
             s32 count = 0;
-            if (cascade->m_UsesFilter) {
+            if (cascade->m_HasView) {
                 count = elements->pickup(
                     [this, &hasLate](const element::Element* e) {
-                        bool skipsNegative = m_SkipsNegativeLayers;
+                        bool baseMeshIsReceiver = m_BaseMeshIsReceiver;
                         Shape* shape = e->m_Owner.get<Shape>();
                         bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                        if (skipsNegative && e->m_Layer < 0) {
+                        if (baseMeshIsReceiver && e->m_Layer < 0) {
                             isLate = true;
                         }
                         if (isLate) {
@@ -245,10 +245,10 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
                 if (hasLate && isNonBaseDrawn) {
                     s32 lateCount = elements->pickup(
                         [this](const element::Element* e) {
-                            bool skipsNegative = m_SkipsNegativeLayers;
+                            bool baseMeshIsReceiver = m_BaseMeshIsReceiver;
                             Shape* shape = e->m_Owner.get<Shape>();
                             bool isLate = shape != nullptr && shape->m_CastsLateDepthShadow;
-                            if (skipsNegative && e->m_Layer < 0) {
+                            if (baseMeshIsReceiver && e->m_Layer < 0) {
                                 isLate = true;
                             }
                             return isLate;
@@ -380,7 +380,7 @@ void DepthShadowObj::calc() {
     volume.reset();
     volume.m_ExtrudeDist = 0.0f;
     volume.m_IsActive = true;
-    volume.m_SkipsNegativeLayers = m_SkipsNegativeLayers;
+    volume.m_BaseMeshIsReceiver = m_BaseMeshIsReceiver;
     if (m_Params.m_UsesMapAabbForSceneAabb) {
         nn::util::Vector3f min;
         nn::util::Vector3f max;
@@ -451,7 +451,7 @@ void DepthShadowObj::calc() {
     // Both cascades.
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         shadow::Shadow& cascade = *m_Cascades[i];
-        cascade.m_IsUpdated = m_UsesExtNewMethod;
+        cascade.m_UsesExtNewMethod = m_UsesExtNewMethod;
         m_Cascades[i]->m_SecondValue._v =
             nn::util::neon::VectorSet(m_ExtShadowBias, m_ShadowCloseReceiverOffset, m_ReceiverParam, 0.0f);
         m_Cascades[i]->calcMatrices(view, projection, reinterpret_cast<const nn::util::Vector3fType&>(eye), lightDir,
@@ -1214,10 +1214,10 @@ void DepthShadowObj::exchangeParams(ParamArchive& archive) {
     }
     archive.exchange("far", &m_CascadeFar, {{100.0f, 250.0f, 500.0f, 10.0f}});
     archive.exchange("useCascadeCount", &m_UseCascadeCount, m_UseCascadeCount);
-    archive.exchange("ignoreNonBase", &m_IncludesHiddenShapes, m_IncludesHiddenShapes);
+    archive.exchange("ignoreNonBase", &m_IgnoresNonBase, m_IgnoresNonBase);
     archive.exchange("disableBase", &m_DisablesBase, m_DisablesBase);
     archive.exchange("disableNonBase", &m_DisablesNonBase, m_DisablesNonBase);
-    archive.exchange("baseMeshIsReceiver", &m_SkipsNegativeLayers, m_SkipsNegativeLayers);
+    archive.exchange("baseMeshIsReceiver", &m_BaseMeshIsReceiver, m_BaseMeshIsReceiver);
     archive.exchange("useUpScale", &m_UseUpScale, m_UseUpScale);
     archive.exchange("cascadeBorderBlendBand", &m_CascadeBorderBlendBand, m_CascadeBorderBlendBand);
     archive.exchange("depthDiffDarknessThresholdMin", &m_DepthDiffDarknessThresholdMin, 0.0f);

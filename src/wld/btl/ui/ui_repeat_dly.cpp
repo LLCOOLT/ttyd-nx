@@ -72,7 +72,7 @@ void UIRepeatDly::update() {
     if (m_State == REPEAT_DLY_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         if ((ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) &&
-            ac->m_Timer == AC_STEP_WAIT) {
+            ac->m_Step == AC_STEP_WAIT) {
             f32 step = pouch::g_PouchData->fieldTimeStep;
             m_PressTimer = std::max(m_PressTimer - step, 0.0f);
             u32 key = ac->m_MashKey;
@@ -111,7 +111,7 @@ void UIRepeatDly::drawAC() {
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
                 // Two buttons, mashed in turn: the one to press now is lit.
-                if (ac->m_Timer == AC_STEP_WAIT) {
+                if (ac->m_Step == AC_STEP_WAIT) {
                     if (ac->m_MashKey == ac->m_MashKeys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
@@ -240,7 +240,7 @@ void UIRepeatDly::drawAC() {
                         snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }
                 } else {
-                    if (!m_Sound.isValid() && ac->m_Timer == AC_STEP_WAIT &&
+                    if (!m_Sound.isValid() && ac->m_Step == AC_STEP_WAIT &&
                         (ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
                         m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                     }

@@ -659,7 +659,7 @@ static void SetDrawType(ChrHandle handle, s32 drawType) {
             s32 count = model->m_G3dModel.GetMaterialCount();
             for (s32 i = 0; i < count; i++) {
                 ModelMaterial* material = model->m_Materials[i];
-                if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
+                if (material->m_RenderPath == ModelMaterial::RENDER_PATH_FORWARD ||
                     (model->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
                      model->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
                     material->m_DrawType = drawType;
@@ -677,7 +677,7 @@ static void SetDefaultDrawType(ChrHandle handle) {
             s32 count = model->m_G3dModel.GetMaterialCount();
             for (s32 i = 0; i < count; i++) {
                 ModelMaterial* material = model->m_Materials[i];
-                if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
+                if (material->m_RenderPath == ModelMaterial::RENDER_PATH_FORWARD ||
                     (model->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
                      model->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
                     material->m_DrawType = -1;
@@ -1280,7 +1280,7 @@ static bool IsModelFadeOut(ChrHandle handle) {
     return fading & 1;
 }
 
-/** Keeps a character's model from fading until UnlockModelFade; the fade it had is remembered. */
+/** Keeps a character's model from fading until UnlockModelFadeOut; the fade it had is remembered. */
 static void LockModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {

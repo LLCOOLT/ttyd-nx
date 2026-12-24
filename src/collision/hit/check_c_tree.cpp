@@ -329,9 +329,9 @@ static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
 }
 
 /**
- * Moves Mario from where his walker stands to his new position against the map, and enters what he stands on, runs
- * into and bumps his head on in `results`. The debug flag m_NoPlayerMapHit and a switched-off shape only put the
- * walker at his position.
+ * Moves `chr` (Mario, or a partner in a debug mode) from where its walker stands to its new position against the map,
+ * and enters what it stands on, runs into and bumps its head on in `results`. For Mario the debug flag
+ * m_NoPlayerMapHit, and for both a switched-off shape, only put the walker at the position.
  */
 void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
@@ -458,8 +458,10 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                             }
                             const auto* hipAttack = static_cast<const wld::fld::player::state::HipAttack*>(
                                 stateMgr->m_States[wld::fld::player::STATE_HIP_ATTACK].get());
-                            if (hipAttack->m_Step != 1 && hipAttack->m_Step != 2 &&
-                                (hipAttack->m_Step != 3 || hipAttack->m_Time > 50)) {
+                            if (hipAttack->m_Step != wld::fld::player::state::HIP_ATTACK_STEP_FALL &&
+                                hipAttack->m_Step != wld::fld::player::state::HIP_ATTACK_STEP_LAND &&
+                                (hipAttack->m_Step != wld::fld::player::state::HIP_ATTACK_STEP_WAIT ||
+                                 hipAttack->m_Time > 50)) {
                                 return HIT_PLACE_FOOT;
                             }
                         } else {

@@ -355,7 +355,7 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
                 } else if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_SPHERE) {
                     shape->MarkChanged();
                     const collision::shape::Sphere& sphere = shape->GetShape<collision::shape::Sphere>();
-                    f32 radius = sphere.radius;
+                    f32 radius = sphere.radius;  // BUG: `expand` is left out here
                     if ((pos - sphere.center).LengthSquared() < radius * radius) {
                         return shape->m_Name;
                     }

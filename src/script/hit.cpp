@@ -406,6 +406,7 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
     return place5 || place4 || back || front || head || foot;
 }
 
+/** Whether all four tests hold. */
 // FAKE: the four tests are passed to a helper, which keeps the order in which they are combined.
 static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c && d; }
 

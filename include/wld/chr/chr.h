@@ -1147,7 +1147,7 @@ struct ResSlot {
     ResSlot(ResSlot&& other, bool isSelf);
     /** Releases the resource, then takes `other`'s. */
     ResSlot& operator=(ResSlot&& other);
-    /** The resource is a T, and its file has been set up once loaded. */
+    /** Whether the slot holds a resource that is a T, loaded or not. */
     bool isReady();
 
     res::ResHandle handle;  // 0x0
@@ -1458,7 +1458,7 @@ struct RiderSrt {
     u8 pad_64[0xb0 - 0x64];
     gfx::SrtOrderVec3* translateOrder;  // 0xb0: the translation order of the model's transform
     u8 pad_b8[0xf6 - 0xb8];
-    /** Which parts of the parent's transform the model takes (set by apply; not traced further). */
+    /** Which parts of the parent's transform the model takes (set by apply). Unknown: which flag is which part. */
     bool applyFlags[4];  // 0xf6
 };
 static_assert(offsetof(RiderSrt, applyFlags) == 0xf6, "RiderSrt layout");
@@ -1475,8 +1475,8 @@ struct Ride {
      */
     bool attach(const ChrHandle& target, const RideRequest& request);
     /**
-     * Whether the character ridden has a model with a back face (applyRideMtx then flips the rider's model
-     * the same way).
+     * Whether the character ridden is a paper model, which can be turned over (applyRideMtx then flips the rider's
+     * model the same way).
      */
     bool isFlipped() const;
     /**
@@ -2325,7 +2325,7 @@ public:
     std::unique_ptr<StyleMode> m_Pera;  // 0xc90: the paper style it is in (PERA_*)
     std::unique_ptr<Footprints> m_Footprints;  // 0xc98
     u8 pad_ca0[0xcac - 0xca0];
-    // 0xcac: it stands still while it is off the screen (updateHit; MobjEntry::screenCull).
+    // 0xcac: it stands still while it is off the screen (updateHit; DisposMobj::screenCull).
     bool m_ScreenCull;
     u8 pad_cad[0xcb0 - 0xcad];
     snd::Handle m_SoundTrigger;  // 0xcb0 (chr::SoundTriggerSetString)

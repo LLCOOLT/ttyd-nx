@@ -491,7 +491,7 @@ void ReleaseActor(Handle& actor) {
 
 namespace effect {
 
-/** Switches the effects to the set called `id`. The script functions pass `mode` 1. */
+/** Switches the effects to the set called `id`. The script functions pass `mode` 0. */
 void Change(const char* id, s32 mode) {
     Manager::s_Instance->m_Effect->Change(mode, id);
 }

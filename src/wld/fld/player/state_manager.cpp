@@ -238,6 +238,7 @@ static inline math::Vec3 CameraAxis(Player* player, bool front, f32 length) {
     return math::Vec3(c * length - s * 0.0f, 0.0f, s * length + c * 0.0f);
 }
 
+/** Whether the stick's x counts (and its y, below). */
 static bool StickXOn(const Player& p) { return !p.m_DisableMoveStickX && !p.m_DisableMoveStickXSys; }
 
 static bool StickYOn(const Player& p) { return !p.m_DisableMoveStickY && !p.m_DisableMoveStickYSys; }
@@ -664,7 +665,7 @@ void PlayerStateManager::endShipModeImmediate() {
     change(STATE_FALL);
 }
 
-/** Ends the super jump at once. */
+/** Ends the spring jump at once. */
 void PlayerStateManager::endJabaraJumpImmediate() {
     ResetMotion(this);
     m_Player->m_SystemCtrl->partyHelloPending = true;
@@ -688,13 +689,13 @@ bool PlayerStateManager::isHammerKaiten() const {
            (m_Current->m_Id == STATE_KAITEN_HAMMER_SWING || m_Current->m_Id == STATE_KAITEN_HAMMER_START);
 }
 
-/** Whether Mario crouches for the super jump. */
+/** Whether Mario charges the spring jump. */
 bool PlayerStateManager::isJabaraJump() const {
     return m_Current != nullptr && m_Current->m_Id == STATE_JABARA_JUMP;
 }
 
 void PlayerStateManager::updateAirStick() {
-    // With the bellows the stick's turns count in the air (the spring jump).
+    // With the third boots the stick's turns count in the air (the spring jump).
     if (pouch::g_PouchData->getBootsLv() == 3) {
         UpdateStickSpin(m_StickSpin, m_Player->m_Key.keys.stickX, m_Player->m_Key.keys.stickY);
     }
@@ -733,7 +734,7 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
 }
 
 /** The swim jump data for each of Bowser's levels. */
-// FAKE: kept with `used`, or link-time optimisation turns it into a table of relative offsets.
+// FAKE: `used` keeps it a table of pointers; the compiler would store distances instead.
 __attribute__((used)) static const char* const s_SwimJumpNames[] = {
     "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
 };

@@ -32,7 +32,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 SHOT_STEP_AIM = 1000;  // the aim swings until A is pressed
 const s32 SHOT_STEP_CHARGE = 1001;  // holding A gathers power, letting go fires
 const s32 SHOT_STEP_DONE = 1002;
@@ -122,7 +122,7 @@ s32 ShotMain() {
     bool again;
     do {
         again = false;
-        switch (ac->m_Timer) {
+        switch (ac->m_Step) {
         case AC_STEP_INIT: {
             g_BattleWork->m_UIManager->getUI<ui::UIShot>()->start();
             ac->m_Result = ACSTATUS_WAIT;
@@ -165,12 +165,12 @@ s32 ShotMain() {
                 ac->m_ShotGood[i] = false;
             }
             ac->m_ShotChargeSound.clear();
-            ac->m_Timer = AC_STEP_READY;
+            ac->m_Step = AC_STEP_READY;
             break;
         }
         case AC_STEP_START:
             ac->m_ShotWaitTimer = 240.0f;
-            ac->m_Timer = SHOT_STEP_AIM;
+            ac->m_Step = SHOT_STEP_AIM;
             // fallthrough
         case SHOT_STEP_AIM: {
             if ((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -224,7 +224,7 @@ s32 ShotMain() {
                         if (ac->m_ShotIndex >= ac->m_Params[1]) {
                             ac->m_Result = ACSTATUS_FAILED;
                             ac->m_ResultAC = ACRESULT_FAILED_LATE;
-                            ac->m_Timer = SHOT_STEP_DONE;
+                            ac->m_Step = SHOT_STEP_DONE;
                         } else {
                             ac->m_ShotWaitTimer = 240.0f;
                             ac->m_ResultAC = ACRESULT_FAILED_LATE;
@@ -235,7 +235,7 @@ s32 ShotMain() {
             }
             if (pressed) {
                 ac->m_ResultAC = ACRESULT_SUCCESS;
-                ac->m_Timer = SHOT_STEP_CHARGE;
+                ac->m_Step = SHOT_STEP_CHARGE;
             }
             ShotSwing(ac);
             break;
@@ -250,11 +250,12 @@ s32 ShotMain() {
                     ac->m_Result = ACSTATUS_SUCCESS;
                     ac->m_ResultAC = ACRESULT_SUCCESS;
                     ac->m_AutoSuccessCount--;
-                    ac->m_Timer = SHOT_STEP_DONE;
+                    ac->m_Step = SHOT_STEP_DONE;
                 } else {
-                    ac->m_Timer = SHOT_STEP_AIM;
+                    ac->m_Step = SHOT_STEP_AIM;
                 }
             }
+            // BUG: nothing sets the power back after a throw, so the next one starts from what was charged before.
             f32 power = FrameStep() + ac->m_ShotPower;
             if (power > 100.0f) {
                 power = 100.0f;
@@ -269,10 +270,10 @@ s32 ShotMain() {
                 FAKE_CLOBBER();
                 ShotRecord(ac, parity, true);
                 if (ac->m_ShotIndex >= ac->m_Params[1]) {
-                    ac->m_Timer = SHOT_STEP_DONE;
+                    ac->m_Step = SHOT_STEP_DONE;
                     ac->m_Result = ACSTATUS_SUCCESS;
                 } else {
-                    ac->m_Timer = SHOT_STEP_AIM;
+                    ac->m_Step = SHOT_STEP_AIM;
                 }
             } else if (!(g_BtlPads[0].m_Hold[0] & BTLPAD_A)) {
                 ShotSetPower(ac, power * ac->m_ShotPowerMax / 100.0f);
@@ -280,21 +281,21 @@ s32 ShotMain() {
                 if (ac->m_ShotIndex >= ac->m_Params[1]) {
                     ac->m_Result = ACSTATUS_SUCCESS;
                     ac->m_ResultAC = ACRESULT_SUCCESS;
-                    ac->m_Timer = SHOT_STEP_DONE;
+                    ac->m_Step = SHOT_STEP_DONE;
                 } else {
-                    ac->m_Timer = SHOT_STEP_AIM;
+                    ac->m_Step = SHOT_STEP_AIM;
                 }
             }
             break;
         }
         case SHOT_STEP_DONE:
-            ac->m_Timer = SHOT_STEP_WAIT_STOP;
+            ac->m_Step = SHOT_STEP_WAIT_STOP;
             break;
         case SHOT_STEP_WAIT_STOP:
             break;
         case SHOT_STEP_STOP:
             ac->m_ShotCloseWait = 60.0f;
-            ac->m_Timer = SHOT_STEP_CLOSE_WAIT;
+            ac->m_Step = SHOT_STEP_CLOSE_WAIT;
             if (ac->m_ShotChargeSound.isValid()) {
                 snd::se::Stop(ac->m_ShotChargeSound, snd::Fade(0.0f));
             }
@@ -307,7 +308,7 @@ s32 ShotMain() {
         case SHOT_STEP_CLOSE_WAIT:
             ac->m_ShotCloseWait -= FrameStep();
             if (ac->m_ShotCloseWait <= 0.0f) {
-                ac->m_Timer = SHOT_STEP_CLOSED;
+                ac->m_Step = SHOT_STEP_CLOSED;
             }
             break;
         case SHOT_STEP_CLOSED:
@@ -338,7 +339,7 @@ void ShotStop() {
             disp->m_State = ui::SHOT_STATE_END;
         }
     }
-    ac->m_Timer = SHOT_STEP_STOP;
+    ac->m_Step = SHOT_STEP_STOP;
 }
 
 }  // namespace ac

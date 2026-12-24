@@ -312,10 +312,9 @@ inline s32 LowWord(const char* weapon) {
     return static_cast<s32>(reinterpret_cast<intptr_t>(weapon));
 }
 
-/**
- * The event of no item used. (The name is set first, or the compiler merges this with the event of an item
- * used.)
- */
+/** The event of no item used. */
+// Kept (possibly original): the name set before the kind, or the compiler merges this with the event of an
+// item used.
 inline EnemyItemEvent NoItemEvent() {
     EnemyItemEvent none;
     none.m_Name = nullptr;

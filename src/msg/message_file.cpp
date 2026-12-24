@@ -381,7 +381,7 @@ void ChangeFirstCase(u16* text, s32 count, bool toLower) {
         u16 c = text[i];
         if (c == LMS_CHAR_TAG) {
             i += 3;
-            i += text[i];
+            i += text[i];  // BUG: the size is in bytes, but as many units are skipped
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {

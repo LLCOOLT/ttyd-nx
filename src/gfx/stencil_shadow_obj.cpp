@@ -621,7 +621,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         return;
     }
 
-    nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     s32 current = buffer.m_Current;
     nn::gfx::ColorTargetView* clearTarget = m_ShadowTexture->m_Targets.get();
     buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
@@ -664,7 +664,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
                                      m_IndexCount, 0, box.m_Count, 0);
 
-        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         buffer.current().SetDepthStencilState(&m_VolumeStates[1]);
         nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
         nvnCommandBufferBindPolygonState(buffer.current().GetNvnCommandBuffer(), m_Rasterizer.GetNvnPolygonState());
@@ -705,7 +705,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         kind.m_Skeleton.bindVertexPixel(buffer, 5, RICH_SKELETON_SIZE);
 
         nn::gfx::RasterizerState* rasterizer = &m_Rasterizer;
-        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         stencilShader->m_Program->Load(&buffer.current());
         nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), NVN_FACE_BACK);
         buffer.current().SetRasterizerState(rasterizer);
@@ -714,7 +714,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
                                      m_IndexCount, 0, kind.m_Count, 0);
 
-        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         shadeShader->m_Program->Load(&buffer.current());
         nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), NVN_FACE_FRONT);
         nvnCommandBufferBindPolygonState(buffer.currentNvn(), rasterizer->GetNvnPolygonState());
@@ -730,7 +730,8 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
     drawRichPass(m_CircleStencilShader, m_CircleShadeShader, m_Circle);
     drawRichPass(m_RichBoxStencilShader, m_RichBoxShadeShader, m_RichBox);
 
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x11);
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     {
         std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
         fb->setRenderTarget(buffer, 0);

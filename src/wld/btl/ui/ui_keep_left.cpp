@@ -85,7 +85,7 @@ void UIKeepLeft::update() {
     if (m_State == KEEP_LEFT_STATE_SHOWN) {
         // No light before the stick is held; while it is held, the last one the command has lit.
         s32 point = -1;
-        s32 timer = g_BattleWork->m_AC->m_Timer;
+        s32 timer = g_BattleWork->m_AC->m_Step;
         if (!(timer == AC_STEP_READY || timer == AC_STEP_START || timer == AC_STEP_WAIT)) {
             if (timer != AC_STEP_HOLD) {
                 return;
@@ -110,7 +110,7 @@ void UIKeepLeft::drawAC() {
             s32 lights = ac->m_KeepLeftLights;
             m_Hammer->show();
 
-            switch (ac->m_Timer) {
+            switch (ac->m_Step) {
             case AC_STEP_INIT:
             case AC_STEP_READY:
             case AC_STEP_START:

@@ -271,7 +271,7 @@ namespace ac {
 // FAKE: always_inline, and in this file rather than gauge_timing2.cpp: only then does the step count come out as in
 // the original.
 [[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 keyCount, u32 pressed) {
-    s64 negStep = (ac->m_Timer == ui::AC_STEP_WAIT ? -1 : 1);
+    s64 negStep = (ac->m_Step == ui::AC_STEP_WAIT ? -1 : 1);
     f32 gauge = ac->m_TimingGauge;
     ac->m_TimingInWindow = false;
     for (s64 i = 0; i < count; i -= negStep) {

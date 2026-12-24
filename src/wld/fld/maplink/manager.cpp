@@ -424,7 +424,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     if (as::g_Manager->findFunction(mapScript, FunctionDecl(m_ExitLink.getExitFunc()).c_str()) != nullptr) {
         m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), mapScript,
                                                                FunctionDecl(m_ExitLink.getExitFunc()).c_str(),
-                                                               priority, RUN_CTRL_SYSTEM, 2);
+                                                               priority, RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     } else {
         as::string decl = FunctionDecl(m_ExitLink.getExitFunc());
         as::ScriptHandle script = as::FindScriptAtLink(as::g_Manager, "fld_map_mapLink");
@@ -433,7 +433,8 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
             script.reset();
         }
         m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), script,
-                                                               decl.c_str(), priority, RUN_CTRL_SYSTEM, 2);
+                                                               decl.c_str(),
+                                                               priority, RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     }
     as::Context* context = m_ExitEventContext.get();
     if (context == nullptr) {
@@ -501,18 +502,18 @@ void Manager::enterEvent() {
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(),
             gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(), FunctionDecl(func).c_str(),
-            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     } else {
         as::string decl = FunctionDecl(func);
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
-            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     }
     if (m_EnterContext.get() == nullptr) {
         as::string decl = FunctionDecl(GetDefaultEnterFunc(link->getType()));
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
-            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     }
     m_Ctrls[link->getType()]->setupEnter(as::ContextHandle(m_EnterContext.get()), link);
     m_Flags = (m_Flags & ~FLAG_EXIT_CANCEL) | FLAG_ENTER;

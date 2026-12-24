@@ -350,9 +350,9 @@ public:
     bool IsNoPlayList();
     /** Whether a prepared voice has loaded. */
     bool IsPrepared();
-    /** Sends the levels to the back end's sound. */
+    /** Starts the prepared sound and sets the volume of each of its tracks. */
     void ApplyLevels();
-    /** Whether its volume falls with the distance, and applies it. */
+    /** Whether the voice gets quieter when its place is off the screen; turns it down by how far out `actor` is. */
     bool IsPositionVolume();
     void UpdatePositionVolume(Actor* actor);
     /** Whether it has stopped. */
@@ -367,7 +367,7 @@ public:
     void ApplySilent(f32 rate, Fade fade);
     void ApplyMuteVolume(f32 vol, f32 fade);
     void ApplyPauseVolume(f32 vol, f32 fade);
-    /** Whether its slot halves its volume. */
+    /** Whether the voice plays at half its volume (not halved again when its parent is too). */
     bool IsHalfParentVolume() const;
     /** The back end's switches, also on for a parent. */
     bool IsSwitch0();

@@ -32,7 +32,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 SHOT_TARGET_STEP_AIM = 1000;  // the stick steers the cursor
 const s32 SHOT_TARGET_STEP_DONE = 1001;
 const s32 SHOT_TARGET_STEP_WAIT_STOP = 1002;  // waits for ShotTargetStop
@@ -102,7 +102,7 @@ inline f32 NewSway(f32& period, f32& frame, f32& amp) {
 s32 ShotTargetMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 sway = ac->m_Params[3];
-    s32 step = ac->m_Timer;
+    s32 step = ac->m_Step;
     for (;;) {
         switch (step) {
         case AC_STEP_INIT: {
@@ -126,11 +126,11 @@ s32 ShotTargetMain() {
             ac->m_ShotSwayAmpY = NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY) *
                                  (static_cast<f32>(sway) / 100.0f) * 0.6f;
             ac->m_ShotSe.clear();
-            ac->m_Timer = AC_STEP_READY;
+            ac->m_Step = AC_STEP_READY;
             return 1;
         }
         case AC_STEP_START:
-            ac->m_Timer = SHOT_TARGET_STEP_AIM;
+            ac->m_Step = SHOT_TARGET_STEP_AIM;
             ac->m_ShotTimeLeft = static_cast<f32>(ac->m_Params[2]);
             // fall through
         case SHOT_TARGET_STEP_AIM: {
@@ -140,7 +140,7 @@ s32 ShotTargetMain() {
                 ac->m_AutoSuccessCount--;
                 ac->m_Result = ACSTATUS_SUCCESS;
                 ac->m_ResultAC = ACRESULT_SUCCESS;
-                ac->m_Timer = SHOT_TARGET_STEP_DONE;
+                ac->m_Step = SHOT_TARGET_STEP_DONE;
                 ac->m_ResultCountAC++;
                 continue;
             }
@@ -207,7 +207,7 @@ s32 ShotTargetMain() {
                 } else {
                     ac->m_Result = ACSTATUS_FAILED;
                 }
-                ac->m_Timer = SHOT_TARGET_STEP_DONE;
+                ac->m_Step = SHOT_TARGET_STEP_DONE;
                 return 1;
             } else {
                 if (!(left < 0.0f)) {
@@ -221,18 +221,18 @@ s32 ShotTargetMain() {
                     ac->m_Result = ACSTATUS_FAILED;
                     ac->m_ResultAC = ACRESULT_MISS;
                 }
-                ac->m_Timer = SHOT_TARGET_STEP_DONE;
+                ac->m_Step = SHOT_TARGET_STEP_DONE;
                 return 1;
             }
         }
         case SHOT_TARGET_STEP_DONE:
-            ac->m_Timer = SHOT_TARGET_STEP_WAIT_STOP;
+            ac->m_Step = SHOT_TARGET_STEP_WAIT_STOP;
             return 1;
         case SHOT_TARGET_STEP_WAIT_STOP:
             return 1;
         case SHOT_TARGET_STEP_STOP:
             ac->m_ShotEndWait = 30.0f;
-            ac->m_Timer = SHOT_TARGET_STEP_CLOSE_WAIT;
+            ac->m_Step = SHOT_TARGET_STEP_CLOSE_WAIT;
             if (ac->m_ShotSe.isValid()) {
                 snd::se::Stop(ac->m_ShotSe, snd::Fade(0.0f));
                 ac->m_ShotSe.clear();
@@ -246,7 +246,7 @@ s32 ShotTargetMain() {
             ui::UIShotTarget* disp = g_BattleWork->m_UIManager->getUI<ui::UIShotTarget>();
             disp->m_EndTimer = 30.0f;
             disp->m_State = ui::SHOT_TARGET_STATE_END;
-            ac->m_Timer = SHOT_TARGET_STEP_CLOSED;
+            ac->m_Step = SHOT_TARGET_STEP_CLOSED;
             return 1;
         }
         case SHOT_TARGET_STEP_CLOSED:
@@ -266,9 +266,9 @@ s32 ShotTargetResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
+/** Stops the action command: moves its step (ACWork::m_Step) to the stopping one. */
 void ShotTargetStop() {
-    g_BattleWork->m_AC->m_Timer = SHOT_TARGET_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = SHOT_TARGET_STEP_STOP;
 }
 
 }  // namespace ac

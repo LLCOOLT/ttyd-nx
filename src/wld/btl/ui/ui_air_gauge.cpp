@@ -56,7 +56,7 @@ void UIAirGauge::update() {
     }
     if (m_State == AIR_GAUGE_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (ac->m_Timer == AC_STEP_WAIT && ac->m_AirHoldOk) {
+        if (ac->m_Step == AC_STEP_WAIT && ac->m_AirHoldOk) {
             if (ac->m_OutputParams[1] == 1 || m_PressTimer > 0.0f) {
                 m_PressTimer =
                     ac->m_OutputParams[1] == 1 ? 10.0f : m_PressTimer - pouch::g_PouchData->fieldTimeStep;

@@ -29,7 +29,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 MONOSIRI_STEP_SWEEP = 1000;  // the cursor sweeps until A is pressed
 const s32 MONOSIRI_STEP_UNUSED = 1001;  // never set
 const s32 MONOSIRI_STEP_STOP = 1002;  // keeps the display up for a while
@@ -86,11 +86,11 @@ s32 MonosiriTargetMain() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[0]);
     unit::UNITPARTS* parts = unit->getParts(ac->m_Params[1]);
-    if (ac->m_Timer == AC_STEP_START) {
+    if (ac->m_Step == AC_STEP_START) {
         ac->m_MonosiriFrame = 0.0f;
-        ac->m_Timer = MONOSIRI_STEP_SWEEP;
+        ac->m_Step = MONOSIRI_STEP_SWEEP;
     }
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UIMonosiriTarget>()->start();
         ac->m_MonosiriFrame = 0.0f;
@@ -107,7 +107,7 @@ s32 MonosiriTargetMain() {
         ac->m_MonosiriAngle = 0.0f;
         ac->m_Result = ACSTATUS_WAIT;
         ac->m_ResultAC = ACRESULT_NONE;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_MonosiriSe.clear();
         return 1;
     }
@@ -153,14 +153,14 @@ s32 MonosiriTargetMain() {
             ac->m_ResultAC = ACRESULT_FAILED_LATE;
             ac->m_Result = ACSTATUS_FAILED;
         }
-        ac->m_Timer = MONOSIRI_STEP_STOP;
+        ac->m_Step = MONOSIRI_STEP_STOP;
         return 1;
     }
     case MONOSIRI_STEP_UNUSED:
         return 1;
     case MONOSIRI_STEP_STOP:
         ac->m_MonosiriEndWait = 30.0f;
-        ac->m_Timer = MONOSIRI_STEP_CLOSE_WAIT;
+        ac->m_Step = MONOSIRI_STEP_CLOSE_WAIT;
         if (ac->m_MonosiriSe.isValid()) {
             snd::se::Stop(ac->m_MonosiriSe, snd::Fade(0.0f));
         }
@@ -173,7 +173,7 @@ s32 MonosiriTargetMain() {
         ui::UIMonosiriTarget* disp = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriTarget>();
         disp->m_EndTimer = 0.0f;
         disp->m_State = ui::MONOSIRI_TARGET_STATE_END;
-        ac->m_Timer = MONOSIRI_STEP_CLOSED;
+        ac->m_Step = MONOSIRI_STEP_CLOSED;
         return 1;
     }
     case MONOSIRI_STEP_CLOSED:
@@ -192,9 +192,9 @@ s32 MonosiriTargetResult() {
     return g_BattleWork->m_AC->m_Result;
 }
 
-/** Stops the action command: moves its step (ACWork::m_Timer) to the stopping one. */
+/** Stops the action command: moves its step (ACWork::m_Step) to the stopping one. */
 void MonosiriTargetStop() {
-    g_BattleWork->m_AC->m_Timer = MONOSIRI_STEP_STOP;
+    g_BattleWork->m_AC->m_Step = MONOSIRI_STEP_STOP;
 }
 
 }  // namespace ac

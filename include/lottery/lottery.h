@@ -26,8 +26,9 @@ const s32 LOTTERY_FLAG_ATARI_4 = 0x8000;
 
 class Lottery {
 public:
-    u64 get_accesstime(s32 index) const;      // 0x71008ba528
-    void set_accesstime(s32 index, u64 v);  // 0x71008ba534
+    /** When the lottery was last checked in the way `index` (LOTTERY_ACCESS_TYPE_*), and setting it. */
+    u64 get_accesstime(s32 index) const;
+    void set_accesstime(s32 index, u64 v);
 
     u16 flag;  // LOTTERY_FLAG_*
     u8 pad_2[0x8 - 0x2];

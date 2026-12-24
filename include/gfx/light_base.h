@@ -42,6 +42,7 @@ struct alignas(16) LightInfo {
     /** Whether the light is called `name`. */
     bool isNamed(const as::basic_string& name) const;
 
+    /** Copies `name`, cut to the size of m_Name. */
     void setName(const char* name) {
         strncpy(m_Name, name, sizeof(m_Name));
         m_Name[sizeof(m_Name) - 1] = '\0';
@@ -184,6 +185,7 @@ public:
     PointLight& operator=(const PointLight& other) = default;
     ~PointLight() override;
 
+    /** Shows or hides the light, if there is one. */
     void setVisible(bool visible) {
         if (isValid()) {
             m_Light->m_Visible = visible;
@@ -204,6 +206,7 @@ public:
     SpotLight& operator=(const SpotLight& other) = default;
     ~SpotLight() override;
 
+    /** Shows or hides the light, if there is one. */
     void setVisible(bool visible) {
         if (isValid()) {
             m_Light->m_Visible = visible;

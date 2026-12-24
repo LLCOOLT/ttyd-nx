@@ -437,7 +437,7 @@ bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_BlendType = element::BLEND_TYPE_OPAQUE;
         arg.m_CullMode = ModelMaterial::CULL_NONE;
-        arg.m_DepthMode = 1;
+        arg.m_DepthMode = element::DEPTH_MODE_NO_TEST;
         arg.m_RenderCategory = RENDER_CATEGORY_OTHERS_NO_DRAW;
         manager.add(std::move(draw), arg);
     }

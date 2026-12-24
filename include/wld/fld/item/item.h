@@ -64,7 +64,7 @@ struct SetupParam {
     math::Vec3 pos = SetupZeroPos();  // 0x20
     f32 dir = 0.0f;                 // 0x30
     f32 moveSpeed = 0.0f;           // 0x34
-    f32 speed = 1.0f;               // 0x38: 1 from the script entries
+    f32 speed = 1.0f;               // 0x38: the scale of the gravity of its jumps; 1 from the script entries
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag = nullptr;  // 0x40: the flag that, once set, keeps the item from being made
     s32 noEntry = 0;                // 0x48
@@ -74,7 +74,7 @@ struct SetupParam {
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;       // 0x59
     u8 pad_5a = 0;
-    bool noHitBox = false;          // 0x5b: sets ITEM_STATUS_NO_HIT_BOX
+    bool noRelateEffect = false;    // 0x5b: sets ITEM_FLG_NO_RELATE_EFFECT
     u8 pad_5c[0x60 - 0x5c];
     void* dispos = nullptr;         // 0x60
     f32 reserved_68 = 0.0f;         // 0x68: setup copies it to the item; nothing reads it there
@@ -103,7 +103,7 @@ public:
     virtual bool isGettable(const ItemData* data, s32* unused) = 0;
     /** Gives the item to Mario: whether it was got. */
     virtual bool canGet(const ItemData* data, Item* item) = 0;
-    /** The item was got: false, in every type. */
+    /** Called as the item is taken, before canGet; it does nothing and returns false in every type. */
     virtual bool onGet(Item* item);
     /** Whether Mario already holds the item (the base: false). */
     virtual bool isHeld(const ItemData* data);
@@ -210,7 +210,10 @@ public:
     void setup(const SetupParam* param);
     /** Changes the item's state (the Wait state calls it). */
     void changeState(ItemStateId id);
-    /** Runs the get event `name` of the map's script. */
+    /**
+     * Runs the get event `name` of the map's script and goes to the GetAction state. With `async`, the item get
+     * holds the field meanwhile (SYSTEM_FLAG_ITEMGET), unless the item has ITEM_FLG_NO_SYSTEM_FLAG.
+     */
     void runGetEvent(const char* name, bool async);
     /**
      * Gets the item: its type's get, the flag, the effect and sound, and its get event and function; whether
@@ -223,7 +226,7 @@ public:
     void setBoundJump();
     /** Sets the jump "super_star_entry" and turns the item from Mario. */
     void setEscapeJump();
-    /** Points the item's direction away from Mario. */
+    /** Meant to turn the item's direction away from Mario; it does so along x only. */
     void setDirAwayFromPlayer();
 
     /** Gets the item for a script: its type's get and the flag, without the effect, the sound and the events. */

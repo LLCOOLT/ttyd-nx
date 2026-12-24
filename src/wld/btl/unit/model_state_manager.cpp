@@ -114,10 +114,6 @@ math::Vec3 UNITPARTS::getLocatorRotate(const char* name) {
 
 namespace {
 
-// The BattleWork::m_BattleFlags2 bit that shows a held item even when the unit cannot use it
-// (GameCube TTYD's BATTLE_FLAG_FORCE_ITEM_ICONS).
-const u32 BATTLE_FLAG2_FORCE_ITEM_ICONS = 0x20000;
-
 /** The statuses whose poses a unit plays, first found first (GameCube TTYD's _status_pose_table). */
 const s32 s_StatusPoseTable[] = {
     STATUS_DEAD, STATUS_STAN, STATUS_FREEZE, STATUS_SLEEP, STATUS_POISON, STATUS_CONFUSION, STATUS_GURUGURU,
@@ -977,7 +973,7 @@ void BTLUNIT::disp() {
         } else {
             UnitItemDisp(this);
         }
-    } else if (g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_FORCE_ITEM_ICONS) {
+    } else if (g_BattleWork->m_BattleFlags2 & BATTLEFLAG2_FORCE_ITEM_ICONS) {
         switch (m_KindId) {
         case UNITKIND_ENEMY:
         case UNITKIND_MARIO:
@@ -998,7 +994,7 @@ void BTLUNIT::disp() {
 void UnitItemDisp(BTLUNIT* unit) {
     const char* item = GetUsableItem(unit->m_PossessionItem.c_str());
     BattleWork* battle = g_BattleWork;
-    if ((battle->m_BattleFlags2 & BATTLE_FLAG2_FORCE_ITEM_ICONS) && strcmp(item, "ITEM_NULL") == 0) {
+    if ((battle->m_BattleFlags2 & BATTLEFLAG2_FORCE_ITEM_ICONS) && strcmp(item, "ITEM_NULL") == 0) {
         item = "ITEM_USE_KINOKO";
     }
     if (strcmp(item, "ITEM_NULL") == 0) {

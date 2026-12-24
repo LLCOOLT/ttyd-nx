@@ -85,6 +85,7 @@ static inline f32 DistanceXZ(f32 x, f32 z, f32 cx, f32 cz) {
 void puniHagureFollows(Puni* puni) {
     if (Puni* follower = puni->m_Follower) {
         follower->m_Mode = PUNI_MODE_HAGURE;
+        // BUG: this clears the sub-mode of `puni` in front, not that of the character that strays; the same below.
         puni->m_SubMode = 0;
         puniHagureFollows(follower);
         ResetPuni(follower);
@@ -350,7 +351,7 @@ void puniModeMain(Puni* puni) {
         puni->m_Flags &= ~PUNI_FLAG_Hagure;
         if (puni->m_SubMode == 0) {
             if (math::Vec3Static::DistanceSquared(math::Vec3(g_PuniSystem->m_WinStart), puni->m_Pos) >
-                g_PuniSystem->m_WinStartSpeed) {
+                g_PuniSystem->m_WinStartReachSq) {
                 math::Vec3 diff;
                 diff = math::Vec3(g_PuniSystem->m_WinStart) - puni->m_Pos;
                 math::Vec3 dir;
@@ -366,7 +367,7 @@ void puniModeMain(Puni* puni) {
             }
         } else if (puni->m_SubMode == 1) {
             if (math::Vec3Static::DistanceSquared(math::Vec3(g_PuniSystem->m_WinEnd), puni->m_Pos) >
-                g_PuniSystem->m_WinEndSpeed) {
+                g_PuniSystem->m_WinEndReachSq) {
                 math::Vec3 diff;
                 diff = math::Vec3(g_PuniSystem->m_WinEnd) - puni->m_Pos;
                 math::Vec3 dir;

@@ -66,7 +66,7 @@ SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount
     s32 ac = animeChannelCount;
     s32 chSize = sizeof(Channel);
     // FAKE: an empty asm hides `ac` and `chSize` from the optimiser and counts as a write to memory.
-    asm volatile("" : "+r"(ac), "+r"(chSize) :: "memory");
+    FAKE_VALUE2_CLOBBER(ac, chSize);
     m_AnimeMask = 0;
     m_EffectAnimeMask = 0;
     m_VoiceAnimeMask = 0;

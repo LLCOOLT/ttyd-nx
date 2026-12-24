@@ -287,7 +287,8 @@ public:
     // Loads model `model` of folder `folder` as the object called `name`, or called as the model when `name`
     // is null.
     void load(const char* name, const char* folder, const char* model);
-    // Loads a model as load does, but into the 2D layout scene (8) or scene 3, and without the light.
+    // Loads a model as load does, but without the light, into the 2D layout scene, or into the scene in front of
+    // everything, where the fades are.
     void loadLayout(const char* name, const char* folder, const char* layout);
     void loadFront(const char* name, const char* folder, const char* model);
     // (createModel is declared with the virtual functions above.)
@@ -386,9 +387,10 @@ public:
     // Makes `target` follow the locator `name` of the layout (only its position if `posOnly`;
     // btl::ui::SetFollowUI).
     void setFollow(const char* name, UIBase* target, bool posOnly);
-    // Makes `target` follow the locator `name` in the second list of followers, which draw places first.
+    // Makes `target` follow the locator `name` in the second list of followers, which draw places last.
     void setFollowLocator(const char* name, UIBase* target);
-    // Loads the layout like load, in scene 3 or as a model in scene 5 with its light.
+    // Loads the layout like load, but into the scene in front of everything, where the fades are, or into the
+    // battle's 3D scene, with its lights.
     void loadFront(const char* name, const char* folder, const char* layout);
     void loadModel(const char* name, const char* folder, const char* layout);
     // Writes the message `label` in the text pane `pane` at `scale` (`flags` choose the alignment and the
@@ -1311,7 +1313,7 @@ const s32 ACHELP_STATE_LIST_PARTY = 5;
 const s32 ACHELP_STATE_LIST_SPECIAL = 6;
 
 /**
- * The steps of the running action command (ACWork::m_Timer) that the displays read, after AC_STEP_START. Each command
+ * The steps of the running action command (ACWork::m_Step) that the displays read, after AC_STEP_START. Each command
  * names its own steps from 1000 on (src/wld/btl/ac); these mean the same in every command whose display reads them.
  */
 const s32 AC_STEP_WAIT = 1000;    // takes input; a command with a held button or stick waits for it here

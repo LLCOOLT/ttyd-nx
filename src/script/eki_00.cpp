@@ -634,7 +634,7 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
                             moamoa->m_StampPos = at;
                             g_Moamoa->m_JumpContext = as::g_Manager->createNamedContext(
                                 "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(),
-                                "void rsh::moamoa_hit_jump()", 0, 0x8000, 2);
+                                "void rsh::moamoa_hit_jump()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
                             moamoa = g_Moamoa;
                         }
                         moamoa->m_JumpCount++;
@@ -819,7 +819,8 @@ void eki_00::updateMoamoa() {
             as::ScriptHandle script =
                 wld::fld::g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
             g_Moamoa->m_EscapeContext =
-                manager->createNamedContext("eki_00", script, "void eki_00::evt_moamoa_escape()", 0, 0x8000, 2);
+                manager->createNamedContext("eki_00", script, "void eki_00::evt_moamoa_escape()",
+                                            0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             as::g_Manager->executeContext(g_Moamoa->m_EscapeContext);
             moamoa = g_Moamoa;
             moamoa->m_DamageCount = 0;

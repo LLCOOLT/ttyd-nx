@@ -95,8 +95,8 @@ void UIScissor::draw() {
             };
             ChangeAnimeFn fn = reinterpret_cast<VTablePtr*>(cursor0)->ptr[14];
             const char* s = "SpSkill5_Cursor_Glow";
-            // FAKE: the empty asm.
-            asm("" : "+r"(s) : : "d0");
+            // FAKE: an empty asm: the 0.0f is set after the name.
+            FAKE_VALUE_CLOBBER_D0(s);
             fn(cursor0, s, 2, 0, 0.0f);
         }
         // The cursor, then the places behind it, each a step further back.

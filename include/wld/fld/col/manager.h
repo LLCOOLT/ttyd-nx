@@ -68,8 +68,8 @@ public:
                            const std::string& group, const std::string& attribute);
     void setEnabledBoundingShape(std::string_view name, bool enabled);
     /**
-     * The name of the map box whose name holds `keyword` and that contains `pos` (grown by `expand`), or ""
-     * (the player's walk and run speeds).
+     * The name of the first shape of the map whose name holds `keyword` and that contains `pos`, or "" (the player's
+     * walk and run speeds). The shapes count as larger by `expand`, but not the spheres of the map object.
      */
     std::string_view findHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand);
 

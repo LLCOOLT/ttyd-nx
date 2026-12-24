@@ -175,15 +175,17 @@ static void PuniWinInit() {
     as::Context::current()->done();
 }
 
-/** The Punies rush from `start` to `end`; the jumpers jump. */
+/**
+ * The Punies walk to `start` and on to `end`; those beaten in the fight get up and jump for joy first (WinJump).
+ */
 static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     mri::PuniSystem* system = mri::g_PuniSystem;
-    system->m_WinState = 2;
+    system->m_WinState = 2;  // nothing reads it
     // The start may be the system's own vector.
     static_cast<math::Vec3&>(system->m_WinStart) = start;
-    system->m_WinStartSpeed = 0.1f;
+    system->m_WinStartReachSq = 0.1f;
     static_cast<math::Vec3&>(system->m_WinEnd) = end;
-    system->m_WinEndSpeed = 0.1f;
+    system->m_WinEndReachSq = 0.1f;
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     s64 i = 0;
     while (i < mri::MIKATA_KAZU) {

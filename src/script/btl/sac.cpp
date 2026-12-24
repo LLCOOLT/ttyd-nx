@@ -100,7 +100,7 @@ static void bakuGameBombEntry() {
     as::Context::current()->done();
 }
 
-/** The enemies slide off the stage for the special move, and back. */
+/** Slides the enemies off the stage for a special move. */
 static void sac_enemy_slide_go() {
     sac::RunEnemySlideEvent("slide_go", "enemy_slide_go_evt");
     as::Context::current()->done();
@@ -112,7 +112,7 @@ static void sac_enemy_slide_return() {
     as::Context::current()->done();
 }
 
-/** The shell guarding Mario hides and shows again. */
+/** Hides the shell that guards Mario for a special move. */
 static void sac_koura_hide() {
     sac::RunKouraEvent("koura_hide", "koura_hide_evt");
     as::Context::current()->done();

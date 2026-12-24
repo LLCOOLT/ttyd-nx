@@ -17,6 +17,7 @@ const s32 PERA_BACKGROUND = 2;  // player::IsBackGround
 const s32 PERA_SLIT = 3;        // player::IsSlitMode
 const s32 PERA_ROLL = 4;        // player::IsRollMode
 const s32 PERA_SHIP = 5;        // player::IsShipMode
+// 6 and 7: STYLE_YOSHI_RIDE and STYLE_BARREL_LIFT.
 const s32 PERA_DOT = 8;         // player::IsDotMode
 
 class StyleMode {

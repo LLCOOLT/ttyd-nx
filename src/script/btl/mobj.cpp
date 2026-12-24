@@ -439,7 +439,7 @@ static void ChangeDrawTranslucent(const MobjHandle& handle) {
             s32 count = obj->m_G3dModel.GetMaterialCount();
             for (s32 i = 0; i < count; i++) {
                 gfx::models::ModelMaterial* material = obj->m_Materials[i];
-                if (material->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER ||
+                if (material->m_RenderPath == gfx::models::ModelMaterial::RENDER_PATH_FORWARD ||
                     (obj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER &&
                      obj->m_RenderPass == gfx::models::DefaultObj::RENDER_PASS_LAYER)) {
                     material->m_DrawType = gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;

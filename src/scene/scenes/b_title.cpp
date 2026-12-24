@@ -132,7 +132,7 @@ bool B_Title::exec() {
         m_Step = TITLE_STEP_RUN;
         return true;
     case TITLE_STEP_RUN: {
-        if (wld::fld::g_Manager->isMapReady()) {
+        if (wld::fld::g_Manager->isMapLoading()) {
             return true;
         }
         wld::fld::g_Manager->disposMap();
@@ -142,11 +142,12 @@ bool B_Title::exec() {
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         if (!IsContextRunning("title_bgm_ctrl")) {
             as::g_Manager->createNamedContext("title_bgm_ctrl", as::ScriptHandle(), "void title::bgm_control()", 0,
-                                              0x8000, 2);
+                                              wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
         }
         {
             as::ContextHandle context =
-                as::g_Manager->createNamedContext("title", as::ScriptHandle(), "void title::start()", 0, 0x8000, 2);
+                as::g_Manager->createNamedContext("title", as::ScriptHandle(), "void title::start()",
+                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -165,8 +166,9 @@ bool B_Title::exec() {
         {
             TitleStep next = TITLE_STEP_DEMO;
             if (pouch::g_PouchData->titleSeq != 1) {
-                as::ContextHandle context = as::g_Manager->createNamedContext("title", as::ScriptHandle(),
-                                                                              "void title::to_load()", 0, 0x8000, 2);
+                as::ContextHandle context = as::g_Manager->createNamedContext(
+                    "title", as::ScriptHandle(), "void title::to_load()", 0, wld::fld::RUN_CTRL_SYSTEM,
+                    as::CONTEXT_MAIN_THREAD);
                 m_Thread.serial = context.m_Serial;
                 m_Thread.index = context.m_Index;
                 m_Thread.object = context.get();

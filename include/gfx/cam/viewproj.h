@@ -199,6 +199,7 @@ public:
     /** The kind of a shake. */
     enum Type {
         TYPE_DEFAULT = 0,
+        TYPE_FADE = 1,  // fades out over its last frames; nothing found sets it
         TYPE_WIND = 2,
     };
     enum Mode {

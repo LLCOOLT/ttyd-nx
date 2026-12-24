@@ -705,7 +705,7 @@ public:
     void remove(const char* name);
     /** Whether the object of `entry` takes part in the draw at its priority. */
     u8 isDrawnAt(const Entry& entry) const;
-    /** Puts back the defaults of the character and item settings. */
+    /** Puts back the defaults of the character settings. */
     void resetCharaSettings() {
         m_PeraCharaUseSubSetting = false;
         m_PeraCharaSubSettingApplied = false;
@@ -719,6 +719,7 @@ public:
         m_PeraCharaDirectIntensity = 1.0f;
         m_PeraCharaAddColorParam._v = nn::util::neon::VectorZero();
     }
+    /** Puts back the defaults of the item settings. */
     void resetItemSettings() {
         struct ItemSettings {
             s32 m_NonMetalBeautyLightingRatio = 100;
@@ -846,7 +847,7 @@ public:
     OwnedLight<AmbientLight> m_SpecularIblMetalMultiplier;  // 0x1b0
     OwnedLight<AmbientLight> m_DiffuseIblMultiplier;        // 0x1e0
     // The "env" settings (exchangeEnvParams). ExtraMaterials::update reads them by
-    // ExtraMaterials::Entry::m_Type % 4, for the materials without their own colour.
+    // ExtraMaterials::Entry::m_ColcorNo % 4, for the materials without their own colour.
     f32 m_SpecularGroupIntensity[4] = {1.0f, 1.0f, 1.0f, 1.0f};  // 0x210
     // ExtraMaterials::update indexes four values here; exchangeEnvParams names two.
     f32 m_SpecularGroupToGray[4] = {};  // 0x220
@@ -1292,9 +1293,12 @@ public:
     /** Calls calcPost of every render object that is not hidden. */
     void calcPostRenderObjs();
 
-    /** Sets the viewport and the scissor rectangle of the screen. */
+    /**
+     * Sets the viewport to the size the scenes are drawn at and the scissor rectangle to it without the
+     * margins.
+     */
     void setScreenViewport(CommandBuffer& buffer);
-    /** Sets the viewport of the size scenes are drawn at. */
+    /** Sets the viewport and the scissor to the size of the display: 1920x1080 docked, 1280x720 in the hand. */
     void setSceneViewport(CommandBuffer& buffer);
     /** Makes the shared frame buffer the render targets and sets the screen's viewport. */
     void setSharedFrameBufferView(CommandBuffer& buffer);
@@ -1462,10 +1466,12 @@ public:
             }
             return found;
         }
+        /** Takes a free slot and returns its number, or 0 when none is free. */
         s32 acquire() {
             s32 index = 0;
             return tryAcquire(&index) ? index : 0;
         }
+        /** As above, with the number counted from `base`; `base` itself when none is free. */
         s32 acquire(const s32& base) {
             s32 index;
             return tryAcquire(&index) ? base + index : base;
@@ -1523,12 +1529,14 @@ public:
 
     /** The map size preset of the depth shadow for the screen in use. */
     s32 getShadowMapSizeSet() const { return m_IsDocked ? m_ShadowMapSizeSet : m_ShadowMapSizeSetMobile; }
+    /** Sets the preset for the docked screen, and notes a change of the one in use. */
     void setShadowMapSizeSet(s32 set) {
         if (getShadowMapSizeSet() != set) {
             m_ShadowMapSizeSetChanged = true;
         }
         m_ShadowMapSizeSet = set;
     }
+    /** Sets the preset for the handheld screen the same way. */
     void setShadowMapSizeSetMobile(s32 set) {
         if (getShadowMapSizeSet() != set) {
             m_ShadowMapSizeSetChanged = true;

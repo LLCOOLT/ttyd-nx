@@ -129,19 +129,19 @@ inline bool IsWindowAnimEnd(const Layer& window) {
 }
 
 /**
- * Whether `fighter` is a row of the ranking list; an inactive one is there from the event STG3_04 until STG3_32
- * (phase 1) and once Mario may fight again (phase 4).
+ * Whether `fighter` is a row of the ranking list; an inactive one is there while Mario fights for the title and once
+ * he may fight again.
  */
 inline bool IsRankingRow(const tou_main::Fighter& fighter) {
     if (!fighter.inactive) {
         return !fighter.excluded;
     }
     switch (tou_main::GetArenaPhase()) {
-    case 1:
+    case tou_main::ARENA_PHASE_FIGHTER:
         return true;
-    case 0:
-    case 2:
-    case 3:
+    case tou_main::ARENA_PHASE_BEFORE:
+    case tou_main::ARENA_PHASE_OVER:
+    case tou_main::ARENA_PHASE_RETURNED:
         return false;
     default:
         return true;

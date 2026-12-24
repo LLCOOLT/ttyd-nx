@@ -30,7 +30,7 @@ namespace ac {
 
 namespace {
 
-// ACWork::m_Timer from AC_STEP_START on. Names invented.
+// ACWork::m_Step from AC_STEP_START on. Names invented.
 const s32 GAUGE_TIMING2_STEP_RUN = 1000;  // judges the presses
 const s32 GAUGE_TIMING2_STEP_CONFUSED = 1001;  // a confused unit's result, after a delay
 const s32 GAUGE_TIMING2_STEP_JUDGED = 1002;
@@ -63,7 +63,7 @@ void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed);
 s32 GaugeTiming2Main() {
     ACWork* ac = g_BattleWork->m_AC;
     f32 wait;
-    switch (ac->m_Timer) {
+    switch (ac->m_Step) {
     case GAUGE_TIMING2_STEP_CONFUSED:
         // A confused unit's result, after its delay.
         ac->m_Delay -= FrameStep();
@@ -94,7 +94,7 @@ s32 GaugeTiming2Main() {
         ac->m_OutputParams[ACOUTPUTPARAM_GAUGETIMING2_DONE] = 1;
         ac->m_TimingEndWait = 30.0f;
         ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
-        ac->m_Timer = GAUGE_TIMING2_STEP_CLOSE_WAIT;
+        ac->m_Step = GAUGE_TIMING2_STEP_CLOSE_WAIT;
         break;
     case GAUGE_TIMING2_STEP_CLOSE_WAIT:
         wait = ac->m_TimingEndWait;
@@ -111,7 +111,7 @@ s32 GaugeTiming2Main() {
         ac->m_ResultAC = ACRESULT_NONE;
         ac->m_TimingInWindow = false;
         ac->m_OutputParams[ACOUTPUTPARAM_GAUGETIMING2_SUCCESS_COUNT] = 0;
-        ac->m_Timer = AC_STEP_READY;
+        ac->m_Step = AC_STEP_READY;
         ac->m_Result = ACSTATUS_WAIT;
         ac->m_TimingTotalTime = static_cast<u16>(count * 60);
         const f32* pos = count == 3 ? s_KeyPos3 : s_KeyPos4;
@@ -129,11 +129,11 @@ s32 GaugeTiming2Main() {
             std::uniform_int_distribution<s32> dist(0, 99);
             s32 roll = dist(math::g_RandomEngine);
             ac->m_Delay = 30.0f;
-            ac->m_Timer = GAUGE_TIMING2_STEP_CONFUSED;
+            ac->m_Step = GAUGE_TIMING2_STEP_CONFUSED;
             ac->m_TimingAutoSuccess = roll < AUTO_SUCCESS_RATE;
             return 1;
         }
-        ac->m_Timer = GAUGE_TIMING2_STEP_RUN;
+        ac->m_Step = GAUGE_TIMING2_STEP_RUN;
         // fall through
     case GAUGE_TIMING2_STEP_RUN: {
         s32 count = ac->m_Params[2];
@@ -158,7 +158,7 @@ s32 GaugeTiming2Main() {
             } else {
                 ac->m_Result = ACSTATUS_FAILED;
             }
-            ac->m_Timer = GAUGE_TIMING2_STEP_JUDGED;
+            ac->m_Step = GAUGE_TIMING2_STEP_JUDGED;
             return 1;
         }
         ac->m_TimingTime += FrameStep();
@@ -192,7 +192,7 @@ s32 GaugeTiming2Main() {
         disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
         disp->m_State = ui::GAUGE_TIMING2_STATE_END;
     }
-    ac->m_Timer = GAUGE_TIMING2_STEP_CLOSED;
+    ac->m_Step = GAUGE_TIMING2_STEP_CLOSED;
     return 1;
 
 close_ac:
@@ -209,13 +209,13 @@ s32 GaugeTiming2Result() {
 }
 
 /**
- * Stops the action command: moves its step (ACWork::m_Timer) to the stopping one unless bit 0 of
+ * Stops the action command: moves its step (ACWork::m_Step) to the stopping one unless bit 0 of
  * its display flags is set.
  */
 void GaugeTiming2Stop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
-        ac->m_Timer = GAUGE_TIMING2_STEP_STOP;
+        ac->m_Step = GAUGE_TIMING2_STEP_STOP;
     }
 }
 

@@ -23,6 +23,7 @@ char g_NameBuffer[0x10];
 /** The large crowd's works: the field's and the battle's. */
 MassWork g_MassWork[2];
 
+/** GetMassWork as a function that is called (see nannpc.h). */
 MassWork& GetMassWorkOutOfLine() {
     return GetMassWork();
 }
@@ -415,7 +416,7 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
                     npc = &npcs[i];
                     break;
                 }
-                // sprintf may move the table: read again for the next slot.
+                // The table's address is read again after each sprintf.
                 npcs = g_Work.table;
             }
         } else {

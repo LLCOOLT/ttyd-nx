@@ -52,7 +52,7 @@ static_assert(offsetof(ResFontBase, m_pFontInfo) == 0x20, "ResFontBase layout");
 /** A bitmap font of the SDK, read from a font file. */
 class ResFont : public ResFontBase {
 public:
-    NN_FONT_RUNTIME_TYPEINFO(ResFontBase)  // (emitted with font::_ResFont's vtable)
+    NN_FONT_RUNTIME_TYPEINFO(ResFontBase)
     ResFont();
     virtual ~ResFont();
     bool SetResource(gfx::TDevice<gfx::DefaultApi>* device, void* resource,

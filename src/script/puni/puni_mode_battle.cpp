@@ -250,7 +250,7 @@ void puniModeDamage(Puni* puni) {
             CollisionResult result;
             bool wall = false;
             if (CheckMoveSegment(puni, &result) &&
-                !(result.m_Hit.m_Attribute & 8) &&
+                !(result.m_Hit.m_Attribute & 8) &&  // Unknown: what bit 3 of a mesh stands for
                 static_cast<char>(result.m_Hit.m_PartWord) != collision::hit::MATERIAL_WATERDEEP) {
                 wall = !(result.m_Hit.m_Attribute & collision::hit::COL_FLAG_IGNORE_WATERSURFACE);
             }

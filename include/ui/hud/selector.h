@@ -22,7 +22,10 @@ struct InsertValues;
 namespace ui {
 namespace hud {
 
-/** Sets Mario's level stats. */
+/**
+ * Sets Mario's base HP and FP and his BP, and fills his HP and FP up. When the badges he wears need more BP, all are
+ * taken off; `badgeClear` tells it.
+ */
 void SetMarioLevel(s16 hp, s16 fp, s16 bp, bool* badgeClear);
 
 /** The selector: the choice buttons a message offers (RTTI ui::hud::Selector). */

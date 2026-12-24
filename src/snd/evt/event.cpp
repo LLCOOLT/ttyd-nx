@@ -79,8 +79,7 @@ static IEvent* CreateCondition(const Event* event, const data::EventData* data) 
         break;
     }
     default:
-        // As in the original, an unknown kind leaves no condition, which SetData then writes
-        // through.
+        // BUG: an unknown kind leaves no condition, and SetData then writes through the null pointer.
         condition = nullptr;
         break;
     }

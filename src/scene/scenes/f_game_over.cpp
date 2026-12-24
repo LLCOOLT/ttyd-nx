@@ -134,7 +134,7 @@ Scene* F_GameOver::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<F_GameOver>(name, 0x32, manager);
 }
 
-/** Removes the scene's files. */
+/** Removes the scene's files and its messages, puts the sound back to normal and lets the music fade out. */
 F_GameOver::~F_GameOver() {
     wld::res::g_ResManager->unloadCategory(RES_CATEGORY_SCENE, false);
     wld::res::g_ResManager->popCategory();
@@ -175,7 +175,7 @@ bool F_GameOver::exec() {
         return true;
     }
     case STEP_WAIT_LOAD: {
-        if (!wld::res::g_ResManager->isLoaded() || wld::fld::g_Manager->isMapReady()) {
+        if (!wld::res::g_ResManager->isLoaded() || wld::fld::g_Manager->isMapLoading()) {
             return true;
         }
         wld::fld::g_Manager->disposMap();
@@ -198,7 +198,8 @@ bool F_GameOver::exec() {
             return true;
         }
         {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_save", as::ScriptHandle(), "void save::gameover_saving()", 0, 0x8000, 2);
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_save", as::ScriptHandle(),
+                "void save::gameover_saving()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -212,7 +213,8 @@ bool F_GameOver::exec() {
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         snd::slot::SetVolume("SE_Voice", 1.0f, 100.0f);
         {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::start()", 0, 0x8000, 2);
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
+                "void gameover::start()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -274,7 +276,8 @@ bool F_GameOver::exec() {
         }
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
         s32 slot = pouch::g_PouchData->config.saveSlot;
-        if ((slot & ~1) != 4) {
+        // Not SLOT_TEMP or SLOT_CURRENT.
+        if ((slot & ~1) != save::data::Pouch::SLOT_TEMP) {
             pouch->m_Slot = slot;
             pouch->m_WriteSlot = slot;
         }
@@ -298,7 +301,8 @@ bool F_GameOver::exec() {
     case STEP_FROM_TEMP:
     case STEP_FROM_FILE:
         {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::from_save()", 0, 0x8000, 2);
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
+                "void gameover::from_save()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -325,7 +329,8 @@ bool F_GameOver::exec() {
     case STEP_TITLE:
         save::g_Manager->m_Pouch->initSlot();
         {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::to_title()", 0, 0x8000, 2);
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
+                "void gameover::to_title()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -366,7 +371,8 @@ bool F_GameOver::exec() {
             hud->m_Explain = nullptr;
         }
         {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::to_boot()", 0, 0x8000, 2);
+            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
+                "void gameover::to_boot()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -403,7 +409,8 @@ bool F_GameOver::exec() {
         } else {
             s32 slot = pouch::g_PouchData->config.saveSlot;
             pouch::g_PouchData->initGame("DEMO", false);
-            if ((slot & ~1) != 4) {
+            // Not SLOT_TEMP or SLOT_CURRENT.
+            if ((slot & ~1) != save::data::Pouch::SLOT_TEMP) {
                 save::data::Pouch* pouch = save::g_Manager->m_Pouch;
                 pouch->m_Slot = slot;
                 pouch->m_WriteSlot = slot;

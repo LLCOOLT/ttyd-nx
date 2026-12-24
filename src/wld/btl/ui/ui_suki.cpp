@@ -83,6 +83,8 @@ void UISuki::setup() {
     m_Base->createLocator("Lct_SpSkill7_In");
     m_Base->createLocator("Lct_SpSkill7_Out");
     m_Base->hide();
+    // BUG: the loop's index is not used: each plate gets one of its seven locators, not all.
+    // setFollow makes the others.
     for (s32 i = 0; i < SUKI_PLATE_LOCATOR_COUNT; i++) {
         m_Plates[0].m_Layer->createLocator("Lct_Key_1");
     }
@@ -197,7 +199,7 @@ void UISuki::draw() {
                     key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                     key.m_Button->setFollow("Lct_Check", key.m_Check, false);
                     key.m_Button->show();
-                } else if (input.m_State == 3) {
+                } else if (input.m_State == 3) {  // no code gives a key this state
                     key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
                 }
                 if (i > ac->m_Suki.m_Input) {

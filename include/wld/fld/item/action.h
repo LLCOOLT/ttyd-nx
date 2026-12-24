@@ -1,7 +1,7 @@
 #pragma once
 
 // The item types of the field (RTTI wld::fld::item::action::*, each derived from
-// wld::fld::item::Action, declared in wld/fld/item/item.h). The item manager's getType keeps one
+// wld::fld::item::Action, declared in wld/fld/item/item.h). The item manager's getAction keeps one
 // of each as a function-local static: IconAction for the items used at once (coins, hearts and
 // the like), KeyItemAction for the important things, PouchAction for the items and badges.
 

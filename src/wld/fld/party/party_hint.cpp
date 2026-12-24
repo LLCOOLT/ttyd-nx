@@ -137,7 +137,7 @@ void StartHintCommand() {
     }
     g_HintContext = as::g_Manager->createNamedContext(
         "party_hint_command", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()), decl.c_str(), 0,
-        RUN_CTRL_FIELD_ENV, 2);
+        RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (g_HintContext.get() != nullptr) {
         as::g_Manager->executeContext(g_HintContext);
     }
@@ -209,8 +209,8 @@ void RunHintContext(const as::ContextHandle& context, bool* result);
 
 /**
  * The label of the hint that fits best now, or "". Hints of the current event range whose needed partner
- * has joined count when their place and partner fit; the highest score wins, a random one among them
- * when every candidate has HINT_PRIORITY_RANDOM.
+ * has joined count when their place and partner fit; the highest score wins, then the highest priority. When every
+ * candidate has HINT_PRIORITY_RANDOM, a random one of all is taken.
  */
 std::string SelectHint() {
     static pouch::GswEvent s_Event;
@@ -316,7 +316,7 @@ std::string SelectHint() {
                                                 nullptr, false) != nullptr) {
                     as::ContextHandle context = as::g_Manager->createNamedContext(
                         "party_hint_script_check", GetHintScript(s_HintScript.getAs<res::ResScript>()->m_Script),
-                        decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
+                        decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
                     RunHintContext(context, &ok);
                 }
                 break;

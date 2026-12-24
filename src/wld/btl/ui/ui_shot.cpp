@@ -74,7 +74,7 @@ void UIShot::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             // The arrow turns while a throw is aimed.
-            if (ac->m_Timer == AC_STEP_WAIT || ac->m_Timer == AC_STEP_HOLD) {
+            if (ac->m_Step == AC_STEP_WAIT || ac->m_Step == AC_STEP_HOLD) {
                 m_Arrow->show();
                 m_Arrow->setLocatorRotate(
                     "Export", 0.0f, 0.0f,
@@ -84,7 +84,7 @@ void UIShot::draw() {
             }
             for (s32 i = 0; i < SHOT_BUTTON_COUNT; i++) {
                 if (i == ac->m_ShotIndex) {
-                    switch (ac->m_Timer) {
+                    switch (ac->m_Step) {
                     case AC_STEP_WAIT:
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);

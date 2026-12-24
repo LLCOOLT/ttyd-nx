@@ -1,6 +1,6 @@
 #pragma once
 
-// What the links of the the save link (セーブ) do (RTTI wld::fld::maplink::ctrl::LinkSaveBlock).
+// What the links of the save link (セーブ) do (RTTI wld::fld::maplink::ctrl::LinkSaveBlock).
 
 #include "script/game.h"
 

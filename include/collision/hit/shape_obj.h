@@ -107,10 +107,11 @@ struct ShapeObj {
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
           m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(),
           m_BoundsRadius(__builtin_inff()) {}
-    ~ShapeObj();  // src/collision/hit/shape_visit.cpp
+    /** Destroys the shape it holds. */
+    ~ShapeObj();
 
     /** Destroys the shape held. */
-    void ClearShape();  // src/collision/hit/shape_visit.cpp
+    void ClearShape();
 
     /** The owner's flag that the shape changed (read back by the shape manager). */
     void MarkChanged();

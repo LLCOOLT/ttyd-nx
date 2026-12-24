@@ -9,7 +9,7 @@ namespace state {
 
 Prepare::Prepare(const char* name, s32 id) : MobjState(name, id) {}
 
-/** Once the init script is over, runs the object's functions and starts it. */
+/** Once no action script runs, runs the object's init and main functions and goes to Wait. */
 void Prepare::update(Mobj* mobj) {
     if (mobj->m_ActionScripts.isBusy()) {
         return;
