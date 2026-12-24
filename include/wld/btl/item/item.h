@@ -40,10 +40,9 @@ public:
 static_assert(sizeof(ItemStateManager) == 0x48, "ItemStateManager layout");
 static_assert(offsetof(ItemStateManager, m_Item) == 0x40, "ItemStateManager layout");
 
-// 0x1060 bytes (the manager's pool slots).
 class Manager;
 
-/** The node of wld::item::ItemBase, between Chr's and the item's. */
+/** The class wld::item::ItemBase in the tree of character types, between Chr and the item. */
 struct ItemBaseNode {
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<wld::item::ItemBase, chr::Chr>(); }
 };
@@ -58,8 +57,8 @@ public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Item, ItemBaseNode>(); }
 
     /**
-     * Names the item `name`, gives it the data of item `id` and loads its model; `time` (in milliseconds),
-     * `speed` and `height` drive its entry jump (the meaning of the three floats is guessed from the callers).
+     * Names the item `name`, gives it the data of item `id` and loads its model. It appears after `time` milliseconds;
+     * `speed` and `height` throw it off when it starts in the Bound state.
      */
     void setup(const char* name, const char* id, f32 time, f32 speed, f32 height);
     /**
@@ -124,7 +123,7 @@ static_assert(offsetof(Item, m_BoundCount) == 0xfa0, "Item layout");
 static_assert(offsetof(Item, m_MoveFrame) == 0x1000, "Item layout");
 static_assert(offsetof(Item, m_MoveMode) == 0x1050, "Item layout");
 
-/** Gives the current model of `chr` the fade that keeps its own opacity (fade type 4, sac::DekaMain). */
+/** Gives the current model of `chr` the fade that keeps its own opacity (sac::DekaMain). */
 void SetOriginalOpacityFade(chr::Chr* chr);
 
 }  // namespace item
@@ -132,23 +131,12 @@ void SetOriginalOpacityFade(chr::Chr* chr);
 }  // namespace wld
 
 // Instantiated in src/wld/btl/item/item.cpp.
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {
 namespace chr {
-/**
- * Out of line (the callers in the script unit, the manager and the disp natives call it): defined in
- * src/wld/btl/item/manager.cpp.
- */
-template <>
-btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr);
-}  // namespace chr
-}  // namespace wld
-
-namespace wld {
-namespace chr {
-/** Out of line (called from the script natives and the manager): defined in src/wld/btl/item/item.cpp. */
+/** `chr` as a battle item, or null. Defined in src/wld/btl/item/manager.cpp. */
 template <>
 btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr);
 }  // namespace chr

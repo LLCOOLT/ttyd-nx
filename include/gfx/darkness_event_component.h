@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::DarknessEventComponent (RTTI: derives from gfx::ModelComponent): marks the shapes of a model for
+// gfx::DarknessEventComponent: marks the shapes of a model for
 // gfx::DarknessFilter. The enumerators are named after the chr script functions that set them.
 
 #include <vector>
@@ -14,8 +14,8 @@ namespace gfx {
 class DarknessEventComponent : public ModelComponent {
 public:
     /**
-     * How a shape takes part in the darkness filter's stencil mask (RTTI
-     * gfx::DarknessEventComponent::MaskType: the draw elements point to the shape's value).
+     * How a shape takes part in the darkness filter's stencil mask. The draw elements point to the shape's
+     * value.
      */
     enum MaskType : s32 {
         MASK_TYPE_FORCE_FAR = 1,               // SetDarknessFilter_ForceFar

@@ -1,4 +1,4 @@
-// gfx::SsaoObj.
+// gfx::SsaoObj, the screen-space ambient occlusion pass: darkens corners and creases.
 
 #include "gfx/ssao_obj.h"
 
@@ -57,8 +57,7 @@ SsaoObj::SsaoObj(Manager& manager)
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); },
         &m_Finalizer);
-    // FAKE: `self` laundered after the linear-sampler call (before its std::function temporary dies) so the
-    // unrolled m_StencilTests loop gets fresh GEPs instead of reusing the constructor's this+0x8b0/0x8cc.
+    // FAKE: FAKE_VALUE has no effect; the states' addresses are computed again after it.
     SsaoObj* self = this;
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
@@ -233,7 +232,7 @@ bool SsaoObj::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-/** The "ssao" parameters. */
+/** Exchanges the "ssao" parameters with `archive`. */
 void SsaoObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Radius = 2.0f;

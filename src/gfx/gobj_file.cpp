@@ -1,4 +1,4 @@
-// gfx::GobjFile: the gobj data of a model archive.
+// gfx::GobjFile: the data file of a map's graphics objects (its grass and other models drawn in many copies).
 
 #include <cstddef>
 #include <map>

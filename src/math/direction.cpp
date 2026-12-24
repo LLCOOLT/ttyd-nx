@@ -14,8 +14,10 @@ const f32 M_RAD2DEG = 57.29578f;
 const f32 M_FRAME_TO_MSEC = 16.666666f;
 const f32 M_MSEC_TO_FRAME = 0.06f;
 
+/** Direction of `v` on the XZ plane, in [0, 360). */
 f32 CalcDir(const Vec3& v) { return CalcDir(v.get_x(), v.get_z()); }
 
+/** Direction from `va` to `vb` on the XZ plane, and a step of `spd` in direction `dir`. */
 // FAKE: spare temporary `a` loads `va` before `vb` so `fsub` uses `v1 - v0` instead of `v0 - v1`.
 f32 AngleABf(const Vec3& va, const Vec3& vb) {
     Vec3 a = va;
@@ -38,12 +40,14 @@ void MoveDir(Vec3& pos, f32 spd, f32 dir) {
     pos.set_z(pos.get_z() - c * spd);
 }
 
+/** `d` wrapped into [center - 180, center + 180). */
 f32 WrapDeg(f32 d, f32 center) {
     f32 min = center - 180.0f;
     f32 range = (center + 180.0f) - min;
     return min + std::fmod(range + std::fmod(d - min, range), range);
 }
 
+/** `value` with the mantissa bits below 2^(exponent + 1) cleared, toward zero. */
 f32 TruncateToPow2(f32 value, s8 exponent) {
     union {
         f32 f;

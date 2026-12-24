@@ -1,5 +1,4 @@
-// gfx::HouseDoorFilter: shows the captured picture through a house's open door. The functions stand in the
-// order in which the game's lambda types are numbered.
+// gfx::HouseDoorFilter: shows the captured picture through a house's open door.
 
 #include "gfx/house_door_filter.h"
 
@@ -30,8 +29,8 @@ static_assert(offsetof(HouseDoorFilter, m_MaskWrite) == 0x7f4, "");
 static_assert(sizeof(HouseDoorFilter) == 0x850, "");
 
 /**
- * Writes stencil value 1 where the scene's elements of shader type 13 (the house's door shapes) are seen from
- * m_Camera. Inlined into draw.
+ * Writes 1 into the stencil where the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW (the house's door
+ * shapes) are seen from m_Camera.
  */
 void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     {
@@ -40,7 +39,8 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     }
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-    s32 count = m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 13; }, 0);
+    s32 count = m_Scene->m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW; }, 0);
     if (count <= 0) {
         return;
     }
@@ -51,11 +51,11 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_MaskWrite);
-    // The renderer's pass 11 view is what drawPicked culls the elements against.
+    // View 11 of the renderer is what drawPicked culls the elements against.
     Manager* manager = m_Manager;
     manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
@@ -88,7 +88,7 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
         nn::gfx::DepthStencilView* depthTarget;
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            // The shared depth buffer if there is one, else the frame's own (no null test of that one).
+            // The shared depth buffer if there is one, else the frame's own.
             DepthBuffer* sharedDepth = frame->m_SharedDepth;
             DepthBuffer* depth = frame->m_Depth.get();
             depthTarget = (sharedDepth != nullptr ? sharedDepth : depth)->m_Targets.get();
@@ -115,7 +115,6 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
     program->Load(&buffer.current());
     {
         const nn::gfx::DepthStencilState* states[] = {&m_MaskEqual, &m_MaskNotEqual, &m_DepthStencil};
-        // As above: the index, then the state, then the buffer.
         s32 index = buffer.m_Current;
         const nn::gfx::DepthStencilState* state = states[m_StencilMaskMode];
         buffer.m_Buffers[index].SetDepthStencilState(state);
@@ -233,7 +232,7 @@ void HouseDoorFilter::showMapShape(models::DefaultObj* mapModel, const char* bon
 
 /**
  * Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for the root); nothing
- * when either is null, and `this` is not read.
+ * when either is null.
  */
 void HouseDoorFilter::showBoneShapes(models::DefaultObj* model, const char* bone) {
     if (model == nullptr || bone == nullptr) {

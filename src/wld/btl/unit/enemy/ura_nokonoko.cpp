@@ -1,4 +1,4 @@
-// The battle unit data file enemy/ura_nokonoko: fixed data for the battle data module.
+// The battle unit data file enemy/ura_nokonoko (Shady Koopa): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA ura_noko_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_ura_noko("ENEMY_URA_NOKO_BASIC_PARAM", 0x40000, "ENEMY_URA_NOKO_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_ura_noko("ENEMY_URA_NOKO_BASIC_PARAM", UNITATTR_Leader, "ENEMY_URA_NOKO_REGIST_STATUS", 1,
                                 "uraNokonoko_parts", "uraNokonoko_init_event", ura_noko_data_table);
 
 }  // namespace enemy

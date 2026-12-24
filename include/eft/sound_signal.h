@@ -41,11 +41,9 @@ public:
 class SoundSignalTarget : public snd::SoundSignalTarget {
 public:
     /** Creates the sound signal that follows the effect. */
-    // FAKE: out of line in src/eft/sound_signal.cpp: inlined into the effect's functions it would make the
-    // vtable external, and the destructors would no longer reach it directly.
+    // FAKE: defined in src/eft/sound_signal.cpp rather than here, which decides where the class's tables are.
     explicit SoundSignalTarget(Effect* effect);
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
-    // reloads the new target's handle after storing the pointer.
+    // FAKE: the global operator new written out as one of the class (see eft::Emitter::operator new).
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~SoundSignalTarget() override;
     bool isAlive() override;

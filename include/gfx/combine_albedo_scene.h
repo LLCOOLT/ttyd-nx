@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::CombineAlbedoScene (RTTI: gfx::SceneObj, private gfx::UtilMixin at 0x6e8): draws the models that have
-// a gfx::CombineAlbedoComponent into its own albedo buffers ("filter"/"clear_depth",
-// "reflection"/"make_mipmap", 256x256 and 128x128 frame buffers).
+// gfx::CombineAlbedoScene: draws the models that have a gfx::CombineAlbedoComponent into albedo buffers of
+// its own ("filter"/"clear_depth", "reflection"/"make_mipmap", 256x256 and 128x128 frame buffers).
 
 #include <memory>
 #include <string>
@@ -33,15 +32,12 @@ namespace models {
 class DefaultObj;
 }
 
-/**
- * The drawing state of a CombineAlbedoComponent (RTTI name; made with std::make_shared by
- * CombineAlbedoCore::setup).
- */
+/** The drawing state of a CombineAlbedoComponent, which components can share. */
 class CombineAlbedoCore {
 public:
     /**
-     * What a CombineAlbedoComponent's core is set up from (0x30 bytes; filled on the stack by
-     * chr::SetupAfterReflection and SlitModelCtrl::initialize).
+     * What a CombineAlbedoComponent's core is set up from (chr::SetupAfterReflection and
+     * SlitModelCtrl::initialize fill it).
      */
     struct InitArg {
         // 1 x 1, a 1 x 1 volume and one mip by default.
@@ -65,7 +61,7 @@ public:
     /** Copies the combined albedo into the manager's shared frame buffer. */
     void copyResult(CommandBuffer& buffer) const;
 
-    /** The view's size and centre are left as they are. */
+    /** Makes an empty core; m_ViewSize and the view's centre are left unset. */
     CombineAlbedoCore() {
         m_VolumeMtx._m.val[0] = nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 0.0f);
         m_VolumeMtx._m.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f);
@@ -132,18 +128,13 @@ static_assert(sizeof(CombineAlbedoCore::InitArg) == 0x30, "CombineAlbedoCore::In
 static_assert(offsetof(CombineAlbedoCore::InitArg, m_Category) == 0x20, "CombineAlbedoCore::InitArg layout");
 static_assert(offsetof(CombineAlbedoCore::InitArg, m_FollowModel) == 0x2e, "CombineAlbedoCore::InitArg layout");
 
-/**
- * The component of a model drawn by CombineAlbedoScene (RTTI name; its destructor is in
- * src/gfx/combine_albedo_component.cpp). Only the members the destructor and the calc read are mapped.
- */
+/** The component of a model drawn by CombineAlbedoScene. */
 class CombineAlbedoComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x2f;
 
-    // FAKE: out of line in src/gfx/combine_albedo_component.cpp: the original inlines the construction
-    // (wld::chr::SlitModelCtrl), and a constructor inline in the header gives that unit an
-    // available_externally copy of the vtable, which then loses dso_local and the destructors reach it
-    // through the GOT instead of directly.
+    // FAKE: defined in src/gfx/combine_albedo_component.cpp and not here, so that it is only inlined at the
+    // link.
     CombineAlbedoComponent();
     ~CombineAlbedoComponent() override;
     /** Places the core's camera on the model and updates it. */
@@ -156,11 +147,11 @@ public:
                const CombineAlbedoCore::InitArg& arg);
     /**
      * Binds the core's shader constants at slot 2, and of the domain stage too when `model` has an enabled
-     * component 0x34.
+     * gfx::TessellationComponent.
      */
     void bindConstants(CommandBuffer& buffer, models::DefaultObj* model) const;
 
-    std::shared_ptr<CombineAlbedoCore> m_Core;  // 0x08: the drawing state (RTTI name)
+    std::shared_ptr<CombineAlbedoCore> m_Core;  // 0x08: the drawing state
     ModelObj* m_Model;                          // 0x18
     std::string m_Name;                         // 0x20
 };
@@ -190,7 +181,7 @@ public:
     /**
      * Draws the models of the scene that combine albedo, each into a frame buffer of its size (or the shared
      * one) and then makes its mips; returns whether the shared frame buffer was drawn into, which the caller
-     * clears. `first` draws the models of m_Scene instead of its own. Nothing reads the last flag.
+     * clears. `first` draws the models of m_Scene instead of its own. The last flag is never read.
      */
     bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool) const;
     /** Makes the mips of the component's combined albedo with m_MipmapShader. */

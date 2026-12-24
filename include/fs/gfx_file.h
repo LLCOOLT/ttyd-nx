@@ -39,7 +39,6 @@ public:
 
 /**
  * A model archive (.bfres). Its setup loads the ELF modules embedded in the archive's external files.
- * The members are not mapped yet; only the constructor is seen here.
  */
 class ResFile : public GfxFile {
 public:
@@ -50,10 +49,10 @@ public:
 
     struct BlockTable;
 
-    // A count at 0x8 and an array of blocks at 0x10, all freed with it.
+    // One slot for each model, freed with the file.
     BlockTable* m_Blocks;  // 0x3d8
     gfx::AnimTable* m_AnimTable;  // 0x3e0: the archive's animations by name
-    // The ELF modules among the external files (fs::Elf, by name); a node's value is freed at 0x38.
+    // The ELF modules among the external files (fs::Elf, by name).
     std::map<std::string, void*> m_EmbeddedFiles;  // 0x3e8
 };
 static_assert(offsetof(ResFile, m_Blocks) == 0x3d8, "ResFile layout");

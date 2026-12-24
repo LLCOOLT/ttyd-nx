@@ -35,6 +35,10 @@ FxMSCtrlNX::~FxMSCtrlNX() {
 
 void FxMSCtrlNX::Update() {}
 
+/**
+ * Sets the split's rate to 1 while the level is above the threshold and to 0 otherwise, and
+ * reads its current rate back.
+ */
 void FxMSCtrlNX::UpdateTime(f32 time) {
     if (!GetEffect()->IsEnabled()) {
         return;

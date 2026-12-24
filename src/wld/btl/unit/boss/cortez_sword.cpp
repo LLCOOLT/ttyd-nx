@@ -1,4 +1,4 @@
-// The battle unit data file boss/cortez_sword: fixed data for the battle data module.
+// The battle unit data file boss/cortez_sword (Cortez's sword): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -33,8 +33,9 @@ data::BATTLEDATA cortez_sword_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_cortez_sword("ENEMY_CORTEZ_SWORD_BASIC_PARAM", 0x2000004, "ENEMY_CORTEZ_SWORD_REGIST_STATUS", 1,
-                                    "bossCortezSword_parts", "bossCortezSword_init_event", cortez_sword_data_table);
+data::UNITFIXDATA unit_cortez_sword("ENEMY_CORTEZ_SWORD_BASIC_PARAM", UNITATTR_Fly | UNITATTR_HPGaugeOff,
+                                    "ENEMY_CORTEZ_SWORD_REGIST_STATUS", 1, "bossCortezSword_parts",
+                                    "bossCortezSword_init_event", cortez_sword_data_table);
 
 }  // namespace boss
 }  // namespace unit

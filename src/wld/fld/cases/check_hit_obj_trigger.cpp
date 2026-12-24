@@ -43,7 +43,7 @@ bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
 /** Runs the case; the touch that asked for it is used up. */
 void Check_HitObjTrigger::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Pending = false;
-    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    // FAKE: the argument is not set, as in the original: ObjCheck::run does not read it.
     chr::Chr* unspecified;
     ObjCheck::run(obj, unspecified);
 }

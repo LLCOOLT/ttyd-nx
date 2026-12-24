@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::CharaEnvObj (RTTI name): looks up the character effect textures ("Cmn_CharacterRainbow",
+// gfx::CharaEnvObj: looks up the character effect textures ("Cmn_CharacterRainbow",
 // "Cmn_MAR_gold") each frame and keeps the two samplers they are read with. It draws nothing itself. Member
 // names are invented.
 

@@ -1,4 +1,5 @@
-// gfx::UseCombineAlbedoComponent.
+// gfx::UseCombineAlbedoComponent: shapes of a model drawn with the albedo that a gfx::CombineAlbedoScene
+// combined.
 
 #include "gfx/use_combine_albedo_component.h"
 
@@ -35,7 +36,7 @@ void UseCombineAlbedoComponent::calc() {
         CombineAlbedoCore* core = component->m_Core.get();
         u32 drawn = core->m_IsDrawn;
         u32 shading = core->m_IsDrawnShading;
-        // FAKE: empty asm, as in beginShape: the or reads (drawn, shading).
+        // FAKE: FAKE_VALUE has no effect; it decides the order the two flags are combined in.
         FAKE_VALUE(shading);
         FAKE_VALUE(drawn);
         if (!(drawn | shading)) {
@@ -59,7 +60,7 @@ void UseCombineAlbedoComponent::calc() {
 /** Binds the combined texture of the shape's name at slot 7 of the pixel stage. */
 void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
-    if (shaderType != 0) {
+    if (shaderType != MODEL_SHADER_BASE) {
         return;
     }
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -93,9 +94,7 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
             CombineAlbedoCore* core = component->m_Core.get();
             u32 drawn = core->m_IsDrawn;
             u32 shading = core->m_IsDrawnShading;
-            // FAKE: empty asm: Reassociate puts the later of two equal-rank operands first, so the or would
-            // read (shading, drawn) whichever flag is loaded first; the asm results take the loads' places
-            // and drawn's comes later.
+            // FAKE: FAKE_VALUE has no effect; it decides the order the two flags are combined in.
             FAKE_VALUE(shading);
             FAKE_VALUE(drawn);
             if (!(drawn | shading)) {

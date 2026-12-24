@@ -1,4 +1,5 @@
-// gfx::Finalizer.
+// gfx::Finalizer: collects the graphics objects an owner has created and finalizes them, last first, when it
+// is destroyed.
 
 #include "gfx/finalizer.h"
 
@@ -10,7 +11,10 @@
 
 namespace gfx {
 
-/** g_Manager's device. */
+/**
+ * The device of the graphics manager. FAKE: a function in another file (src/gfx/manager.cpp), so that it is
+ * only inlined at the link.
+ */
 // FAKE: a function of src/gfx/manager.cpp, for the sampler's lambda below.
 nn::gfx::Device* GetManagerDevice();
 
@@ -37,9 +41,7 @@ void Finalizer::operator+=(nn::gfx::DepthStencilState* state) {
 }
 
 void Finalizer::operator+=(nn::gfx::Sampler* sampler) {
-    // FAKE: the device from an accessor of another unit, read first and inlined only at the link: the call
-    // keeps the capture's load in the lambda (-O3's ArgumentPromotion would hoist it into the caller), so it
-    // follows g_Manager's load as in the original.
+    // FAKE: the device comes from GetManagerDevice and is read first.
     m_Functions.emplace_back([sampler]() {
         nn::gfx::Device* device = GetManagerDevice();
         sampler->Finalize(device);

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::AnisoCoatingComponent (RTTI name): writes per-material settings of the anisotropic coating to the
+// gfx::AnisoCoatingComponent: writes per-material settings of the anisotropic coating to the
 // shapes' effect and clip parameters. Member names are invented.
 
 #include <unordered_map>
@@ -12,7 +12,7 @@ namespace gfx {
 
 class AnisoCoatingComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x29;
     /**
      * The settings of one material (0x20 bytes), from its user data: the effect is "LoopTime" (1.5),

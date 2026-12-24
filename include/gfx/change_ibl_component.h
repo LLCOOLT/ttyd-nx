@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ChangeIblComponent (RTTI name): shapes of a model drawn with image-based lighting textures of their
+// gfx::ChangeIblComponent: shapes of a model drawn with image-based lighting textures of their
 // own. Member names are invented.
 
 #include <string>
@@ -29,10 +29,7 @@ public:
         std::string m_MetalSpecularName;  // 0x38
     };
 
-    // FAKE: out of line in src/gfx/change_ibl_component.cpp: the original inlines the construction
-    // (DefaultObj::getComponent), and a constructor inline in the header gives that unit an
-    // available_externally copy of the vtable, which then loses dso_local and the destructors reach it
-    // through the GOT instead of directly.
+    // FAKE: defined in src/gfx/change_ibl_component.cpp and not here, so that it is only inlined at the link.
     ChangeIblComponent();
     ~ChangeIblComponent() override;
 

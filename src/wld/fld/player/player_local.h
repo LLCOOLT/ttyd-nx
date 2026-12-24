@@ -47,7 +47,7 @@ bool IsKoopaInWater(Player* player) {
 }
 
 /** The entry `name` of wld::chr::s_jumpData, null when there is none. */
-// FAKE: always_inline: main has the table search written out at each use.
+// FAKE: always_inline: the game has the table search written out at each use.
 __attribute__((always_inline)) inline const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));

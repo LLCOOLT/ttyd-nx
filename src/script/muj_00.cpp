@@ -36,7 +36,7 @@ static void suifu_update(wld::fld::nannpc::NanNpc* npc);
 namespace muj_00 {
 
 // The state of the crowd of NPCs on the ship deck.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_ActionMode;
 extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0 afford, 1 fighting, 2 loser
 // The motion sequences that replace the minions' and the sailors' own (null: their default), as
@@ -52,7 +52,7 @@ __attribute__((visibility("hidden"), used)) math::Vec3 g_SuifuOrigin(-141.0f, -3
 // The camera's eye and line of sight that the flying NPCs keep clear of.
 math::Vec3 g_AvoidEye;
 math::Vec3 g_AvoidDir;
-/** The adjustment rates of the five crowds of Elmos' followers. */
+/** The adjustment rates of the five groups of Embers. */
 extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];
 /** The update of a sailor that starts its motion after its lag. */
 void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
@@ -402,8 +402,8 @@ static void muj_00_suifu_random_loop() {
     npc->pos.set_y(y);
     npc->prevPos.set_y(y);
     npc->pos.set_z(mario->m_Position.get_z());
-    // FAKE: z copied as a lane of the new position (`mov v.s[2], v.s[2]`); prevPos.set_z(pos.get_z())
-    // reuses the loaded scalar for both
+    // FAKE: z copied as a component of the whole vector; prevPos.set_z(pos.get_z()) would read it once for
+    // both.
     npc->prevPos._v = vcopyq_laneq_f32(npc->prevPos._v, 2, npc->pos._v, 2);
     npc->prevPos._v = vsetq_lane_f32(0.0f, npc->prevPos._v, 3);
     as::Context::running()->wait();
@@ -513,7 +513,8 @@ static const s16 s_Dai3Anime2Afford[] = {62, 62, 62, 63, 63, 63, 64, 64, 64, 65,
                                          71, 71, 72, 72, 72, 73, 73, 73, 74, 74, 74, 75, -1};
 static const s16 s_Dai3Anime2Loser[] = {165, 165, 166, 166, 167, 167, 168, 168, 169, 169, 170, 170, -1};
 static const s16* const s_Dai3Animes[3] = {s_Dai3AnimeAfford, s_Dai3AnimeFighting, s_Dai3AnimeLoser};
-// FAKE: `used` and non-const pointer elements keep s_Dai3Animes2 as an 8-byte pointer table in .data.rel.ro rather than 32-bit offsets.
+// FAKE: `used` and elements that are not const keep the table one of pointers; the link would turn it into
+// one of 32-bit offsets.
 static __attribute__((used)) const s16* s_Dai3Animes2[3] = {s_Dai3Anime2Afford, s_Dai3Anime2Afford, s_Dai3Anime2Loser};
 
 /** Gives `npc` a random step of `table` (ids ended by -1), or none for an empty table. */
@@ -535,7 +536,7 @@ static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     stepTable = table;
 }
 
-/** The crowd's models: the sailors', Elmos' and the minions' motions. */
+/** The crowd's models: the sailors', the Embers' and the minions' motions. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ボロ水夫", "N_WaitA1", 0.0f},
     {"ボロ水夫", "N_WaitA1", 11.0f},
@@ -738,7 +739,7 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 static void nannpc_mode_setup() {
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, 305);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
-    // FAKE: main unrolls the first ten (Mario's double and his nine) and loops over the rest.
+    // FAKE: the game unrolls the first ten (Mario's double and his nine) and loops over the rest.
     // Each group keeps its own three ids: they live to the end of the function.
     wld::fld::nannpc::Id suifuId, suifuAnimeId, suifuFlagId;
 #pragma clang loop unroll(full)
@@ -885,8 +886,8 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 /** The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation. */
-// FAKE: the `goto`s put the arm for dx >= 0 (dz >= 0 in the second half) between the rounding of the
-// table index and its use, so the two stay separate blocks until registers are given out.
+// FAKE: the `goto`s put the branch for dx >= 0 (dz >= 0 in the second half) between the rounding of the table
+// index and its use, so that the two stay apart.
 static inline f32 GetAngleXZ(f32 dx, f32 dz) {
     f32 ax = __builtin_fabsf(dx);
     f32 az = __builtin_fabsf(dz);
@@ -1099,8 +1100,8 @@ math::Vec3 muj_00::GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* a
 }
 
 /**
- * The flying NPCs' motions by TobiWork::m_Group (the sailors, Elmos and the minions): attacking and hurt
- * while they wait, leaping off and landing (GetJumpPos); Elmos walk across in both.
+ * The flying NPCs' motions by TobiWork::m_Group (the sailors, the Embers and the minions): attacking and hurt
+ * while they wait, leaping off and landing (GetJumpPos); the Embers walk across in both.
  */
 static s16 s_TobiSuifuAttack[] = {98, 98, 99, 99, 100, 100, 101, 101, 102, 102, 103, 103, 104, 104, 105, 105, 106, 106, 107, 107, -1};
 static s16 s_TobiElmosAttack[] = {114, 114, 114, 114, 115, 115, 115, 115, 116, 116, 116, 116, 117, 117, 117, 117, -1};
@@ -1261,7 +1262,8 @@ static inline void StartLeap(wld::fld::nannpc::NanNpc* npc, const math::Vec3& fr
     }
     f32 along = angle / 90.0f * 0.5f + 0.5f;
     work->m_Timer = 0.0f;
-    // FAKE: three of the four products named, and `top` between them (register allocation).
+    // FAKE: three of the four products have names and `top` stands between them, which decides the order they
+    // are made in.
     f32 rest = 1.0f - along;
     f32 toX = along * work->m_To.get_x();
     f32 top = std::fmax(startY, endY) + 15.0f;
@@ -1307,7 +1309,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
             f32 nearH = h * 0.6f + 1.0f;
             f32 rate = rates[pick];
             f32 rest = 1.0f - rate;
-            // FAKE: h's product is not named (register renames under -g).
+            // FAKE: h's product has no name, which changes the order of the sums.
             nearU *= rate;
             nearV *= rate;
             u = nearU + u * rest;

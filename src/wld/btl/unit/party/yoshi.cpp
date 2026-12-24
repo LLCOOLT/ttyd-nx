@@ -1,5 +1,5 @@
-// The battle unit data file party/yoshi: fixed data for the battle data module, and the wobbling
-// jump of Yoshi's Ground Pound.
+// The battle unit data file party/yoshi (Yoshi): fixed data for the battle data module, and the wobbling jump of
+// Yoshi's Ground Pound.
 
 #include <cmath>
 
@@ -19,7 +19,7 @@ namespace unit {
 namespace party {
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_NORMAL",
     "PARTY_WEAPON_PYS_LV1_SHOT",
@@ -27,11 +27,8 @@ __attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_LV3",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyYoshi_weapons);
 }
@@ -42,8 +39,8 @@ const s32 YOSHI_WORK_STEP_PITCH_SCALE = 5;
 const s32 YOSHI_YOROYORO_JUMP_FRAMES = 180;
 
 /**
- * The unit's wobbling move to (x, y, z): from where it is, over 180 frames, at the speed that covers the
- * distance along X; a speed above 0 in `*speed` is kept as the unit's move speed first. The speed and the
+ * The unit's wobbling move to (x, y, z): from where it is, over YOSHI_YOROYORO_JUMP_FRAMES, at the speed that
+ * covers the distance along X; a speed above 0 in `*speed` is kept as the unit's move speed first. The speed and the
  * frames back in `*speed` and `*moveCount`; 2 (the GameCube release's btl_yoshi_yoroyoro_jump_calc_param).
  */
 s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount) {
@@ -81,11 +78,8 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
     return 2;
 }
 
-// FAKE: math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of SinEst's `y` and of the
-// result's local fall between `x * y` and its use, so the A57 FP load balancing sees no kill and keeps x
-// * y in s21; the original recolours it to s22 (irtarget: dropping those two llvm.dbg.value calls alone
-// matches).
 /** math::SinDeg. */
+// FAKE: written out here without debug information, which would change the code of its caller.
 static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
     namespace d = nn::util::detail;
     float sign;
@@ -104,8 +98,8 @@ static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
  * One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z step towards
  * the target at the move speed, the height eases from the start to the target with a sine wobble of 10 on top,
  * and the step pitch follows the wobble. The native keeps a frame count (20 at the start) in the context's
- * second work variable; the next one, the sweat effect of the GameCube release, stays null. 0 while it moves, 2 once the frames are over (the
- * unit put at the target).
+ * second work variable; the next one, the sweat effect of the GameCube game, stays null. 0 while it moves, 2 once
+ * the frames are over (the unit put at the target).
  */
 s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount) {
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
@@ -139,7 +133,7 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     }
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
-    // FAKE: nodebug: debug values would change the registers.
+    // FAKE: nodebug: debug information would change the code.
     __attribute__((nodebug)) f32 sj = SinDegNoDebug(phase + 180.0f);
     f32 sy = unit->m_MoveStartPosition.get_y();
     f32 posY = unit->m_JumpSpeed +
@@ -178,7 +172,7 @@ data::BATTLEDATA yoshi_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_yoshi("PARTY_YOSHI_BASIC_PARAM", 0x2000000, "PARTY_YOSHI_REGIST_STATUS", 7,
+data::UNITFIXDATA unit_yoshi("PARTY_YOSHI_BASIC_PARAM", UNITATTR_HPGaugeOff, "PARTY_YOSHI_REGIST_STATUS", 7,
                              "unitpartsdata_Party_Yoshi", "partyYoshi_init_event", yoshi_data_table);
 
 }  // namespace party

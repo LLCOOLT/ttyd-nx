@@ -1,5 +1,4 @@
-// The pause menu's Mario menu, a unit after src/ui/hud/win_root.cpp's:
-// winMarioMain's lambdas are $_0 and $_1 in main's RTTI, so the unit starts here.
+// The pause menu's Mario menu.
 
 #include <algorithm>
 #include <cmath>
@@ -65,7 +64,7 @@ namespace hud {
 
 
 /** Plays the pressed motion of the special move the cursor is on. */
-// FAKE: weak: main passes `wp` though the body never reads it.
+// FAKE: weak: its callers still pass `wp`, although nothing here reads it.
 __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
         std::string part = "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILL + 1);
@@ -73,17 +72,12 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     }
 }
 
-/**
- * The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows are set up
- * in; out of line here, unlike the lookups of src/ui/hud/win_main.cpp. It returns the scene in a one-pointer class:
- * the value goes back in x0 as an integer, so the __dynamic_cast is a plain call (bl, then the shared
- * epilogue) and not a tail call, and the null object leaves with the pointer just loaded.
- */
+/** FindScene2d's result: the scene in a struct, which is returned like a number. */
 struct ScenePtr {
     gfx::SceneObj* m_Scene;
 };
-/** The field's 2D scene, or null. */
-// FAKE: noinline: main keeps it out of line in winMarioMain.
+/** The HUD's 2D scene ("fldScene2d") among the renderer's objects, where the Mario menu's windows go, or null. */
+// FAKE: noinline: the original calls it as a function from winMarioMain.
 __attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
     std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;
     const char* name = "fldScene2d";
@@ -106,9 +100,8 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
             std::string part = "Lct_Sp_Skill" + std::to_string(from - WIN_MARIO_CURSOR_SKILLS);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
         }
-        // The special moves' buttons play their own cursor sound instead of the common one. The
-        // sounds are played here, not through PlayMenuSe: the inlined helper's Fade temporaries
-        // would share the part strings' stack slots, which the original keeps apart.
+        // The special moves' buttons play their own cursor sound instead of the common one. The sounds are
+        // played here, not through PlayMenuSe: that would change the original's stack layout.
         bool skillSe = false;
         if (to == WIN_MARIO_CURSOR_SKILLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false, false);
@@ -177,7 +170,7 @@ inline const wld::btl::data::WEAPON* FindMarioSkillWeapon(s32 index) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-/** SetMenuPos at `pos`, which is made before the menu is tested. */
+/** Moves the layout of menu `menu` to `pos` once it is built. */
 inline void SetMenuPosVec(s32 menu, math::Vec3 pos) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -230,7 +223,7 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPieceNum", "MainMenuMario_Info3_07", pouch->starPiece, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_StarPointNum", "MainMenuMario_Info3_07", pouch->starPoint, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_ShineNum", "MainMenuMario_Info3_07", pouch->superCoin, 0);
-    // Main reads the identity's guard here and uses nothing of it.
+    // The identity matrix is asked for and not used.
     static_cast<void>(math::Mtx43::Identity());
     winMarioSpAnim(wp, pouch::g_PouchData->ap, pouch::g_PouchData->maxAp);
     // The selection frame follows the cursor: channel 2's animation is held at the cursor
@@ -264,7 +257,7 @@ namespace {
  * Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup, inlined here
  * with the scene of FindScene2d).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
     SceneNode* root = g_SceneNodes->findRoot();
     gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer).m_Scene;
@@ -329,10 +322,9 @@ inline s32 CountPresentPartners() {
 
 }  // namespace
 
-// g_MarioSkillWeapons (win_root.h) is defined in another file, next to the battle weapon names of seq_command.h:
-// main reaches it through the GOT. Its entries, by
-// WIN_MARIO_CURSOR_SKILL order: "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME",
-// "MARIO_WEAPON_MUKI", "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI",
+// g_MarioSkillWeapons (win_root.h) is defined with the battle's weapon names (seq_command.h). In the order of
+// WIN_MARIO_CURSOR_SKILL it holds "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME",
+// "MARIO_WEAPON_MUKI", "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI" and
 // "MARIO_WEAPON_ZUBASTAR".
 
 namespace {
@@ -369,7 +361,7 @@ void winMarioInit(WinWork* wp) {
         }
     } else if (f32 x = pos.get_x(), y = pos.get_y(); wp->cursorX != x || wp->cursorY != y) {
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-            // As winLogStoneCenterSet: main clamps y from the clamped x.
+            // As in winCursorPosSet, y is clamped from the clamped x.
             x = std::fmax(std::min(x, 1920.0f), -1920.0f);
             y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
         }
@@ -414,9 +406,9 @@ void winMarioInit(WinWork* wp) {
         explainLabel = g_WinMarioCursors[wp->marioCursor].explain;
     }
     winExplainSet(wp, WIN_MENU_MARIO, explainLabel, "", "", -1);
-    wp->marioWork0 = 0;
+    wp->reserved_230 = 0;
     wp->marioState = 0;
-    wp->marioSkillWork = 0;
+    wp->reserved_238 = 0;
 
     // The skill buttons Lct_Sp_Skill1 to 8.
     for (s32 i = 1; i <= WIN_MARIO_SKILL_COUNT; i++) {
@@ -496,7 +488,7 @@ void winMarioInit(WinWork* wp) {
 
 namespace {
 
-/** The Mario menu's states (WinWork + 0x234). */
+/** The Mario menu's states (WinWork::marioState). */
 enum WinMarioState {
     WIN_MARIO_STATE_IDLE = 0,
     WIN_MARIO_STATE_SKILL_IN = 1,
@@ -507,18 +499,7 @@ enum WinMarioState {
     WIN_MARIO_STATE_CTRL_OUT = 6,
 };
 
-/** The buttons winMarioMain handles (matching WinWork::trigger, repeat, stickRepeat). */
-const u32 WIN_MARIO_PAD_CLOSE = 0x1;
-const u32 WIN_MARIO_PAD_DECIDE = 0x100;
-const u32 WIN_MARIO_PAD_CANCEL = 0x200;
-const u32 WIN_MARIO_PAD_TAB_PREV = 0x5000;
-const u32 WIN_MARIO_PAD_TAB_NEXT = 0xa000;
-const u32 WIN_MARIO_PAD_UP = 0x10000;
-const u32 WIN_MARIO_PAD_DOWN = 0x20000;
-const u32 WIN_MARIO_PAD_LEFT = 0x40000;
-const u32 WIN_MARIO_PAD_RIGHT = 0x80000;
-
-/** The item place `index` needs, its explanation, and the place next to it in direction `dir`. */
+/** The item that must be held to reach cursor place `index`, null for none. */
 inline const char* MarioCursorReqItem(s32 index) {
     return g_WinMarioCursors[index].reqItem;
 }
@@ -627,7 +608,7 @@ inline s32 SkillRowPlace(s32 place, s32 count, s32 skillIdx) {
  * Walks `g_WinMarioCursors` in direction `DIR` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
  * False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 template <s32 DIR>
 __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padMask) {
     s64 next = wp->marioCursor;
@@ -825,8 +806,8 @@ inline void UpdateControllerDemos(WinWork* wp) {
 }  // namespace
 
 /**
- * main has it in another unit (its closures are $_0 and $_1 there). Defined last, so that its closures come
- * after the sorts' ($_0-$_5) in this one.
+ * One frame of the Mario menu: moves the cursor, and opens the controller window or a special move's
+ * picture. Returns -2 to close the menu.
  */
 s32 winMarioMain(WinWork* wp) {
     s32& state = wp->marioState;
@@ -834,7 +815,7 @@ s32 winMarioMain(WinWork* wp) {
     case WIN_MARIO_STATE_IDLE: {
         if (g_WinWork.sheets[0].timer == 100) {
             u32 trigger = wp->trigger;
-            if (trigger & WIN_MARIO_PAD_DECIDE) {
+            if (trigger & WIN_KEY_A) {
                 s32 cursor = wp->marioCursor;
                 if (cursor == WIN_MARIO_CURSOR_SKILLS) {
                     g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Push", 0, true, false,
@@ -852,7 +833,7 @@ s32 winMarioMain(WinWork* wp) {
                     Layer* controller = g_Manager->addBind("MainMenu_MAR_Controller");
                     SetupWinLayer(controller, "MainMenu_MAR_Controller", false);
                     f32 z = 210.0f;
-                    // $_0, once the controller window has loaded.
+                    // Once the controller window has loaded.
                     controller->setOnLoaded([controller, z] {
                         FadeInBehind(z);
                         controller->setScissor("Lct_ScissorTop", "Lct_ScissorBottom");
@@ -928,13 +909,13 @@ s32 winMarioMain(WinWork* wp) {
                 } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
                     winMarioSkillPush(wp, cursor);
                     state = WIN_MARIO_STATE_SKILL_IN;
-                    wp->marioSkillWork = 0;
+                    wp->reserved_238 = 0;
                     snd::se::Play("", "SE_SYS_Menu_Special_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
                     s32 skill = wp->marioCursor - WIN_MARIO_CURSOR_SKILL;
                     Layer* picture = g_Manager->addBind("Wdw_AcImg");
                     SetupWinLayer(picture, "Wdw_AcImg", false);
                     f32 z = 210.0f;
-                    // $_1, once the move picture's window has loaded.
+                    // Once the move picture's window has loaded.
                     picture->setOnLoaded([picture, skill, z] {
                         FadeInBehind(z);
                         picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
@@ -965,33 +946,33 @@ s32 winMarioMain(WinWork* wp) {
                             msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
                             writer->StartPrint();
                             writer->resetCursor();
-                            msg::CalcLabelWidth(writer, note);
+                            msg::PrintLabel(writer, note);
                             writer->EndPrint();
                         }
                     });
                 }
-            } else if (trigger & WIN_MARIO_PAD_CANCEL) {
+            } else if (trigger & WIN_KEY_B) {
                 return -2;
-            } else if (trigger & WIN_MARIO_PAD_TAB_PREV) {
+            } else if (trigger & WIN_KEY_L) {
                 return -1;
-            } else if (trigger & WIN_MARIO_PAD_TAB_NEXT) {
+            } else if (trigger & WIN_KEY_R) {
                 return 1;
-            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+            } else if (trigger & WIN_KEY_CLOSE) {
                 return -2;
-            } else if (wp->stickRepeat & WIN_MARIO_PAD_UP) {
-                if (!StepMarioCursor<0>(wp, WIN_MARIO_PAD_UP)) {
+            } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
+                if (!StepMarioCursor<0>(wp, WIN_KEY_STICK_UP)) {
                     break;
                 }
-            } else if (wp->stickRepeat & WIN_MARIO_PAD_DOWN) {
-                if (!StepMarioCursor<1>(wp, WIN_MARIO_PAD_DOWN)) {
+            } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
+                if (!StepMarioCursor<1>(wp, WIN_KEY_STICK_DOWN)) {
                     break;
                 }
-            } else if (wp->stickRepeat & WIN_MARIO_PAD_LEFT) {
-                if (!StepMarioCursor<2>(wp, WIN_MARIO_PAD_LEFT)) {
+            } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
+                if (!StepMarioCursor<2>(wp, WIN_KEY_STICK_LEFT)) {
                     break;
                 }
-            } else if (wp->stickRepeat & WIN_MARIO_PAD_RIGHT) {
-                if (!StepMarioCursor<3>(wp, WIN_MARIO_PAD_RIGHT)) {
+            } else if (wp->stickRepeat & WIN_KEY_STICK_RIGHT) {
+                if (!StepMarioCursor<3>(wp, WIN_KEY_STICK_RIGHT)) {
                     break;
                 }
             }
@@ -1021,12 +1002,12 @@ s32 winMarioMain(WinWork* wp) {
         if (!g_Manager->findBind("Wdw_AcImg")->m_Parts.empty() && IsLayerAnimEnded(&g_WinModel.m_Fade) &&
             IsLayerAnimEnded(g_Manager->findBind("Wdw_AcImg"))) {
             u32 trigger = wp->trigger;
-            if (trigger & WIN_MARIO_PAD_CANCEL) {
+            if (trigger & WIN_KEY_B) {
                 state = WIN_MARIO_STATE_SKILL_OUT;
                 winFadeThinOut();
                 g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
                 snd::se::Play("", "SE_SYS_Menu_Special_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
-            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+            } else if (trigger & WIN_KEY_CLOSE) {
                 winFadeThinOut();
                 g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
                 snd::se::Play("", "SE_SYS_Menu_Special_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1067,7 +1048,7 @@ s32 winMarioMain(WinWork* wp) {
     case WIN_MARIO_STATE_CTRL_OPEN: {
         if (IsLayerAnimEnded(&g_WinModel.m_Fade)) {
             u32 trigger = wp->trigger;
-            if (trigger & WIN_MARIO_PAD_CANCEL) {
+            if (trigger & WIN_KEY_B) {
                 state = WIN_MARIO_STATE_CTRL_OUT;
                 if (!g_WinModel.m_Fade.m_Parts.empty()) {
                     g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -1078,7 +1059,7 @@ s32 winMarioMain(WinWork* wp) {
                                                                 false);
                 wp->marioCursor = WIN_MARIO_CURSOR_SKILLS;
                 snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-            } else if (trigger & WIN_MARIO_PAD_CLOSE) {
+            } else if (trigger & WIN_KEY_CLOSE) {
                 winFadeThinOut();
                 g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false,
                                                                                false);

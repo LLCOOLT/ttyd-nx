@@ -1,5 +1,5 @@
-// gfx::MeshFogRenderer: the fog meshes. The functions stand in the order in which the game's lambda types are
-// numbered.
+// gfx::MeshFogRenderer: draws the fog meshes of a map. Keep the functions in this order: the names of the
+// file's lambdas are numbered by it.
 
 #include "gfx/mesh_fog_renderer.h"
 
@@ -19,12 +19,12 @@ static_assert(offsetof(MeshFogRenderer, m_Sampler) == 0x5c0, "");
 static_assert(offsetof(MeshFogRenderer, m_DepthTest) == 0x668, "");
 
 /**
- * Draws the soft fog cards (elements of shader type 0x26) over the lit scene, after the opaque forward
+ * Draws the soft fog cards (elements of RENDER_CATEGORY_MESH_FOG) over the lit scene, after the opaque forward
  * objects: each card fades where it meets the depth buffer.
  */
 void MeshFogRenderer::draw(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == 0x26; }, 0);
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_MESH_FOG; }, 0);
     if (count == 0) {
         return;
     }
@@ -45,7 +45,7 @@ void MeshFogRenderer::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthTest);
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_BASE);
 }
 
 MeshFogRenderer::MeshFogRenderer(Manager& manager) : RenderObj(manager) {

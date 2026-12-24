@@ -55,7 +55,7 @@ const u32 s_Crc32Table[256] = {
 }  // namespace
 
 /** The CRC-32 of `str`, of its first `length` characters when that is not 0. */
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) u32 CalcCrc32(const char* str, u32 length) {
     if (str == nullptr || str[0] == '\0') {
         return 0;

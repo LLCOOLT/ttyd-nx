@@ -1,4 +1,4 @@
-// The button the audience attack shows (unit wld/btl/ui/ui_audience_attack).
+// The button the audience attack shows.
 
 #include <string.h>
 
@@ -66,7 +66,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
         if ((member->m_Flags & 0x103) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex != -1) {
             const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
             if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
-                // FAKE: the coordinates are read as plain floats: main loads each apart.
+                // FAKE: the coordinates are read as plain floats: the original loads each by itself.
                 const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
                 audience->m_AttackAudienceNo = i;
                 f32 x = p[0];

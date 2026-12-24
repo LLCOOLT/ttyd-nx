@@ -1,7 +1,7 @@
 #pragma once
 
 // gfx::ScreenSpaceObj: a render object that draws one full-screen triangle with its own blend, depth-stencil
-// and rasterizer states (RTTI name; gfx::ExponentialFog and gfx::FinalObj derive from it). Member names are
+// and rasterizer states (gfx::ExponentialFog and gfx::FinalObj derive from it). Member names are
 // invented.
 
 #include "gfx/render_obj.h"

@@ -1,4 +1,4 @@
-// gfx::util helpers that work on a model's nodes.
+// gfx::util's helpers that work on the nodes of a model.
 
 #include "gfx/util/model.h"
 
@@ -55,8 +55,8 @@ namespace util {
  * Has every shown model of `models` add its elements to `manager`; one that adds none is added as a single
  * element. `clear` empties the manager first.
  */
-// FAKE: empty asm: lifts the inline cost at PeraObjShadow::prepareDraw's call from 220 to the 225 threshold,
-// so it stays a call there while remaining importable.
+// FAKE: FAKE_BARRIER has no effect; it makes the function too big to be inlined into
+// PeraObjShadow::prepareDraw.
 void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
     FAKE_BARRIER_VOLATILE();
     if (clear) {
@@ -122,7 +122,7 @@ void ForEachNodeShape(models::DefaultObj* model, const std::string& name, const 
     }
 }
 
-/** Calls `func` with `model` and the index of each of those shapes. */
+/** Calls `func` with `model` and the index of each shape that follows the node called `name`. */
 void ForEachNodeShapeIndex(models::DefaultObj* model, const std::string& name,
                            const std::function<void(models::DefaultObj*, s32)>& func) {
     if (model == nullptr) {
@@ -149,7 +149,7 @@ void ForEachNodeShapeIndex(models::DefaultObj* model, const std::string& name,
     }
 }
 
-/** The index of the first of those shapes, or -1. */
+/** The index of the first shape that follows the node called `name`, or -1. */
 s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
     if (model == nullptr) {
         return -1;
@@ -170,22 +170,20 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
         static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(0);
         return 0;
     }
-    // FAKE: FAKE_VALUE + FAKE_BARRIER: keeps the original's loop-carried `i < shapeCount` flag (`cset w25,
-    // lo`) and `tbnz w25, #0` return guard instead of folding it to true on break.
+    // FAKE: FAKE_VALUE and FAKE_BARRIER have no effect; they keep the flag that says whether the loop has
+    // found a shape.
     s32 valid = 1;
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ResShape* shape = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i);
         if (FollowsNode(skeleton, shape->GetBoneIndex(), nodeIndex)) {
             FAKE_VALUE(valid);
             if ((valid & 1) == 0) {
-                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
                 FAKE_BARRIER();
                 return -1;
             }
             return i;
         }
         valid = (i + 1 < shapeCount);
-        // FAKE: an empty asm hides `valid` from the optimiser.
         FAKE_VALUE(valid);
     }
     return -1;
@@ -272,7 +270,7 @@ inline bool EndsWith(const char* name, const char* suffix) {
 }
 
 /** Binds library texture `texture` to the textures of material `material` whose names end in `suffix`. */
-// FAKE: always_inline: clang keeps it a call when shared by three callers.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, const std::string& material,
                                                               const std::string& texture, const char* suffix,
                                                               s32 kind) {
@@ -391,13 +389,16 @@ void SetDetailTexture(ModelObj* model, const std::string& material, const std::s
     SetSuffixedTexture(model, material, texture, "_DM", 7);
 }
 
-/** The opacity the model is drawn with: its fade (component 6) times its translucency (component 7). */
+/**
+ * The opacity the model is drawn with: its fade (ModelFadeComponent) times its translucency
+ * (ModelTranslucentComponent).
+ */
 f32 CalcModelAlpha(ModelObj* model) {
     f32 alpha = 1.0f;
     ModelFadeComponent* fade = FindComponent<ModelFadeComponent>(model);
     if (fade != nullptr) {
         s32 mode = fade->m_Model->m_FadeType;
-        if (mode == 0) {
+        if (mode == models::DefaultObj::FADE_NONE) {
             alpha = fade->m_Model->m_DisplayType == models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE ? 0.0f : 1.0f;
         } else {
             if (fade->m_Length > 1.1920929e-07f) {
@@ -405,7 +406,7 @@ f32 CalcModelAlpha(ModelObj* model) {
             } else {
                 alpha = 1.0f;
             }
-            if (mode == 2) {
+            if (mode == models::DefaultObj::FADE_OUT) {
                 alpha = 1.0f - std::pow(1.0f - alpha, 2.2f);
             }
         }

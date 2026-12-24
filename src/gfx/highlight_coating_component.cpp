@@ -1,4 +1,4 @@
-// gfx::HighlightCoatingComponent (its empty destructor is in model_component.cpp).
+// gfx::HighlightCoatingComponent: tells the highlight coating of a model's shapes where its base point is.
 
 #include <cstring>
 
@@ -12,7 +12,7 @@
 namespace nn {
 namespace g3d {
 
-/** The SDK's lookup: a missing name is the index -1. */
+/** The user data `name` of the bone, or null (the SDK's lookup). */
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -33,13 +33,13 @@ HighlightCoatingComponent::~HighlightCoatingComponent() {}
 
 /**
  * Writes m_BasePos, moved by the model's world matrix, to the effect parameters of the shapes of render
- * category RENDER_CATEGORY.
+ * category RENDER_CATEGORY_HIGHLIGHT_COATING.
  */
 void HighlightCoatingComponent::calc() {
     float32x4_t base = m_BasePos._v;
     float32x4x4_t world = m_Model->m_Srt->m_WorldMatrix._m;
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
-        if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY) {
+        if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY_HIGHLIGHT_COATING) {
             float32x4_t pos = nn::util::neon::VectorTransform(base, world);
             m_Model->setShapeEffectParams(i, vgetq_lane_f32(pos, 0), vgetq_lane_f32(pos, 1), vgetq_lane_f32(pos, 2));
         }
@@ -47,8 +47,7 @@ void HighlightCoatingComponent::calc() {
 }
 
 /** Remembers the model and where its bone with the user data "Coating" = "HighlightBasePos" is. */
-// FAKE: noinline: the original calls it out of line from DefaultObj::_createComponents, where the link-time
-// inliner would fold it in.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void HighlightCoatingComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     m_BasePos._v = vdupq_n_f32(0.0f);

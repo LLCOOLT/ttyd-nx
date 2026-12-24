@@ -123,10 +123,8 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
                 end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
                 CollisionSegment segment;
                 segment.m_Start = start;
-                // FAKE: the dead first store gives m_End an old value with lane 3 cleared through the
-                // integer view; the assignment after it inserts into that value, so both clears stay
-                // (main's doubled `mov v1.s[3], wzr`) and `end` keeps two users, which keeps lane 3 of
-                // the shared (0, 0.1, 0) constant and main's one spilled `ldr q`.
+                // FAKE: the end is set twice, the second time from `end` with its fourth number cleared, as in
+                // the game.
                 segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
                 segment.m_End = end;
                 CollisionResult result;
@@ -190,7 +188,7 @@ s32 Manager::checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
     segment.m_Start = pos;
     segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-        // FAKE: keeps the not-hit return in its own block (`mov w0, wzr`, not set before the tbz); no code.
+        // FAKE: keeps the return of a miss apart.
         FAKE_BARRIER();
         return mri::PUNI_HIT_NONE;
     }
@@ -199,7 +197,7 @@ s32 Manager::checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
 
 u32 g_FrameCount;
 
-// FAKE: always_inline: main inlines every Normalize in Manager::move.
+// FAKE: always_inline: the game has every Normalize of Manager::move inlined.
 static __attribute__((always_inline)) inline void NormalizeInline(math::Vec3& v) {
     v.Normalize();
 }
@@ -269,14 +267,14 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         return;
     }
     if (mri::g_IsMri14 && puni->m_Mode == mri::PUNI_MODE_MASS) {
-        // FAKE: CompareNo never reads its object and main passes none.
+        // FAKE: CompareNo never reads its object and the game passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG2_22").c_str()) == 0 && puni->m_Pos.get_z() > 17.0f) {
             puni->m_Pos = velocity + puni->m_Pos;
             return;
         }
     } else if (mri::g_IsMri17 && puni->m_Mode == mri::PUNI_MODE_MASS) {
-        // FAKE: CompareNo never reads its object and main passes none.
+        // FAKE: CompareNo never reads its object and the game passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG2_20").c_str()) == 0) {
             puni->m_Pos = velocity + puni->m_Pos;
@@ -430,7 +428,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         }
         // Main compares the left way's distance with itself (true but for a NaN).
         f32 distance = Distance(start + leftStep, puni->m_Leader->m_Pos);
-        // FAKE: without it the test folds away.
+        // FAKE: keeps the test below; the compiler would work it out from the one above.
         FAKE_VALUE_FP(distance);
         left = distance <= distance;
         right = !left;
@@ -640,7 +638,7 @@ s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3
     math::Vec3 offset;
     offset = dir * distance;
     segment.m_End = math::Vec3(pos + offset);
-    // FAKE: the copy of m_End onto itself keeps main's second clear of W on the end point.
+    // FAKE: the end is set to itself, which clears its fourth number once more.
     segment.m_End = math::Vec3(segment.m_End);
     segment.m_Start = pos;
     CollisionResult result;

@@ -37,7 +37,7 @@ static const s32 MOVE_FLOOR_KIND_UZU = 2;
  * Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running movefloor::moving_floor),
  * handing it its values in the local work variables.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
     as::Context* context = as::g_Manager
                                ->createNamedContext(("MoveFloor_" + mapobj).c_str(), as::Context::current()->m_Script,
@@ -85,6 +85,7 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** The same; the floor shakes for `qkmsec` before it goes. */
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec, s32 qkmsec) {
@@ -93,6 +94,7 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** The same for the map object `mobjname`, with sounds for moving and stopping. */
 static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop) {
@@ -101,6 +103,7 @@ static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 en
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** Makes a floor that goes up and down between `start` and `end`. */
 static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
@@ -109,6 +112,7 @@ static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** The same for the map object `mobjname`, with its sounds. */
 static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop,
@@ -118,6 +122,7 @@ static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 en
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /**
  * Starts the script of a floor that sinks while ridden ("MoveFloor_<mobjname>"), handing it its values in
  * the local work variables.
@@ -144,6 +149,7 @@ static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f3
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** The whirlpool's script: as Setup, with the turn speed and a second axis (lw8-lw10). */
 static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
                              f32 start2, f32 end2, s32 mvmsec, s32 mvmsec2, s32 stmsec, s32 mode) {
@@ -194,6 +200,7 @@ static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** Makes a turning floor that goes to the back and the front. */
 static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                           f32 end, s32 mvmsec, s32 stmsec) {
@@ -202,6 +209,7 @@ static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::st
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** Makes a turning floor that goes round: two ways, each with its own time. */
 static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                         f32 end, s32 mvmsec, f32 start2, f32 end2, s32 mvmsec2, s32 stmsec) {
@@ -210,6 +218,7 @@ static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::stri
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** Makes a rolling barrel that goes from side to side. */
 static as::ContextHandle SetupTaruYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                        f32 end, s32 mvmsec, s32 stmsec) {
@@ -217,6 +226,7 @@ static as::ContextHandle SetupTaruYoko(const as::string& mapobj, const as::strin
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+
 /** Makes a rolling barrel that goes to the back and the front. */
 static as::ContextHandle SetupTaruOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                            f32 end, s32 mvmsec, s32 stmsec) {
@@ -349,8 +359,7 @@ static void Initialize(as::Variable& work) {
     // Left unset on the paths that do not use them.
     f32 phase;
     s32 reverse;
-    // FAKE: branch weight: lowers the default arm frequency slightly below KAITEN and TEISI (0.0904 vs
-    // 0.0917) so MachineBlockPlacement places the default branch target after TEISI at 0xec.
+    // FAKE: the hint makes the default case look a little rarer, which puts its code after the TEISI case's.
     switch (__builtin_expect_with_probability(static_cast<u32>(w->mode), MOVE_FLOOR_MODE_YOKO, 0.45)) {
     case MOVE_FLOOR_MODE_YOKO:
     case MOVE_FLOOR_MODE_TATE:

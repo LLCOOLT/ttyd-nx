@@ -651,8 +651,8 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
                 float32x4_t pos;
                 f32 x;
-                // FAKE: the two terms of the new y are crossed between the arms (position + offset
-                // here, offset + position there), which decides the operand order of their common add.
+                // FAKE: the two arms name the terms of the new y in opposite orders, which decides the order
+                // in the addition they share.
                 f32 y0;
                 f32 y1;
                 if (linetype != 0) {

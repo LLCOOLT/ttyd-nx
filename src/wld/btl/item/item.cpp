@@ -26,7 +26,7 @@ s32 IconGetIndex(const char* name, bool is3d);
 }  // namespace hud
 }  // namespace ui
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, in the file that has the code in the original.
 template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {
@@ -83,14 +83,13 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     std::strcpy(m_Name, name);
     m_Data = fld::item::GetData(id);
 
-    // The model's files load into the battle's resources.
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
     const fld::data::ModelSet* model = fld::data::FindModelItem(data->model);
     m_ModelLoads.setup(model, false, nullptr, true, nullptr);
     res::g_ResManager->popCategory();
 
-    m_Direction.setPeraType(3);
+    m_Direction.setPeraType(chr::PeraType_NoFlip);
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
@@ -106,8 +105,8 @@ void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 heig
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;
-    m_RotOrder = 3;
-    m_EntryFrame = time / 16.666666f;
+    m_RotOrder = 3;  // chr::ROTATE_ZXY
+    m_EntryFrame = time / 16.666666f;  // milliseconds to frames
     m_EntrySpeed = speed;
     m_EntryHeight = height;
     m_Count = 1;
@@ -121,7 +120,7 @@ void Item::setupModel() {
     fld::data::FindModelItem(data->model);
     m_ModelLoads.m_ModelKind = 0;
     const char* name = m_Name;
-    // FAKE: through the helper: its option temporary takes the original's frame slot.
+    // FAKE: through a helper, so that the values it passes on lie on the stack as in the original.
     chr::BuildModelSet(m_ModelLoads.m_Set.get(), m_ModelLoads.m_Model.get(), name, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
@@ -146,7 +145,7 @@ void Item::setupModel() {
     }
 
     data = static_cast<const fld::item::ItemData*>(m_Data);
-    if (data->kind == 4) {
+    if (data->kind == fld::item::ITEM_KIND_KEY_STARSTONE) {
         // A star stone: its locator "Export" is shown, lowered, and the stone spins its highlight.
         gfx::lct::Locator* locator = m_ModelLoads.m_Model->getObj()->m_Locators->find("Export");
         locator->m_IsEnabled = true;
@@ -176,32 +175,29 @@ void Item::setupModel() {
     (void)model;
 }
 
-/**
- * The character's current model in fade type 4 (the fade keeps the model's own opacity), with its fade
- * component (component id 6) made the first time, bound to the model looked up again.
- */
+/** See item.h. The fade component is made the first time. */
 void SetOriginalOpacityFade(chr::Chr* chr) {
     if (chr->m_ModelLoads.m_Model.get() == nullptr) {
         return;
     }
-    // The current model as getCurrentObj gives it, null when the model has no objects.
+    // getCurrentObj, written out.
     base::Model* model = chr->m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj;
     if (model->m_Objs.empty()) {
         obj = nullptr;
-        // FAKE: the null made opaque, so SimplifyCFG does not drop the arm as undefined (the find's
-        // first load is in the join block).
+        // FAKE: hides the null, so that the compiler keeps this case, although it would crash below.
         FAKE_VALUE(obj);
     } else {
         obj = model->m_Objs[model->m_CurrentObj]->obj;
     }
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: the model for attach through chr.cpp's out-of-line getter.
+        // FAKE: the model through a function of another file, inlined only when the program is linked: so the test for
+        // an empty list stays, as in the original.
         chr->m_ModelLoads.m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
             chr::ForEachModelGetObj(chr->m_ModelLoads.m_Model.operator->()));
     }
-    chr->m_ModelLoads.m_Model->getObj()->m_FadeType = 4;
+    chr->m_ModelLoads.m_Model->getObj()->m_FadeType = 4;  // keeps the materials' own opacity
 }
 
 }  // namespace item

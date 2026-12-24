@@ -1,7 +1,7 @@
 // The script namespaces `ui::model`, `ui::hud` and `ui::kpa`: HUD layouts and the HUD, and the
 // layout item the ui::model natives drive (ui::hud::Model).
 
-// FAKE: see StringFind::Search (the item search's hash escapes, so UseItemOpen's done() is no tail call).
+// FAKE: see StringFind::Search; it keeps the last call of UseItemOpen a normal call.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 #include <algorithm>
 #include <cstring>
@@ -126,9 +126,9 @@ inline const T* GetUiTable(const char* name) {
 
 /**
  * The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or the table
- * is missing. The two tests are one condition: that keeps the result a three-way merge (no select of the
- * address), as in the original.
+ * is missing.
  */
+// The two tests are one condition: that keeps a branch for each, as in the game.
 template <class T>
 inline const T* GetUiEntry(const char* name, s32 index) {
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
@@ -1148,7 +1148,7 @@ static void SetBindText(u64& work, const as::string& lct, const as::string& node
     msg::TextWriter* writer = ui::hud::GetWriter(model->m_Layer.findUI(lctName, nodeName));
     writer->resetCursor();
     writer->StartPrint();
-    msg::CalcLabelWidth(writer, label);
+    msg::PrintLabel(writer, label);
     writer->EndPrint();
     as::Context::current()->done();
 }
@@ -1414,7 +1414,7 @@ static void Hide(u64& work, const as::string& node) {
     gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
     if (locator == nullptr) {
         locator = model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
-        // FAKE: keeps clang from threading this arm past the m_IsEnabled check
+        // FAKE: no code; keeps this branch from skipping the m_IsEnabled test.
         FAKE_BARRIER();
     }
     if (locator != nullptr) {
@@ -1626,7 +1626,7 @@ static void MaskFromAfterUI_Node(u64& work, const as::string& node) {
 static void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply) {
     gfx::models::DefaultObj* obj = GetObj(work);
     // 0x4000: the glow filter's bit of the shapes' special mask.
-    gfx::util::SetSpecialMaskBit(obj, std::string(nodeName.c_str()), 0x4000, apply, nullptr);
+    gfx::util::SetSpecialMaskBit(obj, std::string(nodeName.c_str()), gfx::Shape::SPECIAL_MASK_GLOW, apply, nullptr);
     as::Context::current()->done();
 }
 
@@ -1732,8 +1732,8 @@ static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaTy
     as::Context::current()->done();
 }
 
-// Copies a Vec2 as two whole words.
-// FAKE: the float copy gives `ldp s0, s1`, memcpy an 8-byte `ldr x9`.
+/** Copies a Vec2 as two whole words. */
+// FAKE: copied as two whole words; copied as floats or with memcpy it is done in another size.
 static inline void CopyVec2Words(math::Vec2& dst, const math::Vec2& src) {
     const u32* from = reinterpret_cast<const u32*>(&src);
     u32 x = from[0];
@@ -1877,8 +1877,7 @@ static void VAT_WaitAnimeEnd(u64& work) {
     bool atStart = vat->m_Frame <= 0.0f;
     bool atEnd = vat->m_Frame >= vat->m_LastFrame;
     s32 ended = speed < 0.0f ? atStart : atEnd;
-    // FAKE: empty asm barrier: main tests the selected flag with `cmp w8, #1`, which a bool test
-    // folds to `tbz`.
+    // FAKE: no code; the selected flag is compared with 1, as in the game.
     FAKE_VALUE(ended);
     if (ended != 1) {
         as::Context::running()->wait();

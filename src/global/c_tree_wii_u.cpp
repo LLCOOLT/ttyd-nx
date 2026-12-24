@@ -83,7 +83,7 @@ void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
 /** nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0. */
 static inline void LoadVector(nn::util::Vector3fType* out, const CTreeWiiU::FileVector& source) {
     u32 xy[2] = {source.x, source.y};
-    // FAKE: volatile 64-bit load keeps xy on the stack (stp + ldur d0) instead of SROA scalarizing it.
+    // FAKE: a volatile read, so that x and y are read back from the stack as one value.
     out->_v = vcombine_f32(*reinterpret_cast<const volatile float32x2_t*>(xy), vcreate_f32(source.z));
 }
 
@@ -188,7 +188,7 @@ static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3
     if (lists->m_Dimension == 2) {
         maxA = hi.get_z();
         minA = lo.get_z();
-        // FAKE: main reads the size with one `ldr q` and lane moves.
+        // FAKE: reads the size as one vector.
         float32x4_t size = lists->m_Size._v;
         FAKE_KEEP_VECTOR(size);
         sizeA = vgetq_lane_f32(size, 2);
@@ -251,8 +251,7 @@ void CCollisionScene::BuildFaceLists() {
             min = mesh->m_Min;
             max = mesh->m_Max;
         } else {
-            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar loads), and the
-            // radius after it.
+            // FAKE: reads the center as one vector, before the radius.
             float32x4_t center = mesh->m_WorldCenter._v;
             FAKE_KEEP_VECTOR(center);
             f32 radius = mesh->m_Radius;
@@ -317,8 +316,8 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 
 // ---- the debug settings ------------------------------------------------------------------------
 
-// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the A57 FP load
-// balancing from choosing main's registers in the constructor.
+/** An estimate of the cosine of `radian`. */
+// FAKE: nn::util::CosEst written out without debug information about `y`, which only changes registers.
 __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -414,6 +413,7 @@ static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_y((min->get_y() > pos.get_y() ? pos : *min).get_y());
     min->set_z((min->get_z() > pos.get_z() ? pos : *min).get_z());
 }
+/** Raises the corner `max` of a box to hold `pos`. */
 static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
     max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
     max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
@@ -424,16 +424,14 @@ static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
 struct FileWord {
     u8 m_Bytes[4];
 
-    // FAKE: the annotations keep main's or-tree, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi, bfi, orr), and one
-    // tree per use (as CMeshWiiU::Load's version).
+    // FAKE: the annotations keep the order in which the bytes are put together, anew for every use.
     u32 Get() const {
         u32 hi = __builtin_annotation(
             (static_cast<u32>(m_Bytes[3]) << 24) | (static_cast<u32>(m_Bytes[2]) << 16), "fake");
         return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
     }
 
-    // FAKE: the same value with the partial results hidden (the masks change nothing): it lengthens the live
-    // range of byte 3 by two instructions, so that it is spilled before byte 2, as in main.
+    // FAKE: the same value; the annotations and the masks, which change nothing, only choose registers.
     u32 GetVersion() const {
         u32 value = static_cast<u32>(m_Bytes[2]) << 16;
         FAKE_VALUE(value);
@@ -557,7 +555,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
     if (kind == 0x10002) {
         u64* masks = m_Parts.m_Attributes;
         u64 words = partCount.Get();
-        // FAKE: main tests the low word and leaves for the names at once (no parts, nothing to read).
+        // FAKE: hides the value from the optimiser, so that a file without parts skips to the names at once.
         FAKE_VALUE(words);
         if (static_cast<u32>(words) == 0) {
             goto noParts;
@@ -575,8 +573,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
 
     // The flag words of the parts (the surface material in the version 0x10002 files): read as they
     // come, through a temporary array in 0x10001, and cleared in the older files.
-    // FAKE: the version test below is made again after the attributes, as in main (jump threading joins the
-    // two otherwise).
+    // FAKE: hides the version, so that it is tested again below, after the attributes.
     FAKE_VALUE(kind);
     if (kind != 0x10001) {
         if (kind == 0x10002) {
@@ -676,7 +673,7 @@ noParts:
             ExtendMax(&max, b);
             ExtendMax(&max, c);
             bounds[face].m_Min = min;
-            // FAKE: main clears the w lane of the minimum once more.
+            // FAKE: clears the w lane of the minimum once more.
             bounds[face].m_Min = bounds[face].m_Min;
             bounds[face].m_Max = max;
         }

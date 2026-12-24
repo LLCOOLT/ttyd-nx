@@ -126,7 +126,7 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
         }
     }
-    m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
+    m_ModelLoads.m_Model.get()->getObj()->m_IsScenery = true;
     RoadCamera* camera = m_RoadCamera;
     std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     camera->m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);
@@ -195,7 +195,7 @@ bool MapBase::updateLoad() {
     m_CsbFile = nullptr;
     fs::g_Manager->release(m_CtbFile);
     m_CtbFile = nullptr;
-    m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
+    m_ModelLoads.m_Model.get()->getObj()->m_IsScenery = true;
     updateAttached();
     m_StateReady = true;
     m_UpdateEnabled = true;

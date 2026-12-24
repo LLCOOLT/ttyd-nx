@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::TileBasedObj (RTTI names): the tile-based deferred lighting ("lighting"/"tile_based" and its
+// gfx::TileBasedObj: the tile-based deferred lighting ("lighting"/"tile_based" and its
 // after-reflection and dark flame variations), with the caustics under the sea and the dark flame's colour.
 // The parameter names come from its property sets ("caustics", the startup data's "dark_flame"); the other
 // member names are invented. Layout from the constructor.

@@ -35,8 +35,7 @@ namespace {
 
 /** Whether the script of the game-over screen still runs. */
 bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
-    // after the slot tests, as main.
+    // FAKE: the thread is read as an as::ContextHandle, which has its layout.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
@@ -151,7 +150,7 @@ F_GameOver::~F_GameOver() {
 /** The game over's steps: its scripts, the choice, and the change of scene. */
 bool F_GameOver::exec() {
     switch (m_Step) {
-    case 0: {
+    case STEP_LOAD: {
         g_Wld->startGame();
         wld::res::PushCategory(RES_CATEGORY_SCENE);
         wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_save.bin", false, true);
@@ -168,10 +167,10 @@ bool F_GameOver::exec() {
         if (fadeScene != nullptr) {
             fadeScene->m_MemoryPoolSet = g_Wld->m_GfxObj->getSceneObj()->m_MemoryPoolSet;
         }
-        m_Step = 1;
+        m_Step = STEP_WAIT_LOAD;
         return true;
     }
-    case 1: {
+    case STEP_WAIT_LOAD: {
         if (!wld::res::g_ResManager->isLoaded() || wld::fld::g_Manager->isMapReady()) {
             return true;
         }
@@ -181,17 +180,17 @@ bool F_GameOver::exec() {
             g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
         }
         save::g_Manager->m_Pouch->check(5, nullptr);
-        m_Step = 2;
+        m_Step = STEP_SAVE;
         [[fallthrough]];
     }
-    case 2:
+    case STEP_SAVE:
         if (!save::g_Manager->m_Storage->m_Tasks->isIdle()) {
             return true;
         }
-        m_Flag = false;
+        m_IsMissing = false;
         if (save::g_Manager->m_Pouch->m_IsMissing) {
-            m_Flag = true;
-            m_Step = 3;
+            m_IsMissing = true;
+            m_Step = STEP_WAIT_SAVE;
             return true;
         }
         {
@@ -200,9 +199,9 @@ bool F_GameOver::exec() {
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
         }
-        m_Step = 3;
+        m_Step = STEP_WAIT_SAVE;
         [[fallthrough]];
-    case 3:
+    case STEP_WAIT_SAVE:
         if (IsRunning(m_Thread)) {
             return true;
         }
@@ -215,25 +214,25 @@ bool F_GameOver::exec() {
             m_Thread.object = context.get();
         }
         pouch::g_PouchData->gameoverIsSkip = false;
-        m_Step = 4;
+        m_Step = STEP_WAIT_EVENT;
         [[fallthrough]];
-    case 4:
+    case STEP_WAIT_EVENT:
         if (IsRunning(m_Thread) && !pouch::g_PouchData->gameoverIsSkip) {
             return true;
         }
-        m_Step = 5;
+        m_Step = STEP_OPEN_SELECTOR;
         [[fallthrough]];
-    case 5:
+    case STEP_OPEN_SELECTOR:
         if (!OpenSelector(m_Object)) {
             if (!IsRunning(m_Thread)) {
-                m_Step = 8;
-                m_SubStep = 14;
+                m_Step = STEP_PREPARE_NEXT;
+                m_NextStep = STEP_TITLE;
             }
             return true;
         }
-        m_Step = 6;
+        m_Step = STEP_SELECT;
         return true;
-    case 6: {
+    case STEP_SELECT: {
         if (IsRunning(m_Thread)) {
             return true;
         }
@@ -246,19 +245,19 @@ bool F_GameOver::exec() {
             return true;
         }
         if (choice == 0) {
-            m_Step = 7;
-            m_SubStep = 10;
+            m_Step = STEP_REVERT;
+            m_NextStep = STEP_FROM_TEMP;
         } else if (choice == 1) {
-            m_Step = 7;
-            m_SubStep = 11;
+            m_Step = STEP_REVERT;
+            m_NextStep = STEP_FROM_FILE;
         } else if (choice == 2) {
-            m_Step = 8;
-            m_SubStep = 14;
+            m_Step = STEP_PREPARE_NEXT;
+            m_NextStep = STEP_TITLE;
         }
         return true;
     }
-    case 7: {
-        if (m_SubStep == 10) {
+    case STEP_REVERT: {
+        if (m_NextStep == STEP_FROM_TEMP) {
             // Back to the temporary save: the play time goes on.
             s64 playTime = pouch::g_PouchData->playTime;
             save::g_Manager->m_Pouch->revertTemp();
@@ -280,29 +279,29 @@ bool F_GameOver::exec() {
             fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextFadeInfo.name.c_str(),
                                         pouch::g_PouchData->nextFadeInfo.msec);
         }
-        m_Step = 8;
+        m_Step = STEP_PREPARE_NEXT;
         return true;
     }
-    case 8:
-        m_Step = 9;
+    case STEP_PREPARE_NEXT:
+        m_Step = STEP_WAIT_GRAPHICS;
         [[fallthrough]];
-    case 9:
+    case STEP_WAIT_GRAPHICS:
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
-        m_Step = m_SubStep;
+        m_Step = m_NextStep;
         return true;
-    case 10:
-    case 11:
+    case STEP_FROM_TEMP:
+    case STEP_FROM_FILE:
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::from_save()", 0, 0x8000, 2);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
         }
-        m_Step = 12;
+        m_Step = STEP_WAIT_FROM_SAVE;
         [[fallthrough]];
-    case 12:
+    case STEP_WAIT_FROM_SAVE:
         if (IsRunning(m_Thread)) {
             return true;
         }
@@ -317,9 +316,9 @@ bool F_GameOver::exec() {
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
         wld::fld::g_Manager->m_SceneMap = false;
-        m_Step = 13;
+        m_Step = STEP_TO_FIELD;
         return true;
-    case 14:
+    case STEP_TITLE:
         save::g_Manager->m_Pouch->initSlot();
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(), "void gameover::to_title()", 0, 0x8000, 2);
@@ -327,9 +326,9 @@ bool F_GameOver::exec() {
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
         }
-        m_Step = 15;
+        m_Step = STEP_WAIT_TITLE;
         [[fallthrough]];
-    case 15:
+    case STEP_WAIT_TITLE:
         if (IsRunning(m_Thread)) {
             return true;
         }
@@ -344,16 +343,16 @@ bool F_GameOver::exec() {
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
         wld::fld::g_Manager->m_SceneMap = false;
-        m_Step = 16;
+        m_Step = STEP_TO_TITLE;
         return true;
-    case 16:
+    case STEP_TO_TITLE:
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
         m_Manager->m_NextLabel = "*タイトル";
         m_Manager->m_ChangeRequest = true;
         return false;
-    case 17: {
+    case STEP_BOOT: {
         if (m_Object != nullptr) {
             static_cast<ui::hud::Selector*>(m_Object)->close();
         }
@@ -378,23 +377,23 @@ bool F_GameOver::exec() {
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
         wld::fld::g_Manager->m_SceneMap = false;
-        m_Step = 18;
+        m_Step = STEP_TO_BOOT;
         return true;
     }
-    case 18:
+    case STEP_TO_BOOT:
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
         m_Manager->m_NextLabel = "起動メニューに戻る";
         m_Manager->m_ChangeRequest = true;
         return false;
-    case 0xd: {
+    case STEP_TO_FIELD: {
         // Back to the field: the map and link saved, or the prologue's start when there is no
         // save to continue from.
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {  // the delayed graphics work has to finish
             return true;
         }
-        if (!m_Flag || m_SubStep == 10) {
+        if (!m_IsMissing || m_NextStep == STEP_FROM_TEMP) {
             m_Manager->m_Params->set("mapId", pouch::g_PouchData->mapName.c_str());
             m_Manager->m_Params->set("linkId", pouch::g_PouchData->beroName.c_str());
         } else {

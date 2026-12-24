@@ -1,5 +1,6 @@
-// The state machine of a unit's model (wld::btl::unit::ModelStateManager), and the members of
-// wld::btl::unit::UNITPARTS that reach the part's model.
+// The state machine of a unit's model (wld::btl::unit::ModelStateManager), the members of wld::btl::unit::UNITPARTS
+// that reach the part's model, and how a unit is shown each frame (BTLUNIT::disp): its poses, places, colours,
+// motion blur and the item over it.
 
 #include <string.h>
 
@@ -9,6 +10,7 @@
 #include <string>
 #include <string_view>
 
+#include "collision/hit/hit_place.h"
 #include "fake.h"
 #include "fs/elf_file.h"
 #include "gfx/lct/locator.h"
@@ -117,14 +119,23 @@ namespace {
 const u32 BATTLE_FLAG2_FORCE_ITEM_ICONS = 0x20000;
 
 /** The statuses whose poses a unit plays, first found first (GameCube TTYD's _status_pose_table). */
-const s32 s_StatusPoseTable[] = {0x1b, 2, 9, 1, 4, 5, 3};
-// The status of no pose (POSETYPE_NORMAL's).
-const s32 STATUS_POSE_NONE = 0x21;
+const s32 s_StatusPoseTable[] = {
+    STATUS_DEAD, STATUS_STAN, STATUS_FREEZE, STATUS_SLEEP, STATUS_POISON, STATUS_CONFUSION, STATUS_GURUGURU,
+};
 
-/**
- * Starts `pose` on the part with its unit's automatic blend if one is running: from the blend's
- * frame and with bit 10 of the anime flags.
- */
+// The effects of a paper model (gfx::models::PeraChara::EffectType) a status or a hit gives a part. Names invented.
+const gfx::models::PeraChara::EffectType EFFECT_TYPE_POISON = static_cast<gfx::models::PeraChara::EffectType>(1);
+const gfx::models::PeraChara::EffectType EFFECT_TYPE_CHARGE = static_cast<gfx::models::PeraChara::EffectType>(2);
+const gfx::models::PeraChara::EffectType EFFECT_TYPE_DODGE = static_cast<gfx::models::PeraChara::EffectType>(4);
+const gfx::models::PeraChara::EffectType EFFECT_TYPE_BLACK = static_cast<gfx::models::PeraChara::EffectType>(9);
+
+// How Mario's shell follows the unit it guards: its unit work 2 (unit work 0 is the unit's id). 0: it does not. Names
+// invented.
+const s32 KOURA_FOLLOW_ON = 1;    // it stays in front of the unit
+const s32 KOURA_FOLLOW_NEAR = 2;  // it stays within 10 of the unit
+const s32 KOURA_FOLLOW_BACK = 3;  // it slides back in front of the unit
+
+/** Starts `pose` on the part, blended in over the unit's m_AnimeAutoBlendFrame if its automatic blend is on. */
 inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
     BTLUNIT* unit = p->m_Unit;
     if (!unit->m_AnimeAutoBlendEnabled || unit->m_AnimeAutoBlendFirst) {
@@ -177,7 +188,7 @@ void DispEntAnime(BTLUNIT* unit) {
         const char* model = p->m_Data->m_ModelName;
         strcpy(p->m_PoseName, SearchPoseTable(p->m_PoseTable, POSETYPE_NORMAL));
         if (Model* old = p->m_Model.get()) {
-            old->attach();  // slot 2: hands the old model back to its owner
+            old->attach();  // hands the old model back to its owner
             p->m_Model.assign(nullptr);
         }
         if (FindModelBattle(model) == nullptr) {
@@ -188,9 +199,9 @@ void DispEntAnime(BTLUNIT* unit) {
             continue;
         }
         // The blur entries' models: copies without a shadow.
-        for (s32 i = 0; i < 5; i++) {
+        for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
             if (Model* old = p->m_BlurModels[i].get()) {
-                old->attach();  // slot 2: hands the old model back to its owner
+                old->attach();  // hands the old model back to its owner
                 InvalidateHandle(p->m_BlurModels[i]);
             }
             p->m_BlurModels[i] = g_BattleWork->m_UnitModelManager->entry(nullptr, model);
@@ -203,7 +214,7 @@ void DispEntAnime(BTLUNIT* unit) {
 
 s32 GetStatusPoseType(BTLUNIT* unit) {
     if (unit->m_Attribute & UNITATTR_Corpse) {
-        return 0x1b;
+        return STATUS_DEAD;
     }
     s32 turn;
     s32 power;
@@ -213,7 +224,7 @@ s32 GetStatusPoseType(BTLUNIT* unit) {
             return type;
         }
     }
-    return STATUS_POSE_NONE;
+    return STATUS_NORMAL;
 }
 
 /** The pose for the status type `type` of the part's unit, or its pose at low HP. */
@@ -251,30 +262,30 @@ static inline bool HasStatus(BTLUNIT* unit, s32 type) {
 void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
     bool hasPaper = false;
     if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_PERA_DIRECT)) {
-        parts->m_DispMode = 1;
+        parts->m_DispMode = PARTS_DISP_MODE_NORMAL;
         if (HasStatus(unit, STATUS_TRANS)) {
-            parts->m_DispMode = 7;
+            parts->m_DispMode = PARTS_DISP_MODE_TRANS;
             hasPaper = true;
         } else if (parts->m_Alpha != 0xff) {
-            parts->m_DispMode = 7;
+            parts->m_DispMode = PARTS_DISP_MODE_TRANS;
             hasPaper = true;
         }
     } else {
-        parts->m_DispMode = 0;
+        parts->m_DispMode = PARTS_DISP_MODE_DIRECT;
     }
     if ((parts->m_AnimeFlags & (disp::BTL_ANMFLG_DIRECT | disp::BTL_ANMFLG_DAMAGE | disp::BTL_ANMFLG_COMMAND)) !=
         disp::BTL_ANMFLG_DIRECT) {
         s32 turn;
         s32 power;
-        parts->m_DispMode = 1;
+        parts->m_DispMode = PARTS_DISP_MODE_NORMAL;
         unit->getStatus(STATUS_TRANS, &turn, &power);
         if (turn != 0 || parts->m_Alpha != 0xff) {
-            parts->m_DispMode = 7;
+            parts->m_DispMode = PARTS_DISP_MODE_TRANS;
             hasPaper = true;
         }
         unit->getStatus(STATUS_DODGE, &turn, &power);
         if (turn != 0) {
-            parts->m_DispMode = 4;
+            parts->m_DispMode = PARTS_DISP_MODE_DODGE;
             hasPaper = true;
         }
     }
@@ -283,7 +294,7 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
     __builtin_assume(reinterpret_cast<void*>(unit) != parts);
     if (hasPaper) {
         if (parts->m_Attribute & PARTSATTR_DisablePaperAnim) {
-            parts->m_DispMode = 0;
+            parts->m_DispMode = PARTS_DISP_MODE_DIRECT;
             hasPaper = false;
         }
     }
@@ -297,7 +308,7 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
 }
 
 /** A handle whose copy looks its context up again, as Handle's assignment does. */
-// FAKE: as::ContextHandle's own copy constructor is the default one.
+// FAKE: the copy constructor of as::ContextHandle does not look it up.
 struct EventHandle : as::ContextHandle {
     EventHandle(const as::ContextHandle& handle) { as::ContextHandle::operator=(handle); }
 };
@@ -308,7 +319,7 @@ static inline bool IsRunningCopy(EventHandle handle) {
 }
 
 /** Srt::setWorldMatrix with a plain copy of the matrix. */
-// FAKE: src/gfx/srt.cpp copies it in 8-byte words, for the function's own body.
+// FAKE: written out here, because src/gfx/srt.cpp copies the matrix in another way.
 static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4x3fType& matrix) {
     srt.m_IsDirty = true;
     srt.m_IsMatrixSet = true;
@@ -317,14 +328,14 @@ static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4
 }
 
 /** Sets the effects of the part's paper models and keeps its place this frame in its blur history. */
-// FAKE: not static, as the two below: each is optimised on its own before it is inlined.
-void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash, bool isBlack,
+// FAKE: not static, like the two below: so each is compiled on its own before it is inlined.
+void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isBurned, bool isBlack,
                    BTLUNIT* unit) {
     bool isPoison = HasStatus(unit, STATUS_POISON);
     bool isCharge = HasStatus(unit, STATUS_CHARGE);
 
     bool isDodgeEffect = false;
-    if (parts->m_DispMode == 4) {
+    if (parts->m_DispMode == PARTS_DISP_MODE_DODGE) {
         if (!HasStatus(unit, STATUS_SLEEP)) {
             if (!HasStatus(unit, STATUS_STAN)) {
                 isDodgeEffect = !HasStatus(unit, STATUS_FREEZE);
@@ -332,7 +343,7 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
         }
     }
 
-    f32 opacity = parts->m_DispMode == 7 ? 0.5f : 1.0f;
+    f32 opacity = parts->m_DispMode == PARTS_DISP_MODE_TRANS ? 0.5f : 1.0f;
     if (parts->m_DrawAlpha != 0xff) {
         opacity = static_cast<f32>(parts->m_DrawAlpha) / 255.0f;
     }
@@ -341,21 +352,19 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
                                               gfx::models::PeraChara::EFFECT_TYPE_GRAY, turnGray);
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                              static_cast<gfx::models::PeraChara::EffectType>(2), isCharge);
+                                              EFFECT_TYPE_CHARGE, isCharge);
         if (model->m_ModelLoads.m_Model.get() != nullptr) {
             model->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(opacity);
         }
         wld::chr::pera_model::SetEffectEnable(
-            &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(4),
-            isDodgeEffect);
+            &parts->m_Model.get()->m_ModelLoads, EFFECT_TYPE_DODGE, isDodgeEffect);
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                              static_cast<gfx::models::PeraChara::EffectType>(1), isPoison);
+                                              EFFECT_TYPE_POISON, isPoison);
         wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                              static_cast<gfx::models::PeraChara::EffectType>(9), isFlash);
-        if (!isFlash) {
+                                              EFFECT_TYPE_BLACK, isBurned);
+        if (!isBurned) {
             wld::chr::pera_model::SetEffectEnable(
-                &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(9),
-                isBlack);
+                &parts->m_Model.get()->m_ModelLoads, EFFECT_TYPE_BLACK, isBlack);
         }
     }
 
@@ -365,7 +374,7 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
     if (parts->m_Attribute & PARTSATTR_BlurOn) {
         math::Mtx43 mtx;
         std::memcpy(&mtx, &worldMtx, sizeof(mtx));
-        PartsBlurControl(parts, 1, mtx, color);
+        PartsBlurControl(parts, BLUR_ENTRY_DRAWN, mtx, color);
     } else {
         math::Mtx43 mtx;
         std::memcpy(&mtx, &worldMtx, sizeof(mtx));
@@ -375,18 +384,17 @@ void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isFlash
 
 /**
  * Colours the part's model for this frame and sets its effects. A function of its own: the event handle
- * it copies lives as long as this, not as long as DispParts.
+ * it copies then lives only as long as this one.
  */
 void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
     u32 drawColor;
     std::memcpy(&drawColor, &parts->m_Red, sizeof(u32));
     std::memcpy(&parts->m_DrawColor, &drawColor, sizeof(u32));
 
-    bool isFlash = false;
+    bool isBurned = false;
     bool isBlack = false;
     bool turnGray = false;
-    // FAKE: the annotated 60 is a value and not a constant until code generation, which then makes the
-    // timer's float before the two stores, as in main.
+    // FAKE: the annotation hides that the 60 is a constant, so that it is made before the two values below are stored.
     f32 flashTimer;
     if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BURNED) {
         flashTimer = static_cast<f32>(__builtin_annotation(60, "fake"));
@@ -400,7 +408,7 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
         parts->m_DrawColor.r = 0;
         parts->m_DrawColor.g = 0;
         parts->m_DrawColor.b = 0;
-        isFlash = true;
+        isBurned = true;
     }
     if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK) {
         parts->m_DrawColor.r = 0;
@@ -408,7 +416,7 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
         parts->m_DrawColor.b = 0;
         isBlack = true;
     }
-    if (!isFlash && !isBlack && parts->m_DrawColor.r == 0xff && parts->m_DrawColor.g == 0xff &&
+    if (!isBurned && !isBlack && parts->m_DrawColor.r == 0xff && parts->m_DrawColor.g == 0xff &&
         parts->m_DrawColor.b == 0xff) {
         parts->m_DrawColor.r = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
         parts->m_DrawColor.g = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
@@ -419,7 +427,7 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
         }
     }
 
-    DispPartsEffect(parts, model, turnGray, isFlash, isBlack, unit);
+    DispPartsEffect(parts, model, turnGray, isBurned, isBlack, unit);
 }
 
 /** Places the part's model for this frame, then colours it. */
@@ -595,13 +603,13 @@ void DispParts(UNITPARTS* parts) {
  * five frames, times the part's colour then.
  */
 static inline void GetBlurColor(nn::util::Color4u8* out, const UNITPARTS::BlurEntry& entry, s32 i) {
-    u8 a = ((5 - i) * entry.blurColor[0][3] / 5 + i * entry.blurColor[1][3] / 5);
+    u8 a = ((PARTS_BLUR_MAX - i) * entry.blurColor[0][3] / PARTS_BLUR_MAX + i * entry.blurColor[1][3] / PARTS_BLUR_MAX);
     out->a = a * out->a / 255;
-    u8 r = (i * entry.blurColor[1][0] / 5 + (5 - i) * entry.blurColor[0][0] / 5);
+    u8 r = (i * entry.blurColor[1][0] / PARTS_BLUR_MAX + (PARTS_BLUR_MAX - i) * entry.blurColor[0][0] / PARTS_BLUR_MAX);
     out->r = r * out->r / 255;
-    u8 g = (i * entry.blurColor[1][1] / 5 + (5 - i) * entry.blurColor[0][1] / 5);
+    u8 g = (i * entry.blurColor[1][1] / PARTS_BLUR_MAX + (PARTS_BLUR_MAX - i) * entry.blurColor[0][1] / PARTS_BLUR_MAX);
     out->g = g * out->g / 255;
-    u8 b = (i * entry.blurColor[1][2] / 5 + (5 - i) * entry.blurColor[0][2] / 5);
+    u8 b = (i * entry.blurColor[1][2] / PARTS_BLUR_MAX + (PARTS_BLUR_MAX - i) * entry.blurColor[0][2] / PARTS_BLUR_MAX);
     out->b = b * out->b / 255;
 }
 
@@ -636,7 +644,7 @@ void DispPartsBlur(UNITPARTS* parts) {
         blurModel->disableShadow();
 
         nn::util::Color4u8 color = blurWork.color;
-        if (!(blurWork.flags & 1)) {
+        if (!(blurWork.flags & BLUR_ENTRY_DRAWN)) {
             continue;
         }
         GetBlurColor(&color, blurWork, i);
@@ -644,7 +652,7 @@ void DispPartsBlur(UNITPARTS* parts) {
             continue;
         }
         wld::chr::pera_model::SetEffectEnable(
-            &blurModel->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(1), blurPoison);
+            &blurModel->m_ModelLoads, EFFECT_TYPE_POISON, blurPoison);
         blurModel->show();
         SetOpacity(blurModel, static_cast<f32>(color.a) / 255.0f);
         SetBlendColor(blurModel, math::Vec3(nn::util::neon::VectorSetLanes(
@@ -659,23 +667,24 @@ void DispPartsBlur(UNITPARTS* parts) {
 }
 
 void BTLUNIT::disp() {
+    // Mario's shell follows the unit it guards while that does not attack and is not hit.
     if (m_KindId == UNITKIND_MARIO_ETC) {
-        bool work2NonZero = true;
+        bool follows = true;
         switch (m_UnitWork[2].m_Type) {
         case UNITWORK_POINTER:
         case UNITWORK_STRING:
-            work2NonZero = m_UnitWork[2].m_Value.i != 0;
+            follows = m_UnitWork[2].m_Value.i != 0;
             break;
         case UNITWORK_INT:
-            work2NonZero = static_cast<s32>(m_UnitWork[2].m_Value.i) != 0;
+            follows = static_cast<s32>(m_UnitWork[2].m_Value.i) != 0;
             break;
         case UNITWORK_FLOAT:
-            work2NonZero = static_cast<s32>(m_UnitWork[2].m_Value.f) != 0;
+            follows = static_cast<s32>(m_UnitWork[2].m_Value.f) != 0;
             break;
         default:
             break;
         }
-        if (work2NonZero) {
+        if (follows) {
             s32 unitId = m_UnitWork[0].getInt();
             if (BTLUNIT* ref = g_BattleWork->getUnit(unitId)) {
                 if ((!IsEventRunning(ref->m_AttackEventContext) || (ref->m_AttackEventMode & 4) != 0) &&
@@ -687,7 +696,7 @@ void BTLUNIT::disp() {
                     f32 y = g_BattleWork->m_StageData->m_Depth >= z ? 0.0f : g_BattleWork->m_StageData->m_AudienceAreaHeight;
                     y += ref->m_DispOffset.get_y();
                     switch (m_UnitWork[2].getInt()) {
-                    case 2: {
+                    case KOURA_FOLLOW_NEAR: {
                         math::Vec3 p2;
                         p2 = pos;
                         if (std::fabsf(posX - refPos.get_x()) > 10.0f) {
@@ -700,9 +709,9 @@ void BTLUNIT::disp() {
                         m_Position._v = nn::util::neon::VectorSetLanes(p2.get_x(), refPos.get_y(), z);
                         break;
                     }
-                    case 3:
+                    case KOURA_FOLLOW_BACK:
                         if (std::fabsf(posX - refPos.get_x()) < 1.0f) {
-                            m_UnitWork[2] = 1;
+                            m_UnitWork[2] = KOURA_FOLLOW_ON;
                             m_Position = math::Vec3(refPos.get_x(), y, z);
                         } else if (refPos.get_x() > posX) {
                             m_Position = math::Vec3(posX + 1.0f, y, z);
@@ -768,156 +777,154 @@ void BTLUNIT::disp() {
             parts->isSetupReady();
             Model* model = parts->m_Model.get();
             if (!model->m_StateReady) {
-                // FAKE: a jump to the end of the body: the original keeps this path's step to the next
-                // part before the loop's first block; `continue` puts it here.
+                // FAKE: a jump instead of `continue`, which gives other code.
                 goto next;
             }
 
             const char* poseName = nullptr;
-        if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_DIRECT)) {
-            s32 type = GetStatusPoseType(this);
-            if (m_KindId == UNITKIND_ENEMY) {
-                poseName = SearchPoseTable(parts->m_PoseTable, type);
-            } else {
-                poseName = SelectPose(this, parts, type);
-                if ((m_StatusFlags & STATUSFLAG_DEFEND) && m_Status.m_SleepTurn == 0 && m_Status.m_StopTurn == 0 &&
-                    m_Status.m_FreezeTurn == 0 && m_Status.m_KoTurn == 0 && !(m_StatusFlags & STATUSFLAG_TURN)) {
-                    poseName = FindPoseEntry(parts, POSETYPE_GUARD);
-                }
-            }
-            if (HasStatus(this, STATUS_QUICK)) {
-                parts->m_PoseFrameRate = 2.0f;
-            } else {
-                if (HasStatus(this, STATUS_SLOW)) {
-                    parts->m_PoseFrameRate = 0.5f;
+            if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_DIRECT)) {
+                s32 type = GetStatusPoseType(this);
+                if (m_KindId == UNITKIND_ENEMY) {
+                    poseName = SearchPoseTable(parts->m_PoseTable, type);
                 } else {
-                    parts->m_PoseFrameRate = 1.0f;
+                    poseName = SelectPose(this, parts, type);
+                    if ((m_StatusFlags & STATUSFLAG_DEFEND) && m_Status.m_SleepTurn == 0 &&
+                        m_Status.m_StopTurn == 0 &&
+                        m_Status.m_FreezeTurn == 0 && m_Status.m_KoTurn == 0 && !(m_StatusFlags & STATUSFLAG_TURN)) {
+                        poseName = FindPoseEntry(parts, POSETYPE_GUARD);
+                    }
                 }
+                if (HasStatus(this, STATUS_QUICK)) {
+                    parts->m_PoseFrameRate = 2.0f;
+                } else {
+                    if (HasStatus(this, STATUS_SLOW)) {
+                        parts->m_PoseFrameRate = 0.5f;
+                    } else {
+                        parts->m_PoseFrameRate = 1.0f;
+                    }
+                }
+            } else {
+                poseName = parts->m_PoseName;
+                parts->m_PoseFrameRate = 1.0f;
             }
-        } else {
-            poseName = parts->m_PoseName;
-            parts->m_PoseFrameRate = 1.0f;
-        }
 
-        if (parts->m_AnimeFlags & disp::BTL_ANMFLG_CHANGE_TRG) {
-            if (parts->m_SoundSignalDisabled || (parts->m_AnimeFlags & ANIME_FLAG_NO_SOUND_SIGNAL)) {
-                model->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
-            } else {
-                model->m_ModelLoads.m_Model.get()->enableSoundSignal(true, true);
-            }
-            u32 oldFlags = parts->m_AnimeFlags;
-            parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_NO_SOUND_SIGNAL);
-            if (oldFlags & ANIME_FLAG_BLEND) {
-                if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
-                    model->changeAnime(poseName, 0, parts->m_PoseBlend, true, false);
+            if (parts->m_AnimeFlags & disp::BTL_ANMFLG_CHANGE_TRG) {
+                if (parts->m_SoundSignalDisabled || (parts->m_AnimeFlags & ANIME_FLAG_NO_SOUND_SIGNAL)) {
+                    model->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
                 } else {
-                    model->changeAnime(poseName, 0, parts->m_PoseBlend, false, false);
+                    model->m_ModelLoads.m_Model.get()->enableSoundSignal(true, true);
                 }
-            } else {
-                if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
-                    if (!model->changeAnime(poseName, 0, 0.0f, true, false)) {
-                        if (gfx::ModelAnim* anim =
-                                model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                            if (anim->m_FrameCtrl != nullptr) {
-                                anim->setFrame(0.0f);
+                u32 oldFlags = parts->m_AnimeFlags;
+                parts->m_AnimeFlags = oldFlags & ~(disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_NO_SOUND_SIGNAL);
+                if (oldFlags & ANIME_FLAG_BLEND) {
+                    if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
+                        model->changeAnime(poseName, 0, parts->m_PoseBlend, true, false);
+                    } else {
+                        model->changeAnime(poseName, 0, parts->m_PoseBlend, false, false);
+                    }
+                } else {
+                    if (oldFlags & disp::BTL_ANMFLG_FORCE_POSE_CHANGE) {
+                        if (!model->changeAnime(poseName, 0, 0.0f, true, false)) {
+                            if (gfx::ModelAnim* anim =
+                                    model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                                if (anim->m_FrameCtrl != nullptr) {
+                                    anim->setFrame(0.0f);
+                                }
                             }
                         }
-                    }
-                    if (gfx::ModelAnim* anim =
-                            model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                        anim->m_Speed = 1.0f;
-                    }
-                } else {
-                    if (!model->changeAnime(poseName, 0, 0.0f, false, false)) {
                         if (gfx::ModelAnim* anim =
                                 model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                            if (anim->m_FrameCtrl != nullptr) {
-                                anim->setFrame(0.0f);
+                            anim->m_Speed = 1.0f;
+                        }
+                    } else {
+                        if (!model->changeAnime(poseName, 0, 0.0f, false, false)) {
+                            if (gfx::ModelAnim* anim =
+                                    model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                                if (anim->m_FrameCtrl != nullptr) {
+                                    anim->setFrame(0.0f);
+                                }
                             }
                         }
-                    }
-                    if (gfx::ModelAnim* anim =
-                            model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                        anim->m_Speed = 1.0f;
+                        if (gfx::ModelAnim* anim =
+                                model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                            anim->m_Speed = 1.0f;
+                        }
                     }
                 }
+                parts->reserved_4d0 = 0;
+                parts->m_AnimeFlags &= ~(ANIME_FLAG_BLEND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
+
+                SetPartsDispMode(this, parts);
             }
-            parts->reserved_4d0 = 0;
-            parts->m_AnimeFlags &= ~(ANIME_FLAG_BLEND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE);
 
-            SetPartsDispMode(this, parts);
-        }
-
-        BTLUNIT* unit = parts->m_Unit;
-        if ((unit->m_UnitFlags & (UNITFLAG_Float | UNITFLAG_FloatControl)) ==
-                (UNITFLAG_Float | UNITFLAG_FloatControl) &&
-            !HasStatus(unit, STATUS_DEAD) &&
-            !HasStatus(unit, STATUS_FREEZE) &&
-            !HasStatus(unit, STATUS_STAN)) {
-            parts->m_FloatTimer += pouch::g_PouchData->fieldTimeStep;
-        } else if (parts->m_FloatTimer != 0.0f) {
-            s32 t = static_cast<s32>(parts->m_FloatTimer) % 90;
-            parts->m_FloatTimer = static_cast<f32>(t);
-            if (t >= 45) {
+            BTLUNIT* unit = parts->m_Unit;
+            if ((unit->m_UnitFlags & (UNITFLAG_Float | UNITFLAG_FloatControl)) ==
+                    (UNITFLAG_Float | UNITFLAG_FloatControl) &&
+                !HasStatus(unit, STATUS_DEAD) &&
+                !HasStatus(unit, STATUS_FREEZE) &&
+                !HasStatus(unit, STATUS_STAN)) {
                 parts->m_FloatTimer += pouch::g_PouchData->fieldTimeStep;
-                if (parts->m_FloatTimer > 90.0f) {
-                    parts->m_FloatTimer -= 90.0f;
+            } else if (parts->m_FloatTimer != 0.0f) {
+                s32 t = static_cast<s32>(parts->m_FloatTimer) % 90;
+                parts->m_FloatTimer = static_cast<f32>(t);
+                if (t >= 45) {
+                    parts->m_FloatTimer += pouch::g_PouchData->fieldTimeStep;
+                    if (parts->m_FloatTimer > 90.0f) {
+                        parts->m_FloatTimer -= 90.0f;
+                    }
+                } else if (t >= 1) {
+                    parts->m_FloatTimer -= pouch::g_PouchData->fieldTimeStep;
+                    if (parts->m_FloatTimer < 0.0f) {
+                        parts->m_FloatTimer += 90.0f;
+                    }
                 }
-            } else if (t >= 1) {
-                parts->m_FloatTimer -= pouch::g_PouchData->fieldTimeStep;
-                if (parts->m_FloatTimer < 0.0f) {
-                    parts->m_FloatTimer += 90.0f;
+            }
+
+            parts->m_DrawAlpha = 0xff;
+            if (HasStatus(this, STATUS_TRANS) || (m_Attribute & UNITATTR_Trans)) {
+                parts->m_DrawAlpha = (parts->m_DrawAlpha * 128) / 255;
+            }
+            parts->m_DrawAlpha = (parts->m_Alpha * parts->m_DrawAlpha) / 255;
+            parts->m_Red = parts->m_BaseRed;
+            parts->m_Green = parts->m_BaseGreen;
+            parts->m_Blue = parts->m_BaseBlue;
+
+            if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+                f32 speed = parts->m_PoseSpeedRate * parts->m_PoseFrameRate * parts->m_MotionSpeed;
+                anim->m_Speed = speed;
+            }
+            if (parts->m_MotionFrame >= 0.0f) {
+                model->m_ModelLoads.m_Model.get()->setAnimeFrame(parts->m_MotionFrame, 0);
+                parts->m_MotionFrame = -1.0f;
+            }
+
+            model->hide();
+            for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
+                if (Model* blur = parts->m_BlurModels[i].get()) {
+                    blur->hide();
                 }
             }
-        }
 
-        parts->m_DrawAlpha = 0xff;
-        if (HasStatus(this, STATUS_TRANS) || (m_Attribute & UNITATTR_Trans)) {
-            parts->m_DrawAlpha = (parts->m_DrawAlpha * 128) / 255;
-        }
-        parts->m_DrawAlpha = (parts->m_Alpha * parts->m_DrawAlpha) / 255;
-        parts->m_Red = parts->m_BaseRed;
-        parts->m_Green = parts->m_BaseGreen;
-        parts->m_Blue = parts->m_BaseBlue;
+            if (!(m_Attribute & UNITATTR_DispOff) && !(parts->m_Attribute & PARTSATTR_DispOff)) {
+                if (!((parts->m_Attribute & PARTSATTR_Body) && (m_Attribute & UNITATTR_Hide)) &&
+                    !(parts->m_AnimeFlags & disp::BTL_ANMFLG_CAPTURE_OUT)) {
+                    DispParts(parts);
+                }
 
-        if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-            f32 speed = parts->m_PoseSpeedRate * parts->m_PoseFrameRate * parts->m_MotionSpeed;
-            anim->m_Speed = speed;
-        }
-        if (parts->m_MotionFrame >= 0.0f) {
-            model->m_ModelLoads.m_Model.get()->setAnimeFrame(parts->m_MotionFrame, 0);
-            parts->m_MotionFrame = -1.0f;
-        }
-
-        model->hide();
-        for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
-            if (Model* blur = parts->m_BlurModels[i].get()) {
-                blur->hide();
+                // FAKE: a new block between the read and the test: without it the compiler looks up the table of
+                // handles more often than the original.
+                u32 attribute = parts->m_Attribute;
+                FAKE_NEW_BLOCK();
+                if (attribute & PARTSATTR_BlurOn) {
+                    DispPartsBlur(parts);
+                }
             }
-        }
-
-        if (!(m_Attribute & UNITATTR_DispOff) && !(parts->m_Attribute & PARTSATTR_DispOff)) {
-            if (!((parts->m_Attribute & PARTSATTR_Body) && (m_Attribute & UNITATTR_Hide)) &&
-                !(parts->m_AnimeFlags & disp::BTL_ANMFLG_CAPTURE_OUT)) {
-                DispParts(parts);
-            }
-
-            // FAKE: a block of its own between the read and the test: the handle slots' address then
-            // stays in one register all through DispParts, as in main.
-            u32 attribute = parts->m_Attribute;
-            FAKE_NEW_BLOCK();
-            if (attribute & PARTSATTR_BlurOn) {
-                DispPartsBlur(parts);
-            }
-        }
 
             if (m_Attribute & UNITATTR_NoShadow) {
-                // FAKE: nomerge keeps the two disableShadow calls apart: keeps both disableShadow()
-                // calls separate as in the original (0x7a6380, 0x7a6394); SimplifyCFG merges them
-                // otherwise.
+                // FAKE: nomerge keeps this call and the next one apart, as in the original.
                 [[clang::nomerge]] model->disableShadow();
             } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
-                // FAKE: nomerge keeps the two disableShadow calls apart
+                // FAKE: as above.
                 [[clang::nomerge]] model->disableShadow();
             } else {
                 model->enableShadow();
@@ -1010,16 +1017,14 @@ void UnitItemDisp(BTLUNIT* unit) {
         obj->calcAnim();
         obj->m_SkipsAnim = true;
         pos = body->m_Model->m_Placement->m_Position;
-        // The mask written out, not `pos /= ui::g_DispScale`: through the member operator the masked
-        // lanes reach the merge as integers and the base offset becomes the add's first operand.
+        // `pos /= ui::g_DispScale` written out: the operator gives other code.
         pos._v = nn::util::neon::VectorMaskW(vmulq_n_f32(pos._v, 1.0f / ui::g_DispScale));
     } else {
         pos = unit->m_Position;
     }
     pos += unit->m_PositionItemBaseOffset;
     pos += unit->m_PositionItemOffset;
-    // FAKE: the original rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s: a shuffle
-    // taking x and w from the w-cleared sum and y, z from the sum itself.
+    // FAKE: (x, y, z, 0) put together from two vectors, because the original rebuilds the sum before it scales it.
     float32x4_t lanes = pos._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
     math::Vec3 disp(__builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3));
@@ -1131,7 +1136,8 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
         explicit FakeChrHandle(chr::Chr* chr) : base(chr) {}
         ~FakeChrHandle() {}
     } fh(followed);
-    // FAKE: a volatile access, so that it stays where it is.
+    // FAKE: clears two flags at once with a volatile access and sets the handle's class by hand, so that the parameters
+    // are filled in the original's order.
     *reinterpret_cast<volatile u16*>(&param.keepRelative) = 0;
     *reinterpret_cast<const void**>(&fh) = &_ZTVN3wld3chr9ChrHandleE[2];
     chr::ChrHandle* hp = &fh.handle;
@@ -1139,7 +1145,7 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
     param.locator = locator;
     param.keepRelative = false;
     bool ign = ignoreHit;
-    // FAKE: an empty asm hides `ign` from the optimiser.
+    // FAKE: hides the value, so that it is stored after the others.
     FAKE_VALUE(ign);
     param.ignoreHit = ign;
     model->setFollow(*hp, param);
@@ -1152,17 +1158,17 @@ __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
         return;
     }
     model->m_Ride->detach();
-    model->m_FollowFlags &= ~0x4000000u;
-    // The model's transform is built from its orders again.
+    model->m_FollowFlags &= ~0x4000000u;  // it rides nothing any more
+    // The model is placed by its own position, turn and scale again.
     gfx::Srt& srt = model->m_ModelLoads.m_Model->getSrt();
     srt.m_IsMatrixSet = false;
     srt.m_KeepMatrix = false;
     model->updateRide();
-    model->m_HitResultFlags &= ~0x1000000u;
+    model->m_HitResultFlags &= ~collision::hit::HIT_MAP_FLOOR_TESTED;
 }
 
 void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::util::Color4u8 color) {
-    for (s32 i = 4; i > 0; i--) {
+    for (s32 i = PARTS_BLUR_MAX - 1; i > 0; i--) {
         parts->m_Disp.m_BlurWork[i] = parts->m_Disp.m_BlurWork[i - 1];
     }
     UNITPARTS::BlurEntry& entry = parts->m_Disp.m_BlurWork[0];
@@ -1172,11 +1178,12 @@ void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::u
     entry.color = color;
     memcpy(entry.blurColor[0], parts->m_Disp.m_BlurColor[0], sizeof(entry.blurColor[0]));
     memcpy(entry.blurColor[1], parts->m_Disp.m_BlurColor[1], sizeof(entry.blurColor[1]));
-    if ((parts->m_Disp.m_BlurFlags & 1) && (parts->m_Disp.m_BlurWork[1].flags & 1)) {
-        entry.flags = flags & ~1u;
+    if ((parts->m_Disp.m_BlurFlags & PARTS_BLUR_FLAG_SKIP_FRAME) &&
+        (parts->m_Disp.m_BlurWork[1].flags & BLUR_ENTRY_DRAWN)) {
+        entry.flags = flags & ~BLUR_ENTRY_DRAWN;
     }
     Model* model = GetObject(parts->m_Model);
-    if (flags & 1) {
+    if (flags & BLUR_ENTRY_DRAWN) {
         // A drawn entry keeps the pose and the motion it was drawn with, and the ones before them.
         entry.anime = entry.pose;
         entry.pose = model->m_ModelLoads.m_AnimeNames[0].c_str();
@@ -1192,14 +1199,14 @@ void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, nn::u
     math::Vec3 pos0 = parts->m_Disp.m_BlurWork[0].mtx.get_axis_w();
     math::Vec3 pos1 = parts->m_Disp.m_BlurWork[1].mtx.get_axis_w();
     if (math::Vec3Static::Distance(pos0, pos1) < 0.1f) {
-        parts->m_Disp.m_BlurWork[0].flags &= ~1u;
-        parts->m_Disp.m_BlurWork[1].flags &= ~1u;
+        parts->m_Disp.m_BlurWork[0].flags &= ~BLUR_ENTRY_DRAWN;
+        parts->m_Disp.m_BlurWork[1].flags &= ~BLUR_ENTRY_DRAWN;
     }
-    for (s32 i = 1; i < 4; i++) {
+    for (s32 i = 1; i < PARTS_BLUR_MAX - 1; i++) {
         math::Vec3 a = parts->m_Disp.m_BlurWork[i].mtx.get_axis_w();
         math::Vec3 b = parts->m_Disp.m_BlurWork[i + 1].mtx.get_axis_w();
         if (math::Vec3Static::Distance(a, b) < 0.1f) {
-            parts->m_Disp.m_BlurWork[i + 1].flags &= ~1u;
+            parts->m_Disp.m_BlurWork[i + 1].flags &= ~BLUR_ENTRY_DRAWN;
         }
     }
 }

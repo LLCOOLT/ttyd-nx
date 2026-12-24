@@ -46,8 +46,8 @@ static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV = 1;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
 
 /** The object a handle points at, or null once it is gone. */
-// FAKE: wld::Handle::get() and util::HandleBase::get() with the handle's serial read into a local:
-// the natives of this file load it before the slot's.
+// FAKE: wld::Handle::get() and util::HandleBase::get() with the handle's serial number read before the
+// slot's.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -62,8 +62,8 @@ static T* GetObject(const util::Handle<T>& handle) {
 }
 
 /** The object a handle points at, for a handle that is known to be set. */
-// FAKE: wld::Handle::operator->() with the handle's serial read first, as the translucent blend
-// colour natives load it.
+// FAKE: wld::Handle::operator->() with the handle's serial number read first, as the natives of the
+// see-through blend colour do.
 template <class T>
 static T* GetObjectUnchecked(const util::Handle<T>& handle) {
     u64 serial = handle.m_Serial;
@@ -138,17 +138,15 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
         wld::chr::ForEachModel(GetObject(handle), each);
     } else {
         if (static_cast<u32>(index) != util::HANDLE_INDEX_NONE) {
-            // FAKE: split GetObject's handle lookup so each's null check is folded before GVN while
-            // keeping the handle-slot branches separate.
+            // FAKE: no code; keeps the two handle lookups apart.
             FAKE_VALUE(serial);
             FAKE_VALUE2(index, type);
             util::HandleSlot& slot = util::g_HandleSlots[type][index];
             if (slot.object != nullptr && slot.serial == serial) {
                 Chr* chr = static_cast<Chr*>(slot.object);
                 if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-                    // FAKE: opaque pre-link clobber guard (script_func.cpp);
-                    // prevents pre-link GVN from devirtualizing each(model) while ThinLTO removes the guard
-                    // before post-link GVN and PostGenericScheduler.
+                    // FAKE: a test that the link removes. Until then the compiler does not know which
+                    // function `each` calls.
                     if (wld::chr::IsAlbedoPrelinkGuard()) {
                         FAKE_CLOBBER();
                     }
@@ -806,7 +804,7 @@ static void SetLightVisibleAll(ChrHandle handle, bool visible) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             // The lambda
-            // FAKE: main converts the captured flag to bool again inside the lambda; a byte capture
+            // FAKE: the game converts the captured flag to bool again inside the lambda; a byte capture
             // gives the conversion.
             model->forEachLight([shown = static_cast<u8>(visible)](const std::string& light, gfx::LightInfo& info) {
                 info.m_Visible = shown;
@@ -918,6 +916,7 @@ static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool
     }
     as::Context::current()->done();
 }
+
 /** The current render object of the character, or null. */
 static DefaultObj* GetCurrentObj(ChrHandle handle) {
     Chr* chr = GetObject(handle);
@@ -1080,6 +1079,7 @@ static void ChangeDisplayTypeToDefault(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** Sets how much of a character's update is left out while it is hidden (UpdateOptimizeMode_*). */
 static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     if (Chr* chr = GetObject(handle)) {
@@ -1137,10 +1137,10 @@ static void DisablePlaneClip(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** The component of type `T` of a model, added if it has none. */
-// FAKE: ModelObj::getComponent<T>() with the model passed by reference. Main finds and emplaces
-// through the model it loaded, but re-reads `unit->obj` for the attach after the map's insert (`ldr
-// x8, [x19]`).
+// FAKE: ModelObj::getComponent<T>() with the model passed by reference: the game reads the pointer again to
+// attach the new component.
 template <class T>
 static inline T* UnitComponent(gfx::models::DefaultObj*& ref) {
     gfx::models::DefaultObj* obj = ref;
@@ -1164,10 +1164,8 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
         s32 i = 0;
         wld::base::Model* model;
         while (true) {
-            // FAKE: operator-> by hand, with the slot's object word read as a u64 (no serial test:
-            // main loads it once per pass and tests index then value) through a
-            // __builtin_annotation of the index, so GVN does not share the index zext with the body
-            // through a phi (main zero-extends it in the latch: `uxtw`).
+            // FAKE: operator-> written out without the serial test. The annotation keeps the index of the
+            // lookup apart from the one in the loop.
             const gfx::Handle<wld::base::Model>& h = chr->m_ModelLoads.m_Model;
             u32 index = h.m_Index;
             ::util::HandleSlot* slots = ::util::g_HandleSlots[h.m_Type];
@@ -1194,6 +1192,7 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** Ends a character's fade, so that it is fully there. */
 static void SetModelFadeToDefault(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
@@ -1247,10 +1246,12 @@ static bool IsModelFadeOut(ChrHandle handle) {
         // FAKE: the object shown now is read after the two ends of the list.
         FAKE_CLOBBER();
         u32 current = loopModel->m_CurrentObj;
-        // FAKE: `current` lives longer, so that it gets its register (w10) before the handle's index and type.
+        // FAKE: no code; `current` is used once more here, which decides the order in which the compiler
+        // gives out the registers.
         FAKE_VALUE(current);
         s32 size = static_cast<s32>(last - first);
-        // FAKE: the annotations here and below keep `fading` a result of the comparison, not true or false by path.
+        // FAKE: the annotations here and below keep `fading` the result of a comparison instead of a constant
+        // on each path.
         fading = __builtin_annotation(0 < size, "fake");
         if (size >= 1) {
             s32 i = 0;
@@ -1446,6 +1447,7 @@ static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
     }
     as::Context::current()->done();
 }
+
 /** Sets how solid a character is as a whole, for drawing it translucent. */
 static void SetTranslucentOpacity(ChrHandle handle, f32 opacity) {
     handle->m_ModelLoads.m_Model->getObj()->setTranslucentOpacity(opacity);
@@ -1471,6 +1473,7 @@ static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, 
     }
     as::Context::current()->done();
 }
+
 /** Sets how brightly the material `name` of a character glows. */
 static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) {
     Chr* chr = GetObject(handle);
@@ -1527,7 +1530,7 @@ static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opac
             if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
                 continue;
             }
-            if (shape->m_RenderCategory != gfx::Shape::RENDER_CATEGORY_DECAL) {
+            if (shape->m_RenderCategory != gfx::RENDER_CATEGORY_DECAL) {
                 continue;
             }
             s32 materialIndex = resShape->GetMaterialIndex();
@@ -1585,7 +1588,7 @@ static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
 /** Lets a hologram appear over `msec` milliseconds. */
 static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
-        // FAKE: the duration read before the lookup, as main loads it.
+        // FAKE: the duration read before the lookup, as the game loads it.
         s32 duration = msec;
         if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
             hologram->m_FadeElapsed = 0.0f;
@@ -1602,7 +1605,7 @@ static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
 /** Lets a hologram vanish over `msec` milliseconds. */
 static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
-        // FAKE: the duration read before the lookup, as main loads it.
+        // FAKE: the duration read before the lookup, as the game loads it.
         s32 duration = msec;
         if (gfx::HologramComponent* hologram = gfx::FindComponent<gfx::HologramComponent>(model)) {
             hologram->m_FadeElapsed = 0.0f;
@@ -1644,16 +1647,14 @@ static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha
 /** Draws all models of a character in a plain colour; otherwise as SetAlbedoAndEmission. */
 static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission,
                                           f32 emission_alpha) {
-    // FAKE: inlined here: main keeps only the copy for the current object out of line, which the
-    // other two natives call without the `all_model` argument.
+    // FAKE: inlined here: in the game only the other two natives call the function, for the current object.
     [[clang::always_inline]] SetAlbedoAndEmission_Internal(handle, true, albedo, alpha, emission, emission_alpha);
     as::Context::current()->done();
 }
 
 /** Ends the plain colour over the model of a character that is shown now. */
-// FAKE: external wrapper taking `const ChrHandle&` so SetDisableAlbedoAndEmission does not copy
-// `handle` or inline the `std::function` before `done()` at compile time; ThinLTO internalises and
-// inlines it at link time, keeping the tail call on `done()`'s `m_AbortHandler = nullptr`.
+// FAKE: a function of its own that takes the handle by reference. It is inlined only at the link, so the
+// callback is not built before done().
 void SetDisableAlbedoAndEmission_Wrap(const ChrHandle& handle) {
     SetDisableAlbedoAndEmission_Internal(handle, false);
 }
@@ -1714,21 +1715,21 @@ static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_na
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
             const nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-            // FAKE: FAKE_VALUE: keeps SimpleLoopUnswitch from splitting the loop on boneIndex > 0.
+            // FAKE: no code; keeps the compiler from making two loops, with and without a bone index.
             FAKE_VALUE(boneIndex);
             if (boneIndex > 0 && !IsBoneUnder(skeleton, g3d->GetShape(i)->GetResource()->GetBoneIndex(), boneIndex)) {
                 continue;
             }
             gfx::Shape* shape = model->m_Shapes[i];
             if (enable) {
-                if (shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_NONE) {
-                    shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_MASKED_OFFSCREEN;
+                if (shape->m_RenderCategory == gfx::RENDER_CATEGORY_DEFAULT) {
+                    shape->m_RenderCategory = gfx::RENDER_CATEGORY_MASKED_OFFSCREEN;
                     if (useInverse) {
                         shape->m_SpecialMask |= gfx::Shape::SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE;
                     }
                 }
-            } else if (shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_MASKED_OFFSCREEN) {
-                shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_NONE;
+            } else if (shape->m_RenderCategory == gfx::RENDER_CATEGORY_MASKED_OFFSCREEN) {
+                shape->m_RenderCategory = gfx::RENDER_CATEGORY_DEFAULT;
                 if (useInverse) {
                     shape->m_SpecialMask &= ~gfx::Shape::SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE;
                 }
@@ -1756,6 +1757,7 @@ static void SetEffectGray(ChrHandle handle, bool enable, f32 bright) {
     }
     as::Context::current()->done();
 }
+
 /**
  * Draws a character into the picture that reflecting faces show, even while it is outside the view, or not.
  */
@@ -1785,6 +1787,7 @@ static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
     }
     as::Context::current()->done();
 }
+
 /**
  * Shows a character in reflections even while its kind (player, npc or item) is left out of them. `ignore`
  * makes no difference.
@@ -1834,6 +1837,7 @@ static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_nam
     }
     as::Context::current()->done();
 }
+
 /** Gives a character the colours of the L or W Emblem that Mario wears now. */
 static void SetBadgeColor(ChrHandle handle) {
     wld::chr::color::SetBadgeColor(handle);
@@ -1859,6 +1863,7 @@ static void SetBadgeGold(ChrHandle handle) {
     wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, gold);
     as::Context::current()->done();
 }
+
 /** Sets how strongly the picture `decal_name` laid on a character shows. */
 static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
@@ -1937,6 +1942,7 @@ static void ChangeDecalPass(ChrHandle handle, const as::string& pass_name) {
     }
     as::Context::current()->done();
 }
+
 /** Sets the surroundings that the shiny part `node_name` of a character mirrors. */
 static void SetSpecularIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl) {
     ForEachModel(handle, [&node_name, &spec_ibl](DefaultObj* model) {
@@ -2052,6 +2058,7 @@ static void SetEventFilterLayer(ChrHandle handle, s32 layer_id) {
     }
     as::Context::current()->done();
 }
+
 /** Draws a character's coating in front of everything else, or not. */
 static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
     ForEachModel(handle, [&enable](DefaultObj* model) {
@@ -2060,7 +2067,7 @@ static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
             const std::unique_ptr<gfx::Shape>* shapes = model->m_Shapes.data();
             bool on = enable;
             gfx::Shape* shape = shapes[i].get();
-            bool isDecal = shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_DECAL;
+            bool isDecal = shape->m_RenderCategory == gfx::RENDER_CATEGORY_DECAL;
             if (on) {
                 if (!isDecal) {
                     shape->m_SpecialMask |= gfx::Shape::SPECIAL_MASK_FOREMOST_COATING;
@@ -2085,7 +2092,7 @@ static void SetDepthRWType(ChrHandle handle, const as::string& node_name, s32 de
 static void SetupDarknessEvent(ChrHandle handle) {
     ForEachModel(handle, [](DefaultObj* model) {
         gfx::util::ForEachNodeShape(model, "", [](gfx::Shape* shape) {
-            shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_DARKNESS_HAND;
+            shape->m_RenderCategory = gfx::RENDER_CATEGORY_DARKNESS_HAND;
         });
         model->getComponent<gfx::DarknessHandComponent>();
         gfx::g_Manager->m_Renderer->find<gfx::DarknessFilter>("DarknessFilter");
@@ -2115,6 +2122,7 @@ static void SetAlphaToTargetShapes(ChrHandle handle, f32 alpha) {
     }
     as::Context::current()->done();
 }
+
 /** How much of a character can be seen no longer decides how strongly the silhouette shows. */
 static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {

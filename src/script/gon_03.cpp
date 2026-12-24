@@ -4,6 +4,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
@@ -24,7 +25,7 @@
 
 namespace gon_03 {
 
-/** The state of the senkaron (the fight with a thousand Dull Bones, "honenoko") the event sets up. */
+/** The state of the fight with a thousand Dull Bones ("honenoko", the game's "senkaron"). */
 struct Senkaron {
     bool m_AttackStart;   // senkaronAttackStart
     bool m_ToEscape;      // senkaronToEscape
@@ -59,8 +60,8 @@ const s8 KARON_STATE_LEAVE = 'b';  // running off
 const s8 KARON_STATE_GONE = 'c';
 const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 
-// The Karons' states and the event's.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// The Dull Bones' states and the event's.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its
 // own file.
 __attribute__((visibility("hidden"))) Karon* g_Karons = nullptr;
 __attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;
@@ -95,7 +96,7 @@ static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
 }
 
 /**
- * Sets up the crowd: the state and the Karons, each hidden above the arena at a random place, waiting a
+ * Sets up the crowd: the state and the Dull Bones, each hidden above the arena at a random place, waiting a
  * random time to drop in.
  */
 void gon_03::initSenkaron() {
@@ -103,7 +104,7 @@ void gon_03::initSenkaron() {
     g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
     g_Karons = static_cast<Karon*>(g_ScriptAllocator.Allocate(1000 * sizeof(Karon), 0x20));
     for (s32 i = wld::fld::nannpc::GetMassWork().num - 1; i >= 0; i--, pose++) {
-        pose->flags = 3;
+        pose->flags = EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
         pose->dir = Rand01() * 360.0f + 0.0f;
         pose->mtx = math::Mtx43::Identity();
         f32 x = Rand01() * 760.0f - 385.0f;
@@ -133,7 +134,7 @@ void gon_03::initSenkaron() {
 }
 
 /**
- * Whether Mario's hammer or his partner (Koops's shell) hits the Karon `pose`; `push` is how the partner
+ * Whether Mario's hammer or his partner (Koops's shell) hits the Dull Bones `pose`; `push` is how the partner
  * sends it sideways. Without a partner the hammer does not hit either.
  */
 static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool& hitByParty) {
@@ -163,7 +164,7 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool&
 }
 
 /**
- * The crowd's frame: the Karons drop in, chase and push Mario, are knocked flying by his hammer (counted,
+ * The crowd's frame: the Dull Bones drop in, chase and push Mario, are knocked flying by his hammer (counted,
  * and the first hit sounds) or by Koops's shell, and run off once the event lets them; Mario is pushed
  * towards the base point.
  */
@@ -172,7 +173,7 @@ void gon_03::updateSenkaron() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     f32 width = mario->m_HitWidth;
     g_Senkaron->m_MarioPushed = false;
-    // Where the first Karon the hammer sent flying this frame was (y -1000: none).
+    // Where the first Dull Bones the hammer sent flying this frame was (y -1000: none).
     snd::fnd::Vec3 hitPos(-1000.0f, -1000.0f, -1000.0f);
     if (IsShapeOn(mario->m_HitShape->FindShape("hammer_impact"))) {
         math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
@@ -201,7 +202,7 @@ void gon_03::updateSenkaron() {
         u32 index = i - 1;
         switch (g_Karons[index].state) {
         case KARON_STATE_DROP:
-            pose->flags &= ~1;
+            pose->flags &= ~EXTPOSE_FLAG_DispOn;
             pose->texId = index % 12;
             if (g_Senkaron->m_ToEscape) {
                 pose->pos.set_y(s_BasePos.get_y() + 20.0f);
@@ -213,7 +214,7 @@ void gon_03::updateSenkaron() {
                     g_Karons[index].wait -= pouch::g_PouchData->fieldTimeStep;
                 }
             } else {
-                pose->flags |= 1;
+                pose->flags |= EXTPOSE_FLAG_DispOn;
                 for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f;) {
                     f32 step = std::fmin(left, 1.0f);
                     f32 y = pose->pos.get_y();
@@ -330,7 +331,7 @@ void gon_03::updateSenkaron() {
         }
 
         case KARON_STATE_FLY:
-            pose->flags |= 4;
+            pose->flags |= EXTPOSE_FLAG_ShadowOff;
             if (pose->pos.get_y() > s_BasePos.get_y() - 10.0f) {
                 for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f;) {
                     f32 step = std::fmin(left, 1.0f);
@@ -352,7 +353,7 @@ void gon_03::updateSenkaron() {
                 f32 z = RandRange(-125.0f, 140.0f);
                 pose->pos.set_z(s_BasePos.get_z() + z * 0.1f);
                 f32 dir = RandRange(0.0f, 360.0f);
-                pose->flags &= ~4;
+                pose->flags &= ~EXTPOSE_FLAG_ShadowOff;
                 pose->dir = dir;
                 g_Karons[index].state = KARON_STATE_DROP;
                 f32 wait = RandRange(1.0f, 1000.0f);
@@ -411,7 +412,7 @@ void gon_03::updateSenkaron() {
     mario->m_Position = pos;
 }
 
-/** The thousand Dull Bones of the senkaron. */
+/** The thousand Dull Bones of the fight. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ホネノコ1000体", "N_RunA1", 0.0f},
     {"ホネノコ1000体", "N_RunA1", 2.0f},
@@ -477,7 +478,6 @@ static s32 senkaronGetIntoBasePoint() {
     as::Context::current()->done();
     return gon_03::g_Senkaron->m_IntoBasePoint;
 }
-
 
 /** The script API of namespace `gon_03`. */
 static as::RegisterGlobalFunction s_senkaron_entry_event("gon_03", asFUNCTION(senkaron_entry_event), "void senkaron_entry_event()");

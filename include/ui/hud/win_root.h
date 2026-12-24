@@ -1,7 +1,7 @@
 #pragma once
 
-// The pause menu's main loop and its item, badge, log and Mario menus. Names after the
-// GameCube release's win_* files and the strings the code uses.
+// The pause menu's main loop and its item, badge, log and Mario menus. The names follow the GameCube version's
+// win_* files and the strings the code uses.
 
 #include <string>
 
@@ -38,11 +38,6 @@ namespace hud {
 const s32 WIN_ITEM_LIST_ITEM = 0;
 const s32 WIN_ITEM_LIST_KEY = 1;
 const s32 WIN_ITEM_LIST_MAIL = 2;
-
-/** The log's lists that can be sorted (WinWork::logMenu). */
-const s32 WIN_LOG_ENEMY = 2;
-const s32 WIN_LOG_BADGE = 4;
-const s32 WIN_LOG_FOOD = 6;
 
 /** Opens the tab before or after the open one. */
 void winTabPrev(WinWork* wp);
@@ -178,7 +173,7 @@ void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 coun
                       std::string name);
 /**
  * The model of the part on locator `part` of menu `menu` (the menu's own layout's when null), null while that
- * layout is not built. Inlined everywhere in main.
+ * layout is not built.
  */
 BindModel* winGetMenuModel(WinWork* wp, s32 menu, const char* part);
 /** Plays the animation `name`_Type_`type` of `model`. */
@@ -211,12 +206,18 @@ void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msg, s3
 
 /** Shows the item menu's tabs (open or not) and its scroll bars. */
 void winItemScrollUpdate(WinWork* wp, bool item, bool key, bool mail);
-/** The item menu's states (WinWork::itemState): choosing a list, in a list, reading the mail. */
-const s32 WIN_ITEM_STATE_TABS = 0;
-const s32 WIN_ITEM_STATE_LIST = 10;
-const s32 WIN_ITEM_STATE_MAIL = 200;
-/** The item menu's state while the sort window is open. */
-const s32 WIN_ITEM_STATE_SORT = 1000;
+/** The item menu's states (WinWork::itemState). */
+const s32 WIN_ITEM_STATE_TABS = 0;              // choosing a list
+const s32 WIN_ITEM_STATE_LIST = 10;             // in the list of items or of important things
+const s32 WIN_ITEM_STATE_BOOK_IN = 100;         // a Luigi book opens
+const s32 WIN_ITEM_STATE_BOOK = 101;            // reading it
+const s32 WIN_ITEM_STATE_BOOK_OUT = 102;        // it closes
+const s32 WIN_ITEM_STATE_MAIL = 200;            // in the list of letters
+const s32 WIN_ITEM_STATE_LETTER = 201;          // reading a letter
+const s32 WIN_ITEM_STATE_LETTER_DIRECT = 202;   // the menu was opened for the letter mailOpenId
+const s32 WIN_ITEM_STATE_LETTER_OUT = 210;      // the letter closes
+const s32 WIN_ITEM_STATE_USE = 300;             // the item-use window is open
+const s32 WIN_ITEM_STATE_SORT = 1000;           // the sort window is open
 
 /** Redraws the item menu's list the sort window goes back to. */
 void winSortItemsDone(WinWork* wp);
@@ -241,9 +242,8 @@ void winLogFoodListUpdate(WinWork* wp);
 void winBadgeOnSe();
 void winBadgeOffSe();
 
-// ---- The pause menu's root, sort window and menu mains (after GC win_root.c and the win_*.c
-// of each menu). Main functions return 0 while the menu stays, -2 to close it, -3 to close the
-// whole pause menu (winRootMain's caller tests -2 and -3).
+// ---- The pause menu's root, sort window and menus. The winXxxMain functions run a menu for a frame: they return
+// 0 while it stays, -2 to close it and -3 to close the whole pause menu.
 
 /**
  * Runs the pause menu for a frame and draws its sheets back to front (`camera` is passed on to each menu's
@@ -252,15 +252,27 @@ void winBadgeOffSe();
 s32 winRootMain(WinWork* wp);
 void winRootDisp(s32 camera, WinWork* wp);
 
-/** The pause menu's key bits, as winRootMain passes them to the menus (the GC PAD bits). */
-const u32 WIN_KEY_PAD_LEFT = 0x1;
+/**
+ * The pause menu's keys (WinWork::trigger, repeat, stickRepeat and the others), with the bits of the GameCube
+ * pad. L and R are the two buttons of each side.
+ */
+const u32 WIN_KEY_CLOSE = 0x1;  // + and -: closes the whole menu
+const u32 WIN_KEY_PAD_LEFT = 0x10;
+const u32 WIN_KEY_PAD_RIGHT = 0x20;
+const u32 WIN_KEY_PAD_UP = 0x40;
+const u32 WIN_KEY_PAD_DOWN = 0x80;
 const u32 WIN_KEY_A = 0x100;
 const u32 WIN_KEY_B = 0x200;
 const u32 WIN_KEY_X = 0x400;
+const u32 WIN_KEY_Y = 0x800;
+const u32 WIN_KEY_L = 0x5000;
+const u32 WIN_KEY_R = 0xa000;
 const u32 WIN_KEY_STICK_UP = 0x10000;
 const u32 WIN_KEY_STICK_DOWN = 0x20000;
 const u32 WIN_KEY_STICK_LEFT = 0x40000;
 const u32 WIN_KEY_STICK_RIGHT = 0x80000;
+const u32 WIN_KEY_SUBSTICK_UP = 0x100000;  // the right stick
+const u32 WIN_KEY_SUBSTICK_DOWN = 0x200000;
 
 /** One button of the sort window: its animation, its message and the sort it runs. */
 struct WinSortData {
@@ -302,7 +314,7 @@ struct WinMarioCursor {
 };
 static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
 /** The Mario menu's cursor places, by WIN_MARIO_CURSOR_*. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
 /** The Mario menu's cursor place of the special moves' button (Lct_Btn). */
 const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;
@@ -323,12 +335,41 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y);
  */
 void winLogListMake(WinWork* wp);
 /** The log's pages, by the button that opens them (WinWork::logCursor). */
+const s32 WIN_LOG_PAGE_MAP = 0;
+const s32 WIN_LOG_PAGE_ENEMY = 1;
 const s32 WIN_LOG_PAGE_STONE = 2;
 const s32 WIN_LOG_PAGE_BADGE = 3;
 const s32 WIN_LOG_PAGE_MEMO = 4;
 const s32 WIN_LOG_PAGE_FOOD = 5;
 const s32 WIN_LOG_PAGE_ART = 6;
 const s32 WIN_LOG_PAGE_SOUND = 7;
+/** The log's states (WinWork::logState): choosing a page, or the page that is open. */
+const s32 WIN_LOG_STATE_PAGES = 0;
+const s32 WIN_LOG_STATE_MAP = 1;
+const s32 WIN_LOG_STATE_ENEMY = 2;
+const s32 WIN_LOG_STATE_STONE = 3;
+const s32 WIN_LOG_STATE_BADGE = 4;
+const s32 WIN_LOG_STATE_MEMO = 5;
+const s32 WIN_LOG_STATE_FOOD = 6;
+const s32 WIN_LOG_STATE_ART = 7;
+const s32 WIN_LOG_STATE_SOUND = 8;
+const s32 WIN_LOG_STATE_LIST_SORT = 9;    // the sort window over the badge or recipe list
+const s32 WIN_LOG_STATE_ENEMY_SORT = 10;  // the sort window over the tattle log's list
+const s32 WIN_LOG_STATE_PUSH = 11;        // the chosen page's button is pressed
+const s32 WIN_LOG_STATE_CLOSING = 12;     // the page's window closes
+/** The memo page's states (WinWork::memoState). */
+const s32 WIN_MEMO_STATE_PAGE = 0;    // turning its pages
+const s32 WIN_MEMO_STATE_LIST = 1;    // in the list of star pieces or shine sprites
+const s32 WIN_MEMO_STATE_DETAIL = 2;  // the window of one of them
+/** The art gallery's states (WinWork::galleryState). */
+const s32 WIN_ART_STATE_CHAPTER = 0;  // choosing a chapter
+const s32 WIN_ART_STATE_LOAD = 1;     // the chapter's pictures load
+const s32 WIN_ART_STATE_LIST = 2;
+const s32 WIN_ART_STATE_VIEW = 3;  // a picture is shown
+const s32 WIN_ART_STATE_ZOOM = 4;  // it zooms in or out
+/** The sound gallery's states (WinWork::galleryState). */
+const s32 WIN_SOUND_STATE_CHAPTER = 0;  // choosing a chapter
+const s32 WIN_SOUND_STATE_LIST = 1;
 void winLogExit(WinWork* wp);
 s32 winLogMain(WinWork* wp);
 void winLogMain2(WinWork* wp);

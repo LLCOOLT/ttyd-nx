@@ -1,6 +1,6 @@
 #pragma once
 
-// The HUD's message windows (unit ui/hud/selector): ten slots, each holding a msg::Message and
+// The HUD's message windows (src/ui/hud/selector.cpp): ten slots, each holding a msg::Message and
 // the work of the natives that print in it, run every frame by their main callback. The design
 // follows the GameCube game's window driver (windowEntry, windowMain, windowReInit) and message
 // driver (msgWindow_Entry, msgWindow_Add, msgWindow_Continue, msgWindow_ForceClose); the names
@@ -163,8 +163,16 @@ struct MessageWindow {
     enum Request {
         REQUEST_NONE = 0,
         REQUEST_CONTINUE = 1,  // the message prints on
+        REQUEST_IDLE = 2,      // all is printed: waits for more text or for the end
+        REQUEST_KEY_WAIT = 3,  // waits for a key at the end of a page
         REQUEST_CLOSED = 4,    // the selector has closed
+        REQUEST_OPEN = 5,
+        REQUEST_FADE_IN = 6,
         REQUEST_FORCE_CLOSE = 7,
+        REQUEST_RELEASE = 8,      // once the message is gone, gives the work back
+        REQUEST_SCROLL_BACK = 9,  // scrolls to an earlier page
+        REQUEST_SCROLL_ON = 10,   // and back towards the last
+        REQUEST_PAGING = 11,      // an earlier page is shown
     };
 
     // Empties the window (windowEntry; the Select natives' abort handlers inline it too).
@@ -253,7 +261,7 @@ struct MessageWindowManager {
 };
 // ReInitMessageWindows allocates 0x6e0 bytes for it.
 static_assert(sizeof(MessageWindowManager) == 0x6e0, "MessageWindowManager layout");
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) MessageWindowManager* g_MessageWindowManager;
 
 /**
@@ -278,10 +286,7 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
 void AddMessage(const void* reserved, s32 window, const void* param);
 /** Lets the message of window `window` print on (msgWindow_Continue). */
 void ContinueMessage(s32 window);
-/**
- * Asks window `window` to close when it shows a message (main has it inlined in
- * BattleWork::end).
- */
+/** Asks window `window` to close when it shows a message. */
 void ForceCloseMessage(s32 window);
 
 }  // namespace hud

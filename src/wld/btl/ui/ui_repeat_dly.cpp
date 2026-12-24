@@ -1,4 +1,4 @@
-// The display of an action command that mashes a button to escape (unit wld/btl/ui/ui_repeat_dly).
+// The display of an action command that mashes a button to escape.
 
 #include "wld/btl/ui/ui_repeat_dly.h"
 
@@ -134,7 +134,7 @@ void UIRepeatDly::drawAC() {
                     m_Key2->setAnimeFrame(1.0f, 0);
                     m_Key2->setAnimeSpeed(0.0f, 0);
                 } else {
-                    // FAKE: the keys pointer taken first keeps this compare from being hoisted with the one above
+                    // FAKE: the keys' address is taken first, which keeps this comparison apart from the one above.
                     u32* keys = ac->m_MashKeys;
                     if (ac->m_MashKey == keys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
@@ -153,22 +153,22 @@ void UIRepeatDly::drawAC() {
             } else {
                 // One button: the key's face shows which.
                 switch (ac->m_MashKey) {
-                case 0x100:
+                case BTLPAD_A:
                     m_Key->setAnimeFrame(0.0f, 0);
                     break;
-                case 0x200:
+                case BTLPAD_B:
                     m_Key->setAnimeFrame(1.0f, 0);
                     break;
-                case 0x800:
+                case BTLPAD_Y:
                     m_Key->setAnimeFrame(2.0f, 0);
                     break;
-                case 0x400:
+                case BTLPAD_X:
                     m_Key->setAnimeFrame(3.0f, 0);
                     break;
-                case 0x5000:
+                case BTLPAD_TRIGGERLEFT:
                     m_Key->setAnimeFrame(4.0f, 0);
                     break;
-                case 0xa000:
+                case BTLPAD_TRIGGERRIGHT:
                     m_Key->setAnimeFrame(5.0f, 0);
                     break;
                 default:
@@ -204,7 +204,7 @@ void UIRepeatDly::drawAC() {
                 } else {
                     m_Escape2->changeAnime("AC_KURS4_Glow_Off", 3, 0, 0.0f);
                 }
-                m_Escape2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+                m_Escape2->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 m_Escape2->show();
                 if (gauge <= 0.0f || ac->m_Result != ac::ACSTATUS_WAIT) {
                     if (m_Sound.isValid()) {
@@ -227,8 +227,8 @@ void UIRepeatDly::drawAC() {
                     m_Escape->changeAnime("AC_Escape_Glow_Off", 3, 0, 0.0f);
                 }
                 m_Escape->show();
-                m_Escape->setText("AC_Escape_OK", "Txt_OK", 0x10004, 1.0f);
-                m_Escape->setText("AC_Escape_NG", "Txt_NG", 0x10004, 1.0f);
+                m_Escape->setText("AC_Escape_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                m_Escape->setText("AC_Escape_NG", "Txt_NG", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 if (gauge >= goal) {
                     m_Escape->changeAnime("AC_Escape_OK", 0, 0, 0.0f);
                 } else {

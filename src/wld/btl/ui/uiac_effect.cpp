@@ -1,8 +1,9 @@
-// The effects of the action commands (unit wld/btl/ui/uiac_effect).
+// The effects of the action commands.
 
 #include "wld/btl/ui/ui.h"
 
 #include "sys/time/manager.h"
+#include "wld/btl/constants.h"
 
 namespace wld {
 namespace btl {
@@ -13,7 +14,7 @@ UIACEffect::~UIACEffect() {}
 /** Loads the effects. */
 void UIACEffect::entry() {
     m_State = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
         Effect& effect = m_Effects[i];
@@ -66,16 +67,16 @@ void UIACEffect::update() {
 /** Draws the effects. */
 void UIACEffect::draw() { UIBase::draw(); }
 
-/** Plays the input effect of kind `type` (0 to 6) (the btl::ac native InputSuccessEffect). */
+/** Plays the effect of an input judged `type` (BTL_PRIZELV_*), for the btl::ac native InputSuccessEffect. */
 void UIACEffect::playInput(s32 type) {
     s32 kind;
     s32 slot;
     switch (type) {
-    case 0:
-    case 1:
-    case 2: {
+    case BTL_PRIZELV_QUARTER_NICE:
+    case BTL_PRIZELV_HALF_NICE:
+    case BTL_PRIZELV_NICE: {
         s32 shown = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -96,12 +97,12 @@ void UIACEffect::playInput(s32 type) {
         } else {
             return;
         }
-        kind = 0;
+        kind = AC_EFFECT_KIND_NICE;
         break;
     }
-    case 3: {
+    case BTL_PRIZELV_GOOD: {
         s32 shown = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -122,12 +123,12 @@ void UIACEffect::playInput(s32 type) {
         } else {
             return;
         }
-        kind = 1;
+        kind = AC_EFFECT_KIND_GOOD;
         break;
     }
-    case 4: {
+    case BTL_PRIZELV_GREAT: {
         s32 shown = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -148,12 +149,12 @@ void UIACEffect::playInput(s32 type) {
         } else {
             return;
         }
-        kind = 2;
+        kind = AC_EFFECT_KIND_GREAT;
         break;
     }
-    case 5: {
+    case BTL_PRIZELV_WONDERFUL: {
         s32 shown = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -174,12 +175,12 @@ void UIACEffect::playInput(s32 type) {
         } else {
             return;
         }
-        kind = 3;
+        kind = AC_EFFECT_KIND_WONDERFUL;
         break;
     }
-    case 6: {
+    case BTL_PRIZELV_EXCELLENT: {
         s32 shown = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -200,7 +201,7 @@ void UIACEffect::playInput(s32 type) {
         } else {
             return;
         }
-        kind = 4;
+        kind = AC_EFFECT_KIND_EXCELLENT;
         break;
     }
     default:

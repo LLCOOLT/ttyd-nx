@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::Env2dObj (RTTI names): the environment constants of the 2D layers, three sets in the
+// gfx::Env2dObj: the environment constants of the 2D layers, three sets in the
 // layout of gfx::EnvObj's, each with its IBL textures. Member names are invented after EnvObj's.
 
 #include <stddef.h>

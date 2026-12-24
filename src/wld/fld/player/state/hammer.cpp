@@ -117,7 +117,7 @@ namespace {
 
 /** The groups the NPCs' shapes are in. */
 const u32 HIT_OWNER_OBJECT_FLAGS =
-    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_ATTACK | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT | collision::hit::SHAPE_GROUP_NPC_BODY;
 
 /** The part of a hit's results that belongs to the map mesh, or null. */
 collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
@@ -162,13 +162,11 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::GobjManager::ModelE
 
 }  // namespace
 
-// FAKE: pouch::PouchData::getHammerLv's out-of-line copy. The header's definition is always_inline, but
-// updateHammerHit calls it in three of its four branches; the asm label gives the declaration an IR name of its own, so
-// the call is not inlined, for the same symbol.
+// FAKE: pouch::PouchData::getHammerLv under a second name. The header's is always inlined, but updateHammerHit
+// calls it in three of its four branches.
 s32 GetHammerLvOutOfLine(pouch::PouchData* pouch) __asm__("\001_ZN5pouch9PouchData11getHammerLvEv");
 
-// FAKE: math::Quat::SetRotationArc under an IR name of its own, for the same reason: updateHammerHit calls it, ours
-// inlines it.
+// FAKE: math::Quat::SetRotationArc under a second name, for the same reason.
 math::Quat SetRotationArcOutOfLine(const math::Vec3& from, const math::Vec3& to)
     __asm__("\001_ZN4math4Quat14SetRotationArcERKNS_4Vec3ES3_");
 
@@ -261,7 +259,7 @@ static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
     added->m_Name.assign(name.c_str(), name.size());
     added->m_Owner = root;
     root->m_Dirty = true;
-    added->SetGroup(0x20);
+    added->SetGroup(collision::hit::SHAPE_GROUP_HAMMER);
     added->m_CollideMask = 0x4455a;
 }
 
@@ -333,8 +331,7 @@ void Fall::enter(Player* player) {
 
 /** Starts the hammer's swing. */
 void Hammer::enter(Player* player) {
-    // FAKE: the unused offset vector is declared first, without a constructor (no early zero
-    // store), so its stack slot sits above the stick result's as in main.
+    // FAKE: the unused offset is declared first and without a constructor, so that it is not cleared.
     nn::util::Vector3f offset;
     player->m_Flags->action |= ACTION_HAMMER;
     wld::fld::player::Hammer* hammer = player->m_Hammer.get();
@@ -355,7 +352,7 @@ void Hammer::enter(Player* player) {
         player->setDirFromCamera(true);
     }
     struct : HammerDir {
-        f32 pad[2];  // FAKE: makes the result 24 bytes, so that its stack slot lies below the offset's
+        f32 pad[2];  // FAKE: makes the result larger, for its place on the stack
     } dir;
     player->updateHammerDir(&dir, true);
     player->m_SystemCtrl->stopTime = dir.stickPower;
@@ -449,7 +446,7 @@ void Player::updateHammerDir(HammerDir* out, bool start) {
     bool hasStopTime = stopTime > 0.0f;
     bool raw = !stickOn && hasStopTime;
     s32 input = hasStopTime || stickOn;
-    FAKE_VALUE(input);  // FAKE: main keeps the word and tests it with cbnz
+    FAKE_VALUE(input);  // FAKE: keeps it a number
     f32 movePower = raw ? 0.0f : stopTime;
     f32 moveAngle = getMoveStickAngle(raw);
     f32 finalAngle;
@@ -463,7 +460,7 @@ void Player::updateHammerDir(HammerDir* out, bool start) {
         movePower = 0.0f;
     } else {
         out->changed = false;
-        // FAKE: an even weight, not the compiler's 3/8 for a test against zero; main's registers need it.
+        // FAKE: a branch hint.
         if (__builtin_expect_with_probability(input == 0, 1, 0.5)) {
             goto face;
         }
@@ -473,7 +470,7 @@ void Player::updateHammerDir(HammerDir* out, bool start) {
     {
         if (m_LockHammerDir) {
             stickAngle = m_HammerDir;
-            FAKE_VALUE_FP(stickAngle);  // FAKE: a branch in main, not a select
+            FAKE_VALUE_FP(stickAngle);  // FAKE: keeps the two cases apart
         } else {
             stickAngle = moveAngle;
         }
@@ -481,7 +478,7 @@ void Player::updateHammerDir(HammerDir* out, bool start) {
         f32 srcAngle = (!raw && usePrevStick) ? m_SystemCtrl->stickAnglePrev : stickAngle;
         relAngle = WrapAngle(srcAngle - cam2) + 0.0f;
         if (start) {
-            FAKE_BARRIER();  // FAKE: keeps the two tests apart, for main's block order
+            FAKE_BARRIER();  // FAKE: keeps the two tests apart
             if (!m_LockHammerDir) {
                 if (front) {
                     relAngle = std::fmin(std::fmax(relAngle, 90.0f), 270.0f);
@@ -514,7 +511,7 @@ void Player::updateHammerDir(HammerDir* out, bool start) {
         clampFlag = mgr->m_DebugInfo.m_HammerFrontClamp;
     snapped:
         s32 noTurn = !hammerSide || isFrontOrBack;
-        FAKE_VALUE2(noTurn, clampFlag);  // FAKE: main compares the word with 1, before the flag's load
+        FAKE_VALUE2(noTurn, clampFlag);  // FAKE: keeps both numbers
         if (noTurn == 1 && !clampFlag) {
             finalAngle = 0.0f;
         } else {
@@ -570,7 +567,7 @@ void Hammer::update(Player* player) {
         bool turn = hammer->m_Frame < g_Manager->m_DebugInfo.m_HammerTurnFrame && !hit;
         if (turn) {
             struct : HammerDir {
-                f32 pad[2];  // FAKE: makes the result 24 bytes, for its stack slot (as in enter)
+                f32 pad[2];  // FAKE: makes the result larger (as in enter)
             } dir;
             player->updateHammerDir(&dir, false);
             player->m_SystemCtrl->stopTime = dir.stickPower;
@@ -688,7 +685,7 @@ void Player::updateHammerHit() {
     }
     collision::hit::ShapeObj* hammerPart = chr::FindPart(m_HitShape, "hammer");
     collision::hit::HitInfoList& infos = m_HitShape->m_HitInfos;
-    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the loop.
+    u32 hit = 0;  // FAKE: a number, 0 or 1, tested as `hit & 1`.
     bool passed = false;
     u8 attribute = 0;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = infos.m_Units.begin(); it != infos.m_Units.end(); ++it) {
@@ -843,7 +840,7 @@ void Player::updateHammerHit() {
         if (hammer->m_Frame >= hammer->m_HitFrame) {
             u32 landed = hitFlags & HAMMER_HIT;
             s32 next = HAMMER_STATE_STOP;
-            FAKE_VALUE2(landed, next);  // FAKE: main's mask, constant, `orr`, store order.
+            FAKE_VALUE2(landed, next);  // FAKE: keeps the order of the two flags.
             hammer->m_State = next;
             triggerHit = ((stopped | landed >> 2) & 1) != 0;
         }
@@ -940,7 +937,7 @@ void Player::updateHammerHit() {
                     ::util::HandleSlot& slot = slots[index];
                     u64 slotSerial = slot.serial;
                     u64 serial = handle.m_Serial;
-                    FAKE_BARRIER_VOLATILE();  // FAKE: main reads the object again here.
+                    FAKE_BARRIER_VOLATILE();  // FAKE: the object is read again here.
                     base::Model* object = static_cast<base::Model*>(slot.object);
                     base::Model* model = slotSerial == serial ? object : nullptr;
                     model->setAnimeFrame(0.0f, 0);
@@ -1003,7 +1000,8 @@ void Player::updateHammerHit() {
                 shake.center = hammer->m_HitFrom - m_Position;
                 shake.radius = g_ActionParam.hammerShakeRadius;
                 shake.height = g_ActionParam.hammerShakeHeight;
-                ActivateHammerShape(this, "hammer_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
+                ActivateHammerShape(this, "hammer_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER,
+                                    collision::hit::SHAPE_GROUP_HAMMER_RANGE);
             }
             {
                 collision::shape::AACylinder impact;
@@ -1011,13 +1009,15 @@ void Player::updateHammerHit() {
                 impact.center = hammer->m_HitFrom - playerPos;
                 impact.radius = g_ActionParam.hammerImpactRadius;
                 impact.height = g_ActionParam.hammerImpactHeight;
-                ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
+                ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER,
+                                    collision::hit::SHAPE_GROUP_HAMMER_RANGE);
             }
             {
                 collision::shape::Sphere damage;
                 damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
                 damage.radius = collision::dbg::g_DebugFlag.m_HammerDamageDiameter * 0.5f;
-                ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE, 0x2000);
+                ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE,
+                                    collision::hit::SHAPE_GROUP_HAMMER_DAMAGE);
             }
 
             hammer->m_DamageTime = static_cast<f32>(collision::dbg::g_DebugFlag.m_HammerDamageTime);
@@ -1126,9 +1126,8 @@ namespace fld {
 namespace player {
 
 /** The zero position a new item starts from. */
-// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's guard,
-// which main's EmitGobjItem computes before the guard and keeps in a register (as script/item.cpp's
-// RecycleSetupParam). Same layout; handed to the manager as a SetupParam.
+// FAKE: wld::fld::item::SetupParam with the position's address taken before the zero vector is made (as
+// RecycleSetupParam of script/item.cpp). It has the same layout and is handed to the manager as a SetupParam.
 static inline const math::Vec3& GobjSetupEarlyPos(math::Vec3* pos) {
     FAKE_USE_VOLATILE(pos);
     return item::SetupZeroPos();
@@ -1145,9 +1144,9 @@ struct GobjSetupParam {
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag = nullptr;
     s32 noEntry = 0;
-    s32 entryKind = 0;
-    s32 vanishState = 0;
-    s32 dropKind = 0;
+    s32 fromType = 0;
+    s32 vanishType = 0;
+    s32 entryType = 0;
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;
     u8 pad_5a = 0;
@@ -1198,9 +1197,9 @@ static void EmitGobjItem(const math::Vec3& pos) {
     setup.pos = pos;
     setup.dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
     setup.moveSpeed = 0.2f;
-    setup.entryKind = 0;
-    setup.vanishState = 1;
-    setup.dropKind = 1;
+    setup.fromType = item::FROM_TYPE_DEFAULT;
+    setup.vanishType = item::VANISH_TYPE_TIME;
+    setup.entryType = item::ENTRY_TYPE_DROP;
     // FAKE: GobjSetupParam is SetupParam with another constructor (see there).
     fld::g_Manager->m_ItemManager->entry(reinterpret_cast<item::SetupParam*>(&setup));
     pouch::g_PouchData->gobjItemCount++;
@@ -1221,7 +1220,7 @@ void Player::endHammer() {
     m_Hammer->m_HitFlags = 0;
     m_Flags->action &= ~ACTION_HAMMER;
     m_SystemCtrl->stickSide = 0;
-    // FAKE: the annotation hides `this` from the optimiser.
+    // FAKE: the annotation keeps `this` a value of its own.
     Player* self = reinterpret_cast<Player*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
     if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
         self->m_Direction.setPeraType(2);
@@ -1245,9 +1244,8 @@ void Player::endHammer() {
 }
 
 /** Whether Mario is in the background or is Bowser in a side scrolling stage. */
-// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
-// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
-// flips (as state_manager.cpp).
+// FAKE: the inverse of Player::isPlainStage as a function of this file, for the order of its two cases (as in
+// state_manager.cpp).
 static inline bool IsFlatStage(const Player& player) {
     s32 type = player.m_Pera->m_Type;
     bool koopa = player.m_Koopa2D;
@@ -1291,9 +1289,7 @@ f32 Player::getMoveStickAngle(bool raw) {
         dx = isDisableMoveStickX() ? 0.0f : m_SystemCtrl->lastStick.get_x();
         dy = isDisableMoveStickY() ? 0.0f : m_SystemCtrl->lastStick.get_y();
     }
-    // FAKE: the two tests held as negated bools ("skip" sense), so SimplifyCFG folds the chain as an `||` to the skip
-    // block with no `not` of `releasing` (main tests it with tbnz), and the merge block is too costly for
-    // JumpThreading to thread the raw path past the test.
+    // FAKE: the two tests are held as their opposites, which keeps their order.
     bool steep = !(std::fabs(dx) > std::fabs(dy));
     bool far = !(std::fabs(dy) < 0.375f);
     if (!releasing && !steep && !far) {

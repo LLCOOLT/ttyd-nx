@@ -1,4 +1,4 @@
-// The battle unit data file enemy/twinkling_pansy: fixed data for the battle data module.
+// The battle unit data file enemy/twinkling_pansy (Amazy Dayzee): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +14,9 @@ data::BATTLEDATA twinkling_pansy_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_twinkling_pansy("ENEMY_TWINKLING_PANSY_BASIC_PARAM", 0, "ENEMY_TWINKLING_PANSY_REGIST_STATUS", 5,
-                                       "twinklingPansy_parts", "twinklingPansy_init_event", twinkling_pansy_data_table);
+data::UNITFIXDATA unit_twinkling_pansy("ENEMY_TWINKLING_PANSY_BASIC_PARAM", UNITATTR_NULL,
+                                       "ENEMY_TWINKLING_PANSY_REGIST_STATUS", 5, "twinklingPansy_parts",
+                                       "twinklingPansy_init_event", twinkling_pansy_data_table);
 
 }  // namespace enemy
 }  // namespace unit

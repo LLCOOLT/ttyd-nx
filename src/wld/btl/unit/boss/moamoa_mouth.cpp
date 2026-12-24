@@ -1,4 +1,4 @@
-// The battle unit data file boss/moamoa_mouth: fixed data for the battle data module.
+// The battle unit data file boss/moamoa_mouth (the Smorg's claw): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -13,8 +13,9 @@ data::BATTLEDATA moamoa_mouth_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_moamoa_mouth("ENEMY_MOAMOA_MOUTH_BASIC_PARAM", 0x240000, "ENEMY_MOAMOA_MOUTH_REGIST_STATUS", 1,
-                                    "bossMoamoaMouth_parts", "bossMoamoaMouth_init_event", moamoa_mouth_data_table);
+data::UNITFIXDATA unit_moamoa_mouth("ENEMY_MOAMOA_MOUTH_BASIC_PARAM", UNITATTR_Leader | UNITATTR_NoSpin,
+                                    "ENEMY_MOAMOA_MOUTH_REGIST_STATUS", 1, "bossMoamoaMouth_parts",
+                                    "bossMoamoaMouth_init_event", moamoa_mouth_data_table);
 
 }  // namespace boss
 }  // namespace unit

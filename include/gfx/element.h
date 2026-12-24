@@ -13,6 +13,7 @@
 #include <typeinfo>
 #include <vector>
 
+#include "gfx/render_category.h"
 #include "mem/manager.h"
 #include "math/vector.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -28,10 +29,7 @@ namespace gfx {
 class CommandBuffer;
 enum ModelShaderType : u64;
 
-/**
- * A step of a render pass (RTTI names the type in element::Manager's draw hook and depth-stencil setup). Only
- * the value the hooks compare is named;
- */
+/** A step of a render pass. Only the value the hooks compare is named. */
 enum SubRenderPass : s32 {
     SUB_RENDER_PASS_DEPTH = 1,
 };
@@ -65,6 +63,28 @@ static const s32 COLLECT_LAYER = 2;
 static const s32 COLLECT_AFTER_REFLECTION = 0x100;
 static const s32 COLLECT_COMBINE_ALBEDO = 0x400;
 
+/** What a draw of elements leaves as it is (the state masks of Manager::drawPicked and List::draw). */
+enum StateMask : s32 {
+    KEEP_BLEND = 1 << 0,
+    KEEP_RASTERIZER = 1 << 1,
+    KEEP_DEPTH_STENCIL = 1 << 2,
+    KEEP_BLEND_AND_DEPTH = KEEP_BLEND | KEEP_DEPTH_STENCIL,
+};
+
+/**
+ * How an element is mixed with the picture behind it (Element::m_BlendType). The materials give it
+ * (models::ModelMaterial::getDrawType).
+ */
+enum BlendType : s32 {
+    BLEND_TYPE_OPAQUE = 0,
+    BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE = 1,  // translucent, and its material writes the depth
+    BLEND_TYPE_TRANSLUCENT = 2,
+    BLEND_TYPE_OTHER = 3,  // the material's "blend" names none of the known kinds
+    BLEND_TYPE_MUL = 4,
+    BLEND_TYPE_ADD_MUL = 5,
+    BLEND_TYPE_G_TRANS = 6,
+};
+
 class Element {
 public:
     /**
@@ -82,11 +102,11 @@ public:
 
     const char* m_Name = nullptr;  // 0x00: the model's render object name, or null
     s32 m_CollectType = COLLECT_DEFAULT;  // 0x08: COLLECT_*
-    // How the element blends: 0 for an opaque element; the scenes' sorts put 1 before 2-4 and 6,
-    // 5 with the opaque ones.
-    s32 m_BlendType = 0;    // 0x0c
+    // A BLEND_TYPE_*. The scenes' sorts put BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE before the other blended ones
+    // and BLEND_TYPE_ADD_MUL with the opaque ones.
+    s32 m_BlendType = BLEND_TYPE_OPAQUE;  // 0x0c
     DrawFunc m_Draw;    // 0x10: draws the element's model
-    s32 m_Pass = 2;     // 0x40: ElementArg::m_Pass; the cull mode the rasterizer state is given
+    s32 m_CullMode = 2;  // 0x40: the face the rasterizer state culls, an NVNface (2: the back)
     // The scenes read the word as render flags (only elements with none but 0x08, 0x40 and one of
     // 0x20 or 0x80 are sorted by their blend type, the others after every such element);
     // gfx::DepthShadowObj reads its low byte as a signed layer, negative for the elements it
@@ -95,10 +115,11 @@ public:
         u32 m_RenderFlags = 0;  // 0x44
         s8 m_Layer;         // 0x44
     };
-    s32 m_Group = 0;    // 0x48: ElementArg::m_Group
-    s32 m_ShaderType = 0;  // 0x4c: the model shader the element draws with
-    // The scenes and gfx::ReflectionObj test bits of the word; gfx::GlowFilter reads its second
-    // byte.
+    // How the depth test and write are forced (chr::SetDepthRWType): 0 as the blend type asks, 1 no test,
+    // 2 test without write, 3 test and write.
+    s32 m_DepthMode = 0;  // 0x48
+    s32 m_RenderCategory = RENDER_CATEGORY_DEFAULT;  // 0x4c: a RENDER_CATEGORY_* value (render_category.h)
+    // The shape's special mask (Shape::SPECIAL_MASK_*); gfx::GlowFilter reads its second byte.
     union {
         u32 m_Flags = 0;  // 0x50
         struct {
@@ -115,34 +136,31 @@ public:
     u8 pad_78[0x80 - 0x78];
 };
 static_assert(sizeof(Element) == 0x80, "Element layout");
-static_assert(offsetof(Element, m_ShaderType) == 0x4c, "Element layout");
+static_assert(offsetof(Element, m_RenderCategory) == 0x4c, "Element layout");
 static_assert(offsetof(Element, m_Owner) == 0x68, "Element layout");
 
 typedef std::function<bool(const Element*)> Filter;
 typedef std::function<bool(const Element*, const Element*)> Compare;
 
 /**
- * The first part of an ElementArg: the element's name and how it is drawn (0x28 bytes). ElementArg's
- * constructor value-initialises it (one 0x28-byte zeroing before the fields are set).
+ * The first part of an ElementArg: the element's name and how it is drawn. ElementArg's constructor clears it
+ * before the fields are set.
  */
 struct ElementArgHead {
     const char* m_Name;   // 0x00: the model's render object name; Element 0x00
     s32 m_CollectType;    // 0x08: Element::m_CollectType
-    s32 m_SubType;        // 0x0c: Element 0x0c
-    s32 m_Pass;           // 0x10: Element 0x40
-    s32 m_Priority;       // 0x14: Element 0x44
-    s32 m_Group;          // 0x18: Element 0x48
-    s32 m_ShaderType;     // 0x1c: Element::m_ShaderType
-    s32 m_Flags;          // 0x20: Element::m_Flags
+    s32 m_BlendType;      // 0x0c: these six are copied to the Element's members of the same name
+    s32 m_CullMode;       // 0x10
+    s32 m_RenderFlags;    // 0x14
+    s32 m_DepthMode;      // 0x18
+    s32 m_RenderCategory;  // 0x1c
+    s32 m_Flags;          // 0x20
     s32 pad_24;           // 0x24: zeroed with the rest, never read
 };
 static_assert(sizeof(ElementArgHead) == 0x28, "ElementArgHead layout");
 static_assert(offsetof(ElementArgHead, m_Flags) == 0x20, "ElementArgHead layout");
 
-/**
- * The second part of an ElementArg: where the element sorts (0x10 bytes, its padding a member so the
- * value-initialisation zeroes all 16 bytes).
- */
+/** The second part of an ElementArg: where the element sorts. */
 struct ElementArgDepth {
     const math::Vec3* m_Position;  // 0x00: the point the depth is measured to, if any
     f32 m_Depth;                   // 0x08: the depth without a position
@@ -152,28 +170,22 @@ struct ElementArgDepth {
 static_assert(sizeof(ElementArgDepth) == 0x10, "ElementArgDepth layout");
 static_assert(offsetof(ElementArgDepth, m_IsSorted) == 0xc, "ElementArgDepth layout");
 
-/**
- * What a model's collect gives Manager::add for one element (0x50 bytes; copied into the Element, where the
- * offsets differ).
- */
+/** What a model's collect gives Manager::add for one element. */
 struct ElementArg : ElementArgHead, ElementArgDepth {
     ElementArg();
 
-    s32 m_SortIndex;   // 0x38: Element 0x5c
-    s32 m_SortOffset;  // 0x3c: Element 0x60
-    Owner m_Owner;     // 0x40: Element::m_Owner
+    s32 m_SortOrder;  // 0x38: these three too
+    s32 m_Priority;   // 0x3c
+    Owner m_Owner;    // 0x40
 };
-static_assert(offsetof(ElementArg, m_Priority) == 0x14, "ElementArg layout");
+static_assert(offsetof(ElementArg, m_RenderFlags) == 0x14, "ElementArg layout");
 static_assert(offsetof(ElementArg, m_Position) == 0x28, "ElementArg layout");
-static_assert(offsetof(ElementArg, m_SortIndex) == 0x38, "ElementArg layout");
+static_assert(offsetof(ElementArg, m_SortOrder) == 0x38, "ElementArg layout");
 static_assert(offsetof(ElementArg, m_Owner) == 0x40, "ElementArg layout");
 static_assert(sizeof(ElementArg) == 0x50, "ElementArg layout");
 
-// FAKE: a filter or compare lambda turned into its std::function by a function template with a
-// deduced return type, which clang instantiates (and mangles with the lambda's type) while the
-// caller is parsed. The original numbers such lambdas before the file's other lambdas, the order this
-// gives. The filter is taken by value: a filter lambda with padding (VirtualScene::draw's [this, i]) built in a loop otherwise keeps the
-// previous iteration's padding bits.
+// FAKE: a template that only turns a lambda into its std::function; it keeps the numbering of the file's
+// lambdas.
 template <class F>
 auto MakeFilter(F filter) {
     return Filter(static_cast<F&&>(filter));
@@ -191,7 +203,7 @@ public:
     void add(DrawFunc&& draw, const ElementArg& arg);
     /** How a manager is built (passed to the constructor). */
     struct InitArg {
-        bool m_Flag;                // 0x00: kept at 0x8a0; its use is unknown
+        bool m_IsParallel;          // 0x00: drawPickedParallel splits the draw between two threads
         s32 m_FrontFace;            // 0x04: of the rasterizer states
         bool m_DisablesDepthClip;   // 0x08
         s32 m_Capacity;             // 0x0c: the number of elements
@@ -203,7 +215,10 @@ public:
 
     /** Gathers the elements `filter` accepts into the picked list and returns their number. */
     s32 pickup(const Filter& filter, s32 mode);
-    /** The same, then sorts the picked list with `compare`. */
+    /**
+     * Gathers the elements `filter` accepts into the picked list, sorts it with `compare` and returns their
+     * number.
+     */
     s32 pickup(const Filter& filter, const Compare& compare);
     /** Picks every element, sorted with `compare`, and returns their number. */
     s32 pickupAll(const Compare& compare);
@@ -211,26 +226,28 @@ public:
      * Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns their number.
      */
     s32 pickup(List* list, const Filter& filter, const Compare& compare) const;
-    /** The same, sorted farthest first. */
+    /** Gathers the elements `filter` accepts into `list`, farthest first, and returns their number. */
     s32 pickup(List* list, const Filter& filter) const;
-    /** The same without a sort: `list` keeps the manager's order. */
+    /** Gathers the elements `filter` accepts into `list` in the manager's order and returns their number. */
     s32 pickupUnsorted(List* list, const Filter& filter) const;
-    /** Draws the picked elements with model shader `shaderType`; returns how many were drawn. */
-    s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
-    /** The same on the worker pool when the manager is parallel. */
-    void drawPickedParallel(CommandBuffer& buffer, s32 shaderType, u64 flags);
+    /**
+     * Draws the picked elements with model shader `shaderType` (a ModelShaderType), leaving alone the states
+     * in `stateMask` (KEEP_*); returns how many were drawn.
+     */
+    s32 drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType);
+    /**
+     * Draws the picked elements as drawPicked does, split between two worker threads when the manager is
+     * parallel.
+     */
+    void drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shaderType);
     /**
      * The body of the two worker threads of a parallel manager: each draws its half of the picked elements
      * into its own command buffer when drawPickedParallel starts it (the argument is a TaskArg).
      */
     static void drawTask(void* arg);
     void setDrawStep(s32 step) { m_DrawStep = step; }
-    /**
-     * Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null for the
-     * first element drawn); `stateMask` bits 0-2 skip one of the three. Sets the blend state of `element` in
-     * state set `variant`.
-     */
-    // FAKE: always_inline, and the index read before the choice.
+    /** Sets the blend state of `element` in state set `variant`. */
+    // FAKE: always_inline; the index is read before the choice.
     __attribute__((always_inline)) inline void setBlendState(CommandBuffer& buffer, const Element* element,
                                                              s32 variant) const;
     void applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
@@ -250,7 +267,13 @@ public:
     // The states of a draw, one set per variant (List::draw chooses it).
     static const s32 VARIANT_COUNT = 3;
     static const s32 BLEND_STATE_COUNT = 15;
+    // Where m_BlendStates has the state of each blend type (the blend modes of util::InitializeBlendState).
     static const s32 BLEND_STATE_OPAQUE = 0;
+    static const s32 BLEND_STATE_TRANSLUCENT = 1;
+    static const s32 BLEND_STATE_OTHER = 2;
+    static const s32 BLEND_STATE_MUL = 3;
+    static const s32 BLEND_STATE_ADD_MUL = 13;
+    static const s32 BLEND_STATE_G_TRANS = 14;
     mutable std::array<nn::gfx::BlendState, BLEND_STATE_COUNT> m_BlendStates[VARIANT_COUNT];  // 0x90
     // Changed in place for each element: the cull mode, the depth and stencil tests.
     mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
@@ -266,7 +289,7 @@ public:
     // What drawPickedParallel hands the worker threads: the state mask and the model shader.
     s32 m_TaskStateMask;   // 0x894
     u64 m_TaskShaderType;  // 0x898
-    bool m_IsParallel;  // 0x8a0: InitArg::m_Flag; drawPickedParallel splits the draw into tasks
+    bool m_IsParallel;  // 0x8a0: InitArg::m_IsParallel
     // The command buffers the worker threads record into ("element_%d").
     static const s32 TASK_COUNT = 2;
     CommandBuffer* m_TaskBuffers[TASK_COUNT];  // 0x8a8
@@ -316,9 +339,7 @@ public:
     s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
     void setDrawStep(s32 step) { m_DrawStep = step; }
 
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
-    // still tests the owning pointer it has just cleared after allocating the list
-    // (SceneObjOrthoClipZ's constructor), which the builtin `new` lets the optimiser skip.
+    // FAKE: the global operator new written out as one of the class.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
     std::vector<const Element*> m_Elements;  // 0x00

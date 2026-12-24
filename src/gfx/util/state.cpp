@@ -1,4 +1,5 @@
-// gfx::util's state helpers.
+// gfx::util's helpers that build nn::gfx state objects: a default description, adjusted by the caller's
+// function, then the state.
 
 #include "gfx/util/state.h"
 

@@ -1,4 +1,6 @@
-// gfx::LasStarPlaneComponent.
+// gfx::LasStarPlaneComponent: the star planes of a model playing animation "C1". initialize samples the
+// "emission" of each plane's material over every frame of the animation into a table the shader reads with
+// the frame; the planes draw the "Cmn_las_StarTileA1_FM" texture.
 
 #include "gfx/las_star_plane_component.h"
 
@@ -77,9 +79,11 @@ void LasStarPlaneComponent::calc() {
     }
 }
 
-/** Binds the plane's texture and constants for variant 0. */
+/**
+ * Binds the plane's texture and constants for the draws with the material's own shader (MODEL_SHADER_BASE).
+ */
 void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (shaderType != 0) {
+    if (shaderType != MODEL_SHADER_BASE) {
         return;
     }
     s32 uniformIndex = 0;
@@ -150,7 +154,7 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
 
     // Samples the materials' emission at every frame of the animation.
     s32 endFrame = anim->m_FrameCtrl != nullptr ? static_cast<s32>(anim->m_FrameCtrl->m_EndFrame) : 0;
-    FAKE_VALUE(endFrame);  // FAKE: keeps s32->f32 conversion of endFrame + 1 instead of folding into the branch
+    FAKE_VALUE(endFrame);  // FAKE: no effect; it decides how endFrame + 1 is computed below
     m_FrameCount = endFrame + 1;
     for (s32 frame = 0; frame < m_FrameCount; frame++) {
         if (anim->m_FrameCtrl != nullptr) {

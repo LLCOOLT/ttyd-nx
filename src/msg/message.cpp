@@ -444,7 +444,7 @@ void Message::stateNextPage() {
     if (m_SubTextLocator != nullptr) {
         printPage(m_SubTextLocator, pos);
     }
-    // The pane is looked up once, after the scroll test (main keeps the lookup's null path).
+    // The text pane is looked up once, after the scroll test.
     bool in_place = !(m_ScrollFrame < m_ScrollFrames);
     gfx::shapes::TextPane* pane = getTextPane();
     if (!in_place) {
@@ -487,8 +487,8 @@ void Message::stateSelect() {
         m_SelectResult = select->m_Result;
         SelectMessage* message = m_SelectMessage.operator->();
         Manager* manager = message->m_Manager;
-        // FAKE: a use of the manager here keeps its load in this block (InstCombine sinks a one-use load
-        // into the IsLinked block), so the IsLinked and list-end tests fold into cmp + ccmp as in main
+        // FAKE: the extra use keeps the manager's load in this block, so that the two tests below are joined
+        // into one comparison as in the original.
         FAKE_USE_VOLATILE(manager);
         if (message->IsLinked()) {
             manager->m_Messages.erase(*message);
@@ -755,7 +755,7 @@ void Message::setSpeaker(const char* name) {
             setVoice(voice);
         }
     } else {
-        // What the characters' slot 80 returns for an NPC or a partner is their voice's name.
+        // For an NPC or a partner, getKeyControl returns the name of its voice.
         wld::chr::Chr* chr = party.get();
         if (chr == nullptr) {
             chr = npc.get();
@@ -794,7 +794,7 @@ void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     if (chr.get() == nullptr) {
         return;
     }
-    // A copy of the checked handle: the second lookup reads its fields again only from the slot.
+    // A copy of the checked handle, so that the second lookup reads its fields again.
     wld::chr::ChrHandle handle = chr;
     m_Toge.m_TargetChr = handle;
     if (handle.get() != nullptr) {
@@ -807,7 +807,7 @@ void Message::setTargetChr(const wld::chr::ChrHandle& chr) {
     setSpeaker(chr.get()->m_Name);
 }
 
-// Out of line for msg::pm2::PrintCore, which inlines them at the link (see msg/pm2.h).
+// These are functions of their own for msg::pm2::PrintCore (see msg/pm2.h).
 namespace pm2 {
 
 /** Points the tail of `message` at the battle unit `unit`, the counterpart of Message::setTargetChr. */
@@ -963,7 +963,7 @@ void Message::setMotion(const std::string& motion) {
 /** The animations the speaker plays while talking and while waiting. */
 void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
     // Whether the speaker is there: its character or unit still lives, or the position was set.
-    // (Written out in each function: as an inline function the switch is lowered differently.)
+    // (Written out in each function: as an inline function the switch compiles differently.)
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -988,7 +988,7 @@ void Message::setChrAnime(const char* talkAnime, const char* stayAnime) {
 /** Stops the speaker's talk animation and the voice. */
 void Message::stopTalk() {
     // Whether the speaker is there: its character or unit still lives, or the position was set.
-    // (Written out in each function: as an inline function the switch is lowered differently.)
+    // (Written out in each function: as an inline function the switch compiles differently.)
     bool found;
     switch (m_Toge.m_TargetType) {
     case TARGET_POS:
@@ -1125,8 +1125,7 @@ inline f32 MeasureText(TextWriter* writer, const u16* text, s32 length) {
 }  // namespace
 
 /** Sets the writer's font, size, colour and line space to the text style of `label`. */
-// FAKE: always_inline: main inlines SetTextStyle into its callers in this TU while keeping SetTextStyle out
-// of line for callers in other units.
+// FAKE: always_inline: SetTextStyle's text is inlined in this file and called as a function from the others.
 static __attribute__((always_inline)) inline void ApplyTextStyle(TextWriter* writer,
                                                                  const char* label) {
     const UIStyleData* style = g_Manager->getStyleData(label);
@@ -1182,9 +1181,8 @@ nn::util::Color4u8 GetBlackOrWhite(bool black) {
 }
 
 /** The project's colour `label`. */
-// FAKE: out of line so that the LMS_Color it passes by address stays in this unit until the link inlines it into
-// ui::SetupTextUI (no copy of its own in main); there the escape before the link would keep EndPrint from being
-// a tail call.
+// FAKE: a function of its own, not inline: ui::SetupTextUI then ends in a jump to its last call, as in the
+// original.
 nn::util::Color4u8 GetColorByLabel(const char* label) { return GetLabelColor(label); }
 
 /** The width of `count` lines of `text` (`length` units) from line `first`, printed with `writer`. */
@@ -1252,13 +1250,12 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
 }
 
 /** Stores `text` as insert value `i`. */
-// FAKE: an inline helper: its Value temporary is an inlined alloca, which moves to the top of the caller's entry
-// block and so gets the highest stack slot, as in main.
+// FAKE: an inline helper, so that its temporary Value lies at the caller's highest stack address.
 static inline void SetTextValue(pm2::InsertValues& values, s32 i, const char* text) {
     values.values[i] = Message::Value(text);
 }
 
-/** The same for the text with this label, with two texts inserted. */
+/** The width of lines `first` to `first + count - 1` of the text with this label, with two texts inserted. */
 f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* text0,
                         const char* text1) {
     ApplyTextStyle(writer, label);
@@ -1294,8 +1291,8 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     s32 printLength;
     while (true) {
         if (end <= p) {
-            // FAKE: Extend p's live-range size past end's (814 vs 798 slots) in RegAllocGreedy so p gets x8
-            // and end gets x9.
+            // FAKE: the extra uses of `p` make it live longer than `end`, which decides which of the two gets its
+            // register first.
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
@@ -1319,14 +1316,12 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
 }
 
 /**
- * How wide the text of `label` is in its own style. The writer keeps that style, and its cursor ends behind
- * the text.
+ * Prints the text of `label` in its own style, moves the writer's cursor behind it and returns its width. The
+ * writer keeps that style.
  */
-// FAKE: SetTextStyle + MeasureText written out with the font size, scale, font and final cursor stored
-// through raw writer offsets: main addresses those fields from the TextWriter pointer itself and only uses
-// the TextWriterBase pointer (writer+8) from SetTextColor on; the halved length is computed before the copy
-// (main's schedule).
-f32 CalcLabelWidth(TextWriter* writer, const char* label) {
+// FAKE: SetTextStyle and MeasureText written out, with the font size, scale, font and cursor stored by their
+// offsets in the TextWriter: the original reaches these fields from the derived object, not from its base.
+f32 PrintLabel(TextWriter* writer, const char* label) {
     u8* raw = reinterpret_cast<u8*>(writer);
     const UIStyleData* style = g_Manager->getStyleData(label);
     f32 fontSize = style->fontSize;
@@ -1374,7 +1369,7 @@ f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
 }
 
 /** The width and height of the text of `label` in the writer's present style. */
-// FAKE: noinline: main calls it out of line at all four of its call sites.
+// FAKE: noinline: the original calls it as a function at all four places.
 __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = g_Manager->getText(label);
@@ -1382,8 +1377,8 @@ __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char
     return math::Vec2(rect.GetWidth(), rect.GetHeight());
 }
 
-/** Where the line through two points meets the ground plane moved by `height`. */
-// FAKE: wrapper matching LTO ArgumentPromotion ABI (from/to in q0/q1, height in s2, out in x0).
+/** IntersectPlane with the two points as vector registers: where their line meets the plane y = -`height`. */
+// FAKE: takes the points as plain vectors by value: that is how the original's compiler passes them here.
 __attribute__((noinline)) static void IntersectPlaneVec(math::Vec3* out, float32x4_t fromVec,
                                                         float32x4_t toVec, f32 height) {
     math::Vec3 from(fromVec);
@@ -1406,7 +1401,7 @@ void IntersectPlane(math::Vec3 from, math::Vec3 to, f32 height, math::Vec3* out)
 
 namespace {
 
-/** A copy-free view of a locator's world position. */
+/** The world position `p` of a locator, by reference: saves a copy. */
 inline const math::Vec3& WorldPosVec(const math::Vec3& p) {
     return p;
 }
@@ -1424,8 +1419,8 @@ inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
         }
     }
     wld::btl::unit::UNITPARTS* parts = unit->getParts(id);
-    // FAKE: asm barrier: keep Clang 13 from assuming `parts` is non-null from `->changeTalkPose`, which
-    // strips the null exits and peels `getParts`.
+    // FAKE: an empty asm hides `parts`; otherwise the compiler takes it as never null and drops tests that the
+    // original keeps.
     FAKE_VALUE(parts);
     return parts;
 }
@@ -1455,7 +1450,7 @@ void Message::startTalk() {
         m_TalkEndState = TALK_PLAY;
         const char* anime = m_Toge.m_TalkAnime.c_str();
         if (m_Toge.m_TargetType == TARGET_CHR) {
-            // FAKE: an empty asm with a memory clobber: main reloads the target handle for the second get.
+            // FAKE: makes the compiler read the target handle again for the second lookup.
             FAKE_CLOBBER();
             wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
             if (chr != nullptr && chr->hasTalkAnime(anime)) {
@@ -1463,7 +1458,7 @@ void Message::startTalk() {
                 m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
             }
         } else if (m_Toge.m_TargetType == TARGET_UNIT) {
-            // FAKE: an empty asm with a memory clobber: main reloads the target handle for the second get.
+            // FAKE: makes the compiler read the target handle again for the second lookup.
             FAKE_CLOBBER();
             wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
             if (unit != nullptr) {
@@ -1489,8 +1484,8 @@ void Message::startTalk() {
 }
 
 /**
- * Plays the window's voice, or the system sound when there is none. The KAG voices start once with the
- * ghost's sound.
+ * Plays the window's voice, or the system sound when there is none. The voices SE_SYS_MSG_KAG* start with
+ * the ghost's sound, once.
  */
 void Message::playVoice() {
     if (m_Skip) {
@@ -1500,7 +1495,7 @@ void Message::playVoice() {
         m_VoicePlayed = true;
         return;
     }
-    // The KAG voices start with the ghost's voice once.
+    // The SE_SYS_MSG_KAG voices start with the ghost's sound, once.
     if (m_VoiceCount == 0 && (m_Voice == "SE_SYS_MSG_KAG" || m_Voice == "SE_SYS_MSG_KAG_PCHBK")) {
         snd::se::Play("", "SE_SYS_MSG_KAG_Ghost", snd::Fade(0.0f), 0.0f, 1.0f);
     }
@@ -1539,7 +1534,7 @@ const char* const TAIL_NAMES[] = {"Tail_U", "Tail_D", "Tail_L", "Tail_R"};
  * MulTranslateVec3 callback on each.
  */
 void Toge::createTails() {
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (m_TailLocators[i] != nullptr) {
@@ -1586,7 +1581,7 @@ const s32 TOGE_FIX_AUTO = 7;
 // FAKE: annotations: each test reads the place anew, so that the tests stay a chain of selects, not a table.
 inline s32 TogeFixFrame(s32 fix) {
     s32 frame = 1;
-    // FAKE: the annotation hides `fix` from the optimiser.
+    // FAKE: the annotations hide `fix` from the optimiser, here and below.
     if (__builtin_annotation(fix, "fake") == 3) frame = 4;
     if (__builtin_annotation(fix, "fake") == 4) frame = 2;
     if (__builtin_annotation(fix, "fake") == 5) frame = 3;
@@ -1594,7 +1589,6 @@ inline s32 TogeFixFrame(s32 fix) {
     if (__builtin_annotation(fix, "fake") == 8) frame = 0;
     if (__builtin_annotation(fix, "fake") == 9) frame = 5;
     if (__builtin_annotation(fix, "fake") == 10) frame = 9;
-    // FAKE: the annotation hides `fix` from the optimiser.
     if (__builtin_annotation(fix, "fake") == 11) frame = 6;
     if (__builtin_annotation(fix, "fake") == 12) frame = 8;
     if (__builtin_annotation(fix, "fake") == 13) frame = 7;
@@ -1707,8 +1701,8 @@ void CalcPaneBox(gfx::shapes::TextPane* pane, math::Vec3* min, math::Vec3* max);
 /** The page break and the text addText appends. */
 static char16_t s_AddText[0x2000];
 
-// FAKE: a by-value parameter: the call's temporary has no lifetime markers, so the copy keeps a slot of its
-// own apart from addText's min/max, as in main's frame (0x90).
+// FAKE: a parameter passed by value, so that the copy has its own place on the stack apart from addText's
+// min and max.
 static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.values[n] = v; }
 
 /**
@@ -1716,7 +1710,7 @@ static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.
  * text scrolls on to it.
  */
 void Message::addText(const MessageParam& param) {
-    // Declared first: main's bounds sit above the value copy in the frame.
+    // Declared first: the order gives the original's stack layout.
     nn::util::Vector3fType min;
     nn::util::Vector3fType max;
     nn::util::Strlcpy(m_Label, param.label != nullptr ? param.label : "<noname>", sizeof(m_Label));
@@ -1725,7 +1719,7 @@ void Message::addText(const MessageParam& param) {
         m_Skippable = true;
     }
     SetReadFlag(param.label);
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 n = 0; n < 8; n++) {
         SetValue(m_Values, n, param.values.values[n]);
@@ -1755,7 +1749,7 @@ void Message::addText(const MessageParam& param) {
         getTextPane()->m_Locator->getShapeBounds(&min, &max);
         f32 height = max._v[1] - min._v[1];
         if (m_ScrollTo != height) {
-            // All loads first (hold before the stores), m_ScrollTo stored last.
+            // Everything is read before the first store.
             Manager* manager = g_Manager;
             hid::Manager* input = hid::g_Manager;
             s32 num = m_ScrollFrameNum;
@@ -1776,9 +1770,9 @@ void Message::addText(const MessageParam& param) {
     m_State = STATE_NEXT_PAGE;
 }
 
-/** The object `handle` names, as the table's HandlePtr (as::Handle<T>::get before its cast). */
-// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the null result typed
-// as HandlePtr keeps main's null test before the m_Parent store.
+/** The object `handle` names, as the handle table keeps it (as::HandlePtr); null when it is gone. */
+// FAKE: stands in for as::Handle<T>::get with its cast left out, so that the null test before the use of
+// m_Parent stays.
 static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
         return nullptr;
@@ -1827,7 +1821,7 @@ static void RunCallback(as::Context* context, const char* decl) {
     run->m_InheritWork[0].setVariable(context->m_InheritWork[0]);
     run->m_InheritWork[1].setVariable(context->m_InheritWork[1]);
     run->m_InheritData = context->m_InheritData;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         child.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
@@ -1843,7 +1837,7 @@ inline bool UsesAltTextPos() {
     return static_cast<u32>(sys::g_Language) <= 14 && ((1u << sys::g_Language) & 0x773e) != 0;
 }
 
-/** The end of the page at `text`: the start of its page break, or the unit after its terminator. */
+/** The end of the page at `text`: the start of its page break, or the character after its terminator. */
 inline const u16* FindPageEnd(const u16* text, const nn::font::Font& font) {
     nn::font::CharStrmReader reader = font.GetCharStrmReader(0);
     reader.Set(text);
@@ -2135,11 +2129,12 @@ inline math::Vec2 CalcWindowScreenPos(math::Vec3 target) {
 }  // namespace
 
 /**
- * The heights are declared before the widths (here and in CalcWindowScreenPos): that is the order of main's
- * registers. FindMessageStyle's count is not used once its null results are gone.
+ * Gives a window that shows the text with this label its size and its place above `target` (or in the middle
+ * when the target is not on screen).
  */
+// The heights are declared before the widths, here and in CalcWindowScreenPos: the order decides the registers.
 void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char* label) {
-    // The expanded text (declared first: it is at the top of main's frame).
+    // The expanded text (declared first: the order gives the original's stack layout).
     char16_t text[0x1000];
     // A writer of the message font with its own tag processor, to measure the text.
     TagProcessor tagProcessor;
@@ -2192,8 +2187,8 @@ static const u16 TAG_ALIGN_LEFT = 1;
 static const u16 TAG_ALIGN_RIGHT = 2;
 
 /**
- * The SDK's line feed (nn::font::TagProcessorBase::ProcessLinefeed): main reads the context's writer again
- * here, after the rectangle's stores.
+ * Moves the writer's cursor to the start of the next line (nn::font::TagProcessorBase::ProcessLinefeed of the
+ * SDK). It reads the context's writer again, after the rectangle's stores.
  */
 static inline void LinefeedCursor(nn::font::PrintContext<u16>* context) {
     nn::font::TextWriterBase<u16>& writer = *context->writer;
@@ -2202,7 +2197,7 @@ static inline void LinefeedCursor(nn::font::PrintContext<u16>* context) {
     writer.SetCursor(x, y);
 }
 
-/** nn::font::Rectangle::Normalize. */
+/** Swaps the sides of `rect` that are the wrong way round (nn::font::Rectangle::Normalize). */
 static inline void NormalizeRect(nn::font::Rectangle* rect) {
     const f32 l = rect->left;
     const f32 t = rect->top;
@@ -2215,9 +2210,9 @@ static inline void NormalizeRect(nn::font::Rectangle* rect) {
 }
 
 /**
- * Main reads context->writer at each use (no local), and the line feed follows the SDK's own rectangle code.
- * The order of the tests follows the order of the cases: a switch tests the case whose block comes next last
- * (the tag, the align group, the size and the align center case come first).
+ * The rectangle that a tag or a line feed takes while a text is measured: alignment, size, page break and line
+ * feed. The context's writer is read at each use, and the tests stand in the order that gives the original's
+ * block order.
  */
 TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
                                                     u32 code) {
@@ -2263,7 +2258,7 @@ TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, n
             break;
         case TAG_GROUP_SYSTEM:
             if (type == TAG_SIZE) {
-                // The size keeps the sign of each scale; main loads both scales before the font size.
+                // The size keeps the sign of each scale. Both scales are read before the font size.
                 f32 scale = static_cast<f32>(params[0]) * 0.01f;
                 f32 scaleX = context->writer->GetScaleX();
                 f32 scaleY = context->writer->GetScaleY();
@@ -2301,10 +2296,10 @@ namespace pm2 {
 /** Destroys the values' texts, last first. */
 InsertValuesBase::~InsertValuesBase() = default;
 
-/** Inlined only at link time (no address of its own in main); see include/msg/message.h. */
+/** All values empty. Defined here, not in the class: see include/msg/message.h. */
 InsertValues::InsertValues() : InsertValuesBase() {}
 
-/** The same (include/msg/pm2.h). */
+/** All values empty. Defined here, not in the class: see include/msg/pm2.h. */
 PrintValues::PrintValues() : values() {}
 
 /** The language writes digits full width (Japanese, the Chinese and Korean languages). */
@@ -2313,7 +2308,8 @@ static inline bool FullwidthDigits() {
     return language == 0 || language == 6 || language == 11 || language == 15 || language == 16;
 }
 
-/** Formats `value` and writes it at `p`; returns the position of its last character. */
+/** Formats `value` as `fmt` says and writes it at `p`, in full-width digits when the language uses them; the
+ * position after it. */
 static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char* buf, size_t bufSize, const char* fmt,
                                    s32 value) {
     s32 n = nn::util::SNPrintf(buf, bufSize, fmt, value);
@@ -2330,7 +2326,7 @@ static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char
     return p + length;
 }
 
-/** The same with the format as a string. */
+/** Formats `value` as `fmt` says and writes it at `p`; returns the position after it. */
 static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char* buf, size_t bufSize, s32 value,
                                    std::string fmt) {
     return EmitNumber(p, out, size, buf, bufSize, fmt.c_str(), value);
@@ -2353,8 +2349,8 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        // FAKE: `at` is i: __builtin_constant_p is false and folds only at code generation, so the sign
-        // extension of i + 1 stays apart from that of i, as in main.
+        // FAKE: __builtin_constant_p is 0 here but is only resolved late, so that i + 1 is computed apart
+        // from i.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'A' && s[i] <= 'Z') {
             if (language == 8 && at + 1 < len && s[i] == 'I' && s[at + 1] == 'J') {
@@ -2386,7 +2382,7 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        // FAKE: __builtin_constant_p is 0 here and keeps `at` a value of its own, as in LowerFirstLetter.
+        // FAKE: __builtin_constant_p is 0, as in LowerFirstLetter.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'a' && s[i] <= 'z') {
             if (language == 8 && at + 1 < len && s[i] == 'i' && s[at + 1] == 'j') {
@@ -2423,8 +2419,8 @@ static inline void LookupIcon(char16_t* p, const u16* name) {
             break;
         }
     }
-    // FAKE: the last icon is compared apart, as an unlikely one. The function's coldest block sets the scale
-    // of all its block frequencies, and only with this one are ExpandText's spills main's.
+    // FAKE: the last icon is compared apart, as an unlikely one. The stated chance changes which values the
+    // compiler keeps in registers in ExpandText, where this is inlined.
     if (idx == -1 && __builtin_expect_with_probability(std::strcmp(s_ExpandIcons[13].name, name8) == 0, 1, 0.009)) {
         idx = 13;
     }
@@ -2511,8 +2507,9 @@ static inline s32 ReadGender(const char* label) {
     return gender;
 }
 
-// FAKE: the same function again with tag 28 in a block of its own; in GenderOfTag it is tag 16. The blocks
-// are merged only after the block layout, which tells the gender loops of main apart.
+/** GenderOfTag for the tags of a name a text inserts (ReadValueGender). */
+// FAKE: the same function again with tag 28 in a block of its own, where GenderOfTag has tag 16: it keeps the
+// two gender loops apart as in the original.
 static inline s32 GenderOfValueTag(u16 type, s32 gender) {
     switch (type) {
     case 6: return 0;
@@ -2577,8 +2574,8 @@ static inline s32 CopyUnits(char16_t* to, const u16* from) {
 }
 
 /**
- * Whether the particle is the pair U+C73C U+B85C / U+B85C, which takes its short form after a final U+3139
- * too.
+ * Whether the particle is the Korean pair U+C73C U+B85C / U+B85C ("euro" / "ro"), which takes its short form
+ * after a final U+3139 ("l") too.
  */
 static inline bool IsRoParticle(const u16* first, const u16* second) {
     if (first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c) {
@@ -2600,7 +2597,7 @@ static inline bool UseVowelParticle(s32 value, const u16* first, const u16* seco
     }
 }
 
-/** The same for a text that ends with `last`. */
+/** Whether the particle after a text that ends with the character `last` is the one after a vowel (`second`). */
 static inline bool UseVowelParticle(u16 last, const u16* first, const u16* second) {
     if (last >= '0' && last <= '9') {
         switch (last) {
@@ -2628,7 +2625,7 @@ static inline bool UseVowelParticle(u16 last, const u16* first, const u16* secon
  * Writes the text of `label` to `out` with its value tags replaced by `values`; articles and word forms are
  * made to agree with them. Returns the length.
  */
-// FAKE: noinline: stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
+// FAKE: noinline, with a parameter that nothing reads: the original calls it with an unused null pointer.
 __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
                                             const void* reserved) {
     (void)reserved;
@@ -3112,8 +3109,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         u16* first = ReadParamString(&q);
                         u16* second = ReadParamString(&q);
                         bool vowel;
-                        // FAKE: __builtin_constant_p is false here and folds only at code generation; until
-                        // then the optimiser does not see that an index below 8 is not -1, a test main keeps.
+                        // FAKE: __builtin_constant_p is 0 here but is only resolved late; until then the compiler
+                        // does not see that an index below 8 can't be -1, a test that the original keeps.
                         if (static_cast<u32>(idx) < 8 && *values.values[idx].type == typeid(std::string)
                                 ? (values.values[idx].text == "name_party3_naming") |
                                       (idx - __builtin_constant_p(idx) == -1)
@@ -3130,7 +3127,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                             u16 wide[0x100];
                             s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false, false,
                                                              false);
-                            // FAKE: the cast of the 64-bit result to s32 stays an extension of its own.
+                            // FAKE: an empty asm: `n` is converted to s32 on its own, not together with its use.
                             FAKE_VALUE(n);
                             vowel = UseVowelParticle(wide[n - 1], first, second);
                         } else {
@@ -3306,7 +3303,7 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
                 rubyWriter.SetScale(rubyWriter.GetScaleX() * rubyScale, rubyWriter.GetScaleY() * rubyScale);
                 f32 baseWidth = context->writer->CalcStringWidth(baseText, baseLen);
                 f32 rubyWidth = rubyWriter.CalcStringWidth(text, rubyLen);
-                rubyWriter.SetDrawFlag(0x300);
+                rubyWriter.SetDrawFlag(DRAW_FLAG_ORIGIN_BASELINE);
                 f32 diff = baseWidth - rubyWidth;
                 if (diff > 0.0f) {
                     if (!g_Manager->m_RubyStretch) {
@@ -3454,19 +3451,16 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
 namespace as {
 
 /**
- * The TYPE_HANDLE case of setVariable, out of line: its call is the last test of setVariable's chain, cold
- * enough that the inliner keeps it a call.
+ * Takes a script object handle as the variable's value: the TYPE_HANDLE case of setVariable, which calls it as
+ * a function.
  */
 void Variable::setHandle(const ContextHandle& handle) {
     refHandle() = handle;
 }
 
 /**
- * The types are tested one by one with the is* accessors (defined in src/as/variable.cpp, so they are calls
- * until the link): when the link-time inliner runs, the chain gives each test half of what reaches it, and
- * the calls from the sixth test on (refPointer, setAny, setHandle) are cold (under 2% of the entry) and stay
- * calls in main; refString, fourth, is inlined. The chain becomes the jump table afterwards. A switch makes
- * every case 1/9 and inlines refPointer.
+ * Copies the value of `variable`, whatever its type. The types are tested one by one, not in a switch: that
+ * decides which of the setters are inlined and which stay calls as in the original.
  */
 void Variable::setVariable(const Variable& variable) {
     if (variable.isInt()) {
@@ -3521,7 +3515,7 @@ s32 CompareItemSortIndex(const void* a, const void* b) {
     return 0;
 }
 
-/** The same, last to first. */
+/** Orders two items as CompareItemSortIndex does, but last to first. */
 s32 CompareItemSortIndexReverse(const void* a, const void* b) {
     s16 idA = *static_cast<const s16*>(a);
     s16 idB = *static_cast<const s16*>(b);
@@ -3651,8 +3645,8 @@ Message::Message(Manager* manager, const MessageParam& param)
 
     s32 styleIdx = static_cast<s32>(g_Manager->getStyleIndex(m_Label));
     Manager* styleManager = g_Manager;
-    // FAKE: the pointer goes through a register: main reads the file list again for the second lookup, also
-    // when the first one found the list empty.
+    // FAKE: hides the pointer, so that the file list is read again for the second lookup, also when the first one
+    // found the list empty.
     FAKE_VALUE(styleManager);
     styleIdx -= static_cast<s32>(styleManager->getStyleIndex("Style_Normal"));
     if (styleIdx < 0) {
@@ -3824,9 +3818,8 @@ Message::~Message() {
     if (m_VoiceHandle.isValid()) {
         snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
     }
-    // The selection window's get written out.
-    // Kept (possibly original): the likely hint makes MachineCSE hoist g_HandleSlots' GOT
-    // address to the entry, kept for the handle destructors.
+    // The selection window's handle, looked up as Handle::get does.
+    // Kept (possibly original): the likely hint; without it the handle table's address is loaded later.
     if (__builtin_expect(m_SelectMessage.m_Index != util::HANDLE_INDEX_NONE, 1)) {
         util::HandleSlot& slot = util::g_HandleSlots[m_SelectMessage.m_Type][m_SelectMessage.m_Index];
         if (slot.object != nullptr && slot.serial == m_SelectMessage.m_Serial) {
@@ -3839,8 +3832,8 @@ Message::~Message() {
     }
     if (m_Node != nullptr && m_TextLocator != nullptr) {
         m_Node->removeUI(m_TextLocator);
-        // FAKE: empty barrier: keeps removeUI's exits joined before the next test, so GVN reuses m_Node on
-        // the edge that skipped the removal, as main.
+        // FAKE: an empty asm keeps this branch apart from the next test, so that m_Node is read as often as in the
+        // original.
         FAKE_BARRIER();
     }
     if (m_Node != nullptr && m_SubTextLocator != nullptr) {
@@ -3937,8 +3930,7 @@ const char* const s_YoshiColorModels[7][3] = {
 /**
  * Sets up the tail of a new message window: its locators, and no balloon stretch for styles without a voice.
  */
-// FAKE: the tail's set-up at the end of stateCreate is a Toge method inlined there (main reaches the window
-// through the tail's m_Owner); written here as a helper on the tail.
+// FAKE: a helper on the tail: the original reaches the window through the tail's m_Owner here.
 inline void SetUpToge(Toge& toge) {
     toge.m_BalloonLocator = toge.m_Owner->m_Model->m_Locators->find("Bln");
     if (toge.m_BalloonLocator != nullptr) {
@@ -4102,8 +4094,8 @@ void Message::stateCreate() {
     {
         gfx::shapes::TextPane* pane = getTextPane();
         std::memset(pane->m_CharWork, 0, sizeof(pane->m_CharWork));
-        // FAKE: integer address: main's copy destination is not an inbounds GEP (BasicAA's inbounds-offset
-        // rule would let the post-RA scheduler hoist g_Manager's load).
+        // FAKE: the address goes through an integer, so that the compiler does not reorder the copy with the load
+        // of g_Manager.
         std::memcpy(reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(getTextPane()) +
                                            offsetof(gfx::shapes::TextPane, m_ShaderParams)),
                     SHADER_PARAMS, sizeof(SHADER_PARAMS));
@@ -4930,7 +4922,7 @@ void Message::statePrint() {
                         m_Selector = selector;
                         selector->setup(labelBuf, &m_Values, m_SelectFilter);
 
-                        // Main reads m_Selector again for each of these.
+                        // m_Selector is read again for each of these.
                         SetSelectorPos(m_Selector, selPos);
                         SetSelectorKeyWait(m_Selector, g_Manager->m_KeyLockFrames, m_SelectWaitFrame);
                         SetSelectorDefaultChoice(m_Selector, defaultChoice);
@@ -5109,7 +5101,7 @@ inline void CalcAnimAndSkip(gfx::models::DefaultObj* model) {
 
 /** Advances the window model's animation once and marks it to skip the main pass. */
 inline void CalcOwnerAnim(Message* owner) {
-    // FAKE: main reloads the model through `owner` here.
+    // FAKE: an empty asm makes the compiler read the model through `owner` again.
     FAKE_VALUE(owner);
     CalcAnimAndSkip(owner->m_Model);
 }
@@ -5249,7 +5241,7 @@ void Message::update() {
                     if (toge.m_ShownDir == 0 || toge.m_ShownDir == 1) {
                         math::Vec3 from = blnWorld;
                         from.set_z(0.0f);
-                        // FAKE: uninitialized storage: main skips zero-initializing `hit`.
+                        // FAKE: raw storage: a Vec3 would be cleared first, unlike in the original.
                         nn::util::Vector3f hitBuf;
                         math::Vec3* hit = reinterpret_cast<math::Vec3*>(&hitBuf);
                         f32 height = -tailWorld.get_y();
@@ -5432,7 +5424,7 @@ void Message::update() {
 
     if (m_Style->eventIcon) {
         s32 count = 0;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 2; i++) {
             if (!m_Icons[i].name.empty()) {
@@ -5546,8 +5538,7 @@ DoneTalkEnd:
         } else if (y + h >= 1080.0f) {
             h = 1080.0f - y;
         }
-        // Each destination is taken before its value (clang computes an assignment's right side first;
-        // main converts after reloading the object).
+        // Each destination is looked up before its value is converted.
         s32& scissorX = m_Scissor.top->m_Scissor[0];
         scissorX = static_cast<s32>(x);
         s32& scissorW = m_Scissor.top->m_Scissor[2];
@@ -5603,8 +5594,9 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
 
 /**
  * The SDK's MatrixSetRotateXyz (radians about x, then y, then z), inlined into updateToge for its zero
- * rotations. The statement order is main's: it decides the schedule of the whole block.
+ * rotations.
  */
+// The order of the statements decides the order of the instructions.
 inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     float32x4_t s, c;
     VectorSinCosEst(&s, &c, radian);

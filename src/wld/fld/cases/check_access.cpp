@@ -9,11 +9,15 @@
 #include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/fld/cases/check_hit.h"
 #include "wld/fld/player/manager.h"
 
 namespace wld {
 namespace fld {
 namespace cases {
+
+// The hit places whose cases show their balloon over the object.
+const u32 ACCESS_HIT_PLACES = collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE | collision::hit::HIT_PLACE_FLAG_FRONT;
 
 /** The one instance, which holds nothing itself. */
 Check_Access* Check_Access::instance() {
@@ -21,9 +25,9 @@ Check_Access* Check_Access::instance() {
     return &s_Instance;
 }
 
-/** Shows the access balloon over the object, for the case types that have one. */
+/** Shows the access balloon over the object, for the hit places that have one. */
 void Check_Access::onEntry(Obj* obj) {
-    if ((obj->m_TypeMask & 0x1004) != 0) {
+    if ((obj->m_TypeMask & ACCESS_HIT_PLACES) != 0) {
         ShowBalloon(obj);
     }
 }
@@ -42,18 +46,18 @@ void Check_Access::ShowBalloon(Obj* obj) {
 }
 
 /**
- * A talk through the player's partner's "access" contact (group 13) takes the balloon at once;
- * otherwise the access is offered while the player touches the character.
+ * Pressing the button at the object takes the access at once. Otherwise it is offered while the player touches the
+ * object, or, for a case of the access range, only taken back.
  */
 bool Check_Access::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     const char* locate = obj->m_Locate;
-    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, locate);
-    if (point != nullptr && (point->m_Flags & 0x22) != 0 &&
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(collision::hit::HIT_PLACE_BUTTON, chr, locate);
+    if (point != nullptr && (point->m_Flags & CONTACT_BEGAN) != 0 &&
         player::g_Manager->m_Param->canAccess(param->m_BalloonType)) {
         return true;
     }
-    _checkAccess(obj, chr, param->m_BalloonType, (obj->m_TypeMask & 0x1000) == 0);
+    _checkAccess(obj, chr, param->m_BalloonType, (obj->m_TypeMask & collision::hit::HIT_PLACE_FLAG_ACCESS_RANGE) == 0);
     return player::g_Manager->m_Param->isActionBalloon(std::string_view(obj->m_Locate, strlen(obj->m_Locate)));
 }
 
@@ -65,7 +69,7 @@ void Check_Access::onCancel(Obj* obj) {
 
 /** Shows the balloon again as the case is taken back. */
 void Check_Access::onUncancel(Obj* obj) {
-    if ((obj->m_TypeMask & 0x1004) != 0) {
+    if ((obj->m_TypeMask & ACCESS_HIT_PLACES) != 0) {
         ShowBalloon(obj);
     }
 }

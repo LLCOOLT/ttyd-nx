@@ -21,7 +21,7 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res_script.h"
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 using wld::fld::cases::Check_Access;
@@ -54,6 +54,19 @@ ObjHandle& ObjHandle::operator=(const ObjHandle& h) {
 
 using wld::fld::cases::Check_NpcOtherTalk;
 
+// The flags of a case (Obj::m_Flags, EntryFlag), under the names the scripts have for them.
+const s32 FLG_ONCE = 0x10;
+const s32 FLG_LOCK = 0x20;
+const s32 FLG_SYS_STOP = 0x40;
+const s32 FLG_WAIT = 0x80;
+const s32 FLG_NEAREST_CHECK = 0x100;
+const s32 FLG_OVER_WRITE = 0x200;
+const s32 FLG_UNIQUE = 0x400;
+const s32 FLG_BEGIN_MATCH = 0x800;
+const s32 FLG_CONTAINS_CHILD = 0x1000;
+const s32 FLG_NONPLAYABLE = 0x2000;
+const s32 FLG_FORCE_EXEC = 0x4000;
+const s32 FLG_PLAYER_NEAR = 0x8000;
 
 namespace {
 
@@ -204,7 +217,7 @@ ObjHandle EntryHitCore(const as::string& name, const as::string& hit_name, CScri
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     return CasesManager()->entry(data);
 }
 
@@ -258,7 +271,7 @@ ObjHandle EntryMapHitCore(const as::string& name, const as::string& hit_name, CS
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -312,7 +325,7 @@ ObjHandle EntryHitBodyCore(const as::string& name, const as::string& hit_name, C
     data.m_Type = TYPE_BODY;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     ObjHandle handle = CasesManager()->entry(data);
     AddBodyPlaces(handle);
@@ -367,7 +380,7 @@ ObjHandle EntryCrossCenterXCore(const as::string& name, const as::string& hit_na
     data.m_Type = TYPE_BODY;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     ObjHandle handle = CasesManager()->entry(data);
     AddBodyPlaces(handle);
@@ -396,7 +409,7 @@ ObjHandle EntryReleaseCore(const as::string& name, const as::string& hit_name, C
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -423,7 +436,7 @@ ObjHandle EntryPushMsecCore(const as::string& name, const as::string& hit_name, 
     SetScript(data, context);
     data.m_Callback = nullptr;
     SetParam(data, new Check_HitObjPushMsec::Work(push_msec));
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -451,7 +464,7 @@ ObjHandle EntryMapReleaseCore(const as::string& name, const as::string& hit_name
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -465,7 +478,7 @@ struct FakeEntryDataUninitFlags {
           m_Name(nullptr),
           m_Locate(""),
           m_Func(nullptr),
-          m_Count(1),
+          m_Priority(1),
           m_Callback(nullptr),
           m_Arg(nullptr),
           m_Arg2(nullptr) {
@@ -481,7 +494,7 @@ struct FakeEntryDataUninitFlags {
     const char* m_Locate;
     const char* m_Func;
     as::ScriptHandle m_Script;
-    s32 m_Count;
+    s32 m_Priority;
     EntryData::Callback m_Callback;
     any_unique m_Param;
     CScriptAny* m_Arg;
@@ -510,7 +523,7 @@ ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_n
     data.m_Func = func_name.c_str();
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -537,7 +550,7 @@ ObjHandle EntryPlayerPressedCore(const as::string& name, const as::string& hit_n
     data.m_Type = TYPE_PRESSED;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
+    data.m_Flags = FLG_CONTAINS_CHILD;
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -1013,7 +1026,6 @@ static ObjHandle EntryVariableIsTrueConstArg(const as::string& name, const as::s
     return EntryVariableIsTrueGetterCore(name, nullptr, func_name, arg, getter);
 }
 
-
 /** Lets the case answer to the hit place `hit_place` too. */
 static void AddHitPlace(ObjHandle handle, s32 hit_place) {
     if (Obj* obj = handle.get()) {
@@ -1227,8 +1239,8 @@ static void SetupCase(as::Context* context, EntryData& data, any_unique&& param,
         }
     }
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
-    data.m_Count = 1;
+    data.m_Flags = FLG_CONTAINS_CHILD;
+    data.m_Priority = wld::fld::cases::PRIORITY_NORMAL;
     SetCaseCheck<T>(data, param, any_unique());
 }
 
@@ -1282,7 +1294,7 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrH
     param->m_Npc = talk_npc;
     param->m_Chr = target_chr;
     param->m_ByChr = true;
-    // FAKE: pre-link barrier so target_chr.get() is not CSE'd across param's stores.
+    // FAKE: a call that the link removes. Until then the compiler must look the character up again below.
     if (!reinterpret_cast<fade::Manager*>(param)->main()) {
         FAKE_CLOBBER();
     }
@@ -1374,24 +1386,12 @@ HIDDEN void ResetVariableIsTrue(ObjHandle handle) {
     as::Context::current()->done();
 }
 
-// Script constants (`const as_s32 cases::Priority_Hurry`, ...): the priorities of the cases, the
-// flags of EntryFlag and the indices of the work variables a case's function gets.
+// Script constants (`const as_s32 cases::Priority_Hurry`, ...): the priorities of the cases and the indices
+// of the work variables a case's function gets. The flags are at the top of the file.
 const s32 Priority_Hurry = 0;
 const s32 Priority_Normal = 1;
 const s32 Priority_Delay = 2;
 const s32 Priority_END = 3;
-const s32 FLG_ONCE = 0x10;
-const s32 FLG_LOCK = 0x20;
-const s32 FLG_SYS_STOP = 0x40;
-const s32 FLG_WAIT = 0x80;
-const s32 FLG_NEAREST_CHECK = 0x100;
-const s32 FLG_OVER_WRITE = 0x200;
-const s32 FLG_UNIQUE = 0x400;
-const s32 FLG_BEGIN_MATCH = 0x800;
-const s32 FLG_CONTAINS_CHILD = 0x1000;
-const s32 FLG_NONPLAYABLE = 0x2000;
-const s32 FLG_FORCE_EXEC = 0x4000;
-const s32 FLG_PLAYER_NEAR = 0x8000;
 const s32 CasesObjLWArg_ObjName = 0;
 const s32 CasesObjLWArg_HitName = 1;
 

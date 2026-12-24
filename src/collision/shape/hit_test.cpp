@@ -1,3 +1,6 @@
+// The contact tests of every pair of collision shapes (collision::shape::IsHit), the tests that push two shapes
+// apart (CalcPush) and the tables they are registered in.
+
 #include "collision/shape/shape.h"
 #include "fake.h"
 
@@ -62,6 +65,7 @@ static inline bool HitCylinderPoint(const math::Vec3& bottom, const math::Vec3& 
     return true;
 }
 
+/** Whether two shapes touch, for every pair of kinds (registered by RegisterHitTests). */
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
     f32 r = a.radius;
@@ -72,8 +76,10 @@ bool IsHit(const Sphere& a, const Point& b) {
     return d.LengthSquared() < r * r;
 }
 
+/** The segment and the point are never tested: no hit. */
 bool IsHit(const Segment& a, const Point& b) { return false; }
 
+/** Whether the point lies in the box without rotation. */
 bool IsHit(const AABB& a, const Point& b) {
     math::Vec3 d = b.pos - a.center;
     if (d.get_z() > a.extent.get_z() || d.get_z() < -a.extent.get_z()) {
@@ -88,6 +94,7 @@ bool IsHit(const AABB& a, const Point& b) {
     return true;
 }
 
+/** Whether the point lies in the upright cylinder. */
 bool IsHit(const AACylinder& a, const Point& b) {
     f32 lengthSquared = a.height * a.height;
     math::Vec3 top = a.center;
@@ -95,6 +102,7 @@ bool IsHit(const AACylinder& a, const Point& b) {
     return HitCylinderPoint(a.center, top, lengthSquared, a.radius * a.radius, b.pos);
 }
 
+/** Whether the point lies in the box turned about y. */
 bool IsHit(const YAOBB& a, const Point& b) {
     math::Vec3 d = b.pos - a.GetCenter();
     if (d.get_z() > a.extent.get_z() || d.get_z() < -a.extent.get_z()) {
@@ -109,6 +117,7 @@ bool IsHit(const YAOBB& a, const Point& b) {
     return true;
 }
 
+/** Whether the point lies in the turned box. */
 bool IsHit(const OBB& a, const Point& b) {
     math::Vec3 extent = a.extent;
     math::Vec3 d = ToBoxSpace(a.matrix, a.GetCenter(), b.pos);
@@ -124,12 +133,16 @@ bool IsHit(const OBB& a, const Point& b) {
     return true;
 }
 
+/** Whether the point lies in the elliptic cylinder. */
 bool IsHit(const Ellipse& a, const Point& b) { return HitEllipsePoint(a.matrix, a.radiusX, a.radiusZ, a.height, b.pos); }
 
+/** Two segments are never tested: no hit. */
 bool IsHit(const Segment& a, const Segment& b) { return false; }
 
+/** Whether the segment meets the sphere. */
 bool IsHit(const Segment& a, const Sphere& b) { return HitSegmentSphere(a.start, a.end, b.center, b.radius); }
 
+/** Whether the segment meets the box without rotation. */
 bool IsHit(const Segment& a, const AABB& b) {
     math::Vec3 sum = a.start + a.end;
     math::Vec3 mid(sum.get_x() * 0.5f, sum.get_y() * 0.5f, sum.get_z() * 0.5f);
@@ -165,34 +178,41 @@ bool IsHit(const Segment& a, const AABB& b) {
     return true;
 }
 
+/** Whether the segment meets the upright cylinder. */
 bool IsHit(const Segment& a, const AACylinder& b) {
     return HitSegmentCylinder(a.start, a.end, b.center, b.radius, b.height);
 }
 
+/** Whether the segment meets the box turned about y. */
 bool IsHit(const Segment& a, const YAOBB& b) {
-    // FAKE: binding `end` and copying the extent by its vector give main's register and stack order.
+    // FAKE: a reference to `end` taken first and a copy of the extent, which only choose registers.
     const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
     return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
 }
 
+/** Whether the segment meets the turned box. */
 bool IsHit(const Segment& a, const OBB& b) {
-    // FAKE: `end` is bound and the extent copied as for YAOBB, for main's register order.
+    // FAKE: a reference to `end` taken first and a copy of the extent, which only choose registers.
     const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
     return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
 }
 
+/** The segment and the elliptic cylinder are never tested: no hit. */
 bool IsHit(const Segment& a, const Ellipse& b) { return false; }
 
+/** Whether two spheres meet. */
 bool IsHit(const Sphere& a, const Sphere& b) {
     f32 lengthSquared = (b.center - a.center).LengthSquared();
     f32 radius = a.radius + b.radius;
     return lengthSquared < radius * radius;
 }
 
+/** Whether the sphere meets the box without rotation. */
 bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.radius, b.center, b.extent); }
 
+/** Whether the sphere meets the upright cylinder. */
 bool IsHit(const Sphere& a, const AACylinder& b) {
     const math::Vec3& center = b.center;
     f32 top = b.height + center.get_y();
@@ -209,8 +229,7 @@ bool IsHit(const Sphere& a, const AACylinder& b) {
         }
     }
     f32 radius = a.radius;
-    // Kept (possibly original): the branch hint makes the early-out edges cold enough that block placement lays the
-    // `return true` block out right before the shared epilogue, as main.
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(radius > 0.0f, 1)) {
         if (std::fabs(d.get_y()) <= radius) {
             f32 bRadius = b.radius;
@@ -228,18 +247,22 @@ bool IsHit(const Sphere& a, const AACylinder& b) {
     return false;
 }
 
+/** Whether the sphere meets the box turned about y. */
 bool IsHit(const Sphere& a, const YAOBB& b) {
     math::Vec3 center = b.GetCenter();
     return HitSphereBox(a.center, a.radius, b.extent, center, b.matrix);
 }
 
+/** Whether the sphere meets the turned box. */
 bool IsHit(const Sphere& a, const OBB& b) {
     math::Vec3 center = b.GetCenter();
     return HitSphereBox(a.center, a.radius, b.extent, center, b.matrix);
 }
 
+/** Whether the sphere meets the elliptic cylinder. */
 bool IsHit(const Sphere& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
 
+/** Whether two boxes without rotation meet. */
 bool IsHit(const AABB& a, const AABB& b) {
     math::Vec3 d = a.center - b.center;
     if (std::fabs(d.get_x()) > (a.extent + b.extent).get_x()) {
@@ -254,12 +277,14 @@ bool IsHit(const AABB& a, const AABB& b) {
     return true;
 }
 
+/** Whether the box without rotation meets the upright cylinder. */
 bool IsHit(const AABB& a, const AACylinder& b) {
     return HitCylinderAABB(b.center, b.radius, b.height, a.center, a.extent);
 }
 
+/** Whether the box without rotation meets the box turned about y. */
 bool IsHit(const AABB& a, const YAOBB& b) {
-    // FAKE: binding `center` first gives main's register order.
+    // FAKE: a reference to `center` taken first, which only chooses registers.
     const math::Vec3& center = a.center;
     math::Mtx43 rotation;
     math::Vec3 boxCenter = b.GetCenter();
@@ -267,8 +292,9 @@ bool IsHit(const AABB& a, const YAOBB& b) {
     return HitBoxBox(b.extent, boxCenter, b.matrix, a.extent, center, rotation);
 }
 
+/** Whether the box without rotation meets the turned box. */
 bool IsHit(const AABB& a, const OBB& b) {
-    // FAKE: `center` is bound first as for YAOBB, for main's register order.
+    // FAKE: a reference to `center` taken first, which only chooses registers.
     const math::Vec3& center = a.center;
     math::Mtx43 rotation;
     math::Vec3 boxCenter = b.GetCenter();
@@ -276,36 +302,48 @@ bool IsHit(const AABB& a, const OBB& b) {
     return HitBoxBox(b.extent, boxCenter, b.matrix, a.extent, center, rotation);
 }
 
+/** Whether the box without rotation meets the elliptic cylinder. */
 bool IsHit(const AABB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
 
+/** Whether two upright cylinders meet. */
 bool IsHit(const AACylinder& a, const AACylinder& b) {
     return HitCylinderCylinder(a.center, a.radius, a.height, b.center, b.radius, b.height);
 }
 
+/** Whether the upright cylinder meets the box turned about y. */
 bool IsHit(const AACylinder& a, const YAOBB& b) { return HitCylinderYAOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
 
+/** Whether the upright cylinder meets the turned box. */
 bool IsHit(const AACylinder& a, const OBB& b) { return HitCylinderOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
 
+/** Whether the upright cylinder meets the elliptic cylinder. */
 bool IsHit(const AACylinder& a, const Ellipse& b) {
     math::Vec3 top = a.center;
     top.set_y(a.center.get_y() + a.height);
     return HitEllipsePoint(b.matrix, b.radiusX + a.radius, a.radius + b.radiusZ, a.height + b.height, top);
 }
 
+/** Whether two boxes turned about y meet. */
 bool IsHit(const YAOBB& a, const YAOBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
 
+/** Whether the box turned about y meets the turned box. */
 bool IsHit(const YAOBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
 
+/** Whether the box turned about y meets the elliptic cylinder. */
 bool IsHit(const YAOBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
 
+/** Whether two turned boxes meet. */
 bool IsHit(const OBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
 
+/** Whether the turned box meets the elliptic cylinder. */
 bool IsHit(const OBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
 
+/** Whether two elliptic cylinders meet. */
 bool IsHit(const Ellipse& a, const Ellipse& b) {
     return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, math::Vec3(a.matrix._m.val[3]));
 }
 
+/** How far `a` must move to leave `b`, for the pairs that push characters apart. */
 bool CalcPush(const AABB& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderAABB(b.center, b.radius, b.height, a.center, a.extent, push);
 }
@@ -330,6 +368,7 @@ bool CalcPush(const YAOBB& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderYAOBB(b.center, b.radius, b.height, a.matrix, a.extent, push);
 }
 
+/** Fills `dispatcher` with every IsHit above, for both argument orders. */
 void RegisterHitTests(util::TypeDispatcher<bool>& dispatcher) {
     dispatcher.addfunc_both<Sphere, Point>(IsHit);
     dispatcher.addfunc_both<Segment, Point>(IsHit);
@@ -368,6 +407,10 @@ void RegisterHitTests(util::TypeDispatcher<bool>& dispatcher) {
     dispatcher.addfunc_both<Ellipse, Ellipse>(IsHit);
 }
 
+/**
+ * Registers the tests that also give the push out of the other shape (StartGame). The name is invented after
+ * RegisterHitTests.
+ */
 void RegisterPushTests(util::TypeDispatcher<bool, math::Vec3&>& dispatcher) {
     dispatcher.addfunc_single<AABB, AACylinder>(CalcPush);
     dispatcher.addfunc_single<AACylinder, AABB>(CalcPush);

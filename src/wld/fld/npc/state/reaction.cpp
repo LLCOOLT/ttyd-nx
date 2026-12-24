@@ -76,8 +76,7 @@ void Reaction::postCollision(Npc* npc) {
                     ->m_Level > 2) {
                 return;
             }
-            // FAKE: an empty asm with a memory clobber: main reloads the level for the second test
-            // (no GVN merge), so the `< 3` is not folded to true.
+            // FAKE: the level is read again for the second test, which would be left out otherwise.
             FAKE_CLOBBER();
             hammerStart = static_cast<player::state::HammerKaitenSwing*>(manager->m_States[player::STATE_KAITEN_HAMMER_SWING].get())
                               ->m_Level < 3;
@@ -87,7 +86,7 @@ void Reaction::postCollision(Npc* npc) {
         (hitPlaces & collision::hit::HIT_PLACE_FLAG_KOURAHIT) == 0 &&
         (hitPlaces & collision::hit::HIT_PLACE_FLAG_BLASTHIT) == 0 && !hammerStart) {
         npc->m_ActionWork.m_ActionType = ACTION_TYPE_REACTION;
-        npc->m_ActionScripts.run(ACTION_TYPE_REACTION, npc->m_ActionStopMode);
+        npc->m_ActionScripts.run(ACTION_TYPE_REACTION, npc->m_ActionRunCtrl);
         npc->changeState(NPC_STATE_REACTION, false);
     }
 }

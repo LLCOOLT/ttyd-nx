@@ -22,7 +22,7 @@ struct IraiWork {
 };
 static_assert(sizeof(IraiWork) == 0x6b4, "IraiWork layout");
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) IraiWork* g_Work;
 extern __attribute__((visibility("hidden"))) s32 g_Wrk00;       // the request chosen
 

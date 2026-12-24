@@ -1,4 +1,4 @@
-// gfx::AuroraFilmRenderer.
+// gfx::AuroraFilmRenderer: the aurora film, waterfall, pond and bubble blower surfaces.
 
 #include "gfx/aurora_film_renderer.h"
 
@@ -18,7 +18,7 @@ namespace gfx {
 
 AuroraFilmRenderer::AuroraFilmRenderer(Manager& manager) : RenderObj(manager) {
     element::Manager::InitArg arg;
-    arg.m_Flag = false;
+    arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
     arg.m_Capacity = 0x400;
@@ -53,7 +53,7 @@ void AuroraFilmRenderer::calc() {
                                       m_DirLightDirection._v[2], 0.0f};
     constants->m_DirLightColor = {params.m_DirLightColor._v[0], params.m_DirLightColor._v[1],
                                   params.m_DirLightColor._v[2], 0.0f};
-    // The unique light flags and the second extra flag convert to float; the other two flags select 1 or 0.
+    // The flags become numbers for the shader.
     constants->m_UsesUniqueDirLight = {static_cast<f32>(m_WaterFallUsesUniqueDirLight),
                                        static_cast<f32>(m_PondUsesUniqueDirLight),
                                        static_cast<f32>(m_BubbleBlowerUsesUniqueDirLight), 0.0f};
@@ -96,14 +96,14 @@ void AuroraFilmRenderer::calc() {
     m_ElementManager->m_ViewMode = 2;
 }
 
-/** Draws the elements of model shader 0x23. */
+/** Draws the elements of RENDER_CATEGORY_BUBBLE_BLOWER. */
 void AuroraFilmRenderer::draw(CommandBuffer& buffer) {
     if (m_Models.empty()) {
         return;
     }
-    util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(9), true);
+    util::Collect(m_Models, m_ElementManager.get(), COLLECT_TYPE_DEFAULT, true);
     s32 count = m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == 0x23; },
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_BUBBLE_BLOWER; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count == 0) {
         return;
@@ -112,7 +112,7 @@ void AuroraFilmRenderer::draw(CommandBuffer& buffer) {
     std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTarget(buffer, 0);
     std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-    m_ElementManager->drawPicked(buffer, 1, 0x25);
+    m_ElementManager->drawPicked(buffer, element::KEEP_BLEND, MODEL_SHADER_AUTO);
 }
 
 /** Nothing to wait for: the caller may delete the object at once. */

@@ -54,102 +54,135 @@ namespace mobj = wld::fld::mobj;
 static void ConstructChrHandle(ChrHandle* self) {
     new (self) ChrHandle();
 }
+
 static void CopyConstructChrHandle(const ChrHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromPlayer(const PlayerHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromNpc(const NpcHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromParty(const PartyHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromItem(const ItemHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromGmap(const GmapHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void ConstructChrHandleFromMobj(const MobjHandle& h, ChrHandle* self) {
     new (self) ChrHandle(h);
 }
+
 static void DestructChrHandle(ChrHandle* self) {
     self->~ChrHandle();
 }
+
 static void ConstructPlayerHandle(PlayerHandle* self) {
     new (self) PlayerHandle();
 }
+
 static void ConstructPlayerHandleFromChr(const ChrHandle& h, PlayerHandle* self) {
     new (self) PlayerHandle(h);
 }
+
 static void CopyConstructPlayerHandle(const PlayerHandle& h, PlayerHandle* self) {
     new (self) PlayerHandle(h);
 }
+
 static void DestructPlayerHandle(PlayerHandle* self) {
     self->~PlayerHandle();
 }
+
 static void ConstructNpcHandle(NpcHandle* self) {
     new (self) NpcHandle();
 }
+
 static void ConstructNpcHandleFromChr(const ChrHandle& h, NpcHandle* self) {
     new (self) NpcHandle(h);
 }
+
 static void CopyConstructNpcHandle(const NpcHandle& h, NpcHandle* self) {
     new (self) NpcHandle(h);
 }
+
 static void DestructNpcHandle(NpcHandle* self) {
     self->~NpcHandle();
 }
+
 static void ConstructPartyHandle(PartyHandle* self) {
     new (self) PartyHandle();
 }
+
 static void ConstructPartyHandleFromChr(const ChrHandle& h, PartyHandle* self) {
     new (self) PartyHandle(h);
 }
+
 static void CopyConstructPartyHandle(const PartyHandle& h, PartyHandle* self) {
     new (self) PartyHandle(h);
 }
+
 static void DestructPartyHandle(PartyHandle* self) {
     self->~PartyHandle();
 }
+
 static void ConstructItemHandle(ItemHandle* self) {
     new (self) ItemHandle();
 }
+
 static void ConstructItemHandleFromChr(const ChrHandle& h, ItemHandle* self) {
     new (self) ItemHandle(h);
 }
+
 static void CopyConstructItemHandle(const ItemHandle& h, ItemHandle* self) {
     new (self) ItemHandle(h);
 }
+
 static void DestructItemHandle(ItemHandle* self) {
     self->~ItemHandle();
 }
+
 static void ConstructGmapHandle(GmapHandle* self) {
     new (self) GmapHandle();
 }
+
 static void ConstructGmapHandleFromChr(const ChrHandle& h, GmapHandle* self) {
     new (self) GmapHandle(h);
 }
+
 static void CopyConstructGmapHandle(const GmapHandle& h, GmapHandle* self) {
     new (self) GmapHandle(h);
 }
+
 static void DestructGmapHandle(GmapHandle* self) {
     self->~GmapHandle();
 }
+
 static void ConstructMobjHandle(MobjHandle* self) {
     new (self) MobjHandle();
 }
+
 static void ConstructMobjHandleFromChr(const ChrHandle& h, MobjHandle* self) {
     new (self) MobjHandle(h);
 }
+
 static void CopyConstructMobjHandle(const MobjHandle& h, MobjHandle* self) {
     new (self) MobjHandle(h);
 }
+
 static void DestructMobjHandle(MobjHandle* self) {
     self->~MobjHandle();
 }
+
 /** The character called `name`. */
 static ChrHandle GetChrHandle(const as::string& name) {
     return wld::chr::GetHandle(name.c_str(), ChrHandle());
@@ -166,12 +199,15 @@ static NpcHandle GetNpcHandle(const as::string& name) {
     as::Context* context = as::Context::current();
     return npc::GetHandle(id, NpcHandle(static_cast<Npc*>(context->m_Npc.get())));
 }
+
 static void ConstructNpcHandleIterator(npc::HandleIterator* self) {
     new (self) npc::HandleIterator();
 }
+
 static void DestructNpcHandleIterator(npc::HandleIterator* self) {
     self->~HandleIterator();
 }
+
 /** The list of all NPCs, without the first two of the manager's. */
 static npc::HandleList* CreateNpcHandleList() {
     std::list<Chr*> list = wld::fld::g_Manager->m_NpcManager->getChrList();
@@ -179,54 +215,67 @@ static npc::HandleList* CreateNpcHandleList() {
     list.pop_front();
     return new npc::HandleList(list);
 }
+
 /** The partner called `name`; the script's own partner for an empty name. */
 static PartyHandle GetPartyHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
     return party::GetHandle(id, PartyHandle(static_cast<Party*>(context->m_Party.get())));
 }
+
 static void ConstructPartyHandleIterator(party::HandleIterator* self) {
     new (self) party::HandleIterator();
 }
+
 static void DestructPartyHandleIterator(party::HandleIterator* self) {
     self->~HandleIterator();
 }
+
 /** The list of all partners. */
 static party::HandleList* CreatePartyHandleList() {
     return new party::HandleList(wld::fld::g_Manager->m_PartyManager->getChrList());
 }
+
 /** The item called `name`; the script's own item for an empty name. */
 static ItemHandle GetItemHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
     return item::GetHandle(id, ItemHandle(static_cast<Item*>(context->m_Item.get())));
 }
+
 static void ConstructItemHandleIterator(item::HandleIterator* self) {
     new (self) item::HandleIterator();
 }
+
 static void DestructItemHandleIterator(item::HandleIterator* self) {
     self->~HandleIterator();
 }
+
 /** The list of all items on the map. */
 static item::HandleList* CreateItemHandleList() {
     return new item::HandleList(wld::fld::g_Manager->m_ItemManager->getChrList());
 }
+
 /** The loaded map. */
 static GmapHandle GetGmapHandle() {
     return GmapHandle(wld::fld::gmap::g_Manager->getGmap());
 }
+
 /** The map object called `name`; the script's own map object for an empty name. */
 static MobjHandle GetMobjHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
     return mobj::GetHandle(id, MobjHandle(static_cast<Mobj*>(context->m_Mobj.get())));
 }
+
 static void ConstructMobjHandleIterator(mobj::HandleIterator* self) {
     new (self) mobj::HandleIterator();
 }
+
 static void DestructMobjHandleIterator(mobj::HandleIterator* self) {
     self->~HandleIterator();
 }
+
 /** The list of all map objects. */
 static mobj::HandleList* CreateMobjHandleList() {
     return new mobj::HandleList(wld::fld::g_Manager->m_MobjManager->getChrList());

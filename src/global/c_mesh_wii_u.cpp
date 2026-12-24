@@ -265,8 +265,10 @@ struct MeshHeaderV3 {
     nn::util::Vector3f max;
 };
 
+/** The version 1 header has no flags. */
 inline void ApplyHeaderFlags(CMeshWiiU*, const MeshHeaderV1&) {}
 
+/** Copies the flags of the header to the mesh. */
 template <typename H>
 inline void ApplyHeaderFlags(CMeshWiiU* mesh, const H& hdr) {
     mesh->m_Flags = hdr.flags;
@@ -277,7 +279,7 @@ inline void ReadVector(CCollisionReader* reader, nn::util::Vector3f& vec) {
     vec._v = reader->ReadVec3()._v;
 }
 
-/** / Reads the trailing fields shared across v1/v2/v3 headers and applies them to @p mesh. */
+/** Reads the fields that end the header of every version and applies them to `mesh`. */
 template <typename H>
 inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H& hdr) {
     reader->Read(&hdr.name);
@@ -313,8 +315,7 @@ void CMeshWiiU::Load(const void* data) {
     CCollisionReader* reader = const_cast<CCollisionReader*>(static_cast<const CCollisionReader*>(data));
     u8 b[4];
     reader->Read(&b);
-    // FAKE: keeps main's or-tree for the version, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi,
-    // bfi, orr); Reassociate re-sorts it by load order otherwise (as in CModelWiiU::Load).
+    // FAKE: the annotation keeps the order in which the bytes of the version are put together.
     u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
     u32 version = __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
     m_Flags = 0;

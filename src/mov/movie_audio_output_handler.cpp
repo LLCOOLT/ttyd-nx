@@ -18,7 +18,7 @@ namespace mov {
 static const s32 OUTPUT_SAMPLE_RATE = 48000;
 
 MovieAudioOutputHandler::~MovieAudioOutputHandler() {
-    // The members' destructors: m_FilledChunks, m_FreeChunks, m_OutputBuffers.
+    // The members are destroyed in the order m_FilledChunks, m_FreeChunks, m_OutputBuffers.
 }
 
 /** Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and creates its thread. */
@@ -344,7 +344,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
 
     s32 capacity;
     f64 ms;
-    // FAKE: weak branch weights lay the surround-sound arm out first, as main.
+    // FAKE: the branch weight only decides the order of the code.
     if (__builtin_expect_with_probability(channelCount <= 2, 0, 0.6)) {
         capacity = m_ChunkCapacity;
         ms = 10.0;
@@ -356,7 +356,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     s32 chunkSize = (s32)((f32)sampleRate * 16.0 * 0.125 / 1000.0 * ms * (f32)channelCount) & ~0x3f;
     m_ChunkSize = capacity < chunkSize ? capacity : chunkSize;
     s32 count;
-    // FAKE: weak branch weights: main falls into the fixed-count arm.
+    // FAKE: as above.
     if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         count = 0x30;
         m_ChunkCount = 0x30;
@@ -408,7 +408,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     return status;
 }
 
-/** Starts the audio output and the thread, stops it and closes it. */
+/** Starts the audio output and the thread. */
 MovieStatus MovieAudioOutputHandler::start() {
     nn::os::LockMutex(&m_Mutex);
     MovieClock* clock = m_Clock;

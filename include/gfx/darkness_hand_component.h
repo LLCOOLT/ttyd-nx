@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::DarknessHandComponent (RTTI: derives from gfx::ModelComponent): draws a model's shapes with the
+// gfx::DarknessHandComponent: draws a model's shapes with the
 // "darkness_hand" shader of the "forward" archive (chr::SetupDarknessEvent). Member names are invented.
 
 #include <memory>
@@ -19,7 +19,7 @@ public:
     ~DarknessHandComponent() override;
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    /** Nothing to set up (DefaultObj::getComponent). */
+    /** Nothing to set up. */
     void attach(models::DefaultObj* model) {}
 
     std::shared_ptr<Shader> m_Shader;  // 0x08

@@ -109,7 +109,7 @@ public:
     };
 
     void* m_Impl = nullptr;  // 0x00
-    int m_Error = 0;         // 0x08: save::data::JsonReader::version reads it
+    int m_Error = 0;         // 0x08: 0 while the document parses (save::data::JsonReader::error)
     int reserved_0c;         // 0x0c: not set by the constructor
     Position m_Position = {};  // 0x10: line -1
     State m_State = {};        // 0x20

@@ -1,7 +1,7 @@
 #pragma once
 
 // gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four Gerstner waves
-// (RTTI name). Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user
+// Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user
 // values. Member names are invented.
 
 #include <vector>
@@ -15,7 +15,7 @@ namespace gfx {
 
 class GerstnerWaveComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x31;
     static const s32 WAVE_COUNT = 4;
     // The size of a shape's constants.

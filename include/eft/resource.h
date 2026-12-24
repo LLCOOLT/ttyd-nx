@@ -24,8 +24,7 @@ struct Resource : public nn::util::IntrusiveListBaseNode<Resource> {
         m_IsReleasable = false;
         m_IsOpened = false;
     }
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
-    // reloads the pending list's tail after each new resource's node is set up.
+    // FAKE: the global operator new written out as one of the class (see eft::Emitter::operator new).
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
     /**
@@ -78,7 +77,7 @@ public:
 
     static const s32 RESIDENT_MAX = 64;
 
-    /** Inlined into eft::Manager::initialize. */
+    /** A manager with nothing loaded. */
     explicit ResourceManager(Manager* manager)
         : m_Manager(manager), m_RegisteredResources{}, m_StartupRequested(false),
           m_ReloadState(RELOAD_NONE), m_ReloadCount(0), m_ReloadIndices(nullptr) {

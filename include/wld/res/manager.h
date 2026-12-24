@@ -1,9 +1,8 @@
 #pragma once
 
-// wld::res::Manager: the world's resources, made by wld::Manager::initialize, which gives the pool 0x400
-// slots. Each resource sits in one of twelve lists, chosen by the current category: loading code pushes a
-// category, loads, and pops it again. The field's common data uses the categories 3, 4 and 8, the data
-// modules 9 and the script function CacheUnload 10. Unknown: who uses the others.
+// wld::res::Manager: the world's resources, made by wld::Manager::initialize. Each resource sits in one of
+// twelve lists, chosen by the current category: loading code pushes a category, loads, and pops it again. So
+// everything of one category can be let go at once.
 
 #include <string.h>
 
@@ -19,23 +18,50 @@
 namespace wld {
 namespace res {
 
+/**
+ * The categories in use: the lists of Manager::m_Lists, each released as a whole with unloadCategory. The names
+ * are invented. Nothing is loaded into 2, 7 and 11.
+ */
+enum Category : u32 {
+    // The manager's category before anything is pushed.
+    RES_CATEGORY_NONE = 0,
+    // What a battle loads; released when it ends.
+    RES_CATEGORY_BATTLE = 1,
+    // The common data (Manager::loadCommon): data modules, then scripts.
+    RES_CATEGORY_COMMON_DATA = 3,
+    RES_CATEGORY_COMMON_SCRIPT = 4,
+    // The map's resources, or those of a top-level scene without a map (scene::RES_CATEGORY_SCENE).
+    RES_CATEGORY_MAP = 5,
+    // The map's scripts (wld::fld::Manager::loadScripts).
+    RES_CATEGORY_MAP_SCRIPT = 6,
+    // The resource groups loaded by name (wld::btl::data::LoadResources) and the title's script.
+    RES_CATEGORY_COMMON = 8,
+    // The world's data modules (wld::Manager::loadData).
+    RES_CATEGORY_WORLD_DATA = 9,
+    // The data of maps loaded ahead of use (wld::fld::Manager::cacheLoad).
+    RES_CATEGORY_MAP_CACHE = 10,
+};
+
+/** Loads the world's resources and lets go of them. Loading a path twice gives the same resource. */
 class Manager {
 public:
     static const u32 CATEGORY_COUNT = 12;
 
     typedef nn::util::IntrusiveList<Res, nn::util::IntrusiveListBaseNodeTraits<Res> > List;
 
-    // FAKE: out of line in src/wld/res/manager.cpp: nothing of main outside the destructors stores the
-    // pool's or the manager's vtable, and a constructor inlined into it would make them external,
-    // reached through the GOT by the destructors.
+    /** Empty lists; the owner still has to give m_Alloc its memory. */
+    // FAKE: defined in src/wld/res/manager.cpp, not here, because the game has its code there.
     Manager();
+    /** Stops, and frees the memory of the resources. */
     virtual ~Manager();
 
+    /** Notes that the world has started. */
     void start() {
         if (!m_Enabled) {
             m_Enabled = true;
         }
     }
+    /** Notes that the world has shut down. */
     void stop() {
         if (m_Enabled) {
             m_Enabled = false;
@@ -47,14 +73,14 @@ public:
         m_CategoryStack.push_front(m_Category);
         m_Category = category;
     }
+    /** Makes the category that was current before the last pushCategory the current one again. */
     void popCategory();
 
     /**
      * The resource `path` of the current list, with one more reference; a new T is made, loaded (T::load with
      * `args`) and added when the list has none.
      */
-    // FAKE: noinline: main keeps Manager::load<T> instantiations out of line in callers (B_Title::exec, ModelSet::load,
-    // etc.) while ThinLTO inlines them.
+    // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
     template <class T, class... Args>
     __attribute__((noinline)) ResHandle load(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
@@ -71,8 +97,8 @@ public:
         m_Lists[m_Category].push_back(*res);
         return ResHandle(res);
     }
-    /** load with T::loadNow in place of T::load: the resource is read at once. The name is invented. */
-    // FAKE: noinline: main keeps Manager::loadNow<T> instantiations out of line in callers while ThinLTO inlines them.
+    /** The same with T::loadNow in place of T::load: the file is read before it returns. */
+    // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
     template <class T, class... Args>
     __attribute__((noinline)) ResHandle loadNow(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
@@ -116,26 +142,20 @@ public:
 };
 static_assert(sizeof(Manager) == 0x118, "wld::res::Manager layout");
 
-// The resources.
-// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
+// Two pointers to the one manager: wld::Manager deletes it through the first, everything else uses the second.
+// Kept (possibly original): hidden visibility, as the game's code reaches the first one directly.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
-// The resources as the scenes and the common loader reach them.
 extern Manager* g_ResManager;
 
-/**
- * Manager::pushCategory as the callers outside the manager have it: the stack and the current
- * category are each reached through g_ResManager again.
- */
+/** Manager::pushCategory of the one manager. */
 inline void PushCategory(u32 category) {
     g_ResManager->m_CategoryStack.push_front(g_ResManager->m_Category);
     g_ResManager->m_Category = category;
 }
 
-/**
- * Releases the resource of a handle passed by value (the callers that release two resources one
- * after the other give each temporary handle its own stack slot: an argument passed by value has
- * no lifetime markers, so the two slots are not shared).
- */
+/** Releases the resource of `handle`. */
+// Kept (possibly original): the handle is passed by value, which gives each call's handle its own place on the
+// stack, as in the game.
 inline void ReleaseHandle(Manager* manager, ResHandle handle) {
     manager->release(handle);
 }

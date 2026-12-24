@@ -1,3 +1,4 @@
+// as::Handle: copying and comparing, and lookups of handles for other files.
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -21,45 +22,37 @@ bool Handle<T>::operator==(const Handle& handle) const {
     return get() == handle.get();
 }
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): the game has the code of both instances in this file.
 template class Handle<Script>;
 template class Handle<Context>;
 
-/**
- * ScriptHandle(script), out of line (src/as/handle/handle.cpp): ThinLTO inlines it into other units only at
- * the link, so the caller's own optimisation cannot see that a loop that takes a handle to an unregistered
- * script never ends (Manager::destroyScripts).
- */
+/** ScriptHandle(script), for the loop of Manager::destroyScripts (see as/handle.h). */
 ScriptHandle ScriptHandle::Make(Script* script) {
     return ScriptHandle(script);
 }
 
-// FAKE: get() out of line (no symbol of its own in main) for MobjBreakReaction, where main inlines the
-// context's lookup only at the link.
+/** The live context `handle` names, or null, for MobjBreakReaction. */
+// FAKE: get() in another file than its caller, so that it is inlined only at the link.
 Context* GetContextAtLink(const ContextHandle& handle) {
     return handle.get();
 }
 
-// FAKE: the same for a script handle, for Npc::switchAll, where main also inlines the script's lookups only
-// at the link.
+/** The live script `handle` names, or null, for Npc::switchAll. */
+// FAKE: get() in another file than its caller, so that it is inlined only at the link.
 Script* GetScriptAtLink(const ScriptHandle& handle) {
     return handle.get();
 }
 
-// FAKE: the empty handle of FindScriptAtLink, written serial, pointer, index (the index store of the
-// constructor is dead and removed). With the pointer stored last, as by ScriptHandle(), InstCombine merges it
-// with the found path's pointer store (one store of a phi); main stores the pointer on each path
-// (puniModeChangeAway).
+/** The empty handle FindScriptAtLink returns. */
+// FAKE: sets the index a second time, so that the pointer is not the member stored last.
 static ScriptHandle EmptyScriptHandle() {
     ScriptHandle handle;
     handle.m_Index = HandlePtr::INVALID_INDEX;
     return handle;
 }
 
-// FAKE: a copy of Manager::findScript (no symbol of its own in main) for puniModeChangeAway, where main
-// inlines findScript only at the link. Inlined earlier, the handle's pointer store of both returns becomes
-// one store of a phi; main keeps one store per return. Manager::findScript itself stays noinline
-// (src/as/context.cpp).
+/** The loaded script named `name`, for puniModeChangeAway. */
+// FAKE: a copy of Manager::findScript in another file than its caller, so that it is inlined only at the link.
 ScriptHandle FindScriptAtLink(Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();

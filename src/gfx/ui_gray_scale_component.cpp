@@ -1,4 +1,5 @@
-// gfx::UiGrayScaleComponent.
+// gfx::UiGrayScaleComponent: draws a model in grey, the whole model at one rate or each material at its own.
+// The rate goes to every shape's effect parameters.
 
 #include "gfx/ui_gray_scale_component.h"
 
@@ -37,9 +38,7 @@ void UiGrayScaleComponent::calc() {
         return;
     }
     for (size_t i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
-        // FAKE: __builtin_expect_with_probability: keeps the material-rate arm first in LSR's IVUsers order
-        // (s32 shl/ashr indexing) while placing it before the LSR-indexed m_Rate arm in block layout, and
-        // keeps m_ShapeDraws[i].get() separate per arm until the load.
+        // FAKE: the branch weight only decides the order of the code.
         if (__builtin_expect_with_probability(m_Rate == 0.0f, 0, 0.51)) {
             u16 materialIndex = (GetG3dModel(m_Model)->GetShape(0) + i)->GetResource()->GetMaterialIndex();
             models::ShapeDraw* draw = m_Model->m_ShapeDraws[static_cast<s32>(i)].get();

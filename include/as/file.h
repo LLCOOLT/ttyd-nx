@@ -21,13 +21,15 @@ public:
 
     /** Does nothing. */
     virtual void update();
-    /** Loads the file named m_Path, waiting for it or not. */
-    virtual void load();
+    /** Starts loading the file m_Path on the loading thread; isReady tells when it is there. */
     virtual void loadAsync();
+    /** Loads the file m_Path before it returns. */
+    virtual void loadNow();
     /** Whether the data is loaded. */
     virtual bool isReady();
-    /** The file's data and size, or null and 0 if it is not loaded. */
+    /** The file's data, or null if it is not loaded. */
     virtual const u8* getData();
+    /** The size of the data in bytes, 0 if it is not loaded. */
     virtual s32 getSize();
 
     char m_Path[0x80];

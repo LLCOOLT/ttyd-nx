@@ -1,7 +1,9 @@
 #pragma once
 
 // The boss units' battle events behind the btl::unit::boss natives. The names are invented after
-// the natives that call them (docs/NAME_PROVENANCE.md). A step takes whether the native is called for the first time and returns non-zero when it is finished.
+// the natives that call them (docs/NAME_PROVENANCE.md). Each is described at its definition. One that takes
+// `isFirstCall`, whether the native is called for the first time, works
+// over several frames: it returns non-zero when it is finished.
 
 #include "types.h"
 
@@ -10,6 +12,7 @@ namespace btl {
 namespace unit {
 namespace boss {
 
+// The Shadow Queen (black_peach.cpp).
 void QueenKankyakuDeleteEvt();
 s32 QueenHandSmallEntryEvt(bool isFirstCall);
 s32 QueenHandSmallRecoveryEvt(bool isFirstCall);
@@ -30,10 +33,12 @@ s32 QueenHandSmallDrag3Evt(bool isFirstCall);
 s32 QueenHandSmall1000hand1Evt(bool isFirstCall);
 s32 QueenHandSmall1000hand2Evt(bool isFirstCall);
 s32 PeachHand1000DarkDrag1Evt(bool isFirstCall);
+// The Smorg (moamoa.cpp).
 void MoamoaGuruguru();
 s32 MoamoaBomb(bool isFirstCall);
 void Moamoa1On();
 void Moamoa2On();
+// The X-Naut horde (gundan_zako_group1.cpp to gundan_zako_group3.cpp).
 void ZakogunExtInit1();
 void ZakogunExtInit2();
 void ZakogunExtInit3();
@@ -45,10 +50,7 @@ void ZakogunStartSukima(s32 arg);
 s32 ZakogunAttack2(bool isFirstCall);
 s32 ZakogunAttack2Yusuri(bool isFirstCall);
 s32 ZakogunAttack32(bool isFirstCall);
-/**
- * The satellites of Magnus von Grapple 2.0 (battenSatelliteToInside, ...ToOutside): move the
- * unit `unitId`'s satellites in, or `num` of them out; non-zero when done.
- */
+/** The satellites of Sir Grodus, the unit `unitId`: all fly back to him, or `num` of them out from him. */
 s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num);
 s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num);
 

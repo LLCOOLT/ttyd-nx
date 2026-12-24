@@ -96,7 +96,10 @@ public:
     /** Stops the build threads and frees the scripts and contexts. */
     void finalize();
 
-    /** AngelScript's configuration groups, used once no script is being built. */
+    /**
+     * AngelScript's configuration groups: what is registered between beginConfigGroup and endConfigGroup can be
+     * taken out of the engine again by the group's name. All three wait until no script is being built.
+     */
     void beginConfigGroup(const char* name);
     void endConfigGroup();
     void removeConfigGroup(const char* name);
@@ -174,16 +177,16 @@ public:
     /** The loaded script whose file is `path`. */
     ScriptHandle findScriptByPath(const char* path);
     /**
-     * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
-     * control `runCtrl` and CREATE_* flags. Lets the script's functions be found from every other
-     * script, or not.
+     * Lets the functions of `script` and of the scripts it imports be found from every other script, or not
+     * (m_GlobalSearch). Only the scripts still marked with m_SearchChanged are visited.
      */
     void setGlobalSearch(Script* script, bool global);
-    /**
-     * The same after marking every script to be visited. Inlined in the script loaders, except where
-     * openScript and openScriptNow found the script by path (a call site the inliner takes as cold).
-     */
+    /** The same for the script `script` names, after marking every script. */
     void setGlobalSearch(const ScriptHandle& script, bool global);
+    /**
+     * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
+     * control `runCtrl` and CREATE_* flags.
+     */
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);
     /** The same for the script function `func` (its declaration `decl`). */
@@ -204,17 +207,17 @@ public:
     void updateThreaded();
     /** Loads the script's file and the scripts it imports; false while one is still loading. */
     bool loadScript(const ScriptHandle& script);
-    // FAKE: the same with the handle passed by value. The frame updates build their handle in a
-    // stack slot of its own, which they do not share with their later temporaries: an argument
-    // passed by value is the temporary clang gives no lifetime.
+    /** loadScript for the frame updates. */
+    // FAKE: the handle is passed by value only because that gives it a place of its own on the stack.
     bool load(ScriptHandle script) { return loadScript(script); }
     /**
      * Builds a loaded script's module and binds its imports; false if it is not ready, or left for a
      * later frame. `force` builds it whatever the frame's count is.
      */
     bool buildScript(const ScriptHandle& script, bool force);
-    /** The two steps of buildScript. */
+    /** The first step of buildScript: makes the script's module from its source or byte code. */
     bool compileScript(Script* script);
+    /** The second step: connects the functions the script imports; false when one of them is missing. */
     bool bindScript(Script* script);
     /** Drops one use of the script; the last one stops its contexts. */
     void releaseScript(const ScriptHandle& script);
@@ -252,15 +255,13 @@ public:
      * The context the calling thread is executing, or null outside a script. The AngelScript
      * context's custom pointer holds its as::Context.
      */
-    // FAKE: always_inline. main inlines it into Context::current() everywhere; a unit with a few cold
-    // current() calls makes clang defer that inlining (its inline cost "increases the cost of inlining
-    // current in other contexts"), and the natives lose the null tests of the lookup.
+    // FAKE: always_inline: the game has a copy at every use.
     __attribute__((always_inline)) Context* getCurrentContext() {
         if (g_ProxyAS == nullptr) {
             return nullptr;
         }
-        // FAKE: the index is used zero-extended (uxtw), so the game's IProxy::GetThreadIndex
-        // probably returns an unsigned int; lib/angelscript's as_proxy.h declares int.
+        // FAKE: the index is taken as unsigned, here and below. Guess: the game's IProxy::GetThreadIndex returns
+        // an unsigned int; lib/angelscript's as_proxy.h declares int.
         u32 thread = g_ProxyAS->GetThreadIndex();
         asIScriptContext* context = m_CurrentContexts[thread];
         if (context == nullptr) {
@@ -275,7 +276,7 @@ public:
      */
     static void pushContext(Context* context);
     static void popContext() {
-        // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
+        // FAKE: the index is taken as unsigned (see getCurrentContext).
         u32 thread = g_ProxyAS->GetThreadIndex();
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
         g_Manager->m_ContextDepths[thread]--;
@@ -287,7 +288,7 @@ public:
 
     /** The same without the null checks: only valid while the thread runs a script. */
     Context* getRunningContext() {
-        // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
+        // FAKE: the index is taken as unsigned (see getCurrentContext).
         u32 thread = g_ProxyAS->GetThreadIndex();
         return static_cast<Context*>(m_CurrentContexts[thread]->GetCustomPointer());
     }
@@ -363,11 +364,10 @@ inline bool Manager::dispatch(Context* context) {
 }
 
 // The number of manager updates, which set_skip_counter's counter counts.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
 // The number of scripts built since the frame started: the build stops at two a frame.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
-// file.
+// Kept (possibly original): hidden visibility.
 extern __attribute__((visibility("hidden"))) s32 g_FrameBuildCount;
 // Set while a manager exists.
 extern bool g_ManagerExists;

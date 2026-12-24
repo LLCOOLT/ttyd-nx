@@ -515,7 +515,7 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 
 /**
  * The motion ids of each character (ExtNpcID_*) and motion (ExtAnimeID_Stay, _Walk, _Run), ended by -1. Not
- * const: the original counts the ids at run time.
+ * const: the game counts the ids at run time.
  */
 static s16 s_NpcAnime[10][3][5] = {
     {{0, 1, 2, 3, -1}, {4, 5, 6, 7, -1}, {8, 9, 10, 11, -1}},
@@ -647,7 +647,7 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     s_NpcNum = nanNpcChrNum;
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, nanNpcChrNum);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
-    // The count and the 64-bit index are two counters: the 32-bit test is kept (cmp w, w).
+    // Two counters, as in the game: the count is 32 bits wide and the index 64.
     s64 index = 0;
     for (s32 i = 0; i < s_NpcNum; i++, index++) {
         wld::fld::nannpc::Id id;

@@ -21,6 +21,41 @@ namespace boss {
 // of MoamoaBomb) instead of along its chain.
 const u16 EXT_MOAMOA_FLAG_DRIVEN = 1;
 
+// ExtMoamoa::type: the look (s_MoamoaGroups). From KINODEBU to KONARI: the passengers of the train that the Smorg
+// holds.
+const s32 EXT_MOAMOA_TYPE_MOA = 0;
+const s32 EXT_MOAMOA_TYPE_MOAB = 1;
+const s32 EXT_MOAMOA_TYPE_KINODEBU = 2;
+const s32 EXT_MOAMOA_TYPE_PUKU = 3;
+const s32 EXT_MOAMOA_TYPE_POWAN = 4;
+const s32 EXT_MOAMOA_TYPE_SMOKO = 5;
+const s32 EXT_MOAMOA_TYPE_ROSE = 6;
+const s32 EXT_MOAMOA_TYPE_PAPAB = 7;
+const s32 EXT_MOAMOA_TYPE_MAMAB = 8;
+const s32 EXT_MOAMOA_TYPE_KONARI = 9;
+const s32 EXT_MOAMOA_TYPE_MOA_WAIT_B = 10;  // nothing sets it
+
+// ExtMoamoa::group: the groups of the two looks (the runs of s_MoamoaEntries).
+const s32 EXT_MOAMOA_GROUP_MOA = 0;
+const s32 EXT_MOAMOA_GROUP_MOAB = 3;
+
+// ExtMoamoaWork::stage.
+const s32 EXT_MOAMOA_STAGE_NONE = 0;
+const s32 EXT_MOAMOA_STAGE_TENTACLES = 1;  // Moamoa1On
+const s32 EXT_MOAMOA_STAGE_MOUTH = 2;      // Moamoa2On
+
+// The unit works of the body that hold the unit ids of its limbs (-1 once a limb is gone).
+const s32 MOAMOA_WORK_TENTACLE_C = 3;
+const s32 MOAMOA_WORK_TENTACLE_B = 4;
+const s32 MOAMOA_WORK_TENTACLE_A = 5;
+const s32 MOAMOA_WORK_MOUTH = 6;
+
+// The first chain after those of tentacle A, B, C and the mouth (ExtMoamoa::chain); the rest are the body's.
+const s32 EXT_MOAMOA_CHAIN_END_TENTACLE_A = 6;
+const s32 EXT_MOAMOA_CHAIN_END_TENTACLE_B = 12;
+const s32 EXT_MOAMOA_CHAIN_END_TENTACLE_C = 18;
+const s32 EXT_MOAMOA_CHAIN_END_MOUTH = 36;
+
 /** One moamoa of the swarm (0xa0 bytes). */
 struct ExtMoamoa {
     u16 flags;  // 0x00 (EXT_MOAMOA_FLAG_*)
@@ -41,8 +76,7 @@ struct ExtMoamoa {
     f32 ratio;  // 0x34
     // The model whose joints its chain runs between (one of ExtMoamoaWork::chainModels).
     ModelHandle model;  // 0x38
-    // Its model (the GameCube release's group_tbl).
-    s32 type;  // 0x58
+    s32 type;  // 0x58: EXT_MOAMOA_TYPE_*
     u8 pad_5c[0x60 - 0x5c];
     // The unit work naming the unit it belongs to; -1 once that unit is gone.
     const UnitWork* owner;  // 0x60
@@ -73,6 +107,8 @@ enum ExtMoamoaModelSlot {
     EXT_MOAMOA_MODEL_NUM = 5,
 };
 
+// The number of moamoa in the swarm.
+const s32 EXT_MOAMOA_NUM = 750;
 // The number of chains (g_MoamoaChainBones).
 const s32 EXT_MOAMOA_CHAIN_NUM = 61;
 
@@ -119,8 +155,7 @@ struct ExtMoamoaWork {
     f32 scale;          // 0x96c
     // The frames MoamoaBomb scatters the swarm at most.
     f32 bombTime;       // 0x970
-    // 1 with the tentacles (Moamoa1On), 2 with the mouth (Moamoa2On), 0 before.
-    s32 stage;          // 0x974
+    s32 stage;          // 0x974: EXT_MOAMOA_STAGE_*
     u8 pad_978[0x980 - 0x978];
 };
 static_assert(sizeof(ExtMoamoaWork) == 0x980, "ExtMoamoaWork layout");
@@ -128,13 +163,13 @@ static_assert(offsetof(ExtMoamoaWork, bodyWork) == 0x938, "ExtMoamoaWork layout"
 static_assert(offsetof(ExtMoamoaWork, stage) == 0x974, "ExtMoamoaWork layout");
 
 // The swarm's work.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
 // The random numbers of the natives, seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;
 
 /**
- * The joints each chain of moamoa runs between: tentacles C, B and A (0-17), the mouth (18-35), the legs
+ * The joints each chain of moamoa runs between: the three tentacles (0-17), the mouth (18-35), the legs
  * (36-59) and the centre (60). Shared with the field's swarm (rsh_06).
  */
 extern const char* g_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2];

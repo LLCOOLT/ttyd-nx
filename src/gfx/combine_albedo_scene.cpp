@@ -1,5 +1,5 @@
-// gfx::CombineAlbedoScene: draws the combined albedo of the models that ask for one. The functions stand in
-// the order in which the game's lambda types are numbered.
+// gfx::CombineAlbedoScene: draws the combined albedo (all colour layers in one picture) of the models that
+// ask for one.
 
 #include "gfx/combine_albedo_scene.h"
 
@@ -115,9 +115,9 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         buffer.current().SetBlendState(&m_AlphaMaxBlend);
         m_Manager->m_Renderer->clearDrawCache();
         if (count > 0) {
-            u64 shaderType = forAfterReflection ? 0x1b : 0x1a;
+            u64 shaderType = forAfterReflection ? MODEL_SHADER_COMBINE_SHADING : MODEL_SHADER_COMBINE;
             buffer.current().SetDepthStencilState(&m_DepthTestWrite);
-            list.draw(buffer, variant, 5, shaderType);
+            list.draw(buffer, variant, element::KEEP_BLEND_AND_DEPTH, shaderType);
             if (!usesShared) {
                 // The frame buffer's colour is copied into the core's texture.
                 nvnCommandBufferBarrier(buffer.currentNvn(),
@@ -262,7 +262,6 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     addTarget("128x128", 128, 128);
 }
 
-/** The finalizer's own destructor finalizes the states. */
 CombineAlbedoScene::~CombineAlbedoScene() {}
 
 /** Finalizes the states, then SceneObj::destroy; never deleted at once. */
@@ -278,12 +277,12 @@ void CombineAlbedoScene::draw(CommandBuffer& buffer) {
     drawPost(buffer);
 }
 
-/** Collects the scene's models with the manager's update flag 0x40 cleared for the time. */
+/** Collects the draw elements of the scene's models, also of those outside the view. */
 void CombineAlbedoScene::prepareDraw() {
-    m_Manager->m_UpdateFlags &= ~0x40ull;
+    m_Manager->m_UpdateFlags &= ~UPDATE_CULLS_MODELS;
     setRendererView();
     CollectModels(m_Models, m_ElementManager.get(), m_Pass, true);
-    m_Manager->m_UpdateFlags |= 0x40;
+    m_Manager->m_UpdateFlags |= UPDATE_CULLS_MODELS;
 }
 
 /** Makes the mips of the component's combined albedo with m_MipmapShader. */

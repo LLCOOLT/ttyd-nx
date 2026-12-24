@@ -251,8 +251,7 @@ public:
     /** An entry of the play history: a voice's name and what happened to it. */
     class PlayList {
     public:
-        // FAKE: the name is cleared by a loop: while the loop is there, the
-        // flags' bool conversions are sunk to its exit in reverse order, as the original has them.
+        // FAKE: the name is cleared by a loop, which only fixes the order of the stores of the flags.
         PlayList(const char* name_, bool start_, bool loop_, bool stop_) : start(), loop(), stop() {
             for (s32 i = 0; i < 0x80; i++) {
                 name[i] = 0;

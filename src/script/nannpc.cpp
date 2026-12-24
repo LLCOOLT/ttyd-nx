@@ -25,7 +25,7 @@ using wld::fld::nannpc::NanNpc;
 using wld::fld::nannpc::MassNpc;
 
 namespace mri {
-/** Shows and hides the punis' models of the Great Tree. */
+/** Shows and hides the Punies' models of the Great Tree. */
 void ExtDispOn();
 void ExtDispOff();
 }  // namespace mri
@@ -128,7 +128,7 @@ static void SetScaleZ(s32 index, const f32 sz) {
 
 /** Sets the size of `num` members of the crowd from `start_index` on. */
 static void ArraySetScale(s32 start_index, s32 num, const math::Vec3& scale) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test before the loop and the unsigned end make the compiler count in 64 bits, as in the game.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             NanNpc* npc = Find(start_index + i);
@@ -142,7 +142,7 @@ static void ArraySetScale(s32 start_index, s32 num, const math::Vec3& scale) {
 
 /** Sets the size of `num` members of the crowd from `start_index` on, along the x axis. */
 static void ArraySetScaleX(s32 start_index, s32 num, const f32 sx) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->scale.set_x(sx);
@@ -153,7 +153,7 @@ static void ArraySetScaleX(s32 start_index, s32 num, const f32 sx) {
 
 /** Sets the size of `num` members of the crowd from `start_index` on, along the y axis. */
 static void ArraySetScaleY(s32 start_index, s32 num, const f32 sy) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->scale.set_y(sy);
@@ -164,7 +164,7 @@ static void ArraySetScaleY(s32 start_index, s32 num, const f32 sy) {
 
 /** Sets the size of `num` members of the crowd from `start_index` on, along the z axis. */
 static void ArraySetScaleZ(s32 start_index, s32 num, const f32 sz) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->scale.set_z(sz);
@@ -181,7 +181,7 @@ static void SetRotX(s32 index, const f32 rx) {
 
 /** Sets the rotation of `num` members of the crowd from `start_index` on about the x axis. */
 static void ArraySetRotX(s32 start_index, s32 num, const f32 rx) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->rotX = rx;
@@ -198,7 +198,7 @@ static void SetRotZ(s32 index, const f32 rz) {
 
 /** Sets the rotation of `num` members of the crowd from `start_index` on about the z axis. */
 static void ArraySetRotZ(s32 start_index, s32 num, const f32 rz) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->rotZ = rz;
@@ -229,7 +229,7 @@ static void SetRotCenterX(s32 index, const f32 x) {
 
 /** Sets the x position of the point that `num` members of the crowd from `start_index` on turn around. */
 static void ArraySetRotCenterX(s32 start_index, s32 num, const f32 x) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->rotCenterX = x;
@@ -246,7 +246,7 @@ static void SetRotCenterY(s32 index, const f32 y) {
 
 /** Sets the y position of the point that `num` members of the crowd from `start_index` on turn around. */
 static void ArraySetRotCenterY(s32 start_index, s32 num, const f32 y) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->rotCenterY = y;
@@ -277,7 +277,7 @@ static void SetBasePosX(s32 index, const f32 x) {
 
 /** Sets the x position of the base point of `num` members of the crowd from `start_index` on. */
 static void ArraySetBasePosX(s32 start_index, s32 num, const f32 x) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->basePosX = x;
@@ -294,7 +294,7 @@ static void SetBasePosY(s32 index, const f32 y) {
 
 /** Sets the y position of the base point of `num` members of the crowd from `start_index` on. */
 static void ArraySetBasePosY(s32 start_index, s32 num, const f32 y) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->basePosY = y;
@@ -387,7 +387,7 @@ static void NFlagOn(s32 index, s32 flag) {
 
 /** Sets flags of `num` members of the crowd from `start_index` on. */
 static void ArrayNFlagOn(s32 start_index, s32 num, s32 flag) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->flags |= flag;
@@ -404,7 +404,7 @@ static void NFlagOff(s32 index, s32 flag) {
 
 /** Clears flags of `num` members of the crowd from `start_index` on. */
 static void ArrayNFlagOff(s32 start_index, s32 num, s32 flag) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         s64 i = 0;
         do {
@@ -423,7 +423,7 @@ static void PpFlagOn(s32 index, s32 flag) {
 
 /** Sets flags of the paper of `num` members of the crowd from `start_index` on. */
 static void ArrayPpFlagOn(s32 start_index, s32 num, s32 flag) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->flags |= flag;
@@ -441,7 +441,7 @@ static void PpFlagOff(s32 index, s32 flag) {
 /** Clears flags of the paper of `num` members of the crowd from `start_index` on. */
 static void ArrayPpFlagOff(s32 start_index, s32 num, s32 flag) {
     const s32 mask = ~flag;
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Find(start_index + i)->paper->flags &= mask;
@@ -575,7 +575,7 @@ static inline void SetPeraDirFix(MassNpc* paper, bool fix) {
  * Keeps the paper of `num` members of the crowd from `start_index` on from turning, or lets it turn again.
  */
 static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
-    // FAKE: guard and zero-extended bound steer the loop's widened counter
+    // FAKE: the test and the unsigned end, as in the first loop of this file.
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             MassNpc* paper = Find(start_index + i)->paper;
@@ -614,7 +614,7 @@ static f32 CameraYaw() {
     return yaw;
 }
 
-/** Turns the crowd NPC `index` to `codeLook` (0 to 3); `direct` turns its paper at once. */
+/** Turns the crowd NPC `index` to `codeLook` (0 and 2 are left, 1 and 3 right); `direct` turns its paper at once. */
 static void Look(s32 index, s32 codeLook, bool direct) {
     f32 camRy = CameraView()->m_RotDeg.GetY();
     f32 base;
@@ -666,7 +666,7 @@ static void Look(s32 index, s32 codeLook, bool direct) {
     as::Context::current()->done();
 }
 
-/** Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3). */
+/** Turns `num` crowd NPCs from `start_index` to `codeLook` (0 and 2 are left, 1 and 3 right). */
 static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
     if (!(codeLook >= 0 && codeLook < 4)) {
         return;
@@ -772,7 +772,7 @@ static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook
     }
 }
 
-/** Shows the large crowd (the Great Tree's punis on the mri maps). */
+/** Shows the large crowd (the Great Tree's Punies on the mri maps). */
 static void ext_disp_on() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
         mri::ExtDispOn();
@@ -782,7 +782,7 @@ static void ext_disp_on() {
     as::Context::current()->done();
 }
 
-/** Hides the large crowd (the Great Tree's punis on the mri maps). */
+/** Hides the large crowd (the Great Tree's Punies on the mri maps). */
 static void ext_disp_off() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
         mri::ExtDispOff();

@@ -1,4 +1,4 @@
-// gfx::DecalShieldComponent.
+// gfx::DecalShieldComponent: the shapes of a model that keep the decals off.
 
 #include "gfx/decal_shield_component.h"
 

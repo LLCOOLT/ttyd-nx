@@ -1,20 +1,24 @@
-// The Suki (Showstopper) special move (after the GameCube release's sac_suki.c).
+// The Suki (Showstopper) special move (after the GameCube release's sac_suki.c): rows of buttons are pressed in order
+// before the time runs out, and each finished row raises the chance to defeat the enemies at once.
 
 #include <algorithm>
 #include <random>
 #include <string.h>
 
 #include "fake.h"
+#include "math/interp.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/effect.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/sac/steps.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/ui/ui_suki.h"
@@ -50,8 +54,8 @@ inline s32 RandInt(s32 max) {
 }  // namespace
 
 /**
- * One frame of the star stone: rising from Mario (1-4), the result's spin (5-7) and the flight to
- * the camera from the chosen attack point (9).
+ * One frame of the star stone: it rises from Mario and leaves, comes back to spin over him for each finished row, and
+ * at the end flies from the attack points to the camera (SAC_STAR_STONE_*, SAC_SUKI_STAR_STONE_*).
  */
 static void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -59,15 +63,15 @@ static void main_star() {
     unit::BTLUNIT* mario = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* u = g_BattleWork->m_Units[i];
-        if (u != nullptr && u->m_KindId == UNITKIND_MARIO && u->m_Belong == 0) {
+        if (u != nullptr && u->m_KindId == UNITKIND_MARIO && u->m_Belong == unit::BTL_BELONG_PLAYER) {
             mario = u;
             break;
         }
     }
 
     switch (star.m_Step) {
-    case 1:
-        star.m_Step = 2;
+    case SAC_STAR_STONE_RISE_START:
+        star.m_Step = SAC_STAR_STONE_RISE;
         star.m_Frame = 0.0f;
         star.m_Star = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 5, false);
         star.m_Pos = mario->m_Position;
@@ -81,15 +85,15 @@ static void main_star() {
                                         star.m_Pos.get_y() * ui::g_DispScale, star.m_Pos.get_z() * ui::g_DispScale,
                                         snd::Fade(0.0f), 0.0f, 1.0f);
         // fall through
-    case 2:
+    case SAC_STAR_STONE_RISE:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(star.m_Frame) <= 100) {
-            star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 0, static_cast<s32>(star.m_Frame), 100, false));
-            star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100, false));
-            star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0, static_cast<s32>(star.m_Frame), 100, false));
-            f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle, as MainMuki: the original broadcasts the scale out of the z lane of
-            // (0, 0, s) (zip2/uzp1/ext), not with a dup.
+            star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 100, false));
+            star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 100, false));
+            star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 100, false));
+            f32 s = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 100, false);
+            // FAKE: the scale is copied from the vector's z into x and y instead of being set three times; the
+            // original has the extra vector step.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
@@ -97,29 +101,29 @@ static void main_star() {
             star.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
         star.m_Rot.set_y(
-            IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
+            IntplValue(0.0f, 2160.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(star.m_Frame), 120, false));
         if (static_cast<s32>(star.m_Frame) >= 120) {
-            star.m_Step = 3;
+            star.m_Step = SAC_STAR_STONE_LEAVE;
             star.m_Frame = 0.0f;
             star.m_Start = star.m_Pos;
             star.m_End.set_y(300.0f);
         }
         break;
-    case 3:
+    case SAC_STAR_STONE_LEAVE:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
         star.m_Frame = std::min(star.m_Frame, 60.0f);
-        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 1, static_cast<s32>(star.m_Frame), 60, false));
+        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), math::MOVE_TYPE_ACCEL, static_cast<s32>(star.m_Frame), 60, false));
         if (static_cast<s32>(star.m_Frame) >= 60) {
             snd::se::Stop(star.m_Se, snd::Fade(0.0f));
-            star.m_Step = 4;
+            star.m_Step = SAC_STAR_STONE_AWAY;
             star.m_Frame = 0.0f;
             star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             star.m_Pos = math::Vec3(0.0f, 300.0f, 0.0f);
             star.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
         break;
-    case 5:
-        star.m_Step = 6;
+    case SAC_SUKI_STAR_STONE_CHEER_START:
+        star.m_Step = SAC_SUKI_STAR_STONE_CHEER;
         star.m_Frame = 0.0f;
         star.m_Pos = mario->m_Position;
         star.m_Pos.set_y(star.m_Pos.get_y() + 100.0f);
@@ -157,43 +161,43 @@ static void main_star() {
             break;
         }
         break;
-    case 6:
+    case SAC_SUKI_STAR_STONE_CHEER:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
         star.m_Frame = std::min(star.m_Frame, 40.0f);
         star.m_Rot.set_y(
-            IntplValue(0.0f, 1440.0f, 0, static_cast<s32>(star.m_Frame), 40, false));
+            IntplValue(0.0f, 1440.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 40, false));
         if (static_cast<s32>(star.m_Frame) >= 40) {
-            star.m_Step = 7;
+            star.m_Step = SAC_SUKI_STAR_STONE_CHEER_LEAVE;
             star.m_Frame = 0.0f;
         }
         break;
-    case 7:
+    case SAC_SUKI_STAR_STONE_CHEER_LEAVE:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
         star.m_Frame = std::min(star.m_Frame, 30.0f);
-        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 4, static_cast<s32>(star.m_Frame), 30, false));
+        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), math::MOVE_TYPE_DECEL, static_cast<s32>(star.m_Frame), 30, false));
         if (static_cast<s32>(star.m_Frame) >= 30) {
             snd::se::Stop(star.m_Se, snd::Fade(0.0f));
-            star.m_Step = 4;
+            star.m_Step = SAC_STAR_STONE_AWAY;
             star.m_Frame = 0.0f;
             star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             star.m_Pos = math::Vec3(0.0f, 300.0f, 0.0f);
             star.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
         break;
-    case 8:
+    case SAC_SUKI_STAR_STONE_ATTACK_WAIT:
         ac->m_Suki.m_Alpha = 4;
         break;
-    case 9:
+    case SAC_SUKI_STAR_STONE_ATTACK:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
         star.m_Frame = std::min(star.m_Frame, 20.0f);
-        star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 0, static_cast<s32>(star.m_Frame), 20, false));
-        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 1, static_cast<s32>(star.m_Frame), 20, false));
-        star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0, static_cast<s32>(star.m_Frame), 20, false));
+        star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 20, false));
+        star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), math::MOVE_TYPE_ACCEL, static_cast<s32>(star.m_Frame), 20, false));
+        star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), math::MOVE_TYPE_LINEAR, static_cast<s32>(star.m_Frame), 20, false));
         star.m_Scale.set_x(
-            IntplValue(0.75f, 2.0f, 3, static_cast<s32>(star.m_Frame), 20, false));
+            IntplValue(0.75f, 2.0f, math::MOVE_TYPE_TRIPLE_ACCEL, static_cast<s32>(star.m_Frame), 20, false));
         ac->m_Suki.m_Alpha = 7;
         if (static_cast<s32>(star.m_Frame) >= 20) {
-            star.m_Step = 8;
+            star.m_Step = SAC_SUKI_STAR_STONE_ATTACK_WAIT;
             star.m_Frame = 0.0f;
         }
         break;
@@ -223,8 +227,8 @@ static void main_star() {
 static void main_step(BattleWork* wp) {
     ACWork* ac = wp->m_AC;
     switch (ac->m_Suki.m_Step) {
-    case 1: {
-        ac->m_Suki.m_Step = 2;
+    case SAC_SUKI_STEP_START: {
+        ac->m_Suki.m_Step = SAC_SUKI_STEP_ROW_IN;
         ac->m_Suki.m_Timer = 0.0f;
         ac->m_Suki.m_FirstRound = true;
         ui::UISuki* ui = wp->m_UIManager->getUI<ui::UISuki>();
@@ -235,13 +239,13 @@ static void main_step(BattleWork* wp) {
         ui->m_State = ui::SUKI_STATE_SHOWN;
     }
         // fall through
-    case 2:
+    case SAC_SUKI_STEP_ROW_IN:
         if (ac->m_Suki.m_Result == 0) {
             ac->m_Suki.m_Cursor =
-                math::Vec3(IntplValue(-1000.0f, 0.0f, 4, static_cast<s32>(ac->m_Suki.m_Timer), 15, false), -45.0f, 0.0f);
+                math::Vec3(IntplValue(-1000.0f, 0.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_Suki.m_Timer), 15, false), -45.0f, 0.0f);
         }
         if (ac->m_Suki.m_FirstRound) {
-            if (ac->m_Suki.m_StarStone.m_Step != 4) {
+            if (ac->m_Suki.m_StarStone.m_Step != SAC_STAR_STONE_AWAY) {
                 break;
             }
             ac->m_Suki.m_FirstRound = false;
@@ -255,93 +259,93 @@ static void main_step(BattleWork* wp) {
                 ac->m_Suki.m_Time = baseTime + addTime * ac->m_Suki.m_Result;
                 for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
                     if (i < ac->m_Suki.m_KeyNum) {
-                        ac->m_Suki.m_Keys[i].m_State = 1;
+                        ac->m_Suki.m_Keys[i].m_State = SAC_SUKI_KEY_PICK;
                     } else {
-                        ac->m_Suki.m_Keys[i].m_State = 0;
+                        ac->m_Suki.m_Keys[i].m_State = SAC_SUKI_KEY_NONE;
                     }
                 }
             } else {
                 for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
-                    ac->m_Suki.m_Keys[i].m_State = 0;
+                    ac->m_Suki.m_Keys[i].m_State = SAC_SUKI_KEY_NONE;
                 }
             }
         }
-        ac->m_Suki.m_Scroll = IntplValue(-80.0f, 0.0f, 0, static_cast<s32>(ac->m_Suki.m_Timer), 15, false);
+        ac->m_Suki.m_Scroll = IntplValue(-80.0f, 0.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_Suki.m_Timer), 15, false);
         ac->m_Suki.m_Timer += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_Suki.m_Timer) >= 15) {
             if (ac->m_Suki.m_Result >= 5) {
-                ac->m_Suki.m_Step = 7;
+                ac->m_Suki.m_Step = SAC_SUKI_STEP_END;
                 ac->m_Suki.m_Timer = 0.0f;
-                ac->m_Suki.m_StarStone.m_Step = 8;
+                ac->m_Suki.m_StarStone.m_Step = SAC_SUKI_STAR_STONE_ATTACK_WAIT;
             } else {
-                ac->m_Suki.m_Step = 5;
+                ac->m_Suki.m_Step = SAC_SUKI_STEP_INPUT;
             }
             ac->m_Suki.m_Cursor = math::Vec3(0.0f, -45.0f, 0.0f);
         }
         break;
-    case 3:
+    case SAC_SUKI_STEP_FAILED:
         ac->m_Suki.m_Timer += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_Suki.m_Timer) >= 60) {
-            ac->m_Suki.m_Step = 4;
+            ac->m_Suki.m_Step = SAC_SUKI_STEP_ROW_OUT;
             ac->m_Suki.m_Timer = 0.0f;
         }
         break;
-    case 4:
+    case SAC_SUKI_STEP_ROW_OUT:
         if (ac->m_Suki.m_FirstRound) {
-            if (ac->m_Suki.m_StarStone.m_Step != 4) {
+            if (ac->m_Suki.m_StarStone.m_Step != SAC_STAR_STONE_AWAY) {
                 break;
             }
             ac->m_Suki.m_FirstRound = false;
             memcpy(ac->m_Suki.m_PrevKeys, ac->m_Suki.m_Keys, sizeof(ac->m_Suki.m_Keys));
             for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
-                ac->m_Suki.m_Keys[i].m_State = 0;
+                ac->m_Suki.m_Keys[i].m_State = SAC_SUKI_KEY_NONE;
             }
             ac->m_Suki.m_PrevInput = ac->m_Suki.m_Input;
         }
-        ac->m_Suki.m_Scroll = IntplValue(-60.0f, 0.0f, 0, static_cast<s32>(ac->m_Suki.m_Timer), 15, false);
+        ac->m_Suki.m_Scroll = IntplValue(-60.0f, 0.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_Suki.m_Timer), 15, false);
         ac->m_Suki.m_Timer += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_Suki.m_Timer) >= 15) {
-            ac->m_Suki.m_Step = 7;
+            ac->m_Suki.m_Step = SAC_SUKI_STEP_END;
             ac->m_Suki.m_Timer = 0.0f;
-            ac->m_Suki.m_StarStone.m_Step = 8;
+            ac->m_Suki.m_StarStone.m_Step = SAC_SUKI_STAR_STONE_ATTACK_WAIT;
         }
         break;
-    case 5: {
+    case SAC_SUKI_STEP_INPUT: {
         ac->m_Suki.m_Time -= pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_Suki.m_Time) <= 0) {
-            ac->m_Suki.m_Step = 3;
+            ac->m_Suki.m_Step = SAC_SUKI_STEP_FAILED;
             ac->m_Suki.m_Timer = 0.0f;
             ac->m_Suki.m_FirstRound = true;
-            ac->m_AttackAC = 0x23;
-            ac->m_ResultAC = 2;
+            ac->m_AttackAC = ac::ACATTACK_SAC_ICHIGEKI_KORORI;
+            ac->m_ResultAC = ac::ACRESULT_FAILED_LATE;
         } else {
             u32 trg = g_BtlPads[0].m_Trigger[0];
             if (trg & (BTLPAD_A | BTLPAD_B | BTLPAD_X | BTLPAD_Y)) {
                 if (trg & ac->m_Suki.m_Keys[ac->m_Suki.m_Input].m_Key) {
                     ac->m_Suki.m_Input++;
                     if (ac->m_Suki.m_Input >= ac->m_Suki.m_KeyNum) {
-                        ac->m_Suki.m_Step = 6;
+                        ac->m_Suki.m_Step = SAC_SUKI_STEP_ROW_DONE;
                         ac->m_Suki.m_Timer = 0.0f;
                     }
                 } else {
-                    ac->m_Suki.m_Step = 3;
+                    ac->m_Suki.m_Step = SAC_SUKI_STEP_FAILED;
                     ac->m_Suki.m_Timer = 0.0f;
                     ac->m_Suki.m_FirstRound = true;
-                    ac->m_AttackAC = 0x23;
-                    ac->m_ResultAC = 4;
+                    ac->m_AttackAC = ac::ACATTACK_SAC_ICHIGEKI_KORORI;
+                    ac->m_ResultAC = ac::ACRESULT_MISS;
                 }
             } else if (trg & (BTLPAD_TRIGGERLEFT | BTLPAD_TRIGGERRIGHT | BTLPAD_STICK_UP | BTLPAD_STICK_DOWN |
                               BTLPAD_STICK_LEFT | BTLPAD_STICK_RIGHT)) {
-                ac->m_Suki.m_Step = 3;
+                ac->m_Suki.m_Step = SAC_SUKI_STEP_FAILED;
                 ac->m_Suki.m_Timer = 0.0f;
                 ac->m_Suki.m_FirstRound = true;
-                ac->m_AttackAC = 0x23;
-                ac->m_ResultAC = 4;
+                ac->m_AttackAC = ac::ACATTACK_SAC_ICHIGEKI_KORORI;
+                ac->m_ResultAC = ac::ACRESULT_MISS;
             }
         }
         break;
     }
-    case 7:
+    case SAC_SUKI_STEP_END:
         if (ac->m_Suki.m_Timer == 0.0f) {
             ui::UISuki* ui = wp->m_UIManager->getUI<ui::UISuki>();
             ui->hide();
@@ -353,20 +357,20 @@ static void main_step(BattleWork* wp) {
         ac->m_Suki.m_Timer += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_Suki.m_Timer) <= 30) {
             ac->m_Suki.m_Cursor =
-                math::Vec3(IntplValue(0.0f, -1000.0f, 4, static_cast<s32>(ac->m_Suki.m_Timer), 30, false), -45.0f, 0.0f);
+                math::Vec3(IntplValue(0.0f, -1000.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_Suki.m_Timer), 30, false), -45.0f, 0.0f);
         }
         break;
-    case 6: {
+    case SAC_SUKI_STEP_ROW_DONE: {
         ac->m_Suki.m_FirstRound = true;
-        ac->m_Suki.m_StarStone.m_Step = 5;
-        ac->m_Suki.m_Step = 2;
+        ac->m_Suki.m_StarStone.m_Step = SAC_SUKI_STAR_STONE_CHEER_START;
+        ac->m_Suki.m_Step = SAC_SUKI_STEP_ROW_IN;
         ac->m_Suki.m_Timer = 0.0f;
         ac->m_Suki.m_Result++;
         as::ContextHandle handle = unit::RunEvent("nice_event", "sac_nice_event_suki", 0);
         s32 nice = std::min(ac->m_Suki.m_Result, 5) + 1;
         handle.getLW_Var(0).setInt(nice);
-        ac->m_AttackAC = 0x23;
-        ac->m_ResultAC = 3;
+        ac->m_AttackAC = ac::ACATTACK_SAC_ICHIGEKI_KORORI;
+        ac->m_ResultAC = ac::ACRESULT_SUCCESS;
         break;
     }
     default:
@@ -379,13 +383,13 @@ static void main_step(BattleWork* wp) {
  * running.
  */
 static void main_keys() {
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled completely.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
         ACWork* ac = g_BattleWork->m_AC;
         SacSukiWork::Key& key = ac->m_Suki.m_Keys[i];
-        if (key.m_State == 1) {
-            key.m_State = 2;
+        if (key.m_State == SAC_SUKI_KEY_PICK) {
+            key.m_State = SAC_SUKI_KEY_SHOWN;
             key.m_Pos = math::Vec3((ac->m_Suki.m_KeyNum - 1) * -30.0f + i * 60.0f, -40.0f, 0.0f);
             const u32 buttons[4] = {BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y};
             u32 btn;
@@ -417,12 +421,11 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_StarStone.m_Vel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        // FAKE: a link-time guard keeps the star stone's memset apart from the ones below, as the
-        // original stores it first.
+        // FAKE: never runs; it keeps the star stone cleared before the rest.
         if (chr::IsAlbedoPrelinkGuard()) {
             FAKE_CLOBBER();
         }
-        ac->m_Suki.m_Step = 0;
+        ac->m_Suki.m_Step = SAC_SUKI_STEP_NONE;
         ac->m_Suki.m_Timer = 0.0f;
         ac->m_Suki.m_Arg = 0;
         ac->m_Suki.m_Result = 0;
@@ -433,16 +436,16 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_Scroll = 0.0f;
         ac->m_Suki.m_Cursor = math::Vec3(0.0f, 0.0f, 0.0f);
         for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
-            ac->m_Suki.m_Keys[i].m_State = 0;
+            ac->m_Suki.m_Keys[i].m_State = SAC_SUKI_KEY_NONE;
             ac->m_Suki.m_Keys[i].reserved_4 = 0;
             ac->m_Suki.m_Keys[i].m_Key = 0;
             ac->m_Suki.m_Keys[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-            ac->m_Suki.m_PrevKeys[i].m_State = 0;
+            ac->m_Suki.m_PrevKeys[i].m_State = SAC_SUKI_KEY_NONE;
             ac->m_Suki.m_PrevKeys[i].reserved_4 = 0;
             ac->m_Suki.m_PrevKeys[i].m_Key = 0;
             ac->m_Suki.m_PrevKeys[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
         }
-        ac->m_Suki.m_StarStone.m_Step = 0;
+        ac->m_Suki.m_StarStone.m_Step = SAC_STAR_STONE_NONE;
         ac->m_Suki.m_StarStone.m_Frame = 0.0f;
         ac->m_Suki.m_StarStone.m_Star.reset();
         ac->m_Suki.m_StarStone.m_Se.Invalidate();
@@ -467,7 +470,7 @@ s32 MainSuki(bool first, s32 arg) {
         strcpy(ac->m_Suki.m_ImageNames[4], "sac_suki_img4");
         strcpy(ac->m_Suki.m_ImageNames[5], "sac_suki_img5");
         ac->m_Suki.m_Cursor = math::Vec3(0.0f, -1000.0f, 0.0f);
-        ac->m_ResultAC = 0;
+        ac->m_ResultAC = ac::ACRESULT_NONE;
     }
     main_step(wp);
     main_keys();

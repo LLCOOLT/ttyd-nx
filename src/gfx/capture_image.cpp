@@ -1,5 +1,4 @@
 // gfx::CaptureImage: copies of the frame that the menus, the transitions and the battle draw.
-// _writeStencilMask comes before the constructor because the game's lambda types are numbered in that order.
 
 #include <cstring>
 
@@ -58,7 +57,7 @@ void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 widt
 
 }  // namespace
 
-/** Writes the stencil mask of the scene's elements of model shader 0xd (name from its lambda's RTTI). */
+/** Writes the stencil mask of the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW. */
 void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     if (!m_WritesStencilMask) {
         return;
@@ -69,8 +68,8 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     }
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-    s32 count = m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 0xd; },
-                                                  0);
+    s32 count = m_Scene->m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW; }, 0);
     if (count <= 0) {
         return;
     }
@@ -87,11 +86,11 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     } else {
         buffer.current().SetDepthStencilState(&m_MaskDepthStencil);
     }
-    // Pass 11 of the renderer's views, which drawPicked culls against.
+    // View 11 of the renderer, which drawPicked culls against.
     Manager* manager = m_Manager;
     manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
@@ -432,9 +431,7 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
             for (s32 sampler = 0; sampler < count; sampler++) {
                 if (suffix == nullptr ||
                     std::strcmp(materialObj->GetResource()->GetSamplerName(sampler), suffix) == 0) {
-                    // FAKE: the capture's view and slot are handed over in place as a TextureRef : the
-                    // original reads the new slot only after storing the new view, and reads the view again
-                    // for the change test.
+                    // FAKE: the view and the slot are handed over in one TextureRef made in place.
                     materialObj->SetTexture(sampler,
                                             reinterpret_cast<const nn::g3d::TextureRef&>(m_StackTextures[index]));
                 }

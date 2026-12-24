@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::cam::Viewproj (RTTI name): a view and a projection, the base of the renderer's cameras
-// (gfx::Camera) and of the field camera's states (wld::cam::MainCamera, wld::cam::Manager). Its parts are
-// separate objects without RTTI; their member names, and the class names Projection, View and Shake, are
-// invented from what the cam script natives and the Viewproj constructor do with them. The parts write the
-// Viewproj's matrices through pointers to them.
+// gfx::cam::Viewproj: a view and a projection, the base of the renderer's cameras (gfx::Camera) and of the
+// field camera's states (wld::cam::MainCamera, wld::cam::Manager). The names of its parts, Projection, View
+// and Shake, and of their members are invented. The parts write the Viewproj's matrices through pointers to
+// them.
 
 #include "math/matrix.h"
 #include "nn/g3d/g3d_ViewVolume.h"
@@ -34,13 +33,11 @@ public:
 
     /** Applies the zoom to the volume: works out m_ZoomResult and moves the four sides. */
     void calcZoom(f32* left, f32* right, f32* bottom, f32* top);
-    /**
-     * Makes it an orthographic projection. Its callers pass an argument it never reads (the natives true).
-     */
+    /** Makes it an orthographic projection. `ignored` is never read (the scripts pass true). */
     void setTypeToOrtho(bool ignored);
     /**
-     * Makes it a perspective projection from m_FovyRad and m_Aspect; the argument is not read either (the
-     * natives pass false).
+     * Makes it a perspective projection from m_FovyRad and m_Aspect. `ignored` is never read (the scripts
+     * pass false).
      */
     void setTypeToPerspective(bool ignored);
     /** Zooms into part of the screen. */
@@ -52,7 +49,7 @@ public:
         m_ZoomClipping = clipping;
     }
     void setFovyScale(f32 scale) { m_FovyScale = scale; }
-    /** A perspective projection. */
+    /** Sets a perspective projection. */
     void setPerspective(f32 fovyDeg, f32 aspect, f32 near, f32 far) {
         m_Near = near;
         m_Far = far;
@@ -61,7 +58,7 @@ public:
         m_FovyRad = nn::util::DegreeToRadian(fovyDeg);
         setTypeToPerspective(false);
     }
-    /** An orthographic projection. */
+    /** Sets an orthographic projection. */
     void setOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far) {
         m_OrthoLeft = left;
         m_OrthoRight = right;
@@ -71,7 +68,7 @@ public:
         m_Far = far;
         setTypeToOrtho(false);
     }
-    /** No zoom. */
+    /** Takes the zoom off. */
     void clearZoom() {
         m_ZoomCenterX = 0.0f;
         m_ZoomCenterY = 0.0f;
@@ -127,17 +124,17 @@ public:
     View(math::Mtx43* viewMtx, math::Mtx43* invViewMtx, const math::Mtx44* projMtx,
          math::Mtx44* viewProjMtx, RenderView* renderView, Projection* projection);
 
-    /** From eye, at and up. */
+    /** Works the view out from the eye, the look-at point and the up vector. */
     void calcLookAt(bool ignored = false);
-    /** From eye, at and the twist. */
+    /** Works the view out from the eye, the look-at point and the twist. */
     void calcAim(bool ignored = false);
-    /** From eye and the rotation. */
+    /** Works the view out from the eye and the rotation. */
     void calcRotCam(bool ignored = false);
-    /** From at, the target rotation and the target distance. */
+    /** Works the view out from the look-at point, the target rotation and the target distance. */
     void calcTarget(bool ignored = false);
     /** Sets eye and the rotation in radians, then calcRotCam. */
     void setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad);
-    /** m_TargetRotRad from m_TargetRotDeg, then calcTarget. */
+    /** Takes the target rotation in degrees (m_TargetRotDeg), then calcTarget. */
     void calcTargetDeg(bool ignored = false);
     /**
      * The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets are all zero
@@ -149,13 +146,15 @@ public:
      * looks in.
      */
     void getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const;
-    /** The direction alone. */
+    /** The direction the view looks in. */
     nn::util::Vector3fType getDir() const;
     /** Writes the matrices and the render view from the look-at that the calc* members set up. */
     inline void updateMatrices();
-    /** The offsets applied on top of the view. */
+    /** Sets the offset of the eye that is applied on top of the view. */
     void setExtPosOffset(const nn::util::Vector3f& offset) { m_ExtPosOffset._v = offset._v; }
+    /** Sets the turn about the look-at point that is applied on top of the view, in degrees. */
     void setExtTargetRotDegOffset(const nn::util::Vector3f& offset) { m_ExtTargetRotDegOffset._v = offset._v; }
+    /** Sets the factor of the distance to the look-at point that is applied on top of the view. */
     void setExtTargetDistanceScale(f32 scale) { m_ExtTargetDistanceScale = scale; }
     /** Sets at, the target rotation in degrees and the target distance, then calcTarget. */
     void setTargetDeg(const nn::util::Vector3f& at, const nn::util::Vector3f& targetRotDeg, f32 targetDistance) {

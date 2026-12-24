@@ -63,8 +63,8 @@ T Getter<G>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
 }
 
 /** Runs the script function `getter` to its end and gives the value it returns. */
-// FAKE: always_inline; the game inlines every pointer getter into its lambda, where a plain
-// inline function stays a call.
+// FAKE: always_inline; the game has every pointer getter inlined in its lambda, where a plain inline function
+// stays a call.
 template <class G>
 template <class T>
 __attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -84,8 +84,8 @@ __attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* gett
 }
 
 /** The script engine's own context behind `handle`. */
-// FAKE: the game reaches the new context's AngelScript context through three unchecked handle table
-// lookups, probably an accessor of the as/context unit.
+// FAKE: the context is looked up through three handle table reads without a test, as the game does; probably a
+// function of as::Context.
 inline asIScriptContext* ArgScriptContext(const as::ContextHandle& handle) {
     as::HandlePtr* ptr = as::g_HandleTable[handle.m_Index].ptr;
     ptr = as::g_HandleTable[ptr->m_HandleIndex].ptr;
@@ -185,7 +185,7 @@ std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, con
 }
 
 /** Runs the script function `getter` to its end and gives the text it returns. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 template <>
 template <>
 __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -203,7 +203,6 @@ __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std:
     }
     return std::string(value->data(), value->size());
 }
-
 
 /** Runs the script function `getter`, which returns a G, and gives its value as a T. */
 // FAKE: always_inline, as for the pointer getters.
@@ -375,9 +374,8 @@ inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name
 }
 
 /** What is left of adding a coloured line to the debug menu: only the copy of its path. */
-// FAKE: the colour is passed by reference: the game's labels, separators and breaks keep their
-// colour parameter live (the callers without one pass ColorType_num), which a by-value parameter
-// the release build drops would not.
+// FAKE: the colour is passed by reference. As a value that nothing reads the compiler would drop it, but the
+// game's callers pass it.
 static void AddColorEntry(const char* path, const ui::ColorType& displayColorType) {
     std::string entry(path);
 }
@@ -495,7 +493,7 @@ void DebugWindow::Release() {
     }
 }
 
-// FAKE: `used` keeps the empty member, which main has too, though nothing refers to it.
+// FAKE: `used` keeps the empty member, which the game has too, though nothing refers to it.
 __attribute__((used)) void DebugWindow::Update() {}
 
 DebugWindow::~DebugWindow() {
@@ -571,10 +569,8 @@ inline void DebugWindow::AddSimpleButton(const as::string& button_name, asIScrip
                            as::ScriptHandle* root = script;
                            // The button's next context: empty unless the script is loaded and its
                            // new context is registered.
-                           // FAKE: the handle is filled field by field (Handle(T*) inlined by hand,
-                           // without its m_Ptr, which the assignment below looks up again) so both
-                           // ends share the final store and the serial and slot take the game's
-                           // registers.
+                           // FAKE: Handle(T*) written out field by field, without its m_Ptr, which the
+                           // assignment below looks up again; both ends share the last store.
                            as::ContextHandle next;
                            if (root->get() != nullptr) {
                                asIScriptFunction* func = (*button)->m_Func;
@@ -999,8 +995,8 @@ void DebugWindow::AddWatchCore(const as::string& button_name, asIScriptFunction*
                                ui::ColorType displayColorType) {
     CallbackIterator get = AddCallback(button_name, CALLBACK_WATCH, getter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
-    // FAKE: the script string pointer watch takes the script capture before the callback's function
-    // (the other watches read the function first).
+    // FAKE: the script is read before the callback's function here; the other watches read the function
+    // first.
     AddWatch(button_name, std::function<T()>([get, script]() -> T {
                  if constexpr (std::is_same<G, as::string*>::value) {
                      ScriptCallback* callback = *get;
@@ -1042,8 +1038,8 @@ void DebugWindow::AddUsageCore(const as::string& button_name, const as::string& 
 }
 
 /** Adds a line whose value the script reads with `getter` and changes with `setter`. */
-// FAKE: the setter lambdas below are always_inline; the game loads their captures before the by-value
-// copy of `value`.
+// FAKE: the setter lambdas below are always_inline: the game reads what they captured before it copies
+// `value`.
 template <class T, class G, class S>
 void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                               ui::ColorType displayColorType) {
@@ -1051,7 +1047,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
-        // FAKE: always_inline, so that it is inlined at every use, as in main.
+        // FAKE: always_inline, so that it is inlined at every use, as in the game.
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
         std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), displayColorType);
     getter->Release();
@@ -1066,7 +1062,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
-        // FAKE: always_inline, so that it is inlined at every use, as in main.
+        // FAKE: always_inline, so that it is inlined at every use, as in the game.
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
         std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), min, max,
         displayColorType);
@@ -1083,7 +1079,7 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
-        // FAKE: always_inline, so that it is inlined at every use, as in main.
+        // FAKE: always_inline, so that it is inlined at every use, as in the game.
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
         [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         editableChecker);
@@ -1098,14 +1094,13 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
-        // FAKE: always_inline, so that it is inlined at every use, as in main.
+        // FAKE: always_inline, so that it is inlined at every use, as in the game.
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
         [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         is_editable);
     getter->Release();
     setter->Release();
 }
-
 
 /**
  * Adds a row that shows a bool, through script functions. The overloads take each way in which they can hand
@@ -2183,7 +2178,7 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
 // Adds an entry of the calling script to the system root menu: a new script root window of the
 // script, held by a child window entry that runs `func` with `funcArg`. The entries of the script
 // "dbg_common" go to their own list.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void AddSystemRootEntry(
     const char* name, const as::string* buttonName, asIScriptFunction* func, CScriptAny* funcArg,
     dbg::ui::ColorType displayColorType, u32 windowId, bool simple = false) {
@@ -2812,8 +2807,8 @@ void Graph::Release() {
 }
 
 /** Hides the graph and gives it its default titles, frame, scale and colours, without points. */
-// FAKE: weak. Otherwise function-attribute inference marks `this` readonly here and Graph::Create
-// keeps m_Data across the call: main reloads it and keeps the null test.
+// FAKE: weak: otherwise the compiler learns that this function does not touch m_Data, and Graph::Create does
+// not read it again afterwards.
 __attribute__((weak)) void Graph::Initialize() {
     DispOff();
     ClearTitle();

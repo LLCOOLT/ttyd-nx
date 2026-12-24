@@ -1,4 +1,4 @@
-// The battle unit data file enemy/honenoko: fixed data for the battle data module.
+// The battle unit data file enemy/honenoko (Dull Bones): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -19,8 +19,8 @@ data::BATTLEDATA honenoko_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_honenoko("ENEMY_HONENOKO_BASIC_PARAM", 0, "ENEMY_HONENOKO_REGIST_STATUS", 4, "honenoko_parts",
-                                "honenoko_init_event", honenoko_data_table);
+data::UNITFIXDATA unit_honenoko("ENEMY_HONENOKO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_HONENOKO_REGIST_STATUS", 4,
+                                "honenoko_parts", "honenoko_init_event", honenoko_data_table);
 
 }  // namespace enemy
 }  // namespace unit

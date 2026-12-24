@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ChargeComponent (RTTI name): binds the "CharaEnv" object's texture to a list of the model's shapes
+// gfx::ChargeComponent: binds the "CharaEnv" object's texture to a list of the model's shapes
 // while it is on. Member names are invented.
 
 #include <vector>
@@ -14,15 +14,12 @@ class ChargeComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x3b;
 
-    // FAKE: out of line in src/gfx/charge_component.cpp: the original inlines the construction
-    // (ModelObj::addComponent<ChargeComponent>), and a constructor inline in the header gives that unit an
-    // available_externally copy of the vtable, which then loses dso_local and the destructors reach it
-    // through the GOT instead of directly.
+    // FAKE: defined in src/gfx/charge_component.cpp and not here, so that it is only inlined at the link.
     ChargeComponent();
     ~ChargeComponent() override;
     /**
-     * While on, binds the "CharaEnv" object's rainbow texture for the shapes of m_Shapes drawn with variant
-     * 0x23.
+     * While on, binds the "CharaEnv" object's rainbow texture for the shapes of m_Shapes drawn with
+     * MODEL_SHADER_CHARGE.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 

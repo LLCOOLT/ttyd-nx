@@ -1,4 +1,4 @@
-// The entry mode of the punis (PUNI_MODE_ENTER): as the player comes into a map the punis follow,
+// The entry mode of the Punies (PUNI_MODE_ENTER): as the player comes into a map the Punies follow,
 // out of the pipe after the player leaves it (or after a short wait on a map without pipes), to
 // the spot they gather at, and then join their line.
 
@@ -22,7 +22,7 @@ void puniModeEnter(Puni* puni) {
     std::string_view anime(mario->m_ModelLoads.m_AnimeNames[0].c_str());
 
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // starts
         if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_PIPE)) {
             puni->m_StartTime = pouch::g_PouchData->fieldTime;
             puni->m_ModeWait = PUNI_ENTER_BASEWAIT;
@@ -41,7 +41,7 @@ void puniModeEnter(Puni* puni) {
         }
         puni->m_SubMode = 5;
         return;
-    case 1: {
+    case 1: {  // waits, without a pipe
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - puni->m_StartTime)};
         s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
         if (static_cast<f32>(msec) > puni->m_ModeWait) {
@@ -49,13 +49,13 @@ void puniModeEnter(Puni* puni) {
         }
         return;
     }
-    case 5:
+    case 5:  // until the player is out of the pipe
         if (anime.find("土管出る") != std::string_view::npos) {
             return;
         }
         puni->m_SubMode = 2;
         return;
-    case 2: {
+    case 2: {  // walks in
         if (g_PuniSystem->m_MapFlags & (PUNIGP_FLAG_PIPE_YOKO | PUNIGP_FLAG_PIPE_DOWN)) {
             puni->m_JumpBaseY += std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         }
@@ -76,7 +76,7 @@ void puniModeEnter(Puni* puni) {
         puni->m_SubMode = 3;
         return;
     }
-    case 3: {
+    case 3: {  // joins the line
         Puni* leader = puni->m_Leader;
         if (leader == nullptr) {
             wld::fld::g_Manager->m_PuniManager->m_Leaders.push_back(puni);

@@ -1,5 +1,5 @@
-// gfx::post::Bloom: the bloom of bright areas. The constructor comes after _writeBloomMask because the game's
-// lambda types are numbered in that order.
+// gfx::post::Bloom: the bloom of bright areas. Keep the functions in this order: the names of the file's
+// lambdas are numbered by it.
 
 #include "gfx/post/bloom.h"
 
@@ -101,7 +101,7 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
         Renderer* renderer = m_Manager->m_Renderer;
         renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 
         return true;
@@ -109,10 +109,9 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
     return false;
 }
 
-// FAKE: the second half of a blur level's vertical pass, out of line in dof.cpp, and AddBlurLevel below. Both
-// are inlined only at the link, so their uses of the level come after the loop's own test in its use list and
-// loop strength reduction steps the target offsets before it computes `level + 1` for the test, as in the
-// original.
+// The vertical half of the blur of one size, in dof.cpp.
+// FAKE: an invented function, as AddBlurLevel below; it is in another file so that it is only inlined at the
+// link.
 void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level);
 
 /** Adds the blurred level into the next larger one. */
@@ -364,7 +363,7 @@ Bloom::Bloom(Manager& manager)
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(memory, sizeof(Params));
-    // FAKE: a lambda that only takes the number the game's lambda types leave out here.
+    // FAKE: a function object that keeps the numbering of the file's lambdas.
     auto setup = [](void* params) { new (params) Params; };
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
         setup(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
@@ -391,7 +390,7 @@ Bloom::Bloom(Manager& manager)
     for (s32 i = 0; i < 4; i++) {
         s32 width = (800u >> i) & ~1u;
         s32 height = (450u >> i) & ~1u;
-        // FAKE: byte addresses keep the original's per-call add (no CSE with the array constructor's begin).
+        // FAKE: the textures' addresses are computed in bytes, so that each is computed at its call.
         util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
             reinterpret_cast<uintptr_t>(this) + offsetof(Bloom, m_BlurTargets) + i * sizeof(util::TextureSet));
         blur->initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
@@ -497,7 +496,7 @@ Bloom::~Bloom() {
     m_Finalizer.finalize();
 }
 
-/** The "bloom" parameters. */
+/** Exchanges the "bloom" parameters with `archive`. */
 void Bloom::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Settings.m_Threshold = 1.0f;

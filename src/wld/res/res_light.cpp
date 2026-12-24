@@ -1,4 +1,4 @@
-// wld::res::ResLight.
+// wld::res::ResLight, the light settings of a map or map object, and the type nodes of all resource classes.
 
 #include "wld/res/res_light.h"
 #include "get_as.h"
@@ -36,7 +36,7 @@ void ResLight::unload() {
 
 bool ResLight::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
 
-/** The classes' nodes in the type tree, and the handle's typed lookup for them. */
+/** The classes' nodes in the type tree. */
 const ResType* ResFile::getType() const { return GetResType<ResFile>(); }
 const ResType* ResModel::getType() const { return GetResType<ResModel>(); }
 const ResType* ResTexture::getType() const { return GetResType<ResTexture>(); }
@@ -44,7 +44,8 @@ const ResType* ResElf::getType() const { return GetResType<ResElf>(); }
 const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
 const ResType* ResLight::getType() const { return GetResType<ResLight>(); }
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// The handle's typed lookup for the classes but ResScript (res_script.cpp).
+// Kept (possibly original): instantiated here, where the game has the code.
 template ResModel* ResHandle::getAs<ResModel>() const;
 template ResTexture* ResHandle::getAs<ResTexture>() const;
 template ResLight* ResHandle::getAs<ResLight>() const;

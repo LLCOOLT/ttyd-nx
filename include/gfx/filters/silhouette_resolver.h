@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::filters::SilhouetteResolver (RTTI name): draws the silhouettes collected in "full_r8g8b8a8" over the
+// gfx::filters::SilhouetteResolver: draws the silhouettes collected in "full_r8g8b8a8" over the
 // screen in one colour (wld::GfxObj::m_SilhouetteResolver; the SetSilhouetteResolverVisibility native shows
 // and hides it). Its code opens the unit of the HUD's status bar. Member names are invented.
 

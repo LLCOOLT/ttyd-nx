@@ -136,6 +136,7 @@ Env::~Env() {
     m_GroupAlloc.Finalize();
 }
 
+/** Stops every group or kills its voices, and forgets the current sounds. */
 void Env::Stop(f32 fade, bool force) {
     for (Group* group : m_Groups) {
         StopGroup(group, fade, force);
@@ -146,6 +147,7 @@ void Env::Stop(f32 fade, bool force) {
 
 namespace env {
 
+/** The library's Env: created, destroyed. */
 Env* Create() {
     Env* env = new Env();
     s_Instance = env;
@@ -159,6 +161,7 @@ void Destroy() {
 
 }  // namespace env
 
+/** The per-frame update. */
 void Env::Update() {
     for (Group* group : m_Groups) {
         if (group->m_Starting) {
@@ -177,6 +180,7 @@ void Env::Update() {
     }
 }
 
+/** Starts a played group once the listener is placed, and updates the elements of a group. */
 void Env::StartGroup(Group* group) {
     if (!group->m_Starting) {
         return;
@@ -201,7 +205,7 @@ void Env::StartGroup(Group* group) {
             // Only the distance across: at the listener's height.
             elementPos.y = pos.y;
             f32 distance = fnd::Distance(pos, elementPos);
-            // Kept (possibly original): __builtin_expect: the original branches over the nearest update (no select).
+            // Kept (possibly original): branch hint.
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -231,7 +235,7 @@ void Env::StartGroup(Group* group) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos2);
             f32 distance = fnd::Distance(pos2, elementPos);
-            // Kept (possibly original): __builtin_expect: the original branches over the nearest update (no select).
+            // Kept (possibly original): branch hint.
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -499,6 +503,7 @@ void Env::UpdateGroup(Group* group) {
     }
 }
 
+/** Adds the group `name`, removes it, removes them all. */
 void Env::AddGroup(const char* name) {
     if (FindGroup(name) != nullptr) {
         return;
@@ -521,6 +526,7 @@ void Env::RemoveGroup(const char* name) {
     }
 }
 
+/** Stops or kills the elements of a group and frees them. */
 void Env::StopGroup(Group* group, f32 fade, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
@@ -544,6 +550,7 @@ void Env::RemoveAllGroups() {
     m_LastSub = nullptr;
 }
 
+/** Plays `data` in a group, or in the group `name`. */
 void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     if (group == nullptr) {
         return;
@@ -601,8 +608,7 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
 
     group->m_Starting = true;
     StartGroup(group);
-    // The kept voices no element took over stop here. Written in place: the Fade temporary keeps a slot
-    // of its own (no lifetime markers), apart from the slot handle's.
+    // The kept voices no element took over stop here.
     for (s32 i = 0; i < KEEP_VOICE_COUNT; i++) {
         KeepVoice& keep = m_KeepVoices[i];
         if (keep.m_Id > 0 && keep.m_Voice.isValid()) {
@@ -620,6 +626,7 @@ void Env::Play(const char* name, const data::EnvData* data, f32 fade) {
     PlayGroup(group, data, fade);
 }
 
+/** Starts an element and adds it to a group. */
 void Env::AddElement(Group* group, const char* name, Element* element, const Handle& slot, f32 fade) {
     if (group == nullptr) {
         return;
@@ -733,6 +740,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
     group->m_Elements.emplace_back(element);
 }
 
+/** The point of an element nearest `listener`, on a line or in a circle. */
 void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& listener) {
     out.x = FAR_DISTANCE;
     out.y = FAR_DISTANCE;
@@ -818,6 +826,7 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
     }
 }
 
+/** Frees the elements of a group. */
 void Env::ClearGroup(Group* group) {
     while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
@@ -853,6 +862,7 @@ void Env::KillGroup(Group* group, bool force) {
     ClearGroup(group);
 }
 
+/** Plays the last sounds again. */
 void Env::Resume() {
     if (const data::EnvData* data = m_Last) {
         if (Group* group = FindGroup(GROUP_FIELD)) {
@@ -866,6 +876,7 @@ void Env::Resume() {
     }
 }
 
+/** The element `name` of every group. */
 void Env::StopElement(const char* name, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -918,6 +929,10 @@ void Env::PlayElement(const char* name) {
     }
 }
 
+/**
+ * The listener's position, the manager's override if it has one; y is -100000 without a
+ * listener.
+ */
 fnd::Vec3 Env::GetListenerPos() {
     fnd::Vec3 pos(0.0f, -100000.0f, 0.0f);
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
@@ -1013,6 +1028,10 @@ void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& ou
 
 namespace env {
 
+/**
+ * Environment sounds (snd::Env): the group of flag `flag_name`, its sub-group, stopping (`force`
+ * skips the release), elements by name.
+ */
 void Play(const char* flag_name, f32 fade) {
     Env* env = s_Instance;
     if (const data::EnvData* data = data::GetEnvData(flag_name)) {

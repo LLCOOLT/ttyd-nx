@@ -30,6 +30,7 @@
 namespace collision {
 namespace hit {
 
+/** "<name>/<mesh name>", or the name alone when the hit has no mesh. */
 std::string RelayPoint::getPath() const {
     std::string name(m_Chr == nullptr ? m_Info->getName().c_str() : m_Name.c_str());
     const std::string& mesh = m_Info->getMeshName();
@@ -39,10 +40,12 @@ std::string RelayPoint::getPath() const {
     return name + "/" + m_Info->getMeshName().c_str();
 }
 
+/** Whether the point is the one `path` names: a name, or "<name>/<mesh name>". */
 bool RelayPoint::isHit(const char* path) const {
     return isHit(std::string(path));
 }
 
+/** Whether the point hit the mesh or shape `path`. */
 bool RelayPoint::isHit(const std::string& path) const {
     size_t slash = path.find("/");
     if (slash != std::string::npos && (m_Info->getType() == HIT_TYPE_SHAPE || m_Info->getType() == HIT_TYPE_MESH)) {
@@ -61,6 +64,7 @@ bool RelayPoint::isHit(const std::string& path) const {
     return path == (m_Chr == nullptr ? m_Info->getName().c_str() : m_Name.c_str());
 }
 
+/** The kind of the other side (HitObjType). */
 s32 RelayPoint::getObjType() const {
     switch (m_ShapeGroup) {
     case 0: {
@@ -83,18 +87,18 @@ s32 RelayPoint::getObjType() const {
         return HITOBJTYPE_AREA;
     case SHAPE_GROUP_MOBJ:
         return HITOBJTYPE_MOBJ;
-    case SHAPE_GROUP_NPC_ATTACK:
     case SHAPE_GROUP_NPC_HAMMER_HIT:
+    case SHAPE_GROUP_NPC_BODY:
         return HITOBJTYPE_NPC;
     }
     return HITOBJTYPE_NOOBJ;
 }
 
-/** The partners whose contacts count as Mario's (wld::chr::Chr::m_Name, UTF-8): those that ride with him. */
+/** Whether the partner `name` (wld::chr::Chr::m_Name) is one whose contacts count as Mario's. */
 static bool IsRidingPartner(std::string_view name) {
-    return name == "\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6" ||  // Koops
-           name == "\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80" ||          // Flurrie
-           name == "\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab";                        // Bobbery
+    return name == "ノコタロウ" ||  // Koops
+           name == "クラウダ" ||    // Flurrie
+           name == "バレル";        // Bobbery
 }
 
 /** The character of the object a shape belongs to, or null. */
@@ -116,8 +120,7 @@ static inline s32 GetHitType(const HitInfo* info) {
 static inline wld::chr::Chr* GetRidingPartner() {
     wld::chr::Chr* partner = nullptr;
     {
-        // FAKE: union with std::list<void*> forces a bitcast around getPartyList()'s sret (as in
-        // party Command's LastParty), keeping the copy loop's `str [x9, #8]!`.
+        // FAKE: a union around the list, which only changes how the list is copied out of getPartyList.
         union ListStorage {
             std::list<void*> raw;
             std::list<wld::fld::party::Party*> list;
@@ -153,8 +156,8 @@ static inline void CollectInfos(std::vector<const HitInfo*>& infos, const wld::c
                 take = true;
             }
             if (take) {
-                // FAKE: the vector's end pointer as a new value. GVN then uses the capacity end for the size in
-                // push_back's growth path (`sub x25, x25, x22`), as main does; the two are equal there.
+                // FAKE: hides the vector's end pointer, so that push_back computes the size from its capacity (they
+                // are equal when it grows).
                 FAKE_VALUE(reinterpret_cast<const HitInfo***>(&infos)[1]);
                 infos.push_back(*reinterpret_cast<const HitInfo* const*>(&unit));
             }
@@ -261,6 +264,7 @@ static inline void AddPoints(RelayTable* table, std::vector<const HitInfo*>& inf
     }
 }
 
+/** Rebuilds the points from the player's hit records. */
 void RelayTable::update() {
     for (size_t i = 0; m_Count > i; i++) {
         m_Points[i].~RelayPoint();
@@ -282,6 +286,7 @@ void RelayTable::update() {
     AddPoints(this, infos, mario, partner);
 }
 
+/** The first point of place `place` that `path` names. */
 RelayPoint* RelayTable::find(u32 place, const wld::chr::Chr* chr, const char* path) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[place]; point != nullptr; point = point->m_Next) {
@@ -295,6 +300,7 @@ RelayPoint* RelayTable::find(u32 place, const wld::chr::Chr* chr, const char* pa
     return found;
 }
 
+/** The next such point after `prev`, or the first when `prev` is null. */
 RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 place, const wld::chr::Chr* chr, const char* path) {
     RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &m_Lists[place];
     RelayPoint* found = nullptr;
@@ -309,10 +315,8 @@ RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 place, const wld::c
     return found;
 }
 
-// FAKE: unit-local copy of RelayPoint::getObjType() with [[likely]] on the 9 switch cases and
-// __builtin_expect(..., 1) on both case-0 m_Result null checks so
-// MachineBlockPlacement tail-duplicates the match check into the unconditional arms without
-// regressing RelayPoint::getObjType().
+/** RelayPoint::getObjType, inline. */
+// FAKE: a copy with branch hints, which only change the order of the code in findObjType.
 static inline s32 GetObjTypeInline(const RelayPoint* point) {
     switch (point->m_ShapeGroup) {
     [[likely]] case 0: {
@@ -340,13 +344,14 @@ static inline s32 GetObjTypeInline(const RelayPoint* point) {
         return HITOBJTYPE_AREA;
     [[likely]] case SHAPE_GROUP_MOBJ:
         return HITOBJTYPE_MOBJ;
-    [[likely]] case SHAPE_GROUP_NPC_ATTACK:
     [[likely]] case SHAPE_GROUP_NPC_HAMMER_HIT:
+    [[likely]] case SHAPE_GROUP_NPC_BODY:
         return HITOBJTYPE_NPC;
     }
     return HITOBJTYPE_NOOBJ;
 }
 
+/** The first point of place `place` whose other side is of the kind `objType`. */
 RelayPoint* RelayTable::findObjType(u32 place, s32 objType) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[place]; point != nullptr; point = point->m_Next) {

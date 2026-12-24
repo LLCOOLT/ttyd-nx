@@ -24,7 +24,7 @@ const s32 DATA_FILE_ALIGNMENT = 0x40;
  * Unloads the control `name`: pops its heap levels, waits until the groups have let go and
  * forgets the user groups loaded under it.
  */
-// FAKE: always_inline forces UnloadCtrl to inline into UnloadCommon, UnloadBoot, and Pop.
+// FAKE: always_inline: the game has copies in UnloadCommon, UnloadBoot and Pop.
 __attribute__((always_inline)) inline void UnloadCtrl(GroupCtrl& ctrl, const char* name) {
     Manager::GetInstance()->m_Group->Pop(name);
     Manager::GetInstance()->m_VibrationGroup->Unload(name);
@@ -91,6 +91,7 @@ void GroupCtrl::UnloadBoot() {
     m_Top = -1;
 }
 
+/** Makes the instance, destroys it; Initialize does nothing. */
 GroupCtrl* GroupCtrl::Create() {
     GroupCtrl* ctrl = new GroupCtrl();
     s_Instance = ctrl;
@@ -106,6 +107,7 @@ void GroupCtrl::Destroy() {
 
 void GroupCtrl::Initialize() {}
 
+/** Load and unload the "Boot" and "Common" controls. */
 void GroupCtrl::LoadBoot() {
     if (m_BootLoaded) {
         return;
@@ -131,6 +133,7 @@ void GroupCtrl::LoadBoot() {
     m_BootLoaded = true;
 }
 
+/** Loads the user group files of `name` under the top control, once. */
 void GroupCtrl::LoadUserGroup(const char* name) {
     const data::GroupData* groups = data::GetUserGroupData(name);
     if (groups == nullptr) {
@@ -184,7 +187,7 @@ void GroupCtrl::LoadCommon() {
  * Loads the user groups and sound groups that the entry `group_name` of the disposition data asks for, under the top
  * control.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the game has a copy at every use.
 static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctrl, const char* group_name) {
     const data::DisposData* dispos = data::GetDisposData(group_name);
     if (dispos == nullptr) {
@@ -198,6 +201,10 @@ static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctr
     }
 }
 
+/**
+ * Pushes the control `ctrl_name` and loads the disposition `group_name` under it; loads
+ * `group_name` under the top control; pops `ctrl_name` if it is the top control.
+ */
 void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
     if (m_Top < CTRL_COMMON) {
         m_Top = CTRL_COMMON + 1;
@@ -224,6 +231,10 @@ void GroupCtrl::Pop(const char* ctrl_name) {
     m_Top--;
 }
 
+/**
+ * Whether every group and vibration group is loaded; runs the group loads itself when the back
+ * end has no load thread.
+ */
 bool GroupCtrl::IsLoaded() {
     if (!g_Proxy->IsLoadThreadEnabled()) {
         Manager::GetInstance()->m_Group->Update();
@@ -234,6 +245,7 @@ bool GroupCtrl::IsLoaded() {
     return Manager::GetInstance()->m_VibrationGroup->IsLoaded();
 }
 
+/** Whether the groups pushed last are loaded. */
 bool IsGroupLoaded() {
     if (!g_Proxy->IsLoadThreadEnabled()) {
         Manager::GetInstance()->m_Group->Update();
@@ -244,6 +256,7 @@ bool IsGroupLoaded() {
     return Manager::GetInstance()->m_VibrationGroup->IsLoaded();
 }
 
+/** Loads the sound groups of the disposition `group_name` as the control `ctrl_name`, on top of those loaded. */
 void GroupCtrlPush(const char* ctrl_name, const char* group_name) {
     GroupCtrl::s_Instance->Push(ctrl_name, group_name);
 }
@@ -290,8 +303,13 @@ const T* FindDataUnbounded(Handle& file, const char* symbol, const char* name) {
 
 }  // namespace
 
+/**
+ * The data files of the tables, read at start-up: the controlled music, the dispositions, the
+ * environment sounds (with the environment music and the wind) and the groups.
+ */
 void LoadCtrlBgmData(const char* name) { LoadDataFile(s_CtrlBgmDataFile, name); }
 
+/** The entries called `name`, or null. The group lookups stop only at a match. */
 const CtrlBgmData* GetCtrlBgmData(const char* name) {
     const DataList<CtrlBgmData>* list = GetDataList<CtrlBgmData>(s_CtrlBgmDataFile, "snd::data::s_ctrlBgmDataList");
     if (list == nullptr) {
@@ -308,7 +326,7 @@ const CtrlBgmData* GetCtrlBgmData(const char* name) {
 void LoadDisposData(const char* name) { LoadDataFile(s_DisposDataFile, name); }
 
 /** The sound settings of the room `name`, null if there are none. */
-// FAKE: noinline, so that it stays a call, as in the original.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
     const DataList<DisposData>* list = GetDataList<DisposData>(s_DisposDataFile, "snd::data::s_disposDataList");
     if (list == nullptr) {
@@ -369,7 +387,7 @@ const WindData* GetWindData(const char* name) {
 void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
 
 /** The data of the sound group `name`, or null. */
-// FAKE: noinline, so that it stays a call, as in the original.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) const GroupData* GetGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_groupDataList", name);
 }

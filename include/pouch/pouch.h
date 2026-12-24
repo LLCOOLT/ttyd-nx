@@ -1,13 +1,9 @@
 #pragma once
 
-// The pouch: Mario's run-time save state (story event, HP/FP, coins, party, item lists, ...). One
-// 0x5858-byte object is allocated at start-up and reached through
+// The pouch: the player's progress, which the save files keep (story event, HP/FP, coins, party, item lists,
+// ...), with the state of the running game beside it. One object is allocated at start-up and reached through
 // g_PouchData. Field names follow the `pouch` script natives that read them (GetHP, GetCoin, GetPartyLv,
-// ...), and the GameCube release's pouch where the natives give none (audienceCount). The pad_ ranges
-// are not mapped yet.
-//
-// The copy assignment copies gswEvent, then calls an out-of-line copy for 0x18-0x4788: that range is
-// probably a member struct of its own.
+// ...), and the GameCube release's pouch where the natives give none (audienceCount).
 
 #include <stddef.h>
 
@@ -122,7 +118,6 @@ public:
 };
 
 /**
- * One place of a yuu minigame's ranking (getRanking, setRanking).
  * The count-down of the sub natives (StartCountDown ... GetCountDownMsec).
  * The save data writes it as "countDownWork" (the keys are in the comments where the names
  * differ).
@@ -200,10 +195,8 @@ const s32 YOSHI_NAME_LENGTH = 25;
 
 /** The start of the pouch: the current story event (sw::GswEvent), as its name. */
 struct PouchEventName {
-    // FAKE: the u64 view makes the pouch's first member a u64 array for the optimiser, which then
-    // folds the step to the PouchStatus base into the field offsets (ReceiveMail, AddKeepItem).
-    // Packed so the base keeps 17 bytes, the 16 and 1 that C_Load::setupSlot's copy of a pouch
-    // copies; the PouchStatus base still starts at 0x18, its own alignment.
+    // FAKE: the u64 view only changes how the addresses of the fields after it are worked out. Packed, so that
+    // the struct keeps its 17 bytes.
     union {
         char gswEvent[GSW_EVENT_LENGTH];  // "sw_event_str"
         u64 pad_0[GSW_EVENT_LENGTH / sizeof(u64)];
@@ -289,8 +282,7 @@ struct PouchStatus {
     s8 majinaiLeft;  // "majinai_turn_count"
     u8 majinaiUsed;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
-    // FAKE: fills the tail, which main never reuses for `party`; without it the base gets an IR type of its
-    // own and the copy loops of C_Load::setupSlot count in another order.
+    // FAKE: names the padding at the end, which only changes how a pouch is copied (C_Load::setupSlot).
     s32 : 32;
 };
 
@@ -427,6 +419,7 @@ struct PouchData : PouchEventName, PouchStatus {
     };
     /** The fade to run next (fade::Manager::setNextRun): its name and length in msec. */
     struct NextFadeInfo {
+        /** Hands every field to a save archive (include "pouch/serialize.h" to use it). */
         template <class Archive>
         void serialize(Archive& archive);
 
@@ -462,8 +455,7 @@ struct PouchData : PouchEventName, PouchStatus {
     };
 
     PouchData();
-    // Kept (possibly original): hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does (kept whole
-    // by an extern line in data/lto_symbols.txt).
+    // Kept (possibly original): hidden visibility: gsw_event.cpp reaches it directly.
     __attribute__((visibility("hidden"))) ~PouchData();
     PouchData& operator=(const PouchData& other);
 
@@ -482,29 +474,33 @@ struct PouchData : PouchEventName, PouchStatus {
      * when their list has an empty slot.
      */
     bool canGetItem(const char* id);
-    /**
-     * Remove item `id` from the items; NoEq leaves badges equipped; Index removes the one in slot
-     * `index`.
-     */
+    /** Takes one item `id` away; false when there is none. */
     bool removeItem(const char* id);
+    /** Takes one `id` away, one that is not worn if it can; false when there is none. */
     bool removeItemNoEq(const char* id);
+    /** Takes `id` away from slot `index`; false when something else is there. */
     bool removeItemIndex(const char* id, s32 index);
-    /** The same for the items left in storage. */
+    /** Takes `id` out of slot `index` of the stored items. */
     bool removeKeepItemIndex(const char* id, s32 index);
+    /** Takes one `id` out of the stored items. */
     bool removeKeepItem(const char* id);
     /** Marks mail `id` as opened and seen. */
     void openMail(const std::string& id);
-    /** Marks mail `id` as seen and tells whether it was. */
+    /** Marks mail `id` as seen. */
     void lookMail(const std::string& id);
+    /** Whether mail `id` has been marked as seen. */
     bool isMailLook(const std::string& id);
+    /** Whether mail `id` has come and has been opened (MAIL_*). */
     s32 getMailState(const std::string& id);
     /** How many of badge `id` are equipped. */
     s32 equipCheckBadge(const char* id);
     /** Equips the badge in slot `index` of haveBadges, or takes it off; false when the slot is empty. */
     bool equipBadgeIndex(s32 index);
+    /** Takes off the badge in slot `index`; false when none is worn there. */
     bool unequipBadgeIndex(s32 index);
     /** Equips the first badge `id`, or takes off the first equipped one; false when there is none. */
     bool equipBadge(const char* id);
+    /** Takes off badge `id`; false when it is not worn. */
     bool unequipBadge(const char* id);
     /**
      * The message label of the Yoshi's name: the name it was given when the current language can
@@ -517,8 +513,9 @@ struct PouchData : PouchEventName, PouchStatus {
     const char* getPartyName(s32 id);
     /** How many badges the pouch holds. */
     s32 getHaveBadgeCount();
-    /** Whether the W emblem is equipped, and whether both the L and W emblems are. */
+    /** Whether the W Emblem is equipped. */
     bool isWEmblemEquipped();
+    /** Whether both the L and the W Emblem are. */
     bool isLWEmblemEquipped();
     /**
      * Whether Mario walks slowly: the Slow Go badge is equipped, Mario is playing and no lecture or
@@ -533,9 +530,8 @@ struct PouchData : PouchEventName, PouchStatus {
      */
     void setYoshiName(const char* name, bool registerFont);
     /**
-     * Recompute Mario's and the partners' stats from levels and badges. Resets the pouch for a new
-     * game: the switches, Mario's status and belongings, the work and the clocks, then the boots,
-     * the hammer and the stats (both parameters are unused).
+     * Resets the pouch for a new game: the switches, Mario's status and belongings, the work and the clocks, then
+     * the boots, the hammer and the stats (both parameters are unused).
      */
     void initGame(const char* gswEvent, bool flag);
     /** Resets Mario's status and belongings and the partners, and names the Yoshi. */
@@ -544,18 +540,20 @@ struct PouchData : PouchEventName, PouchStatus {
     void initWork();
     /**
      * Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches
-     * cleared; HP stays at least 1.
+     * cleared, and HP is at least 1. 1.0.1 also repairs saves that a fault of 1.0.0 left stuck.
      */
     void upgrade();
     /** Whether every picture of gallery group `group` is open. */
     bool isGalleryArtAllOpen(s32 group);
+    /** Works out Mario's largest HP and FP from the badges he wears, and lowers HP and FP to them. */
     void reviseMarioParam();
+    /** Works out the largest HP of every partner from its rank and the badges, and lowers its HP to it. */
     void revisePartyParam();
     /** Sorts the items, the important things or the badges (POUCH_SORT_*). */
     void sortItems(s32 type);
 
     /** The hammer level from the hammers held, also stored in hammerLv. */
-    // FAKE: always_inline lets large callers (Hammer::update, UIStatusIcon) inline it.
+    // FAKE: always_inline: the game has a copy at every use.
     __attribute__((always_inline)) s32 getHammerLv() {
         if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
             hammerLv = 3;
@@ -665,6 +663,7 @@ struct PouchData : PouchEventName, PouchStatus {
     u32 buttonRepeat[4];  // 0x4a9c
     u32 buttonRepeatWait[4];  // 0x4aac
     u32 buttonUp[4];          // 0x4abc
+    // The same for the directions the sticks are pushed in.
     union {
         u8 pad_4acc[0x4adc - 0x4acc];
         u32 stickHold[4];  // 0x4acc
@@ -723,7 +722,7 @@ static_assert(sizeof(PouchData) == 0x5858, "PouchData layout");
 // The pouch in use.
 extern PouchData* g_PouchData;
 // The copy that the script's pouch::Push takes and pouch::Pop puts back.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) PouchData g_PushedPouch;
 // Set when coins are gained while the purse is full.
 extern __attribute__((visibility("hidden"))) bool g_CoinOverflow;

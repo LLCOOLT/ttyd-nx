@@ -627,10 +627,10 @@ inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     if (oa->m_Shapes.empty() || ob->m_Shapes.empty()) {
         return false;
     }
-    math::Vec3 centerA = oa->m_PrevBoundsCenter;
-    f32 radiusA = oa->m_PrevBoundsRadius;
-    math::Vec3 centerB = ob->m_PrevBoundsCenter;
-    f32 reach = radiusA + (ob->m_PrevBoundsRadius + 1.0f);
+    math::Vec3 centerA = oa->m_WorldBoundsCenter;
+    f32 radiusA = oa->m_WorldBoundsRadius;
+    math::Vec3 centerB = ob->m_WorldBoundsCenter;
+    f32 reach = radiusA + (ob->m_WorldBoundsRadius + 1.0f);
     math::Vec3 d = centerB - centerA;
     return d.LengthSquared() < reach * reach && hit != 0;
 }

@@ -27,7 +27,7 @@ public:
     /** The storage: slots of SlotSize() bytes and the indices of the free ones. */
     struct Pool {
         /** Called by the pool's owner after the pool was cleared. */
-        // FAKE: main keeps it out of line where clang inlines it.
+        // FAKE: noinline: the game calls it.
         __attribute__((noinline)) ~Pool() { Clear(); }
 
         void Initialize(Index capacity, u32 alignment) {

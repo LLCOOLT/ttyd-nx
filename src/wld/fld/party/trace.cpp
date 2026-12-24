@@ -74,11 +74,11 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
         it.GetNode()->Unlink();
         point.pos._v = pos._v;
         if (chr->isDrawn()) {
-            point.mode = 0;
+            point.mode = TracePoint::MODE_DRAWN;
         } else if (chr->isFalling()) {
-            point.mode = 2;
+            point.mode = TracePoint::MODE_FALL;
         } else {
-            point.mode = 1;
+            point.mode = TracePoint::MODE_JUMP;
         }
         path.push_front(point);
     };

@@ -1,4 +1,5 @@
-// The battle unit data file boss/rampell_las: fixed data for the battle data module.
+// The battle unit data file boss/rampell_las (Doopliss in chapter 8, as Mario and as each partner): fixed
+// data for the battle data module.
 
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/unit_fix_data.h"
@@ -107,8 +108,8 @@ data::BATTLEDATA bossRampellLas_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_rampell_las("ENEMY_RAMPELL_LAS_BASIC_PARAM", 0, "ENEMY_RAMPELL_LAS_REGIST_STATUS", 2,
-                                   "bossRampellLas_parts", "bossRampellLas_init_event", bossRampellLas_data_table);
+data::UNITFIXDATA unit_rampell_las("ENEMY_RAMPELL_LAS_BASIC_PARAM", UNITATTR_NULL, "ENEMY_RAMPELL_LAS_REGIST_STATUS",
+                                   2, "bossRampellLas_parts", "bossRampellLas_init_event", bossRampellLas_data_table);
 
 /** Adds the boss's entry units and data tables to the battle data module. */
 void bossRampellLasAddData() {

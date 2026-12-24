@@ -1,7 +1,6 @@
 // A partner's Stay state (wld::fld::party::state::Stay).
 
-// FAKE: sinf and cosf declared const before <cmath>, so the calls are the llvm.sin/llvm.cos intrinsics
-// (no errno) and Reassociate keeps `cos * 0 + sin * 0.5` in source order, as main has it.
+// FAKE: sinf and cosf declared const (they set no errno here), which keeps the order of the products below.
 extern "C" float sinf(float) __attribute__((const));
 extern "C" float cosf(float) __attribute__((const));
 
@@ -126,7 +125,7 @@ static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec
 
 /** Follows again once the target has gone far enough. */
 static inline void FollowWhenFar(Party*& party, bool canFollow) {
-    if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
+    if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != LOST_LEVEL_LOST &&
         party->m_TargetDistance > party->m_LostTime) {
         f32 distance = party->m_TargetDistance;
         bool nearFollow = party->m_NearFollow;
@@ -202,8 +201,7 @@ void Stay::update(Party* party) {
     // Follow again once the target has gone far enough.
     bool canFollow;
     if (!noMario) {
-        // FAKE: an always true assume: its load keeps SimplifyCFG from hoisting the arms' common
-        // first loads, as in main, and is gone before instruction selection.
+        // FAKE: always true; it makes no code and keeps the first reads of the two cases apart.
         __builtin_assume(mario->m_StatusFlags != 0xffffffff);
         fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&

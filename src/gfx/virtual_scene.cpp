@@ -1,4 +1,5 @@
-// gfx::VirtualScene.
+// gfx::VirtualScene: draws the models with a gfx::VirtualRenderComponent into the monitor textures that the
+// field's monitor models show.
 
 #include "gfx/virtual_scene.h"
 
@@ -145,7 +146,7 @@ static f32 FindMonitorAspect(SceneObj* scene) {
     return 0.0f;
 }
 
-/** (x, y, z, 0) from a Float3: x and y as one 8-byte load, z in the upper half. */
+/** The vector (x, y, z, 0) of a Float3. */
 static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
     u32 z;
     std::memcpy(&z, &value.z, sizeof(z));
@@ -154,7 +155,6 @@ static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
 
 /**
  * Moves the eye to `eye`; the target follows across the view plane (the part of the move off the view axis).
- * Inlined into calc.
  */
 static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& eye) {
     float32x4_t current = LoadFloat3(scene->m_CameraParam.m_Eye);
@@ -167,7 +167,7 @@ static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& ey
     nn::util::VectorStore(&scene->m_CameraParam.m_At, at);
 }
 
-/** The elements are viewed through the camera's matrices. */
+/** Has the elements viewed through the camera's matrices. */
 static inline void SetElementCamera(element::Manager* elements, const Camera* camera) {
     elements->m_ViewMode = 0;
     if (camera != nullptr) {
@@ -177,7 +177,7 @@ static inline void SetElementCamera(element::Manager* elements, const Camera* ca
     }
 }
 
-/** The elements are viewed from `eye`. */
+/** Has the elements viewed from `eye`. */
 static inline void SetElementEye(element::Manager* elements, float32x4_t eye) {
     elements->m_ViewMode = 1;
     elements->m_Eye._v = eye;
@@ -225,7 +225,6 @@ void VirtualScene::calc() {
     if (count > 0) {
         f32 total = 0.0f;
         for (s32 i = 0; i < count; i++) {
-            // The exponent is worked in double (the filter's -0.5 is a double literal).
             f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Bias));
             filter->m_Weights[i] = weight;
             total += i != 0 ? weight + weight : weight;
@@ -286,9 +285,7 @@ void VirtualScene::calc() {
             float32x4_t offset = vmulq_f32(vaddq_f32(m_Bounds.m_Min._v, m_Bounds.m_Max._v), vdupq_n_f32(0.5f));
             float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
             f32 distance = length / sine;
-            // FAKE: emit nothing: fifteen places in the allocator's numbering between the last use of
-            // `length` and that of `dir`. The longer of the two is spilled first, which decides their stack
-            // slots.
+            // FAKE: FAKE_BARRIER has no effect; it decides which value is kept on the stack.
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
@@ -392,10 +389,10 @@ void VirtualScene::draw(CommandBuffer& buffer) {
     if (!m_IsBegun || m_Models.empty()) {
         return;
     }
-    m_Manager->m_UpdateFlags &= ~0x40ull;
+    m_Manager->m_UpdateFlags &= ~UPDATE_CULLS_MODELS;
     setRendererView();
     util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(m_Pass), true);
-    m_Manager->m_UpdateFlags |= 0x40ull;
+    m_Manager->m_UpdateFlags |= UPDATE_CULLS_MODELS;
 
     if (m_CameraType == CAMERA_ORTHO) {
         nn::gfx::GpuAddress address;
@@ -467,7 +464,7 @@ void VirtualScene::draw(CommandBuffer& buffer) {
             continue;
         }
         m_Renderer->clearDrawCache();
-        m_ElementManager->drawPicked(buffer, 0, 0x25);
+        m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
         if (!m_EnablesPostEffect) {
             continue;
         }
@@ -526,9 +523,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
     m_ElementManager->m_ElementCount = 0;
 }
 
-/** Inlined into the constructor. */
-// FAKE: always_inline puts it into the constructor before the link, ahead of the state helpers. The link would
-// inline it after them, and its std::function locals would then take the stack slot above theirs.
+/** Sets the camera's defaults and makes the monitors' textures and their depth buffer. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) void VirtualScene::_initializeResource() {
     m_CameraParam.m_Up.x = 0.0f;
     m_CameraParam.m_Up.y = 1.0f;
@@ -583,7 +579,7 @@ bool VirtualScene::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
-/** The "virtual_scene" parameters. */
+/** Exchanges the "virtual_scene" parameters with `archive`. */
 void VirtualScene::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("virtual_scene");
     archive.exchange("captureRangeScale", &m_CaptureRangeScale, m_CaptureRangeScale);

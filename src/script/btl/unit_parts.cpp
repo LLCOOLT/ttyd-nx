@@ -354,7 +354,6 @@ static void SetPartsWork(s32 id, s32 parts, s32 no, s32 value) {
     as::Context::current()->done();
 }
 
-
 /** Adds to one of the numbers that the scripts keep for a unit's part. */
 static void AddPartsWork(s32 id, s32 parts, s32 no, s32 value) {
     UNITPARTS* p = GetParts(id, parts);
@@ -367,7 +366,6 @@ static void AddPartsWork(s32 id, s32 parts, s32 no, s32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /** One of the numbers that the scripts keep for a unit's part, with fractions. */
 static f32 GetPartsWorkFloat(s32 id, s32 parts, s32 no) {
@@ -384,7 +382,6 @@ static f32 GetPartsWorkFloat(s32 id, s32 parts, s32 no) {
     return value;
 }
 
-
 /** Sets one of the numbers that the scripts keep for a unit's part, with fractions. */
 static void SetPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
     UNITPARTS* p = GetParts(id, parts);
@@ -394,7 +391,6 @@ static void SetPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Adds to one of the numbers that the scripts keep for a unit's part. When it is a whole number, only the
@@ -411,7 +407,6 @@ static void AddPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /** Sets one of the texts that the scripts keep for a unit's part. */
 static void SetPartsWorkString(s32 id, s32 parts, s32 no, const as::string& value) {
@@ -433,7 +428,6 @@ static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
     as::Context::current()->done();
 }
 
-
 /** Plays the animation `pose` of a unit's part, blending into it over `blend`. */
 static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
@@ -443,7 +437,6 @@ static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 
     as::Context::current()->done();
 }
 
-
 /** Plays the animation `pose` of a unit's part from the start, even if it is playing already. */
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
@@ -452,7 +445,6 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
     }
     as::Context::current()->done();
 }
-
 
 /** Plays the animation `pose` of a unit's part from the start, blending into it over `blend`. */
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 blend) {
@@ -476,7 +468,6 @@ static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
     as::Context::current()->done();
 }
 
-
 /**
  * Plays the animation that a unit's part has for the situation `type` (POSETYPE_*), blending into it over
  * `blend`.
@@ -489,7 +480,6 @@ static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
     as::Context::current()->done();
 }
 
-
 /** Plays the animation that a unit's part has for the situation `type` (POSETYPE_*) from the start. */
 static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
@@ -498,7 +488,6 @@ static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Plays the animation that a unit's part has for the situation `type` (POSETYPE_*) from the start, blending
@@ -670,7 +659,6 @@ static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-
 /**
  * Sets the position of a unit's part: its place on the stage for a part that moves by itself, otherwise its
  * place on the unit. A value of KEEP leaves that part as it is.
@@ -704,7 +692,6 @@ static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves a unit's part: its place on the stage for a part that moves by itself, otherwise its place on the
@@ -864,7 +851,6 @@ static void SetPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-
 /** Adds to the size of a unit's part. A value of KEEP leaves that part as it is. */
 static void AddPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
@@ -891,7 +877,6 @@ static void PartsRotDir(s32 id, s32 parts, f32 rot) {
     as::Context::current()->done();
 }
 
-
 /** Sets how far the paper of a unit's part is turned, in degrees. */
 static void SetPartsRotDir(s32 id, s32 parts, f32 rot) {
     UNITPARTS* p = GetParts(id, parts);
@@ -900,7 +885,6 @@ static void SetPartsRotDir(s32 id, s32 parts, f32 rot) {
     }
     as::Context::current()->done();
 }
-
 
 /** How far the paper of a unit's part is turned, in degrees. */
 static f32 GetPartsRotDir(s32 id, s32 parts) {
@@ -912,7 +896,6 @@ static f32 GetPartsRotDir(s32 id, s32 parts) {
     as::Context::current()->done();
     return rot;
 }
-
 
 /** Turns the paper of a unit's part back to the front. */
 static void ResetPartsRotDir(s32 id, s32 parts) {
@@ -984,7 +967,6 @@ static void GetPartsDispOffset(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     }
     as::Context::current()->done();
 }
-
 
 /** Adds to how far a unit's part is shown from its position. A value of KEEP leaves that part as it is. */
 static void AddPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
@@ -1153,7 +1135,6 @@ static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se) {
     as::Context::current()->done();
 }
 
-
 /** Sets the landing sound of a unit's part. An empty name takes it away. */
 static void SetPartsLandSound(s32 id, s32 parts, const as::string& se) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1168,7 +1149,6 @@ static void SetPartsLandSound(s32 id, s32 parts, const as::string& se) {
     }
     as::Context::current()->done();
 }
-
 
 /** The landing sound of a unit's part. */
 static as::string GetPartsLandSound(s32 id, s32 parts) {
@@ -1238,8 +1218,8 @@ static void JumpPartsSetting(s32 id, s32 parts, f32 count, f32 speed, f32 fallac
 }
 
 /** The object a handle points at, or null once it is gone. */
-// FAKE: wld::Handle::get() with the handle's serial read into a local: the natives that reach a
-// part's model load it before the slot's, as in script/chr_model.
+// FAKE: wld::Handle::get() with the handle's serial number read before the slot's, as in
+// src/script/chr_model.cpp.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -1264,7 +1244,7 @@ static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
 
 /**
  * Applies step `step` of a bake fade to the part's model at the fade's `rate` (0 to 1). (Not static, like
- * GetBlendMMRate: with internal linkage the step's fields are read before the call.)
+ * GetBlendMMRate: as a static function its fields are read before the call.)
  */
 inline void ApplyBlendMMStep(UNITPARTS* p, const BlendMMStep& step, f32 rate) {
     p->setBakeFadeSrcTexture(step.material, step.src);
@@ -1320,8 +1300,8 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
             frame = 0.0f;
             noAnime = false;
             waited = 0.0f;
-            // FAKE: __builtin_expect_with_probability, as in btl::mobj's RunBlendMM: 0.38 against
-            // the default 0.375 keeps this done() apart.
+            // FAKE: the hint, a little stronger than the compiler's own estimate, keeps this done() apart
+            // from the one at the end, as in btl::mobj's RunBlendMM.
             if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
                 as::Context::current()->done();
                 return;
@@ -1441,9 +1421,11 @@ static void CreateFloatLocator(s32 id, s32 parts, const as::string& locator) {
     as::Context::current()->done();
 }
 
-// The locator `name` of the part's model, enabled, with m_IsShownByScale set to `on`; nothing when
-// the skeleton has no such bone.
-// FAKE: always_inline: main inlines both calls of OffDecalShadow.
+/**
+ * The locator `name` of the part's model, enabled, with m_IsShownByScale set to `on`; nothing when the
+ * skeleton has no such bone.
+ */
+// FAKE: always_inline: the game inlines both calls of OffDecalShadow.
 __attribute__((always_inline)) static inline void SetDecalLocator(UNITPARTS* p, const char* name, bool on) {
     Model* model = p->m_Model.get();
     if (model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(name) < 0) {
@@ -1523,8 +1505,8 @@ static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
 }
 
 /** The component of type `T` of a model, or null. */
-// FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
-// getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: calls gfx::FindComponent through a template of this file, so that the test for a missing object stays
+// and a missing model reaches the search.
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
@@ -1756,8 +1738,8 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     p->m_DispMode = 1;
     s32 turn;
     s32 power;
-    // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
-    // BTLUNIT::getStatus's body; without it the closing done() is not a tail call.
+    // FAKE: the call is made through a type that promises not to keep the two pointers; without the promise
+    // the closing done() is not the last jump of the native.
     using NoEscapeGetStatus = void (BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
     (unit->*reinterpret_cast<NoEscapeGetStatus>(&BTLUNIT::getStatus))(STATUS_TRANS, &turn, &power);
     if (turn != 0) {
@@ -1990,7 +1972,7 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
 
 /**
  * Turns the charge glow (gfx::ChargeComponent) of the part's model on or off; its model's default shader
- * becomes the charge's (0x23) while it is on. Inline in the original: the bool is converted where it is
+ * becomes the charge's (0x23) while it is on. Inline in the game: the bool is converted where it is
  * stored.
  */
 static inline void SetChargeEnable(gfx::ChargeComponent* charge, bool enable) {
@@ -2007,7 +1989,8 @@ static void SetGfxCharge(s32 id, s32 parts, bool enable) {
                 if (charge != nullptr && charge->m_Enable != enable) {
                     SetChargeEnable(charge, enable);
                     if (charge->m_Model != nullptr) {
-                        charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(enable ? 0x23 : 0);
+                        charge->m_Model->m_DefaultShaderType =
+                            enable ? gfx::MODEL_SHADER_CHARGE : gfx::MODEL_SHADER_BASE;
                     }
                 }
             }
@@ -2254,7 +2237,8 @@ static void SetFollow(s32 id, s32 parts, s32 targetId, s32 targetParts, const as
     as::Context* context = as::Context::current();
     BTLUNIT* unit = GetUnit(context, id);
     UNITPARTS* p = unit != nullptr ? unit->getParts(parts) : nullptr;
-    // FAKE: main tests both unit pointers again; known non-null, each test folds into a flag
+    // FAKE: no code; both unit pointers are tested again. Known to be set, each test would be folded into a
+    // flag.
     FAKE_VALUE(unit);
     BTLUNIT* targetUnit = GetUnit(context, targetId);
     UNITPARTS* target = targetUnit != nullptr ? targetUnit->getParts(targetParts) : nullptr;
@@ -2555,9 +2539,8 @@ static void JumpPartsContinue(s32 id, s32 parts) {
         p->m_MoveMode = MOVEMODE_MOVE;
         SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
     }
-    // FAKE: the move's start, current and target positions read as an array, so the loop's reads of
-    // the current position get their own address (main's preheader `ldr q0, [x20, #0xe0]` before
-    // the `add` for MovePos's argument).
+    // FAKE: the move's start, current and target positions read as an array, so that the loop works out the
+    // address of the current one on its own.
     math::Vec3* moves = &p->m_MoveStartPosition;
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
@@ -2785,8 +2768,8 @@ static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 cou
         }
         const math::Vec3& end = p->m_MoveTargetPosition;
         // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
-        // FAKE: the barrier keeps the load of the target out of the test above (the arrival loads it too);
-        // the assume keeps that load whole.
+        // FAKE: the barrier keeps the read of the target below the test above, and the assume keeps it one
+        // read of the whole vector.
         FAKE_BARRIER();
         math::Vec3 target = end;
         FAKE_KEEP_VECTOR(target._v);
@@ -2795,8 +2778,7 @@ static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 cou
         f32 rz = target.get_z() - cur.get_z();
         f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
 
-        // FAKE: the height is kept as the two terms of its sum, crossed between the arms, for main's operand
-        // order in the add both arms share.
+        // FAKE: the height is kept as the two terms of its sum, in another order in each arm.
         f32 x, y1, y0, z;
         if (linetype != 0) {
             math::Vec3 line = end - start;
@@ -2854,7 +2836,6 @@ static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 cou
     }
     as::Context::current()->done();
 }
-
 
 static as::RegisterNamespace s_Namespace("btl::unit");
 static as::RegisterGlobalFunction s_BlendMM("btl::unit", asFUNCTION(BlendMM), "void BlendMM(as_s32 id, as_s32 parts, const string& id_name)");

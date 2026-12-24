@@ -185,6 +185,7 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     wld::btl::SamplingEnemy(&work);
     as::Context::current()->done();
 }
+
 /** The unit and part to target from the table SamplingEnemy filled, by the weapon's choice flags. */
 static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts) {
     s32 choice_unit;
@@ -195,6 +196,7 @@ static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts)
     parts = choice_parts;
     as::Context::current()->done();
 }
+
 /**
  * Lets an attack shake the stage: it can knock over the backdrop, blow away fog, turn the nozzles or make
  * things fall.
@@ -204,6 +206,7 @@ static void Aftereffect(const as::string& weapon) {
     g_BattleWork->m_StageWork->aftereffect(data);
     as::Context::current()->done();
 }
+
 /**
  * Whether the weapon of unit `id` would hit part `t_parts` of `t_unit` (BattlePreCheckDamage); the script is
  * stopped when it would not.
@@ -237,6 +240,7 @@ static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& wea
     as::g_Manager->stopContext(handle, true);
     return result;
 }
+
 /** The counter part `t_parts` of `t_unit` gives the weapon of unit `id` (BattleCheckCounter). */
 static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon) {
     as::Context* context = as::Context::current();
@@ -265,6 +269,7 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     as::g_Manager->stopContext(handle, true);
     return result;
 }
+
 /**
  * Deals the weapon of unit `id` to part `t_parts` of `t_unit` (BattleCheckDamage); the script is stopped
  * when it misses.
@@ -298,6 +303,7 @@ static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon
     as::g_Manager->stopContext(handle, true);
     return result;
 }
+
 /** Whether the unit has the FP (Mario's for the partner) and the star power the weapon takes. */
 static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);
@@ -314,6 +320,7 @@ static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     as::Context::current()->done();
     return enough;
 }
+
 /** Makes a unit pay the cost of an attack (FP or star power). */
 static void PayWeaponCost(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);

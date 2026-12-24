@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ModelObj (RTTI name), the base of the render objects that show a model; gfx::models::DefaultObj and
+// gfx::ModelObj, the base of the render objects that show a model; gfx::models::DefaultObj and
 // gfx::models::BatchObj derive from it. The game shows only the name of `collect`; the other virtual
 // functions are named after what DefaultObj's overrides do.
 
@@ -58,7 +58,7 @@ enum CollectType : u64 {
     COLLECT_TYPE_REFLECTION = 0xf,
     // The shapes of the shadow draw passes, for another shadow.
     COLLECT_TYPE_SHADOW_CASTERS = 0x10,
-    // Only the shapes of render category 0x20 ("InsideShadow").
+    // Only the shapes of RENDER_CATEGORY_INSIDE_SHADOW.
     COLLECT_TYPE_INSIDE_SHADOW = 0x11,
     // The elements of shapes changing their level of detail (DefaultObj::drawShape takes the shadow's level
     // for it).
@@ -127,8 +127,8 @@ public:
         return sphere;
     }
     /** Slots 13-14: flags of the model resource. */
-    virtual bool isOpaque() const { return false; }
-    virtual u32 getDrawFlags() const { return 0; }
+    virtual bool isScenery() const { return false; }
+    virtual u32 getTriangleCount() const { return 0; }
     /** Slot 15. */
     virtual s32 getShapeCount() const { return 1; }
     /** The model's resource file and its g3d model (slots 16-17, null in the base). */

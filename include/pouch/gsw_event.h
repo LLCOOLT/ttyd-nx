@@ -27,17 +27,24 @@ public:
 
     /** Where the current event stands against the event called `v`: -1 before it, 0 at it, 1 after it. */
     s32 CompareNo(const char* v) const;
-    /** The comparisons with event names. */
+    /** Whether the current event lies between `s` and `e`, both included. */
     bool CompareBW(const as::string& s, const as::string& e) const;
+    /** Whether the current event is `v`. */
     bool CompareE(const as::string& v) const;
+    /** Whether the current event is not `v`. */
     bool CompareNE(const as::string& v) const;
+    /** Whether the current event is `v` or a later one. */
     bool CompareLE(const as::string& v) const;
+    /** Whether the current event is `v` or an earlier one. */
     bool CompareSE(const as::string& v) const;
+    /** Whether the current event is later than `v`. */
     bool CompareL(const as::string& v) const;
+    /** Whether the current event is earlier than `v`. */
     bool CompareS(const as::string& v) const;
     bool CompareBW(const as::string& s, s32 e) const;
     bool CompareBW(s32 s, const as::string& e) const;
 
+    // The same with the events' numbers.
     bool CompareBW(s32 s, s32 e) const;
     bool CompareE(s32 v) const;
     bool CompareNE(s32 v) const;

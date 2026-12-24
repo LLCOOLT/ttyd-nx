@@ -1,9 +1,7 @@
-// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow: how the effects are drawn. The functions stand in the
-// order in which the game's lambda types are numbered.
-// FAKE: the filters and sorts of the two draws are made through element::MakeFilter and MakeCompare, which
-// number their lambdas first.
-// FAKE: outside the constructor each state is handed to the finalizer after it is built (`m_Finalizer +=
-// InitializeDepthStencilState(...)`); passing &m_Finalizer would compute its address first.
+// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow: how the effects are drawn.
+// FAKE: the filters and sorts of the two draws are made by element::MakeFilter and MakeCompare, and outside
+// the constructor a state is given to the finalizer with `+=` after it is built instead of being built with
+// it; both only keep the original's order.
 
 #include "gfx/effect_draw_obj.h"
 
@@ -15,16 +13,16 @@
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/vfx/vfx_Emitter.h"
 
-/** NVN entry points the blend callbacks call (gfx_Nvn.h does not declare them). */
+/** Two functions of the graphics library that gfx_Nvn.h does not declare. */
 extern void (*pfnc_nvnCommandBufferBindBlendState)(NVNcommandBuffer* commandBuffer,
                                                    const NVNblendState* state);
 extern void (*pfnc_nvnCommandBufferBindColorState)(NVNcommandBuffer* commandBuffer,
                                                    const NVNcolorState* state);
-/** Calls the NVN function through its pointer. */
+/** Binds a blend state. */
 inline void nvnCommandBufferBindBlendState(NVNcommandBuffer* commandBuffer, const NVNblendState* state) {
     pfnc_nvnCommandBufferBindBlendState(commandBuffer, state);
 }
-/** Binds a colour state (the graphics library's function pointer). */
+/** Binds a colour state. */
 inline void nvnCommandBufferBindColorState(NVNcommandBuffer* commandBuffer, const NVNcolorState* state) {
     pfnc_nvnCommandBufferBindColorState(commandBuffer, state);
 }
@@ -43,9 +41,9 @@ static_assert(offsetof(EffectDrawObjFakeShadow, m_StencilWriteState) == 0x5c0, "
 static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "");
 
 /**
- * The NVN side of a blend state (the SDK's data behind nn::gfx::BlendState, as TCommandBuffer::SetBlendState
- * reads it): the target states, the colour state and the channel mask. The effect callbacks bind them by
- * hand, for the one target the state is built with and without the blend constant.
+ * The NVN side of a blend state (the SDK's data behind nn::gfx::BlendState): the target states, the colour
+ * state and the channel mask. The effect callbacks bind them by hand, for the one target the state is built
+ * with and without the blend constant.
  */
 struct BlendStateData {
     NVNblendState* pTargetStates;           // 0x0
@@ -65,37 +63,37 @@ static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& f
 
 EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags)
     : RenderObj(manager), m_Camera(nullptr), m_ReplacementDepth(nullptr), m_ColorCapture(nullptr),
-      m_DepthCapture(nullptr), m_Scene(nullptr), m_MeshMaskFlag(static_cast<SpecialMaskFlag>(0)),
+      m_DepthCapture(nullptr), m_Scene(nullptr), m_MeshMaskFlag(RENDER_CATEGORY_DEFAULT),
       m_DrawFlags(drawFlags) {
     m_SkipsHidden = false;
     m_DrawsFromHook = false;
     m_IsMeshMaskEmpty = false;
-    m_SortsEmitters = (drawFlags & 0x11909) != 0;
+    m_SortsEmitters = (drawFlags & DRAW_PATHS_SORTED) != 0;
     // Each draw path gets its states.
-    if ((drawFlags & 0x40) != 0) {
+    if ((drawFlags & DRAW_PATH_DEFERRED) != 0) {
         _createDepthStencilStates();
     }
-    if ((m_DrawFlags & 0x80) != 0) {
+    if ((m_DrawFlags & DRAW_PATH_MASK_DEFERRED) != 0) {
         _createDepthStencilStates();
     }
-    if ((m_DrawFlags & 0x8) != 0) {
+    if ((m_DrawFlags & DRAW_PATH_FORWARD) != 0) {
         InitEffectBlend(&m_BlendState, m_Finalizer);
     }
-    if ((m_DrawFlags & 0x10000) != 0) {
-        _createDepthStencilStates();
-        InitEffectBlend(&m_BlendState, m_Finalizer);
-    }
-    if ((m_DrawFlags & 0x100) != 0) {
-        InitEffectBlend(&m_BlendState, m_Finalizer);
-    }
-    if ((m_DrawFlags & 0x800) != 0) {
+    if ((m_DrawFlags & DRAW_PATH_MASK_FORWARD) != 0) {
         _createDepthStencilStates();
         InitEffectBlend(&m_BlendState, m_Finalizer);
     }
-    if ((m_DrawFlags & 0x1000) != 0) {
+    if ((m_DrawFlags & DRAW_PATH_FORWARD_PRE_MODEL) != 0) {
         InitEffectBlend(&m_BlendState, m_Finalizer);
     }
-    if ((m_DrawFlags & 0x8000) != 0) {
+    if ((m_DrawFlags & DRAW_PATH_SILHOUETTE) != 0) {
+        _createDepthStencilStates();
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & DRAW_PATH_FORWARD_2ND) != 0) {
+        InitEffectBlend(&m_BlendState, m_Finalizer);
+    }
+    if ((m_DrawFlags & DRAW_PATH_FORWARD_PRE_REFLECTION) != 0) {
         _createDepthStencilStates();
     }
 }
@@ -167,20 +165,19 @@ static inline void SetDepthOnly(FrameBuffer* fb, CommandBuffer& buffer) {
 
 /**
  * Draws the effects of this object's draw paths into its frame buffer, after the scene.
- *  1. Does nothing while the manager is hidden or none of the object's draw paths has an emitter.
- *  2. Hands the effects the camera, binds the frame buffer (with the replacement depth target when
- *     the object has one, restored at the end) and sets its viewport.
- *  3. When an emitter of these paths has a custom action shader, copies the depth target into a
- *     texture and hands the effects its descriptor slot (eft::Manager::m_DrawUserParam1); when one
- *     has a custom shader, the same with the colour target (m_DrawUserParam0). Both are -1
- *     otherwise. That is how particles sample the scene (soft depth fade, refraction).
- *  4. For the object that draws the drawable paths 0x8, 0x100, 0x800 and 0x1000, asks the renderer
- *     (event 12) to prepare, then runs any pending stream-out emitters once.
- *  5. Without a mesh mask the effects are drawn as they are. With one, the elements of the mask's
- *     shader type are drawn first with the stencil written to 1 where they pass the depth test, the
- *     effects are then drawn only where the stencil is 1 (m_MaskedDrawState), and the stencil is
- *     cleared by drawing the mask elements again (m_MaskClearState). Effects are not drawn at
- *     all there when no element has that shader type.
+ * 1. Does nothing while the manager is hidden or none of the object's draw paths has an emitter.
+ * 2. Gives the effects the camera, binds the frame buffer (with the replacement depth target when the object
+ * has one) and sets its viewport.
+ * 3. When an emitter of these paths has a custom action shader, copies the depth target into a texture and
+ * gives the effects its descriptor slot (eft::Manager::m_DrawUserParam1); when one has a custom shader, the
+ * same with the colour target (m_DrawUserParam0). That is how particles read the scene (soft depth fade,
+ * refraction).
+ * 4. For DRAW_PATHS_IN_SCENE, asks the renderer (event 12) to prepare, then runs any pending stream-out
+ * emitters once.
+ * 5. Without a mesh mask the effects are drawn as they are. With one, the elements in the mask's render
+ * category are drawn first and write 1 into the stencil where they pass the depth test; the effects are then
+ * drawn only where the stencil is 1, and the mask elements are drawn again to clear it. Effects are not drawn
+ * at all when no element is in that category.
  */
 void EffectDrawObj::draw(CommandBuffer& buffer) {
     s32 groupId = CurrentGroupId(eft::g_Manager);
@@ -262,7 +259,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
         eft::g_Manager->m_DrawUserParam0 = -1;
     }
 
-    if ((m_DrawFlags & 0x1908) != 0) {
+    if ((m_DrawFlags & DRAW_PATHS_IN_SCENE) != 0) {
         SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
         m_Manager->m_Renderer->sendEvent(12, &event);
     }
@@ -273,7 +270,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
         eft::g_Manager->draw(&buffer.current(), flags, m_SortsEmitters, this);
     } else {
         s32 count = m_Scene->m_ElementManager->pickup(
-            element::MakeFilter([this](const element::Element* e) { return m_MeshMaskFlag == e->m_ShaderType; }),
+            element::MakeFilter([this](const element::Element* e) { return m_MeshMaskFlag == e->m_RenderCategory; }),
             element::MakeCompare(
                 [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
         bool isEmpty = count < 1;
@@ -285,7 +282,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             RebindCamera(m_Camera, buffer);
             m_Manager->m_Renderer->clearDrawCache();
             buffer.current().SetDepthStencilState(&m_MaskWriteState);
-            m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
                 SceneObj::SetRenderTargets(buffer, fb.get(),
@@ -304,7 +301,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             RebindCamera(m_Camera, buffer);
             m_Manager->m_Renderer->clearDrawCache();
             buffer.current().SetDepthStencilState(&m_MaskClearState);
-            m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
         }
     }
 
@@ -315,7 +312,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
     }
 }
 
-/** Builds the mask states for the elements of shader type `flag`. */
+/** Builds the mask states for the elements of render category `flag`. */
 void EffectDrawObj::setupMeshMask(SpecialMaskFlag flag) {
     m_MeshMaskFlag = flag;
     m_Finalizer += util::InitializeDepthStencilState(
@@ -452,8 +449,8 @@ static inline void BindSingleTargetBlendState(nn::gfx::CommandBuffer* buffer, co
 }
 
 /**
- * The vfx render-state callbacks wld::GfxObj registers for the objects' draw paths, given the object as user
- * data: the depth-stencil state, both, and the blend state alone.
+ * Called by the effect system before each emitter is drawn, with the object as user data: sets the object's
+ * depth-stencil state. wld::GfxObj registers this callback and the next two for the draw paths.
  */
 void EffectDrawObj::SetDepthStencilStateCallback(nn::vfx::RenderStateSetArg& arg) {
     EffectDrawObj* obj = static_cast<EffectDrawObj*>(arg.pUserParam);
@@ -483,8 +480,8 @@ void EffectDrawObj::SetBlendStateCallback(nn::vfx::RenderStateSetArg& arg) {
 namespace {
 
 /**
- * The vfx draw-path callback of the fake shadows: the effects are drawn where the mask was written, with the
- * object's blend state.
+ * Called by the effect system before each emitter of the fake shadows is drawn: the effects are drawn where
+ * the mask was written, with the object's blend state.
  */
 void SetFakeShadowRenderState(nn::vfx::RenderStateSetArg& arg) {
     EffectDrawObjFakeShadow* obj = static_cast<EffectDrawObjFakeShadow*>(arg.pUserParam);
@@ -601,15 +598,10 @@ void EffectDrawObjFakeShadow::drawHidden(CommandBuffer& buffer) {
 }
 
 /**
- * Draws the fake shadows: effects of draw path 9 (1 << 9) that are seen only on the surfaces of
- * shader type 0x10 (the meshes that receive them). Does nothing when no such element is picked.
- *  1. The effects get the camera and any pending stream-out emitters run.
- *  2. The picked elements are drawn with the stencil written to 1 where they pass the depth test
- *     (m_StencilWriteState; no colour is the point, the shader of the type writes none).
- *  3. The effects are drawn with the object's blend state (m_BlendState: mode 0) and the stencil
- *     test equal to 1 (m_EffectsState, set by the draw-path callback), with the
- *     renderer's own frame buffer bound.
- *  4. The stencil is cleared by drawing the picked elements again with m_StencilClearState.
+ * Draws the fake shadows: effects of draw path 9 that are seen only on the surfaces of
+ * RENDER_CATEGORY_EFFECT_MASK (the meshes that receive them). Does nothing when no such element is picked.
+ * The picked elements write 1 into the stencil where they pass the depth test, the effects are drawn where it
+ * is 1, and the elements are drawn again to clear it.
  */
 void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
     eft::g_Manager->setCamera(m_Camera->m_ViewMtx, m_Camera->m_ProjMtx, m_Camera->m_View,
@@ -620,7 +612,8 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         manager->m_HasStreamOut = false;
     }
     s32 count = m_Scene->m_ElementManager->pickup(
-        element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x10; }),
+        element::MakeFilter(
+            [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_EFFECT_MASK; }),
         element::MakeCompare(
             [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
     if (count >= 1) {
@@ -634,7 +627,7 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         }
         m_Manager->m_Renderer->clearDrawCache();
         buffer.current().SetDepthStencilState(&m_StencilWriteState);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
     }
     std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 2);
@@ -651,7 +644,7 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         }
         m_Manager->m_Renderer->clearDrawCache();
         buffer.current().SetDepthStencilState(&m_StencilClearState);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
     }
 }
 

@@ -1,4 +1,4 @@
-// gfx::EventFeedbackBlurFilter.
+// gfx::EventFeedbackBlurFilter: a blur the events turn on, made by mixing each frame with the ones before it.
 
 #include <algorithm>
 #include <cmath>
@@ -44,7 +44,6 @@ void EventFeedbackBlurFilter::calc() {
     if (!m_IsActive || !m_IsCaptured) {
         return;
     }
-    // The current buffer is swapped before the strength is worked out, and mapped after.
     m_UniformBuffer.m_Current ^= 1;
     f32 rate;
     if (m_Msec == 0) {

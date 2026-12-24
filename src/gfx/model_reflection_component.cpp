@@ -1,4 +1,5 @@
-// gfx::ModelReflectionComponent.
+// gfx::ModelReflectionComponent: fits the picture of a paper character to its place in the reflections. What
+// copies of the component share is gfx::ModelReflectionCtrl.
 
 #include <arm_neon.h>
 
@@ -133,7 +134,7 @@ inline nn::g3d::Aabb TransformSphereBox(const math::Mtx43& worldInv, const nn::g
 
 /** The bounds of the shapes of a model whose bones are visible. */
 struct ShapeBounds {
-    // FAKE: the empty vector written pointer by pointer, the capacity through an annotated `this`.
+    // FAKE: the empty vector is written out pointer by pointer; __builtin_annotation has no effect.
     ShapeBounds() {
         ShapeBounds* self =
             reinterpret_cast<ShapeBounds*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
@@ -193,7 +194,7 @@ inline void AddSkinnedShape(nn::g3d::Aabb* total, const nn::g3d::ShapeObj& shape
     MergeOrSet(total, box, hasBox);
 }
 
-/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
+/** The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -205,7 +206,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the multiplications.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -257,7 +258,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-/** The point `v` transformed by `m`: Mtx43::Transform with whole-vector multiplies. */
+/** The point `v` transformed by `m`. */
 inline math::Vec3 TransformPoint(const math::Mtx43& m, const math::Vec3& v) {
     float32x4_t r = vmulq_laneq_f32(m._m.val[0], v._v, 0);
     r = vfmaq_f32(r, m._m.val[1], vdupq_laneq_f32(v._v, 1));
@@ -363,7 +364,7 @@ bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBo
         }
     }
 
-    // FAKE: a copy, so that the two tests below start with loads of it.
+    // FAKE: a copy.
     const math::Mtx43 inverse = worldInv;
     if (!shapes.hasSkinned() && !shapes.hasRigid()) {
         return false;
@@ -374,9 +375,9 @@ bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBo
             if (shapes.hasSkinned()) {
                 firstCorner = AddSpheres(&bounds->m_Box, inverse, shapes.m_Spheres);
             }
-            // The rigid shapes' box, corner by corner. A copy: both corners are loaded before the loop.
+            // The rigid shapes' box, corner by corner.
             const nn::g3d::Aabb box = shapes.m_RigidBox;
-// Kept (possibly original): the loop is unrolled as in the original.
+// Kept (possibly original): the pragma unrolls the loop.
 #pragma unroll
             for (s32 i = 0; i < 8; i++) {
                 const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;

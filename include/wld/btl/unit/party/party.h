@@ -1,7 +1,7 @@
 #pragma once
 
 // The partners' battle events behind the btl::unit::party natives. The names are invented after
-// the natives that call them (NAME_PROVENANCE.md). A step returns non-zero when it is finished.
+// the natives that call them (docs/NAME_PROVENANCE.md). A step returns non-zero when it is finished.
 
 #include <cstring>
 #include <string>
@@ -40,6 +40,7 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
     (*num)++;
 }
 
+/** The same for entry `idx` of the partner's table `weapons`. */
 inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s32 idx) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -54,7 +55,7 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s3
  * The moves of a partner by level where the first is a name of its own and the others are in
  * `weapons` (at the indices of ranks 0, 1 and 2).
  */
-// FAKE: always_inline: the original has the whole table in each partner's function.
+// FAKE: always_inline: the original has its own copy of this in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first,
                                                                 const char** weapons, s32 lv0, s32 lv1, s32 lv2) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
@@ -72,7 +73,8 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
     }
 }
 
-// FAKE: always_inline: the original has the whole table in each partner's function.
+/** The moves of a partner by level, all in `weapons`: the first always, one more for each rank. */
+// FAKE: always_inline: the original has its own copy of this in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -89,8 +91,8 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
     }
 }
 
-/** The same where each rank is tested on its own (Clauda, Yoshi). */
-// FAKE: always_inline: the original has the whole table in each partner's function.
+/** The same where each rank is tested on its own (Flurrie, Yoshi). */
+// FAKE: always_inline: the original has its own copy of this in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -108,7 +110,7 @@ __attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork*
 }
 
 // The unit work slot of Goombella's that holds the step of her Tattle window
-// (ChristineDictionary).
+// (DICTIONARY_STEP_*).
 const s32 CHRISTINE_WORK_DICTIONARY = 0;
 
 /**
@@ -133,12 +135,12 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
 
 // The strength of Ms. Mowz's monochrome, 0 to 255 (mono_on raises it, mono_main applies it, ChuchurinaMonoOff
 // lowers it).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) f32 chuchurina_mono_alpha;
 
 /**
  * The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the part's model
- * drawn in monochrome) and mono_off (the monochrome faded out, 2 once it is off). `id` is the unit of the
+ * drawn after the scene) and mono_off (the monochrome faded out, 2 once it is off). `id` is the unit of the
  * script.
  */
 void ChuchurinaMonoCaptureEvent(u32 id);

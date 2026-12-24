@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hinnya: fixed data for the battle data module.
+// The battle unit data file enemy/hinnya (Spinia): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +14,8 @@ data::BATTLEDATA hinnya_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hinnya("ENEMY_HINNYA_BASIC_PARAM", 0, "ENEMY_HINNYA_REGIST_STATUS", 1, "hinnya_parts",
-                              "hinnya_init_event", hinnya_data_table);
+data::UNITFIXDATA unit_hinnya("ENEMY_HINNYA_BASIC_PARAM", UNITATTR_NULL, "ENEMY_HINNYA_REGIST_STATUS", 1,
+                              "hinnya_parts", "hinnya_init_event", hinnya_data_table);
 
 }  // namespace enemy
 }  // namespace unit

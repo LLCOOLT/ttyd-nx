@@ -26,7 +26,7 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// Kept (possibly original): instantiated in src/pouch/switch.cpp, where main places them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the game has them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
@@ -135,8 +135,7 @@ const char* Pouch::copy(s32 slot, s32 fromSlot) {
     s_ToPath = MakeFileName(g_Manager->m_Paths->m_BasePath, slot);
     Manager* manager = g_Manager;
     const char* from = s_FromPath.c_str();
-    // FAKE: setCopyPath makes the same "" choice; doing it here first puts the choice before the
-    // copy path's address, as main computes them.
+    // FAKE: setCopyPath makes the same choice of "" again; made here too, it comes before the copy path's address.
     manager->m_Paths->setCopyPath(from != nullptr ? from : "");
     const char* to = s_ToPath.c_str();
     g_Manager->m_Paths->setPath(to);
@@ -182,7 +181,7 @@ void JsonReader::load<std::string>(NameValue<std::string>& field) {
             value->clear();
             return;
         }
-        // FAKE: the string moved by its bytes, as main has it.
+        // FAKE: the string is moved by its bytes, which only fixes the order of the loads and stores.
         void* s_ptr;
         u8 s_b0;
         u8 s_b1;
@@ -238,7 +237,6 @@ template void JsonWriter::save<std::string>(NameValue<std::string>&);
 template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
 template void save::data::JsonWriter::writeRoot<pouch::PouchData>(pouch::PouchData&);
 
-// The functions that read or write the pouch through the save archives (pouch/serialize.h).
 namespace save {
 namespace data {
 
@@ -298,16 +296,16 @@ const char* Pouch::save(s32 slot, const char* path) {
     if (slot != SLOT_TEMP) {
         // The settings remember the furthest story progress and who has joined.
         pouch::PouchData::SaveConfig& config = pouch::g_PouchData->config;
-        // FAKE: CompareNo never reads its object and main passes none (as in src/ui/hud/win_main.cpp).
+        // FAKE: the event has no value: CompareNo never reads its object.
         const pouch::GswEvent* gsw;
         bool changed = gsw->CompareNo(as::string(std::string(config.configGswEvent).c_str()).c_str()) == 1;
         if (changed) {
             SetGswEvent(config, as::string(pouch::g_PouchData->gswEvent).c_str());
         }
-        if (!config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
+        if (!config.configJoinChuchurina && pouch::g_PouchData->party[pouch::PARTY_CHUCHULINA].joined) {
             changed = true;
             config.configJoinChuchurina = true;
-            // FAKE: FAKE_BARRIER: main keeps this branch apart and reads the pouch pointer again after it.
+            // FAKE: an empty asm, so that g_PouchData is read again after this branch.
             FAKE_BARRIER();
         }
         if (!config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
@@ -332,9 +330,7 @@ const char* Pouch::save(s32 slot, const char* path) {
 
 /** Writes the pouch as JSON into the save file of the slot (save thread). */
 void Pouch::writeTask() {
-    // FAKE: the generator settings as a plain u32 declared first. Main keeps the 4-byte object in
-    // the callee-save hole at +4 (x29+0x1c): it is the first alloca and only 4-aligned, where a
-    // struct alloca gets 8-byte alignment (+0x18) and a later one other slots.
+    // FAKE: the generator's settings as a plain u32, only for their place on the stack.
     u32 flags;
     std::string path = MakeFileName(g_Manager->m_Paths->m_Path, m_WriteSlot);
     u8* buffer = m_WriteSlot != SLOT_TEMP ? m_Buffer : m_TempBuffer;
@@ -381,7 +377,7 @@ void Pouch::copyTask() {
             pouch::g_PouchData->initGame("DEMO", false);
             pouch::g_PouchData->titleSeq = titleSeq;
             reader & NameValue<pouch::PouchData>("", *pouch::g_PouchData);
-            if (reader.version() == 0) {
+            if (reader.error() == 0) {
                 nn::nlib::MemoryOutputStream outStream(buffer, BUFFER_SIZE);
                 JsonWriter writer;
                 writer.m_Generator = new JsonWriter::Generator();
@@ -403,7 +399,8 @@ void Pouch::copyTask() {
     delete[] buffer;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Reads the pouch back from m_Buffer, the last slot read. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) void Pouch::revert() {
     if (m_IsMissing || !m_IsLoaded) {
         return;
@@ -411,7 +408,7 @@ __attribute__((noinline)) void Pouch::revert() {
     nn::nlib::MemoryInputStream stream(m_Buffer, BUFFER_SIZE);
     JsonReader reader(&stream);
     ReadRoot(reader, *pouch::g_PouchData);
-    if (reader.version() == 0) {
+    if (reader.error() == 0) {
         pouch::g_PouchData->upgrade();
     }
 }

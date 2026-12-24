@@ -67,7 +67,7 @@ void BeginShipMode::enter(Player* player) {
     hit->clearPushes();
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(STATUS_IN_AIR_MASK | chr::STATUS_GROUND)) | chr::STATUS_JUMP;
     player->getStateManager()->updateHeight();
     player->m_Direction.m_CorrectAngle = 0.0f;
     if (!player->m_LectureMode) {

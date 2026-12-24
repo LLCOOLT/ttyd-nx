@@ -28,6 +28,7 @@ void HandleBase::setLink(HandlePtr* object) {
     }
 }
 
+/** True while the slot still holds the object. */
 // FAKE: main has it among the cases natives, inline in some header, but reaches it through the GOT from
 // every registration (cases, chr): defined in this file, it is outside every registration's unit.
 bool HandleBase::isValid() const {

@@ -1918,7 +1918,7 @@ void CommandWork::seqAct() {
                             if (charge != nullptr && charge->m_Enable) {
                                 charge->m_Enable = false;
                                 if (charge->m_Model != nullptr) {
-                                    charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(0);
+                                    charge->m_Model->m_DefaultShaderType = gfx::MODEL_SHADER_BASE;
                                 }
                             }
                         }

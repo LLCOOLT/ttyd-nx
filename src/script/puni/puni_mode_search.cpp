@@ -1,4 +1,4 @@
-// The maze search mode of the punis (PUNI_MODE_SEARCH): a puni lost in a maze walks from cell to
+// The maze search mode of the Punies (PUNI_MODE_SEARCH): a Puni lost in a maze walks from cell to
 // cell towards the exit, and joins the line again near it.
 
 #include "snd/snd.h"

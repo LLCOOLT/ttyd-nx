@@ -44,6 +44,7 @@ CMeshT* CModelWiiU::GetMesh() {
     return &s_Dummy;
 }
 
+/** The last virtual function; it does nothing. */
 void CModelWiiU::Reserved() {}
 
 // The correction of the octant approximation per half degree, as in the GC version.
@@ -70,6 +71,10 @@ static inline s32 roundi(f32 x) {
     return -(s32)(0.5f - x);
 }
 
+/**
+ * The angle in degrees (0 at -y, turning towards +x) of the line from (x1, y1) to (x2, y2): the GC
+ * version's system.c function, with its correction table.
+ */
 f32 angleABf(f32 x1, f32 y1, f32 x2, f32 y2) {
     f32 xdiff = x2 - x1;
     f32 ydiff = y2 - y1;

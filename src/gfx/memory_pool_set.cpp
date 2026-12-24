@@ -1,5 +1,6 @@
-// gfx::MemoryPoolSet's pools and the start-up data (scene::StartupData), with the static initialiser that both
-// share.
+// gfx::MemoryPoolSet, the memory pools of a model or an object. The rest of the file is scene::StartupData,
+// the settings read when the game starts (include/scene/startup_data.h): it has nothing to do with the pools,
+// but the game has it in this place.
 
 #include <cstring>
 #include <string>
@@ -63,7 +64,7 @@ void MemoryPoolSet::addPool(size_t size) {
 }
 
 /** Takes `size` bytes from a pool. With mode 2 a new pool is added when none has room. */
-// FAKE: noinline: the original calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;
     result.m_IsValid = false;
@@ -88,7 +89,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
             memory = m_Pools[i];
             offset = (alignment - 1 + memory->m_Offset) & -alignment;
             result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
-            // FAKE: branch weight: the original falls through to the latch, the fit's tail out of line.
+            // FAKE: the branch weight only decides the order of the code.
             if (__builtin_expect_with_probability(result.m_IsValid, 0, 0.9)) {
                 break;
             }
@@ -108,7 +109,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
 
 namespace scene {
 
-// Kept (possibly original): hidden: the boot scene reaches the variable directly, this file through a pointer.
+// Kept (possibly original): "hidden" decides how the boot scene and this file reach the variable.
 __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 StartupData::~StartupData() {
@@ -165,7 +166,7 @@ void StartupData::load() {
 
 /** Whether every setting file is loaded. */
 bool StartupData::IsLoaded() {
-    // Written out one file at a time: each failing test returns on its own.
+    // Written out one file at a time.
     StartupData& data = g_StartupDataInstance;
     if (data.m_Files[0] != nullptr && !data.m_Files[0]->isFlag(fs::File::FLAG_READY)) {
         return false;
@@ -239,7 +240,7 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
     if (kind == 5 || kind == 2) {
         fallback = k.m_Default;
         fallbackLen = strlen(fallback);
-        // FAKE: prioritizes fallbackLen in callee-saved register allocation
+        // FAKE: FAKE_VALUE has no effect, here and below.
         FAKE_VALUE(fallbackLen);
     }
     struct Candidate {
@@ -293,7 +294,7 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
     } else if (kind == 1) {
         const Kind* pk = &k;
         key.assign(name, length);
-        // FAKE: keeps &s_Kinds[kind] live in a callee-saved register across assign
+        // FAKE: as above.
         FAKE_VALUE(pk);
         key.append(pk->m_Suffix);
         keyPtr = key.c_str();
@@ -304,7 +305,7 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
         u32 hash = crc32(0, keyPtr, strlen(keyPtr));
         std::map<u32, std::unique_ptr<fs::ArchiveProperties::Property> >::iterator it = file->m_Properties.find(hash);
         found = it != file->m_Properties.end() && it->second.get() != nullptr;
-        // FAKE: keeps the lookup's result merge apart from the null-file path
+        // FAKE: as above.
         FAKE_VALUE(file);
     }
     return found;

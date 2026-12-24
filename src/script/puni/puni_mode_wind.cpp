@@ -1,10 +1,11 @@
-// The wind mode of the punis (PUNI_MODE_WIND): the wind from the player blows a character away,
+// The wind mode of the Punies (PUNI_MODE_WIND): the wind from the player blows a character away,
 // spinning, up to a height set by the wind's strength; it slows down, lands, and goes back to its
 // line (or, in a battle, is left dizzy). puniModeWind_sub moves it and stops it at walls.
 
 #include <algorithm>
 #include <cmath>
 
+#include "collision/hit/hit_place.h"
 #include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -16,6 +17,10 @@
 #include "wld/fld/sentai/puni/manager.h"
 
 namespace mri {
+
+// CollisionHit::m_Attribute: a water surface, and not the other kind (bit 3; its meaning is unknown).
+const u64 WATER_FLOOR = collision::hit::COL_FLAG_IGNORE_WATERSURFACE;
+const u64 WATER_FLOOR_MASK = WATER_FLOOR | 8;
 
 /** The frames of this step, two at most. */
 static inline f32 WindStep() {
@@ -52,12 +57,12 @@ static inline f32 WindHeight(f32 wind) {
     return (wind / 100.0f * 6.0f + 2.0f) * 0.1f;
 }
 
-/** Whether the punis fight (a battle): only the ones of the field, not the dummies. */
+/** Whether the Punies fight (a battle): only the ones of the field, not the dummies. */
 static inline bool InBattle(Puni* puni) {
     return g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK && puni->m_Number < DUMMY_NUM;
 }
 
-/** How much a frame the push grows by (inc) and slows by (dec), for the jabbies and their enemies. */
+/** How much a frame the push grows by (inc) and slows by (dec), for the Jabbies and their enemies. */
 static inline f32 WindInc(Puni* puni) {
     return (puni->m_Flags & PUNI_FLAG_Mikata) ? PUNI_WIND_INC_XZSPEED : TOGE_WIND_INC_XZSPEED;
 }
@@ -91,7 +96,7 @@ static inline bool StepOverFloor(Puni* puni, CollisionResult* result) {
     end = start + math::Vec3(0.0f, -0.2f, 0.0f);
     CollisionSegment segment;
     segment.m_Start = start;
-    // FAKE: stored twice for main's doubled w clear.
+    // FAKE: stored twice, because the game clears the fourth component twice.
     segment.m_End = end;
     segment.m_End = end;
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
@@ -100,7 +105,7 @@ static inline bool StepOverFloor(Puni* puni, CollisionResult* result) {
 /** One frame of being blown away. */
 void puniModeWind(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    // In a battle the punis are blown past the player toward the enemy side.
+    // In a battle the Punies are blown past the player toward the enemy side.
     bool pastMario = InBattle(puni) && BlownPast(puni, mario);
 
     // m_ModeTimer is the push of the wind and m_ModeTimer2 its change a frame, m_JumpB the push it
@@ -217,7 +222,7 @@ top:
         // FAKE: the loop over the three steps written out.
         {
             CollisionResult result;
-            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
+            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & WATER_FLOOR_MASK) == WATER_FLOOR) {
                 fell = true;
                 if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;
@@ -228,7 +233,7 @@ top:
         }
         {
             CollisionResult result;
-            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
+            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & WATER_FLOOR_MASK) == WATER_FLOOR) {
                 fell = true;
                 if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;
@@ -239,7 +244,7 @@ top:
         }
         {
             CollisionResult result;
-            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
+            if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & WATER_FLOOR_MASK) == WATER_FLOOR) {
                 fell = true;
                 if (g_IsMri05) {
                     puni->m_Pos = origPos + puni->m_Velocity * 2.0f;

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ExtraSampler (RTTI name): the record gfx::models::DefaultObj's constructor makes for each "_a0",
+// gfx::ExtraSampler: the record gfx::models::DefaultObj's constructor makes for each "_a0",
 // "_d0", "_n0", "_m0", "_l0" and "_p0" sampler of a material, labelled with the map's Japanese name
 // ("アルベドマップ", ...). It keeps copies of the material's sampler at four anisotropy levels, registered with the
 // manager.

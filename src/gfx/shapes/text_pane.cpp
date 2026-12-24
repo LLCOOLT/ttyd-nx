@@ -1,4 +1,5 @@
-// gfx::shapes::TextPane: the shape that draws the text of a layout's text pane.
+// gfx::shapes::TextPane: the shape that draws the text of a layout's text pane. A msg::TextWriter turns the
+// text into characters; draw builds a rectangle for each of them and draws them in runs of one font texture.
 
 #include "gfx/shapes/text_pane.h"
 #include "fake.h"
@@ -38,8 +39,8 @@ namespace {
 const size_t CHAR_BUFFER_SIZE = 0x120;
 
 /**
- * The constants the constructor stores into m_ShaderParams (0x350 ... 0x3d0): sixteen 2D directions of about
- * unit length (a sampling pattern).
+ * The values of m_ShaderParams: sixteen 2D directions of about unit length. Guess: the pattern the shadow of
+ * the text is sampled in.
  */
 const f32 SHADER_PARAMS[0x20] = {
     -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
@@ -48,9 +49,9 @@ const f32 SHADER_PARAMS[0x20] = {
     -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
 };
 
-// FAKE: the SDK's 4x3 inverse in the statement order of gfx/lct/locator.cpp's copy, cut before the
-// translation row: the scaled cofactor rows go to `pOutRows`, the return value is a mask of ones for a
-// regular matrix.
+// The first part of the inverse of the 4x3 matrix `m`: its rows, except the translation, go to `pOutRows`.
+// Returns a mask of ones when the matrix has an inverse.
+// FAKE: the SDK's inverse with its steps in the order of gfx/lct/locator.cpp's copy, cut in two.
 static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -62,7 +63,7 @@ static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutD
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the multiplications.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -306,7 +307,7 @@ TextPane::~TextPane() {
     dispString->Finalize(&g_Manager->m_Device);
 }
 
-/** Has nothing to update. */
+/** Nothing to update. */
 void TextPane::update() {}
 
 /** The two triangles of each of 0x1000 quads. */
@@ -355,7 +356,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         nn::gfx::DescriptorSlot m_Slot;  // 0x20
     };
     struct CharEntry {
-        // The low bit of m_Texture is a flag.
+        // The low bit of m_Texture is a flag. Unknown: what it says.
         const CharTexture* getTexture() const {
             return reinterpret_cast<const CharTexture*>(m_Texture & ~uintptr_t(1));
         }
@@ -690,7 +691,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         float32x4_t textMax = {FLT_MIN, FLT_MIN, 0.0f, 0.0f};
         for (size_t i = 0; i != vertexCount; i++) {
             float32x2_t xy = vld1_f32(&vertices[i].m_X);
-            // FAKE: z loaded as a word: the original widens it to the vector's high half.
+            // FAKE: z is read as an integer, as in the original.
             float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&vertices[i].m_Z));
             float32x4_t position = vcombine_f32(xy, z);
             textMin = vminq_f32(textMin, position);

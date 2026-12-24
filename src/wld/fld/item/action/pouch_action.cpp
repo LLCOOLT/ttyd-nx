@@ -58,7 +58,7 @@ void PouchAction::onEntry(Item* item) {
     if (item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
         id = ITEM_STATE_NO_TOUCH_GET_QUICK;
     } else {
-        id = item->m_EntryKind == 1 ? ITEM_STATE_WAIT : ITEM_STATE_ENTRY;
+        id = item->m_FromType == FROM_TYPE_STAY ? ITEM_STATE_WAIT : ITEM_STATE_ENTRY;
     }
     item->m_StateManager->change(id);
 }
@@ -66,9 +66,9 @@ void PouchAction::onEntry(Item* item) {
 /** Starts the get: the quick one or the one with a reaction, by the item's event type. */
 void PouchAction::startGet(Item* item) {
     ItemStateId id;
-    if (item->m_GetEventType == 0) {
+    if (item->m_GetEventType == GET_EVENT_NONE) {
         id = ITEM_STATE_GET_QUICK;
-    } else if (item->m_GetEventType == 1) {
+    } else if (item->m_GetEventType == GET_EVENT_RUN) {
         id = ITEM_STATE_REACTION;
     } else {
         return;

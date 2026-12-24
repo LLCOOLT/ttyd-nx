@@ -6,7 +6,6 @@
 
 namespace snd {
 
-// VoiceBase's destructor, inline in snd/voice.h (Voice's destructor inlines it).
 
 namespace fnd {
 
@@ -18,6 +17,7 @@ ElfLoader::ElfLoader(const void* image, size_t size)
     Load(image);
 }
 
+/** Where a symbol points: past its section's start, or its own value for an undefined global. */
 u64 ElfLoader::GetSymbolAddress(u32 index, s64 addend) const {
     if (index == 0) {
         return 0;
@@ -52,6 +52,7 @@ void ElfLoader::Relocate(const ElfSection* target, const ElfSection* rela) {
     }
 }
 
+/** Reads the sections of `image` and relocates it. */
 void ElfLoader::Load(const void* image) {
     m_Image = static_cast<const u8*>(image);
     m_Sections = nullptr;
@@ -113,6 +114,7 @@ void ElfLoader::Load(const void* image) {
     Relocate(m_Data, m_RelaData);
 }
 
+/** The address of the global symbol `name`, or null, and the same for a qualified C++ name. */
 void* ElfLoader::FindSymbol(const char* name) {
     std::map<std::string, const void*>::iterator it = m_Cache.find(name);
     if (it != m_Cache.end()) {

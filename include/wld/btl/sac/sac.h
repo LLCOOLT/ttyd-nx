@@ -25,15 +25,15 @@ class UNITPARTS;
 
 // The heap the special moves' work buffers come from (also defined as s_NodeAllocator in
 // src/wld/system.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
 
 /** The damage functions the special moves call, as battle.h declares them (it is not included here). */
-s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* parts,
-                       data::WEAPON* weapon, u32 flags);
-void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* parts, s32 damage, s32 fpDamage,
-                        s32 code, u32 attribute, u32 flags, s32 element, u32 special, bool noGuard, s32 pattern,
-                        u32 extra);
+s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
+                      data::WEAPON* weapon, u32 flags);
+void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage, s32 fpDamage,
+                        s32 fpLost, u32 result, u32 pattern, s32 unused, u32 soundKind, bool canWake, s32 sourceId,
+                        u32 soundFlags);
 
 namespace sac {
 
@@ -48,10 +48,7 @@ inline f32 GetParam(const char* name) {
     return param->m_Value;
 }
 
-/**
- * Deletes the item a handle names (slot 2 of its vtable, Chr::attach in chr.h's naming) and
- * clears the handle.
- */
+/** Deletes the item that `handle` holds (the virtual function chr.h calls attach) and clears the handle. */
 inline void DeleteModel(item::ItemHandle& handle) {
     item::Item* model = handle.get();
     if (model != nullptr) {
@@ -68,14 +65,16 @@ s32 MainGenki(bool first, s32 partyId, s32 mode);
 void GenkiEnd();
 void GenkiWeaponEntry();
 
-/** The deka game's button timings. */
+/** Places the buttons of a round of the deka game on its gauge at random. */
 void DekaCreateTiming();
 
-/** The muki and suki games' per-frame steps. */
+/** The muki and suki games' per-frame steps (`first` on the native's first call; `arg` is kept but not read). */
 s32 MainMuki(bool first, s32 arg);
 s32 MainSuki(bool first, s32 arg);
 
-/** The zubastar's drawing and its bomb. */
+/**
+ * The zubastar's game and the pieces of the screen that fly off after it. Both return 2 when they are over, 0 before.
+ */
 s32 ZubaStarMain(bool first);
 s32 ZubaStarBomb(bool first);
 
@@ -88,7 +87,7 @@ void Tess(math::Vec2* points, s32 count);
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy);
 bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count);
 
-/** Hide and show the bomzou and tankobu units during a move. */
+/** Hide and show the Bob-ombs of the Bomb Squad on the stage, and the bumps of Whacka, during a move. */
 void BomzouHide();
 void BomzouShow();
 void TankobuHide();

@@ -129,7 +129,7 @@ void TextureLibrary::update() {
 /** The descriptor slot of texture `name` in group `group`, invalid if none. */
 nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name) {
     nn::gfx::ResTextureFile* archive;
-    s64 index;  // FAKE: FindIndex returns an int; the wide local gives the original's -1 test and merged index
+    s64 index;  // FAKE: wider than the index needs
     if (IsStartupLoaded(*this)) {
         for (const Entry& entry : m_Entries) {
             if (entry.m_Group == group) {
@@ -164,7 +164,7 @@ found:
     return SlotOf(archive->GetResTexture(index));
 }
 
-/** The same, or the first default texture (group 8) when there is none. */
+/** Texture `name` of group `group`, or the first default texture (group 8) when there is none. */
 nn::g3d::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
     nn::g3d::TextureRef ref = {};
     if (!IsStartupLoaded(*this)) {

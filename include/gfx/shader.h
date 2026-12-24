@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::Shader (RTTI name, from std::shared_ptr<gfx::Shader>): a shading model of a shader archive and the
+// gfx::Shader (from std::shared_ptr<gfx::Shader>): a shading model of a shader archive and the
 // program variation picked by its options. Only declared so far; the method names are invented.
 
 #include <string>

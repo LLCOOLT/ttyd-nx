@@ -56,6 +56,7 @@ void FxEQNX::Disable() {
 
 bool FxEQNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
+/** Moves the bands' envelopes on by `time` milliseconds, switching on the requested bands. */
 void FxEQNX::UpdateTime(f32 time) {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         u32 on = m_RequestedBands & ~m_ActiveBands;
@@ -66,6 +67,7 @@ void FxEQNX::UpdateTime(f32 time) {
     }
 }
 
+/** Starts and stops the bands' fades: the bits of `on` and `off` are band indices. */
 void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
     nn::atk::FxEQ::BiQuad4* filters = effect->m_Filters.get();
     f32 frames = time / snd::g_Proxy->GetFrameMilliSeconds();

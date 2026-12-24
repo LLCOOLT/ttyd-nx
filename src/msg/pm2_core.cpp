@@ -27,8 +27,7 @@
 
 // The icon archives: the 2D icons (the battle UI reads it as g_BattleIconFile) and the 3D ones, whose
 // textures are named with "_3d" after the icon. Names invented.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
-// file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_BattleIconFile;
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_Icon3dFile;
 
@@ -83,32 +82,28 @@ namespace msg {
 namespace pm2 {
 
 /** Points the message's tail at `unit`, if it names one. */
-// FAKE: SetTargetUnit tests the handle again; the test here gives its call a block of its own, so the null
-// message is not taken for unreachable (main keeps the lookup's null tests).
+// FAKE: SetTargetUnit tests the handle again; the test here keeps the lookup's null tests, as in the original.
 static inline void PointAtUnit(msg::Message* message, const wld::btl::unit::UnitHandle& unit) {
     if (unit.get() != nullptr) {
         SetTargetUnit(*message, unit);
     }
 }
 
-/**
- * The NPC `handle` names. The handle is a by-value argument: its temporary has no lifetime markers,
- * so the search that finds no one goes straight to the voice.
- */
+/** The NPC `handle` names. The handle is passed by value: that gives the lookup's jumps their original order. */
 static inline wld::fld::npc::Npc* NpcOf(wld::fld::npc::NpcHandle handle) {
     return handle.get();
 }
 
 /** The character `chr` names as a T, or null. */
-// FAKE: the lookup is out of line (inlined at the link only), so each cast looks the handle up again as main does.
+// FAKE: the lookup is a function, not inline, so that each cast looks the handle up again, as in the original.
 template <class T>
 static inline T* CastHandle(const wld::chr::ChrHandle& chr) {
     return wld::chr::DynamicCast<T>(static_cast<wld::chr::Chr*>(util::GetHandleObject(chr)));
 }
 
-// The three lookups below are Handle::operator-> with its reads in another order; which one stands where is read
-// from main.
-// FAKE: names of ours. They are not static: argument promotion would move the reads into the caller.
+// The three lookups below are Handle::operator-> with its reads in another order; which one stands where was
+// read from the original.
+// FAKE: invented functions. They are not static, or the compiler would move the reads into the callers.
 
 /** The message `handle` names; its index was read already. */
 inline msg::Message* MessageAtIndex(const msg::Handle<msg::Message>& handle, u32 index) {
@@ -148,7 +143,7 @@ static inline void SetTargetChr(msg::Message* message, wld::chr::ChrHandle chr) 
     message->setTargetChr(chr);
 }
 
-/** Opens a message with a copy of `param`: a by-value argument, whose slot has no lifetime markers. */
+/** Opens a message with a copy of `param`, as the original does. */
 static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback callback, s16 priority, WindowParam param) {
     return ui::hud::EntryMessage(label, callback, priority, &param);
 }
@@ -157,13 +152,13 @@ static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback c
  * Opens the message `label` the first time; after that it tells whether the window has closed, and
  * `result` gets the choice.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32* togeWork, s32 index,
                                         const math::Vec3* pos, s32 kind, const char* label,
                                         PrintCallbackFunc callback, const char* speaker,
                                         wld::chr::ChrHandle chr, PrintValues values, std::string voice,
                                         std::string talk, std::string stay, f32 voicePan) {
-    // FAKE: main reads the flags again after each store of the window's (16-bit) tail style.
+    // FAKE: may_alias: the original reads the flags again after each store of the window's tail style.
     typedef u32 __attribute__((may_alias)) TogeFlags;
     TogeFlags* toge = togeWork;
     if (first) {
@@ -175,7 +170,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             settings = "DIRECT";
         } else {
             SetHelpText(label);
-            // FAKE: empty barrier keeps the `textLabel = g_HelpText` join block, as in AddInsertCore.
+            // FAKE: an empty barrier keeps the two paths' meeting point here, as in AddInsertCore.
             FAKE_BARRIER();
             textLabel = g_HelpText;
         }
@@ -231,8 +226,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             u32 messageIndex = win.m_Message.m_Index;
             const char* talkPose = unit->m_TalkPose;
             const char* stayPose = unit->m_StayPose;
-            // FAKE: three empty uses make the reads below wait for something, so the handle's serial number is
-            // the first address formed (the others are offsets from it), as in main.
+            // FAKE: three empty uses keep the reads below in the original's order.
             FAKE_USE_FP_VOLATILE(voicePan);
             FAKE_USE_FP_VOLATILE(voicePan);
             FAKE_USE_FP_VOLATILE(voicePan);
@@ -246,7 +240,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                                   : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
             // The voice: the one asked for, else the unit's own.
             // FAKE: the paths that end in setting a voice meet in a block of their own (the two barriers) before the
-            // rest, each with its own null `target` (FAKE_VALUE); main has that block, without content.
+            // rest, each with its own null `target` (FAKE_VALUE), as in the original.
             do {
                 if (!voice.empty()) {
                     msg::Message* voiceMessage = win.m_Message.get();
@@ -275,8 +269,8 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                     }
                     voiceMessage->m_VoiceDisabled = false;
                     voiceMessage = win.m_Message.get();
-                    // FAKE: `spare` is only for the empty asm: it makes the life of the string's flag 11 slots longer
-                    // than it is without, just longer than the message's, which decides the order of allocation.
+                    // FAKE: `spare` is only read by the empty asm: it stretches the string's life past the
+                    // message's, which decides their registers.
                     wld::btl::unit::BTLUNIT* spare = unit;
                     {
                         std::string signal =
@@ -470,7 +464,7 @@ static inline void AddMessageCopy(const char* label, s32 window, WindowParam par
  * has been read.
  */
 s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
-    // FAKE: branch weight just under even: gives main's register for `window`.
+    // FAKE: a branch weight just under even: it decides the register of `window`.
     if (__builtin_expect_with_probability(first, 1, 0.49)) {
         WindowParam param;
         param.label = label;
@@ -496,7 +490,7 @@ s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const Wi
                 msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
                 nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
             }
-            // FAKE: empty barrier keeps the `label = g_HelpText` join block (main forms the address there).
+            // FAKE: an empty barrier keeps the two paths' meeting point here, as in the original.
             FAKE_BARRIER();
             label = g_HelpText;
         }

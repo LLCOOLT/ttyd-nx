@@ -1,4 +1,7 @@
-// gfx::ParamArchive's exchange functions, gfx::SceneObj and the scenes derived from it.
+// gfx::SceneObj, a set of models drawn together with one camera, and the scenes derived from it: the opaque
+// and blended forward passes, the scenes drawn after the post effects and the reflections, the orthographic
+// scene and the off-screen scene with its capture files. The file also holds gfx::ParamArchive's exchange
+// functions, which read and write the scenes' parameters, and the start and end of gfx::Renderer.
 
 #include "fake.h"
 #include "gfx/scene_obj.h"
@@ -9,6 +12,7 @@
 #include <cmath>
 #include <string_view>
 
+#include "gfx/depth_write_translucent_component.h"
 #include "gfx/element.h"
 #include "gfx/env2d_obj.h"
 #include "gfx/render_params.h"
@@ -322,23 +326,31 @@ void ParamArchive::exchange(const char* name, nn::util::Vector4fType* value, nn:
 
 namespace {
 
-/** The model shaders the opaque passes draw (the same set as ReflectionObj's reflected shaders). */
-bool IsOpaqueShader(s32 type) {
-    switch (type) {
-    case 0:
-    case 2:
-    case 4:
-    case 15:
-    case 17:
-    case 18:
-    case 19:
+/**
+ * The flags of the elements of depth-writing translucent shapes: the depth-only one, then the shape's own.
+ */
+const u32 DEPTH_WRITE_FLAGS = Shape::SPECIAL_MASK_DEPTH_WRITE_PASS | Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT;
+
+/**
+ * Whether the scenes draw elements of this render category themselves; the others are left to the render
+ * objects that pick them. The numbered categories are never given to a shape.
+ */
+bool IsDrawnWithScene(s32 category) {
+    switch (category) {
+    case RENDER_CATEGORY_DEFAULT:
+    case RENDER_CATEGORY_IGNORE_PAPER_WATER_FILTER:
+    case RENDER_CATEGORY_PERA_PARTICLE_NEAR_EQUAL:
+    case RENDER_CATEGORY_MONITOR:
+    case RENDER_CATEGORY_ANISO_COATING:
+    case RENDER_CATEGORY_SPARKLY_COATING:
+    case RENDER_CATEGORY_HIGHLIGHT_COATING:
     case 20:
     case 21:
     case 27:
-    case 32:
+    case RENDER_CATEGORY_INSIDE_SHADOW:
     case 36:
-    case 37:
-    case 41:
+    case RENDER_CATEGORY_AFTER_UI:
+    case RENDER_CATEGORY_AURORA_COATING:
     case 42:
         return true;
     default:
@@ -385,7 +397,7 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
     }
 }
 
-/** A model's calcWorld is skipped while it is hidden when the manager's flag 11 is set. */
+/** Whether `model` gets its calcWorld: hidden ones don't when `skipsHidden` (UPDATE_SKIPS_HIDDEN) is set. */
 bool IsWorldCalculated(const ModelObj* model, bool skipsHidden) {
     return !skipsHidden || (model->m_HideFlags & RenderObj::HIDE_MASK) == 0;
 }
@@ -399,8 +411,9 @@ SceneObj::SceneObj(Manager& manager, u32 flags) : RenderObj(manager), m_Renderer
 SceneObj::~SceneObj() {}
 
 /**
- * Reserves the model lists and creates the element list and both element managers (the constructor's tail).
- * Bit 0 of `flags` is the managers' InitArg::m_Flag.
+ * Makes the empty scene: reserves the model lists, creates the element list and both element managers and
+ * sets the default level-of-detail distances and texture filter levels. With bit 0 of `flags` the element
+ * managers draw on threads of their own.
  */
 void SceneObj::_setup(u32 flags) {
     m_UpdateMode = UPDATE_MODE_EXCLUSIVE_TASK;
@@ -412,7 +425,7 @@ void SceneObj::_setup(u32 flags) {
     arg.m_DisablesDepthClip = true;
     arg.m_Capacity = 10000;
     arg.m_Name = nullptr;
-    arg.m_Flag = (flags & 1) != 0;
+    arg.m_IsParallel = (flags & 1) != 0;
     m_ElementManager.reset(new element::Manager(arg));
     m_SubElementManager.reset(new element::Manager(arg));
     m_LodStarts.push_back(100.0f);
@@ -433,9 +446,8 @@ void SceneObj::_setup(u32 flags) {
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
-        // FAKE: the original inlines the erase as a helper of its own (likely a lambda called in place); a
-        // local functor gives the same boundary without taking a `$_N` from the unit's later
-        // lambdas. Written inline, the erase is scheduled differently (100 lines).
+        // FAKE: a local functor called in place: written directly in the loop, the erase is compiled in
+        // another order.
         struct EraseObj {
             SceneObj* self;
             UpdateObj*& obj;
@@ -457,7 +469,7 @@ bool SceneObj::destroy() {
 
 /** Takes `model` out of the scene and queues it for deletion. */
 void SceneObj::removeModel(ModelObj* model) {
-    // The match is a predicate object: a lambda would take a `$_N` number from the unit's later ones.
+    // FAKE: a functor rather than a lambda, which would renumber the later lambdas of the file.
     struct IsModel {
         ModelObj* model;
         bool operator()(ModelObj* m) const { return m == model; }
@@ -468,7 +480,10 @@ void SceneObj::removeModel(ModelObj* model) {
 
 namespace {
 
-/** WorkerPool::run for the update objects, with WorkerPool::start written out. */
+/**
+ * Runs `function` for the scene's update objects on the worker pool: WorkerPool::run, with WorkerPool::start
+ * written out.
+ */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
     std::atomic<int> counter(0);
@@ -485,21 +500,21 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
             worker->m_Start.signal();
         }
     } else {
-        // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
-        // call block lands after the loop and falls into the call (as in wld::base).
+        // FAKE: FAKE_VALUE has no effect on the value; it keeps the case of a pool without workers apart from
+        // the others.
         FAKE_VALUE(shared);
     }
     function(shared);
     g_WorkerPool->waitIdle();
 }
 
-/** WorkerPool::run for the models. */
+/** Runs `function` for the scene's models on the worker pool. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
     WorkerPool::run(function);
 }
 
-/** WorkerPool::run with the caller's counter. */
+/** Runs `function` on the worker pool with a counter that the caller owns. */
 __attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& function, std::atomic<int>& counter) {
     std::atomic_init(&counter, 0);
     g_WorkerPool->start(&function, &counter);
@@ -510,34 +525,33 @@ __attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& 
 }  // namespace
 
 /**
- * Updates the update objects and the models, in parallel on the worker pool when the manager's flags ask for
- * it and `serial` is clear, then sets up the element managers' view (calc's tail).
+ * Updates the update objects, then the models and their world matrices, and gives the element managers the
+ * camera's view. The work runs on the worker pool when the manager's update flags ask for it and `serial` is
+ * clear.
  */
 void SceneObj::_update(bool serial) {
     bool usesShared;
     element::Manager* sub;
-    // FAKE: this scope ends between the two managers' views, a block the optimiser copies into both
-    // of the view's branches. With two ends the world run's counter keeps a stack slot of its own.
+    // FAKE: the scope ends between the two managers' views to give the counter a place on the stack of its
+    // own.
     {
         std::atomic<int> worldCounter;
         u64 flags = m_Manager->m_UpdateFlags;
-        // FAKE: the hints keep both tests as branches up to code generation, which then makes the original's
-        // selects
-        // (serial first, then bit 0); without them the four values fold into and/bic.
+        // FAKE: the branch weight only decides the order of the code.
         bool parallelWorldBit = false;
         bool parallelBit = false;
         if (__builtin_expect(!serial, 0)) {
-            parallelBit = (flags & 4) != 0;
-            parallelWorldBit = (flags & 8) != 0;
+            parallelBit = (flags & UPDATE_PARALLEL_CALC) != 0;
+            parallelWorldBit = (flags & UPDATE_PARALLEL_CALC_WORLD) != 0;
         }
         bool parallel = false;
         bool parallelWorld = false;
         // Kept (possibly original): branch hint.
-        if (__builtin_expect((flags & 1) == 0, 0)) {
+        if (__builtin_expect((flags & UPDATE_AS_TASKS) == 0, 0)) {
             parallel = parallelBit;
             parallelWorld = parallelWorldBit;
         }
-        // FAKE: keeps the second test from being jump-threaded into the update runs.
+        // FAKE: no effect on the value; it keeps the tests of `parallelWorld` from being merged.
         FAKE_VALUE(parallelWorld);
         auto update = [](auto& objs, bool inParallel) {
             if (objs.empty()) {
@@ -563,7 +577,7 @@ void SceneObj::_update(bool serial) {
         };
         update(m_UpdateObjs, parallel);
         update(m_Models, parallel);
-        // FAKE: the hint puts the worker run ahead of the serial loop.
+        // FAKE: the branch weight only decides the order of the code.
         if (__builtin_expect_with_probability(parallelWorld, 1, 0.55)) {
             if (!m_Models.empty()) {
                 RunWithCounter([this](std::atomic<int>* counter) {
@@ -571,7 +585,7 @@ void SceneObj::_update(bool serial) {
                     s32 index = 0;
                     for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
                         if (index == next) {
-                            if (!(m_Manager->m_UpdateFlags & 0x800) ||
+                            if (!(m_Manager->m_UpdateFlags & UPDATE_SKIPS_HIDDEN) ||
                                 ((*it)->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
                                 (*it)->calcWorld();
                             }
@@ -583,7 +597,8 @@ void SceneObj::_update(bool serial) {
             }
         } else {
             for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
-                if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
+                if (!(m_Manager->m_UpdateFlags & UPDATE_SKIPS_HIDDEN) ||
+                    ((*it)->m_HideFlags & RenderObj::HIDE_MASK) == 0) {
                     (*it)->calcWorld();
                 }
             }
@@ -641,7 +656,7 @@ void SceneObj::makeUpdateTask() {
                 m_Models[i]->calc();
             }
         });
-        bool skipsHidden = (m_Manager->m_UpdateFlags & 0x800) != 0;
+        bool skipsHidden = (m_Manager->m_UpdateFlags & UPDATE_SKIPS_HIDDEN) != 0;
         m_Tasks[m_TaskCount++].setParallel([this, skipsHidden](std::atomic<int>& counter) {
             for (s32 i = counter++; static_cast<size_t>(i) < m_Models.size(); i = counter++) {
                 ModelObj* model = m_Models[i];
@@ -670,13 +685,16 @@ void SceneObj::waitUpdateTask() {
     }
 }
 
-/** Draws the scene outside the worker tasks. */
+/** Draws the whole scene in the caller's thread, into `buffer`. */
 void SceneObj::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
-/** Collects the draw elements of the scene's models, or of the model scene's. */
+/**
+ * Hands the camera's view to the renderer and collects the draw elements of the scene's models, or of the
+ * model scene's when this scene collects them itself.
+ */
 void SceneObj::prepareDraw() {
     if (m_ModelScene == nullptr) {
         setRendererView();
@@ -689,21 +707,23 @@ void SceneObj::prepareDraw() {
     }
 }
 
-/** Nothing to draw afterwards. */
+/** Draws nothing more: for the derived scenes. */
 void SceneObj::drawPost(CommandBuffer& buffer) {}
 
 /**
- * Picks the draw elements of the scene from `manager` and returns their count (name from a lambda's type).
+ * Picks the elements of the scene's collect types from `manager` into m_Elements and returns their count: in
+ * the unsorted pass all of them, farthest first, else those of the categories the scenes draw, by blend rank,
+ * priority and depth (the opaque nearest first, the others farthest first).
  */
 s32 SceneObj::_pickupCore(const element::Manager* manager) {
     element::List* list = m_Elements.get();
-    if (m_Pass == 10) {
+    if (m_Pass == COLLECT_TYPE_UNSORTED) {
         return manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
                                    return (m_CollectMask & e->m_CollectType) != 0;
                                }));
     }
     return manager->pickup(list, element::MakeFilter([this](const element::Element* e) {
-                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType);
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsDrawnWithScene(e->m_RenderCategory);
                            }),
                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
                                u32 rankA = a->getBlendRank();
@@ -727,17 +747,17 @@ s32 SceneObj::_pickupCore(const element::Manager* manager) {
                            }));
 }
 
-/** Adds `model` to the scene's models and `obj` to its update objects. */
+/** Adds `model` to the models the scene updates and draws. */
 void SceneObj::addModel(ModelObj* model) {
     m_Models.push_back(model);
 }
 
-/** Adds an object that the scene updates with its models. */
+/** Adds an object that the scene updates before its models and deletes with itself. */
 void SceneObj::addUpdateObj(UpdateObj* obj) {
     m_UpdateObjs.push_back(obj);
 }
 
-/** The size the scene is drawn at: the custom size, or the manager's screen size. */
+/** The width the scene is drawn at: the custom one, or the manager's screen width. */
 f32 SceneObj::getWidth() const {
     if (m_HasCustomSize) {
         return m_CustomWidth;
@@ -745,7 +765,7 @@ f32 SceneObj::getWidth() const {
     return m_Manager->getScreenWidth();
 }
 
-/** The height the scene is drawn at. */
+/** The height the scene is drawn at: the custom one, or the manager's screen height. */
 f32 SceneObj::getHeight() const {
     if (m_HasCustomSize) {
         return m_CustomHeight;
@@ -754,15 +774,16 @@ f32 SceneObj::getHeight() const {
 }
 
 /**
- * Reads the distances of the levels of detail and the texture filter levels from `archive`, or writes them
- * there.
+ * Exchanges the distances of the levels of detail and the texture filter levels with `archive`, under the
+ * scene's name. Nothing for a scene that draws into the shared buffers or another scene's models, unless it
+ * has parameters of its own.
  */
 void SceneObj::exchangeParams(ParamArchive& archive) {
     if ((m_UsesSharedTarget || m_ModelScene != nullptr) && !m_HasOwnParams) {
         return;
     }
-    // FAKE: the original has two lambdas without a std::function of their own between makeUpdateTask's and
-    // the ForwardDefault constructor's ($_28, $_29); these local ones keep the numbers of the later lambdas.
+    // FAKE: two local lambdas that the function calls at once: they keep the numbers of the file's later
+    // lambdas.
     auto resetLods = [this]() {
         m_LodStarts[0] = 100.0f;
         m_LodStarts[1] = 160.0f;
@@ -796,11 +817,12 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-/** Picks the opaque elements, nearest first. */
+/** Picks the opaque elements the scenes draw, nearest first. */
 s32 SceneObjForwardOpaque::_pickupCore(const element::Manager* manager) {
     return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
-                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
-                                      e->m_BlendType == 0;
+                               return (e->m_CollectType & m_CollectMask) != 0 &&
+                                      IsDrawnWithScene(e->m_RenderCategory) &&
+                                      e->m_BlendType == element::BLEND_TYPE_OPAQUE;
                            }),
                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
                                return a->m_Depth < b->m_Depth;
@@ -831,49 +853,58 @@ SceneObjForwardDefault::~SceneObjForwardDefault() {
     m_DepthStencil.Finalize(device);
 }
 
-/** Picks the blended elements by blend rank, then farthest first. */
+/**
+ * Picks the blended elements of the early pass, or those outside it, by blend rank and sort order, then
+ * farthest first. Within a model the elements of depth-writing translucent shapes come first, their
+ * depth-only element before the shape's own.
+ */
 s32 SceneObjForwardDefault::_pickupCore(const element::Manager* manager) {
-    u32 lateFlag = m_PicksLateElements ? 0x10000 : 0;
-    return manager->pickup(m_Elements.get(), element::MakeFilter([this, lateFlag](const element::Element* e) {
-                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType) &&
-                                      e->m_BlendType != 0 && (e->m_Flags & 0x10000) == lateFlag;
-                           }),
-                           element::MakeCompare([](const element::Element* a, const element::Element* b) {
-                               u32 rankA = a->getBlendRank();
-                               u32 rankB = b->getBlendRank();
-                               if (rankA < rankB) {
-                                   return true;
-                               }
-                               if (rankA > rankB) {
-                                   return false;
-                               }
-                               if (a->m_SortOrder > b->m_SortOrder) {
-                                   return true;
-                               }
-                               if (a->m_SortOrder < b->m_SortOrder) {
-                                   return false;
-                               }
-                               if ((a->m_Flags & 0x600) != 0 || (b->m_Flags & 0x600) != 0) {
-                                   Shape* shapeA = a->m_Owner.get<Shape>();
-                                   Shape* shapeB = b->m_Owner.get<Shape>();
-                                   if (shapeA != nullptr && shapeB != nullptr && shapeA->m_Model == shapeB->m_Model) {
-                                       u32 orderA = ((a->m_Flags & 0x400) ? 100 : 0) | ((a->m_Flags & 0x200) ? 10 : 0);
-                                       u32 orderB = ((b->m_Flags & 0x400) ? 100 : 0) | ((b->m_Flags & 0x200) ? 10 : 0);
-                                       if (orderA > orderB) {
-                                           return true;
-                                       }
-                                       if (orderA < orderB) {
-                                           return false;
-                                       }
-                                   }
-                               }
-                               return a->m_Depth > b->m_Depth;
-                           }));
+    u32 earlyPass = m_PicksEarlyPass ? Shape::SPECIAL_MASK_EARLY_PASS : 0;
+    return manager->pickup(
+        m_Elements.get(), element::MakeFilter([this, earlyPass](const element::Element* e) {
+            return (e->m_CollectType & m_CollectMask) != 0 && IsDrawnWithScene(e->m_RenderCategory) &&
+                   e->m_BlendType != element::BLEND_TYPE_OPAQUE &&
+                   (e->m_Flags & Shape::SPECIAL_MASK_EARLY_PASS) == earlyPass;
+        }),
+        element::MakeCompare([](const element::Element* a, const element::Element* b) {
+            u32 rankA = a->getBlendRank();
+            u32 rankB = b->getBlendRank();
+            if (rankA < rankB) {
+                return true;
+            }
+            if (rankA > rankB) {
+                return false;
+            }
+            if (a->m_SortOrder > b->m_SortOrder) {
+                return true;
+            }
+            if (a->m_SortOrder < b->m_SortOrder) {
+                return false;
+            }
+            if ((a->m_Flags & DEPTH_WRITE_FLAGS) != 0 || (b->m_Flags & DEPTH_WRITE_FLAGS) != 0) {
+                Shape* shapeA = a->m_Owner.get<Shape>();
+                Shape* shapeB = b->m_Owner.get<Shape>();
+                if (shapeA != nullptr && shapeB != nullptr && shapeA->m_Model == shapeB->m_Model) {
+                    u32 orderA = ((a->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_PASS) ? 100 : 0) |
+                                 ((a->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) ? 10 : 0);
+                    u32 orderB = ((b->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_PASS) ? 100 : 0) |
+                                 ((b->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) ? 10 : 0);
+                    if (orderA > orderB) {
+                        return true;
+                    }
+                    if (orderA < orderB) {
+                        return false;
+                    }
+                }
+            }
+            return a->m_Depth > b->m_Depth;
+        }));
 }
 
 /**
- * Draws the scene, then the post-draw elements. When a model of the model scene has the component of key
- * 0x36, the scene is first given a copy of the depth ("full_d24s8") to read while it draws into the real one.
+ * Draws the scene, then the elements of _postDraw when they are enabled. When a model of the model scene has
+ * a DepthWriteTranslucentComponent (key 0x37), the depth is first copied to "full_d24s8" and the scene draws
+ * with the copy, so that the shapes' own depth stays out of the real buffer.
  */
 void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
     bool drewWithDepthCopy = false;
@@ -885,7 +916,7 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
             auto modelEnd = (endScene->waitUpdateTask(), endScene->m_Models.end());
             for (; modelIt != modelEnd; ++modelIt) {
                 ModelObj* model = *modelIt;
-                auto compIt = model->m_Components.find(0x37);
+                auto compIt = model->m_Components.find(static_cast<u16>(DepthWriteTranslucentComponent::KIND));
                 if (compIt == model->m_Components.end() || compIt->second == nullptr) {
                     continue;
                 }
@@ -910,7 +941,7 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
             }
         }
         if (!drewWithDepthCopy) {
-            // no model wants the depth copy: the buffer is still looked up
+            // No model wants the depth copy; the lookup has no effect.
             m_Manager->findDepthBuffer("full_d24s8");
         }
     }
@@ -924,8 +955,8 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
 }
 
 /**
- * Draws the elements of shader 13 that blend by mode 2 over the finished scene, depth only against its depth,
- * with the scene's own depth state.
+ * Draws the translucent elements of RENDER_CATEGORY_OTHERS_NO_DRAW over the finished scene, in _pickupCore's
+ * order. m_DepthStencil makes them write their depth.
  */
 void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
     setDepthTarget(buffer);
@@ -938,7 +969,8 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
     element::List list;
     scene->m_ElementManager->pickup(
         &list, element::MakeFilter([this](const element::Element* e) {
-            return (e->m_CollectType & m_CollectMask) != 0 && e->m_BlendType == 2 && e->m_ShaderType == 13;
+            return (e->m_CollectType & m_CollectMask) != 0 && e->m_BlendType == element::BLEND_TYPE_TRANSLUCENT &&
+                   e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW;
         }),
         element::MakeCompare([](const element::Element* a, const element::Element* b) {
             u32 rankA = a->getBlendRank();
@@ -955,12 +987,14 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
             if (a->m_SortOrder < b->m_SortOrder) {
                 return false;
             }
-            if ((a->m_Flags & 0x600) != 0 || (b->m_Flags & 0x600) != 0) {
+            if ((a->m_Flags & DEPTH_WRITE_FLAGS) != 0 || (b->m_Flags & DEPTH_WRITE_FLAGS) != 0) {
                 Shape* shapeA = a->m_Owner.get<Shape>();
                 Shape* shapeB = b->m_Owner.get<Shape>();
                 if (shapeA != nullptr && shapeB != nullptr && shapeA->m_Model == shapeB->m_Model) {
-                    u32 orderA = ((a->m_Flags & 0x400) ? 100 : 0) | ((a->m_Flags & 0x200) ? 10 : 0);
-                    u32 orderB = ((b->m_Flags & 0x400) ? 100 : 0) | ((b->m_Flags & 0x200) ? 10 : 0);
+                    u32 orderA = ((a->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_PASS) ? 100 : 0) |
+                                 ((a->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) ? 10 : 0);
+                    u32 orderB = ((b->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_PASS) ? 100 : 0) |
+                                 ((b->m_Flags & Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) ? 10 : 0);
                     if (orderA > orderB) {
                         return true;
                     }
@@ -974,21 +1008,17 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     m_Renderer->clearDrawCache();
     list.setDrawStep(m_DrawStep);
-    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
+    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) != 0) {
         // The element manager draws the list on its worker threads.
         element::Manager* owner = const_cast<element::Manager*>(list.m_Manager);
         const element::List* previous = owner->m_List;
         owner->m_List = &list;
-        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         owner->m_List = previous;
     } else {
-        list.draw(buffer, std::max(taskIndex, 0), 4, 0x25);
+        list.draw(buffer, std::max(taskIndex, 0), element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
     }
 }
-
-namespace {
-
-}  // namespace
 
 SceneObjAfterPP::SceneObjAfterPP(Manager& manager) : SceneObj(manager) {
     for (s32 i = 0; i < CONSTANT_COUNT; i++) {
@@ -1010,18 +1040,22 @@ SceneObjAfterPP::~SceneObjAfterPP() {
     m_Uniform.finalize();
 }
 
-/** Draws the scene's elements into its frame buffer, the depth first when the scene asks for it. */
+/**
+ * Draws the elements _pickupCore picks into the scene's frame buffer (or the shared one). When the scene asks
+ * for it (drawsDepthFirst) their depth is drawn first, then the colours. The renderer's event 12 and the
+ * extra material table come before the passes that use them (collect types 2 and 4).
+ */
 bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
     bool drawsList = true;
     if (m_ModelScene == nullptr) {
         bool assigned = taskIndex >= 0;
-        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || assigned;
+        drawsList = (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) == 0 || assigned;
     }
     Renderer* renderer = m_Renderer;
     if (drawsDepthFirst()) {
-        // FAKE: FAKE_BARRIER: the original sets the flag through the depth-first case's branches; without it
-        // the last two tests fold into the flag as an and/or.
+        // FAKE: FAKE_BARRIER has no effect; it keeps the tests of drawsDepthFirst from being merged with the
+        // flag.
         FAKE_BARRIER();
         drawsList = true;
     }
@@ -1075,11 +1109,11 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
         m_SubElementManager->setDrawStep(m_DrawStep);
         m_Elements->setDrawStep(m_DrawStep);
         if (drawsList) {
-            m_Elements->draw(buffer, variant, 0, 0x25);
+            m_Elements->draw(buffer, variant, 0, MODEL_SHADER_AUTO);
         } else {
             element::Manager* sub = m_SubElementManager.get();
             sub->m_List = m_Elements.get();
-            sub->drawPickedParallel(buffer, 0, 0x25);
+            sub->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
             sub->m_List = nullptr;
         }
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
@@ -1092,10 +1126,10 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
         element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
         const element::List* list = owner->m_List;
         owner->m_List = m_Elements.get();
-        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         owner->m_List = list;
     } else {
-        m_Elements->draw(buffer, variant, m_StateMask, 0x25);
+        m_Elements->draw(buffer, variant, m_StateMask, MODEL_SHADER_AUTO);
     }
     if (m_DrawStep == 2) {
         m_DrawStep = 0;
@@ -1103,18 +1137,21 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     return true;
 }
 
-/** Draws the scene outside the worker tasks. */
+/** Draws the whole scene in the caller's thread, into `buffer`. */
 void SceneObjAfterPP::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
-/** Collects the draw elements of the models. */
+/** Collects the draw elements as any scene does. */
 void SceneObjAfterPP::prepareDraw() {
     SceneObj::prepareDraw();
 }
 
-/** Draws the scene after the post effects. */
+/**
+ * Draws the scene with the silhouette lighting calc computed: calls the draw hook, and with m_UsesSharedDepth
+ * draws against the cleared "full_d24s8" depth in place of the scene's own.
+ */
 bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
     s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address = m_Uniform.gpuAddress();
@@ -1136,10 +1173,14 @@ bool SceneObjAfterPP::drawMain(CommandBuffer& buffer, int taskIndex) {
     return true;
 }
 
-/** Nothing to draw afterwards. */
+/** Draws nothing more. */
 void SceneObjAfterPP::drawPost(CommandBuffer& buffer) {}
 
-/** Builds the stencil state of the masked elements. */
+/**
+ * Builds the two stencil states of the mask (bit 1): m_MaskWrite sets it where an element passes the depth
+ * test, m_MaskClear draws only where it is clear. The draw hook sets m_MaskClear before the scene's own
+ * elements.
+ */
 void SceneObjAfterPP2D::_setup() {
     m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskWrite,
@@ -1183,36 +1224,42 @@ void SceneObjAfterPP2D::_setup() {
     m_DrawHook = hook;
 }
 
-/** Picks the scene's elements except those of shader 0x25, which drawMain draws first. */
+/** Picks the scene's elements except those of RENDER_CATEGORY_AFTER_UI, which drawMain draws first. */
 s32 SceneObjAfterPP2D::_pickupCore(const element::Manager* manager) {
     return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
-                               s32 shaderType = e->m_ShaderType;
-                               return (m_CollectMask & e->m_CollectType) != 0 && shaderType != 0x25;
+                               s32 category = e->m_RenderCategory;
+                               return (m_CollectMask & e->m_CollectType) != 0 && category != RENDER_CATEGORY_AFTER_UI;
                            }));
 }
 
-/** The same as after the post effects. */
+/** Computes the silhouette lighting as SceneObjAfterPP does. */
 void SceneObjAfterPP2D::calc() {
     SceneObjAfterPP::calc();
 }
 
-/** Draws the scene outside the worker tasks. */
+/** Draws the whole scene in the caller's thread, into `buffer`. */
 void SceneObjAfterPP2D::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
-/** Collects the draw elements of the models. */
+/** Collects the draw elements as any scene does. */
 void SceneObjAfterPP2D::prepareDraw() {
     SceneObj::prepareDraw();
 }
 
-/** Draws the 2D elements that come after the post effects. */
+/**
+ * Marks the elements of RENDER_CATEGORY_AFTER_UI of m_SourceScene in the stencil, as seen by that scene's
+ * camera, then draws this scene where they are not.
+ */
 bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
     element::List list{};
     s32 count = m_SourceScene->m_ElementManager->pickup(
-        &list, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
-        element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
+        &list, element::MakeFilter([](const element::Element* e) {
+            return e->m_RenderCategory == RENDER_CATEGORY_AFTER_UI;
+        }),
+        element::MakeCompare(
+            [](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
     if (count > 0) {
         setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
@@ -1223,13 +1270,13 @@ bool SceneObjAfterPP2D::drawMain(CommandBuffer& buffer, int taskIndex) {
         current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
         current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
         buffer.current().SetDepthStencilState(&m_MaskWrite);
-        list.draw(buffer, taskIndex, 4, 0x25);
+        list.draw(buffer, taskIndex, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
     }
     SceneObjAfterPP::drawMain(buffer, taskIndex);
     return true;
 }
 
-/** Nothing to draw afterwards. */
+/** Draws nothing more. */
 void SceneObjAfterPP2D::drawPost(CommandBuffer& buffer) {}
 
 SceneObjAfterPP2D::~SceneObjAfterPP2D() {
@@ -1242,13 +1289,13 @@ SceneObjOrthoClipZ::SceneObjOrthoClipZ(Manager& manager) : SceneObj(manager) {
 
 SceneObjOrthoClipZ::~SceneObjOrthoClipZ() {}
 
-/** SceneObj's update, viewed orthographically. */
+/** Updates the scene as SceneObj does, then has the elements sorted by their z alone. */
 void SceneObjOrthoClipZ::calc() {
     SceneObj::calc();
     m_ElementManager->m_ViewMode = 2;
 }
 
-/** Collects the models without handing a view to the renderer. */
+/** Collects the draw elements of the models without handing the camera's view to the renderer. */
 void SceneObjOrthoClipZ::prepareDraw() {
     SceneObj* scene = m_ModelScene;
     if (scene == nullptr) {
@@ -1259,7 +1306,7 @@ void SceneObjOrthoClipZ::prepareDraw() {
     }
 }
 
-/** Picks the elements between the two depths, nearest first. */
+/** Picks the elements between m_ClipDepthMin and m_ClipDepthMax, smallest depth first. */
 s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
     return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
                                if (e->m_Depth >= m_ClipDepthMax || e->m_Depth < m_ClipDepthMin) {
@@ -1273,16 +1320,15 @@ s32 SceneObjOrthoClipZ::_pickupCore(const element::Manager* manager) {
 }
 
 /**
- * The scene drawn like SceneObj::drawMain, with the elements of model shader 0x31 drawn first into the depth
- * only: the clipping volumes, which the elements picked between the two depths (_pickupCore) are then drawn
- * against.
+ * Draws the picked elements as SceneObj::drawMain does. With m_ClipsDepth the planar shadow receivers are
+ * drawn into the depth first, so that they hide what lies behind them.
  */
 bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
     bool drawsList = true;
     if (m_ModelScene == nullptr) {
         bool task = taskIndex >= 0;
-        drawsList = (m_Manager->m_UpdateFlags & 0x10) == 0 || task;
+        drawsList = (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) == 0 || task;
     }
     if ((m_CollectMask & 6) != 0) {
         {
@@ -1292,7 +1338,7 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
-        // buffer.current(), its index read before the size and the element formed after it.
+        // buffer.current(), written out: the index is read before the size.
         s32 current = buffer.m_Current;
         size_t size = materials->getSize();
         buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
@@ -1333,34 +1379,36 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     _pickupCore(manager);
     if (m_ClipsDepth) {
         if (m_ModelScene == nullptr) {
-            s32 count = manager->pickup(m_ClipElements.get(),
-                                        element::MakeFilter([this](const element::Element* e) {
-                                            return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
-                                        }),
-                                        element::MakeCompare([](const element::Element* a, const element::Element* b) {
-                                            return a->m_Depth > b->m_Depth;
-                                        }));
+            s32 count =
+                manager->pickup(m_ClipElements.get(), element::MakeFilter([this](const element::Element* e) {
+                                    return e->m_RenderCategory == RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER &&
+                                           (e->m_CollectType & m_CollectMask) != 0;
+                                }),
+                                element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                    return a->m_Depth > b->m_Depth;
+                                }));
             if (count > 0) {
-                // The clipping volumes are drawn into the depth alone, then the colours follow.
+                // The receivers are drawn into the depth alone; then the colours follow.
                 setDepthTarget(buffer);
                 m_DrawStep = 1;
                 m_Renderer->clearDrawCache();
                 m_ClipElements->setDrawStep(m_DrawStep);
                 m_Elements->setDrawStep(m_DrawStep);
-                m_ClipElements->draw(buffer, variant, 0, 0x25);
+                m_ClipElements->draw(buffer, variant, 0, MODEL_SHADER_AUTO);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
                 m_DrawStep = 2;
                 setRenderTargets(buffer);
             }
         } else {
-            // The model scene's elements: nothing is drawn first, the depth step just starts.
-            s32 count = manager->pickup(m_ClipElements.get(),
-                                        element::MakeFilter([this](const element::Element* e) {
-                                            return e->m_ShaderType == 0x31 && (e->m_CollectType & m_CollectMask) != 0;
-                                        }),
-                                        element::MakeCompare([](const element::Element* a, const element::Element* b) {
-                                            return a->m_Depth > b->m_Depth;
-                                        }));
+            // The elements are the model scene's: nothing is drawn first, only the step is set.
+            s32 count =
+                manager->pickup(m_ClipElements.get(), element::MakeFilter([this](const element::Element* e) {
+                                    return e->m_RenderCategory == RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER &&
+                                           (e->m_CollectType & m_CollectMask) != 0;
+                                }),
+                                element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                    return a->m_Depth > b->m_Depth;
+                                }));
             if (count > 0) {
                 m_DrawStep = 2;
             }
@@ -1368,17 +1416,16 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     }
     m_Renderer->clearDrawCache();
     m_Elements->setDrawStep(m_DrawStep);
-    // FAKE: the original has a lambda without a std::function of its own between SceneObjAfterPP2D::_setup's
-    // and SceneObjOffscreen::_setup's ($_35); this local one keeps the numbers of the later lambdas.
+    // FAKE: a local lambda that the function calls at once: it keeps the numbers of the file's later lambdas.
     auto drawPicked = [this, &buffer]() {
         element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
         const element::List* list = owner->m_List;
         owner->m_List = m_Elements.get();
-        owner->drawPickedParallel(buffer, 0, 0x25);
+        owner->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         owner->m_List = list;
     };
     if (drawsList || !manager->m_IsParallel) {
-        m_Elements->draw(buffer, variant, m_StateMask, 0x25);
+        m_Elements->draw(buffer, variant, m_StateMask, MODEL_SHADER_AUTO);
     } else {
         drawPicked();
     }
@@ -1400,11 +1447,14 @@ SceneObjOffscreen::SceneObjOffscreen(Manager& manager)
     _setup();
 }
 
-/** Builds the stencil states. */
+/**
+ * Builds the stencil states of drawing around a mask: m_MaskWrite sets bit 1 where an element passes the
+ * depth test, m_MaskMark sets bit 0 where one passes it and bit 1 is clear, and m_MaskClear draws where bit 0
+ * is clear.
+ */
 void SceneObjOffscreen::_setup() {
-    // FAKE: each state goes to the finalizer with `m_Finalizer +=` instead of the helper's finalizer
-    // argument, and m_MaskClear/m_MaskMark are reached through member pointers, so that their addresses are
-    // not shared with the constructor's (the original recomputes them from this).
+    // FAKE: the states are added to the finalizer here, and two members are reached through member pointers,
+    // so that their addresses are computed again as in the original.
     m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -1462,13 +1512,15 @@ void SceneObjOffscreen::_setup() {
 }
 
 /**
- * Draws the alpha of the shader-13 elements into both captures of "CaptureImage" (the one before first, then
- * the newest): the alpha is cleared and the elements fill it in, so that the capture keeps the shape of what
- * the scene drew over it.
+ * Replaces the alpha of both captures of "CaptureImage" (the older one first): it is cleared, then the
+ * elements of RENDER_CATEGORY_OTHERS_NO_DRAW are drawn, so that a capture is opaque only where they are.
  */
 void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
     CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
-    s32 count = m_ElementManager->pickup(element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 13; }), 0);
+    s32 count = m_ElementManager->pickup(element::MakeFilter([](const element::Element* e) {
+                                             return e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW;
+                                         }),
+                                         0);
     if (count <= 0) {
         return;
     }
@@ -1490,20 +1542,23 @@ void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
         const f32 zero[4] = {};
         nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        m_ElementManager->drawPicked(buffer, 0, 0x25);
+        m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
     }
 }
 
 /**
- * Writes the stencil mask of one of the two scenes the mask comes from (`first` picks m_MaskScenes[0]) with
- * the elements of shader 0x25 into the shared depth buffer; `second` keeps the depth stencil state as it is,
- * else m_MaskWrite is set first.
+ * Draws the elements of RENDER_CATEGORY_AFTER_UI of m_MaskScenes[0] (`first`) or m_MaskScenes[1] into the
+ * stencil of the shared depth buffer. They are drawn with m_MaskWrite, or with the state the caller has set
+ * when `second` is set.
  */
 void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool second) {
     SceneObj* scene = first ? m_MaskScenes[0] : m_MaskScenes[1];
     s32 count = scene->m_ElementManager->pickup(
-        m_Elements.get(), element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
-        element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
+        m_Elements.get(), element::MakeFilter([](const element::Element* e) {
+            return e->m_RenderCategory == RENDER_CATEGORY_AFTER_UI;
+        }),
+        element::MakeCompare(
+            [](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
     if (count <= 0) {
         return;
     }
@@ -1521,13 +1576,16 @@ void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool
     if (!second) {
         buffer.current().SetDepthStencilState(&m_MaskWrite);
     }
-    m_Elements->draw(buffer, 0, 4, 0x25);
+    m_Elements->draw(buffer, 0, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
 }
 
-/** Picks the elements the forward passes draw, by blend rank and depth. */
+/**
+ * Picks the elements the scenes draw, by blend rank and sort order; the opaque ones nearest first, the others
+ * farthest first.
+ */
 s32 SceneObjOffscreen::_pickupCore(const element::Manager* manager) {
     return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
-                               return (e->m_CollectType & m_CollectMask) != 0 && IsOpaqueShader(e->m_ShaderType);
+                               return (e->m_CollectType & m_CollectMask) != 0 && IsDrawnWithScene(e->m_RenderCategory);
                            }),
                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
                                u32 rankA = a->getBlendRank();
@@ -1544,14 +1602,14 @@ s32 SceneObjOffscreen::_pickupCore(const element::Manager* manager) {
                                if (a->m_SortOrder < b->m_SortOrder) {
                                    return false;
                                }
-                               if (a->m_BlendType == 0) {
+                               if (a->m_BlendType == element::BLEND_TYPE_OPAQUE) {
                                    return a->m_Depth < b->m_Depth;
                                }
                                return a->m_Depth > b->m_Depth;
                            }));
 }
 
-/** The "offscreen_scene" parameters, then applies them. */
+/** Exchanges the "offscreen_scene" parameters with `archive` and draws with them from now on. */
 void SceneObjOffscreen::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("offscreen_scene");
     Params& params = m_Params;
@@ -1591,7 +1649,10 @@ f32 SrgbToLinear(f32 value) {
     return value / 12.92f;
 }
 
-/** cam::Projection::setPerspective with the angle and the aspect stored first. */
+/**
+ * Makes `projection` a perspective one: cam::Projection::setPerspective, with the angle and the aspect stored
+ * first.
+ */
 inline void SetPerspective(cam::Projection* projection, f32 fovyDeg, f32 aspect, f32 near, f32 far) {
     projection->m_FovyDeg = fovyDeg;
     projection->m_Aspect = aspect;
@@ -1610,10 +1671,8 @@ inline void SetPerspective(cam::Projection* projection, f32 fovyDeg, f32 aspect,
  */
 void SceneObjOffscreen::calc() {
     m_Camera = m_Cameras[m_CameraIndex];
-    // The parameters the scene draws with: its own and its drop shadow object's.
-    // FAKE: both times the shadow object is looked up as a RenderObj and cast here, and its members are read
-    // here (not in a helper that takes them), so that the cast takes the null of a failed lookup (the
-    // original calls __dynamic_cast on both paths, without a null check).
+    // FAKE: the shadow object is looked up as a RenderObj and cast both times, and its members are read here.
+    // As in the original nothing tests whether it was found.
     {
         CaptureParams& out = m_AppliedCaptureParams;
         const Params& scene = m_AppliedParams;
@@ -1797,7 +1856,10 @@ bool SceneObjOffscreen::findModelCaptureParams(CaptureParams* out) {
     return false;
 }
 
-/** CaptureImage::requestCapture with the copy type set after the request. */
+/**
+ * Asks `capture` for a picture of the screen, copied as `copyType` says: CaptureImage::requestCapture, with
+ * the type set after the request.
+ */
 static inline void RequestCaptureAfterDraw(CaptureImage* capture, s32 copyType) {
     if (!capture->m_IsCaptureRequested) {
         if (capture->m_IsCaptured) {
@@ -1812,8 +1874,9 @@ static inline void RequestCaptureAfterDraw(CaptureImage* capture, s32 copyType) 
 }
 
 /**
- * Draws the scene with the camera in use, then hands the picture to the capture image when that was asked
- * for.
+ * Draws the scene with the camera in use. When its picture is blended with the capture image, the capture is
+ * taken first if asked for, then drawn over the scene; during a tutorial event it leaves out the masked
+ * elements.
  */
 void SceneObjOffscreen::draw(CommandBuffer& buffer) {
     m_Camera = m_Cameras[m_CameraIndex];
@@ -1839,12 +1902,11 @@ void SceneObjOffscreen::draw(CommandBuffer& buffer) {
     }
 }
 
-/** Collects the draw elements of the models. */
+/** Collects the draw elements of the models, also of those outside the view. */
 void SceneObjOffscreen::prepareDraw() {
-    // The models are collected without the manager's flag 6. Unknown: what the flag does.
-    m_Manager->m_UpdateFlags &= ~0x40ull;
+    m_Manager->m_UpdateFlags &= ~UPDATE_CULLS_MODELS;
     SceneObj::prepareDraw();
-    m_Manager->m_UpdateFlags |= 0x40;
+    m_Manager->m_UpdateFlags |= UPDATE_CULLS_MODELS;
 }
 
 /** Binds the two captures of "CaptureImage" to texture slots 8 and 7. */
@@ -1864,7 +1926,10 @@ void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
     buffer.m_Buffers[index].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
 }
 
-/** Loads the capture files `name` and "common". */
+/**
+ * Loads the capture parameters `name` (slot 0) and "common" (slot 1) of the models, in place of the loaded
+ * ones.
+ */
 void SceneObjOffscreen::loadCaptureParams(const std::string& name) {
     m_CaptureParamTable->m_Entries[0].clear();
     m_CaptureParamTable->m_Entries[1].clear();
@@ -1909,16 +1974,16 @@ bool SceneObjAfterReflection::drawMain(CommandBuffer& buffer, int taskIndex) {
     return drawn;
 }
 
-/** Nothing to draw afterwards. */
+/** Draws nothing more. */
 void SceneObjAfterReflection::drawPost(CommandBuffer& buffer) {}
 
-/** The count picked by the last prepareDraw. */
+/** Keeps the elements prepareDraw has picked and returns their count. */
 s32 SceneObjAfterReflection::_pickupCore(const element::Manager* manager) {
     return m_Elements->m_Elements.size();
 }
 
-/** The radii of a lamp, within limits when they follow its bone's scale (src/gfx/light_base.cpp). */
-// FAKE: out of line in light_base.cpp, so that they are inlined at the link only.
+/** The outer radius of a lamp, within limits when it follows its bone's scale (in src/gfx/light_base.cpp). */
+// FAKE: it and the next function are in another file so that they are only inlined at the link.
 f32 GetLightOuterRadius(const LightInfo& light);
 f32 GetLightInnerRadius(const LightInfo& light);
 
@@ -2061,13 +2126,13 @@ void SceneObjAfterPP::calc() {
     }
 }
 
-// FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, defined in env_obj.cpp so that they are
-// inlined at the link only.
+// FAKE: copies of ParamArchive::pushPrefix and popPrefix; they are in env_obj.cpp so that they are only
+// inlined at the link.
 void EnterParamPrefix(ParamArchive& archive, const char* name);
 void LeaveParamPrefix(ParamArchive& archive);
 
 /** Splits `str` at every `separator` into `out`; empty pieces are left out. */
-// FAKE: util::Split's body: the original has it inlined here; Split itself is kept out of line for its other callers.
+// FAKE: a copy of util::Split that is always inlined.
 static inline __attribute__((always_inline)) void SplitName(std::vector<std::string>& out, const std::string& str,
                                                             char separator) {
     std::string piece;
@@ -2087,7 +2152,7 @@ static inline __attribute__((always_inline)) void SplitName(std::vector<std::str
 }
 
 /** An archive that neither reads nor writes yet. */
-// FAKE: the archive with its members stored one by one, as in TileBasedObj.
+// FAKE: its members are stored one by one.
 static inline ParamArchive MakeArchive() {
     ParamArchive archive;
     archive.m_Property = nullptr;
@@ -2097,8 +2162,9 @@ static inline ParamArchive MakeArchive() {
 }
 
 /**
- * The capture parameters of the model `modelName` in the capture set `property`: "<model>/system/
- * isDefaultParams", then the "offscreen_scene" and "drop_shadow" keys, each starting from `defaults`.
+ * Reads the capture parameters of the model `modelName` from the capture set `property`:
+ * "<model>/system/isDefaultParams", then the "offscreen_scene" and "drop_shadow" keys, each starting from
+ * `defaults`.
  */
 static inline CaptureEntry ReadCaptureEntry(fs::ArchiveProperties::Property* property, const std::string& modelName,
                                             const CaptureParams& defaults) {
@@ -2351,25 +2417,19 @@ void Renderer::initialize() {
     reinterpret_cast<util::TextureSet*>(&m_DummyTarget)
         ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr,
                      std::function<void(nn::gfx::SamplerInfo&)>());
-    // The dummy sampler and its slot are laid out as a util::Sampler (registered with the global
-    // manager, without a setup).
+    // The dummy sampler and its slot have the layout of a util::Sampler, whose function registers it.
     reinterpret_cast<util::Sampler*>(&m_DummySampler)
         ->initialize(std::function<void(nn::gfx::SamplerInfo&)>());
 }
 
-/**
- * The renderer's category switch for a setting's kind: "player", "npc", "item" and the others
- * (Renderer::m_AfterReflectionCategories; AfterReflectionComponent's calc and isEnabled).
- */
-// FAKE: empty asm barriers keep the player and npc tests as branches in the inlined copies
-// (AfterReflectionComponent::isEnabled); without them the returns fold into selects.
+/** The index of `kind` ("player", "npc", "item" or others) in Renderer::m_AfterReflectionCategories. */
+// FAKE: the empty asm statements keep the tests apart where the function is inlined.
 s32 GetAfterReflectionCategory(std::string_view kind) {
     if (kind == "player") {
         FAKE_BARRIER_VOLATILE();
         return 0;
     }
     if (kind == "npc") {
-        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER_VOLATILE();
         return 1;
     }

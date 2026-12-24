@@ -52,6 +52,7 @@ FxSpectrum::~FxSpectrum() {
 
 void FxSpectrum::Release() { FxBase::Release(); }
 
+/** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
 void FxSpectrum::AddSamples(const s32* samples, size_t count) {
     if (m_FFTSize == 0) {
         return;
@@ -69,6 +70,10 @@ void FxSpectrum::AddSamples(const s32* samples, size_t count) {
     m_WritePos = pos;
 }
 
+/**
+ * Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
+ * sum divided by the blocks taken; the hold keeps every maximum.
+ */
 void FxSpectrum::Analyze(s32 mode) {
     s32 start = m_ReadPos;
     s32 used = m_WritePos - start + (m_WritePos < start ? RING_SIZE : 0);
@@ -114,6 +119,7 @@ void FxSpectrum::Analyze(s32 mode) {
     }
 }
 
+/** The level of each band: the spectrum's peak between its edges. */
 void FxSpectrum::CalcLevels() {
     for (s32 band = 0; band < BAND_COUNT; band++) {
         s32 low = m_Edges[band];

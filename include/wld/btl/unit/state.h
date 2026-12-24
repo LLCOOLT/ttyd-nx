@@ -22,9 +22,12 @@ public:
     ModelState(const char* name, s32 id) : State(name, id) {}
 };
 
-// The tick the current frame started at: the models' Init state sets up no more models once 10 ms of the frame
-// have passed.
+// The tick the current frame started at.
 extern nn::os::Tick g_FrameStartTick;
+// The most models the battle sets up in a frame (units', items' and the map's), and the time of the frame in
+// nanoseconds (10 ms) after which it sets up no more. Names invented.
+const s32 MODEL_SETUP_MAX = 100;
+const s64 MODEL_SETUP_TIME = 10000000;
 
 namespace state {
 
@@ -39,7 +42,7 @@ public:
     void exit(Model* model) override;           // empty
 };
 
-/** The model loads. */
+/** Waits for the model's files, then sets it up and changes to Model::m_NextState. */
 class Init : public ModelState {
 public:
     Init(const char* name, s32 id);

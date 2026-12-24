@@ -36,7 +36,7 @@ void Fall::update(Npc* npc) {
     if (npc->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         npc->m_FallSpeed = 0.0f;
         npc->hide();
-        npc->runAction(ACTION_TYPE_EXIT, npc->m_ActionStopMode);
+        npc->runAction(ACTION_TYPE_EXIT, npc->m_ActionRunCtrl);
         npc->changeState(NPC_STATE_EXIT, false);
     } else {
         f32 accel = -3.0f * 0.033333f;

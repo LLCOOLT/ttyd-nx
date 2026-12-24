@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::TracingPaperObj (RTTI names): draws the models made of tracing paper (model shader 0x22) layer by
-// layer into the shared "full_r8g8b8a8" buffer and lights each layer from the front and the back. Parameter
-// names come from the property set ("layerLighting"); the other member names are invented.
+// gfx::TracingPaperObj: draws the models made of tracing paper (RENDER_CATEGORY_TRACING_PAPER)
+// layer by layer into the shared "full_r8g8b8a8" buffer and lights each layer from the front and the back.
+// Parameter names come from the property set ("layerLighting"); the other member names are invented.
 
 #include <stddef.h>
 #include <map>

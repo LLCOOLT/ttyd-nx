@@ -1,4 +1,5 @@
-// gfx::AuroraSheetComponent.
+// gfx::AuroraSheetComponent: sets the constants of the shapes of a model whose material uses the
+// "aurora_sheet" shader archive. The model's component factory makes it.
 
 #include "gfx/aurora_sheet_component.h"
 
@@ -9,7 +10,7 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header, so that it is only inlined at the link.
 AuroraSheetComponent::AuroraSheetComponent() = default;
 
 AuroraSheetComponent::~AuroraSheetComponent() {}
@@ -40,7 +41,6 @@ void AuroraSheetComponent::calc() {
         s32 materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
         std::string archive(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShaderArchiveName());
         if (std::strcmp("aurora_sheet", archive.c_str()) == 0) {
-            // The clip values are read before m_Model (the argument order would read m_Model first).
             f32 clipX = m_ClipX;
             f32 clipY = m_ClipY;
             f32 clipZ = m_ClipZ;

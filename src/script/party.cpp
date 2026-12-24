@@ -14,6 +14,7 @@
 #include "math/vector.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "script/danger_material.h"
 #include "script/game.h"
 #include "wld/chr/hit_part.h"
 #include "wld/chr/style_mode.h"
@@ -39,12 +40,16 @@ std::string SelectHint();
 }  // namespace wld
 
 // The collision masks of the shell's hit part while Koops's shell hits, and after.
-static const u32 NOKOTARO_HIT_MASK = 0x8003;
-static const u32 NOKOTARO_NO_HIT_MASK = 0x461;
+static const u32 NOKOTARO_HIT_MASK = collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_NPC |
+                                     collision::hit::SHAPE_GROUP_NPC_BODY;
+static const u32 NOKOTARO_NO_HIT_MASK = collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_HAMMER |
+                                        collision::hit::SHAPE_GROUP_PARTY | collision::hit::SHAPE_GROUP_EX_PARTY;
 // The collision mask of the partner's parts while its body's hit shape is on, and of the shell's
 // hit part while the ability's is.
-static const u32 BODY_HIT_MASK = 0x4012;
-static const u32 ABILITY_HIT_MASK = 0x411a;
+static const u32 BODY_HIT_MASK =
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_ITEM | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
+static const u32 ABILITY_HIT_MASK =
+    BODY_HIT_MASK | collision::hit::SHAPE_GROUP_MOBJ_MESH | collision::hit::SHAPE_GROUP_MAP;
 
 // Script constants (registered by address).
 static const s32 PARTY_NONE = 0;
@@ -593,6 +598,7 @@ static PartyHandle Entry(const as::string& party_id) {
     }
     return PartyHandle(party.get());
 }
+
 /**
  * Keeps the pouch's partners in step with the field's: the one following Mario, and the first extra partner.
  */
@@ -653,12 +659,14 @@ static void Delete(PartyHandle handle) {
     manager->remove(handle.get());
     as::Context::current()->done();
 }
+
 /** The character the partner follows. */
 static wld::chr::ChrHandle GetTargetChr(PartyHandle handle) {
     as::Context::current()->done();
     Party* party = handle.operator->();
     return wld::chr::ChrHandle(party->m_Target.get());
 }
+
 /** Sends the partner straight to its target again: the follow path goes back to the free points. */
 static inline void ResetDestinationParty(Party* party) {
     if (!party->m_FollowReset.get()) {
@@ -688,6 +696,7 @@ static void ResetDestination(PartyHandle handle) {
     as::Context::current()->done();
     ResetDestinationParty(handle.operator->());
 }
+
 /** Stops every partner; `wait_ground` lets it land first. */
 static void Stop(bool wait_ground) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
@@ -747,6 +756,7 @@ static inline bool IsStopped(Party* party) {
 static inline const char* NameOf(const char* name) {
     return name;
 }
+
 /** The same for a script string. */
 static inline const char* NameOf(const as::string& name) {
     return name.c_str();
@@ -756,7 +766,7 @@ static inline const char* NameOf(const as::string& name) {
  * Stops the partner and waits until it has stopped; it then stands still. `name` is the stop's name, as a C
  * string or a script string (read only on the first call).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 template <class Name>
 static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
                                                               bool force_reset_follow, const Name& name) {
@@ -769,8 +779,8 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
     if (context->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, NameOf(name));
     }
-        // FAKE: main forms the m_Action base in this block and reads m_Request and m_NoFollowMove
-        // from the party as separate reg+reg loads.
+        // FAKE: the address of m_Action is worked out here, and m_Request and m_NoFollowMove are read from
+        // the party.
     const wld::fld::party::Flag* action = &party->m_Action;
     FAKE_VALUE(action);
     bool active = action->m_Prev ? (action->m_Current && party->m_Action.m_Request)
@@ -867,6 +877,7 @@ static void Restart(as::string name) {
     }
     as::Context::current()->done();
 }
+
 /** Lets one partner go on. */
 static void Restart(PartyHandle handle) {
     if (Party* party = handle.get()) {
@@ -922,6 +933,7 @@ static bool IsStop(PartyHandle handle) {
     as::Context::current()->done();
     return IsStopParty(handle.operator->());
 }
+
 /** Whether the partner was asked to stop. */
 static bool IsStopRequest(PartyHandle handle) {
     Party* party = handle.get();
@@ -929,6 +941,7 @@ static bool IsStopRequest(PartyHandle handle) {
     as::Context::current()->done();
     return request;
 }
+
 /** Partner `index` of those that follow, or an empty handle. */
 static PartyHandle GetAllFollowingPartyFromIndex(s32 index) {
     std::list<Party*> list = wld::fld::party::g_Manager->getPartyList();
@@ -999,28 +1012,30 @@ static void MoveBehind(PartyHandle handle) {
     Party* self = handle.get();
     CollisionSegment segment(math::Vec3(pos.get_x(), pos.get_y() + 1.2f, pos.get_z()),
                              math::Vec3(pos.get_x(), pos.get_y() - 1.2f, pos.get_z()));
-    // FAKE: the ends assigned again through Vec3::operator=, whose set_z puts z and w = 0 back into
-    // each built vector as in main (556 -> 588 bytes).
+    // FAKE: the ends are assigned to themselves, which sets z and clears the fourth component again, as in
+    // the game.
     segment.m_Start = segment.m_Start;
     segment.m_End = segment.m_End;
     CollisionResult result;
     CollisionResult* resultPtr = &result;
     CollisionWorld* scene = g_CollisionScene;
     u64 mask = self->getCollisionMask();
-    // FAKE: keeps &result escaped past handle.get() so PostMI schedules CollisionResult after self
-    // = handle.get() as in main.
+    // FAKE: the result is passed through a pointer that counts as used elsewhere, so that it is set up after
+    // the partner is looked up.
     if (scene->checkSegment(resultPtr, segment, nullptr, mask)) {
         FAKE_VALUE(resultPtr);
         handle.get()->m_Position = pos;
     }
     as::Context::current()->done();
 }
+
 /** Lets the partner jump in the direction `dir`. */
 static void JumpDir(PartyHandle handle, f32 dir) {
     handle->m_Dir = dir;
     handle->changeState(wld::fld::party::STATE_JUMP_DIR);
     as::Context::current()->done();
 }
+
 /** Gives the partner the sound and effect labels of the partner `party_id`. */
 static void ChangeEffectSESet(PartyHandle handle, as::string party_id) {
     const wld::fld::data::PartyData* data = wld::fld::data::FindPartyData(party_id.c_str());
@@ -1061,6 +1076,7 @@ static void ChangeEffectSESet(PartyHandle handle, as::string party_id) {
     }
     as::Context::current()->done();
 }
+
 /** The name of partner `id` as the scripts use it; "不明" (unknown) for a wrong number. */
 static as::string GetPartyName(s32 id) {
     if (static_cast<u32>(id) >= pouch::PARTY_COUNT) {
@@ -1119,6 +1135,7 @@ static void EnableBodyHitShape(PartyHandle handle) {
         }
     }
 }
+
 /** Keeps the shell of Koops from hitting characters. */
 static void DisableBodyHitShape(PartyHandle handle) {
     as::Context::current()->done();
@@ -1128,6 +1145,7 @@ static void DisableBodyHitShape(PartyHandle handle) {
         }
     }
 }
+
 /** Turns the shape on that Koops's shell hits with. */
 static void EnableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
@@ -1148,6 +1166,7 @@ static void EnableAbilityHitShape(PartyHandle handle) {
         }
     }
 }
+
 /** Turns the shape off that Koops's shell hits with. */
 static void DisableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
@@ -1167,6 +1186,7 @@ static void DisableAbilityHitShape(PartyHandle handle) {
         }
     }
 }
+
 /** Lets Koops's own shape hit others. */
 static void SetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
@@ -1178,6 +1198,7 @@ static void SetNokotaroHit(PartyHandle handle) {
         }
     }
 }
+
 /** Ends SetNokotaroHit. */
 static void UnsetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
@@ -1189,28 +1210,33 @@ static void UnsetNokotaroHit(PartyHandle handle) {
         }
     }
 }
+
 /** The item that Koops's shell caught. */
 static wld::fld::item::ItemHandle GetKouraHitItem(PartyHandle handle) {
     as::Context::current()->done();
     wld::chr::Chr* chr = handle.get()->m_KouraHitChr.get();
     return wld::fld::item::ItemHandle(wld::chr::DynamicCast<wld::fld::item::Item>(chr));
 }
+
 /** Registered as returning a Handle, but returns nothing. */
 static void ResetKouraHitChr(PartyHandle handle) {
     as::Context::current()->done();
     handle->m_KouraHitChr.reset();
 }
+
 /** Lets the partner use its ability; `buttonKeep` holds the button. */
 static void UseAbility(PartyHandle handle, bool buttonKeep) {
     as::Context::current()->done();
     handle->m_StateManager->change(wld::fld::party::STATE_COMMAND);
     handle->m_ReleaseAbilityKeep = buttonKeep;
 }
+
 /** Whether the script `handle` names is running. */
 static bool IsEventRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
+
 // Mario's actions while a partner uses its ability.
 static const u32 ABILITY_ACTIONS =
     wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK;
@@ -1222,17 +1248,20 @@ static bool IsUsing(Party* party) {
     }
     return ((wld::fld::player::GetMario()->m_Flags->action & ABILITY_ACTIONS) != 0) || running;
 }
+
 /** Whether the partner uses its ability. */
 static bool IsUsingAbility(PartyHandle handle) {
     as::Context::current()->done();
     return IsUsing(handle.operator->());
 }
+
 /** The same for the partner that follows. */
 static bool IsUsingAbility() {
     Party* party = wld::fld::party::g_Manager->m_Following;
     as::Context::current()->done();
     return party != nullptr && IsUsing(party);
 }
+
 /** The same, or Mario does something the partner takes part in. */
 static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
     as::Context::current()->done();
@@ -1241,11 +1270,13 @@ static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
     return IsUsing(handle.operator->()) || (mario->m_Flags->action & (INDEPENDENT_ACTIONS & ~wld::fld::player::ACTION_BARREL_MOVE)) != 0 ||
            (mario->m_Flags->action & wld::fld::player::ACTION_BARREL_MOVE) != 0;
 }
+
 /** Whether the partner uses its ability with the button held by the script. */
 static bool IsAbilityKeep(PartyHandle handle) {
     as::Context::current()->done();
     return IsUsing(handle.operator->()) && handle->m_ReleaseAbilityKeep;
 }
+
 /** The hint Goombella gives now. */
 static as::string GetCurrentHint() {
     as::Context::current()->done();
@@ -1294,7 +1325,7 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
         collision::hit::ShapeObj* part =
             wld::chr::FindPart(wld::fld::party::g_Manager->m_Following->m_HitShape, "wind_hit");
         part->MarkChanged();
-        // FAKE: a plain float read of the x: get_x would load the whole vector.
+        // FAKE: the x is read as a single number; get_x would read the whole vector.
         f32 radius = *reinterpret_cast<const f32*>(&part->GetShape<collision::shape::YAOBB>().extent);
         result = 1.0f - dist / (radius + radius);
         if (result > 1.0f) {
@@ -1306,6 +1337,7 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
     }
     return result;
 }
+
 /** How far Flurrie's wind reaches. */
 static f32 GetCloudaWindDist() {
     as::Context::current()->done();
@@ -1314,6 +1346,7 @@ static f32 GetCloudaWindDist() {
     part->MarkChanged();
     return part->GetShape<collision::shape::YAOBB>().extent.get_x() * 2.0f;
 }
+
 /** A context handle refers to a running context. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
@@ -1338,9 +1371,11 @@ static bool s_SavedDisableMoveStickYSys;
 static bool s_SavedDisableMenuBy1;
 static bool s_SavedDisableShortcutBy;
 
-// Cancels the following partner's action, then waits until its scripts and Mario allow going on.
-// `force` cancels the running action first.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Cancels the following partner's action, then waits until its scripts and Mario allow going on. `force`
+ * cancels the running action first.
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void CancelFollowingAction(bool force) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     as::ContextHandle& waited = as::Context::current()->m_NativeWork2.refHandle();
@@ -1462,6 +1497,7 @@ wait:
 static void ForceCancelAction() {
     CancelFollowingAction(true);
 }
+
 /** Starts every partner's way to its target anew. */
 static void ResetDestination() {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
@@ -1490,14 +1526,14 @@ static void ResetDestination() {
     as::Context::current()->done();
 }
 
-/** The map kinds a partner must not be left on (the hit's kind byte at 0x28 of the result). */
+/** Whether ground of the material `kind` hurts a partner left on it. */
 static inline bool IsDangerKind(u8 kind) {
     switch (kind) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
-    case 99:
+    case DANGER_MATERIAL_LAVA:
+    case DANGER_MATERIAL_OIL:
+    case DANGER_MATERIAL_THORN:
+    case DANGER_MATERIAL_REALOIL:
+    case DANGER_MATERIAL_WATERDEEP:
         return true;
     default:
         return false;
@@ -1525,11 +1561,11 @@ static inline bool CheckDangerSegment(const math::Vec3& pos, f32 top, f32 bottom
     }
     bool danger = (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0;
     switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
-    case 99:
+    case DANGER_MATERIAL_LAVA:
+    case DANGER_MATERIAL_OIL:
+    case DANGER_MATERIAL_THORN:
+    case DANGER_MATERIAL_REALOIL:
+    case DANGER_MATERIAL_WATERDEEP:
         danger = true;
         break;
     }
@@ -1557,7 +1593,7 @@ static inline bool CheckNoRecoverSegment(const math::Vec3& pos, f32 top, f32 bot
     return (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0;
 }
 
-/** The segment below, with the attribute tested first. */
+/** The same for the segment just below `pos`. */
 static inline bool CheckNoRecoverBelow(const math::Vec3& pos) {
     CollisionResult result;
     if (!CheckPosSegment(result, pos, 0.1f, -2.0f)) {
@@ -1565,11 +1601,11 @@ static inline bool CheckNoRecoverBelow(const math::Vec3& pos) {
     }
     bool danger = (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0;
     switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
-    case 99:
+    case DANGER_MATERIAL_LAVA:
+    case DANGER_MATERIAL_OIL:
+    case DANGER_MATERIAL_THORN:
+    case DANGER_MATERIAL_REALOIL:
+    case DANGER_MATERIAL_WATERDEEP:
         danger = true;
         break;
     }
@@ -1592,6 +1628,7 @@ static bool CheckNoRecoverPos(const math::Vec3& pos) {
     as::Context::current()->done();
     return danger;
 }
+
 /** Whether the following partner falls: shown, following, not floating, and past its jump's peak. */
 static bool isFall() {
     Party* party = wld::fld::party::g_Manager->m_Following;
@@ -1607,6 +1644,7 @@ static bool isFall() {
     as::Context::current()->done();
     return fall;
 }
+
 /**
  * Whether a partner can still be levelled up: one that has joined, is not away and is under the level the
  * power-up shop allows (2 once the Ultra Stone is found, else 1).
@@ -1627,6 +1665,7 @@ static bool LvUpCheck() {
     }
     return false;
 }
+
 // The HP under which a partner shows its pinch animation.
 static const s16 PINCH_HP = 6;
 
@@ -1664,11 +1703,13 @@ static bool IsPinchAnim(PartyHandle handle) {
     as::Context::current()->done();
     return pinch;
 }
+
 // The partner's speed in the slit mode, of its normal one.
 static const f32 SLIT_MODE_SPEED_RATE = 0.45f;
 
-// Sets the character's motion when it has a motion source and the motion differs, as Chr::changeMotion
-// does.
+/**
+ * Sets the character's motion when it has a motion source and the motion differs, as Chr::changeMotion does.
+ */
 // FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
 __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
     if (chr->m_ModelLoads.m_MotionSource == nullptr) {
@@ -1757,6 +1798,7 @@ static void ToSlitModeImmediate(PartyHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** Whether a partner is coming out or going in. */
 static bool IsBusyHelloAndBye() {
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
@@ -1764,6 +1806,7 @@ static bool IsBusyHelloAndBye() {
     as::Context::current()->done();
     return busy;
 }
+
 /** Gives the partner a second script that belongs to its ability. */
 static void SetSubCommand(PartyHandle handle, const as::ContextHandle& ch) {
     if (Party* party = handle.get()) {
@@ -1788,6 +1831,7 @@ static void SetDamageEvent(PartyHandle handle, const as::ContextHandle& ch) {
     }
     as::Context::current()->done();
 }
+
 /** Changes the motion of the paper-thin partner. */
 static void ChangeSlitAnime(PartyHandle handle, const as::string& anime) {
     if (Party* party = handle.get()) {

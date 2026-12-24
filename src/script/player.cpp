@@ -23,6 +23,7 @@
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "script/danger_material.h"
 #include "script/game.h"
 #include "ui/hud/balloon.h"
 #include "ui/manager.h"
@@ -65,26 +66,23 @@ static const wld::chr::JumpData* FindJumpData(const char* name) {
     return data;
 }
 
-/** Whether ground of `kind` is no place for Mario to come back to. */
+/** Whether ground of the material `kind` is no place for Mario to come back to. */
 static inline bool IsRecoverDangerKind(u8 kind) {
     switch (kind) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
-    case 99:
+    case DANGER_MATERIAL_LAVA:
+    case DANGER_MATERIAL_OIL:
+    case DANGER_MATERIAL_THORN:
+    case DANGER_MATERIAL_REALOIL:
+    case DANGER_MATERIAL_WATERDEEP:
         return true;
     default:
         return false;
     }
 }
 
-/** Returns whether a segment walk along `start -> end` hits a floor face in `g_CollisionScene`. */
-// FAKE: always_inline: main unrolls and inlines all five floor-walk loops into CheckRecoverPos; clang
-// keeps the unrolled helper out of line otherwise.
-// FAKE: each checkSegment result is weighted: main places the first walk's hit block after its last step
-// and the other four walks' after their first. The first walk's weight is even except for a rounding
-// error: the spill slots follow from it.
+/** Whether there is floor on the way from `start` down to `end`, looked for in steps of 5. */
+// FAKE: always_inline: the game has the walk inlined in all five places. The hint on each result decides where
+// the code for a hit stands: after the last step for the first walk, after the first step for the others.
 template <bool ExpectHit>
 static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const math::Vec3& start, const math::Vec3& end,
                                                                       CollisionResult* result) {
@@ -96,7 +94,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
     segment.m_Start = start;
     segment.m_End = segment.m_Start;
     bool hit = false;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 11; i++) {
         if (!(segment.m_End.get_y() > end.get_y())) {
@@ -104,7 +102,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
         }
         segment.m_End += dir * 5.0f;
         bool isHit = g_CollisionScene->checkSegment(result, segment, IsNotFloorFace);
-        // FAKE: branch weight: it decides the order of the blocks.
+        // FAKE: branch hint: it decides which side of the test comes first.
         if (ExpectHit ? __builtin_expect_with_probability(isHit, true, 0.53)
                       : __builtin_expect_with_probability(isHit, false, 0.5000002)) {
             hit = true;
@@ -116,7 +114,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
     return hit;
 }
 
-/** Whether no recovery position can be taken at `pos`. */
+/** Whether the ground under `pos` is no place for Mario to come back to. */
 bool CheckRecoverPos(math::Vec3 pos) {
     {
         CollisionResult result;
@@ -207,8 +205,8 @@ bool CheckRecoverPos(math::Vec3 pos) {
 }
 
 /** Whether the state is the start or end state of a mode (`start`, the end is next). */
-// FAKE: invented helper; its empty-asm value barrier (`reload`) has main read the id again for the
-// roll pair.
+// FAKE: a helper of its own; with `reload` the empty statement makes the compiler read the state's number
+// again for the roll pair.
 static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player::PlayerStateId start,
                                bool reload = false) {
     if (state == nullptr) {
@@ -222,9 +220,7 @@ static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player:
 }
 
 /**
- * Whether `pos` gives the player no recovery position: tested only while a fall is counted or in the slit or
- * roll mode. Whether the recovery position is checked: a fall is counted or the player is in the slit or
- * roll mode.
+ * Whether the place Mario comes back to has to be checked: a fall is counted, or he is paper-thin or rolled up.
  */
 // FAKE: invented helper, split out so the callers read the position at the call.
 static bool IsRecoverCheckState(Player* player, bool reload = true) {
@@ -255,7 +251,7 @@ inline bool IsEventStop(const char* name) {
 /**
  * Leaves the running damage or system control event, unless its script is the one that calls (then false).
  */
-// FAKE: always_inline, invented helper: main has it inlined in _StopPlayer, where the call is too rarely
+// FAKE: always_inline, invented helper: the game has it inlined in _StopPlayer, where the call is too rarely
 // reached for clang to inline it on its own.
 static inline __attribute__((always_inline)) bool LeaveDamageEvent(Player* mario) {
     if (mario->m_InDamageEvent || Player::isRunning(mario->m_DamageEvent) ||
@@ -270,10 +266,20 @@ static inline __attribute__((always_inline)) bool LeaveDamageEvent(Player* mario
     return true;
 }
 
+// The steps of _StopPlayer and _StopWaitPlayer (kept in the script's m_NativeWork).
+static const s32 STOP_STEP_START = 0;
+static const s32 STOP_STEP_END_ABILITY = 1;  // the ride or the partner's ability ends
+static const s32 STOP_STEP_END_SHELL = 2;    // the partner's shell comes back
+static const s32 STOP_STEP_FADE_OUT = 5;     // Mario fades out where he cannot stand (_StopPlayer)
+static const s32 STOP_STEP_WAIT_DAMAGE = 5;  // the damage event ends (_StopWaitPlayer; nothing sets this step)
+static const s32 STOP_STEP_FADE_IN = 6;      // and fades in at the last safe place
+static const s32 STOP_STEP_REQUEST = 10;
+static const s32 STOP_STEP_WAIT_STOP = 11;
+
 /**
  * Requests the stop `name` (the context's own name when empty) once Mario stands where it can be requested
- * from; the script waits meanwhile. m_NativeWork is the step (10: request the stop), m_NativeWork2 a timer
- * of the steps that wait.
+ * from; the script waits meanwhile. m_NativeWork is the step (STOP_STEP_*), m_NativeWork2 a timer of the
+ * steps that wait.
  */
 void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool no_move, s32 pri, bool wait_state,
                  bool no_hit, bool keepui, bool auto_fall, bool ride_off, bool no_reset) {
@@ -297,7 +303,7 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
     static math::Vec3 s_RecoverPos;
     static math::Vec3 s_StartPos;
     if (context->isFirstCall()) {
-        step = 0;
+        step = STOP_STEP_START;
 #if TTYD_VERSION >= 101
         // 1.0.1: a stop called from the damage or npc_encount event keeps the switches in the context (its
         // native work 1 to 4), not in the statics another stop may overwrite meanwhile.
@@ -368,29 +374,29 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
         current->m_AbortHandler = onAbort;
 #endif
     }
-    if (step == 0) {
+    if (step == STOP_STEP_START) {
         // Ends the partner's ride or action; otherwise a player in a place it cannot stand in is
-        // taken to the last safe place (step 5, 6) before the stop is requested.
+        // taken to the last safe place before the stop is requested.
         if (mario->isYoshiRide()) {
             if (!ride_off) {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             } else if (wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following) {
                 following->cancelAction();
-                step = 1;
+                step = STOP_STEP_END_ABILITY;
             } else {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             }
         } else if (mario->isBarrelLift()) {
             if (party != nullptr) {
                 party->cancelAction();
-                step = 1;
+                step = STOP_STEP_END_ABILITY;
             } else {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             }
         } else if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_BARREL &&
                    mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
             party->cancelAction();
-            step = 1;
+            step = STOP_STEP_END_ABILITY;
         } else if ((mario->m_StatusFlags & wld::chr::STATUS_GROUND) == 0 && !no_reset &&
                    IsRecoverCheckState(mario, false) && CheckRecoverPos(mario->m_Position) &&
                    LeaveDamageEvent(mario)) {
@@ -400,11 +406,11 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
             mario->m_Position = s_StartPos;
             mario->startModelFadeOut();
             timer = 10.0f;
-            step = 5;
+            step = STOP_STEP_FADE_OUT;
         } else {
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
-    } else if (step == 1) {
+    } else if (step == STOP_STEP_END_ABILITY) {
         // The partner's command and cancel scripts end.
         bool busy = Player::isRunning(party->m_Command);
         if (Player::isRunning(party->m_CancelAction)) {
@@ -413,9 +419,9 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
         if ((GetMario()->m_Flags->action &
              (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) == 0 &&
             !busy) {
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
-    } else if (step == 5) {
+    } else if (step == STOP_STEP_FADE_OUT) {
         // Held where it was while it fades out; then put at the safe place.
         as::Context::current();
         timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -427,22 +433,22 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
             timer = 10.0f;
             step++;
         }
-    } else if (step == 6) {
-        // As step 5.
+    } else if (step == STOP_STEP_FADE_IN) {
+        // Still held there until the time is over.
         as::Context::current();
         timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         mario->m_Position = s_RecoverPos;
         if (timer <= 0.0f) {
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
     }
-    if (step != 10) {
+    if (step != STOP_STEP_REQUEST) {
         as::Context::current()->wait();
         return;
     }
 #if TTYD_VERSION >= 101
     {
-        // As $_0 does.
+        // Puts the switches back, as a stopped script does.
         const bool* keep;
         if (IsEventStop(name)) {
             mario->m_DisableMoveStickXSys = context->m_NativeWorks[1].refBool();
@@ -473,8 +479,7 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
 
 /**
  * Requests the stop `name` and waits until the player has stopped for it. As _StopPlayer, it first ends a
- * ride or the partner's ability (step 1, then 10) and on step 10 requests the stop (then step 11). Step 11
- * waits for StopWait::isStop(); once stopped, with `stay_anim` and the player not in a pose of its own, the
+ * ride or the partner's ability, then requests the stop and waits for StopWait::isStop(); once stopped, with `stay_anim` and the player not in a pose of its own, the
  * still pose "静止" plays (blend 4) and the script continues. A stop under another name is requested again;
  * after two retries the player is put in its stop state for some of the names.
  */
@@ -484,40 +489,40 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
     as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
     s32& retries = as::Context::current()->m_NativeWorks[0].refInt();
     if (context->isFirstCall()) {
-        step = 0;
+        step = STOP_STEP_START;
         retries = 0;
         waiting.reset();
     }
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
-    if (step == 0) {
+    if (step == STOP_STEP_START) {
         if (mario->isYoshiRide()) {
             if (ride_off && party != nullptr) {
                 party->cancelAction();
-                step = 1;
+                step = STOP_STEP_END_ABILITY;
             } else {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             }
         } else if (mario->isBarrelLift()) {
             if (party != nullptr) {
                 party->cancelAction();
-                step = 1;
+                step = STOP_STEP_END_ABILITY;
             } else {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             }
         } else if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_BARREL &&
                    mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
             party->cancelAction();
-            step = 1;
+            step = STOP_STEP_END_ABILITY;
         } else {
             if ((mario->m_Flags->action &
                  (wld::fld::player::ACTION_KOURA_ATTACK_RET | wld::fld::player::ACTION_KOURA_ATTACK)) == 0) {
-                step = 10;
+                step = STOP_STEP_REQUEST;
             } else {
-                step = party != nullptr ? 2 : 10;
+                step = party != nullptr ? STOP_STEP_END_SHELL : STOP_STEP_REQUEST;
             }
         }
-    } else if (step == 1) {
+    } else if (step == STOP_STEP_END_ABILITY) {
         bool busy = Player::isRunning(party->m_Command);
         // The state is tested here, as isRunning does.
         as::Context* cancel = party->m_CancelAction.get();
@@ -529,22 +534,22 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
              (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) == 0 &&
             !busy && !Player::isRunning(party->m_SubCommand)) {
             wait_ground = false;
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
-    } else if (step == 2) {
+    } else if (step == STOP_STEP_END_SHELL) {
         if (!Player::isRunning(party->m_SubCommand)) {
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
     }
-    if (step == 5) {
+    if (step == STOP_STEP_WAIT_DAMAGE) {
         if (!mario->m_InDamageEvent && !Player::isRunning(mario->m_DamageEvent) &&
             !Player::isRunning(mario->m_SystemCtrlEvent)) {
-            step = 10;
+            step = STOP_STEP_REQUEST;
         }
         // Waits a frame even once the damage event has ended.
         goto wait;
     }
-    if (step == 10) {
+    if (step == STOP_STEP_REQUEST) {
         Player* player = GetMario();
         const char* stopName = name;
         if (stopName[0] == '\0') {
@@ -552,9 +557,9 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
         }
         player->m_StopWait->requestStop(player, stopName, as::ContextHandle(context), wait_ground, no_move, pri,
                                         wait_state, no_hit, false, auto_fall);
-        step = 11;
+        step = STOP_STEP_WAIT_STOP;
     }
-    if (step == 11) {
+    if (step == STOP_STEP_WAIT_STOP) {
         if (mario->m_StopWait->isStop()) {
             if (stay_anim && !mario->m_FixAnime && !Player::isRunning(mario->m_StayEvent) &&
                 !mario->m_InDamageEvent && !Player::isRunning(mario->m_DamageEvent) &&
@@ -569,7 +574,7 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
             as::Context::current()->done();
             return;
         }
-        // The work is read again for the name test (the compares are calls).
+        // After two more tries Mario is stopped at once for these names.
         if ((retries >= 2 &&
              (mario->m_StopWait->name == "BlockShine" || mario->m_StopWait->name == "item_get_event" ||
               mario->m_StopWait->name == "evt_switch")) ||
@@ -1094,7 +1099,7 @@ static void PlayStampSE() {
     as::Context::current()->done();
 }
 
-/** An empty string the unit constructs at start-up; nothing reads it. */
+/** Unknown: what this empty string is for; nothing reads it. */
 static as::string s_Empty("");
 
 // Script constants (registered by address).
@@ -1351,6 +1356,7 @@ static void CustomStop(const as::string& stop_name, bool wait, bool keepui, bool
         _StopPlayer(context, name, wait_ground, no_move, pri, wait_state, no_hit, keepui, auto_fall, ride_off, no_reset);
     }
 }
+
 /** The same; the player keeps his form. */
 static void CustomStopNoResetPlayer(const as::string& stop_name, bool wait, bool keepui, bool wait_ground, bool no_move,
                                     s32 pri, bool wait_state, bool no_hit, bool auto_fall, bool ride_off,
@@ -1363,61 +1369,73 @@ static void CustomStopNoResetPlayer(const as::string& stop_name, bool wait, bool
         _StopPlayer(context, name, wait_ground, no_move, pri, wait_state, no_hit, keepui, auto_fall, ride_off, true);
     }
 }
+
 /** Stops the player for an event under the name `stop_name`. */
 static void Stop(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, true,
                false);
 }
+
 /** The same; the player keeps his form. */
 static void StopNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, true,
                true);
 }
+
 /** Stop that lets the partner's ability go on. */
 static void StopNoCancelParty(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
                false);
 }
+
 /** The same; the player keeps his form. */
 static void StopNoCancelPartyNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
                true);
 }
+
 /** Stop that waits until the player stands. */
 static void StopWait(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true,
                    true);
 }
+
 /** The same; the partner's ability goes on. */
 static void StopWaitNoCancelParty(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, false,
                    true);
 }
+
 /** Tries to stop the player and waits; false when it could not. */
 static bool WeakStopWait(const as::string& stop_name, bool wait_ground, bool no_move, s32 pri, bool wait_state,
                          bool no_hit, bool auto_fall) {
     return _WeakStopWaitPlayer(stop_name, wait_ground, no_move, pri, wait_state, no_hit, false, auto_fall);
 }
+
 /** Stop that leaves the status bar. */
 static void StopKeepUI(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
                false);
 }
+
 /** The same; the player keeps his form. */
 static void StopKeepUINoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
                true);
 }
+
 /** StopWait that leaves the status bar. */
 static void StopWaitKeepUI(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true,
                    true);
 }
+
 /** WeakStopWait that leaves the status bar. */
 static bool WeakStopWaitKeepUI(const as::string& stop_name, bool wait_ground, bool no_move, s32 pri, bool wait_state,
                                bool no_hit, bool auto_fall) {
     return _WeakStopWaitPlayer(stop_name, wait_ground, no_move, pri, wait_state, no_hit, true, auto_fall);
 }
+
 /** The name under which the player is stopped, or "". */
 static as::string GetStopName() {
     wld::fld::player::StopWait* stop = GetMario()->m_StopWait.get();
@@ -1456,6 +1474,7 @@ static bool IsRestart(const as::string& stop_name) {
     }
     return true;
 }
+
 /** Ends the stop made under `stop_name`. */
 static void Restart(const as::string& stop_name, bool return_status_flg) {
     as::Context* context = as::Context::current();
@@ -1468,13 +1487,13 @@ static void Restart(const as::string& stop_name, bool return_status_flg) {
     }
     context->done();
 }
+
 /** Ends the stop made under `stop_name` as the script of `handle` ends. */
 static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     if (handle.get() == nullptr) {
         // handle = as::ContextHandle(as::Context::current()), written out (constructor and operator=).
-        // FAKE: the entry pointer and the serial's byte offset pass through FAKE_VALUE, so the pointer
-        // is read at [entry, #8] and both serial reads share one `lsl` offset off the table, as in
-        // main (the same as Manager::createContext).
+        // FAKE: the entry's address and its serial number are hidden from the optimiser, so that both are
+        // read from the handle table step by step (the same as Manager::createContext).
         as::Context* context = as::Context::current();
         as::Context* ptr = nullptr;
         u32 slot;
@@ -1524,6 +1543,7 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** Whether the player can answer to something on the map now. */
 static bool IsEnableReaction() {
     as::Context::current()->done();
@@ -1539,6 +1559,7 @@ static bool IsEnableReaction() {
     }
     return !ui::hud::g_WinWork.openRequested;
 }
+
 /** Whether Mario shows that he has few HP left. */
 static bool IsPinch() {
     as::Context::current()->done();
@@ -1577,6 +1598,7 @@ static bool CheckFreeSpace() {
     }
     return true;
 }
+
 /** Sets the script function that runs at the game over. */
 static void SetGameOverFunc(const as::string& func_name) {
     Player* mario = GetMario();
@@ -1587,6 +1609,7 @@ static void SetGameOverFunc(const as::string& func_name) {
     mario->m_GameOverFunc = decl.c_str();
     as::Context::current()->done();
 }
+
 /** Shows Mario's outline where something hides him. */
 static void EnableSilhouette() {
     GetMario()->m_StopWait->silhouette = true;
@@ -1611,7 +1634,7 @@ static void DisableSilhouette() {
 
 /**
  * Makes Mario fall with `fall_anime` ("落下" when empty) until he is three frames into the fall and below
- * `ground_y` under where he started (or out of sight), then plays `land_anime` ("静止" when empty) and ends on
+ * `ground_y` under where he started, or on the ground, then plays `land_anime` ("静止" when empty) and ends on
  * the next call. With `move_xz` the stick moves him meanwhile. m_NativeWork is the step, m_NativeWork2 the
  * height he started at and m_NativeWorks[0] the frames of the fall.
  */
@@ -1642,7 +1665,6 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
     }
     s32 step = as::Context::current()->m_NativeWork.getInt();
     f32 startY = as::Context::current()->m_NativeWork2.getFloat();
-    //
     if (step == 0) {
         mario->getStateManager()->updateHeight();
         if (move_xz) {
@@ -1650,7 +1672,6 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         }
         f32& frames = as::Context::current()->m_NativeWorks[0].refFloat();
         frames += 1.0f;
-        // Bit 7 of the draw flags: the character is drawn.
         if (frames > 3.0f &&
             (mario->m_Position.get_y() < startY + ground_y ||
              (mario->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0)) {
@@ -1661,12 +1682,13 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
             step = 0;
         }
         as::Context::running()->wait();
-        } else if (step == 1) {
+    } else if (step == 1) {
         mario->m_StopWait->keepFlags &= ~wld::fld::player::STOP_KEEP_FALL;
         as::Context::current()->done();
     }
     as::Context::current()->m_NativeWork.setInt(step);
 }
+
 /** Lets Mario's next jump be of the kind `jump_name`. */
 static void ChangeJumpParamOnce(const as::string& jump_name) {
     Player* mario = GetMario();
@@ -1675,11 +1697,13 @@ static void ChangeJumpParamOnce(const as::string& jump_name) {
     mario->m_JumpDataOnce = true;
     as::Context::current()->done();
 }
+
 /** Lets Mario jump. */
 static void Jump() {
     GetMario()->m_StateManager->change(wld::fld::player::STATE_JUMP);
     as::Context::current()->done();
 }
+
 /** Lets the rolled-up Mario make a low jump. */
 static void JumpRollLow() {
     Player* mario = GetMario();
@@ -1688,6 +1712,7 @@ static void JumpRollLow() {
     mario->m_StateManager->change(wld::fld::player::STATE_JUMP);
     as::Context::current()->done();
 }
+
 /** Lets Mario jump as from a springboard, up to `height`. */
 static void JumpStandJump(f32 height) {
     Player* mario = GetMario();
@@ -1704,6 +1729,7 @@ static void JumpStandJump(f32 height) {
 #endif
     as::Context::current()->done();
 }
+
 /** Lets Mario swing the hammer and waits for it. */
 static void Hammer() {
     Player* mario = GetMario();
@@ -1721,6 +1747,7 @@ static void Hammer() {
     }
     context->m_AbortHandler = nullptr;
 }
+
 /** Ends the star's power. */
 static void StarCancel() {
     Player* mario = GetMario();
@@ -1732,16 +1759,19 @@ static void StarCancel() {
     }
     as::Context::current()->done();
 }
+
 /** Lets Mario blink for `frame` frames. */
 static void StartBlink(s32 frame) {
     as::Context::current()->done();
     GetMario()->startBlink(frame);
 }
+
 /** Ends Mario's blinking. */
 static void EndBlink() {
     as::Context::current()->done();
     GetMario()->endBlink();
 }
+
 // The collide mask of the field's ground tests (0x0210b6e080110b1d, the player's own mask
 // outside the silhouette and plane modes).
 static const u64 PLAYER_GROUND_COLLISION_MASK = 0x0210b6e080110b1d;
@@ -1802,7 +1832,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     if (hit) {
         std::memcpy(&a, &result.m_Hit.m_Pos, 8);
         std::memcpy(&b, reinterpret_cast<const char*>(&result.m_Hit.m_Pos) + 8, 8);
-        // FAKE: empty asm barrier, keeps SimplifyCFG from speculating the hit arm into a select.
+        // FAKE: no code; keeps a branch for the hit.
         __asm__ volatile("");
     } else {
         std::memcpy(&a, &to, 8);
@@ -1842,8 +1872,7 @@ static void DamageAndRecover2D(s32 damage, s32 type, math::Vec3 recover_pos, f32
 }
 
 /** The mean of the positions in `q`. */
-// FAKE: mirrors std::deque<math::Vec3> begin/end so __map_.empty() precedes __start_ >> 8 + gep,
-// matching main's SelectionDAG source-order schedule and x8/x9 allocation at 0x00bc..0x00d0.
+// FAKE: std::deque's begin and end written out, so that the test for an empty queue comes first.
 static inline math::Vec3 AccumulateDequeVec3(const std::deque<math::Vec3>& q) {
     struct DequeRep {
         math::Vec3** first;
@@ -1894,7 +1923,7 @@ static math::Vec3 GetAveragePos() {
     return AccumulateDequeVec3(mario->m_PosHistory);
 }
 
-// Whether `info` is a hit of Mario's feet on a mesh.
+/** Whether `info` is a hit of Mario's feet on a mesh. */
 static bool IsFootMeshHit(const collision::hit::HitInfo& info) {
     return info.m_Place == collision::hit::HIT_PLACE_ONGROUND && info.getType() == collision::hit::HIT_TYPE_MESH;
 }
@@ -1957,8 +1986,8 @@ static wld::fld::npc::NpcHandle GetAccessWaitNpc() {
 }
 
 /**
- * Updates the stick of Mario's state machine: no stick while walking is off, and no Y in the background,
- * slit and 2D modes. The state the stick asks for.
+ * Reads the stick for Mario's state machine and returns the state it asks for. The stick counts for nothing
+ * while walking is off, and not up and down in the background and in Bowser's 2D stages.
  */
 static s32 CheckStickState() {
     Player* mario = wld::fld::player::g_Manager->find("mario");
@@ -2076,11 +2105,13 @@ static wld::fld::mobj::MobjHandle GetAccessWaitMobj() {
     }
     return wld::fld::mobj::MobjHandle();
 }
+
 /** The map object in front of Mario. */
 static wld::chr::ChrHandle GetFrontMobj() {
     as::Context::current()->done();
     return wld::fld::player::g_Manager->m_Param->getFrontMobj();
 }
+
 /** Whether `obj` is what Mario can access now. */
 static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
     as::Context::current()->done();
@@ -2088,16 +2119,18 @@ static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
     if (!param->m_AccessWaiting) {
         return false;
     }
-    // FAKE: reads obj's slot index ahead of the first lookup
+    // FAKE: reads the handle's index before the first lookup.
     u32 index = obj.m_Index;
     FAKE_VALUE(index);
     return param->m_AccessWait.get() == obj.get();
 }
+
 /** The label of what the partner can tell about here. */
 static as::string GetCaseMonoshiriLabel() {
     as::Context::current()->done();
     return as::string(wld::fld::player::g_Manager->m_Param->m_MonoshiriLabel.c_str());
 }
+
 /** Lets the stick move Mario only along the direction `dir`. */
 static void SetStickLimit(f32 dir) {
     Player* mario = GetMario();
@@ -2119,10 +2152,12 @@ static bool CheckRun() {
     f32 run = static_cast<f32>(std::accumulate(history.begin(), history.end(), static_cast<s64>(0)));
     return run / static_cast<f32>(history.size()) > 0.2f;
 }
+
 /** Whether `a` is lower than `b`, for sorting. */
 static bool IsLower(const math::Vec3& a, const math::Vec3& b) {
     return a.get_y() < b.get_y();
 }
+
 /** How far Mario has just fallen. */
 static f32 GetFallPower() {
     Player* mario = GetMario();
@@ -2135,6 +2170,7 @@ static f32 GetFallPower() {
     std::deque<math::Vec3>::const_iterator high = std::max_element(history.begin(), history.end(), IsLower);
     return high->get_y() - low->get_y();
 }
+
 /** Sets the push on Mario along x and z. */
 static void SetMovePower(f32 x, f32 z, bool forPaperModeGame) {
     Player* mario = GetMario();
@@ -2152,6 +2188,7 @@ static void SetMovePower(f32 x, f32 z, bool forPaperModeGame) {
     mario->m_MovePower._v = power._v;
     as::Context::current()->done();
 }
+
 /** The size of Bowser at `level` of his 2D stages. */
 static f32 GetKoopa2DScale(s32 level) {
     as::Context::current()->done();
@@ -2174,6 +2211,7 @@ static f32 GetKoopa2DScale(s32 level) {
 static bool IsPartHit(collision::hit::ShapeObj* part) {
     return (part->m_Owner == nullptr || part->m_Owner->isEnabled()) && part->m_Enabled && part->m_Active;
 }
+
 /** Whether Bowser breathes fire. */
 static bool IsKoopaBreath() {
     as::Context::current()->done();
@@ -2188,6 +2226,7 @@ static bool IsKoopaBreath() {
     }
     return IsPartHit(breath) || IsPartHit(root);
 }
+
 /** Ends Bowser's fire. */
 static void ResetKoopaBreath() {
     as::Context::current()->done();
@@ -2201,6 +2240,7 @@ static void ResetKoopaBreath() {
         }
     }
 }
+
 /** Whether Mario jumps. */
 static bool IsJump() {
     as::Context::current()->done();
@@ -2230,6 +2270,7 @@ static bool IsJumpStandJump() {
     }
     return mario->isJumpStandData();
 }
+
 /** Whether Mario moves. */
 static bool IsMoving() {
     Player* mario = GetMario();
@@ -2258,6 +2299,7 @@ static void DisableBalloonForceOff() {
     wld::fld::g_Manager->m_PlayerManager->m_Param->m_BalloonForceOff = false;
     as::Context::current()->done();
 }
+
 /** Whether Mario is in the air over a place he must not come back to. */
 static bool IsNoGroundNoRecverPos() {
     Player* mario = GetMario();
@@ -2270,6 +2312,7 @@ static bool IsNoGroundNoRecverPos() {
     as::Context::current()->done();
     return result;
 }
+
 /** Whether Mario is at a place he must not come back to. */
 static bool IsNoRecverPos() {
     Player* mario = GetMario();
@@ -2280,18 +2323,21 @@ static bool IsNoRecverPos() {
     as::Context::current()->done();
     return result;
 }
+
 /** Whether Mario must not come back to `pos`. */
 static bool CheckNoRecverPos(const math::Vec3& pos) {
     bool result = IsNoRecoverPos(GetMario(), pos);
     as::Context::current()->done();
     return result;
 }
+
 /** How often Mario has fallen off an edge. */
 static s32 GetMugenFallCount() {
     s32 count = wld::fld::player::g_MoveWork.fallCount;
     as::Context::current()->done();
     return count;
 }
+
 /** Counts one more fall off an edge. */
 static void AddMugenFallCount() {
     wld::fld::player::g_MoveWork.fallCount++;

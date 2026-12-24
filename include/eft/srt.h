@@ -20,7 +20,7 @@ class Srt;
 
 class SrtBind : public gfx::SrtOrderModelObjBind {
 public:
-    /** Inlined into eft::Srt's bind functions. */
+    /** An order for `owner` that follows nothing yet. */
     explicit SrtBind(Srt* owner);
     ~SrtBind() override;
     void apply() override;
@@ -103,7 +103,7 @@ public:
     static const size_t MATRIX_OFFSET = BIND_OFFSET + sizeof(SrtBind);
     static const size_t ORDERS_OFFSET = MATRIX_OFFSET + sizeof(gfx::SrtOrderMtx43);
 
-    /** Inlined into the emitter constructors. */
+    /** A transform with a scale, a rotation and a translation order, made in m_BindWork. */
     Srt();
     ~Srt() override;
     /**

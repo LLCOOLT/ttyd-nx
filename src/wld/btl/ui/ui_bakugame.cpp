@@ -1,4 +1,4 @@
-// The display of Clock Out (unit wld/btl/ui/ui_bakugame).
+// The display of Clock Out.
 
 #include "wld/btl/ui/ui_bakugame.h"
 
@@ -12,8 +12,8 @@
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 
-/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in main. */
-// Kept (possibly original): instantiated in another file, as in main.
+/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in the original. */
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -110,9 +110,9 @@ void UIBakugame::setup() {
 namespace {
 
 // One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to the next once
-// (with its sound at the bomb) and then loops the new size. Main has the four steps written out one after the
-// other, each with its own stack slot for the Fade.
-// FAKE: a macro instead of an inline helper.
+// (with its sound at the bomb) and then loops the new size.
+// FAKE: a macro instead of an inline function: the original has the four steps written out, each with a Fade of
+// its own on the stack.
 #define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
     do {                                                                                                          \
         s32 startFrame = (at);                                                                                    \
@@ -140,10 +140,10 @@ void UIBakugame::update() {
     }
     if (m_State == BAKUGAME_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (ac->m_BakuState < 2) {
+        if (ac->m_BakuState < SAC_BAKU_STATE_PLAY) {
             return;
         }
-        if (ac->m_BakuPhase < 11) {
+        if (ac->m_BakuPhase < SAC_BAKU_PHASE_EXPLODE) {
             GROW_BOMB(this, ac, static_cast<s32>(ac->m_BakuFuseStart * 4.0f / 5.0f), 0, "C1_Grow_C2", "C2",
                      "SE_BTL_CMN_Sp_Jikan_Bomb_Grow1");
             GROW_BOMB(this, ac, static_cast<s32>(ac->m_BakuFuseStart * 3.0f / 5.0f), 1, "C2_Grow_C3", "C3",
@@ -163,7 +163,7 @@ void UIBakugame::update() {
                 m_Bomb->changeAnime("Light_C1", 1, 0, 0.0f);
             }
         }
-        if (ac->m_BakuState > 1 && ac->m_BakuPhase < 11) {
+        if (ac->m_BakuState > SAC_BAKU_STATE_START && ac->m_BakuPhase < SAC_BAKU_PHASE_EXPLODE) {
             for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
                 SacBakuButton& button = ac->m_BakuButtons[i];
                 if (button.m_Target != SAC_BAKU_SIDE_ENEMY) {
@@ -196,12 +196,12 @@ void UIBakugame::update() {
 void UIBakugame::drawAC() {
     if (m_State == BAKUGAME_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        m_Base->setText("AC_SpSkill3_Enemy", "Txt_Enemy", 0x20004, 1.0f);
-        m_Base->setText("AC_SpSkill3_Enemy", "Txt_Enemy_Thickness", 0x20004, 1.0f);
-        m_Base->setText("AC_SpSkill3_Party", "Txt_Party", 0x20004, 1.0f);
-        m_Base->setText("AC_SpSkill3_Party", "Txt_Party_Thickness", 0x20004, 1.0f);
-        m_Base->setText("AC_SpSkill3_Audience", "Txt_Audience", 0x20004, 1.0f);
-        m_Base->setText("AC_SpSkill3_Audience", "Txt_Audience_Thickness", 0x20004, 1.0f);
+        m_Base->setText("AC_SpSkill3_Enemy", "Txt_Enemy", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Base->setText("AC_SpSkill3_Enemy", "Txt_Enemy_Thickness", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Base->setText("AC_SpSkill3_Party", "Txt_Party", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Base->setText("AC_SpSkill3_Party", "Txt_Party_Thickness", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Base->setText("AC_SpSkill3_Audience", "Txt_Audience", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Base->setText("AC_SpSkill3_Audience", "Txt_Audience_Thickness", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
             SacBakuButton& button = ac->m_BakuButtons[i];
             UIBakugameKey& key = m_Keys[button.m_Target];
@@ -220,7 +220,7 @@ void UIBakugame::drawAC() {
                     key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
                 }
             }
-            if (ac->m_BakuPhase > 10) {
+            if (ac->m_BakuPhase > SAC_BAKU_PHASE_NEW_HOLDER) {
                 key.m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
                 key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
                 if (button.m_Target == SAC_BAKU_SIDE_ENEMY) {
@@ -229,7 +229,7 @@ void UIBakugame::drawAC() {
             }
         }
         f32 rate = ac->m_BakuGauge / 100.0f;
-        if (rate <= 0.0f || ac->m_BakuPhase > 10) {
+        if (rate <= 0.0f || ac->m_BakuPhase > SAC_BAKU_PHASE_NEW_HOLDER) {
             if (m_Sound.isValid()) {
                 snd::se::Stop(m_Sound, snd::Fade(0.0f));
             }
@@ -297,7 +297,7 @@ void UIBakugame::drawAC() {
             }
         }
         m_LastRate = rate;
-        if (ac->m_BakuPhase < 11) {
+        if (ac->m_BakuPhase < SAC_BAKU_PHASE_EXPLODE) {
             f32 scale = g_DispScale;
             math::Vec4 pos = ac->m_BakuBombPos * scale;
             m_Bomb->m_Position = math::Vec3(pos._v);
@@ -357,7 +357,7 @@ void UIBakugame::start() {
         m_Gauge->setAnimeFrame(0.0f, 6 + i);
         m_Gauge->setAnimeSpeed(0.0f, 6 + i);
     }
-    m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+    m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     m_Gauge->show();
     m_Base->setFollow("Lct_Mash_Enemy", m_Keys[1].m_Mash, false);
     m_Base->setFollow("Lct_Key_Enemy", m_Keys[1].m_Button, false);

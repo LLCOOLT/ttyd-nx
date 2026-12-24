@@ -1,4 +1,5 @@
-// The battle unit data file enemy/mahorn_custom: fixed data for the battle data module.
+// The battle unit data file enemy/mahorn_custom (Elite Wizzerd and its double): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -38,12 +39,14 @@ data::BATTLEDATA mahorn_custom_bunsin_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_mahorn_custom("ENEMY_MAHORN_CUSTOM_BASIC_PARAM", 0x4, "ENEMY_MAHORN_CUSTOM_REGIST_STATUS", 6,
-                                     "mahornCustom_parts", "mahornCustom_init_event", mahorn_custom_data_table);
+data::UNITFIXDATA unit_mahorn_custom("ENEMY_MAHORN_CUSTOM_BASIC_PARAM", UNITATTR_Fly,
+                                     "ENEMY_MAHORN_CUSTOM_REGIST_STATUS", 6, "mahornCustom_parts",
+                                     "mahornCustom_init_event", mahorn_custom_data_table);
 
-data::UNITFIXDATA unit_mahorn_custom_bunsin("ENEMY_MAHORN_CUSTOM_BUNSIN_BASIC_PARAM", 0x400004,
-                                            "ENEMY_MAHORN_CUSTOM_REGIST_STATUS", 6, "mahornCustomBunsin_parts",
-                                            "mahorn_init_bunsin_event_core", mahorn_custom_bunsin_data_table);
+data::UNITFIXDATA unit_mahorn_custom_bunsin("ENEMY_MAHORN_CUSTOM_BUNSIN_BASIC_PARAM",
+                                            UNITATTR_Fly | UNITATTR_NoDispDamage, "ENEMY_MAHORN_CUSTOM_REGIST_STATUS",
+                                            6, "mahornCustomBunsin_parts", "mahorn_init_bunsin_event_core",
+                                            mahorn_custom_bunsin_data_table);
 
 }  // namespace enemy
 }  // namespace unit

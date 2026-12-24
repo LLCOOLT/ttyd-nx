@@ -26,6 +26,19 @@ inline const char16_t* AsChar16(const u16* text) { return reinterpret_cast<const
 inline char16_t* AsChar16(u16* text) { return reinterpret_cast<char16_t*>(text); }
 
 /**
+ * nn::font::CharWriter::SetDrawFlag's bits: how the lines of a text lie in its box (left without any), and which
+ * point of the box the cursor names (its top left without any). ORIGIN_BASELINE is the first line's base.
+ */
+const u32 DRAW_FLAG_NONE = 0;
+const u32 DRAW_FLAG_ALIGN_CENTER = 0x1;
+const u32 DRAW_FLAG_ALIGN_RIGHT = 0x2;
+const u32 DRAW_FLAG_ORIGIN_CENTER = 0x10;
+const u32 DRAW_FLAG_ORIGIN_RIGHT = 0x20;
+const u32 DRAW_FLAG_ORIGIN_MIDDLE = 0x100;
+const u32 DRAW_FLAG_ORIGIN_BASELINE = 0x300;
+const u32 DRAW_FLAG_CENTERED = DRAW_FLAG_ALIGN_CENTER | DRAW_FLAG_ORIGIN_CENTER | DRAW_FLAG_ORIGIN_MIDDLE;
+
+/**
  * The tag processor of the message texts (RTTI msg::TagProcessor; vtable): it handles the game's tags
  * (colours, icons, sizes, ...) while a text is printed or measured.
  */
@@ -39,8 +52,7 @@ public:
           m_SavedStr(nullptr),
           m_RubyEnabled(true),
           m_RubyScale(1.0f) {}
-    // The key function: defined in src/msg/tag_processor.cpp, so message.cpp reaches the vtable through
-    // the GOT, as main does.
+    // Defined in src/msg/tag_processor.cpp, which holds the class's code.
     ~TagProcessor() override;
     Operation Process(u32 code, nn::font::PrintContext<u16>* context) override;
     Operation CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
@@ -61,8 +73,7 @@ public:
 
 class TextWriter : public nn::font::TextWriterBase<u16> {
 public:
-    // A writer of the message font (its constructor is inlined; main builds one on the stack in
-    // msg::CalcWindow).
+    // A writer of the message font.
     TextWriter()
         : m_Pane(nullptr),
           m_OriginX(0.0f),
@@ -108,15 +119,12 @@ static_assert(offsetof(TextWriter, m_WidthRatio) == 0x88, "TextWriter layout");
  */
 void SetTextStyle(TextWriter* writer, const char* label);
 void SetTextColorWhite(TextWriter* writer);
-/**
- * The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text setters; no copy of
- * its own in main).
- */
+/** The project's "BLACK" or "WHITE", for wld::btl::ui::UILayer's texts. */
 nn::util::Color4u8 GetBlackOrWhite(bool black);
 /** The project's colour `label`. */
-// FAKE: out of line so that the LMS_Color it passes by address stays in this unit until the link inlines it
-// into ui::SetupTextUI (no copy of its own in main); there the escape before the link would keep EndPrint
-// from being a tail call.
+// The message project's colour called `label`.
+// FAKE: a function of its own, not inline: ui::SetupTextUI then ends in a jump to its last call, as in the
+// original.
 nn::util::Color4u8 GetColorByLabel(const char* label);
 
 /**
@@ -129,7 +137,7 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
 f32 CalcLabelLinesWidth(TextWriter* writer, const char* label, s32 first, s32 count, const char* text0,
                         const char* text1);
 f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page);
-f32 CalcLabelWidth(TextWriter* writer, const char* label);
+f32 PrintLabel(TextWriter* writer, const char* label);
 f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value);
 /** The width and height of the text with this label. */
 math::Vec2 CalcTextSize(TextWriter* writer, const char* label);

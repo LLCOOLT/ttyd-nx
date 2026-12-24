@@ -14,6 +14,7 @@ ActionSet::~ActionSet() {
     }
 }
 
+/** Called once a frame and with the time passed. */
 void ActionSet::Update() {}
 
 void ActionSet::UpdateTime(f32 ms) {
@@ -33,8 +34,10 @@ void ActionSet::UpdateTime(f32 ms) {
     }
 }
 
+/** Hands the set back to the manager. */
 void ActionSet::Release() { m_Manager->ReleaseActionSet(this); }
 
+/** Makes the actions the data names. */
 void ActionSet::SetData(const data::ActionSetData* data) {
     m_Data = data;
     for (s32 i = 0; i < data::ActionSetData::ACTION_COUNT; i++) {
@@ -54,6 +57,7 @@ void ActionSet::SetData(const data::ActionSetData* data) {
     }
 }
 
+/** Pass the voice, the mixer slot, the actor, the tag and the position on to the actions. */
 void ActionSet::SetVoice(const Handle& voice) {
     if (m_Data == nullptr) {
         return;
@@ -124,6 +128,10 @@ void ActionSet::SetPos(const fnd::Vec3& pos) {
     }
 }
 
+/**
+ * Plays the set's own voice, at the set's position or not, and stops it; whether it still
+ * plays.
+ */
 void ActionSet::PlayVoice(const char* name, f32 fade) {
     m_Voice = se::Play("", name, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = false;
@@ -143,12 +151,17 @@ void ActionSet::StopVoice(f32 fade) {
 
 bool ActionSet::IsVoiceValid() const { return m_Voice.isValid(); }
 
+/** Group `index`, and its owner. */
 ActionSet::Group* ActionSet::GetGroup(s32 index) { return &m_Groups[index]; }
 
 s32 ActionSet::GetGroupOwner(s32 index) const { return m_GroupOwners[index]; }
 
 void ActionSet::SetGroupOwner(s32 index, s32 owner) { m_GroupOwners[index] = owner; }
 
+/**
+ * The parameters of the unowned groups combined: the product of the volumes, the sums of the
+ * rest; and of the groups `owner` owns.
+ */
 f32 ActionSet::GetVolume() const {
     f32 volume = 1.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -224,6 +237,7 @@ f32 ActionSet::GetSendAuxA(s32 owner) const {
     return send;
 }
 
+/** Moves every parameter back to its default over `fade` milliseconds and frees the groups. */
 void ActionSet::ResetParams(f32 fade) {
     if (fade == 0.0f) {
         for (s32 i = 0; i < GROUP_COUNT; i++) {

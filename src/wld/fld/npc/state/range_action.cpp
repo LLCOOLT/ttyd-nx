@@ -15,7 +15,7 @@ RangeAction::RangeAction(const char* name, s32 id) : State(name, id), m_Count(0)
 /** Stops the main script and runs the script for Mario coming into range. */
 void RangeAction::enter(Npc* npc) {
     npc->pauseMainAction();
-    npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+    npc->m_ActionScripts.stop(npc->m_ActionRunCtrl);
     npc->runRangeActionEnter();
     m_Count = 0;
     m_Locked = true;

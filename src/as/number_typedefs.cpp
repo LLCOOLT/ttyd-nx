@@ -1,4 +1,5 @@
-// The script's number typedefs and the debug drawing manager.
+// The names the scripts use for the number types, and the constructor of the debug drawing manager (the game has
+// both in one file).
 
 #include "as/register.h"
 #include "dbg/draw_manager.h"

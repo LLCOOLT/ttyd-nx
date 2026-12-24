@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::LdrCorrectionFilter (RTTI names): the low dynamic range correction of the screen, a "filter"/"correct"
+// gfx::LdrCorrectionFilter: the low dynamic range correction of the screen, a "filter"/"correct"
 // pass over the "pre_hud" colour buffer whose strength steps with a level, and a "filter"/"gradation"
 // preview; each is drawn in a rectangle given in 1920x1080 units. Member names are invented.
 

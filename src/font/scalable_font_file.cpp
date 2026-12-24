@@ -71,7 +71,10 @@ inline u32 GetFontFormat(const char* name) {
     return format;
 }
 
-/** The languages whose scalable fonts draw borders (nn::settings::Language 6, 7, 11, 15, 16). */
+/**
+ * The languages whose scalable fonts draw borders: Chinese and Korean (nn::settings::Language 6, 7, 11, 15
+ * and 16).
+ */
 inline bool IsBorderLanguage(u32 language) { return language <= 0x10 && ((1u << language) & 0x188c0) != 0; }
 
 }  // namespace
@@ -121,7 +124,7 @@ void ScalableFontFile::_setupTask() {
             break;
         }
         const char* name = getName();
-        // FAKE: ptrtoint + add with length on the left to match `add x26, x0, x22`.
+        // FAKE: the address is added up as an integer, with the length first.
         const char* end = reinterpret_cast<const char*>(strlen(name) + reinterpret_cast<uintptr_t>(name));
         if (strcmp(end - 4, ".ttf") == 0) {
             arg->fontFormat[0] = 0;

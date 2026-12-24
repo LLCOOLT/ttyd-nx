@@ -1,5 +1,4 @@
-// The sound library's flag name table (a snd::fnd::Crc32List, whose inline destructors are emitted here) and
-// its back end pointer. The static initializer builds the one and clears the other.
+// The sound library's table of flag names (a snd::fnd::Crc32List) and its back end pointer.
 
 #include "snd/fnd/crc32_list.h"
 #include "snd/target/base.h"

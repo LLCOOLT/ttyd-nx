@@ -1,4 +1,4 @@
-// The battle unit data file enemy/togezo: fixed data for the battle data module.
+// The battle unit data file enemy/togezo (Spiny): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -10,8 +10,8 @@ namespace enemy {
 /** Also the table of the hyper togezo, whose fixed data is constant. */
 extern data::BATTLEDATA togezo_data_table[];
 
-data::UNITFIXDATA unit_togezo("ENEMY_TOGEZO_BASIC_PARAM", 0, "ENEMY_TOGEZO_REGIST_STATUS", 1, "togezo_parts",
-                              "togezo_init_event", togezo_data_table);
+data::UNITFIXDATA unit_togezo("ENEMY_TOGEZO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_TOGEZO_REGIST_STATUS", 1,
+                              "togezo_parts", "togezo_init_event", togezo_data_table);
 
 /** The events of unit_togezo by index. */
 data::BATTLEDATA togezo_data_table[] = {

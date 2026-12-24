@@ -1,4 +1,4 @@
-// The battle unit data file enemy/nokonoko_fighter: fixed data for the battle data module.
+// The battle unit data file enemy/nokonoko_fighter (KP Koopa): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA nokonoko_fighter_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_nokonoko_fighter("ENEMY_NOKONOKO_FIGHTER_BASIC_PARAM", 0x40000,
+data::UNITFIXDATA unit_nokonoko_fighter("ENEMY_NOKONOKO_FIGHTER_BASIC_PARAM", UNITATTR_Leader,
                                         "ENEMY_NOKONOKO_FIGHTER_REGIST_STATUS", 1, "nokonokoFighter_parts",
                                         "nokonokoFighter_init_event", nokonoko_fighter_data_table);
 

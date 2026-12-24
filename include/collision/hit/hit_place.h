@@ -1,7 +1,9 @@
 #pragma once
 
-// The kinds of contact and of touched objects, by the names the game gives them to the scripts
-// (script namespace `hit`, src/script/hit.cpp).
+// The kinds of contact, of touched objects and of collision faces, by the names the game gives them to the
+// scripts (script namespace `hit`, src/script/hit.cpp; HIT_MAP* are in the namespace `chr`).
+
+#include "types.h"
 
 namespace collision {
 namespace hit {
@@ -86,9 +88,32 @@ enum HitObjType {
 
 /** The materials of the faces the collision tests for; src/script/hit.cpp has the whole list (COL_MATERIAL_*). */
 enum Material {
+    MATERIAL_TURF = 1,
+    MATERIAL_SAND = 9,
+    MATERIAL_SOIL = 18,
     MATERIAL_LAVA = 24,
     MATERIAL_WATERDEEP = 99,
 };
+
+/**
+ * A face has an attribute of 64 bits, its kinds. These are the kinds a test leaves out: water surfaces alone, and
+ * the sets the scripts pass for an NPC, for a thing an NPC throws and for an item.
+ */
+const u64 COL_FLAG_IGNORE_WATERSURFACE = 1ull << 31;
+const u64 COL_FLAG_IGNORE_NPC_MASK = 0x0210b6c084318b15;
+const u64 COL_FLAG_IGNORE_NPCWEAPON_MASK = 0x021196f084318b1f;
+const u64 COL_FLAG_IGNORE_ITEM_MASK = 0x0210b6c080298b1d;
+/** The faces over an abyss, where Mario falls out of the map (Player::startAbyssFall; the name is invented). */
+const u64 COL_FLAG_ABYSS = 1ull << 53;
+
+/** Bits of Chr::m_HitResultFlags that MoveOnCollision sets: what the character met in its last move. */
+const u32 HIT_MAP = 0x10000;         // it stands on the ground
+const u32 HIT_MAP_CEILING = 0x80000;
+const u32 HIT_MAP_WALL = 0x100000;
+// The names of these three are invented.
+const u32 HIT_MAP_LANDED = 0x20000;  // on the ground now, not the frame before
+const u32 HIT_MAP_LEFT = 0x40000;    // off the ground now, on it the frame before
+const u32 HIT_MAP_FLOOR_TESTED = 0x1000000;  // the floor was tested since the character last left a ride
 
 }  // namespace hit
 }  // namespace collision

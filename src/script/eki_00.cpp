@@ -17,6 +17,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_VectorZeroW.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include <algorithm>
 #include <cmath>
@@ -44,7 +45,7 @@ const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;
 const s32 MOAMOAWORK_FLAG_Fusion = 8;
 
 // The table the field's octant arctangent scales by.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 /** Rounded half away from zero. */
@@ -92,10 +93,7 @@ static inline f32 MoveAngle(f32 x, f32 z) {
 
 namespace eki_00 {
 
-/**
- * Moamoa (the boss). Only what the natives use is mapped. One of Moamoa's parts, a little Moamoa of the
- * crowd (0x80 bytes).
- */
+/** One of the parts of Smorg (the boss), a little Smorg of the crowd (0x80 bytes). */
 struct MoamoaPart {
     u16 m_Flags;  // 0x00: PART_FLAG_*; bit 5 once the part has finished (MoamoaEndWait)
     s16 m_State;  // 0x02: PART_STATE_*
@@ -212,14 +210,14 @@ const u8 KIND_WAIT_B = 10;
 extern __attribute__((visibility("hidden"))) Moamoa* g_Moamoa;
 
 /**
- * The crowd's set-up: Moamoa's work, its parts and the motion table, each part waiting at a random place
+ * The crowd's set-up: Smorg's work, its parts and the motion table, each part waiting at a random place
  * around s_Center.
  */
 void initMoamoa();
-/** The crowd's update (partly drafted, 16.8 KB). */
+/** The crowd's update. */
 void updateMoamoa();
 
-/** The sound of the little Moamoas the shell sends flying at `pos`, louder the more it hit. */
+/** The sound of the little Smorgs the shell sends flying at `pos`, louder the more it hit. */
 void PlayFlyOffSe(math::Vec3 pos);
 
 /**
@@ -239,7 +237,7 @@ inline s32 FindAnime(const Moamoa* moamoa, const char* chr, const char* anime) {
     return -1;
 }
 
-/** The sound of moamoas flying off at `pos`; it changes with the number of hits so far. */
+/** The sound of little Smorgs flying off at `pos`; it changes with the number of hits so far. */
 void PlayFlyOffSe(math::Vec3 pos) {
     s32 count = g_Moamoa->m_HitCount;
     if (count < 2) {
@@ -263,7 +261,7 @@ void PlayFlyOffSe(math::Vec3 pos) {
     }
 }
 
-/** Lets one moamoa jump to a point, where the part goes on with state `nextState`. */
+/** Lets one little Smorg jump to a point, where the part goes on with state `nextState`. */
 void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part, f32 speed, f32 gravity,
                       s32 nextState, s32 toGround) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -311,7 +309,7 @@ void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* 
     part->m_JumpNextState = nextState;
     npc->dir = angle + 180.0f;
     part->m_Flags |= PART_FLAG_JUMP;
-    npc->flags = (npc->flags & ~4u) | 0x10;
+    npc->flags = (npc->flags & ~EXTPOSE_FLAG_ShadowOff) | EXTPOSE_FLAG_ShadowFix;
 }
 
 }  // namespace eki_00
@@ -373,7 +371,7 @@ static void MoamoaKouraHitCheck() {
     }
 }
 
-/** The little Moamoas of the crowd. */
+/** The little Smorgs of the crowd. */
 static wld::fld::nannpc::Entry s_Entries[] = {
     {"モアモア", "N_WaitA1", 0.0f},
     {"モアモア", "N_WaitA1", 2.0f},
@@ -512,7 +510,7 @@ void eki_00::initMoamoa() {
         part->m_StateTimer = 0.0f;
         part->m_AnimeChanged = true;
         SetPartAnime(work, part, "モアモア", "N_WaitA1");
-        npc->flags |= 0x13;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowFix;
         npc->mtx = math::Mtx43::Identity();
         f32 x = s_Center.get_x() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
         npc->pos.set_x(x);
@@ -531,8 +529,7 @@ void eki_00::initMoamoa() {
     } while (i < work->m_PartNum);
 }
 
-// Moamoa's flag while the partner's call or cancel action runs, or Mario's action flags 0xa00
-// are set (with the partner of type 6).
+// Smorg's flag while Vivian's action or its end runs, or Mario hides with her.
 const u16 MOAMOAWORK_FLAG_PartyBusy = 0x10;
 
 /** A random number from `min` to `max`. */
@@ -547,7 +544,7 @@ static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
 /** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
-    return context != nullptr && context->m_State == 1;
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
 /** Whether the shape is switched on, with its owner. */
@@ -575,7 +572,7 @@ static inline const char* GetKindAnime(const eki_00::MoamoaPart* part, const cha
 }
 
 /** Plays `anime` on a part with the character and the motion name of the part's kind. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void SetPartKindAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part, const char* anime) {
     SetPartAnime(moamoa, part, GetKindChr(part), GetKindAnime(part, anime));
 }
@@ -760,7 +757,7 @@ void eki_00::updateMoamoa() {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
             as::Context* cancel = party->m_CancelAction.get();
-            if (cancel != nullptr && cancel->m_State == 1) {
+            if (cancel != nullptr && cancel->m_State == as::Context::STATE_RUNNING) {
                 running = true;
             }
             bool busy =
@@ -768,7 +765,7 @@ void eki_00::updateMoamoa() {
                  (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running;
             s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
             moamoa = g_Moamoa;
-            // FAKE: keeps the masked flags as the or's first operand in Reassociate.
+            // FAKE: the annotation keeps the flags that stay in front of the one that is added.
             moamoa->m_Flags =
                 (moamoa->m_Flags & ~MOAMOAWORK_FLAG_PartyBusy) | __builtin_annotation(flag, "fake");
         }
@@ -975,7 +972,7 @@ void eki_00::updateMoamoa() {
                                 player->m_MovePower = math::Vec3(0.0f, 0.0f, 0.0f);
                             } else {
                                 push.set_y(0.0f);
-                                // FAKE: keeps the y=0 and w=0 lane inserts of main.elf (SetMovePower's twin).
+                                // FAKE: no code; keeps the clearing of the unused fourth component.
                                 FAKE_VALUE_FP(push._v);
                                 push.set_z(push.get_z());
                                 player->m_MovePowerForPaperModeGame = false;
@@ -1132,7 +1129,7 @@ void eki_00::updateMoamoa() {
                 npc->pos.set_y(part->m_JumpTarget.get_y());
                 npc->pos.set_z(part->m_JumpTarget.get_z());
                 part->m_Flags &= ~PART_FLAG_JUMP;
-                npc->flags &= ~0x10u;
+                npc->flags &= ~EXTPOSE_FLAG_ShadowFix;
                 part->m_StateTimer = 0.0f;
                 part->m_State++;
             }
@@ -1149,11 +1146,11 @@ void eki_00::updateMoamoa() {
                 math::Mtx43 rot;
                 rot.SetRotateAxis('y', 12.0f);
                 npc->mtx = rot * npc->mtx;
-                npc->flags &= ~2u;
+                npc->flags &= ~EXTPOSE_FLAG_Pera;
                 part->m_StateTimer += pouch::g_PouchData->fieldTimeStep;
                 break;
             } else {
-                npc->flags |= 2;
+                npc->flags |= EXTPOSE_FLAG_Pera;
                 math::Vec3 pos = npc->pos;
                 f32 cx = g_Moamoa->m_Center.get_x() - pos.get_x();
                 f32 cz = g_Moamoa->m_Center.get_z() - pos.get_z();
@@ -1212,7 +1209,7 @@ void eki_00::updateMoamoa() {
         }
         case PART_STATE_GONE:
             part->m_Flags |= PART_FLAG_END;
-            npc->flags = (npc->flags & ~1u) | 4;
+            npc->flags = (npc->flags & ~EXTPOSE_FLAG_DispOn) | EXTPOSE_FLAG_ShadowOff;
             break;
         case PART_STATE_RETURN:
             // Back at the centre while parts are left to come back, until the escape.
@@ -1315,7 +1312,7 @@ void eki_00::updateMoamoa() {
     }
 }
 
-/** Puts the swarm of 200 moamoas on the map. */
+/** Puts the swarm of 200 little Smorgs on the map. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, eki_00::initMoamoa, eki_00::updateMoamoa, nullptr);
     as::Context::current()->done();
@@ -1361,7 +1358,6 @@ static math::Vec3 MoamoaGetStampPos() {
     as::Context::current()->done();
     return eki_00::g_Moamoa->m_StampPos;
 }
-
 
 /** The script API of namespace `eki_00`. */
 static as::RegisterGlobalProperty s_MOAMOAWORK_FLAG_Active("eki_00", "as_s32 MOAMOAWORK_FLAG_Active", &MOAMOAWORK_FLAG_Active);

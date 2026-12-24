@@ -17,7 +17,7 @@ struct UnitStatus {
      * without one is its turns. The size, attack and defence changes count for the status of
      * their sign only.
      */
-    // FAKE: always_inline (the two BTLUNIT getters each hold a copy).
+    // FAKE: always_inline: the original has its own copy in each of the two BTLUNIT getters.
     __attribute__((always_inline)) void get(s32 type, s32* turn, s32* power) const {
         s32 t = 0;
         s32 p = 0;
@@ -198,9 +198,9 @@ struct UnitStatus {
     s32 m_KoTurn;
     s32 m_MajinaiPowerUpTurn;
     s32 m_MajinaiDefenseUpTurn;
-    // A KIND_ID_* (4 Mario, 6 the partner): the status effects pick the vibration by it.
+    // UNITKIND_*: the status effects pick the vibration by it.
     s32 m_KindId;  // 0x80
-    // Attacker KIND_ID_* stored when STATUS_FREEZE is applied (BattleSetStatusDamage).
+    // The attacker's UNITKIND_*, kept when it gives STATUS_FREEZE (BattleSetStatusDamage).
     s32 m_FreezeKindId;  // 0x84
 };
 static_assert(sizeof(UnitStatus) == 0x88, "UnitStatus layout");

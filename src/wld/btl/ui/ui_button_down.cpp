@@ -1,10 +1,11 @@
-// The display of an action command that presses a row of buttons in turn (unit wld/btl/ui/ui_button_down).
+// The display of an action command that presses a row of buttons in turn.
 
 #include "wld/btl/ui/ui_button_down.h"
 
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/unit/btlunit.h"
@@ -108,7 +109,7 @@ void UIButtonDown::draw() {
                 if (pad == 0) {
                     continue;
                 }
-                if ((ac->m_Flag & 1) && i > ac->m_OutputParams[0]) {
+                if ((ac->m_Flag & ac::ACFLAG_BUTTONDOWN_DISP_NEXTBUTTON_ONLY) && i > ac->m_OutputParams[0]) {
                     continue;
                 }
                 switch (pad) {

@@ -1,5 +1,5 @@
-// gfx::MonitorScene: a scene drawn into the texture of a monitor. The functions stand in the order in which
-// the game's lambda types are numbered.
+// gfx::MonitorScene: a scene drawn into the texture of a monitor. Keep the functions in this order: the names
+// of the file's lambdas are numbered by it.
 
 #include "gfx/monitor_scene.h"
 
@@ -25,7 +25,7 @@ static_assert(offsetof(MonitorScene, m_Enable) == 0x788, "");
 
 namespace {
 
-/** Hands `camera`'s view to `manager` (as gfx::SceneObj::_update does). */
+/** Gives `camera`'s view to `manager` (as gfx::SceneObj::_update does). */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
         manager->m_ViewMode = 0;
@@ -41,7 +41,7 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
     }
 }
 
-/** drawsDepthFirst() with the docked flag read before the renderer's flags. */
+/** Whether the scene draws the depth first: SceneObj::drawsDepthFirst with its tests in another order. */
 bool DrawsDepthFirst(const MonitorScene* scene) {
     bool docked = scene->m_Manager->m_IsDocked;
     u64 flags = scene->m_Renderer->m_DepthPrepassFlags;
@@ -55,7 +55,7 @@ bool DrawsDepthFirst(const MonitorScene* scene) {
     return scene->m_SubElementManager != nullptr && !scene->m_UsesSharedTarget && scene->m_ModelScene == nullptr;
 }
 
-/** WorkerPool::run for the update objects, with WorkerPool::start written out. */
+/** Runs `function` for every update object on the worker pool, and waits for the end. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
     std::atomic<int> counter(0);
@@ -72,21 +72,20 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
             worker->m_Start.signal();
         }
     } else {
-        // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
-        // call block lands after the loop and falls into the call (as in wld::base).
+        // FAKE: FAKE_VALUE has no effect; it keeps the order of the code.
         FAKE_VALUE(shared);
     }
     function(shared);
     g_WorkerPool->waitIdle();
 }
 
-/** WorkerPool::run for the models. */
+/** The same for the models. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
     WorkerPool::run(function);
 }
 
-/** WorkerPool::run with the caller's counter. */
+/** The same with the caller's counter. */
 __attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& function, std::atomic<int>& counter) {
     std::atomic_init(&counter, 0);
     g_WorkerPool->start(&function, &counter);
@@ -133,16 +132,17 @@ void MonitorScene::draw(CommandBuffer& buffer) {
     m_Manager->setViewport(buffer, width, height);
 
     element::Manager* elements = m_ElementManager.get();
-    if (m_Pass == 10) {
+    if (m_Pass == COLLECT_TYPE_UNSORTED) {
         elements->pickup([this](const element::Element* e) { return (e->m_CollectType & m_CollectMask) != 0; }, 1);
     } else {
         elements->pickup(
-            // The shader types 0, 2, 4, 0xf, 0x11-0x15, 0x1b, 0x20, 0x24, 0x25, 0x29 and 0x2a.
+            // The render categories the scenes draw themselves, as a bit mask (IsDrawnWithScene in
+            // scene_obj.cpp).
             [this](const element::Element* e) {
-                return (e->m_CollectType & m_CollectMask) != 0 && static_cast<u32>(e->m_ShaderType) <= 0x2a &&
-                       ((0x631083e8015ull >> e->m_ShaderType) & 1) != 0;
+                return (e->m_CollectType & m_CollectMask) != 0 && static_cast<u32>(e->m_RenderCategory) <= 0x2a &&
+                       ((0x631083e8015ull >> e->m_RenderCategory) & 1) != 0;
             },
-            // (by blend rank, the opaque front to back and the blended back to front)
+            // Sorted by blend rank, the opaque front to back and the blended back to front.
             [](const element::Element* a, const element::Element* b) {
                 u32 rankA = a->getBlendRank();
                 u32 rankB = b->getBlendRank();
@@ -161,7 +161,6 @@ void MonitorScene::draw(CommandBuffer& buffer) {
 
     if (DrawsDepthFirst(this)) {
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
-            // The original never tests m_DepthBuffer here (no load of it) and loads the shared depth first.
             DepthBuffer* shared = frameBuffer->m_SharedDepth;
             DepthBuffer* own = frameBuffer->m_Depth.get();
             nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(own, shared);
@@ -177,7 +176,7 @@ void MonitorScene::draw(CommandBuffer& buffer) {
             element::Manager* sub = m_SubElementManager.get();
             sub->m_List = reinterpret_cast<const element::List*>(&elements->m_Picked);
         }
-        m_SubElementManager->drawPickedParallel(buffer, 0, 0x25);
+        m_SubElementManager->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         m_DrawStep = 2;
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
@@ -186,15 +185,15 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         }
     }
     m_Renderer->clearDrawCache();
-    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
+    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) != 0) {
         elements->setDrawStep(m_DrawStep);
-        elements->drawPickedParallel(buffer, 0, 0x25);
+        elements->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         if (m_DrawStep == 2) {
             m_DrawStep = 0;
             elements->setDrawStep(0);
         }
     } else {
-        elements->drawPicked(buffer, 0, 0x25);
+        elements->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
     }
 }
 
@@ -209,8 +208,8 @@ void MonitorScene::update() {
     }
     bool usesMatrices;
     element::Manager* sub;
-    // FAKE: this scope ends between the two managers' views, a block the optimiser copies into both
-    // of the view's branches. With two ends the world run's counter keeps a stack slot of its own.
+    // FAKE: this scope ends between the two managers' views, which gives its counter a place on the stack of
+    // its own.
     {
         std::atomic<int> worldCounter;
         // Updates the objects of a list, on the worker pool when `inParallel`.
@@ -229,7 +228,7 @@ void MonitorScene::update() {
         };
         update(m_UpdateObjs, true);
         update(m_Models, true);
-        if ((m_Manager->m_UpdateFlags & 8) == 0) {
+        if ((m_Manager->m_UpdateFlags & UPDATE_PARALLEL_CALC_WORLD) == 0) {
             for (ModelObj* model : m_Models) {
                 model->calcWorld();
             }
@@ -302,7 +301,7 @@ void MonitorScene::calc() {
 void MonitorScene::prepareDraw() {}
 
 
-/** The monitor's fixed size. */
+/** The width of the picture. */
 f32 MonitorScene::getWidth() const {
     return 1280.0f;
 }

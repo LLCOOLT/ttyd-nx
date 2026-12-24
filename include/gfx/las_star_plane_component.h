@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::LasStarPlaneComponent (RTTI name): the star planes of a model playing animation "C1". initialize
+// gfx::LasStarPlaneComponent: the star planes of a model playing animation "C1". initialize
 // samples the "emission" of each plane's material over every frame of the animation into a table the shader
 // reads with the frame; the planes draw the "Cmn_las_StarTileA1_FM" texture. Member names are invented.
 
@@ -19,7 +19,7 @@ namespace gfx {
 
 class LasStarPlaneComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x3a;
     static const s32 PLANE_COUNT = 8;
     static const s32 FRAME_COUNT = 256;

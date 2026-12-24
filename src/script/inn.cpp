@@ -66,7 +66,7 @@ void InnInfo::Release() {
 }
 
 // The inn being stayed at (Setup sets it).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its
 // own file.
 extern __attribute__((visibility("hidden"))) InnInfo* g_Inn;
 

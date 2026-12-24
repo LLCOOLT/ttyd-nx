@@ -1,4 +1,4 @@
-// gfx::lct::Locator and gfx::lct::Manager.
+// gfx::lct: locators, transforms bound to a bone of a model, and the manager that keeps a model's locators.
 
 #include "gfx/lct/locator.h"
 
@@ -100,7 +100,7 @@ void Locator::applyToBone() {
             if (m_ReplacesLocal) {
                 local.mtx = m_WorldMatrix;
             } else {
-                // MatrixMultiply4x3 written out.
+                // The matrix product (the SDK's MatrixMultiply4x3) written out.
                 float32x4x4_t a = m_WorldMatrix._m;
                 float32x4x4_t b = m_SavedLocal.mtx._m;
                 float32x4x4_t r;
@@ -121,8 +121,8 @@ void Locator::applyToBone() {
 }
 
 /**
- * After it: reads back the bone's positions, restores the saved local transform and, with m_KeepsBounds,
- * keeps the bone's shape bounds.
+ * After the skeleton is calculated: reads back the bone's positions, restores the saved local transform and,
+ * with m_KeepsBounds, keeps the bone's shape bounds.
  */
 void Locator::updateFromBone() {
     nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
@@ -145,8 +145,7 @@ void Locator::updateFromBone() {
 }
 
 /** The bounds of the locator's shape: the kept ones, or worked out from the model. */
-// FAKE: noinline: the original calls it out of line from msg::Message::addText and statePrint, which would
-// inline it otherwise.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* min,
                                                        nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
@@ -158,7 +157,7 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
 }
 
 /** The same bounds as getShapeBounds. */
-// FAKE: getShapeBounds without the noinline: inlined into TextPane::draw at the link.
+// FAKE: getShapeBounds without the noinline, so that it is inlined into TextPane::draw at the link.
 void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
         CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
@@ -183,8 +182,7 @@ Locator* Manager::find(const char* name) {
 }
 
 /** The index of the bone called `name`, -1 when the skeleton has none. */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
     const nn::g3d::ResDic* dic = skeleton->GetResource()->GetBoneDic();
     if (dic == nullptr) {
@@ -194,7 +192,7 @@ __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton
 }
 
 /** The locator of bone `boneIndex`; it is made if there is none yet. */
-// FAKE: noinline: the original calls it out of line from FindLocator.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
 }
@@ -249,7 +247,7 @@ bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
     return false;
 }
 
-/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
+/** The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -261,7 +259,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the multiplications.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -345,7 +343,7 @@ void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
         if (locator->m_SetsWorldMatrix) {
             *manip.EditMtx() = locator->m_WorldMatrix;
         } else if (locator->m_SetsTranslation || locator->m_AddsTranslation) {
-            // FAKE: the original reads m_SetsTranslation again for the inner test.
+            // FAKE: FAKE_VALUE has no effect; it makes m_SetsTranslation be read again.
             FAKE_VALUE(locator);
             if (locator->m_SetsTranslation) {
                 nn::util::MatrixRowMajor4x3fType* mtx = manip.EditMtx();

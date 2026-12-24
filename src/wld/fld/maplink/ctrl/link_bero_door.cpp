@@ -107,7 +107,7 @@ namespace hud {
 namespace {
 
 /** Plays a menu sound effect. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -165,7 +165,7 @@ inline bool IsArtChapterOpen(s32 chapter) {
 inline bool IsArtAllSeen(s32 chapter) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (chapter > 8) {
-        // FAKE: called through a pointer taking an s64: main keeps this one call out of line.
+        // FAKE: called through a pointer to a function with an s64, so that it stays a call.
         auto allOpen = reinterpret_cast<bool (pouch::PouchData::*)(s64)>(&pouch::PouchData::isGalleryArtAllOpen);
         return (pouch->*allOpen)(chapter);
     }
@@ -180,7 +180,7 @@ inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
     const char* text;
     if (IsArtChapterOpen(chapter)) {
         text = "msg_menu_kiroku_artgallery_open";
-        // FAKE: both FAKE_VALUEs: main keeps each arm's texts in a block of its own.
+        // FAKE: both FAKE_VALUEs keep the texts of the two cases apart.
         FAKE_VALUE(text);
         text2 = "";
     } else {
@@ -237,8 +237,7 @@ bool winMemoCanScroll(WinWork* wp, s32 page) {
 }
 
 /** Slides the memo's pages in up to `page` (each on channel 3 + its number). */
-// FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
-// dead-argument elimination drops it at the calls.
+// FAKE: weak: it never reads its WinWork, and its callers would leave the argument out otherwise.
 __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
@@ -259,8 +258,7 @@ __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
 }
 
 /** Slides the memo's pages after `page` out. */
-// FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
-// dead-argument elimination drops it at the calls.
+// FAKE: weak: it never reads its WinWork, and its callers would leave the argument out otherwise.
 __attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
@@ -484,7 +482,7 @@ s32 winMemoMain(WinWork* wp) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-        wp->logState = 12;
+        wp->logState = WIN_LOG_STATE_CLOSING;
         if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
@@ -497,7 +495,7 @@ s32 winMemoMain(WinWork* wp) {
         if (wp->logVoice.isValid()) {
             snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
         }
-    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+    } else if (wp->trigger & WIN_KEY_CLOSE) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -577,7 +575,7 @@ s32 winMemoMain(WinWork* wp) {
         }
     } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
         if (!MemoListEmpty(wp, page)) {
-            wp->memoState = 1;
+            wp->memoState = WIN_MEMO_STATE_LIST;
             g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Enable", 13, false, false, false);
             if (page == 2) {
                 winMemoStarPieceSelect(wp, wp->memoStarPieceIndex - wp->memoStarPieceRow + 1);
@@ -661,7 +659,7 @@ s32 winMemoMain(WinWork* wp) {
 
     gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator("Lct_C_Category");
     nn::util::Vector3f pos = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
-    winLogStoneCenterSet(wp, pos);
+    winCursorPosSet(wp, pos);
     return 0;
 }
 
@@ -672,14 +670,14 @@ inline const math::Vec3& MemoTitlePos() {
 }
 
 /** The height of the memo locator `name` (0 without one). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline f32 MemoLocatorY(const char* name) {
     gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator(name);
     return (lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
 }
 
 /** The push animation of the button under the cursor, if the list has scrolled to it. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool starPiece) {
     s32 top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
     s32 row = starPiece ? wp->memoStarPieceRow : wp->memoShineRow;
@@ -699,7 +697,7 @@ __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool star
 /**
  * Fills the window of the star piece or shine sprite under the cursor: its title, its text and how far that scrolls.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool starPiece) {
     {
         std::vector<std::string>& list = starPiece ? wp->memoStarPieces : wp->memoShines;
@@ -718,7 +716,7 @@ __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool star
 }
 
 /** As winMemoStarPieceSelect and winMemoShineSelect. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
     s32 prev = g_WinWork.memoStarPieceCursor;
     if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
@@ -734,7 +732,7 @@ __attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
     g_WinWork.memoStarPieceCursor = index;
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline void MemoShineSelect(s32 index) {
     s32 prev = g_WinWork.memoShineCursor;
     if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
@@ -788,7 +786,7 @@ s32 winMemoListMain(WinWork* wp) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-        wp->logState = 12;
+        wp->logState = WIN_LOG_STATE_CLOSING;
         if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
@@ -799,7 +797,7 @@ s32 winMemoListMain(WinWork* wp) {
         explain->m_Ending = true;
         explain->m_Shown = true;
         goto keep;
-    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+    } else if (wp->trigger & WIN_KEY_CLOSE) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -811,7 +809,7 @@ s32 winMemoListMain(WinWork* wp) {
         FAKE_BARRIER();
         return -2;
     } else if (settled && (wp->trigger & WIN_KEY_A)) {
-        wp->memoState = 2;
+        wp->memoState = WIN_MEMO_STATE_DETAIL;
         if (starPiece) {
             MemoButtonPush(wp, true);
             MemoDetailText(wp, true);
@@ -838,7 +836,7 @@ s32 winMemoListMain(WinWork* wp) {
         g_WinWork.flags |= 0x8000;
         return 0;
     } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
-        wp->memoState = 0;
+        wp->memoState = WIN_MEMO_STATE_PAGE;
         g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
         if (starPiece) {
             MemoStarPieceSelect(-1);
@@ -910,7 +908,7 @@ s32 winMemoListMain(WinWork* wp) {
     // FAKE: keeps `cy` the first operand of the sum.
     FAKE_VALUE_FP(cy);
     cy += MemoLocatorY(row1Name);
-    winLogStoneCenterSet(wp, math::Vec3(cx, cy, 0.0f));
+    winCursorPosSet(wp, math::Vec3(cx, cy, 0.0f));
     if (starPiece) {
         wp->memoStarPieceIndex = index;
         wp->memoStarPieceRow = newRow;
@@ -922,15 +920,15 @@ s32 winMemoListMain(WinWork* wp) {
 }
 
 /**
- * The window of a star piece or shine sprite: the sticks scroll its text, B closes it and the left button the
- * log's page (-2).
+ * The window of a star piece or shine sprite: the sticks scroll its text, B closes it, + or - the pause
+ * menu (-2).
  */
 s32 winMemoDetailMain(WinWork* wp) {
     s32 page = wp->memoPage;
     bool starPiece = page == 2;
     f32 max = starPiece ? wp->memoDetailScrollMax[0] : wp->memoDetailScrollMax[1];
     if (wp->trigger & WIN_KEY_B) {
-        wp->memoState = 1;
+        wp->memoState = WIN_MEMO_STATE_LIST;
         g_WinWork.flags &= 0x7fff;
         wp->memoScroll = 0.0f;
         wp->memoScrollTo = 0.0f;
@@ -948,7 +946,7 @@ s32 winMemoDetailMain(WinWork* wp) {
         }
         return 0;
     }
-    if (wp->trigger & WIN_KEY_PAD_LEFT) {
+    if (wp->trigger & WIN_KEY_CLOSE) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -1061,7 +1059,7 @@ void winMemoSetup(WinWork* wp) {
     bool fortunesOnly = !hasRequests;
     bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
     s32 pages = (hasRequests && hasFortunes) ? 2 : fortunesOnly;
-    wp->memoState = 0;
+    wp->memoState = WIN_MEMO_STATE_PAGE;
     wp->memoPage = 0;
     Layer* layer = &g_WinModel.m_LogMemo;
     wp->memoScroll = 0.0f;
@@ -1248,7 +1246,7 @@ void winMemoSetup(WinWork* wp) {
  * the list that has the cursor, the line animations and the explanation's window out.
  */
 void winMemoOpen(WinWork* wp) {
-    wp->logState = 5;
+    wp->logState = WIN_LOG_STATE_MEMO;
     winLogMemoOpen(wp);
     if (!wp->memoStarPieces.empty()) {
         winMemoStarPieceButtonsUpdate(wp, wp->memoStarPieceTop);
@@ -1256,7 +1254,7 @@ void winMemoOpen(WinWork* wp) {
     if (!wp->memoShines.empty()) {
         winMemoShineButtonsUpdate(wp, wp->memoShineTop);
     }
-    if (wp->memoState == 1) {
+    if (wp->memoState == WIN_MEMO_STATE_LIST) {
         if (wp->memoPage == 2) {
             u32 selected = wp->memoStarPieceIndex - wp->memoStarPieceRow + 1;
             s32 cursor = g_WinWork.memoStarPieceCursor;
@@ -1308,8 +1306,7 @@ void winMemoOpen(WinWork* wp) {
  * Puts the art gallery's picture viewer away: the dummy picture back on the units and the
  * viewer, and the art file released.
  */
-// FAKE: weak: main's callers pass the WinWork; for a non-weak definition dead-argument elimination
-// makes winArtListOpen pass undef (no `mov x0, x19`).
+// FAKE: weak: it never reads its WinWork, and its callers would leave the argument out otherwise.
 __attribute__((weak)) void winArtViewExit(WinWork*) {
     Layer* unit = g_WinModel.m_ArtUnits;
     for (size_t i = 0; i < WIN_ART_UNIT_COUNT; i++, unit++) {
@@ -1371,7 +1368,7 @@ void winArtUnitsSet(WinWork* wp, s32 row) {
  * first when another chapter's file is loaded).
  */
 void winArtListOpen(WinWork* wp) {
-    wp->galleryState = 1;
+    wp->galleryState = WIN_ART_STATE_LOAD;
     s32 chapter = wp->artChapter;
     ui::g_Manager->m_Explain->out(1);
     char button[0x40];
@@ -1455,19 +1452,19 @@ s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
 
 /**
  * The art gallery's chapter choice: the stick moves the chapter, A opens an open chapter's list,
- * B closes the log's page, +/PAD_LEFT exits (-2). The chapter buttons show which chapters are open and new.
+ * B closes the log's page, + or - the pause menu (-2). The chapter buttons show which chapters are open and new.
  */
 s32 winArtChapterMain(WinWork* wp) {
     s32 chapter = wp->artChapter;
     s32 next;
     Layer* button;
     if (wp->trigger & WIN_KEY_B) {
-        g_WinWork.flags |= WIN_CLOSING;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-        wp->logState = 12;
+        wp->logState = WIN_LOG_STATE_CLOSING;
         winLogWindowSlideOut();
         bool isNew;
         isNew = false;
@@ -1479,11 +1476,10 @@ s32 winArtChapterMain(WinWork* wp) {
         }
         g_WinModel.m_LogButtons[6].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off", 0, false, false,
                                                 false);
-        // FAKE: the choice that did not move is reached here by goto, which puts it before the
-        // moves for the register coalescer.
+        // FAKE: reached by goto when the choice did not move, which puts it before the moves.
     stay:
         button = &g_WinModel.m_GalleryButtons[chapter];
-    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+    } else if (wp->trigger & WIN_KEY_CLOSE) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -1528,7 +1524,7 @@ s32 winArtChapterMain(WinWork* wp) {
     }
     // The cursor finger on the chosen chapter.
     gfx::lct::Locator* lct = button->findLocator("Lct_C_");
-    winLogStoneCenterSet(wp, lct == nullptr ? nn::util::Vector3f::ConstantZero
+    winCursorPosSet(wp, lct == nullptr ? nn::util::Vector3f::ConstantZero
                                             : lct->m_WorldPos);
     wp->artChapter = chapter;
     return 0;
@@ -1541,7 +1537,7 @@ s32 winArtChapterMain(WinWork* wp) {
 s32 winArtGalleryOpen(WinWork* wp) {
     fs::File* art = ui::g_Manager->m_Files[2];
     if (art == nullptr) {
-        wp->galleryState = 0;
+        wp->galleryState = WIN_ART_STATE_CHAPTER;
         g_WinWork.flags &= ~0x8000;
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
@@ -1549,7 +1545,7 @@ s32 winArtGalleryOpen(WinWork* wp) {
         explain->m_Ending = true;
         explain->m_Shown = true;
     } else if (art->isFlag(fs::File::FLAG_READY)) {
-        wp->galleryState = 2;
+        wp->galleryState = WIN_ART_STATE_LIST;
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_In", 1, false, false, false);
         winArtUnitsSet(wp, wp->artLists[wp->artChapter].top);
         PlayMenuSe("SE_SYS_Menu_ArtGallery_In_Board");
@@ -1582,7 +1578,7 @@ void winArtSeenSet(WinWork* wp) {
 }
 
 /** Puts the menu's cursor finger on the unit under the art list's cursor. */
-// FAKE: weak: it is inlined only at the link, so the row stored just before is read again.
+// FAKE: weak, so that the row stored just before is read again.
 __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
     const WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 curUnit = list.cursor - list.row * 4 + 4;
@@ -1597,7 +1593,7 @@ __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
         f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
         nn::util::Vector3f pos;
         pos._v = float32x4_t{x, y, 0.0f, 0.0f};
-        winLogStoneCenterSet(wp, pos);
+        winCursorPosSet(wp, pos);
     }
 }
 
@@ -1606,7 +1602,7 @@ __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
  * old one back.
  */
 inline void winArtCursorSelect(WinWork* wp) {
-    // FAKE: the old unit's reset written in every arm, two of the tests negated, as main's blocks.
+    // FAKE: the old unit's reset is written out in every branch, and two of the tests are turned round.
     const WinGalleryList& moved = wp->artLists[wp->artChapter];
     u32 unit;
     if (std::abs(moved.top - moved.row) >= 2) {
@@ -1634,14 +1630,14 @@ inline void winArtCursorSelect(WinWork* wp) {
 
 /**
  * The art list: the stick moves the cursor over the units (four to a row), A shows the picture
- * in the viewer, B goes back to the chapters and +/PAD_LEFT closes the log's page (-2).
+ * in the viewer, B goes back to the chapters and + or - closes the pause menu (-2).
  */
 s32 winArtListMain(WinWork* wp) {
     if (wp->trigger & WIN_KEY_B) {
         winArtSeenSet(wp);
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
-        wp->galleryState = 0;
+        wp->galleryState = WIN_ART_STATE_CHAPTER;
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
@@ -1650,7 +1646,7 @@ s32 winArtListMain(WinWork* wp) {
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_Out", 1, false, false, false);
         return 0;
     }
-    if (wp->trigger & WIN_KEY_PAD_LEFT) {
+    if (wp->trigger & WIN_KEY_CLOSE) {
         winArtSeenSet(wp);
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -1660,7 +1656,7 @@ s32 winArtListMain(WinWork* wp) {
     }
     if (wp->trigger & WIN_KEY_A) {
         g_WinWork.flags |= 0x8000;
-        wp->galleryState = 3;
+        wp->galleryState = WIN_ART_STATE_VIEW;
         wp->artZoomed = false;
         static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
         wp->logPos = s_Zero;

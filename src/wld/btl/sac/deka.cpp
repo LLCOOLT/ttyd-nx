@@ -1,4 +1,5 @@
-// The Deka (Earth Tremor) special move (after the GameCube release's sac_deka.c).
+// The Deka (Earth Tremor) special move (after the GameCube release's sac_deka.c): A is pressed in time with the marks
+// on a running gauge, for up to five rounds; the star stone grows with each and then shakes the stage.
 
 #include <math.h>
 #include <stdio.h>
@@ -8,12 +9,14 @@
 #include "as/variable.h"
 #include "fake.h"
 #include "gfx/models/default_obj.h"
+#include "math/interp.h"
 #include "math/random.h"
 #include "mem/manager.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/constants.h"
@@ -22,6 +25,7 @@
 #include "wld/btl/item/item.h"
 #include "wld/btl/mobj/mobj.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/sac/steps.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
@@ -78,11 +82,11 @@ void DekaCreateTiming() {
         // The round's buttons at random places.
         for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i++) {
             SacDekaTiming& t = ac->m_DekaTimings[i];
-            t.m_Hit = 0;
+            t.m_Hit = SAC_DEKA_TIMING_HIT_NONE;
             if (i < n) {
-                t.m_Type = 1;
+                t.m_Type = SAC_DEKA_TIMING_TYPE_BUTTON;
                 f32 r = math::Randi(0, 0x7fff);
-                t.m_State = 2;
+                t.m_State = SAC_DEKA_TIMING_WAIT;
                 f32 pos = ((ac->m_DekaGaugeLen - 40.0f) * r) / 32767.0f;
                 f32 limit = ac->m_DekaGaugeLen - endGap;
                 if (pos <= 30.0f) {
@@ -93,7 +97,7 @@ void DekaCreateTiming() {
                 }
                 t.m_Pos = pos;
             } else {
-                t.m_State = 0;
+                t.m_State = SAC_DEKA_TIMING_NONE;
             }
         }
         // Their order along the gauge.
@@ -147,17 +151,17 @@ void DekaCreateTiming() {
 }
 
 /**
- * One frame of the star stone: it rises over Mario, flies to its place, grows with each round and
- * falls to make the quake.
+ * One frame of the star stone: it rises over Mario, flies to its place, grows with each won round (or shrinks back)
+ * and at the end bounces on the floor six times to make the quake.
  */
 static void DekaStarStone(ACWork* ac) {
     static const s32 s_Wobble[] = {1, 2, 0, 2, 3, 1, 3, 4, 2, 4, 5};
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     switch (ac->m_DekaStarStoneStep) {
-    case 1:
-        ac->m_DekaStarStoneStep = 2;
+    case SAC_STAR_STONE_RISE_START:
+        ac->m_DekaStarStoneStep = SAC_STAR_STONE_RISE;
         ac->m_DekaStarStoneFrame = 0.0f;
-        ac->m_DekaYuka = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 0, false);
+        ac->m_DekaStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 0, false);
         {
             f32 mx = mario->m_Position.get_x();
             ac->m_DekaStarStonePos.set_x(mx);
@@ -177,67 +181,67 @@ static void DekaStarStone(ACWork* ac) {
             ac->m_DekaStarStoneRot.set_z(0.0f);
         }
         // fall through
-    case 2: {
+    case SAC_STAR_STONE_RISE: {
         ac->m_DekaStarStoneFrame += pouch::g_PouchData->fieldTimeStep;
         s32 frame = static_cast<s32>(ac->m_DekaStarStoneFrame);
         if (frame <= 100) {
             ac->m_DekaStarStonePos.set_x(
-                IntplValue(ac->m_DekaStarStoneStart.get_x(), ac->m_DekaStarStoneEnd.get_x(), 0, frame, 100, false));
+                IntplValue(ac->m_DekaStarStoneStart.get_x(), ac->m_DekaStarStoneEnd.get_x(), math::MOVE_TYPE_LINEAR, frame, 100, false));
             ac->m_DekaStarStonePos.set_y(
-                IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), 0,
+                IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), math::MOVE_TYPE_LINEAR,
                            static_cast<s32>(ac->m_DekaStarStoneFrame), 100, false));
             ac->m_DekaStarStonePos.set_z(
-                IntplValue(ac->m_DekaStarStoneStart.get_z(), ac->m_DekaStarStoneEnd.get_z(), 0,
+                IntplValue(ac->m_DekaStarStoneStart.get_z(), ac->m_DekaStarStoneEnd.get_z(), math::MOVE_TYPE_LINEAR,
                            static_cast<s32>(ac->m_DekaStarStoneFrame), 100, false));
-            f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_DekaStarStoneFrame), 100, false);
+            f32 s = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_DekaStarStoneFrame), 100, false);
             ac->m_DekaStarStoneScale.set_x(s);
             ac->m_DekaStarStoneScale.set_y(s);
         } else {
             ac->m_DekaStarStonePos = ac->m_DekaStarStoneEnd;
             ac->m_DekaStarStoneScale.set_x(2.0f);
-            // FAKE: x and y are set one after the other, not as a constant half.
+            // FAKE: keeps the compiler from setting x and y in one store.
             FAKE_VALUE_FP(ac->m_DekaStarStoneScale._v);
             ac->m_DekaStarStoneScale.set_y(2.0f);
         }
         ac->m_DekaStarStoneRot.set_y(
-            IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(ac->m_DekaStarStoneFrame), 120, false));
+            IntplValue(0.0f, 2160.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_DekaStarStoneFrame), 120, false));
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) >= 120) {
             math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;
             ac->m_DekaStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Dekaku_Star_Fall",
                                                 pos.get_x(), pos.get_y(), pos.get_z(),
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
-            ac->m_DekaStarStoneStep = 3;
+            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_MOVE;
             ac->m_DekaStarStoneFrame = 0.0f;
             ac->m_DekaStarStoneStart = ac->m_DekaStarStonePos;
             ac->m_DekaStarStoneEnd = math::Vec3(-100.0f, 30.0f, 50.0f);
         }
         break;
     }
-    case 3: {
+    case SAC_DEKA_STAR_STONE_MOVE: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_DekaStarStoneFrame;
         if (frame > 60.0f) {
             frame = 60.0f;
         }
         ac->m_DekaStarStoneFrame = frame;
         ac->m_DekaStarStonePos.set_x(
-            IntplValue(ac->m_DekaStarStoneStart.get_x(), ac->m_DekaStarStoneEnd.get_x(), 4,
+            IntplValue(ac->m_DekaStarStoneStart.get_x(), ac->m_DekaStarStoneEnd.get_x(), math::MOVE_TYPE_DECEL,
                        static_cast<s32>(frame), 60, false));
         ac->m_DekaStarStonePos.set_y(
-            IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), 4,
+            IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), math::MOVE_TYPE_DECEL,
                        static_cast<s32>(ac->m_DekaStarStoneFrame), 60, false));
         ac->m_DekaStarStonePos.set_z(
-            IntplValue(ac->m_DekaStarStoneStart.get_z(), ac->m_DekaStarStoneEnd.get_z(), 4,
+            IntplValue(ac->m_DekaStarStoneStart.get_z(), ac->m_DekaStarStoneEnd.get_z(), math::MOVE_TYPE_DECEL,
                        static_cast<s32>(ac->m_DekaStarStoneFrame), 60, false));
-        f32 es = IntplValue(1.0f, 2.0f, 0, static_cast<s32>(ac->m_DekaStarStoneFrame), 60, false);
-        GetStarEffect(ac->m_DekaYuka.get())->m_Scale.Set(es, es, 1.0f);
+        f32 es = IntplValue(1.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_DekaStarStoneFrame), 60, false);
+        GetStarEffect(ac->m_DekaStar.get())->m_Scale.Set(es, es, 1.0f);
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) >= 60) {
-            ac->m_DekaStarStoneStep = 4;
+            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_ARRIVED;
             ac->m_DekaStarStoneFrame = 0.0f;
-            GetStarEffect(ac->m_DekaYuka.get())->m_Scale.Set(2.0f, 2.0f, 1.0f);
+            GetStarEffect(ac->m_DekaStar.get())->m_Scale.Set(2.0f, 2.0f, 1.0f);
         }
         break;
     }
-    case 6: {
+    case SAC_DEKA_STAR_STONE_GROW_START: {
         static const char* const s_GrowSe[] = {
             "SE_BTL_CMN_Sp_Dekaku_Star_Grow1",
             "SE_BTL_CMN_Sp_Dekaku_Star_Grow2",
@@ -245,7 +249,7 @@ static void DekaStarStone(ACWork* ac) {
             "SE_BTL_CMN_Sp_Dekaku_Star_Grow4",
             "SE_BTL_CMN_Sp_Dekaku_Star_Grow5",
         };
-        ac->m_DekaStarStoneStep = 7;
+        ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_GROW;
         ac->m_DekaStarStoneFrame = 0.0f;
         ac->m_DekaStarScaleStart = ac->m_DekaStarStoneScale.get_x();
         ac->m_DekaStarScaleEnd = ac->m_DekaStarScaleStart + 1.0f;
@@ -256,63 +260,63 @@ static void DekaStarStone(ACWork* ac) {
         ac->m_DekaStarGrowCount++;
     }
         // fall through
-    case 7: {
+    case SAC_DEKA_STAR_STONE_GROW: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_DekaStarStoneFrame;
         if (frame > 43.0f) {
             frame = 43.0f;
         }
         ac->m_DekaStarStoneFrame = frame;
-        f32 s = IntplValue(ac->m_DekaStarScaleStart, ac->m_DekaStarScaleEnd, 4,
+        f32 s = IntplValue(ac->m_DekaStarScaleStart, ac->m_DekaStarScaleEnd, math::MOVE_TYPE_DECEL,
                            s_Wobble[static_cast<s32>(frame) / 4], 5, false);
         ac->m_DekaStarStoneScale.set_x(s);
         ac->m_DekaStarStoneScale.set_y(s);
         if (ac->m_DekaStarGrowCount < 3) {
-            effect::Effect* effect = GetStarEffect(ac->m_DekaYuka.get());
+            effect::Effect* effect = GetStarEffect(ac->m_DekaStar.get());
             f32 es = (s + s) * 0.45f;
             effect->m_Scale.Set(es, es, 1.0f);
         }
         ac->m_DekaStarStonePos.set_y((ac->m_DekaStarStoneScale.get_y() - 2.0f) * 12.5f + 30.0f);
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) >= 43) {
-            ac->m_DekaStarStoneStep = 5;
+            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_REST;
             ac->m_DekaStarStoneFrame = 0.0f;
             ac->m_DekaStarStoneScale.set_x(ac->m_DekaStarScaleEnd);
             ac->m_DekaStarStoneScale.set_y(ac->m_DekaStarScaleEnd);
             f32 excess = ac->m_DekaStarGrowCount - 2 < 0 ? 0.0f : static_cast<f32>(ac->m_DekaStarGrowCount - 2);
-            effect::Effect* effect = GetStarEffect(ac->m_DekaYuka.get());
+            effect::Effect* effect = GetStarEffect(ac->m_DekaStar.get());
             f32 es = (ac->m_DekaStarScaleEnd - excess) * 2.0f * 0.45f;
             effect->m_Scale.Set(es, es, 1.0f);
         }
         break;
     }
-    case 8:
-        ac->m_DekaStarStoneStep = 9;
+    case SAC_DEKA_STAR_STONE_SHRINK_START:
+        ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_SHRINK;
         ac->m_DekaStarStoneFrame = 0.0f;
         ac->m_DekaStarScaleStart = ac->m_DekaStarStoneScale.get_x();
         ac->m_DekaStarScaleEnd = 2.0f;
         // fall through
-    case 9: {
-        // FAKE: as in DekaGaugeDisp's case 2, for case 8's zero.
+    case SAC_DEKA_STAR_STONE_SHRINK: {
+        // FAKE: makes the compiler read the frame again when the step above has just cleared it.
         chr::IsAlbedoPrelinkGuard();
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_DekaStarStoneFrame;
         if (frame > 43.0f) {
             frame = 43.0f;
         }
         ac->m_DekaStarStoneFrame = frame;
-        f32 s = IntplValue(ac->m_DekaStarScaleStart, ac->m_DekaStarScaleEnd, 4,
+        f32 s = IntplValue(ac->m_DekaStarScaleStart, ac->m_DekaStarScaleEnd, math::MOVE_TYPE_DECEL,
                            s_Wobble[static_cast<s32>(frame) / 4], 5, false);
         ac->m_DekaStarStoneScale.set_x(s);
         ac->m_DekaStarStoneScale.set_y(s);
         ac->m_DekaStarStonePos.set_y((s - 2.0f) * 12.5f + 30.0f);
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) >= 43) {
-            ac->m_DekaStarStoneStep = 5;
+            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_REST;
             ac->m_DekaStarStoneFrame = 0.0f;
             ac->m_DekaStarStoneScale.set_x(ac->m_DekaStarScaleEnd);
             ac->m_DekaStarStoneScale.set_y(ac->m_DekaStarScaleEnd);
         }
         break;
     }
-    case 10:
-        ac->m_DekaStarStoneStep = 11;
+    case SAC_DEKA_STAR_STONE_QUAKE_START:
+        ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_QUAKE;
         ac->m_DekaStarStoneFrame = 0.0f;
         ac->m_DekaQuakeCount = 0;
         ac->m_DekaStarStoneEnd.set_y(ac->m_DekaStarStonePos.get_y());
@@ -320,7 +324,7 @@ static void DekaStarStone(ACWork* ac) {
         snd::se::Play("", "SE_BTL_CMN_Sp_Dekaku_Quake_Start", snd::Fade(0.0f), 0.0f, 1.0f);
         unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "EffectSacOpen", 0, "EffectSacOpen", 0);
         // fall through
-    case 11: {
+    case SAC_DEKA_STAR_STONE_QUAKE: {
         f32 left = pouch::g_PouchData->fieldTimeStep;
         while (left > 0.0f) {
             f32 step = fmaxf(left, 1.0f);
@@ -380,7 +384,7 @@ static void DekaStarStone(ACWork* ac) {
                 snd::se::Play("", s_QuakeSe[ac->m_DekaResult], snd::Fade(0.0f), 0.0f, 1.0f);
             }
             if (ac->m_DekaQuakeCount >= 6) {
-                ac->m_DekaStarStoneStep = 12;
+                ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_LEAVE;
                 ac->m_DekaStarStoneFrame = 30.0f;
                 ac->m_DekaStarStoneStart = ac->m_DekaStarStonePos;
                 ac->m_DekaStarStoneEnd = ac->m_DekaStarStoneStart;
@@ -393,7 +397,7 @@ static void DekaStarStone(ACWork* ac) {
         }
         break;
     }
-    case 12: {
+    case SAC_DEKA_STAR_STONE_LEAVE: {
         f32 step = pouch::g_PouchData->fieldTimeStep;
         f32 frame = ac->m_DekaStarStoneFrame - step;
         if (frame < 0.0f) {
@@ -401,26 +405,26 @@ static void DekaStarStone(ACWork* ac) {
         }
         ac->m_DekaStarStoneFrame = frame;
         ac->m_DekaStarStonePos.set_y(
-            IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), 4,
+            IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), math::MOVE_TYPE_DECEL,
                        30 - static_cast<s32>(frame), 30, false));
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) <= 0) {
-            if (item::Item* yuka = ac->m_DekaYuka.get()) {
-                yuka->changeAnime("C1_Hidden_C2", 1, 0.0f, false, false);
-                item::SetOriginalOpacityFade(yuka);
-                GetStarEffect(ac->m_DekaYuka.get())->kill();
+            if (item::Item* star = ac->m_DekaStar.get()) {
+                star->changeAnime("C1_Hidden_C2", 1, 0.0f, false, false);
+                item::SetOriginalOpacityFade(star);
+                GetStarEffect(ac->m_DekaStar.get())->kill();
             }
-            ac->m_DekaStarStoneStep = 13;
+            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_GONE;
             ac->m_DekaStarStoneFrame = 0.0f;
         }
         break;
     }
-    case 13: {
+    case SAC_DEKA_STAR_STONE_GONE: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_DekaStarStoneFrame;
         if (frame > 30.0f) {
             frame = 30.0f;
         }
         ac->m_DekaStarStoneFrame = frame;
-        IntplValue(255.0f, 0.0f, 0, static_cast<s32>(frame), 30, false);
+        IntplValue(255.0f, 0.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(frame), 30, false);
         s32 floorIdx = g_BattleWork->m_StageWork->findObject("floor");
         if (floorIdx >= 0) {
             StageObject& floorObj = g_BattleWork->m_StageWork->m_Objects[floorIdx];
@@ -482,7 +486,10 @@ static inline bool HasStatus(unit::BTLUNIT* unit, s32 type) {
     return turn != 0;
 }
 
-/** Moves the enemies on the wave: it lifts and turns them, and the first lift hits. */
+/**
+ * Moves the enemies on the wave: it lifts them, turns them and puts them in their damage pose. A weak wave (few rounds
+ * won) does not lift the ones on the ceiling, a very weak one not the high flyers either.
+ */
 static void DekaMoveEnemies() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 id = 0;
@@ -550,7 +557,7 @@ static void DekaMoveEnemies() {
                     if (work->m_DekaEnemyVel[hitIdx].get_y() < 0.0f) {
                         work->m_DekaEnemyVel[hitIdx].set_y(0.0f);
                     }
-                    if (!(unit->m_Attribute & 0x80)) {
+                    if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
                         unit->m_Rotate.set_z(0.0f);
                     }
                     work->m_DekaEnemyRotVel[hitIdx] = 0.0f;
@@ -585,7 +592,7 @@ static void DekaMoveEnemies() {
                     if (work->m_DekaEnemyHit[hitIdx]) {
                         {
                             work->m_DekaEnemyHit[hitIdx] = false;
-                            f32 vol = IntplValue(0.2f, 1.0f, 0, maxWaveInt, 200, false);
+                            f32 vol = IntplValue(0.2f, 1.0f, math::MOVE_TYPE_LINEAR, maxWaveInt, 200, false);
                             unit->getBodyParts()->playSe("SE_BTL_CMN_Sp_Dekaku_Quake_Hit", 0.0f, vol, 0.0f);
                             work->m_DekaEnemyIdleTime[hitIdx] = 0.0f;
                             unit::UNITPARTS* body = unit->findBodyParts();
@@ -601,16 +608,16 @@ static void DekaMoveEnemies() {
                                  kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
                                  kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
                                  kindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") &&
-                                body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2) {
+                                body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) {
                                 continue;
                             }
                             if (kindBase == "UNITKIND_ENEMY_IRON_SINEMON" ||
                                 kindBase == "UNITKIND_ENEMY_IRON_SINEMON2" ||
                                 kindBase == "UNITKIND_ENEMY_FAKER_MARIO_GRA" ||
                                 (kindBase == "UNITKIND_ENEMY_PRINCE_MASH" &&
-                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2) ||
+                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
                                 (kindBase == "UNITKIND_ENEMY_BATTEN_LEADER" &&
-                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == 2) ||
+                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
                                 kindBase == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
                                 continue;
                             }
@@ -657,7 +664,7 @@ static void DekaMoveEnemies() {
                 f32 velY = work->m_DekaEnemyVel[hitIdx].get_y();
                 body->m_Position.set_y(body->m_Position.get_y() + velY * step);
             }
-            if (!(unit->m_Attribute & 0x80)) {
+            if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
                 unit->m_RotateOffsetCenter.set_y(unit->m_Height * 0.5f * unit->m_StatusMg);
                 unit->m_Rotate.set_z(work->m_DekaEnemyRotVel[hitIdx] * step + unit->m_Rotate.get_z());
             }
@@ -679,8 +686,7 @@ static void DekaMoveEnemies() {
         }
         if (isWanwan) {
             unit::UNITPARTS* body = unit->findBodyParts();
-            // FAKE: the original keeps the path without a body part, which reads through the null all the
-            // same.
+            // FAKE: keeps the test for a missing body part, which is then read all the same.
             FAKE_BARRIER_VOLATILE();
             if (body->m_Position.get_y() <= body->m_HomePosition.get_y()) {
                 body->m_Position.set_y(body->m_HomePosition.get_y());
@@ -702,35 +708,35 @@ static void DekaRounds() {
     ACWork* ac = g_BattleWork->m_AC;
 
     switch (ac->m_DekaStep) {
-    case 1:
-        ac->m_DekaStep = 2;
+    case SAC_DEKA_STEP_START:
+        ac->m_DekaStep = SAC_DEKA_STEP_GAUGE_IN;
         ac->m_DekaRound = 1;
         ac->m_DekaResult = 0;
         ac->m_DekaGaugeLen = data::GetParamData("SAC_DEKA_TOTAL_TIME", 0)->m_Value;
         ac->m_DekaGauge = 0.0f;
         ac->m_DekaWait = data::GetParamData("SAC_DEKA_WAIT_FRAME", 0)->m_Value + 30.0f;
         DekaCreateTiming();
-        ac->m_DekaDispStep = 1;
+        ac->m_DekaDispStep = SAC_DEKA_DISP_IN_START;
         // fall through
-    case 2: {
+    case SAC_DEKA_STEP_GAUGE_IN: {
         f32 step = pouch::g_PouchData->fieldTimeStep;
         f32 wait = ac->m_DekaWait - step;
         ac->m_DekaWait = wait < 0.0f ? 0.0f : wait;
-        if (ac->m_DekaDispStep != 3 || !(ac->m_DekaWait <= 0.0f)) {
+        if (ac->m_DekaDispStep != SAC_DEKA_DISP_SHOWN || !(ac->m_DekaWait <= 0.0f)) {
             break;
         }
-        ac->m_DekaStep = 3;
+        ac->m_DekaStep = SAC_DEKA_STEP_ROUND;
     }
         // fall through
-    case 3: {
-        if (ac->m_DekaDispStep == 3) {
+    case SAC_DEKA_STEP_ROUND: {
+        if (ac->m_DekaDispStep == SAC_DEKA_DISP_SHOWN) {
             // The gauge runs (faster each round) and its sound rises.
             f32 speed = static_cast<f32>(ac->m_DekaResult) * 0.1f + 0.8f;
             ac->m_DekaGauge += pouch::g_PouchData->fieldTimeStep * speed;
             if (ac->m_DekaGauge > ac->m_DekaGaugeLen) {
                 ac->m_DekaGauge = ac->m_DekaGaugeLen;
             }
-            // FAKE: keeps the next read of the result apart from the one above until the link.
+            // FAKE: makes the compiler read the result again below.
             chr::IsAlbedoPrelinkGuard();
             snd::VoiceHandle& se = ac->m_DekaGaugeSe;
             f32 gauge = ac->m_DekaGauge;
@@ -740,11 +746,11 @@ static void DekaRounds() {
                                   (1.0f / 8192.0f),
                               snd::Fade(0.0f));
             if (ac->m_DekaGauge >= ac->m_DekaGaugeLen) {
-                // The round is over: the star stone falls and the "nice" event runs.
+                // The round is won: the star stone grows and the "nice" event runs.
                 ac->m_DekaGauge = 0.0f;
                 ac->m_DekaRound++;
                 ac->m_DekaResult++;
-                ac->m_DekaStarStoneStep = 6;
+                ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_GROW_START;
                 snd::se::Stop(ac->m_DekaGaugeSe, snd::Fade(0.0f));
                 ac->m_DekaGaugeSe.clear();
                 s32 nice = ac->m_DekaResult;
@@ -752,18 +758,18 @@ static void DekaRounds() {
                 s32 niceVal = (nice < 5 ? nice : 5) + 1;
                 event.getLW_Var(0).setInt(niceVal);
                 if (ac->m_DekaRound >= 6) {
-                    ac->m_DekaStep = 6;
-                    ac->m_DekaDispStep = 7;
+                    ac->m_DekaStep = SAC_DEKA_STEP_END;
+                    ac->m_DekaDispStep = SAC_DEKA_DISP_OUT;
                 } else {
                     // The next round, with more buttons.
-                    ac->m_DekaStep = 4;
-                    ac->m_DekaDispStep = 4;
+                    ac->m_DekaStep = SAC_DEKA_STEP_NEXT_ROUND;
+                    ac->m_DekaDispStep = SAC_DEKA_DISP_NEXT_ROUND;
                     ac->m_DekaWait = data::GetParamData("SAC_DEKA_WAIT_FRAME", 0)->m_Value + 30.0f;
                     ac->m_DekaGaugeDY = -40.0f;
                     DekaCreateTiming();
                 }
-                ac->m_AttackAC = 30;
-                ac->m_ResultAC = 3;
+                ac->m_AttackAC = ac::ACATTACK_SAC_DEKA;
+                ac->m_ResultAC = ac::ACRESULT_SUCCESS;
             }
         }
         f32 pos[SAC_DEKA_TIMING_MAX];
@@ -786,35 +792,35 @@ static void DekaRounds() {
         }
         for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i++) {
             SacDekaTiming& t = ac->m_DekaTimings[order[i]];
-            if (t.m_State == 2 && t.m_Type != 2) {
+            if (t.m_State == SAC_DEKA_TIMING_WAIT && t.m_Type != SAC_DEKA_TIMING_TYPE_TRAP) {
                 f32 span = data::GetParamData("SAC_DEKA_TIME_SPAN", 0)->m_Value;
                 if (ac->m_DekaGauge > t.m_Pos + span * 0.5f) {
-                    ac->m_DekaStep = 5;
-                    ac->m_DekaDispStep = 5;
-                    t.m_Hit = 2;
+                    ac->m_DekaStep = SAC_DEKA_STEP_MISS;
+                    ac->m_DekaDispStep = SAC_DEKA_DISP_BLINK;
+                    t.m_Hit = SAC_DEKA_TIMING_HIT_MISS;
                     snd::se::Stop(ac->m_DekaGaugeSe, snd::Fade(0.0f));
                     ac->m_DekaGaugeSe.clear();
-                    ac->m_ResultAC = 2;
-                    ac->m_AttackAC = 30;
+                    ac->m_ResultAC = ac::ACRESULT_FAILED_LATE;
+                    ac->m_AttackAC = ac::ACATTACK_SAC_DEKA;
                     break;
                 }
             }
         }
-        if (ac->m_DekaStep == 3 && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+        if (ac->m_DekaStep == SAC_DEKA_STEP_ROUND && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
             bool hitWindow = false;
             for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i++) {
                 SacDekaTiming& t = ac->m_DekaTimings[order[i]];
-                if (t.m_State == 2) {
+                if (t.m_State == SAC_DEKA_TIMING_WAIT) {
                     f32 span = data::GetParamData("SAC_DEKA_TIME_SPAN", 0)->m_Value;
                     if (ac->m_DekaGauge >= t.m_Pos - span * 0.5f && ac->m_DekaGauge <= t.m_Pos + span * 0.5f) {
-                        if (t.m_Type == 1) {
-                            t.m_State = 3;
-                            t.m_Hit = 1;
+                        if (t.m_Type == SAC_DEKA_TIMING_TYPE_BUTTON) {
+                            t.m_State = SAC_DEKA_TIMING_PRESSED;
+                            t.m_Hit = SAC_DEKA_TIMING_HIT_GOOD;
                         } else {
                             s32& hit = t.m_Hit;
-                            ac->m_DekaStep = 5;
-                            ac->m_DekaDispStep = 5;
-                            ac->m_DekaStarStoneStep = 8;
+                            ac->m_DekaStep = SAC_DEKA_STEP_MISS;
+                            ac->m_DekaDispStep = SAC_DEKA_DISP_BLINK;
+                            ac->m_DekaStarStoneStep = SAC_DEKA_STAR_STONE_SHRINK_START;
                             ac->m_DekaResult = 0;
                             hit = 2;
                             snd::se::Stop(ac->m_DekaGaugeSe, snd::Fade(0.0f));
@@ -824,23 +830,23 @@ static void DekaRounds() {
                         break;
                     }
                     if (ac->m_DekaGauge < t.m_Pos - span * 0.5f) {
-                        ac->m_AttackAC = 30;
-                        ac->m_ResultAC = 1;
+                        ac->m_AttackAC = ac::ACATTACK_SAC_DEKA;
+                        ac->m_ResultAC = ac::ACRESULT_FAILED_EARLY;
                     }
                 }
             }
             if (!hitWindow) {
                 for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i++) {
                     SacDekaTiming& t = ac->m_DekaTimings[order[i]];
-                    if (t.m_State == 2 && t.m_Type == 1) {
-                        ac->m_DekaStep = 5;
-                        ac->m_DekaDispStep = 5;
-                        t.m_Hit = 2;
+                    if (t.m_State == SAC_DEKA_TIMING_WAIT && t.m_Type == SAC_DEKA_TIMING_TYPE_BUTTON) {
+                        ac->m_DekaStep = SAC_DEKA_STEP_MISS;
+                        ac->m_DekaDispStep = SAC_DEKA_DISP_BLINK;
+                        t.m_Hit = SAC_DEKA_TIMING_HIT_MISS;
                         snd::se::Stop(ac->m_DekaGaugeSe, snd::Fade(0.0f));
                         ac->m_DekaGaugeSe.clear();
-                        if (ac->m_ResultAC == 0) {
-                            ac->m_ResultAC = 2;
-                            ac->m_AttackAC = 30;
+                        if (ac->m_ResultAC == ac::ACRESULT_NONE) {
+                            ac->m_ResultAC = ac::ACRESULT_FAILED_LATE;
+                            ac->m_AttackAC = ac::ACATTACK_SAC_DEKA;
                         }
                         break;
                     }
@@ -849,26 +855,26 @@ static void DekaRounds() {
         }
         break;
     }
-    case 4: {
+    case SAC_DEKA_STEP_NEXT_ROUND: {
         // The gauge drops back in for the next round.
         f32 step = pouch::g_PouchData->fieldTimeStep;
         f32 wait = ac->m_DekaWait - step;
         ac->m_DekaWait = wait < 0.0f ? 0.0f : wait;
-        ac->m_DekaGaugeDY = IntplValue(-40.0f, 0.0f, 0, static_cast<s32>(30.0f - ac->m_DekaWait), 30, false);
+        ac->m_DekaGaugeDY = IntplValue(-40.0f, 0.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(30.0f - ac->m_DekaWait), 30, false);
         if (ac->m_DekaWait <= 0.0f) {
-            ac->m_DekaStep = 3;
-            ac->m_DekaDispStep = 3;
+            ac->m_DekaStep = SAC_DEKA_STEP_ROUND;
+            ac->m_DekaDispStep = SAC_DEKA_DISP_SHOWN;
         }
         break;
     }
-    case 5: {
+    case SAC_DEKA_STEP_MISS: {
         if (ac->m_DekaWait <= 0.0f) {
             ac->m_DekaWait = 80.0f;
         }
         ac->m_DekaWait -= pouch::g_PouchData->fieldTimeStep;
         if (ac->m_DekaWait <= 0.0f) {
-            ac->m_DekaStep = 6;
-            ac->m_DekaDispStep = 6;
+            ac->m_DekaStep = SAC_DEKA_STEP_END;
+            ac->m_DekaDispStep = SAC_DEKA_DISP_OUT_START;
         }
         break;
     }
@@ -879,62 +885,62 @@ static void DekaRounds() {
 static void DekaGaugeDisp() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_DekaDispStep) {
-    case 1:
-        ac->m_DekaDispStep = 2;
+    case SAC_DEKA_DISP_IN_START:
+        ac->m_DekaDispStep = SAC_DEKA_DISP_IN;
         ac->m_DekaDispFrame = 0.0f;
         ac->m_DekaDispPos = math::Vec4(-1000.0f, 100.0f, 0.0f, 0.0f);
         ac->m_DekaDispWidth = 500.0f;
         ac->m_DekaDispAlpha = 0xff;
         // fall through
-    case 2:
-        // FAKE: keeps this load apart from case 1's zero until the link.
+    case SAC_DEKA_DISP_IN:
+        // FAKE: makes the compiler read the frame again when the step above has just cleared it.
         chr::IsAlbedoPrelinkGuard();
         ac->m_DekaDispFrame += pouch::g_PouchData->fieldTimeStep;
-        ac->m_DekaDispPos.set_x(IntplValue(-1000.0f, 0.0f, 4, static_cast<s32>(ac->m_DekaDispFrame), 30, false));
+        ac->m_DekaDispPos.set_x(IntplValue(-1000.0f, 0.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_DekaDispFrame), 30, false));
         if (ac->m_DekaDispFrame >= 30.0f) {
-            ac->m_DekaDispStep = 3;
+            ac->m_DekaDispStep = SAC_DEKA_DISP_SHOWN;
             ac->m_DekaDispFrame = 0.0f;
         }
         break;
-    case 3:
+    case SAC_DEKA_DISP_SHOWN:
         ac->m_DekaDispFrame = 0.0f;
         break;
-    case 5:
+    case SAC_DEKA_DISP_BLINK:
         ac->m_DekaDispFrame += pouch::g_PouchData->fieldTimeStep;
         ac->m_DekaDispAlpha = static_cast<u32>(static_cast<s32>(ac->m_DekaDispFrame) % 12) > 5 ? 0xff : 0;
         if (ac->m_DekaDispFrame >= 80.0f) {
-            ac->m_DekaDispStep = 6;
+            ac->m_DekaDispStep = SAC_DEKA_DISP_OUT_START;
             ac->m_DekaDispFrame = 0.0f;
             ac->m_DekaDispAlpha = 0xff;
         }
         break;
-    case 6:
-        ac->m_DekaDispStep = 7;
+    case SAC_DEKA_DISP_OUT_START:
+        ac->m_DekaDispStep = SAC_DEKA_DISP_OUT;
         break;
-    case 7:
+    case SAC_DEKA_DISP_OUT:
         ac->m_DekaDispFrame += pouch::g_PouchData->fieldTimeStep;
-        ac->m_DekaDispPos.set_x(IntplValue(0.0f, -1000.0f, 4, static_cast<s32>(ac->m_DekaDispFrame), 30, false));
+        ac->m_DekaDispPos.set_x(IntplValue(0.0f, -1000.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_DekaDispFrame), 30, false));
         if (static_cast<s32>(ac->m_DekaDispFrame) >= 30) {
-            ac->m_DekaDispStep = 3;
+            ac->m_DekaDispStep = SAC_DEKA_DISP_SHOWN;
             ac->m_DekaDispFrame = 0.0f;
         }
         break;
     }
 }
 
-/** One timing's display. */
+/** Resets the display of timing `i` while it waits, and marks a pressed one as done. */
 static inline void DekaTimingStep(s32 i) {
     SacDekaTiming& t = g_BattleWork->m_AC->m_DekaTimings[i];
     switch (t.m_State) {
-    case 3:
-        t.m_State = 4;
+    case SAC_DEKA_TIMING_PRESSED:
+        t.m_State = SAC_DEKA_TIMING_DONE;
         t.m_SubState = 0;
         t.m_Alpha = 0xff;
         break;
-    case 0:
-        t.m_Type = 0;
+    case SAC_DEKA_TIMING_NONE:
+        t.m_Type = SAC_DEKA_TIMING_TYPE_NONE;
         break;
-    case 2:
+    case SAC_DEKA_TIMING_WAIT:
         t.m_DispOffset2 = 0.0f;
         t.m_DispOffset3 = 0.0f;
         t.m_Alpha = 0xff;
@@ -944,7 +950,7 @@ static inline void DekaTimingStep(s32 i) {
     }
 }
 
-/** The timings' displays, two in each turn. */
+/** Steps the displays of all the timings, two in each pass. */
 static void DekaTimingDisp() {
     for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i += 2) {
         DekaTimingStep(i);
@@ -962,14 +968,14 @@ s32 DekaMain(bool first, s32 arg) {
     // The pool slot that holds the wave buffer.
     SacDekaWave**& waveHolder = ac->m_DekaWave;
     if (first) {
-        ac->m_DekaDispStep = 0;
+        ac->m_DekaDispStep = SAC_DEKA_DISP_NONE;
         ac->m_DekaDispWidth = 0.0f;
         ac->m_DekaDispFrame = 0.0f;
         ac->m_DekaDispPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_DekaDispAlpha = 0;
         ac->m_DekaGaugeSe.Invalidate();
         waveHolder = nullptr;
-        ac->m_DekaStep = 0;
+        ac->m_DekaStep = SAC_DEKA_STEP_NONE;
         ac->m_DekaWait = 0.0f;
         ac->m_DekaGaugeLen = 0.0f;
         ac->m_DekaGauge = 0.0f;
@@ -979,8 +985,8 @@ s32 DekaMain(bool first, s32 arg) {
         ac->m_DekaGaugeDY = 0.0f;
         for (s32 i = 0; i < SAC_DEKA_TIMING_MAX; i++) {
             ac->m_DekaTimings[i].m_SubState = 0;
-            ac->m_DekaTimings[i].m_State = 0;
-            ac->m_DekaTimings[i].m_Type = 0;
+            ac->m_DekaTimings[i].m_State = SAC_DEKA_TIMING_NONE;
+            ac->m_DekaTimings[i].m_Type = SAC_DEKA_TIMING_TYPE_NONE;
             ac->m_DekaTimings[i].m_Pos = 0.0f;
             ac->m_DekaTimings[i].m_DispOffset = 0.0f;
             ac->m_DekaTimings[i].m_DispOffset1 = 0.0f;
@@ -989,10 +995,10 @@ s32 DekaMain(bool first, s32 arg) {
             ac->m_DekaTimings[i].m_DispPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             ac->m_DekaTimings[i].m_DispScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             ac->m_DekaTimings[i].m_Alpha = 0;
-            ac->m_DekaTimings[i].m_Hit = 0;
+            ac->m_DekaTimings[i].m_Hit = SAC_DEKA_TIMING_HIT_NONE;
             ac->m_DekaPrevTimings[i].m_SubState = 0;
-            ac->m_DekaPrevTimings[i].m_State = 0;
-            ac->m_DekaPrevTimings[i].m_Type = 0;
+            ac->m_DekaPrevTimings[i].m_State = SAC_DEKA_TIMING_NONE;
+            ac->m_DekaPrevTimings[i].m_Type = SAC_DEKA_TIMING_TYPE_NONE;
             ac->m_DekaPrevTimings[i].m_Pos = 0.0f;
             ac->m_DekaPrevTimings[i].m_DispOffset = 0.0f;
             ac->m_DekaPrevTimings[i].m_DispOffset1 = 0.0f;
@@ -1001,9 +1007,9 @@ s32 DekaMain(bool first, s32 arg) {
             ac->m_DekaPrevTimings[i].m_DispPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             ac->m_DekaPrevTimings[i].m_DispScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             ac->m_DekaPrevTimings[i].m_Alpha = 0;
-            ac->m_DekaPrevTimings[i].m_Hit = 0;
+            ac->m_DekaPrevTimings[i].m_Hit = SAC_DEKA_TIMING_HIT_NONE;
         }
-        ac->m_DekaStarStoneStep = 0;
+        ac->m_DekaStarStoneStep = SAC_STAR_STONE_NONE;
         ac->m_DekaStarStoneFrame = 0.0f;
         ac->m_DekaQuakeCount = 0;
         ac->m_DekaStarGrowCount = 0;
@@ -1015,7 +1021,7 @@ s32 DekaMain(bool first, s32 arg) {
         ac->m_DekaStarStoneRot = math::Vec3(0.0f, 0.0f, 0.0f);
         ac->m_DekaStarScaleStart = 0.0f;
         ac->m_DekaStarScaleEnd = 0.0f;
-        ac->m_DekaYuka.reset();
+        ac->m_DekaStar.reset();
         ac->m_DekaStarSe.Invalidate();
         ac->m_DekaStarGrowSe.Invalidate();
         for (s32 i = 0; i < SAC_DEKA_ENEMY_MAX; i++) {
@@ -1041,8 +1047,7 @@ s32 DekaMain(bool first, s32 arg) {
         }
         work->m_DekaWave = reinterpret_cast<SacDekaWave**>(waveSlot);
         SacDekaWave* initWave = *work->m_DekaWave;
-        // FAKE: the original keeps the path where no block was free, which reads through the null all the
-        // same.
+        // FAKE: keeps the test for a free block; without one, the null pointer is read all the same.
         FAKE_ASSUME_NONNEG(reinterpret_cast<__INTPTR_TYPE__>(waveSlot));
         for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX; i++) {
             f32 scale = ui::g_DispScale;
@@ -1050,7 +1055,7 @@ s32 DekaMain(bool first, s32 arg) {
             initWave->m_Points[i] = pt;
             initWave->m_PrevPoints[i] = pt;
         }
-        ac->m_ResultAC = 0;
+        ac->m_ResultAC = ac::ACRESULT_NONE;
         g_BattleWork->m_UIManager->getUI<ui::UIDeka>()->start();
     }
     if (*waveHolder == nullptr) {
@@ -1063,11 +1068,11 @@ s32 DekaMain(bool first, s32 arg) {
     ac = g_BattleWork->m_AC;
     DekaStarStone(ac);
 
-    if (item::Item* yuka = ac->m_DekaYuka.get()) {
+    if (item::Item* star = ac->m_DekaStar.get()) {
         math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;
-        yuka->m_Position = pos;
-        yuka->m_2ndRot = ac->m_DekaStarStoneRot;
-        yuka->m_Scale.Set(ac->m_DekaStarStoneScale.get_x() * 1.5f, ac->m_DekaStarStoneScale.get_x() * 1.5f, 1.0f);
+        star->m_Position = pos;
+        star->m_2ndRot = ac->m_DekaStarStoneRot;
+        star->m_Scale.Set(ac->m_DekaStarStoneScale.get_x() * 1.5f, ac->m_DekaStarStoneScale.get_x() * 1.5f, 1.0f);
     }
     if (ac->m_DekaStarSe.isValid()) {
         math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;

@@ -1,4 +1,4 @@
-// The numbers that rise from a unit (unit wld/btl/ui/ui_damage).
+// The numbers that rise from a unit.
 
 #include "wld/btl/ui/ui.h"
 
@@ -11,9 +11,6 @@
 namespace wld {
 namespace btl {
 namespace ui {
-
-/** The battle flag of the action command master's lessons: the numbers show without their text. */
-static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 /**
  * Where the battle position `world` is on the screen, in the UI's units from the centre; the centre when it
@@ -31,8 +28,8 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 // The effects of a damage number `num` from `pos`: one per point up to 9 (fanned over 60
 // degrees), up to 32 for two digits and 32 in a tight fan for three, each burst while the effect
 // manager has room (fewer than its capacity, read once, less 100).
-// FAKE: a macro, not an inline function: main keeps a separate slot for each burst's discarded
-// EffectHandle (frame 0x120), which an inlined function's lifetime markers would let clang merge.
+// FAKE: a macro, not an inline function: the original keeps a place on the stack for each burst's unused
+// EffectHandle.
 #define BURST_DAMAGE_EFFECTS(label, pos, num, isPlayer)                                            \
     if (num >= 1) {                                                                                \
         s32 max = g_BattleWork->m_EffectManager->m_EffectMax;                                      \
@@ -105,11 +102,13 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 /** Writes `num` (or "max" from 999) in both text panes of `layer`. */
 static inline void SetNumberText(UILayer* layer, s32 num, char16_t* text) {
     if (num >= 999) {
-        layer->setText("Eff_Damage_Recovery_Max", "Txt_Num", 0x10004, 1.0f);
-        layer->setText("Eff_Damage_Recovery_Max", "Txt_Num_Thick", 0x10004, 1.0f);
+        layer->setText("Eff_Damage_Recovery_Max", "Txt_Num", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        layer->setText("Eff_Damage_Recovery_Max", "Txt_Num_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     } else {
-        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num", 0x10004, 1.0f);
-        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num_Thick", 0x10004, 1.0f);
+        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                       1.0f);
+        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num_Thick",
+                       TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     }
 }
 
@@ -165,7 +164,7 @@ void UIDamage::draw() {
         f32 right = 960.0f - leftRight;
         f32 bottom = upperLower - 540.0f;
         f32 top = 540.0f - upperLower;
-        // A 64-bit count beside the walking pointer, as in main's loop.
+        // A count beside the walking pointer, as in the original.
         Number* it = m_Numbers;
         for (s64 i = 0; i < DAMAGE_NUMBER_MAX; i++, it++) {
             Number& number = *it;
@@ -192,8 +191,7 @@ void UIDamage::draw() {
                     number.m_Damage->m_Position._v = math::Vec3(screen.get_x(), screen.get_y() - 60.0f, m_Depth)._v;
                 }
                 break;
-            // The two heal kinds as separate cases: main switches through a jump table over kinds 1-5
-            // (four cases), and its branch folding merges the two copies.
+            // The two heal kinds as separate cases, as in the original.
             case DAMAGE_NUMBER_KIND_HEAL_HP:
                 if (number.m_Recovery->isAnimeLooped(0)) {
                     FinishNumber(number, number.m_Recovery);
@@ -238,7 +236,7 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
         SetNumberText(layer, num, number->m_Text);
         layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         layer->show();
-        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) {
+        if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
@@ -301,14 +299,14 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
         SetNumberText(layer, num, number->m_Text);
         layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         layer->show();
-        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) {
+        if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
     BURST_DAMAGE_EFFECTS("Eff_CMN_BTL_Damage_Flower", pos, num, isPlayer);
 }
 
-/** Shows `num` HP healed at a place on the screen. */
+/** Shows `num` HP healed (or taken, with a minus sign, when `mode` is set) at a place on the screen. */
 void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -332,12 +330,12 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) {
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
         number->m_Recovery->hideLocator("Txt_Num");
     }
 }
 
-/** The same with a scale. */
+/** Shows `num` HP healed (or taken, when `mode` is set) at a place on the screen, at `scale`. */
 void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     Number* number = getFreeNumber();
     if (number == nullptr) {
@@ -361,7 +359,7 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) {
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
         number->m_Recovery->hideLocator("Txt_Num");
     }
 }
@@ -390,7 +388,7 @@ void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) {
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
         number->m_Recovery->hideLocator("Txt_Num");
     }
 }

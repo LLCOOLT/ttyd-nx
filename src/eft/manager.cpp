@@ -224,7 +224,7 @@ Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const c
     Effect* effect = m_FreeEffects;
     s32 id = 0;
     if (effect != nullptr) {
-        // FAKE: delay >> 5 to initialize() so w8 stays live across m_Categories.size() in PreRA.
+        // FAKE: the byte that holds EffectData::m_BindFlags is read here and shifted at the call.
         u8 rawBindFlags = reinterpret_cast<const u8*>(data)[0x68];
         wld::chr::ChrHandle target = chr;
         m_FreeEffects = effect->m_NextFree;
@@ -288,7 +288,7 @@ void Manager::fadeEffect(Effect* effect) {
 }
 
 /** Deletes `effect` with its emitters. */
-// FAKE: noinline: the original calls it out of line.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     if (effect == nullptr) {
         return;
@@ -407,10 +407,7 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
     return true;
 }
 
-/**
- * What the script's natives call on a handle's effect: the frame of the animation `index` of its model
- * emitters, whether that animation ended, detaching it from what it follows and its sound signal.
- */
+/** Shows frame `frame` of animation `index` on the effect's models. */
 void SetAnimeFrame(const Handle& handle, f32 frame, s32 index) {
     if (!handle.isValid()) {
         return;
@@ -521,7 +518,7 @@ bool RegisterSampler(nn::gfx::DescriptorSlot* slot, const nn::gfx::Sampler& samp
     return true;
 }
 
-/** Points `owner` at `object` and deletes what it held. */
+/** Makes `owner` own `object` and deletes what it held. */
 template <typename T>
 inline void ReplaceOwned(T*& owner, T* object) {
     T* old = owner;
@@ -560,11 +557,7 @@ bool CheckEmitterCulling(void* arg) {
 
 }  // namespace
 
-/**
- * A reused effect's state (initialize constructs it in place): flags, name and an empty group id; m_Id,
- * m_Category and m_Data are set by the manager first, and initialize gives it its sound signal target. The
- * manager's pool comes from the memory manager (defined in eft/manager.cpp).
- */
+/** The manager's pool of effects is allocated from the memory manager. */
 void* Effect::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
 Manager::Manager()
@@ -730,8 +723,7 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx
 }
 
 /** Hands the camera to the effect library: its matrices, eye, viewing direction and depth range. */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx,
                         const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
                         f32 far) {

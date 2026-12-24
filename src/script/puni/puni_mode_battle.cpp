@@ -1,4 +1,4 @@
-// The battle modes of the punis and jabbis: the attack on the nearest opponent (PUNI_MODE_ATTACK),
+// The battle modes of the Punies and jabbis: the attack on the nearest opponent (PUNI_MODE_ATTACK),
 // the rebound from a hit (PUNI_MODE_DAMAGE), the fall of a burst bubble (PUNI_MODE_DAMAGE_POSE),
 // the dizzy spell (PUNI_MODE_PIYORI), the flight and recovery of the weak (PUNI_MODE_ESCAPE,
 // PUNI_MODE_RECOVER) and the defeat (PUNI_MODE_DEAD).
@@ -7,6 +7,7 @@
 #include <cmath>
 #include <random>
 
+#include "collision/hit/hit_place.h"
 #include "eft/manager.h"
 #include "nn/util/util_VectorZeroW.h"
 #include "math/random.h"
@@ -101,8 +102,8 @@ static inline Puni* SearchOpponent(Puni* puni) {
 }
 
 /**
- * The voice of `puni` named `kind` (Rebound, Down): the guide, her sister, the small jabbi and the
- * rival have their own, the punis and the jabbis one each; the dummies have none.
+ * The voice of `puni` named `kind` (Rebound, Down): the guide, her sister, the small Jabbi and the
+ * rival have their own, the Punies and the Jabbies one each; the dummies have none.
  */
 static inline void PlayVoice(Puni* puni, const char* pni, const char* pnig, const char* pnis, const char* tget,
                              const char* pnir, const char* tge) {
@@ -179,7 +180,7 @@ static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
     math::Vec3 end;
     end = puni->m_Pos + puni->m_Velocity;
     segment.m_Start = puni->m_Pos;
-    // FAKE: stored twice for main's doubled w clear.
+    // FAKE: stored twice, because the game clears the fourth component twice.
     segment.m_End = end;
     segment.m_End = end;
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
@@ -191,7 +192,7 @@ static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
  */
 void puniModeDamage(Puni* puni) {
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // the sound of the hit
         {
             s32 no = puni->m_Number;
             if (no < DUMMY_NUM) {
@@ -228,7 +229,7 @@ void puniModeDamage(Puni* puni) {
         }
         puni->m_SubMode = 1;
         break;
-    case 1:
+    case 1:  // the second sound; one that is beaten will bounce
         if (g_PuniSystem->m_FightSeCount2++ < 6) {
             snd::se::PlayPos("", "SFX_STG2_FIGHT_TOGE2", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                              puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -238,7 +239,7 @@ void puniModeDamage(Puni* puni) {
         }
         puni->m_SubMode = 2;
         // fallthrough
-    case 2: {
+    case 2: {  // starts a throw or a bounce
         math::Vec3 dir;
         f32 ySpeed;
         if (puni->m_HitCount > 0) {
@@ -249,8 +250,9 @@ void puniModeDamage(Puni* puni) {
             CollisionResult result;
             bool wall = false;
             if (CheckMoveSegment(puni, &result) &&
-                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_PartWord) != 'c') {
-                wall = !(result.m_Hit.m_Attribute & 0x80000000);
+                !(result.m_Hit.m_Attribute & 8) &&
+                static_cast<char>(result.m_Hit.m_PartWord) != collision::hit::MATERIAL_WATERDEEP) {
+                wall = !(result.m_Hit.m_Attribute & collision::hit::COL_FLAG_IGNORE_WATERSURFACE);
             }
             s32 count = 0;
             if (!(height < std::generate_canonical<f32, 24>(math::g_RandomEngine) * 0.15f + 0.05f) && !wall) {
@@ -277,9 +279,9 @@ void puniModeDamage(Puni* puni) {
         puni->m_SubMode = 3;
         break;
     }
-    case 3: {
+    case 3: {  // in the air
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-        // FAKE: ranks the speed's load level with `step`, so the product keeps its operand order.
+        // FAKE: no code; a second use of the speed keeps the order of the product.
         __builtin_assume(step <= 2.0f);
         f32 y = step * puni->m_YSpeed + puni->m_Pos.get_y();
         puni->m_Pos.set_y(y);
@@ -323,7 +325,7 @@ void puniModeDamage(Puni* puni) {
 /** One frame of falling out of a burst bubble. */
 void puniModeDamagePose(Puni* puni) {
     switch (puni->m_SubMode) {
-    case 0: {
+    case 0: {  // the bubble bursts
         // The bubble it rides bursts first, if it is shown.
         wld::chr::Chr* chr = puni->m_Chr.get();
         if (chr != nullptr && chr->isVisible()) {
@@ -341,13 +343,13 @@ void puniModeDamagePose(Puni* puni) {
         }
     }
         // fallthrough
-    case 1:
+    case 1:  // starts the fall
         puni->m_Velocity = math::Vec3(0.0f, -PUNI_FALL_YSPEED, 0.0f);
         puni->m_YSpeed = 0.0f;
         puni->m_Anim = POSE_DMG_NUM;
         puni->m_SubMode = 2;
         break;
-    case 2: {
+    case 2: {  // falls
         puni->m_Velocity.set_y(puni->m_Velocity.get_y() - PUNI_FALL_ADD_YSPEED);
         f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
         wld::fld::sentai::puni::Manager* puniManager = wld::fld::g_Manager->m_PuniManager;
@@ -372,7 +374,7 @@ void puniModeDamagePose(Puni* puni) {
         }
         break;
     }
-    case 3:
+    case 3:  // down
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         break;
     default:
@@ -380,7 +382,7 @@ void puniModeDamagePose(Puni* puni) {
     }
 }
 
-/** One frame of being dizzy; only jabbies stay so. */
+/** One frame of being dizzy; only Jabbies stay so. */
 void puniModePiyori(Puni* puni) {
     if (puni->m_Wind > 10.0f) {
         puni->m_PrevMode = puni->m_Mode;
@@ -399,7 +401,7 @@ void puniModePiyori(Puni* puni) {
         return;
     }
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // starts
         if (puni->m_Flags & PUNI_FLAG_Teki) {
             puni->m_ModeWait = PUNI_PIYORI_TIME;
             puni->m_Anim = POSE_END_NUM;
@@ -410,7 +412,7 @@ void puniModePiyori(Puni* puni) {
         }
         puni->m_SubMode = 5;
         return;
-    case 2: {
+    case 2: {  // dizzy
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         puni->m_ModeWait -= step;
         if (puni->m_ModeWait <= 0.0f) {
@@ -420,7 +422,7 @@ void puniModePiyori(Puni* puni) {
         }
         return;
     }
-    case 5:
+    case 5:  // over
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
             if (!(puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE)) {
@@ -505,8 +507,9 @@ static inline void ReturnFromTrap(Puni*& puni) {
         segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
         CollisionResult result;
         onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                 !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_PartWord) != 'c' &&
-                 (result.m_Hit.m_Attribute & 0x80000000);
+                 !(result.m_Hit.m_Attribute & 8) &&
+                 static_cast<char>(result.m_Hit.m_PartWord) != collision::hit::MATERIAL_WATERDEEP &&
+                 (result.m_Hit.m_Attribute & collision::hit::COL_FLAG_IGNORE_WATERSURFACE);
     }
     if (onTrap) {
         const math::Vec3& spot = g_PuniSystem->m_HamariPos;
@@ -525,14 +528,14 @@ static inline void ReturnFromTrap(Puni*& puni) {
 /** One frame of resting until the HP are back; a near enemy makes it run. */
 void puniModeRecover(Puni* puni) {
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // starts
         if (g_IsMri05) {
             ReturnFromTrap(puni);
         }
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_SubMode = 1;
         break;
-    case 1:
+    case 1:  // rests
         if (!(puni->m_Hp * 100 / puni->m_MaxHp < PUNI_SAFE_RATE)) {
             puni->m_Mode = PUNI_MODE_NORMAL;
             puni->m_Anim = POSE_NOM2_NUM;
@@ -577,7 +580,7 @@ void puniModeDead(Puni* puni) {
     if (puni->m_SubMode != 0) {
         return;
     }
-    // The Down voice, written out per kind (each call with a sound fade of its own); an inactive puni
+    // The Down voice, written out per kind (each call with a sound fade of its own); an inactive Puni
     // leaves its state as it is.
     s32 no = puni->m_Number;
     if (no < DUMMY_NUM) {

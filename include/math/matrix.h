@@ -252,7 +252,7 @@ inline Mtx44 Mtx43::ToMatrix4x4f(const Mtx43& value) {
 }
 
 /** The inverse of `m`; `pOutDeterminant` gets its determinant. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pOutDeterminant,
                                                                       const float32x4x4_t& m) {
     using namespace nn::util::neon;

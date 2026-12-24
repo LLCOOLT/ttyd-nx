@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hennya: fixed data for the battle data module.
+// The battle unit data file enemy/hennya (Spunia): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,8 @@ data::BATTLEDATA hennya_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hennya("ENEMY_HENNYA_BASIC_PARAM", 0, "ENEMY_HENNYA_REGIST_STATUS", 1, "hennya_parts",
-                              "hennya_init_event", hennya_data_table);
+data::UNITFIXDATA unit_hennya("ENEMY_HENNYA_BASIC_PARAM", UNITATTR_NULL, "ENEMY_HENNYA_REGIST_STATUS", 1,
+                              "hennya_parts", "hennya_init_event", hennya_data_table);
 
 }  // namespace enemy
 }  // namespace unit

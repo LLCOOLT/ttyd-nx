@@ -11,6 +11,7 @@ u8 s_Moving[0x200];
 
 }  // namespace
 
+/** Sorts the `num` elements of `size` bytes at `base`. At most 3072 elements of at most 512 bytes. */
 void qqsort(void* base, size_t num, size_t size, QQSortCompare compare) {
     s_Compare = compare;
     // An early return here lays the return block out after the test instead of at the end.

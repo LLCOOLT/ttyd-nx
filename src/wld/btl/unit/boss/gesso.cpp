@@ -1,4 +1,4 @@
-// The battle unit data file boss/gesso: fixed data for the battle data module.
+// The battle unit data file boss/gesso (Blooper): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -21,8 +21,8 @@ data::BATTLEDATA gesso_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gesso("ENEMY_GESSO_BASIC_PARAM", 0x200000, "ENEMY_GESSO_REGIST_STATUS", 1, "bossGesso_parts",
-                             "bossGesso_init_event", gesso_data_table);
+data::UNITFIXDATA unit_gesso("ENEMY_GESSO_BASIC_PARAM", UNITATTR_NoSpin, "ENEMY_GESSO_REGIST_STATUS", 1,
+                             "bossGesso_parts", "bossGesso_init_event", gesso_data_table);
 
 }  // namespace boss
 }  // namespace unit

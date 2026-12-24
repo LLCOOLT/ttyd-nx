@@ -1,4 +1,5 @@
-// gfx::GerstnerWaveComponent.
+// gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four Gerstner waves.
+// Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user values.
 
 #include "gfx/gerstner_wave_component.h"
 
@@ -35,7 +36,7 @@ GerstnerWaveComponent::~GerstnerWaveComponent() {
     m_Sampler.finalize();
 }
 
-/** The scope's property and name from the startup data; the archive reads it. */
+/** Reads `scope` with its name through an archive over its property set of the startup data. */
 template <typename Scope>
 static inline void FindWaveProperty(Scope& scope, const char* id, size_t length) {
     std::string& name = scope.name;
@@ -106,8 +107,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     const char* mapId = mapName.c_str();
     size_t mapLength = std::strlen(mapId);
 
-    // The waves are the map's parameters.
-    // The kind, the archive, the property and its name in one block (as the renderer's scopes).
+    // The kind, the archive, the property and its name are kept in one block.
     struct {
         s32 kind = 6;
         ParamArchive archive = {nullptr, nullptr, false};
@@ -165,7 +165,7 @@ void GerstnerWaveComponent::calc() {
 
         m_Model->setShapeEffectParams(shape.m_ShapeIndex, shape.m_MeshFog[0], shape.m_MeshFog[1], 0.0f);
         float32x4_t meshColor = vld1q_f32(shape.m_MeshFogColor);
-        // FAKE: keeps the q load and its lane moves (VectorCombine would scalarise them).
+        // FAKE: FAKE_KEEP_VECTOR has no effect; it keeps the four numbers together.
         FAKE_KEEP_VECTOR(meshColor);
         m_Model->setShapeClipParams(shape.m_ShapeIndex, vgetq_lane_f32(meshColor, 0), vgetq_lane_f32(meshColor, 1),
                                     vgetq_lane_f32(meshColor, 2), 1.0f);
@@ -174,7 +174,7 @@ void GerstnerWaveComponent::calc() {
 
 /** Binds the shape's constants and the scene's depth for the draws of type 9. */
 void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (collectType != 9) {
+    if (collectType != COLLECT_TYPE_DEFAULT) {
         return;
     }
     auto it = m_Shapes.begin();

@@ -22,6 +22,7 @@ Group::~Group() {
     Clear();
 }
 
+/** Drops the requests not run yet. */
 void Group::Clear() {
     if (!m_Initialized) {
         return;
@@ -35,6 +36,7 @@ void Group::Clear() {
     m_Initialized = false;
 }
 
+/** Makes the group loader. */
 Group* Group::Create(Manager* owner) {
     s_Instance = new (Alloc(sizeof(Group), ALLOC_ALIGNMENT)) Group(owner);
     return s_Instance;
@@ -51,6 +53,7 @@ void Group::Initialize() {
 /** Has nothing to take down. */
 void Group::Finalize() {}
 
+/** Runs the queued requests; whether none are left. */
 void Group::Update() {
     if (m_Updating) {
         return;
@@ -181,6 +184,7 @@ bool Group::IsDone() {
     return done;
 }
 
+/** Queues a push of the level `name` unless it is pushed, and a pop back to it if it is. */
 void Group::Push(const char* name) {
     PushLevel(name);
 }
@@ -227,6 +231,7 @@ void Group::PopLevel(const char* name) {
     m_Mutex.Unlock();
 }
 
+/** Queues the loading of the item `name` unless it is loaded, and of the group file `name`. */
 void Group::LoadItem(const char* name) {
     s32 archive;
     void* data;

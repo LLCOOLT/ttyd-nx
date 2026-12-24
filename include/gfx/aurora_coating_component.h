@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::AuroraCoatingComponent (RTTI name): draws chosen shapes of a model with the "aurora_coating" shading
+// gfx::AuroraCoatingComponent: draws chosen shapes of a model with the "aurora_coating" shading
 // model of the "aurora_sheet" archive and writes its settings to their effect and clip parameters. Member
 // names are invented.
 
@@ -15,13 +15,13 @@ namespace gfx {
 
 class AuroraCoatingComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x2e;
     AuroraCoatingComponent();
     ~AuroraCoatingComponent() override;
     /** Writes the settings to the parameters of every shape of m_Shapes. */
     void calc() override;
-    /** Loads m_Shader for the shapes of m_Shapes drawn with variant 0. */
+    /** Loads m_Shader for the shapes of m_Shapes drawn with the material's own shader (MODEL_SHADER_BASE). */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     /**
      * Takes the settings from the user data of shape `shapeIndex`'s material and the shader options from its

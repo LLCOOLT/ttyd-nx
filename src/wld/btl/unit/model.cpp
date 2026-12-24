@@ -26,7 +26,7 @@
 #include "wld/res/manager.h"
 #include "snd/sound_signal.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, in the file that has the code in the original.
 template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;
 
 namespace wld {
@@ -46,14 +46,17 @@ inline gfx::models::DefaultObj* GetObj(Model* model) {
     return model->m_ModelLoads.m_Model.get()->getCurrentObj();
 }
 
-/** The suffixes of a footstep's sound by the stage's ground, for a model under and over y -2.5. */
+// Below this height (in display units) a model stands among the audience, in front of the stage.
+const f32 AUDIENCE_GROUND_Y = -2.5f;
+
+/** The endings of the footsteps' sounds by the stage's size (PouchData::batStageSet), among the audience. */
 const char* const s_FootstepSuffixLow[] = {
     "_AudienceGymnasium",
     "_AudienceSmallTheater",
     "_AudienceLargeTheater",
     "_AudienceOperaHouse",
 };
-/** The endings of the footstep sounds by stage set. */
+/** The same on the stage. */
 const char* const s_FootstepSuffixHigh[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -115,7 +118,7 @@ void PlayFootstep(Model* chr) {
         if (signal != nullptr && signal->m_LastFrame == 1) {
             f32 y = chr->m_Position.GetY();
             s32 set = pouch::g_PouchData->batStageSet;
-            const char* suffix = (y < -2.5f ? s_FootstepSuffixLow : s_FootstepSuffixHigh)[set];
+            const char* suffix = (y < AUDIENCE_GROUND_Y ? s_FootstepSuffixLow : s_FootstepSuffixHigh)[set];
             char seName[0x100];
             strcpy(seName, signal->m_LastLabel);
             strcat(seName, suffix);
@@ -170,12 +173,10 @@ void Model::init(const char* name, const char* modelId) {
             }
         }
     }
-    // The load runs in the resource category 1.
-    res::PushCategory(1);
-    m_ModelLoads.setup(m_ModelData, false, nullptr, false,
-                       nullptr);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
+    m_ModelLoads.setup(m_ModelData, false, nullptr, false, nullptr);
     res::g_ResManager->popCategory();
-    m_Direction.setPeraType(m_ModelData->m_Files->m_Kind == 1 ? 5 : 1);
+    m_Direction.setPeraType(m_ModelData->m_Files->m_Kind == 1 ? chr::PeraType_3D : chr::PeraType_Normal);
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
@@ -190,7 +191,7 @@ void Model::init(const char* name, const char* modelId) {
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;
-    m_RotOrder = 3;
+    m_RotOrder = 3;  // chr::ROTATE_ZXY
     hide();
     m_UpdateEnabled = true;
     m_StateManager.change(MODEL_STATE_INIT);
@@ -213,7 +214,7 @@ void Model::setup() {
         }
         chr::pera_model::SetEffectEnable(&m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, goldCount > 0);
     }
-    // Every name is compared, also after one was found.
+    // The bosses that charge up: Hooktail, Cortez and the bones.
     const char* id = m_ModelData->id;
     bool charge = strcmp(id, "c_gonbaba_b") == 0;
     if (strcmp(id, "c_korutesu1") == 0) {
@@ -232,16 +233,16 @@ void Model::setup() {
         gfx::util::AddChargeComponent(m_ModelLoads.m_Model->getCurrentObj());
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        // FAKE: the getter as in setModelFadeModeToOriginalOpacity: it keeps the empty-list test that
-        // the original has.
+        // FAKE: the model through a function of another file, inlined only when the program is linked: so the test for
+        // an empty list stays, as in the original.
         chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
             chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     if (m_ModelLoads.m_ModelKind == 1) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
-            // FAKE: the out-of-line handle getter, inlined at the link: the original looks the first
-            // object's model up apart from the count's.
+            // FAKE: the handle's getter as a function of another file, inlined only when the program is linked: the
+            // original looks the model up again here.
             base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_ModelLoads.m_Model));
             model->m_Objs[i]->obj->enablePeraShadow(true);
         }
@@ -310,14 +311,13 @@ void Model::setModelFadeModeToOriginalOpacity() {
     if (obj == nullptr) {
         return;
     }
-    // The fade component (component id 6) is made the first time, bound to the model looked up again.
+    // The fade component is made the first time.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
-        // link, it keeps the empty-list test that the original has.
+        // FAKE: the model through a function of another file, as in setup.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
-    GetObj(this)->m_FadeType = 4;
+    GetObj(this)->m_FadeType = 4;  // keeps the materials' own opacity
 }
 
 void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {

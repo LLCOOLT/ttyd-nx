@@ -1,4 +1,5 @@
-// gfx::TransferObj, and the shader variation helpers (gfx::ShaderVariations).
+// gfx::TransferObj, a render object whose owner gives it its functions, and gfx::ShaderVariations, the
+// programs of every combination of a shader's options.
 
 #include "gfx/transfer_obj.h"
 
@@ -17,7 +18,6 @@ TransferObj::TransferObj(Manager& manager) : RenderObj(manager) {
     m_IsPaused = true;
 }
 
-/** The std::function members destroy themselves. */
 TransferObj::~TransferObj() {}
 
 /** Nothing to wait for: the caller may delete the object at once. */
@@ -63,15 +63,14 @@ void TransferObj::drawPost(CommandBuffer& buffer) {
 
 /** Adds a shader option with `count` possible values, which multiplies the number of variations. */
 void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
-    // FAKE: mirror std::vector fast path and extend name/length liveness so RegAllocGreedy assigns
-    // x22=length, x23=name, x24=old_size_bytes as in the original.
+    // FAKE: std::vector::push_back written out on the vector's three pointers.
     Option** vec = reinterpret_cast<Option**>(&m_Options);
     if (vec[1] < vec[2]) {
         Option* end = vec[1];
         *end = Option{name, length, count};
         vec[1] = end + 1;
         FAKE_USE_VOLATILE(name);
-        // FAKE: an empty asm reads `length` here, so that it stays live up to this point.
+        // FAKE: FAKE_USE_VOLATILE has no effect; it decides which value is kept in which register.
         FAKE_USE_VOLATILE(length);
     } else {
         m_Options.emplace_back(Option{name, length, count});
@@ -122,7 +121,7 @@ void ShaderVariations::setOptions(const Combination& combination, s32 level) {
 }
 
 /** Adds the value of the next option, which has `count` values, to the combination's index. */
-// FAKE: out of line here, so that ReflectionObj::draw inlines it only at the link.
+// FAKE: in this file so that ReflectionObj::draw only gets it inlined at the link.
 void ShaderVariations::Combination::add(s32 value, s32 count) {
     m_Values[m_Depth++] = value;
     m_Index += m_Stride * value;

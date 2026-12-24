@@ -1,4 +1,5 @@
-// gfx::GIVolumes.
+// gfx::GIVolumes: the volumes of global illumination, kept in 1x1x1 volume textures that the GPU accumulates
+// into, with the constant buffers that clear them.
 
 #include "gfx/gi_volumes.h"
 
@@ -179,8 +180,7 @@ void GIVolumes::draw(CommandBuffer& buffer) {
         s32 current2 = buffer.m_Current;
         weight = m_Weight->getSlot();
         buffer.m_Buffers[current2].SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
-        // FAKE: the first volume is written out before the loop: the original takes &m_LinearSampler.m_Slot
-        // after the first volume's getSlot, where a loop's LICM puts it before.
+        // FAKE: the first volume is written out before the loop.
         {
             s32 current3 = buffer.m_Current;
             weight = m_Volumes[0]->getSlot();

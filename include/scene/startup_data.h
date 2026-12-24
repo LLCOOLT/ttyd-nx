@@ -1,8 +1,7 @@
 #pragma once
 
 // scene::StartupData (the name is in data/functions.csv): the property sets the start-up data
-// provides by kind and name (gfx::TileBasedObj reads "dark_flame" of kind 7). Only declared;
-// the argument meanings past the name are not traced.
+// provides by kind and name (gfx::TileBasedObj reads "dark_flame" of KIND_OTHER).
 
 #include <string>
 
@@ -33,7 +32,7 @@ public:
     static const s32 KIND_WAVE = 6;               // wave.data
     static const s32 KIND_OTHER = 7;              // other.data ("optimization", "dark_flame")
 
-    /** How the names of a kind are looked up (0x28 bytes each). */
+    /** How the names of a kind are looked up. */
     struct Kind {
         const char* m_File;    // 0x00
         const char* m_Format;  // 0x08: "contents:/graphics/settings/render_params/%s.set", ...

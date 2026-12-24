@@ -24,6 +24,7 @@
 #include "wld/chr/handle.h"
 #include "wld/chr/key_control.h"
 #include "wld/chr/slit_model_ctrl.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/player/hammer.h"
 #include "wld/res/res.h"
 
@@ -46,7 +47,7 @@ class Player;
 }  // namespace fld
 
 namespace chr {
-// FAKE: Player's node is inlined there (see InlinesChrNode in wld/chr/chr.h).
+// FAKE: the player's type node is reached without a call (see InlinesChrNode in wld/chr/chr.h).
 template <>
 struct InlinesChrNode<fld::player::Player> {
     static constexpr bool value = true;
@@ -98,31 +99,76 @@ enum PlayerStateId {
     STATE_NUM = 0x21,
 };
 
-// What Player::m_LectureMask lets the player do in each lecture (SetLectureModeFor*).
-const u32 LECTURE_PLANE_MODE = 0x1ffdf5;
-const u32 LECTURE_PLANE_MODE_2 = 0x1fffe5;
-const u32 LECTURE_PLANE_MODE_3 = 0x17ffe5;
-const u32 LECTURE_SLIT_MODE = 0x1ffbff;
-const u32 LECTURE_HIP_ATTACK = 0x1bfffe;
-const u32 LECTURE_KAITEN_HAMMER = 0x1fffeb;
-const u32 LECTURE_ROLL_MODE = 0x1ffbef;
-const u32 LECTURE_ROLL_MODE_2 = 0x1fffee;
-const u32 LECTURE_JABARA_JUMP = 0x17ffee;
-const u32 LECTURE_SHIP_MODE = 0x1ff7f5;
-const u32 LECTURE_SHIP_MODE_2 = 0x1ff7e5;
-const u32 LECTURE_PARTY_ABILITY = 0x17ff7f;
-const u32 LECTURE_PARTY_ABILITY_KEEP = 0x15ff7f;
-const u32 LECTURE_PARTY_ABILITY_KEEP_AND_MOVE = 0x15ff6f;
-const u32 LECTURE_YOSHI = 0x1fffee;
-const u32 LECTURE_STOP = 0x1fffef;
+// The bits of the player's keys (PlayerKey: what he presses, and the masks of the actions turned off), with the
+// button each stands for (chr::KeyField::update).
+const u32 KEY_JUMP = 0x1;                 // A
+const u32 KEY_ACCESS = 0xa;               // A: talks, opens, enters
+const u32 KEY_ACCESS_NO_JUMP = 0x8;       // the part of KEY_ACCESS that counts while an access takes the jump's button
+const u32 KEY_HAMMER = 0x4;               // B
+const u32 KEY_WALK = 0x10;                // the stick out of its centre (chr::KEY_STICK)
+const u32 KEY_PARTY_HINT = 0x20;          // ZL: asks the partner for a hint
+const u32 KEY_MENU = 0x40;                // + or -
+const u32 KEY_PARTY_ABILITY = 0x80;       // X
+const u32 KEY_QUICK_MENU = 0x100;         // L: the ring of the partners
+const u32 KEY_PLANE_MODE = 0x200;         // Y
+const u32 KEY_SLIT_MODE = 0x400;          // ZR
+const u32 KEY_SHIP_MODE = 0x800;          // Y
+const u32 KEY_SHORTCUT_1 = 0x1000;        // left: the partner menu
+const u32 KEY_SHORTCUT_2 = 0x2000;        // up: the item menu
+const u32 KEY_SHORTCUT_3 = 0x4000;        // right: the badge menu
+const u32 KEY_SHORTCUT_4 = 0x8000;        // down: the journal
+const u32 KEY_STATUS = 0x10000;           // R: shows the status bar (Player::isEnableStatusShow)
+const u32 KEY_PARTY_ABILITY_HOLD = 0x20000;  // X held: the partner's ability goes on
+const u32 KEY_HIP_ATTACK = 0x40000;       // A in the air
+const u32 KEY_MODE_END = 0x80000;         // B: ends the plane and the roll mode, lets go of a bar, gets off Yoshi
+const u32 KEY_KOOPA_BREATH = 0x100000;    // B held: Bowser breathes fire
+const u32 KEY_ALL = 0x1fffff;
 
-// What PlayerKey::modeMask restricts in minigames, requests and lockers.
-const u32 MINIGAME_PLANE_MODE = 0x17fdaf;
-const u32 MINIGAME_SLIT_MODE = 0x1ffbae;
-const u32 MINIGAME_ROLL_MODE = 0x17ffae;
-const u32 MINIGAME_SHIP_MODE = 0x1fffaf;
-const u32 IRAI_HAMMER_ONLY = 0x1ffffb;
-const u32 LOCKER_OPEN_ONLY = 0x17ffe5;
+// The keys that open a menu, ask for a hint or start the partner's ability.
+const u32 KEYS_SHORTCUT = KEY_SHORTCUT_1 | KEY_SHORTCUT_2 | KEY_SHORTCUT_3 | KEY_SHORTCUT_4;
+const u32 KEYS_MENU = KEYS_SHORTCUT | KEY_QUICK_MENU | KEY_PARTY_ABILITY | KEY_MENU | KEY_PARTY_HINT;
+// Of these keys only one may be pressed at a time for a menu to open.
+const u32 KEYS_MENU_ALONE = KEYS_MENU | KEY_SHIP_MODE | KEY_PLANE_MODE | KEY_ACCESS_NO_JUMP;
+
+// Player::m_LectureMask in the lessons of a paper mode, a move or an ability (SetLectureModeFor*): every key is
+// off but the ones the lesson is about.
+const u32 LECTURE_PLANE_MODE = KEY_ALL & ~(KEY_PLANE_MODE | KEY_ACCESS);
+const u32 LECTURE_PLANE_MODE_2 = KEY_ALL & ~(KEY_WALK | KEY_ACCESS);
+const u32 LECTURE_PLANE_MODE_3 = KEY_ALL & ~(KEY_MODE_END | KEY_WALK | KEY_ACCESS);
+const u32 LECTURE_SLIT_MODE = KEY_ALL & ~KEY_SLIT_MODE;
+const u32 LECTURE_HIP_ATTACK = KEY_ALL & ~(KEY_HIP_ATTACK | KEY_JUMP);
+const u32 LECTURE_KAITEN_HAMMER = KEY_ALL & ~(KEY_WALK | KEY_HAMMER);
+const u32 LECTURE_ROLL_MODE = KEY_ALL & ~(KEY_SLIT_MODE | KEY_WALK);
+const u32 LECTURE_ROLL_MODE_2 = KEY_ALL & ~(KEY_WALK | KEY_JUMP);
+const u32 LECTURE_JABARA_JUMP = KEY_ALL & ~(KEY_MODE_END | KEY_WALK | KEY_JUMP);
+const u32 LECTURE_SHIP_MODE = KEY_ALL & ~(KEY_SHIP_MODE | KEY_ACCESS);
+const u32 LECTURE_SHIP_MODE_2 = KEY_ALL & ~(KEY_SHIP_MODE | KEY_WALK | KEY_ACCESS);
+const u32 LECTURE_PARTY_ABILITY = KEY_ALL & ~(KEY_MODE_END | KEY_PARTY_ABILITY);
+const u32 LECTURE_PARTY_ABILITY_KEEP = KEY_ALL & ~(KEY_MODE_END | KEY_PARTY_ABILITY_HOLD | KEY_PARTY_ABILITY);
+const u32 LECTURE_PARTY_ABILITY_KEEP_AND_MOVE =
+    KEY_ALL & ~(KEY_MODE_END | KEY_PARTY_ABILITY_HOLD | KEY_PARTY_ABILITY | KEY_WALK);
+const u32 LECTURE_YOSHI = KEY_ALL & ~(KEY_WALK | KEY_JUMP);
+const u32 LECTURE_STOP = KEY_ALL & ~KEY_WALK;
+
+// PlayerKey::modeMask in the minigames, the hammer request and at the lockers: every key is off but these.
+const u32 MINIGAME_PLANE_MODE = KEY_ALL & ~(KEY_MODE_END | KEY_PLANE_MODE | KEY_MENU | KEY_WALK);
+const u32 MINIGAME_SLIT_MODE = KEY_ALL & ~(KEY_SLIT_MODE | KEY_MENU | KEY_WALK | KEY_JUMP);
+const u32 MINIGAME_ROLL_MODE = KEY_ALL & ~(KEY_MODE_END | KEY_MENU | KEY_WALK | KEY_JUMP);
+const u32 MINIGAME_SHIP_MODE = KEY_ALL & ~(KEY_MENU | KEY_WALK);
+const u32 IRAI_HAMMER_ONLY = KEY_ALL & ~KEY_HAMMER;
+const u32 LOCKER_OPEN_ONLY = KEY_ALL & ~(KEY_MODE_END | KEY_WALK | KEY_ACCESS);
+
+// Bits of the player's Chr::m_StatusFlags beside chr::STATUS_*: set with STATUS_JUMP as a jump, or a stroke of the
+// swimming Bowser, starts. It is cleared with the others of the air; nothing reads it.
+const u32 STATUS_JUMP_STARTED = 0x100;
+// What the states clear once the player is on the ground or changes his shape.
+const u32 STATUS_IN_AIR_MASK =
+    chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | STATUS_JUMP_STARTED;
+// The attribute of the bars the spring jump grabs (AirUp::postCollision, Player::getCollisionMask).
+const u64 ATTRIBUTE_JABARA_GRAB_SOLID = 1ull << 52;
+// What a stop sets and its end clears (Player::updateStop). Nothing in the field sets bit 0x10000000.
+const u32 STATUS_STOP_MASK = 0x10000000 | chr::STATUS_NO_CTRL | chr::STATUS_NO_HIT_MAP | chr::STATUS_NO_TOUCH |
+                             chr::STATUS_CHECK_MOBJ;
 
 // The groups of the player's "." hit shape (m_Group, m_CollideMask): its own, and
 // while it hides in Vivian's shadow (beginVivianHide).
@@ -146,19 +192,9 @@ const u32 STOP_WAIT_LANDING = 0x1;
 const u32 STOP_WAIT_NO_INTERRUPT = 0x200;  // Player::isLowPriorityStop fails while set
 const u32 STOP_WAIT_STATE = 0x80;        // waits until no mode change or ability state runs
 const u32 STOP_WAIT_NO_MOVE = 0x2;       // requestStop's noMove
-const u32 STOP_WAIT_NO_HIT = 0x100;      // requestStop's noHit (also status bit 0x10000)
+const u32 STOP_WAIT_NO_HIT = 0x100;      // requestStop's noHit (also chr::STATUS_NO_TOUCH)
 const u32 STOP_WAIT_AIR = 0x400;         // set as the stop's end first finds the player off the ground
 const u32 STOP_WAIT_DEFER = 0x8000;      // the request waits
-
-// Bits of PlayerKey::keys and PlayerKey::disabled that the actions test.
-const u32 BUTTON_JUMP = 0x1;
-const u32 BUTTON_HAMMER = 0x4;
-const u32 BUTTON_STATUS = 0x10000;  // shows the status bar (Player::isEnableStatusShow)
-const u32 BUTTON_PARTY_ABILITY = 0x20000;  // held: the partner's ability goes on
-const u32 BUTTON_HIP_ATTACK = 0x40000;
-const u32 BUTTON_KOOPA_BREATH = 0x100000;  // held: Bowser breathes fire
-// The buttons that open a menu or a shortcut: only one of them may be pressed at a time.
-const u32 BUTTONS_SHORTCUT_MASK = 0xfbe8;
 
 // Bits of StopWait::keepFlags.
 const u32 STOP_KEEP_HAMMER = 0x400;  // player::HammerKeep
@@ -245,7 +281,7 @@ struct ActionParam {
 static_assert(sizeof(ActionParam) == 0x50, "ActionParam layout");
 static_assert(offsetof(ActionParam, ototoCount) == 0x24, "ActionParam layout");
 static_assert(offsetof(ActionParam, ototoRotY) == 0x40, "ActionParam layout");
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const ActionParam g_ActionParam;
 
 /**
@@ -899,13 +935,6 @@ struct PlayerKey {
 };
 static_assert(offsetof(PlayerKey, forceMask) == 0x44, "PlayerKey layout");
 
-// Bits of PlayerKey::keys and PlayerKey::disabled (named after the player's switches that turn
-// them off).
-const u32 KEY_JUMP = 0x1;
-const u32 KEY_ACCESS = 0xa;
-const u32 KEY_HAMMER = 0x4;
-const u32 KEY_WALK = 0x10;
-
 /** The handle of the player's damage event: the destructor stops the event if it still runs. */
 class DamageEventHandle : public as::ContextHandle {
 public:
@@ -1001,7 +1030,7 @@ public:
     bool isLowPriorityStop();
     /** isFree under the name the NPCs' EventWait and Talking states use. */
     bool isFreeMove() { return isFree(); }
-    /** The status bar can be shown now (BUTTON_STATUS). */
+    /** The status bar can be shown now (KEY_STATUS). */
     bool isEnableStatusShow();
     /**
      * The falls into water, an abyss and lava: as startTogeFall, with "damage::water", "damage::abyss" and
@@ -1304,7 +1333,7 @@ public:
         };
     };
     u8 pad_f2b;
-    u32 m_LectureMask = 0;              // 0xf2c (LECTURE_*)
+    u32 m_LectureMask = 0;              // 0xf2c: the keys off in a lesson (LECTURE_*)
     bool m_DisableJump = false;             // 0xf30
     bool m_DisableAccess = false;           // 0xf31
     bool m_DisableWalk = false;             // 0xf32
@@ -1502,8 +1531,8 @@ public:
 static_assert(offsetof(Player, m_AutoDisposList) == 0x13b0, "Player layout");
 static_assert(offsetof(Player, m_YoshiFlyEndTime) == 0x1480, "Player layout");
 
-// FAKE: false, from another unit (style.cpp): inlined at link time only, it keeps the constructor's
-// clears of the switches in pieces until then.
+// FAKE: always false, but from another file (style.cpp), so that the constructor's clears of the switches stay
+// apart.
 bool SwitchOff();
 
 /** The roll's top speed and acceleration now (RollWork::updateSpeed). */

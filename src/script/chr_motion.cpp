@@ -31,9 +31,11 @@ static inline void SetAnimeSignals(Chr* chr, bool noSoundSignal, bool noEffectSi
     }
 }
 
-// Plays an animation of a character on channel `index`, unless it is playing already. The flags
-// leave out its sounds or its effects.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Plays an animation of a character on channel `index`, unless it is playing already. The flags leave out its
+ * sounds or its effects.
+ */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                             bool noEffectSignal) {
     if (Chr* chr = handle.get()) {
@@ -44,10 +46,11 @@ __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as
     as::Context::current()->done();
 }
 
-// Plays an animation of a character on channel `index`, blending into it over `fadeFrame` frames.
-// The flags leave out its sounds or its effects.
-// FAKE: noinline: main calls it out of line; inlined, Context::current() is inlined late and its
-// null tests are dropped.
+/**
+ * Plays an animation of a character on channel `index`, blending into it over `fadeFrame` frames. The flags
+ * leave out its sounds or its effects.
+ */
+// FAKE: noinline: the game calls it out of line. Inlined, the tests for a missing script context are dropped.
 __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                                  bool noEffectSignal, f32 fadeFrame) {
     Chr* chr = handle.get();
@@ -57,9 +60,11 @@ __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, con
     as::Context::current()->done();
 }
 
-// Plays an animation of a character on channel `index` from the start, even if it is playing
-// already. The flags leave out its sounds or its effects.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Plays an animation of a character on channel `index` from the start, even if it is playing already. The
+ * flags leave out its sounds or its effects.
+ */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                                  bool noEffectSignal) {
     Chr* chr = handle.get();
@@ -293,7 +298,6 @@ static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
     }
     context->done();
 }
-
 
 /**
  * Whether a character's animation has played through once. An animation of a single picture counts as ended.

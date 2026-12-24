@@ -1,7 +1,7 @@
 #pragma once
 
 // gfx::ReflectionCoatingComponent: binds a reflection texture to the shapes whose material has a "Coating"
-// user value (RTTI name). Member names are invented.
+// user value. Member names are invented.
 
 #include <vector>
 
@@ -14,7 +14,7 @@ namespace gfx {
 
 class ReflectionCoatingComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x24;
     /** A shape that is drawn with the coating. */
     struct Coating {
@@ -25,9 +25,6 @@ public:
 
     ReflectionCoatingComponent();
     ~ReflectionCoatingComponent() override;
-
-    // The shader type of the coating pass, the only one beginShape binds for.
-    static const u64 COATING_SHADER_TYPE = 0x10;
 
     /**
      * Adds a coating for shape `shapeIndex` of `model` with the "DM" texture of its material's "Coating"

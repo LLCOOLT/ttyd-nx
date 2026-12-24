@@ -61,8 +61,7 @@ public:
     virtual void UpdateMatrix(Listener* listener) = 0;
 
 protected:
-    // FAKE: the fields set by a base constructor, so they are stored before the vtable pointer as in
-    // the original's Sound3DListenerNX ctor (stp of both, then the vptr).
+    // FAKE: a base class sets the fields, so that they are stored before the pointer to the virtual functions.
     Sound3DListener(s32 archive, s32 index) : m_Index(index), m_Archive(archive) {}
 
 public:
@@ -213,7 +212,7 @@ public:
             u8 m_Flags[4];
         };
 
-        /** Inline, emitted out of line: the pool's Alloc calls it without knowing what it writes. */
+        /** The defaults: nothing changed. */
         Params() {
             m_StartOffset = 0.0f;
             m_Rate = 1.0f;
@@ -299,7 +298,8 @@ public:
     s32 m_SoundId;        // 0x14
     u8 pad_18[0x1c - 0x18];
     s32 m_DelayTime;  // 0x1c
-    /** The toolkit's defaults, before the constructor clears it all. */
+    // Unknown: what the toolkit keeps in the m_Toolkit* members, more options of its start info; the sound library
+    // never sets them.
     u64 m_ToolkitDefaults[2] = {};  // 0x20
     s64 m_ToolkitIds[2] = {-1, -1};  // 0x30
     // The external path of the stream (m_StreamPathBuffer once SetParams built one).
@@ -383,9 +383,7 @@ public:
 class SoundVoiceNX : public SoundVoice {
 public:
     SoundVoiceNX() {
-        // FAKE: the original finds the slots' wave data a slot's size apart from the
-        // first one, all four addresses before any clearing, so the voice and the first wave data
-        // are cleared with one memset and the other three after it.
+        // FAKE: the addresses of the four slots' wave data are taken before anything is cleared.
         WaveData* data[4];
         data[0] = &m_WaveSlots[0].m_Data;
         for (s32 i = 1; i < 4; i++) {
@@ -472,9 +470,11 @@ public:
     virtual void SetTrackVolume(u32 tracks, f32 volume, s32 frames) = 0;
     /** The play position in milliseconds, less `offset` frames (10). */
     virtual f32 GetPlayPosition(s32 offset) = 0;
-    virtual bool IsDurationKnown() = 0;
-    virtual void ResetDuration() = 0;
+    /** Whether the sound has looped since it started (11), forgets that it has (12), whether its data loops (13). */
+    virtual bool HasLooped() = 0;
+    virtual void ResetLooped() = 0;
     virtual bool IsLoop() = 0;
+    /** Whether another handle still has a sound (14). */
     virtual bool IsHandleAttached(SoundHandle* handle) = 0;
     virtual void ApplyPriority(s32 priority) = 0;
     /** Counts the play time from now (16), and adds this frame's (17). */
@@ -501,7 +501,7 @@ class SoundHandleNX : public SoundHandle {
 public:
     SoundHandleNX()
         : m_Lpf(0.0f), m_Biquad(0.0f), m_BiquadType(0), m_Timing(false), m_LastTick(0),
-          m_PlayTime(0.0f), m_Duration(0.0f), m_DurationKnown(false) {}
+          m_PlayTime(0.0f), m_LastPosition(0.0f), m_HasLooped(false) {}
     ~SoundHandleNX() override;
 
     void Detach() override;
@@ -513,10 +513,10 @@ public:
     void Stop(s32 frames) override;
     void SetTrackVolume(u32 tracks, f32 volume, s32 frames) override;
     f32 GetPlayPosition(s32 offset) override;
-    /** Whether m_Duration holds a value (slot 11). */
-    bool IsDurationKnown() override;
-    /** Forgets m_Duration (slot 12). */
-    void ResetDuration() override;
+    /** Whether the play position has gone back since the sound started, that is the sound has looped (11). */
+    bool HasLooped() override;
+    /** Forgets that the sound has looped (12). */
+    void ResetLooped() override;
     bool IsLoop() override;
     bool IsHandleAttached(SoundHandle* handle) override;
     void ApplyPriority(s32 priority) override;
@@ -534,8 +534,9 @@ public:
     bool m_Timing;
     s64 m_LastTick;
     f32 m_PlayTime;
-    f32 m_Duration;
-    bool m_DurationKnown;
+    // The play position at the last update, and whether it has gone back since the start.
+    f32 m_LastPosition;
+    bool m_HasLooped;
     u8 pad_51[0x58 - 0x51];
 };
 static_assert(sizeof(SoundHandleNX) == 0x58, "SoundHandleNX layout");

@@ -1,3 +1,5 @@
+// wld::cam::Manager: the stack of camera states of the field and the changes between them.
+
 #include "wld/cam/manager.h"
 
 #include <new>
@@ -449,14 +451,14 @@ Manager::Manager(gfx::CameraController* controller)
     m_ListenerPos._v = nn::util::neon::VectorSet(0.0f, -100000.0f, 0.0f);
 }
 
-// The move type of a change whose rotation swings as it settles (the cam natives' 0x1011).
+// The move type of a change that swings past its end a few times as it settles.
 const u32 MOVE_TYPE_SWING = 0x1011;
 
 static f32 CalcSwingRate(f32 count, f32 frames);
 
 /**
- * Starts `road` on `data` from nothing: every layer off, the default tuning, no search (the GameCube game's
- * camRoadInit).
+ * Starts `road` on `data` from nothing: the bottom layer off, the default tuning, no search, every play model
+ * shown (the GameCube game's camRoadInit).
  */
 static inline void StartRoad(RoadCamera* road, RoadData* data) {
     road->m_Data = data;
@@ -472,8 +474,8 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     play->m_BlendSpeed = 0.0f;
     play->m_MoveFactor = 0.0f;
     play->m_MoveFactorLast = 0.0f;
-    play->m_LimitRateA = 1.0f;
-    play->m_LimitRateB = 1.0f;
+    play->m_EndLimitRate = 1.0f;
+    play->m_SideLimitRate = 1.0f;
     play->reserved_120 = 0;
     play->m_From = nullptr;
     road->m_Top = 0;
@@ -708,9 +710,8 @@ void Manager::checkAnim() {
     }
 }
 
-/** nn::util::CosEst, with the sign on the right of the last product. */
-// FAKE: the constant_p test is always false and folds only in the link's LowerConstantIntrinsics; until then it keeps
-// Reassociate from putting the sign first.
+/** The cosine of `radian`, as nn::util::CosEst works it out. */
+// FAKE: written out again so that the last product has the sign on the right.
 static inline f32 CalcSwingCosRad(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -721,11 +722,11 @@ static inline f32 CalcSwingCosRad(f32 radian) {
     y = nn::util::detail::CosCoefficients[3] + x2 * y;
     y = x2 * y - nn::util::detail::CosCoefficients[4];
     y = x2 * y + 1.0f;
-    // FAKE: __builtin_constant_p is false, but clang folds it only late, so the test stays until then.
+    // FAKE: __builtin_constant_p is always false; it keeps the compiler from swapping the two factors.
     return y * (__builtin_constant_p(y) ? y : sign);
 }
 
-/** The rate of a swinging change of rotation at `count` of `frames`. */
+/** What is left of a swinging change after `count` of `frames` frames: a cosine that dies away. */
 static f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
     f32 cosine = CalcSwingCosRad(angle);

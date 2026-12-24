@@ -1,4 +1,4 @@
-// gfx::Texture.
+// gfx::Texture: an nn::gfx texture, its views and their descriptor slots.
 
 #include "gfx/texture.h"
 
@@ -9,8 +9,7 @@
 namespace gfx {
 
 /** Makes the texture `arg` describes in the manager's texture memory. */
-// FAKE: noinline: keeps ThinLTO from importing it, so that callers do not see `arg` as only read and reload
-// its fields after the call, as the original does.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));
@@ -33,7 +32,7 @@ void Texture::initialize(const TextureInitArg& arg) {
 }
 
 /** Makes the texture `arg` describes in `memory`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));

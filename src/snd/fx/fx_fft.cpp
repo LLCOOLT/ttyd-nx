@@ -60,6 +60,7 @@ FxFFT::~FxFFT() {
     m_Samples.reset(nullptr);
 }
 
+/** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
 inline void FxFFT::AddSamples(const int32_t* samples, size_t count) {
     if (m_FFTSize == 0) {
         return;
@@ -110,6 +111,10 @@ void FxFFT::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     Analyze(1);
 }
 
+/**
+ * Transforms the next block of the ring into the spectrum: its maximum with `mode` 1, else the
+ * sum divided by the blocks taken; the hold keeps every maximum.
+ */
 void FxFFT::Analyze(int mode) {
     int start = m_ReadPos;
     int used = m_WritePos - start + (m_WritePos < start ? RING_SIZE : 0);
@@ -155,6 +160,7 @@ void FxFFT::Analyze(int mode) {
     }
 }
 
+/** `value` in decibels, no lower than the floor. */
 float FxFFT::ToDecibels(float value) {
     if (value > 0.0f) {
         float level = 20.0f * std::log10(value);
@@ -170,7 +176,7 @@ float FxFFT::ToDecibels(float value) {
 namespace snd {
 namespace fx {
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) FFT::FFT() : m_Size(0), m_Window(), m_WindowSum(0.0f), m_SinTable(), m_BitReverse() {}
 
 FFT::~FFT() {
@@ -200,8 +206,7 @@ void FFT::Initialize(s32 size, s32 window) {
     s32 half = n / 2;
     s32 quarter = n / 4;
     s32 eighth = n / 8;
-    // nn::util::SinEst written out here: through the always_inline helper, ReduceRadian is
-    // simplified on its own first and its radian * Float1Divided2Pi comes out commuted.
+    // nn::util::SinEst written out here, which only fixes the order of a multiplication.
     f32 t;
     {
         f32 radian = 3.1415927f / n;
@@ -229,8 +234,7 @@ void FFT::Initialize(s32 size, s32 window) {
     f32 c = table[quarter] = 1.0f;
     s = table[0] = 0.0f;
     {
-        // FAKE: two walking pointers and a 64-bit counter compared as s32. The original's preheader
-        // computes the 64-bit trip count before the up pointer.
+        // FAKE: two pointers walk through the table and a 64-bit counter counts, only for the order before the loop.
         f32* up = table;
         f32* down = table + quarter;
         for (s64 i = 1; static_cast<s32>(i) < eighth; i++) {
@@ -310,8 +314,8 @@ static inline void BlackmanHarrisWindow(f32* window, s32 n) {
 }
 
 /** The estimated cosine of an angle in radians. */
-// FAKE: nn::util::CosEst with the coefficients read into locals first and the polynomial as one
-// expression (the name is invented), only for the choice of registers.
+// FAKE: nn::util::CosEst with the coefficients read first and the polynomial as one expression, only for the choice
+// of registers.
 static inline __attribute__((always_inline)) f32 FlatCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -372,6 +376,7 @@ void FFT::MakeWindow(s32 type) {
     m_WindowSum = sum / m_Size;
 }
 
+/** Windows `real` and transforms it in place, with `imag` as the imaginary part. */
 void FFT::Transform(f32* real, f32* imag) {
     s32 n = m_Size;
     const f32* window = m_Window.get();
@@ -410,7 +415,8 @@ void FFT::Transform(f32* real, f32* imag) {
     }
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+/** The magnitude of the first half of the spectrum, scaled by 2 / size. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) void FFT::GetMagnitude(f32* out, const f32* real, const f32* imag) {
     for (s32 i = 0; i < m_Size / 2; i++) {
         out[i] = std::sqrt(real[i] * real[i] + imag[i] * imag[i]) / (m_Size / 2);

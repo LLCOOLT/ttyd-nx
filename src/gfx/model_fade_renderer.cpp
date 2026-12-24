@@ -1,5 +1,5 @@
-// gfx::ModelFadeRenderer: the models that fade in or out. The functions stand in the order in which the
-// game's lambda types are numbered.
+// gfx::ModelFadeRenderer: the models that fade in or out. Keep the functions in this order: the names of the
+// file's lambdas are numbered by it.
 
 #include "gfx/model_fade_renderer.h"
 
@@ -21,7 +21,7 @@ static_assert(offsetof(ModelFadeRenderer, m_OpaqueBlend) == 0x720, "");
 static_assert(offsetof(ModelFadeRenderer, m_Speed) == 0x760, "");
 
 /** Clears the renderer's texture and draws into it from here on, with the depth of the scene's frame. */
-// FAKE: always_inline: the original has the clear and the target set up written out in both passes.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) void ModelFadeRenderer::bindTarget(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth;
     {
@@ -40,7 +40,9 @@ __attribute__((always_inline)) void ModelFadeRenderer::bindTarget(CommandBuffer&
 bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
-            return (e->m_BlendType == 0 || e->m_BlendType == 6) && e->m_ShaderType == 0x18;
+            return (e->m_BlendType == element::BLEND_TYPE_OPAQUE ||
+                    e->m_BlendType == element::BLEND_TYPE_G_TRANS) &&
+                   e->m_RenderCategory == RENDER_CATEGORY_FADE;
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count == 0) {
@@ -49,7 +51,7 @@ bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
     bindTarget(buffer);
     buffer.current().SetBlendState(&m_OpaqueBlend);
     buffer.current().SetDepthStencilState(&m_OpaqueDepth);
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0xb);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_MODEL_FADE);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     return true;
 }
@@ -61,7 +63,9 @@ bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
 s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) {
     // Sorted by blend rank, then back to front.
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_BlendType != 0 && e->m_ShaderType == 0x18; },
+        [](const element::Element* e) {
+            return e->m_BlendType != element::BLEND_TYPE_OPAQUE && e->m_RenderCategory == RENDER_CATEGORY_FADE;
+        },
         [](const element::Element* a, const element::Element* b) {
             u32 rankA = a->getBlendRank();
             u32 rankB = b->getBlendRank();
@@ -81,7 +85,7 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
     }
     buffer.current().SetBlendState(&m_TranslucentBlend);
     buffer.current().SetDepthStencilState(&m_TranslucentDepth);
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0xb);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_MODEL_FADE);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     return count;
 }
@@ -112,8 +116,7 @@ void ModelFadeRenderer::_initializeState() {
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
     });
-    // FAKE: the blend states' addresses formed from `this` as integers: the original forms them again at each
-    // call instead of keeping the constructor's in saved registers.
+    // FAKE: the addresses of the blend states are added up as integers, so that each is computed at its call.
     util::InitializeBlendState(
         reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
                                                offsetof(ModelFadeRenderer, m_TranslucentBlend)),

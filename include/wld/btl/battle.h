@@ -347,7 +347,11 @@ public:
     s32 m_UnitOrder[UNIT_MAX];  // 0x238
     // The units whose phase events run this phase, from left to right (MakePhaseEventTable); a unit
     // of -1 once its event has run, or for none (GameCube TTYD's phaseEvtTable).
-    PhaseMoveEntry m_PhaseMoveTable[UNIT_MAX];  // 0x338
+    // FAKE: the union with the flat view: the code of CommandWork::seqEnd and seqFirstAct depends on it.
+    union {
+        s32 m_PhaseEventTable[UNIT_MAX * 2];  // 0x338
+        PhaseMoveEntry m_PhaseMoveTable[UNIT_MAX];
+    };
     // The unit attacking now.
     s32 m_AttackUnitId;
     // The unit BTLID_LECTURE means.

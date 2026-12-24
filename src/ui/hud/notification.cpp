@@ -1,4 +1,4 @@
-// The HUD's notifications (inside the code the unit list calls wld/btl/ui/ui_model).
+// The HUD's notifications: the windows that say what Mario got or what changed.
 
 #include "ui/hud/notification.h"
 
@@ -76,7 +76,7 @@ inline BindModel* FindPartModel(Layer& layer, const char* name) {
     return it->second;
 }
 
-/** The same, or null when the layout has no locator `name`. */
+/** The model the layout put on locator `name`, or null when the layout has no such locator. */
 inline BindModel* FindPartModelOrNull(Layer& layer, const char* name) {
     for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer.m_PartModels.begin();
          it != layer.m_PartModels.end(); ++it) {
@@ -283,9 +283,8 @@ void NotificationItem::close() {
 }
 
 /**
- * Opens the window of `self`: the sound, the message, the look by the item's kind and the waits. External, so
- * that it is inlined only at the link and update keeps its closing tail call (the stack temporaries of the
- * sound and the text are not update's own before the link).
+ * Opens the window of `self`: the sound, the message, the look by the item's kind and the waits. Not static, so
+ * that update still ends in a jump to its last call.
  */
 void ShowItem(NotificationItem* self) {
     if (!self->m_SE.empty()) {
@@ -294,7 +293,7 @@ void ShowItem(NotificationItem* self) {
     msg::TextWriter* writer = GetWriter(self->m_Layer, "Txt_Name");
     writer->m_BaseScaleX = 1.0f;
     writer->m_BaseScaleY = -1.0f;
-    writer->SetDrawFlag(0x111);
+    writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
     writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio, -writer->GetFontSize());
     s32 length = msg::pm2::ExpandText(self->m_Values, self->m_Text, sizeof(self->m_Text), self->m_Label.c_str());
     writer->resetCursor();
@@ -307,8 +306,8 @@ void ShowItem(NotificationItem* self) {
 
     const wld::fld::item::ItemData* item = wld::fld::item::GetData(self->m_ItemId.c_str());
     // The kind of the window: 4 key item, 5 badge, 3 usable, 6 trash, 1 immediate, 2, 0.
-    s32 kind = item != nullptr ? wld::fld::item::GetCollectState(item) : 0;
-    // Every kind GetCollectState returns has its case.
+    s32 kind = item != nullptr ? wld::fld::item::GetItemType(item) : 0;
+    // Every kind GetItemType returns has its case.
     const char* typeAnim = nullptr;
     switch (kind) {
     case 0:
@@ -532,14 +531,13 @@ void NotificationNews::update() {
     case 1: {
         step();
         msg::TextWriter* writer = GetWriter(m_Layer, "Txt_");
-        writer->SetDrawFlag(0x111);
+        writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
         s32 length = msg::pm2::ExpandText(m_Values, m_Text, sizeof(m_Text), m_Label.c_str());
         writer->resetCursor();
         writer->StartPrint();
         nn::util::Color4u8 color = m_Flag ? msg::g_Manager->getTextColor(m_Label.c_str()) : GetProjectColor("RED");
-        // FAKE: SetTextColor written through the writer (its two colours at writer + 8 and + 12), so
-        // the writer itself is used in this block and CodeGenPrepare folds the colour and the final
-        // cursor stores into writer + 8 / + 0x1c (main) instead of the base subobject.
+        // FAKE: SetTextColor written through the writer's own address (its two colours at + 8 and + 12), as in the
+        // original.
         *reinterpret_cast<nn::util::Color4u8*>(reinterpret_cast<u8*>(writer) + 8) = color;
         *reinterpret_cast<nn::util::Color4u8*>(reinterpret_cast<u8*>(writer) + 12) = color;
         PrintText(writer, m_Text, length);

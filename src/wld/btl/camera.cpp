@@ -436,7 +436,6 @@ void BattleCamera::modeEntry(BattleCamera* work, unit::BTLUNIT** units, unit::UN
 void BattleCamera::modeMoveTo(BattleCamera* work, unit::BTLUNIT** units, unit::UNITPARTS** parts, f32* dX, f32* dY,
                               f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     if (work->m_MoveToCount > 0.0f) {
-        // BUG: only the low half of the move speed level counts.
         s32 moveSpeedLv = static_cast<s16>(work->m_MoveSpeedLv);
         f32 count = work->m_MoveToCount - pouch::g_PouchData->fieldTimeStep;
         if (count < 0.0f) {

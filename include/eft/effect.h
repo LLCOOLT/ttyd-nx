@@ -38,11 +38,7 @@ public:
     // The system flags that pause an effect by default (sys::SYSTEM_FLAG_MENU).
     static const u32 PAUSE_FLAGS_DEFAULT = 0x10;
 
-    /**
-     * A reused effect's state (initialize constructs it in place): flags, name and an empty group id; m_Id,
-     * m_Category and m_Data are set by the manager first, and initialize gives it its sound signal target.
-     * The manager's pool comes from the memory manager (defined in eft/manager.cpp).
-     */
+    /** The manager's pool of effects is allocated from the memory manager (defined in eft/manager.cpp). */
     static void* operator new[](size_t size);
 
     struct Fresh {};
@@ -58,7 +54,10 @@ public:
         m_Name[0] = '\0';
     }
 
-    /** The state of a new effect in the manager's pool. */
+    /**
+     * The state of a new or reused effect: its flags, name and an empty group id. The manager has set m_Id,
+     * m_Category and m_Data before, and initialize gives it its sound signal target.
+     */
     Effect()
         : m_Id(0),
           m_Data(nullptr),
@@ -134,7 +133,7 @@ public:
     void setRotate(const nn::util::Vector3fType& rotate);
 
     // 0x00: the node in its category's list of effects
-    // Changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).
+    // m_Id changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).
 
     s32 m_Id;  // 0x10
     u32 m_Category;  // 0x14

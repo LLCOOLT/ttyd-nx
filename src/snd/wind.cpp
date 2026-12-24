@@ -73,6 +73,7 @@ Wind::~Wind() {
     m_GroupAlloc.Finalize();
 }
 
+/** Stops every group. */
 void Wind::Stop(f32 fade) {
     for (Group* group : m_Groups) {
         Stop(group, fade);
@@ -80,6 +81,7 @@ void Wind::Stop(f32 fade) {
     m_Current = nullptr;
 }
 
+/** Updates every element unless paused. */
 void Wind::Update() {
     if (m_Paused) {
         return;
@@ -91,6 +93,10 @@ void Wind::Update() {
     }
 }
 
+/**
+ * Adds an empty group `name` unless there is one; removes it, stopping it; removes every group
+ * and forgets the last wind.
+ */
 void Wind::AddGroup(const char* name) {
     Group* found = nullptr;
     for (Group* group : m_Groups) {
@@ -120,6 +126,7 @@ void Wind::RemoveGroup(const char* name) {
     }
 }
 
+/** Stops one playing group. */
 void Wind::Stop(Group* group, f32 fade) {
     for (Element*& element : group->m_Elements) {
         if (Voice* voice = element->m_Voice.Get<Voice>()) {
@@ -142,6 +149,7 @@ void Wind::RemoveAllGroups() {
     m_Last = nullptr;
 }
 
+/** Plays the wind of `data`. */
 void Wind::Play(const data::WindData* data) {
     if (m_Current != nullptr && std::strcmp(m_Current->name, data->name) == 0) {
         return;
@@ -175,6 +183,7 @@ void Wind::Play(const data::WindData* data) {
     }
 }
 
+/** Names `element` and adds it to the last group. */
 void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
     if (m_Groups.size() == 0) {
         return;
@@ -187,6 +196,7 @@ void Wind::AddElement(const char* name, Element* element, SlotHandle slot) {
     m_Groups.back()->m_Elements.emplace_back(element);
 }
 
+/** Gives the elements of `group` and their points back to the pools. */
 void Wind::ClearGroup(Group* group) {
     while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
@@ -201,6 +211,7 @@ void Wind::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
+/** Pauses every element's voice and resumes them. */
 void Wind::Pause(f32 fade) {
     for (Group* group : m_Groups) {
         for (Element* element : group->m_Elements) {
@@ -240,6 +251,7 @@ inline void PlaceAt(T* set, const Wind::Pos* pos, const fnd::Vec3& at, const fnd
     }
 }
 
+/** Moves an element along its path and its voice or trigger with it. */
 void Wind::UpdateElement(Element* element) {
     Handle listener = Manager::GetInstance()->GetListenerHandle();
     if (!listener.isValid()) {
@@ -425,6 +437,7 @@ void Wind::UpdateElement(Element* element) {
 
 namespace wind {
 
+/** The library's Env: created, destroyed. */
 Wind* Create() {
     Wind* wind = new Wind();
     s_Instance = wind;
@@ -436,6 +449,7 @@ void Destroy() {
     s_Instance = nullptr;
 }
 
+/** Environment music (snd::EnvBGM). */
 void Play(const char* name) {
     Wind* wind = s_Instance;
     if (const data::WindData* data = data::GetWindData(name)) {

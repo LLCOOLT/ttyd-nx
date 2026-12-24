@@ -41,7 +41,7 @@ namespace ui {
  * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link
  * time).
  */
-// FAKE: `pure` (it only reads) lets the name loads around the call be kept, as main does.
+// FAKE: `pure`: it only reads, so the names loaded before the call are still good after it, as in the original.
 __attribute__((pure)) const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
 namespace hud {
@@ -136,7 +136,7 @@ inline void StatusBlinkClear() {
 
 }  // namespace
 
-// Before the texts below in the unit's initialiser.
+// Before the texts below: the file's start-up code sets it up first.
 StatusWork g_StatusWork;
 
 // The texts the status bar last set, by node, with the number shown.
@@ -222,7 +222,7 @@ bool StatusIsIdle() {
 }
 
 /** Prints `length` units of `text` and moves the writer's cursor to their end. */
-// FAKE: a helper of its own: the printer's inlined alloca goes first in the frame.
+// FAKE: a function of its own: the printer then comes first on the stack.
 static inline void PrintStatusText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
     printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
@@ -425,7 +425,7 @@ static void StatusStepValues() {
             }
         }
 
-        // Kept (possibly original): the loop is unrolled as in main.
+        // Kept (possibly original): the loop is unrolled as in the original.
         #pragma unroll
         for (s32 i = 0; i < 2; i++) {
             if (inAnim) {
@@ -571,7 +571,7 @@ set_sp_frame:
 /** Whether a battle is on, asked of the field manager. */
 static inline bool FieldIsBattle() {
     bool battle = wld::fld::g_Manager->isBattle();
-    // FAKE: main loads g_Manager again after isBattle.
+    // FAKE: the original loads g_Manager again after isBattle.
     FAKE_CLOBBER();
     return battle;
 }
@@ -679,7 +679,7 @@ after_io_coin:
                     playerBusy = (sid == 9 || sid == 0x12);
                 }
             }
-            // FAKE: main tests the managers again here also when they were just found null.
+            // FAKE: the original tests the managers again here also when they were just found null.
             FAKE_BARRIER();
             bool idleMoved;
             if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
@@ -823,8 +823,7 @@ after_io_coin:
                     break;
             }
             status->playAnim(open, 8, false, false, false);
-            // FAKE: CompareNo works on the global pouch and never reads its object (as in
-            // ui/hud/win_main.cpp's CompareEvent): main passes no GswEvent object.
+            // FAKE: not set: CompareNo works on the global pouch and never reads its object.
             const pouch::GswEvent* gsw;
             bool hasParty = static_cast<u32>(gsw->CompareNo(as::string("STG0_07").c_str())) < 2 ||
                             pouch::g_PouchData->party[1].joined;
@@ -989,8 +988,7 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    // Kept (possibly original): the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted here as in
-    // main.
+    // Kept (possibly original): __builtin_expect: the original takes the blink flags' address before this test.
     if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;
         changed = true;
@@ -1028,7 +1026,7 @@ bool StatusWindowCheck() {
     if (shown.starPoint != now.starPoint) {
         changed = true;
     }
-    // FAKE: hides the or-chain's known zero high bits, so `if (changed)` tests bit 0 (tbnz) as in main.
+    // FAKE: hides that `changed` is only 0 or 1, so that its lowest bit is tested, as in the original.
     FAKE_VALUE(changed);
     if (shown.coin != now.coin) {
         g_StatusWork.blink.changed |= STATUS_BLINK_COIN;
@@ -1055,7 +1053,7 @@ bool StatusWindowCheck() {
     }
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr || !IsAnimEndAs(status, 0, "Info_Status_In")) {
-        // FAKE: keeps SimplifyCFG from folding the strcmp result into the coin-flag or-chain.
+        // FAKE: a barrier keeps this comparison apart from the tests of the coin's flags.
         FAKE_BARRIER();
         if (!(coinIn || coinMax)) {
             return false;
@@ -1101,9 +1099,7 @@ bool StatusWindowCheck() {
 }
 
 /** Gives `layer` back. */
-// FAKE: reads a `Layer*` through an integer reference. Main reloads the lambda's capture
-// from the second half on through a second address value; with all of its 36 reloads on one, CodeGenPrepare's
-// 20-use limit keeps the address in a register.
+// FAKE: reads the lambda's `Layer*` through another address, which the original does from its second half on.
 static Layer* LayerBits(Layer* const& layer) {
     return reinterpret_cast<Layer*>(reinterpret_cast<const uintptr_t&>(layer));
 }
@@ -1182,8 +1178,8 @@ void Initialize() {
     s_StatusTexts.clear();
 }
 
-// FAKE: invented helper, not in main. Keeps the flags in `keep` and sets `set`
-// (BattleWork::updateStatusWindow; inlined at the link).
+/** Keeps the flags in `keep` and sets `set`, for BattleWork::updateStatusWindow. */
+// FAKE: an invented function: the original has its code inlined there.
 void StatusChangeFlags(u16 keep, u16 set) { g_StatusWork.flags = (g_StatusWork.flags & keep) | set; }
 
 /** Clears the status bar's state; on Mario's side the bar starts on its way in. */

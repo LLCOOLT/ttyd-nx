@@ -28,14 +28,14 @@ namespace fld {
 namespace party {
 
 /** A copy of the partners on the field. */
-// FAKE: Manager::getPartyList() for Party::updateMove (party.cpp), where main inlines it at the link; the other callers
-// need the copy that party.cpp defines.
+// FAKE: Manager::getPartyList() for Party::updateMove, where the game has it inlined; the other callers use the
+// one in party.cpp.
 std::list<Party*> GetPartyListCopy(const Manager* manager) {
     return manager->m_PartyList;
 }
 
 /** Forgets the script thread of `func`. */
-// FAKE: the reset of a function's context for Party::init (party.cpp), where main inlines it only at the link.
+// FAKE: a function of its own, for Party::init (party.cpp).
 void ResetFuncAtLink(chr::ScriptFunc* func) {
     func->m_Context.reset();
 }
@@ -246,7 +246,7 @@ static inline void FollowMario(Party* party) {
     }
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Party* party) {
     (void)std::distance(mgr->m_PartyList.begin(), mgr->m_PartyList.end());
     player::Player* mario = player::g_Manager->find("mario");
@@ -265,7 +265,7 @@ __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Par
         Target* target = &party->m_Target;
         target->first = tail;
         Party** nextFollowerPtr = &tail->m_NextFollower;
-        // FAKE: an empty asm hides `nextFollowerPtr` from the optimiser.
+        // FAKE: keeps the pointer to the next follower a value of its own.
         FAKE_VALUE_VOLATILE(nextFollowerPtr);
         FAKE_USE_VOLATILE(tail);
         target->isSecond = false;
@@ -300,7 +300,7 @@ void Manager::addParty(Party* party, bool last) {
             } while (next != nullptr);
         }
         Party** nextFollowerPtr = &tail->m_NextFollower;
-        // FAKE: an empty asm hides `nextFollowerPtr` from the optimiser.
+        // FAKE: keeps the pointer to the next follower a value of its own.
         FAKE_VALUE_VOLATILE(nextFollowerPtr);
         Target* target = &party->m_Target;
         FAKE_VALUE_VOLATILE(target);
@@ -341,7 +341,7 @@ PartyHandle Manager::create(const EntryParam& param) {
         party->m_Position._v = __builtin_shufflevector(tmp._v, pos._v, 0, 1, 6, 3);
         party->m_SetPos._v = __builtin_shufflevector(tmp._v, party->m_Position._v, 0, 1, 6, 3);
         party->m_SetPosPrev._v = __builtin_shufflevector(tmp._v, party->m_SetPos._v, 0, 1, 6, 3);
-        // FAKE: inline markPositionChanged() with FAKE_CLOBBER() so g_Counter is reloaded in the merge block.
+        // FAKE: markPositionChanged() written out, with g_Counter read again after the two cases join.
         bool changed = true;
         if (party->m_PosChangeCount == 0) {
             party->m_PosChangeCount = 1;
@@ -570,7 +570,7 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     return false;
 }
 
-// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+// FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_PartyStateNames[] = {
     "Init",
     "Stay",

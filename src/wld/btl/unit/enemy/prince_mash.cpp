@@ -1,5 +1,4 @@
-// The battle unit data file enemy/prince_mash: fixed data for the battle data module (the unit
-// kinds プリンス・マッシュ and its double, and the double's entry).
+// The battle unit data file enemy/prince_mash (Prince Mush and his double): fixed data for the battle data module.
 
 #include "math/vector.h"
 #include "wld/btl/unit/unit_fix_data.h"
@@ -49,14 +48,14 @@ data::BATTLEDATA prince_mash_bunsin_data_table[] = {
 };
 
 // The unit kind's entry (data/main_units.cpp registers it).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_prince_mash = {
     "プリンス・マッシュの分身", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
-data::UNITFIXDATA unit_prince_mush("ENEMY_PRINCE_MASH_BASIC_PARAM", 0, "ENEMY_PRINCE_MASH_REGIST_STATUS", 1,
-                                   "btl_prince_mash_parts", "prince_mash_init_event", prince_mash_data_table);
+data::UNITFIXDATA unit_prince_mush("ENEMY_PRINCE_MASH_BASIC_PARAM", UNITATTR_NULL, "ENEMY_PRINCE_MASH_REGIST_STATUS",
+                                   1, "btl_prince_mash_parts", "prince_mash_init_event", prince_mash_data_table);
 
-data::UNITFIXDATA unit_prince_mush_bunshin("ENEMY_PRINCE_MASH_BUNSIN_BASIC_PARAM", 0x400000,
+data::UNITFIXDATA unit_prince_mush_bunshin("ENEMY_PRINCE_MASH_BUNSIN_BASIC_PARAM", UNITATTR_NoDispDamage,
                                            "ENEMY_PRINCE_MASH_REGIST_STATUS", 1, "btl_prince_mash_bunsin_parts",
                                            "prince_mash_bunsin_init_event", prince_mash_bunsin_data_table);
 

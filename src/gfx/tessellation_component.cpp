@@ -1,4 +1,5 @@
-// gfx::TessellationComponent.
+// gfx::TessellationComponent: draws a model's materials with the "tessellation" shaders of the same names,
+// the paper models' with their yflip bits.
 
 #include "gfx/tessellation_component.h"
 
@@ -21,7 +22,7 @@ static_assert(offsetof(TessellationComponent, m_Factor) == 0xd8, "");
 /** The shader stages the tessellation shaders replace (hull and domain). */
 static const s32 TESSELLATION_STAGE_BITS = 6;
 
-/** The yflip bit the tessellation follows on a paper model (bit 4). */
+/** Whether the model is drawn with tessellation: a paper model only while yflip bit 4 is set. */
 static bool UsesTessellation(TessellationComponent* component) {
     if (component->m_Model->isBatched()) {
         return static_cast<models::PeraChara*>(component->m_Model)->m_YFlipBits[4];
@@ -36,9 +37,7 @@ TessellationComponent::~TessellationComponent() {
 }
 
 /** The tessellation shader of material shader assignment `assign`. */
-// FAKE: weak, so that it is inlined into setup only at the ThinLTO back end, after `operator new` became a
-// plain mem::Manager::Alloc call (the original tests the shared_ptr's control block before releasing it,
-// keeps the allocator's GOT address across the loop and reloads the vector's begin/end in the growth path).
+// FAKE: weak, so that it is only inlined at the link.
 __attribute__((weak)) std::shared_ptr<Shader> CreateTessellationShader(const nn::g3d::ResShaderAssign* assign, const char* name) {
     std::shared_ptr<Shader> shader = std::make_shared<Shader>("tessellation", name);
     if (shader->m_ShadingModel != nullptr) {
@@ -103,8 +102,8 @@ static void SetCameraConstants(CommandBuffer& buffer, const Camera* camera) {
 }
 
 /**
- * Binds the material's tessellation shader, the patch and levels and the constants for the draws of type 9
- * and 11.
+ * Binds the material's tessellation shader, the patch and levels and the constants for the draws of
+ * COLLECT_TYPE_DEFAULT and COLLECT_TYPE_GFX_FILTER_MASK.
  */
 void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enabled || (collectType & ~2ull) != 9) {
@@ -115,7 +114,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    if (collectType == 11) {
+    if (collectType == COLLECT_TYPE_GFX_FILTER_MASK) {
         m_Model->m_Materials[materialIndex]->m_Shaders[0]->m_Program->Load(&buffer.current());
     }
     const Shader* shader = m_Shaders[materialIndex].get();

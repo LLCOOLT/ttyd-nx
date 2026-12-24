@@ -20,7 +20,7 @@ void Normal::enter(Npc* npc) {
     npc->m_ExitReason = EXIT_REASON_NONE;
     if (!npc->keepMainAction() && npc->m_StateReady) {
         npc->m_ActionWork.m_ActionType = ACTION_TYPE_MAIN;
-        npc->m_ActionScripts.run(ACTION_TYPE_MAIN, npc->m_ActionStopMode);
+        npc->m_ActionScripts.run(ACTION_TYPE_MAIN, npc->m_ActionRunCtrl);
     }
     npc->m_FallSpeed = 0.0f;
     npc->m_FoundReturn = false;
@@ -103,14 +103,14 @@ void Normal::postCollision(Npc* npc) {
     if (npc->m_ReturnEnabled &&
         (npc->m_ForceReturn || (npc->m_IsEnemy && (marioFlags & 0x40) != 0))) {
         npc->changeState(NPC_STATE_RETURN, false);
-        npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
+        npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionRunCtrl);
         return;
     }
     if (IsFindPlayer(npc, mario)) {
         npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames > 0 ? npc->m_ChaseWaitFrames - 1 : 0;
         if (npc->m_ChaseWaitFrames <= 0) {
             npc->changeState(NPC_STATE_FIND_PLAYER, false);
-            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionStopMode);
+            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionRunCtrl);
         }
     } else {
         npc->m_ChaseWaitFrames = 0;

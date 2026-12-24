@@ -12,6 +12,10 @@ FxMS::FxMS(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owne
 
 void FxMS::Release() { FxBase::Release(); }
 
+/**
+ * Sets filter i from band i of the entry named `name`: a peaking equaliser, or off if its type
+ * is none.
+ */
 void FxMS::SetData(const char* name) {
     const data::FinalMixData* data = data::FindFinalMixData(name);
     for (s32 i = 0; i < 2; i++) {
@@ -152,8 +156,10 @@ FxMS::BiQuad4::~BiQuad4() {
     }
 }
 
+/** Switches filter `index` off. */
 void FxMS::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
 
+/** Makes filter `index` a peaking equaliser. */
 void FxMS::SetPeakingEQ(int index, uint16_t frequency, float q, float gain) {
     m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_PEAKING_EQ);
     snd::coef::PeakingEQ* filter = static_cast<snd::coef::PeakingEQ*>(m_Filters->m_Coefs[index]->GetFilter());

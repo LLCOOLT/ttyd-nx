@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hannya: fixed data for the battle data module.
+// The battle unit data file enemy/hannya (Spania): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,8 @@ data::BATTLEDATA hannya_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hannya("ENEMY_HANNYA_BASIC_PARAM", 0, "ENEMY_HANNYA_REGIST_STATUS", 1, "btl_hannya_parts",
-                              "btl_hannya_init_event", hannya_data_table);
+data::UNITFIXDATA unit_hannya("ENEMY_HANNYA_BASIC_PARAM", UNITATTR_NULL, "ENEMY_HANNYA_REGIST_STATUS", 1,
+                              "btl_hannya_parts", "btl_hannya_init_event", hannya_data_table);
 
 }  // namespace enemy
 }  // namespace unit

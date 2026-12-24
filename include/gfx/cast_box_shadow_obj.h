@@ -1,6 +1,6 @@
 #pragma once
 
-// The shadow render object wld::GfxObj keeps at 0x218. Nothing creates one: the pointer stays null, but
+// A shadow render object that wld::GfxObj has a member for. Nothing creates one: the pointer stays null, but
 // GfxObj::_refreshScene and loadSettings (through _refreshShadowVolume) still hand it the scene camera and
 // the box its casters are gathered in.
 

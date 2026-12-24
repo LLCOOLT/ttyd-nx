@@ -1,4 +1,5 @@
-// gfx::Shape: the draw settings of one shape of a model.
+// gfx::Shape: one shape of a model with its draw settings, most of which are read from the user data of its
+// bones; and gfx::models::ModelMaterial, the material side of the same.
 
 #include "gfx/shape.h"
 
@@ -137,7 +138,7 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
         if (!hasForce) {
             const nn::g3d::ResUserData* data = bone->FindUserData("SSR_Force");
             if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int) {
-                m_SpecialMask |= 0x80;
+                m_SpecialMask |= SPECIAL_MASK_SSR_FORCE;
                 hasForce = true;
             }
         }
@@ -170,61 +171,61 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
             for (s32 i = 0; i < ud->GetCount(); i++) {
                 const char* s = ud->GetString()[i]->chars;
                 if (std::strcmp(s, "PaperWaterSurface") == 0) {
-                    m_RenderCategory = 1;
+                    m_RenderCategory = RENDER_CATEGORY_PAPER_WATER_SURFACE;
                 } else if (std::strcmp(s, "IgnorePaperWaterFilter") == 0) {
-                    m_RenderCategory = 2;
+                    m_RenderCategory = RENDER_CATEGORY_IGNORE_PAPER_WATER_FILTER;
                 } else if (std::strcmp(s, "PeraParticle") == 0) {
-                    m_RenderCategory = 3;
+                    m_RenderCategory = RENDER_CATEGORY_PERA_PARTICLE;
                 } else if (std::strcmp(s, "PeraParticleNearEqual") == 0) {
-                    m_RenderCategory = 4;
+                    m_RenderCategory = RENDER_CATEGORY_PERA_PARTICLE_NEAR_EQUAL;
                 } else if (std::strcmp(s, "EventSilhouetteTarget") == 0) {
-                    m_RenderCategory = 10;
+                    m_RenderCategory = RENDER_CATEGORY_EVENT_SILHOUETTE_TARGET;
                 } else if (std::strcmp(s, "EventSilhouetteSource") == 0) {
-                    m_RenderCategory = 9;
+                    m_RenderCategory = RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE;
                 } else if (std::strcmp(s, "EventSilhouetteTarget2") == 0) {
-                    m_RenderCategory = 0xc;
+                    m_RenderCategory = RENDER_CATEGORY_EVENT_SILHOUETTE_TARGET2;
                 } else if (std::strcmp(s, "EventSilhouetteSource2") == 0) {
-                    m_RenderCategory = 0xb;
+                    m_RenderCategory = RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE2;
                 } else if (std::strcmp(s, "OthersNoDraw") == 0) {
-                    m_RenderCategory = 0xd;
+                    m_RenderCategory = RENDER_CATEGORY_OTHERS_NO_DRAW;
                 } else if (std::strcmp(s, "PlanarReflection") == 0) {
-                    m_RenderCategory = 0xe;
+                    m_RenderCategory = RENDER_CATEGORY_PLANAR_REFLECTION;
                 } else if (std::strcmp(s, "Monitor") == 0) {
-                    m_RenderCategory = 0xf;
+                    m_RenderCategory = RENDER_CATEGORY_MONITOR;
                 } else if (std::strcmp(s, "EffectMask") == 0) {
-                    m_RenderCategory = 0x10;
+                    m_RenderCategory = RENDER_CATEGORY_EFFECT_MASK;
                 } else if (std::strcmp(s, "TwoPassTransparent") == 0) {
                     m_RenderCategory = RENDER_CATEGORY_TWO_PASS_TRANSPARENT;
                 } else if (std::strcmp(s, "DecalReceiver") == 0) {
-                    m_RenderCategory = 6;
+                    m_RenderCategory = RENDER_CATEGORY_DECAL_RECEIVER;
                 } else if (std::strcmp(s, "DecalReceiverOnForward") == 0) {
-                    m_RenderCategory = 7;
+                    m_RenderCategory = RENDER_CATEGORY_DECAL_RECEIVER_ON_FORWARD;
                 } else if (std::strcmp(s, "InsideShadow") == 0) {
-                    m_RenderCategory = 0x20;
+                    m_RenderCategory = RENDER_CATEGORY_INSIDE_SHADOW;
                 } else if (std::strcmp(s, "SsrFace") == 0) {
                     m_SpecialMask |= SPECIAL_MASK_SSR_FACE;
                 } else if (std::strcmp(s, "ReflectionFace") == 0) {
                     m_SpecialMask |= SPECIAL_MASK_REFLECTION_FACE;
                 } else if (std::strcmp(s, "ReflectionFaceTarget") == 0) {
-                    m_SpecialMask |= 0x10;
+                    m_SpecialMask |= SPECIAL_MASK_REFLECTION_FACE_TARGET;
                 } else if (std::strcmp(s, "CustomBloom") == 0) {
-                    m_SpecialMask |= 0x20;
+                    m_SpecialMask |= SPECIAL_MASK_CUSTOM_BLOOM;
                 } else if (std::strcmp(s, "MeshFog") == 0) {
                     m_RenderCategory = RENDER_CATEGORY_MESH_FOG;
                 } else if (std::strcmp(s, "MaskedModel") == 0) {
-                    m_RenderCategory = 0x27;
+                    m_RenderCategory = RENDER_CATEGORY_MASKED_MODEL;
                 } else if (std::strcmp(s, "SSR_Disable") == 0) {
-                    m_SpecialMask |= 0x100;
+                    m_SpecialMask |= SPECIAL_MASK_SSR_DISABLE;
                 } else if (std::strcmp(s, "SSR_DisableMask") == 0) {
-                    m_RenderCategory = 0x2e;
+                    m_RenderCategory = RENDER_CATEGORY_SSR_DISABLE_MASK;
                 } else if (std::strcmp(s, "AfterReflection") == 0) {
                     m_SpecialMask |= SPECIAL_MASK_AFTER_REFLECTION;
                 } else if (std::strcmp(s, "DisableAfterReflection") == 0) {
                     m_SpecialMask |= SPECIAL_MASK_DISABLE_AFTER_REFLECTION;
                 } else if (std::strcmp(s, "DisableSunShadow") == 0) {
-                    m_SpecialMask |= 0x8000;
+                    m_SpecialMask |= SPECIAL_MASK_DISABLE_SUN_SHADOW;
                 } else if (std::strcmp(s, "EarlyPass") == 0) {
-                    m_SpecialMask |= 0x10000;
+                    m_SpecialMask |= SPECIAL_MASK_EARLY_PASS;
                 }
             }
         }
@@ -235,12 +236,12 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
             arg.m_Model->GetMaterial(arg.m_Res->GetMaterialIndex())->FindUserData("SpecialMask")) {
         for (s32 i = 0; i < ud->GetCount(); i++) {
             if (std::strcmp(ud->GetString()[i]->chars, "PlanarShadow") == 0) {
-                m_RenderCategory = 0x30;
+                m_RenderCategory = RENDER_CATEGORY_PLANAR_SHADOW;
             }
         }
         for (s32 i = 0; i < ud->GetCount(); i++) {
             if (std::strcmp(ud->GetString()[i]->chars, "PlanarShadowReceiver") == 0) {
-                m_RenderCategory = 0x31;
+                m_RenderCategory = RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER;
             }
         }
     }
@@ -262,11 +263,11 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     }
     if (ShapeBone(arg)->FindUserData("DecalShield") != nullptr) {
         m_RenderCategory = RENDER_CATEGORY_DECAL_SHIELD;
-    } else if (m_RenderCategory == 0) {
+    } else if (m_RenderCategory == RENDER_CATEGORY_DEFAULT) {
         const nn::g3d::ResBone* bone = ShapeBone(arg);
         if (const nn::g3d::ResUserData* ud = bone->FindUserData("ReflectionPlane")) {
             if (static_cast<s32>(ud->GetFloat()[0]) == 1) {
-                m_RenderCategory = 0x32;
+                m_RenderCategory = RENDER_CATEGORY_REFLECTION_PLANE;
             }
         } else if (const nn::g3d::ResUserData* ud = bone->FindUserData("DecalParams")) {
             if (static_cast<s32>(ud->GetFloat()[0]) == 1) {
@@ -405,7 +406,7 @@ void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
     if (m_CountsSamples) {
         return;
     }
-    // Query buffers: 16 bytes each, GPU-written (access flags 0x802).
+    // Query buffers: 16 bytes each, written by the GPU.
     m_VisibleSamples.initialize(memory, 0x10, 0x802);
     m_VisibleSamples.clear<SampleCountBlock>();
     m_HiddenSamples.initialize(memory, 0x10, 0x802);
@@ -413,7 +414,6 @@ void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
     m_CountsSamples = true;
 }
 
-/** ModelMaterial's destructor and draw type. */
 ModelMaterial::~ModelMaterial() {}
 
 /** The translucency class of the draw type: 0 opaque, 1-6 the translucent kinds. */
@@ -449,7 +449,7 @@ std::string ModelMaterial::getShadingModelName() const {
     return m_ShaderAssign->GetShadingModelName();
 }
 
-/** The same for ExtObj's constructor. */
+/** The name of the shader archive the material uses. */
 std::string ModelMaterial::getShaderArchiveName() const {
     return m_ShaderAssign->GetShaderArchiveName();
 }

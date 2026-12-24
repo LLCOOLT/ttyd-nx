@@ -60,11 +60,11 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
 /** True on the frame the character comes in. */
 bool Check_HitObjAreaIn::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
-    math::Vec3 pos = obj->m_CaseType == -1 ? GetAreaCheckPos(0, chr)
+    math::Vec3 pos = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? GetAreaCheckPos(collision::hit::HIT_PLACE_FOOT, chr)
                                            : GetAreaCheckPos(obj->m_CaseType, chr);
     bool inside = IsInAreaLocal<false>(param, pos);
-    if (!inside && obj->m_CaseType == -1) {
-        inside = IsInAreaLocal<true>(param, GetAreaCheckPos(1, chr));
+    if (!inside && obj->m_CaseType == collision::hit::HIT_PLACE_NONE) {
+        inside = IsInAreaLocal<true>(param, GetAreaCheckPos(collision::hit::HIT_PLACE_HEAD, chr));
     }
     bool entered = inside && !param->m_Inside;
     param->m_Inside = inside;

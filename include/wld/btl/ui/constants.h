@@ -1,6 +1,6 @@
 #pragma once
 
-// The constants registered in script namespace btl::ui, in the order main stores them (.rodata).
+// The constants registered in script namespace btl::ui.
 
 #include "types.h"
 

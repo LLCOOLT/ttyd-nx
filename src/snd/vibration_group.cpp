@@ -52,12 +52,14 @@ VibrationGroup::~VibrationGroup() {
     }
 }
 
+/** Makes the instance. */
 VibrationGroup* VibrationGroup::Create(Manager* owner) {
     VibrationGroup* group = new (snd::Alloc(sizeof(VibrationGroup), ALLOC_ALIGNMENT)) VibrationGroup(owner);
     g_VibrationGroup = group;
     return group;
 }
 
+/** Starts with no group. */
 void VibrationGroup::Initialize() {
     if (m_Initialized) {
         return;
@@ -85,6 +87,10 @@ void VibrationGroup::Unload(const char* name) {
 
 bool VibrationGroup::Update() { return IsLoaded(); }
 
+/**
+ * Whether every file has loaded, listing the vibrations of the newly loaded ones; the same for
+ * the update.
+ */
 bool VibrationGroup::IsLoaded() {
     for (s32 i = 0; i < m_GroupCount; i++) {
         Group& group = m_Groups[i];
@@ -121,6 +127,7 @@ bool VibrationGroup::IsLoaded() {
     return true;
 }
 
+/** Opens the group `name` and loads its file `name`. */
 void VibrationGroup::AddGroup(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
         if (std::strcmp(m_Groups[i].name, name) == 0) {
@@ -145,6 +152,7 @@ void VibrationGroup::LoadFile(const char* name) {
     group.fileCount = index + 1;
 }
 
+/** The data and size of the vibration called `name`. */
 bool VibrationGroup::FindVibration(const char* name, const VibrationFile** data, s32* size) {
     *data = nullptr;
     *size = 0;
@@ -159,6 +167,7 @@ bool VibrationGroup::FindVibration(const char* name, const VibrationFile** data,
     return false;
 }
 
+/** Takes its parameters from its data and joins its slot. */
 void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetRandomVolume(m_Data->m_RandomVolume[0], m_Data->m_RandomVolume[1]);
     SetRandomPan(m_Data->m_RandomPan[0], m_Data->m_RandomPan[1]);

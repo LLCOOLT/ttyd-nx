@@ -1,3 +1,5 @@
+// gfx::cam::Viewproj, a view and a projection, and its parts View, Projection and Shake: the matrices of
+// every camera, the camera's shake, and the way from the world to the screen and back.
 #include "gfx/cam/viewproj.h"
 #include "fake.h"
 
@@ -91,12 +93,11 @@ static void ViewProjMtx(nn::util::MatrixRowMajor4x4fType* out, float32x4x4_t vie
  * Narrows the projection's window to the screen zoom, blended in by m_ZoomAlpha. With m_ZoomClipping the
  * zoomed part is kept inside the screen. m_ZoomResult keeps the zoom's centre and half size.
  */
-// FAKE: noinline: the original calls it out of line; with the zoom built lane by lane it becomes cheap enough
-// for setTypeToOrtho to inline.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
     if (m_ZoomAlpha == 0.0f || (m_ZoomCenterX == 0.0f && m_ZoomCenterY == 0.0f && m_ZoomScale == 1.0f)) {
         m_ZoomResult = math::Vec3(0.0f, 0.0f, 1.0f);
-        // FAKE: FAKE_BARRIER: the original stores the no-zoom result in its own block.
+        // FAKE: FAKE_BARRIER has no effect; it keeps the two results apart.
         FAKE_BARRIER();
         return;
     }
@@ -155,7 +156,7 @@ void Projection::setTypeToOrtho(bool ignored) {
     calcZoom(&m_OrthoLeft, &m_OrthoRight, &m_OrthoBottom, &m_OrthoTop);
     OrthoMtx(m_ProjMtx, m_OrthoLeft, m_OrthoRight, m_OrthoBottom, m_OrthoTop, m_Near, m_Far);
     ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);
-    // FAKE: the local loads the matrix pointer before m_RenderView.
+    // FAKE: a local, so that the matrix is read before m_RenderView.
     const math::Mtx43& viewToWorld = *m_InvViewMtx;
     m_RenderView->SetOrtho(m_OrthoTop, m_OrthoBottom, m_OrthoLeft, m_OrthoRight, m_Near, m_Far, viewToWorld);
 }
@@ -183,7 +184,7 @@ View::View(math::Mtx43* viewMtx, math::Mtx43* invViewMtx, const math::Mtx44* pro
     calcLookAt(false);
 }
 
-/** Sets eye and the rotation in radians, then calcRotCam. */
+/** Sets the eye and the camera's rotation in radians, then runs calcRotCam. */
 void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
     m_Eye = eye;
     m_RotRad = rotRad;
@@ -191,7 +192,7 @@ void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
     calcRotCam(false);
 }
 
-/** m_TargetRotRad from m_TargetRotDeg, then calcTarget. */
+/** Sets the rotation around the target in radians from the one in degrees, then runs calcTarget. */
 void View::calcTargetDeg(bool ignored) {
     m_TargetRotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(m_TargetRotDeg.GetX()),
                                                        nn::util::DegreeToRadian(m_TargetRotDeg.GetY()),
@@ -340,10 +341,8 @@ void Shake::calc(f32 step) {
     f32 height = 0.0f;
     f32 width = 0.0f;
     f32 maxHeight = 0.0f;
-    // FAKE: unroll(disable): the original keeps the loop over the channels rolled.
-    // FAKE: iterate via Channel* p alongside s32 i so IndVarSimplify does not widen i to i64
-    // (keeping LSR's cmp w8, #0x60), and use congruent IV j on m_Time so FE LICM/LoopUnswitch
-    // sees MayAlias on g_SystemFlags while SCEV/IndVarSimplify folds j - i -> 0 for BE LICM.
+    // FAKE: the pragma keeps the loop from being unrolled; the pointer beside the index and the second
+    // counter only change how the compiler sees the loop.
     Channel* p = m_Channels;
     s32 j = 0;
 #pragma clang loop unroll(disable)
@@ -352,8 +351,7 @@ void Shake::calc(f32 step) {
         if (!(channel.m_Count >= 0.0f)) {
             continue;
         }
-        // FAKE: preload m_Width/m_Height before m_Type switch and reload m_Width/m_Height/m_Count
-        // after it so SimplifyCFG keeps the maxWidth/maxHeight branches instead of if-converting.
+        // FAKE: the sizes are read before the switch and again after it, which keeps the branches.
         f32 chW = channel.m_Width;
         f32 chH = channel.m_Height;
         f32 rate = 1.0f;
@@ -481,15 +479,13 @@ static inline float32x4_t InverseTranslation(float32x4x4_t m) {
     float32x4_t r2_zxyw = vcombine_f32(r2_zx, r2_yw);
     float32x4_t r2_yzxw = vcombine_f32(r2_yz, r2_xw);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation: rank r0 after r1_zxyw and r2_yzxw after
-    // (r1_zxyw * r0) so Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM
-    // scheduling effects (as MatrixInverse4x3 does).
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {__builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
                           __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: the annotation hides `vgetq_lane_u64(r2u, 1)` from the optimiser.
+    // FAKE: as above.
     uint64x2_t r2u_ann = {__builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
                           __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2u_ann));
@@ -563,7 +559,6 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     if (m_ShakeOffset != nullptr) {
         view.set_axis_w(view.get_axis_w() + *m_ShakeOffset);
     }
-    // Both stored whole, lane 3 as computed.
     eye->_v = InverseTranslation(view._m);
     dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
@@ -587,7 +582,7 @@ static inline float32x4x4_t InvLocal(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the multiplications.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -640,8 +635,8 @@ static inline float32x4x4_t InvLocal(float32x4x4_t m) {
 }
 
 /**
- * The SDK's MatrixLookAtRightHanded as math::Mtx43::LookAtRightHanded has it: one negated eye, and all three
- * dot products before the lane inserts. `back` is the vector from the target to the eye.
+ * The view matrix from the eye and `back`, the vector from the target to the eye (the SDK's
+ * MatrixLookAtRightHanded as math::Mtx43::LookAtRightHanded has it).
  */
 static inline void LookAlong(float32x4x4_t* out, float32x4_t eye, float32x4_t back, float32x4_t up) {
     using namespace nn::util::neon;
@@ -691,7 +686,7 @@ static inline float32x4_t DegreeToRadianLanes(f32 x, f32 y, f32 z) {
                                           nn::util::DegreeToRadian(z));
 }
 
-/** From at, the target rotation and the target distance. */
+/** Works out the eye from the target, the rotation around it and the distance, then the rest of the view. */
 void View::calcTarget(bool ignored) {
     f32 distance = m_TargetDistance;
     if (distance == 0.0f) {
@@ -758,7 +753,7 @@ static inline float Poly(float x) {
 }
 
 /** nn::util::Atan2Est with the polynomial written out in each octant. */
-// FAKE: always_inline, as for AtanEst: eight polynomial copies.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
     if (x == 0.0f && y == 0.0f) {
         return 0.0f;
@@ -790,7 +785,10 @@ __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
     { float offset = -nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
 }
 
-/** From eye, at and up. */
+/**
+ * Works out the rotations and the distance from the eye, the target and the up vector, then the rest of the
+ * view.
+ */
 void View::calcLookAt(bool ignored) {
     f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
     m_TargetDistance = distance;
@@ -821,7 +819,10 @@ void View::calcLookAt(bool ignored) {
     updateMatrices();
 }
 
-/** From eye, at and the twist. */
+/**
+ * Works out the rotations, the distance and the up vector from the eye, the target and the twist, then the
+ * rest of the view.
+ */
 void View::calcAim(bool ignored) {
     f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
     m_TargetDistance = distance;
@@ -909,7 +910,7 @@ static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     return m;
 }
 
-/** From eye and the rotation. */
+/** Works out the target from the eye, the camera's rotation and the distance, then the rest of the view. */
 void View::calcRotCam(bool ignored) {
     math::Vec3 rot(m_RotDeg);
     f32 sinPitch, cosPitch;
@@ -992,7 +993,7 @@ bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& wor
  * The point in the world behind a position on the screen, `depth` being 0 to 1 between the near and the far
  * plane. Always returns true.
  */
-// FAKE: noinline: the original calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
     // Through the inverse of view * projection, divided by w.
     math::Mtx44 viewProj;

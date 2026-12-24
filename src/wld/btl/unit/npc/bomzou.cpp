@@ -1,4 +1,5 @@
-// The battle unit data file npc/bomzou: fixed data for the battle data module.
+// The battle unit data file npc/bomzou (a Bob-omb of Admiral Bobbery's Bomb Squad): fixed data for the
+// battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +16,10 @@ data::BATTLEDATA bomzou_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_bomzou("NPC_BOMZOU_BASIC_PARAM", 0x12400000, "NPC_BOMZOU_REGIST_STATUS", 1, "npcBomzou_parts",
-                              "npcBomzou_init_event", bomzou_data_table);
+data::UNITFIXDATA unit_bomzou("NPC_BOMZOU_BASIC_PARAM",
+                              UNITATTR_NoDispDamage | UNITATTR_HPGaugeOff | UNITATTR_Noncombatant,
+                              "NPC_BOMZOU_REGIST_STATUS", 1, "npcBomzou_parts", "npcBomzou_init_event",
+                              bomzou_data_table);
 
 }  // namespace npc
 }  // namespace unit

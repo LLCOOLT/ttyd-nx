@@ -75,14 +75,12 @@ struct ResultHitPlace {
     hit::HitPlace m_Place;
 };
 
-/** The two shapes of a ResultPair. */
+/** The two shapes of a ResultPair: the one the hit is entered for and the one it met. */
 struct ResultShapes {
     ResultShapes(hit::ShapeObj* self, hit::ShapeObj* other) : m_Self(self), m_Other(other) {}
     ResultShapes(const ResultShapes&) = default;
-    /** The copy ResultPair's copy constructor makes: m_Other first, then m_Self. */
-    // FAKE: the copy ResultPair's copy constructor makes: main copies m_Other first, then m_Self, one at a
-    // time (ldr/str pairs), and with this form CheckCTree::entryMeshHit keeps the vector growth's
-    // zero-capacity test as main does (the copy's stores are not the null phi's first user).
+    /** The copy ResultPair's copy constructor makes. */
+    // FAKE: copies the two pointers one by one, m_Other first, as the game does.
     struct Reversed {};
     ResultShapes(const ResultShapes& other, Reversed) {
         m_Other = other.m_Other;
@@ -167,9 +165,8 @@ public:
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };
 
-/** The octree of the map's collision (in shape_hit.cpp; the name is invented). */
-// FAKE: defined in another file than its callers, so that it is inlined only at the link.
-// The octree of the map's collision (in shape_hit.cpp; main has it only inlined at the link; name invented).
+/** The octree of the map's collision; null without a map (the name is invented). */
+// FAKE: defined in another file than its callers (shape_hit.cpp), so that it is inlined late.
 std::shared_ptr<CheckCTree> GetMapTree();
 
 }  // namespace hit

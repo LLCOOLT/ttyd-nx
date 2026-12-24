@@ -1,4 +1,4 @@
-// The battle unit data file enemy/sambo: fixed data for the battle data module.
+// The battle unit data file enemy/sambo (Pokey): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -26,8 +26,8 @@ data::BATTLEDATA sambo_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_sambo("ENEMY_SAMBO_BASIC_PARAM", 0, "ENEMY_SAMBO_REGIST_STATUS", 5, "btl_sambo_parts",
-                             "btl_sambo_init_event", sambo_data_table);
+data::UNITFIXDATA unit_sambo("ENEMY_SAMBO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_SAMBO_REGIST_STATUS", 5,
+                             "btl_sambo_parts", "btl_sambo_init_event", sambo_data_table);
 
 }  // namespace enemy
 }  // namespace unit

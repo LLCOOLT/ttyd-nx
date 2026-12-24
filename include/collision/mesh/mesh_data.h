@@ -15,9 +15,8 @@
 namespace collision {
 namespace mesh {
 
-// FAKE: placement new into a direct call of the global operator new, returned as a unique_ptr: the
-// member initialised from the returned unique_ptr is the call's noalias return slot (as with
-// make_unique), so main stores the members before the objects' vtables.
+/** A new default T, as std::make_unique makes it. */
+// FAKE: calls the global operator new directly, which keeps the order of the constructor's stores.
 template <typename T>
 inline std::unique_ptr<T> NewUnique() {
     return std::unique_ptr<T>(new (::operator new(sizeof(T))) T());
@@ -28,9 +27,7 @@ public:
     /** Reads the scene from `mesh` and the octree from `tree`. */
     MeshData(const fs::File& mesh, const fs::File& tree);
     /** Reads the scene from `mesh` alone. */
-    // FAKE: NewUnique, not make_unique. A new-expression's builtin allocation lets clang promote
-    // make_shared's file reference to the data pointer, read before the allocations; main reads it
-    // after them.
+    // FAKE: NewUnique instead of make_unique, so that the file's data is read after the two allocations.
     explicit inline MeshData(const fs::File& mesh)
         : m_Scene(NewUnique<CCollisionSceneWiiU>()), m_Tree(NewUnique<CTreeWiiU>()) {
         if (mesh.getData() != nullptr) {

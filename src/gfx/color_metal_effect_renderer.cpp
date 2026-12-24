@@ -1,5 +1,5 @@
-// gfx::ColorMetalEffectRenderer: the metal effect of coloured shapes. The functions stand in the order in
-// which the game's lambda types are numbered.
+// gfx::ColorMetalEffectRenderer: the metal effect of coloured shapes. Keep the functions in this order: the
+// names of the file's lambdas are numbered by it.
 
 #include "gfx/color_metal_effect_renderer.h"
 
@@ -48,7 +48,7 @@ void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
         return;
     }
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == SHADER_TYPE; },
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_COLOR_METAL; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count <= 0) {
         return;
@@ -73,7 +73,7 @@ void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
     }
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 0, 0xf);
+    m_Scene->m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_COLOR_METAL);
 }
 
 ColorMetalEffectRenderer::ColorMetalEffectRenderer(Manager& manager) : RenderObj(manager) {

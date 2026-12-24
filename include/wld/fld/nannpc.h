@@ -159,8 +159,7 @@ struct Id {
     };
 };
 /** Fills the first free slot of the table with the NPC `id`. */
-// FAKE: noescape, which link-time optimisation infers in main from the function's body (the
-// callers' last calls are tail calls).
+// FAKE: noescape: the function does not keep the address, which its callers in other files have to be told.
 void AddNpc(__attribute__((noescape)) const Id& id);
 /**
  * Gives `npc` one motion of `table` (ids ended by -1): the one at `rate` (0 to 1) through the table, the last
@@ -168,9 +167,8 @@ void AddNpc(__attribute__((noescape)) const Id& id);
  */
 void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate);
 // The same for the NPC `id`.
-// FAKE: with WLD_FLD_NANNPC_ANIME_ID_NOESCAPE defined, noescape, which link-time optimisation
-// infers in main for the units that import the body (muj_00's nannpc_mode_setup); elsewhere the
-// `Id` escapes.
+// FAKE: noescape for the files that define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE (muj_00's nannpc_mode_setup); the
+// calls in the others are made as if the address were kept.
 #ifdef WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 void SetAnimeTable(__attribute__((noescape)) const Id& id, const s16* table, f32 rate);
 #else
@@ -207,7 +205,7 @@ struct Work {
 static_assert(sizeof(Work) == 0x38, "Work layout");
 static_assert(offsetof(Work, subFunc) == 0x30, "Work layout");
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Work g_Work;
 /**
  * The name buffer the natives format an index into ("%06x"). Not part of the work: the set-up clears only
@@ -322,8 +320,8 @@ inline MassWork& GetMassWork() {
     return pouch::g_PouchData->inBattle ? g_MassWork[1] : g_MassWork[0];
 }
 /** The same, for callers in other files. */
-// FAKE: OUT_OF_LINE_ACCESSOR: the battle Fuzzy Horde's set-up tests its loop with it, so the loop holds a call
-// before the link and is not rotated (and so not peeled) there, as in main.
+// FAKE: OUT_OF_LINE_ACCESSOR: the battle Fuzzy Horde's set-up tests its loop with a call of it, which keeps the
+// loop's shape.
 MassWork& GetMassWorkOutOfLine();
 
 }  // namespace nannpc

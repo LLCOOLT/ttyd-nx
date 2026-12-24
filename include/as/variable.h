@@ -3,8 +3,8 @@
 // A script value of any of the script's basic types (RTTI class as::Variable, registered to the
 // script as `as::Variable`, 0x28 bytes). It holds one value and its type; a string or an `any`
 // is owned through a pointer and freed when the value changes or the variable is destroyed.
-// The getters, the reference accessors and the type tests are defined in src/as/variable.cpp, and other units inline them at link time; clear() and the setters are
-// inline here.
+// The getters, the reference accessors and the type tests are defined in src/as/variable.cpp; clear() and the
+// setters are inline here.
 //
 // Natives that keep state across NATIVE_WAIT calls store it in the context's work variable
 // (as::Context::m_NativeWork) or in a Variable the script passes back to them.
@@ -115,10 +115,8 @@ public:
         }
     }
 
-    // FAKE: clear() out of line (src/as/context.cpp), for the code that clears or destroys a
-    // whole array of variables: main has one copy per variable there, which a loop of calls
-    // unrolled at compile time and inlined at link time gives (as::Context::finalize, the
-    // destructors of Context and Script). The destructor calls it for the same reason.
+    /** clear(), for the code that clears or destroys a whole array of variables. */
+    // FAKE: out of line (src/as/context.cpp), so that it is inlined only after such a loop is unrolled.
     void reset();
     void setInt(s32 value) {
         clear();

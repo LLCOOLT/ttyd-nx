@@ -137,6 +137,7 @@ bool EffectCompressor::IsRemovable() const {
     return removable;
 }
 
+/** Fails (false) while the effect is on a bus. */
 bool EffectCompressor::SetChannelMode(ChannelMode mode) {
     unsigned int channels[6];
     channels[0] = 0;
@@ -165,6 +166,10 @@ void EffectCompressor::GetChannelIndices(int* out) const {
     }
 }
 
+/**
+ * Each setter clamps its value, keeps it, and passes it to the renderer if the effect is on a
+ * bus.
+ */
 void EffectCompressor::SetAttackTime(TimeSpan time) {
     int64_t ns = time.GetNanoSeconds();
     if (ns < 0) {

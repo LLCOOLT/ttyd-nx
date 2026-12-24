@@ -1,4 +1,4 @@
-// The idle mode of the punis (PUNI_MODE_NORMAL): the wind takes them, or they join the player.
+// The idle mode of the Punies (PUNI_MODE_NORMAL): the wind takes them, or they join the player.
 
 #include "snd/snd.h"
 #include "wld/fld/map/mri.h"

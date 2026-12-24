@@ -37,6 +37,7 @@ using collision::object::ObjRoot;
 
 /** An object takes part in the tests while it is enabled and active (no object: always). */
 inline bool IsOwnerActive(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+/** Whether `obj` takes part in the step: its owner is active, or there is no object at all. */
 inline bool IsActive(const ObjRoot* obj) { return obj == nullptr || IsOwnerActive(*obj); }
 
 /** A shape takes part while it and its object are enabled and active. */
@@ -59,6 +60,7 @@ inline math::Vec3 PairPos(const collision::result::ResultPair& pair) {
     std::memcpy(&pos, &pair.m_Pos, sizeof(pos));
     return pos;
 }
+/** Sets the place where the pair touches. */
 inline void SetPairPos(collision::result::ResultPair& pair, const math::Vec3& pos) {
     std::memcpy(&pair.m_Pos, &pos, sizeof(pos));
 }
@@ -90,7 +92,7 @@ inline u32 CalcBoxCode(const CollisionMap::ObjTree& grid, const math::Vec3& min,
     if (grid.m_Plane == 2) {
         maxA = hi.get_z();
         minA = lo.get_z();
-        // FAKE: main reads the size with one `ldr q` and lane moves.
+        // FAKE: reads the size as one vector instead of two floats.
         float32x4_t size = grid.m_Size._v;
         FAKE_KEEP_VECTOR(size);
         sizeA = vgetq_lane_f32(size, 2);
@@ -167,7 +169,7 @@ inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr-
 }  // namespace
 
 /** The number of cells of a map grid with `depth` levels below the whole map (CollisionMap::setTree). */
-// FAKE: defined in this file so that setTree's count is a constant only after the first value-range pass.
+// FAKE: defined in another file than setTree, so that the count becomes a constant only at the link.
 u32 CountGridCells(u32 depth) {
     u32 count = 0;
     u32 level = 1;
@@ -178,6 +180,11 @@ u32 CountGridCells(u32 depth) {
     return count;
 }
 
+/**
+ * Files `shape` in the cell of the box from `min` to `max` (the name is invented). The
+ * cell is found as CCollisionScene::FaceLists finds its own: the grid has the same
+ * layout.
+ */
 void CollisionMap::ObjTree::entry(const math::Vec3& min, const math::Vec3& max, collision::hit::ShapeObj* shape) {
     s32 index = AsFaceLists(*this).GetCellIndex(min, max);
     m_Cells[index].push_back(shape);
@@ -208,7 +215,7 @@ void CollisionStep::updatePositions() {
     }
 }
 
-/** Every pair of shapes, or the grid's. */
+/** Tests the shapes against each other: every pair, or with a grid those in the same part of it. */
 static void CheckAllShapes(CollisionStep* step, u32 flags, u32 gridFlags) {
     if (!dbg::g_DebugFlag.m_UseShapeGrid || step->m_Grid == nullptr) {
         VisitShapePairs(step, flags);
@@ -229,8 +236,8 @@ static void EntryGrid(CollisionStep* step) {
         if (!IsActive(shape)) {
             continue;
         }
-        math::Vec3 center = shape->m_Owner->m_Matrix.Transform(shape->m_HitPos);
-        f32 radius = shape->m_HitDistance;
+        math::Vec3 center = shape->m_Owner->m_Matrix.Transform(shape->m_BoundsCenter);
+        f32 radius = shape->m_BoundsRadius;
         math::Vec3 extent(radius, radius, radius);
         step->m_Grid->entry(center - extent, center + extent, shape);
     }
@@ -245,7 +252,7 @@ inline void EntryPositionResults(CollisionStep* step) {
             continue;
         }
         wld::chr::Chr* chr = self->m_Owner->m_Chr;
-        if (IsMovable(chr) && (chr->m_HitShape->m_Group & 1) != 0) {
+        if (IsMovable(chr) && (chr->m_HitShape->m_Group & SHAPE_GROUP_PLAYER) != 0) {
             math::Vec3 push = PairPos(pair);
             const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
@@ -275,6 +282,7 @@ inline void CollectAllShapes(CollisionStep::ShapeList& all, const CollisionStep*
     }
 }
 
+/** The frame's tests. */
 void CollisionStep::run() {
     ClearLists(this);
     if (!m_Objects.empty()) {
@@ -336,8 +344,9 @@ void CollisionStep::run() {
             if (!TestsMap(chr)) {
                 continue;
             }
-            u64 mask = (chr->m_HitCheckFlags & wld::chr::CHECK_FLG_COLLISION_BOUND) == 0 ? 0x0210b6c084318b15
-                                                                                      : 0x021196f084318b1f;
+            u64 mask = (chr->m_HitCheckFlags & wld::chr::CHECK_FLG_COLLISION_BOUND) == 0
+                           ? COL_FLAG_IGNORE_NPC_MASK
+                           : COL_FLAG_IGNORE_NPCWEAPON_MASK;
             MoveOnCollision(chr, chr->isCheckToHitMapUpper(), chr->isCheckToHitMapLower(),
                             chr->isCheckToHitMapSide(), mask, false, false, false,
                             (chr->m_MapCheckFlags & wld::fld::npc::MAP_CHECK_LOWER_POS_HIGH) != 0,
@@ -352,7 +361,7 @@ void CollisionStep::run() {
                 continue;
             }
             MoveOnCollision(chr, chr->isCheckToHitMapUpper(), chr->isCheckToHitMapLower(),
-                            chr->isCheckToHitMapSide(), 0x0210b6c080298b1d, false, false,
+                            chr->isCheckToHitMapSide(), COL_FLAG_IGNORE_ITEM_MASK, false, false,
                             true, false, chr->isCheckMapWaterSurface(), !chr->isCheckMapAdhere(), m_Results);
         }
     }
@@ -436,6 +445,7 @@ static void CollectShapes(CollisionStep::ShapeList& candidates, const CollisionM
     }
 }
 
+/** The hammers' tests against the meshes and shapes; bit 1 of `flags`: the second pass. */
 void CollisionStep::checkMeshes(u32 flags) {
     if (dbg::g_DebugFlag.m_NoShapeHit) {
         return;
@@ -445,8 +455,8 @@ void CollisionStep::checkMeshes(u32 flags) {
         // The shapes of the grid's cells the hammer's bounding sphere is in.
         for (ShapeObj* hammer : m_Hammers) {
             CollisionMap::ObjTree* grid = m_Grid;
-            math::Vec3 center = hammer->m_Owner->m_Matrix.Transform(hammer->m_HitPos);
-            f32 radius = hammer->m_HitDistance;
+            math::Vec3 center = hammer->m_Owner->m_Matrix.Transform(hammer->m_BoundsCenter);
+            f32 radius = hammer->m_BoundsRadius;
             math::Vec3 extent(radius, radius, radius);
             ShapeList candidates;
             CollectShapes(candidates, *grid, center - extent, center + extent);
@@ -495,9 +505,9 @@ void CollisionStep::checkMeshes(u32 flags) {
 }
 
 /**
- * The shapes of the grid's cells from the root to the cell being visited, by group: the shapes
+ * The shapes of the grid's cells from the root to the cell being visited, for one group: the shapes
  * whose mask has the group, and the shapes whose highest group bit it is. The lists start with
- * a null entry; m_*Start is where the cell being visited began adding.
+ * a null entry; m_MaskedStart and m_GroupedStart are where the cell being visited began adding.
  */
 struct GroupLists {
     CollisionStep::ShapeList m_Masked;
@@ -512,6 +522,7 @@ struct AllGroupLists {
     AllGroupLists() : m_Groups() {}
 };
 
+/** Whether the object is enabled and active. */
 static inline bool IsObjOn(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
 /**
@@ -534,10 +545,10 @@ static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     if (oa->m_Shapes.empty() || ob->m_Shapes.empty()) {
         return false;
     }
-    math::Vec3 centerA = oa->m_PrevBoundsCenter;
-    f32 radiusA = oa->m_PrevBoundsRadius;
-    math::Vec3 centerB = ob->m_PrevBoundsCenter;
-    f32 radiusB = ob->m_PrevBoundsRadius + 1.0f;
+    math::Vec3 centerA = oa->m_WorldBoundsCenter;
+    f32 radiusA = oa->m_WorldBoundsRadius;
+    math::Vec3 centerB = ob->m_WorldBoundsCenter;
+    f32 radiusB = ob->m_WorldBoundsRadius + 1.0f;
     math::Vec3 d = centerB - centerA;
     f32 reach = radiusA + radiusB;
     return d.LengthSquared() < reach * reach && hit != 0;
@@ -667,6 +678,10 @@ void CollisionStep::checkShapes(u32 flags) {
     }
 }
 
+/**
+ * Enters the hit records of the results and empties them: with `both`, each side of a pair that may hit
+ * the other; without, the first side only, the character of the first pushed out of the second.
+ */
 void CollisionStep::entryResults(bool both) {
     for (result::ResultPair& pair : m_Results) {
         ShapeObj* self = pair.m_Self;
@@ -688,7 +703,7 @@ void CollisionStep::entryResults(bool both) {
         // The character of `self` is pushed out of `other` by the hit position, unless the
         // character of `other` has no correction.
         wld::chr::Chr* chr = self->m_Owner->m_Chr;
-        if (IsMovable(chr) && (chr->m_HitShape->m_Group & 1) != 0) {
+        if (IsMovable(chr) && (chr->m_HitShape->m_Group & SHAPE_GROUP_PLAYER) != 0) {
             math::Vec3 push = PairPos(pair);
             const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
@@ -702,6 +717,7 @@ void CollisionStep::entryResults(bool both) {
     m_Results.clear();
 }
 
+/** Tests `a` against `b` and keeps the pair when they meet. */
 void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     if ((flags & CHECK_FLAG_TEST) == 0) {
         return;
@@ -722,8 +738,8 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     }
     if (position) {
         // Each must stop the other.
-        // FAKE: the probabilities, here and below: 0.83 to 0.87 gives checkShapes, which inlines
-        // this, main's registers and stack slots.
+        // FAKE: the probabilities of these four tests only choose the registers of checkShapes, which inlines this.
+        // The empty asms keep each result a value of its own.
         if (__builtin_expect_with_probability((a->m_BlockedMask & b->m_Group) == 0, 0, 0.85)) {
             return;
         }
@@ -733,14 +749,14 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
             return;
         }
         u32 m3 = b->m_BlockedMask & a->m_Group;
-        // FAKE: an empty asm hides `m3` from the optimiser.
         FAKE_VALUE(m3);
+        // FAKE: a branch weight, as for the first test.
         if (__builtin_expect_with_probability(m3 == 0, 0, 0.85)) {
             return;
         }
         u32 m4 = a->m_BlocksMask & b->m_Group;
         FAKE_VALUE(m4);
-        // FAKE: branch weight: it decides the order of the blocks.
+        // FAKE: a branch weight, as for the first test.
         if (__builtin_expect_with_probability(m4 == 0, 0, 0.85)) {
             return;
         }

@@ -1,4 +1,4 @@
-// The window that shows the battle's button assignment (unit wld/btl/ui/ui_key_assign).
+// The window that shows the battle's button assignment.
 
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/ui/ui.h"
@@ -52,7 +52,7 @@ void UIKeyAssign::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         m_Layout->show();
         if (m_Page != 0) {
-            m_Layout->setText("Battle_KeyAssign_2", "Txt_KeyAssign", 0x20002, 1.0f);
+            m_Layout->setText("Battle_KeyAssign_2", "Txt_KeyAssign", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
         } else if (!g_BattleWork->m_UIManager->getUI<UIHelpAC>()->isShow()) {
             const char* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
             // Without Goombella (party 1), whose Tattle needs her, the key help leaves Tattle out.
@@ -61,10 +61,11 @@ void UIKeyAssign::draw() {
                  !pouch::g_PouchData->kagemarioMode) ||
                 (g_BattleWork->m_Audience->m_BaseFlags & (audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE |
                                                           audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) != 0) {
-                m_Layout->setText("Battle_KeyAssign_1_MonosiriOff", "Txt_KeyAssign", 0x20002, 1.0f);
+                m_Layout->setText("Battle_KeyAssign_1_MonosiriOff", "Txt_KeyAssign", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT,
+                                  1.0f);
                 m_Layout->changeAnime("Command_Layout_KeyAssign_S", 0, 0, 0.0f);
             } else {
-                m_Layout->setText("Battle_KeyAssign_1", "Txt_KeyAssign", 0x20002, 1.0f);
+                m_Layout->setText("Battle_KeyAssign_1", "Txt_KeyAssign", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                 m_Layout->changeAnime("Command_Layout_KeyAssign_L", 0, 0, 0.0f);
             }
         }

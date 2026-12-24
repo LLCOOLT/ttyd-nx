@@ -9,10 +9,10 @@ namespace btl {
 namespace unit {
 namespace mario {
 
-// The unit work slot of Mario's that holds the step of the Tattle window (MarioDictionary).
+// The unit work slot of Mario's that holds the step of the Tattle window (DICTIONARY_STEP_*).
 const s32 MARIO_WORK_DICTIONARY = 9;
 
-/** Tattles the unit with index `targetId` for the unit with index `unitId` (btl::unit::mario::_dictionary). */
+/** One step of the Tattle window about the unit `targetId`, for the unit `unitId` (btl::unit::mario::_dictionary). */
 void MarioDictionary(u32 unitId, u32 targetId, u32 targetPartsId);
 
 }  // namespace mario

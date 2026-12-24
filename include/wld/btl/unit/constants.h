@@ -52,6 +52,8 @@ const s32 UNITATTR_Trans = 1 << 3;
 const s32 UNITATTR_Hide = 1 << 4;
 const s32 UNITATTR_KouraGuard = 1 << 5;
 const s32 UNITATTR_KouraGuardEnable = 1 << 6;
+// Not registered, the name is invented: the Earth Tremor special move does not turn the unit while it is in the air.
+const s32 UNITATTR_NoDekaSpin = 1 << 7;
 const s32 UNITATTR_LimitSwitch = 1 << 8;
 const s32 UNITATTR_Dodge_Jump = 1 << 9;
 const s32 UNITATTR_Dodge_Hammer = 1 << 10;

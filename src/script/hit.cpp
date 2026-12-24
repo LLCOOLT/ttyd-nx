@@ -214,7 +214,7 @@ static bool IsHammerSwingAny() {
 
 /** The name of the mesh the hammer hit. */
 static as::string GetHammerHitNode() {
-    as::string name;  // constructed and destroyed unused, as in the original
+    as::string name;  // constructed and destroyed unused, as in the game
     return as::string(GetMario()->m_Hammer->m_HitNode.c_str());
 }
 
@@ -254,16 +254,15 @@ static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
 }
 
 /** The same as FindStayPoint, for IsGroupHit. */
-// FAKE: a memory barrier on the stay break: main reloads the found point's m_Info at the loop top
-// instead of load-PREing it from this loop's load (the latch's next->m_Info still is PRE'd into the
-// back edge).
+// FAKE: makes the compiler read the found point's m_Info again when the search ends; FindStayPoint would keep
+// the value it has.
 static inline RelayPoint* FindStayPointReload(RelayTable& table, u32 group) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Place == group) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
-                // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
+                // FAKE: no code; memory is read again after it.
                 FAKE_CLOBBER();
                 break;
             }
@@ -401,9 +400,7 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
     return place5 || place4 || back || front || head || foot;
 }
 
-// FAKE: the four tests go through a helper taking them as values. Its `&&` chain becomes a chain of i1 selects
-// that Reassociate leaves alone (an `and` chain gets each pair put lowest rank first), so the `and`s keep main's
-// operand order: state & self, then other, then the group.
+// FAKE: the four tests are passed to a helper, which keeps the order in which they are combined.
 static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c && d; }
 
 /** Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended. */
@@ -556,8 +553,8 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         return false;
     }
     for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
-        // FAKE: m_Info read as its base class, the type NextInGroup's load of the next info has. GVN
-        // then finds that load in the latch and carries the info to the next pass, as in main.
+        // FAKE: m_Info is read as its base class, the type NextInGroup reads the next one as, so that its
+        // value is kept for the next pass.
         const collision::hit::HitContact* contact =
             *reinterpret_cast<const collision::hit::HitContact* const*>(&point->m_Info);
         if (point->m_Chr != nullptr) {
@@ -583,9 +580,7 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
         }
         return false;
     }
-    // FAKE: FindStayPointReload: blocks reusing FindStayPoint's m_Info load across the stay break
-    // so GVN Load-PRE hoists point->m_Info into the preheader after the LICM-hoisted globals,
-    // matching main's preheader order and register allocation.
+    // FAKE: FindStayPointReload instead of FindStayPoint, so that m_Info is read again after the search.
     RelayPoint* point = FindStayPointReload(table, hitplace);
     if (point == nullptr) {
         return false;
@@ -660,14 +655,12 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
     }
     RelayPoint* point = FindStayPoint(table, hitplace);
     if (point != nullptr) {
-        // FAKE: an assume that reads the owner's handle index before the info. Nothing of it is emitted,
-        // but the link's lookup reuses that load, so the index is loaded first and its range outranks
-        // the info's in register allocation: index in x9, info in x10 as in main.
+        // FAKE: no code; the assume names the owner's handle first, so that it is read before the info.
         __builtin_assume(mesh_owner.m_Index != 0xFFFFFFFFu);
         const collision::hit::HitInfo* info = point->m_Info;
         for (;;) {
-            // FAKE: the out-of-line GetHandleObject is inlined only at the link, so the lookup
-            // stays in the loop ahead of the state test (inline get() is unswitched).
+            // FAKE: the lookup is a call until the link, so that it stays inside the loop, before the test of
+            // the state.
             bool sameOwner =
                 point->m_Chr == util::GetHandleObject(mesh_owner);
             if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
@@ -698,8 +691,7 @@ static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     if (segment.m_End.get_y() < segment.m_Start.get_y()) {
         CollisionResult result;
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, 0x1000000000002);
-        // FAKE: __builtin_annotation keeps the null-object check separate so SimplifyCFG folds !hit ||
-        // attr >= 0 into a select and routes null-object to the early return.
+        // FAKE: the annotation keeps the test for a missing object apart from the tests of the attribute.
         if (__builtin_annotation(reinterpret_cast<uintptr_t>(result.m_Object), "fake") != 0) {
             if (__builtin_expect(!hit || static_cast<s32>(result.m_Hit.m_Attribute) >= 0, 0)) {
             } else {

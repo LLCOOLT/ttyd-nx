@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::EventDistortionFilter (RTTI name): a screen distortion around a point that the events place. The
+// gfx::EventDistortionFilter: a screen distortion around a point that the events place. The
 // parameter names come from the property set
 // ("distortionFilter"), the others are invented.
 

@@ -1,4 +1,4 @@
-// gfx::MapOpenComponent.
+// gfx::MapOpenComponent: the shapes of a map model that appear with an effect when the map opens.
 
 #include <cmath>
 
@@ -73,7 +73,7 @@ void MapOpenComponent::calc() {
             materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
             const auto& materials = m_Model->m_Materials;
             util::SetMaterialParam(m_Model, materials[materialIndex]->m_Res->GetName(), "emission", value);
-            // FAKE: branch weight: it decides the order of the blocks.
+            // FAKE: the branch weight only decides the order of the code.
             if (__builtin_expect_with_probability(m_IsEnabled, 1, 0.6)) {
                 p0 = 1.0f;
                 idx = i;
@@ -83,7 +83,7 @@ void MapOpenComponent::calc() {
         } else {
             idx = i;
         }
-        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+        // FAKE: FAKE_BARRIER has no effect; it keeps the code before and after it apart.
         FAKE_BARRIER();
         p0 = 0.0f;
     apply:

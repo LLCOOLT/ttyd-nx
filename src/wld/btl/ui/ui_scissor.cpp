@@ -1,4 +1,4 @@
-// The display of Art Attack's drawing (unit wld/btl/ui/ui_scissor).
+// The display of Art Attack's drawing.
 
 #include "wld/btl/ui/ui_scissor.h"
 
@@ -58,7 +58,7 @@ void UIScissor::update() {
     }
     if (m_State == SCISSOR_STATE_SHOWN) {
         // The stick is shown once the cursor can be moved.
-        if (g_BattleWork->m_AC->m_ScissorStarStone.m_Step < 5) {
+        if (g_BattleWork->m_AC->m_ScissorStarStone.m_Step < SAC_SCISSOR_STAR_STONE_DRAW) {
             m_Base->hide();
             m_Stick->hide();
         } else {
@@ -72,7 +72,8 @@ void UIScissor::update() {
 void UIScissor::draw() {
     if (m_State == SCISSOR_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if ((ac->m_ScissorStickX != 0.0f || ac->m_ScissorStickY != 0.0f) && ac->m_ScissorStarStone.m_Step == 5) {
+        if ((ac->m_ScissorStickX != 0.0f || ac->m_ScissorStickY != 0.0f) &&
+            ac->m_ScissorStarStone.m_Step == SAC_SCISSOR_STAR_STONE_DRAW) {
             m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
         } else {
             m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
@@ -81,14 +82,14 @@ void UIScissor::draw() {
             for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }
-        } else if (ac->m_ScissorStarStone.m_Step < 5) {
+        } else if (ac->m_ScissorStarStone.m_Step < SAC_SCISSOR_STAR_STONE_DRAW) {
             for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }
         } else {
             UIModel* cursor0 = m_Cursors[0];
-            // FAKE: changeAnime called through the vtable by hand, the frame's zero kept behind the name's address
-            // by an empty asm that clobbers d0: the optimiser merges the three arms' vtable loads otherwise.
+            // FAKE: changeAnime called through the vtable by hand, with an empty asm before it: the compiler would
+            // share the lookup between the three arms.
             using ChangeAnimeFn = void (*)(UIModel*, const char*, s32, s32, f32);
             struct alignas(16) VTablePtr {
                 ChangeAnimeFn* ptr;

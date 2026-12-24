@@ -1,4 +1,6 @@
-// gfx::FinalObj, and gfx::anim::SkeletalBlend.
+// gfx::FinalObj, the last screen pass, which copies the finished scene into the display's colour target with
+// the "final" shader; and gfx::anim::SkeletalBlend, which mixes the poses of two skeletal animations and
+// which the game has in this place.
 
 #include "gfx/final_obj.h"
 
@@ -56,9 +58,8 @@ namespace anim {
 namespace {
 
 /** Writes the blended animation to `skeleton`. */
-// FAKE: SkeletalAnimBlender::ApplyTo with its member function pointer called as the raw {function,
-// adjustment} pair, without the test for a virtual function: the table's entries are only declared here, so
-// the compiler can't leave that test out by itself.
+// FAKE: SkeletalAnimBlender::ApplyTo with its member function pointer called by hand, without the test for a
+// virtual function.
 inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletonObj* skeleton) {
     struct RawMemberFunction {
         void (*function)(const void* object, nn::g3d::SkeletonObj* skeleton);
@@ -91,13 +92,13 @@ inline void ClearBlenderResult(nn::g3d::SkeletalAnimBlender& blender) {
 
 }  // namespace
 
-/** Inlined into ModelAnimSet::ModelAnimSet. */
+/** Makes the blender and the memory for its result, for the skeleton of `animSet`'s model. */
 SkeletalBlend::SkeletalBlend(ModelAnimSet* animSet) : m_AnimSet(animSet) {
     nn::g3d::SkeletonObj* skeleton = static_cast<nn::g3d::ModelObj*>(animSet->m_Model->getG3dModel())->GetSkeleton();
     m_Blender.m_pBufferPtr = nullptr;
     m_Blender.m_pCallback = nullptr;
     m_Blender.m_pSkeleton = skeleton;
-    // The SDK's builder: one memory block for the result, laid out at offset 0 when it has bytes.
+    // One memory block for the result, as the SDK's builder lays it out.
     u16 maxBones = static_cast<u16>(static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel())
                                         ->GetResource()
                                         ->GetSkeleton()
@@ -145,9 +146,7 @@ void SkeletalBlend::calculate() {
         }
         f32 weight = m_AnimSet->getAnime(i) != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
         m_Blender.m_Flag &= ~4;
-        // FAKE: FAKE_VALUE: keeps `anim` from folding `skel->m_pRes` with `HasResource()` across
-        // `Calculate()`, matching the original's pre-index `[x20, #0x88]!` and `[x20, #0x68]` without
-        // spilling `x24`.
+        // FAKE: FAKE_VALUE has no effect; it makes the skeleton's resource be read again.
         FAKE_VALUE(anim);
         nn::g3d::SkeletalAnimObj* skel = &anim->m_SkeletalAnim;
         skel->Calculate();

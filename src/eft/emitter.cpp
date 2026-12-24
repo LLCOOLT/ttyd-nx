@@ -123,7 +123,8 @@ create:
             emitter->m_pUserData = NewEmitterWork(emitter);
             for (nn::vfx::Emitter* child = emitter->m_pChildHead; child != nullptr;
                  child = child->m_pNextEmitter) {
-                // The original gives the work buffer to the parent again, not to the child.
+                // BUG: the work buffer goes to the parent again, not to the child; the parent's earlier
+                // buffer is lost.
                 emitter->m_pUserData = NewEmitterWork(emitter);
             }
         }
@@ -377,8 +378,7 @@ bool ModelEmitter::calc() {
         m_Model->DefaultObj::calc();
         m_Model->DefaultObj::calcWorld();
     }
-    // FAKE: the original addresses m_Model from `this` again after the join (plain code keeps the member's address in a
-    // saved register across both arms); no code.
+    // FAKE: `self` is `this`; it decides how the member's address is formed.
     ModelEmitter* self = this;
     FAKE_VALUE(self);
     gfx::ModelAnimSet* animSet = self->m_Model->m_AnimSet;
@@ -406,7 +406,7 @@ void ModelEmitter::pause() {
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
         auto* slot = &animSet->m_Anims[i];
         if (*slot != nullptr) {
-            // FAKE: empty memory clobber: the original reloads the element after its null test
+            // FAKE: FAKE_CLOBBER has no effect; it makes the element be read again after the test.
             FAKE_CLOBBER();
             (*slot)->m_IsPaused = true;
         }
@@ -422,7 +422,7 @@ void ModelEmitter::resume() {
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
         auto* slot = &animSet->m_Anims[i];
         if (*slot != nullptr) {
-            // FAKE: empty memory clobber: the original reloads the element after its null test
+            // FAKE: FAKE_CLOBBER has no effect; it makes the element be read again after the test.
             FAKE_CLOBBER();
             (*slot)->m_IsPaused = false;
         }
@@ -489,10 +489,8 @@ void ModelEmitter::kill() { m_IsKilled = true; }
 
 namespace {
 
-/** The sine and cosine of the four angles of `radian`. */
-// FAKE: the SDK's VectorSinCosEst and MatrixSetRotateXyz (nn::util::neon) with their steps in another order:
-// the sine polynomial before the cosine one, and the y lanes built as {y, y} and {y, 0} pairs that are
-// multiplied whole.
+// FAKE: the SDK's VectorSinCosEst and MatrixSetRotateXyz (nn::util::neon) with their steps in another order.
+// The sine and cosine of the four angles of `radian`.
 inline void LocalSinCos(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -575,7 +573,7 @@ inline nn::util::MatrixRowMajor4x3fType MulAxisRotate(nn::util::MatrixRowMajor4x
         f32 z = axis == 2 ? radian : 0.0f;
         float32x4_t rad = vcombine_f32(float32x2_t{x, y}, float32x2_t{z, 0.0f});
         float32x4x4_t r = LocalRotateXyz(rad);
-        // MatrixMultiply4x3 written out.
+        // The matrix product (the SDK's MatrixMultiply4x3) written out.
         float32x4x4_t rows = matrix._m;
         float32x4x4_t product;
         product.val[0] = nn::util::neon::VectorTransformNormal(rows.val[0], r);
@@ -618,7 +616,7 @@ void Srt::setTransform(const nn::util::Vector3fType& translate,
         m.val[1] = vreinterpretq_f32_u32(vandq_u32(s, uint32x4_t{0, 0xffffffff, 0, 0}));
         m.val[2] = vreinterpretq_f32_u32(vandq_u32(s, uint32x4_t{0, 0, 0xffffffff, 0}));
         m.val[3] = vdupq_n_f32(0.0f);
-        // MatrixMultiply4x3 written out.
+        // The matrix product (the SDK's MatrixMultiply4x3) written out.
         float32x4x4_t rows = matrix._m;
         float32x4x4_t product;
         product.val[0] = nn::util::neon::VectorTransformNormal(rows.val[0], m);
@@ -651,7 +649,7 @@ inline Emitter* GetEmitter(nn::vfx::Emitter* emitter) {
     return static_cast<Emitter*>(emitter->m_pEmitterSet->m_pUserData);
 }
 
-/** Reads three floats into x/y/z and zero into w without scalarising loads. */
+/** `value` as a vector with w 0. FAKE: z goes in as an integer, as in the original. */
 // FAKE: z goes in as the bits of a 64-bit lane (the original loads it with an integer `ldr w`).
 inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     nn::util::Vector3fType vector;
@@ -672,7 +670,7 @@ inline const nn::util::Float4& ParticleRow(const nn::util::Float4* rows, size_t 
 inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmitter, s32 index) {
     const nn::util::Float4* matX = vfxEmitter->m_pParticleMatX;
     const nn::vfx::detail::EmitterResource* res = vfxEmitter->m_pEmitterResource;
-    // FAKE: a byte offset for the first matrix row and the position: the original shifts the index once.
+    // FAKE: one byte offset for the first matrix row and the position.
     const size_t offset = static_cast<size_t>(index) * sizeof(nn::util::Float4);
     const nn::util::Float4& mx = ParticleRow(matX, offset);
     const nn::util::Float4* matY = vfxEmitter->m_pParticleMatY;
@@ -727,7 +725,7 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
 }  // namespace
 
 /** Makes a point light in the emitter's scene and adds it to the emitter's lights; ids count from 1. */
-// FAKE: noinline: file-local single-caller helper that the original keeps out of line.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
     EmitterLight light;
     light.m_PointLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createPointLight() : gfx::PointLight();
@@ -737,7 +735,7 @@ __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
 }
 
 /** Makes a spot light in the emitter's scene and adds it to the emitter's lights; ids count from 1. */
-// FAKE: noinline: file-local single-caller helper that the original keeps out of line.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
     EmitterLight light;
     light.m_SpotLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createSpotLight() : gfx::SpotLight();
@@ -799,10 +797,7 @@ static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* para
     return light;
 }
 
-/**
- * Points the spot light along the direction the emitter's matrix `matrix` (four rows) and the euler angles
- * (`x`, `y`, `z`) in degrees give: sets the light's azimuth and altitude and the direction from them.
- */
+/** The rotation matrix of the angles `radian` about x, then y, then z. */
 inline float32x4x4_t SpotRotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -853,8 +848,11 @@ inline float32x4x4_t SpotRotateXyz(float32x4_t radian) {
     return m;
 }
 
-/** Points `light` along the z axis of `matrix` turned by the angles x, y and z (in degrees). */
-// FAKE: noinline keeps ThinLTO from inlining into both callers as the original has it out-of-line.
+/**
+ * Points `light` along the z axis of `matrix` turned by the angles x, y and z (in degrees): sets the light's
+ * azimuth, its altitude and its direction from them.
+ */
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix, f32 x, f32 y, f32 z) {
     float32x4_t angles = nn::util::neon::VectorSetLanes(
         nn::util::FloatPi * x / 180.0f,
@@ -916,8 +914,8 @@ static std::string MakeEmitterLightName(const Emitter* emitter) {
  * The brightness an effect light follows from the vfx emitter: its two scale values (its fade and the like),
  * each used only when the emitter's data asks for it.
  */
-// FAKE: `inline` rather than `static` (no argument promotion), and the scales read in this order, so that the
-// reads and the multiply come in the original's order.
+// FAKE: `inline` rather than `static`, and the scales read in this order, which keep the order of the
+// original's reads.
 inline f32 EmitterBrightness(nn::vfx::Emitter* vfxEmitter) {
     const nn::vfx::detail::ResEmitter* data = vfxEmitter->m_pEmitterRes->m_pResEmitter;
     f32 scaleB = vfxEmitter->m_ScaleB;
@@ -953,7 +951,7 @@ void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
         if (!light.m_PointLight.isValid()) {
             return;
         }
-        // FAKE: a self-copy of the handle, which the original has here.
+        // FAKE: the handle is copied onto itself.
         light.m_PointLight = light.m_PointLight;
     }
     nn::util::Vector3fType position;
@@ -987,7 +985,7 @@ void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
     if (!light.m_SpotLight.isValid()) {
         std::string name = MakeEmitterLightName(emitter);
         light = AddSpotLight(emitter, param, name);
-        // FAKE: a self-copy of the handle, which the original has here.
+        // FAKE: the handle is copied onto itself.
         light.m_SpotLight = light.m_SpotLight;
         if (!light.m_SpotLight.isValid()) {
             return;
@@ -1002,13 +1000,13 @@ void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
             it->m_Name = foundName;
         }
     }
-    // FAKE: the axes and the position copied as one block (the original copies them with x-register pairs).
+    // FAKE: the axes and the position are copied as one block.
     float32x4_t axes[4];
     memcpy(axes, arg.pEmitter->m_WorldAxes, sizeof(axes));
     nn::util::Vector3fType position;
     position._v = axes[3];
     if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
-        // FAKE: the radius scale worked out before the cone angles (the original's scalar multiplies).
+        // FAKE: the radius scale is worked out before the cone angles.
         float32x4_t zAxis = axes[2];
         f32 radiusScale = nn::util::neon::VectorLength(zAxis);
         f32 coneScale = nn::util::neon::VectorLength(axes[0]);
@@ -1087,7 +1085,7 @@ void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     }
     float32x4_t colorVec;
     random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
-    // FAKE: m_Color.z by its offset in the emitter, so its load does not go through m_Color's address.
+    // FAKE: m_Color.z read by its offset in the emitter.
     u32 colorZ = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
     vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Color.x), vcreate_f32(colorZ));
     nn::vfx::CalcParticleColor(arg.pEmitter->m_pCalcWork, &colorVec, arg.pEmitter->m_pEmitterRes,
@@ -1106,7 +1104,10 @@ void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     light.m_PointLight.setVisible(IsEmitterLightShown(emitter));
 }
 
-/** The SDK's MatrixSetRotateXyz as wld/chr/footprints.cpp has it. */
+/**
+ * The rotation matrix of the angles `radian` about x, then y, then z: the SDK's MatrixSetRotateXyz in the
+ * form of wld/chr/footprints.cpp.
+ */
 inline float32x4x4_t ParticleRotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -1190,7 +1191,7 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     }
     {
         float32x4x4_t axes = ParticleRotateXyz(rotAngles);
-        // FAKE: a barrier keeps the three angles' loads after the stores of the axes, as in the original.
+        // FAKE: FAKE_CLOBBER has no effect; it keeps the order of the writes above and the reads below.
         FAKE_CLOBBER();
         SetSpotLightTarget(&light.m_SpotLight, axes.val, param->m_TargetRotation.x,
                            param->m_TargetRotation.y, param->m_TargetRotation.z);
@@ -1211,7 +1212,7 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     }
     float32x4_t random = arg.pEmitter->m_pParticleRandom[arg.particleIndex];
     float32x4_t colorVec;
-    // FAKE: m_Color.z by its offset in the emitter, so its load does not go through m_Color's address.
+    // FAKE: m_Color.z read by its offset in the emitter.
     u32 colorZ = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
     vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Color.x), vcreate_f32(colorZ));
     nn::vfx::CalcParticleColor(arg.pEmitter->m_pCalcWork, &colorVec, arg.pEmitter->m_pEmitterRes,
@@ -1239,7 +1240,7 @@ static bool OnDrawPathRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
     return hasShader;
 }
 
-/** (x, y, z, 0) from a Float3: x and y as one 8-byte load, z in the upper half. */
+/** `value` as a vector with w 0. */
 inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
     u32 z;
     std::memcpy(&z, &value.z, sizeof(z));
@@ -1300,8 +1301,8 @@ static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
 }
 
 /**
- * What eft::Manager::initialize registers with the vfx system: first the shaders of the draw paths (custom
- * shaders 2 to 7) and the custom field (custom shader 8)...
+ * Registers the callbacks of the custom shaders with the vfx system: the draw paths (custom shaders 2 to 7)
+ * and the custom field (custom shader 8).
  */
 void SetUpDrawPathCallbacks(nn::vfx::System& system) {
     nn::vfx::CallbackSet callbacks;
@@ -1317,8 +1318,8 @@ void SetUpDrawPathCallbacks(nn::vfx::System& system) {
 }
 
 /**
- * ...then a light for each emitter (custom actions 1 and 2) or particle (3 and 4; 3 and 4 follow the
- * particle).
+ * Registers the callbacks that make lights: one for each emitter (custom actions 1, a point light, and 2, a
+ * spot light) or one for each particle (3 and 4).
  */
 void SetUpLightCallbacks(nn::vfx::System& system) {
     nn::vfx::CallbackSet callbacks;
@@ -1410,17 +1411,12 @@ static s32 RandomFrame(s32 last) {
 }
 
 /**
- * Creates the model effect `data->m_ModelName` of the resource file `file` as an EffectModelObj in `scene`
- * (the effect's category draws it with the rest of the scene), then plays the effect data's animations, one
- * per channel of the model's animation set, in the order listed. The first animation found clears the
- * channels. With m_RandomStartFrame each starts at the same random whole frame, picked once from the length
- * of the first one played. The transform orders (scale, rotation, translation under the names "スケール（１）",
- * "回転（１）", "座標（１）") are the base Srt's, made in its constructor; the emitter's own clock drives the model's
- * animations. HasAnim reads the resource file again for each animation and looks in five dictionaries (scene
- * included).
+ * Shows the model `data->m_ModelName` of the resource file `file` in `scene` and plays the effect data's
+ * animations, one per channel of the model's animation set, in the order listed. With m_RandomStartFrame each
+ * starts at the same random whole frame, picked once from the length of the first one played. The emitter's
+ * own clock drives the animations.
  */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
                            const EffectData* data)
     : Emitter(category, scene, name, data), m_IsKilled(false) {
@@ -1450,8 +1446,7 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
         }
         gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
         if (!playedFirst) {
-            // Empties every channel of the animation set before the first one is played.
-// Kept (possibly original): the loop is unrolled as in the original.
+            // Kept (possibly original): the pragma unrolls the loop.
 #pragma clang loop unroll(full)
             for (s32 channel = 0; channel < 16; channel++) {
                 if (set->m_Anims[channel] != nullptr) {

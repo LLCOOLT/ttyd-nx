@@ -82,7 +82,7 @@ using HintCandidate = std::pair<const HintEntry*, s32>;
 static std::vector<HintEntry> s_HintEntries;
 // The script the hints' functions are in, and the "party_hint_command" thread.
 static res::ResHandle s_HintScript;
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own
 // file.
 __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
@@ -151,7 +151,7 @@ void StartHintCommand() {
  * Whether the flag `name` is set: a "GSWF..." or "GF..." name is a story flag, anything else a flag of
  * the group "COURCE".
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) static bool IsHintFlagSet(const std::string& name) {
     bool global = name.substr(0, 4) == "GSWF" || name.substr(0, 2) == "GF";
     if (global) {

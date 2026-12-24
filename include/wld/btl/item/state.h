@@ -23,7 +23,7 @@ public:
 
 namespace state {
 
-/** The item bounces on the floor. */
+/** The item is thrown off, bounces until it settles, and is then got if m_GetOnLand. */
 class Bound : public ItemState {
 public:
     Bound(const char* name, s32 id);
@@ -33,7 +33,7 @@ public:
     void exit(Item* item) override;             // empty
 };
 
-/** The item falls. */
+/** The coin falls, bounces until it settles, and is then got if m_GetOnLand. */
 class Fall : public ItemState {
 public:
     Fall(const char* name, s32 id);
@@ -43,7 +43,7 @@ public:
     void exit(Item* item) override;             // empty
 };
 
-/** The item flies to the one who gets it. */
+/** The coin that was got hops up and goes away. */
 class Get : public ItemState {
 public:
     Get(const char* name, s32 id);
@@ -72,7 +72,7 @@ public:
     void postCollision(Item* item) override;    // empty
     void exit(Item* item) override;
 
-    s32 m_Step;  // 0x50: set to 0 by enter (the constructor leaves it)
+    s32 m_Step;  // 0x50: INIT_STEP_*, set by enter (the constructor leaves it)
 };
 static_assert(sizeof(Init) == 0x58, "Init layout");
 static_assert(offsetof(Init, m_Step) == 0x50, "Init layout");

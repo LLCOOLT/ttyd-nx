@@ -13,7 +13,7 @@
 
 namespace as {
 
-/** Here with the destructor, which emits the vtable it stores directly. */
+/** A script of `manager` with nothing loaded. */
 Script::Script(Manager* manager)
     : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
       m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
@@ -125,8 +125,8 @@ void Context::finalize() {
     }
 }
 
-// FAKE: invented. Leaves `handler` in the context, to run if the script is stopped. Declared where it is
-// used.
+/** Leaves `handler` in the context, to run if the script is stopped. Declared where it is used. */
+// FAKE: an invented function in place of the assignment.
 void SetAbortHandler(Context* context, const std::function<void()>& handler) {
     context->m_AbortHandler = handler;
 }

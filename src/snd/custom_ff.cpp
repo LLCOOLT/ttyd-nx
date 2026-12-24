@@ -9,6 +9,7 @@ CustomFF::CustomFF() {}
 
 CustomFF::~CustomFF() {}
 
+/** Sets the game flag `flag_name`. */
 void CustomFF::OnPlay(Voice* voice, const char* flag_name) {
     pouch::g_Switch->setGswf(flag_name, true);
 }

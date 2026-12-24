@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::MeshFogRenderer (RTTI names): draws the fog meshes (the scene's elements of shader type 0x26).
+// gfx::MeshFogRenderer: draws the fog meshes (the scene's elements of RENDER_CATEGORY_MESH_FOG).
 
 #include "gfx/render_obj.h"
 #include "gfx/util/sampler.h"

@@ -18,6 +18,7 @@
 namespace collision {
 namespace hit {
 
+/** The octree of the map's collision; null without a map (the name is invented). */
 std::shared_ptr<CheckCTree> GetMapTree() { return g_CollisionScene->m_Scene->m_Tree; }
 
 /** An object takes part in the tests while it is enabled and active (no object: always). */
@@ -63,15 +64,15 @@ bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, co
     if (!(CanHitEntry(a, b) | CanHitEntry(b, a))) {
         return false;
     }
-    f32 scale = pos != nullptr ? 0.0f : dbg::g_DebugFlag.m_ShapeMargin;
+    f32 margin = pos != nullptr ? 0.0f : dbg::g_DebugFlag.m_ShapeMargin;
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
     if (a.m_Owner != nullptr) {
-        PlaceContext context = {&a, scale};
+        PlaceContext context = {&a, margin};
         COLLISION_VISIT_SHAPE(PlaceShapeObjA, copyA.m_Kind, copyA.m_Shape, &context);
     }
     if (b.m_Owner != nullptr) {
-        PlaceContext context = {&b, scale};
+        PlaceContext context = {&b, margin};
         COLLISION_VISIT_SHAPE(PlaceShapeObjB, copyB.m_Kind, copyB.m_Shape, &context);
     }
     CollisionWorld* world = g_CollisionScene;
@@ -121,15 +122,15 @@ bool ShapeObj::isHitting(ShapeObj* other, const math::Mtx43&, const math::Mtx43&
     const ShapeObj& b = *other;
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
-    f32 scale = dbg::g_DebugFlag.m_ShapeMargin;
+    f32 margin = dbg::g_DebugFlag.m_ShapeMargin;
     static const ShapeVisitFn tableA[] = COLLISION_SHAPE_TABLE(PlacePartA);
     static const ShapeVisitFn tableB[] = COLLISION_SHAPE_TABLE(PlacePartB);
     if (a.m_Owner != nullptr) {
-        PlaceContext context = {&a, scale};
+        PlaceContext context = {&a, margin};
         tableA[copyA.m_Kind](copyA.m_Shape, &context);
     }
     if (b.m_Owner != nullptr) {
-        PlaceContext context = {&b, scale};
+        PlaceContext context = {&b, margin};
         tableB[copyB.m_Kind](copyB.m_Shape, &context);
     }
     return g_CollisionScene->checkShapes(ShapeType(copyA.m_Kind), ShapeType(copyB.m_Kind), copyA.m_Shape,

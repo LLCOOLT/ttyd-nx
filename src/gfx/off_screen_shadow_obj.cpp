@@ -1,9 +1,8 @@
-// gfx::OffScreenShadowObj.
+// gfx::OffScreenShadowObj: the drop shadow drawn from an off-screen view.
 
 #include "gfx/off_screen_shadow_obj.h"
 
 #include "gfx/param_archive.h"
-// For the constructor and calc.
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -15,7 +14,6 @@
 #include "gfx/texture.h"
 #include "gfx/util/state.h"
 #include "nn/g3d/g3d_ModelObj.h"
-// For draw.
 #include "gfx/camera.h"
 #include "gfx/gaussian_filter.h"
 #include "gfx/manager.h"
@@ -113,8 +111,9 @@ void BindFilterParams(CommandBuffer& buffer, const UniformBuffer& params) {
 void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     SceneObjOffscreen* scene = m_Scene;
     scene->waitUpdateTask();
-    util::Collect(scene->m_Models, m_ElementManager.get(), static_cast<CollectType>(0x13), true);
-    s32 picked = m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType != 0xd; }, 0);
+    util::Collect(scene->m_Models, m_ElementManager.get(), COLLECT_TYPE_OFFSCREEN_SHADOW, true);
+    s32 picked = m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_RenderCategory != RENDER_CATEGORY_OTHERS_NO_DRAW; }, 0);
     m_PickedCount = picked;
     if (m_PickedCount == 0) {
         return;
@@ -171,7 +170,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_CasterDepthStencil);
         buffer.current().SetRasterizerState(&m_CasterRasterizer);
-        m_ElementManager->drawPicked(buffer, 5, 0x25);
+        m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
 
         nn::gfx::DescriptorSlot imageA = m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getSlot();
         nn::gfx::DescriptorSlot imageB = m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getSlot();
@@ -258,7 +257,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     }
 }
 
-/** The light position's x, y and z are set late; its w stays unset. */
+/** Makes the shadow view and the blur targets, the shaders, samplers and states, and the filter. */
 OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, InitArg(0)) {
     m_IsEnabled = true;
     m_OverwritesParams = false;
@@ -338,7 +337,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     for (s32 i = 0; i < 2; i++) {
         s32 size = s_ShadowViewSizes[i];
         // The shadow view and the blur target: depth in colour 0, coverage in colour 1.
-        // FAKE: the helper's formats are stored again below; it only orders the zeroing of the other ones.
+        // FAKE: the formats are written again below.
         FrameBuffer::Info info = MakeFrameBufferInfo(size, size, nn::gfx::ImageFormat_R16_G16_Float,
                                                      nn::gfx::ImageFormat_D24_Unorm_S8_Uint, true, 2);
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_Float;
@@ -375,7 +374,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     }
 
     element::Manager::InitArg arg;
-    arg.m_Flag = false;
+    arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
     arg.m_Capacity = 0x200;
@@ -422,10 +421,7 @@ OffScreenShadowObj::~OffScreenShadowObj() {
     m_Constants.finalize();
 }
 
-/**
- * The off-screen view and its projection are worked out on the stack and only their product reaches the
- * renderer.
- */
+/** Works out the view the shadow is drawn from, the blur's weights and the constants of the receivers. */
 void OffScreenShadowObj::calc() {
     ScreenSpaceObj::calc();
     CaptureParams capture;
@@ -434,8 +430,7 @@ void OffScreenShadowObj::calc() {
     SceneObjOffscreen* offscreen =
         dynamic_cast<SceneObjOffscreen*>(g_Manager->m_Renderer->findObj("offScreenScene"));
     if (offscreen->findModelCaptureParams(&capture)) {
-        // FAKE: the order of these copies, found by a search. It decides which neighbours the compiler
-        // moves as one word; the values do not depend on it.
+        // FAKE: the order of these copies; it does not change the values.
         Params& params = m_FrameParams;
         params.m_Altitude = capture.m_Altitude;
         params.m_MaxShadowDarknessCorrection = capture.m_MaxShadowDarknessCorrection;
@@ -477,7 +472,6 @@ void OffScreenShadowObj::calc() {
     m_LightDir = CalcLightDirection(m_FrameParams.m_Azimuth, m_FrameParams.m_Altitude);
 
     // The off-screen view: the eye is up the light from the world origin, looking at the origin.
-    // The camera is read again after the light position is stored.
     auto* scene = m_Scene;
     math::Mtx44 projection;
     math::Mtx43 view;
@@ -618,7 +612,7 @@ void OffScreenShadowObj::_drawBlurPass(CommandBuffer& buffer, FrameBuffer* sourc
     }
 }
 
-/** The "drop_shadow" parameters, then applies them. */
+/** Exchanges the "drop_shadow" parameters with `archive`, then applies them. */
 void OffScreenShadowObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("drop_shadow");
     Params& params = m_Params;

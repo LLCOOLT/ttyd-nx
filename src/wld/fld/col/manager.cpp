@@ -75,8 +75,7 @@ inline const CBShapeData& GetMapShapes(const std::shared_ptr<collision::hit::Che
     return tree->m_MeshData->m_Scene->m_ShapeData;
 }
 /** A copy of a shape of the data. */
-// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
-// which the implicit copy does not do.
+// FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -567,15 +566,15 @@ hit::ShapeObj* ObjRoot::addSphere(std::string_view name, const shape::Sphere& sp
 }  // namespace object
 }  // namespace collision
 
-// FAKE: explicit instantiations: the game keeps these pieces of libc++'s regex parser out of line, beside the
-// regex nodes. Without __parse_assertion's the compiler makes a copy of it for the one literal pattern.
+// FAKE: explicit instantiations: the game has these pieces of the standard library's regex parser as functions
+// of their own, beside the regex nodes.
 namespace {
 using Regex = std::basic_regex<char>;
 }  // namespace
 template const char* Regex::__parse_grep<const char*>(const char*, const char*);
 template const char* Regex::__parse_egrep<const char*>(const char*, const char*);
 template const char* Regex::__parse_pattern_character<const char*>(const char*, const char*);
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template const char* Regex::__parse_assertion<const char*>(const char*, const char*);
 template const char* Regex::__parse_character_class_escape<const char*>(const char*, const char*);
 template const char* Regex::__parse_expression_term<const char*>(const char*, const char*,

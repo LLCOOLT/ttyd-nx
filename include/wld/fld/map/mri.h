@@ -469,8 +469,8 @@ struct Puni {
           m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr),
           m_SavedTarget(nullptr), m_Opponent(nullptr), m_RouteIndex(0), m_RouteEnd(0), reserved_158(0), m_JumpBaseY(0),
           m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind() {
-        // FAKE: the two handles are never constructed (they sit in unions): main sets their fields
-        // but stores no vtable pointer, and leaves the effect's id unset.
+        // FAKE: the two handles sit in unions and are never constructed; their members are set one by one and
+        // the effect's id is not set, as in the game.
         m_Chr.m_Serial = 0;
         m_Chr.m_Index = util::HANDLE_INDEX_NONE;
         m_Chr.m_Type = util::HANDLE_TYPE_NONE;
@@ -679,7 +679,7 @@ s32 IsInCrossArea(f32 size, f32 x, f32 z);
 void DispPuniNum(s32 kind, u64 numbers);
 /** The puni system's memory and the callbacks CreatePunis takes. */
 void InitPuniMemory();
-// Kept (possibly original): hidden visibility on two of the three: main reaches those directly.
+// Kept (possibly original): hidden visibility on two of the three: the game reaches those directly.
 __attribute__((visibility("hidden"))) void InitPuniCallback();
 void UpdatePuniCallback();
 __attribute__((visibility("hidden"))) void DrawPuniCallback();
@@ -694,15 +694,13 @@ void StartPuniMode(Puni* puni);
 extern Puni* g_Punis;
 
 /** The character `offset` bytes into g_Punis. */
-// FAKE: main walks the characters by a byte offset from g_Punis beside a 64-bit count (the loop
-// steps the offset first); indexing g_Punis[i] gives the same loop with the count first.
+// FAKE: the loops step a byte offset beside their count, instead of indexing g_Punis.
 inline Puni& PuniAt(size_t offset) {
     return *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(g_Punis) + offset);
 }
 
 /** Character `no` of g_Punis. */
-// FAKE: the byte offset is computed from the index before the address (main's unrolled pipe
-// searches keep the offsets as constants); g_Punis[no] keeps the index and multiplies after.
+// FAKE: the byte offset is worked out from the index before the address is formed, unlike in g_Punis[no].
 inline Puni& PuniNo(s32 no) { return PuniAt(no * sizeof(Puni)); }
 
 /** A target the punis go for (PUNI_TAR_NUM of them). */
@@ -825,7 +823,7 @@ static_assert(offsetof(PuniSystem::MotionTable, m_Ends) == 0xb4, "PuniSystem::Mo
 
 extern PuniSystem* g_PuniSystem;
 // The motions Init gives the system: the punis' and the jabbies'.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const u32* const g_PuniMotions[PuniSystem::MOTION_COUNT];
 extern __attribute__((visibility("hidden"))) const u32* const g_TogeMotions[PuniSystem::MOTION_COUNT];
 

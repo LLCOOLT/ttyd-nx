@@ -17,7 +17,7 @@ void Encount::exit(Npc* npc) {}
 
 /** Runs the script for the start of a battle. */
 void Encount::enter(Npc* npc) {
-    npc->runAction(ACTION_TYPE_ENCOUNT, npc->m_ActionStopMode);
+    npc->runAction(ACTION_TYPE_ENCOUNT, npc->m_ActionRunCtrl);
 }
 
 }  // namespace state

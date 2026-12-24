@@ -1,4 +1,4 @@
-// The battle unit data file enemy/flower_chorobon: fixed data for the battle data module.
+// The battle unit data file enemy/flower_chorobon (Flower Fuzzy): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -28,7 +28,7 @@ data::BATTLEDATA flower_chorobon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_flower_chorobon("ENEMY_FLOWER_CHOROBON_BASIC_PARAM", 0x40000,
+data::UNITFIXDATA unit_flower_chorobon("ENEMY_FLOWER_CHOROBON_BASIC_PARAM", UNITATTR_Leader,
                                        "ENEMY_FLOWER_CHOROBON_REGIST_STATUS", 1, "flowerChorobon_parts",
                                        "flowerChorobon_init_event", flower_chorobon_data_table);
 

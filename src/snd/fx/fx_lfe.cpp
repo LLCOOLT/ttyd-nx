@@ -77,9 +77,8 @@ void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             float b1 = coef->m_Coef.b1;
             float b2 = coef->m_Coef.b2;
             for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-                // FAKE: the sample references are made from the last channel down, so loop
-                // strength reduction (which works through the loop counter's users newest first) computes the
-                // channel bases ch1..ch5 in order before the loop, as the original does.
+                // FAKE: the references to the samples are made from the last channel down, which only fixes the order
+                // before the loop.
                 int32_t& s5 = channels[5][i];
                 int32_t& s4 = channels[4][i];
                 int32_t& s3 = channels[3][i];
@@ -126,8 +125,10 @@ FxLFE::BiQuad4::~BiQuad4() {
     }
 }
 
+/** Switches filter `index` off. */
 void FxLFE::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
 
+/** Sets the frequency, Q and bandwidth of filter `index`. */
 void FxLFE::SetFilterParam(int index, uint16_t frequency, float q, float bandwidth, bool use_bandwidth) {
     snd::coef::Lpf* filter = static_cast<snd::coef::Lpf*>(m_Filters->m_Coefs[index]->GetFilter());
     filter->m_Frequency = frequency;

@@ -1,4 +1,4 @@
-// The core of the Great Tree's puni system: the lines the punis walk in, the per-map floor checks for
+// The core of the Great Tree's Puni system: the lines the Punies walk in, the per-map floor checks for
 // mri_01 ... mri_17, the memory of the system and the callbacks wld::fld::sentai::puni drives each
 // character with. The unit includes wld/fld/map/mri.h, so its static initialiser builds the header's
 // name table. Names are invented (docs/NAME_PROVENANCE.md).
@@ -49,10 +49,11 @@ f32 RandRange(f32 min, f32 max) {
     }
     return min + (max - min) * (random / 32767.0f);
 }
-// The punis, allocated by InitPuniMemory.
+
+// The Punies, allocated by InitPuniMemory.
 Puni* g_Punis;
 
-// What UpdatePuniCallback finds out each frame: the map, and what may turn the punis (puniMoveMain).
+// What UpdatePuniCallback finds out each frame: the map, and what may turn the Punies (puniMoveMain).
 bool g_IsMri01;
 bool g_IsMri12;
 u32 g_PuniFrame;
@@ -200,8 +201,8 @@ bool puniCheckJoin(Puni* puni) {
     return puni->m_MarioDistance < 15.0f;
 }
 
-/** Puts `puni` back where the punis get stuck (PuniSystem::m_HamariPos), a little apart. */
-// FAKE: noinline: main calls it out of line from the fall modes.
+/** Puts `puni` back where the Punies get stuck (PuniSystem::m_HamariPos), a little apart. */
+// FAKE: noinline: the game calls it out of line from the fall modes.
 __attribute__((noinline)) void puniReturnHamari(Puni* puni) {
     puni->m_Pos = g_PuniSystem->m_HamariPos;
     f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
@@ -211,7 +212,7 @@ __attribute__((noinline)) void puniReturnHamari(Puni* puni) {
     puni->m_PrevPos = puni->m_Pos;
 }
 
-/** The default m_MoveFunc: the puni squad manager turns the character. */
+/** The default m_MoveFunc: the Puni squad manager turns the character. */
 void MovePuniDefault(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
 
 /** Runs the mode of `puni`: the normal, the parent, the search ... modes by m_Mode. */
@@ -584,7 +585,7 @@ static inline f32 StairRise(f32 low, f32 v) {
 
 /**
  * The floors of the current map that move the punis: GSWF_MRI_09_YUKA00, GSWF_MRI_12_YUKA00,
- * GSWF_MRI_17_YUKA00 and the turning cross of mri_?? (IsInCrossArea).
+ * GSWF_MRI_17_YUKA00 and the turning cross (IsInCrossArea).
  */
 void puniMapCheck(Puni* puni) {
     if (!(puni->m_Flags & PUNI_FLAG_Mikata)) {
@@ -914,7 +915,7 @@ static inline void AdvanceRetraceCountersMoved() {
     wld::fld::sentai::puni::g_FrameCount++;
 }
 
-/** Returns the territory spacing multiplier based on active puni count and intro state. */
+/** Returns the territory spacing multiplier based on active Puni count and intro state. */
 static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
     if (count == 0) {
         if (allowRival && strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0) {
@@ -1097,7 +1098,7 @@ void UpdateTerritory() {
 }
 
 /**
- * The same in the battle area: the punis (the first 110) and the jabbies part among themselves, both
+ * The same in the battle area: the Punies (the first 110) and the Jabbies part among themselves, both
  * of a pair moving.
  */
 void UpdateTerritoryBattle() {
@@ -1200,7 +1201,7 @@ void UpdateTerritoryBattle() {
 }
 
 /** How strongly the partner's gust blows at `pos`. */
-// FAKE: main passes a 1.0 in s0 too, which GetCloudWindRate does not take.
+// FAKE: the game passes a 1.0 in s0 too, which GetCloudWindRate does not take.
 static inline f32 CloudWindRate(const math::Vec3& pos, f32 rate) {
     return reinterpret_cast<f32 (*)(const math::Vec3&, f32)>(&GetCloudWindRate)(pos, rate);
 }
@@ -1221,9 +1222,11 @@ static inline void MoveAndAnimatePunis() {
     }
 }
 
-/** The update callback CreatePunis gives every character. */
+/**
+ * One frame of all the Punies (the update callback CreatePunis gives every character): finds out which map it is
+ * and what Mario does, picks the targets, keeps the characters apart, runs their modes, and moves and draws them.
+ */
 void UpdatePuniCallback() {
-
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     Puni* first = g_PuniSystem->m_Mario;
     math::Vec3 marioPos = mario->m_Position;
@@ -1257,7 +1260,7 @@ void UpdatePuniCallback() {
 
     math::Vec3 floorPos;
     floorPos._v = nn::util::neon::VectorZeroW(marioPos._v);
-    // Both branches match the original binary (an identical counter step in each).
+    // The first character stands in for Mario; the frame counters go on either way.
     if (posChangeCount == prevPosChangeCount) {
         AdvanceRetraceCounters();
         first->m_Pos = floorPos;
@@ -1274,7 +1277,7 @@ void UpdatePuniCallback() {
     } else {
         g_PuniSystem->m_HammerTime = 0.0f;
     }
-    // FAKE: noescape, for puniSound's tail call at the end.
+    // FAKE: called through a type that promises not to keep the position, so that puniSound is the last jump.
     reinterpret_cast<void (*)(__attribute__((noescape)) const math::Vec3&)>(&puniMapFindbuff)(math::Vec3(first->m_Pos));
     if (g_PuniSystem->m_Attack == PUNI_MODEALL_AWAY) {
         puniModeChangeAway();
@@ -1411,7 +1414,7 @@ void UpdatePuniCallback() {
                         cur->m_Roll = 0.0f;
                         cur->m_RollPivotY = 0.0f;
                         cur->m_OffsetY = 0.0f;
-                        // FAKE: the zero velocity stored as two 64-bit halves, for main's registers.
+                        // FAKE: the zero speed is stored as two halves of 64 bits.
                         *reinterpret_cast<uint64x2_t*>(&cur->m_Velocity) = vdupq_n_u64(0);
                         cur->m_SubMode = 0;
                         g_PuniSystem->m_HammerTime = -100.0f;
@@ -1441,7 +1444,7 @@ void UpdatePuniCallback() {
     puniSound();
 }
 
-/** The puni system's memory and the callbacks CreatePunis takes. */
+/** The Puni system's memory and the callbacks CreatePunis takes. */
 void InitPuniMemory() {
     g_PuniSystem = static_cast<PuniSystem*>(g_ScriptAllocator.Allocate(sizeof(PuniSystem), 0x20));
     std::memset(g_PuniSystem, 0, sizeof(PuniSystem));
@@ -1585,7 +1588,7 @@ void InitPuniCallback() {
     memset(g_PuniMaze, 0, sizeof(PuniMaze));
 }
 
-/** The draw callback: the HP-up mark's time and the dizzy stars of the jabbies. */
+/** The draw callback: the HP-up mark's time and the dizzy stars of the Jabbies. */
 void DrawPuniCallback() {
     if (!g_IsMri08 && !g_IsMri11) {
         return;
@@ -1672,7 +1675,7 @@ s32 IsInCrossArea(f32 size, f32 x, f32 z) {
     return res && inX;
 }
 
-/** The HUD's puni counter. */
+/** The HUD's Puni counter. */
 void DispPuniNum(s32 kind, u64 numbers) {
     (void)kind;
     if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shop::g_ShopMapName) == 0 &&

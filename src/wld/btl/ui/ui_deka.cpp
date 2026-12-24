@@ -1,4 +1,4 @@
-// The display of Earth Tremor (layouts AC_SpSkill2) (unit wld/btl/ui/ui_deka).
+// The display of Earth Tremor (layouts AC_SpSkill2).
 
 #include "wld/btl/ui/ui_deka.h"
 
@@ -29,8 +29,8 @@ UIDeka::UIDeka(Manager* manager)
 UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
-// FAKE: macros instead of inline helpers: main's frame has the helpers' Fade temporaries in the function's own
-// order, each with a lifetime start and no end.
+// FAKE: macros instead of inline functions: the original keeps the Fades in the calling function's own order on
+// the stack.
 #define MUTE_GAUGE_SE(handle)                                                                                  \
     do {                                                                                                       \
         snd::Voice* voice = static_cast<snd::Voice*>((handle).GetPtr());                                       \
@@ -55,13 +55,13 @@ void UIDeka::draw() {
         f32 span = sac::GetParam("SAC_DEKA_TIME_SPAN");
         f32 lead = sac::GetParam("SAC_DEKA_BUTTON_DISP_OFFSET_FRAME") * (ac->m_DekaResult * 0.1f + 0.8f);
         s32 step = ac->m_DekaDispStep;
-        if (static_cast<u32>(step - 2) <= 5) {
+        if (static_cast<u32>(step - SAC_DEKA_DISP_IN) <= SAC_DEKA_DISP_OUT - SAC_DEKA_DISP_IN) {
             UIDekaPlate& plate = m_Plates[m_Plate];
             bool full = false;
             switch (step) {
-            case 2:
-                if (m_DispStep != 2) {
-                    m_DispStep = 2;
+            case SAC_DEKA_DISP_IN:
+                if (m_DispStep != SAC_DEKA_DISP_IN) {
+                    m_DispStep = SAC_DEKA_DISP_IN;
                     m_Base->setFollow("Lct_SpSkill2_In", plate.m_Layer, false);
                     m_Base->changeAnime("AC_Layout_SpSkill2_In", 1, 1, 0.0f);
                     // The plate's meter starts from empty with the next gauge sound.
@@ -75,14 +75,14 @@ void UIDeka::draw() {
                     m_GaugeSeLv++;
                 }
                 break;
-            case 3:
-                m_DispStep = 3;
+            case SAC_DEKA_DISP_SHOWN:
+                m_DispStep = SAC_DEKA_DISP_SHOWN;
                 break;
-            case 4: {
-                if (m_DispStep == 4) {
+            case SAC_DEKA_DISP_NEXT_ROUND: {
+                if (m_DispStep == SAC_DEKA_DISP_NEXT_ROUND) {
                     break;
                 }
-                m_DispStep = 4;
+                m_DispStep = SAC_DEKA_DISP_NEXT_ROUND;
                 // The full plate goes out and the other comes in.
                 m_Base->setFollow("Lct_SpSkill2_Out", plate.m_Layer, false);
                 m_Base->changeAnime("AC_Layout_SpSkill2_Out", 2, 1, 0.0f);
@@ -102,11 +102,11 @@ void UIDeka::draw() {
                 full = true;
                 break;
             }
-            case 6:
-            case 7:
+            case SAC_DEKA_DISP_OUT_START:
+            case SAC_DEKA_DISP_OUT:
                 m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-                if (m_DispStep != 6) {
-                    m_DispStep = 6;
+                if (m_DispStep != SAC_DEKA_DISP_OUT_START) {
+                    m_DispStep = SAC_DEKA_DISP_OUT_START;
                     m_Base->clearFollow(m_Plates[0].m_Layer);
                     m_Base->clearFollow(m_Plates[1].m_Layer);
                     m_Base->setFollow("Lct_SpSkill2_Out", plate.m_Layer, false);
@@ -114,14 +114,14 @@ void UIDeka::draw() {
                     m_Base->deleteAnime(1);
                 }
                 // fallthrough
-            case 5:
+            case SAC_DEKA_DISP_BLINK:
                 STOP_GAUGE_SE(plate);
                 break;
             }
             // The meter shows the gauge, a little ahead.
-            if (m_DispStep == 4 && full) {
+            if (m_DispStep == SAC_DEKA_DISP_NEXT_ROUND && full) {
                 plate.m_Layer->setAnimeFrame(100.0f, 0);
-            } else if (m_DispStep == 4 || ac->m_DekaGauge / ac->m_DekaGaugeLen == 0.0f) {
+            } else if (m_DispStep == SAC_DEKA_DISP_NEXT_ROUND || ac->m_DekaGauge / ac->m_DekaGaugeLen == 0.0f) {
                 plate.m_Layer->setAnimeFrame(0.0f, 0);
             } else {
                 f32 rate = (lead + ac->m_DekaGauge) / ac->m_DekaGaugeLen;
@@ -134,7 +134,7 @@ void UIDeka::draw() {
                 }
             }
         }
-        if (static_cast<u32>(ac->m_DekaDispStep - 2) < 5) {
+        if (static_cast<u32>(ac->m_DekaDispStep - SAC_DEKA_DISP_IN) < SAC_DEKA_DISP_OUT - SAC_DEKA_DISP_IN) {
             for (s32 i = 0; i < DEKA_PLATE_KEY_MAX; i++) {
                 UIDekaPlate& plate = m_Plates[m_Plate];
                 UIDekaKey& key = m_Keys[m_Plate * DEKA_PLATE_KEY_MAX + i];
@@ -142,7 +142,7 @@ void UIDeka::draw() {
                 f32 left = plate.m_Layer->getLocatorWorldPos("Lct_KeyBase_Leftmost").get_x();
                 f32 right = plate.m_Layer->getLocatorWorldPos("Lct_Key_Rightmost").get_x();
                 f32 width = (timing.m_Pos / ac->m_DekaGaugeLen) * ((right + 61.0f) - (left + -200.0f));
-                // The layers are read before the offset is added (main adds the product first).
+                // The layers are read before the offset is added.
                 UILayer* layer = plate.m_Layer;
                 UILayer* base = key.m_Base;
                 f32 offset = width + timing.m_DispOffset;
@@ -159,12 +159,12 @@ void UIDeka::draw() {
                     plate.m_Layer->clearFollow(key.m_Button);
                     key.m_Base->setFollow("Lct_Key", key.m_Button, false);
                 }
-                if (timing.m_Type != 1) {
+                if (timing.m_Type != SAC_DEKA_TIMING_TYPE_BUTTON) {
                     key.m_Base->hide();
                     key.m_Button->hide();
                     continue;
                 }
-                if (static_cast<u32>(timing.m_State - 2) < 4) {
+                if (static_cast<u32>(timing.m_State - SAC_DEKA_TIMING_WAIT) < 4) {
                     if (ac->m_DekaGauge >= (timing.m_Pos - span * 0.5f) - lead) {
                         key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
                     } else {
@@ -177,11 +177,11 @@ void UIDeka::draw() {
                     }
                 }
                 switch (timing.m_Hit) {
-                case 0:
+                case SAC_DEKA_TIMING_HIT_NONE:
                     key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
                     key.m_Check->hide();
                     break;
-                case 1:
+                case SAC_DEKA_TIMING_HIT_GOOD:
                     if (!key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
@@ -189,7 +189,7 @@ void UIDeka::draw() {
                     key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
                     key.m_Check->show();
                     break;
-                case 2:
+                case SAC_DEKA_TIMING_HIT_MISS:
                     if (!key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                     }

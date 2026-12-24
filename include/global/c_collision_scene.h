@@ -44,7 +44,7 @@ class Chr;
 }  // namespace wld
 class CTreeNode;
 class CTreeWiiU;
-/** Whether MemAllocator<T>::construct has the capture below (only wld::chr::HitFaceHit). */
+/** Whether construct below uses the allocator's address (only for wld::chr::HitFaceHit). */
 template <typename T>
 struct MemAllocatorCaptures {
     enum { VALUE = 0 };
@@ -67,11 +67,9 @@ struct MemAllocator {
         return static_cast<T*>(mem::g_Manager->Alloc(size, 0x10, 0));
     }
     void deallocate(T* ptr, size_t) { mem::g_Manager->Free(ptr); }
-    /** The moves of a reallocation go through here. */
-    // FAKE: for wld::chr::HitFaceHitList::add: reading this allocator's address counts as a capture of the
-    // vector, so when push_back is inlined through a __restrict pointer the moved elements' stores get no
-    // noalias scope and m_Hits' begin is read again after them, as in main. It folds away
-    // wherever the vector's alignment is known.
+    /** Moves an element when a vector grows. */
+    // FAKE: the empty asm reads the allocator's address, so that wld::chr::HitFaceHitList::add loads the
+    // vector's start again after it has moved the elements.
     template <typename U>
     void construct(U* p, U&& v) {
         ::new (static_cast<void*>(p)) U(static_cast<U&&>(v));
@@ -186,9 +184,7 @@ public:
     struct FaceLists {
         typedef std::vector<u32> List;
 
-        // FAKE: the global operator new's body as a class one, as gfx::element's lists: main keeps the
-        // constructor's zero stores and copies the mesh bounds lane by lane into the new grid (the builtin
-        // `new` is known to alias nothing).
+        // FAKE: the same as the global operator new, which only fixes the order of the constructor's stores.
         static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
         /** Where a box lies in the tree: how many levels down and the cell's index in that level. */
@@ -341,10 +337,7 @@ static_assert(sizeof(CCollisionScene::FaceBox) == 0x20, "CCollisionScene::FaceBo
 
 class CCollisionSceneWiiU : public CCollisionScene {
 public:
-    /**
-     * Inlined where a scene is made (MeshData's constructors): every member but the mesh's matrices
-     * starts cleared, one store at a time.
-     */
+    /** Clears every member but the mesh's matrices. */
     CCollisionSceneWiiU() {}
     virtual ~CCollisionSceneWiiU();
 
@@ -482,7 +475,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit,
                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
-// FAKE: forwards to HitCapsuleTriangle for CFaceHitQuery::HitCapsule, inlined at link time.
+// FAKE: calls HitCapsuleTriangle for CFaceHitQuery::HitCapsule, so that it is inlined only at the link.
 bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
                          const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                          const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
@@ -576,16 +569,13 @@ static_assert(sizeof(SegmentHitInfo) == 0x14, "SegmentHitInfo layout");
 static_assert(offsetof(SegmentHitInfo, m_Mesh) == 0x10, "SegmentHitInfo layout");
 
 /** The nearest face of the scene's meshes that the segment start-end hits; true when there is one. */
-// FAKE: noescape on `result` stands for what LTO infers from main's definition (_checkWaterSurface orders the
-// stores to its local SegmentHit freely around its other loads).
+// FAKE: noescape: the function does not keep `result`, which the compiler can't see in other files.
 bool HitSegmentMeshes(const math::Vec3* start, const math::Vec3* end,
                       __attribute__((noescape)) CFaceHitQuery* result, void* work, const CCollisionScene* scene,
                       bool twoSided, u64 exclude, u64 mask, const SegmentHitInfo* ignore, FaceFilter filter);
 /** The segment start + t * delta against the triangle a, b, c; `t` gets the fraction. */
 bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a,
                               const math::Vec3& b, const math::Vec3& c, f32* t);
-/** The unit normal of the triangle a, b, c. */
-void CalcTriangleNormal(math::Vec3* out, const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
 /** The nearest face of `faces` that the segment hits. */
 bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                         const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask);

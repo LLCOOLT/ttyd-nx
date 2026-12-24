@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::DepthShadowObj (RTTI names): the cascaded depth shadow of the dynamic objects.
+// gfx::DepthShadowObj: the cascaded depth shadow of the dynamic objects.
 
 #include <cfloat>
 #include <functional>
@@ -41,8 +41,8 @@ public:
     bool destroy() override;
 
     /**
-     * `mapFlags` becomes m_MapFlags (wld::GfxObj passes 7: moment maps, blurred); the map size preset starts
-     * at 6 (1024 for every cascade).
+     * Makes the shadow maps. `mapFlags` becomes m_MapFlags (wld::GfxObj passes 7: moment maps, blurred); the
+     * map size preset starts at 6 (1024 for every cascade).
      */
     DepthShadowObj(Manager& manager, int mapFlags);
     ~DepthShadowObj() override;
@@ -59,10 +59,7 @@ public:
      * until m_IsRecording is cleared.
      */
     static void recordThread(void* arg);
-    /**
-     * Nothing was drawn into the maps, or both kinds of casters were and every cascade is done
-     * (ShadowReceiver::drawEx).
-     */
+    /** Whether nothing was drawn into the maps, or both kinds of casters were and every cascade is done. */
     bool isFullyDrawn() const;
 
     /**
@@ -100,16 +97,16 @@ public:
     void drawCascades(CommandBuffer& buffer);
 
     /**
-     * Cascade `index` is drawn this frame: the renderer and the object draw the depth shadow and the cascade
-     * is one of the m_UseCascadeCount used.
+     * Whether cascade `index` is drawn this frame: the renderer and the object draw the depth shadow and the
+     * cascade is one of the m_UseCascadeCount used.
      */
     bool isCascadeDrawn(s32 index) const;
     /** Draws the map of cascade `index`, or only marks it done when it is not drawn this frame. */
     void drawCascade(CommandBuffer& buffer, s32 index);
 
     /**
-     * Draws the shadow casters of cascade `index` into its depth map, unless `skips` is set. Nothing reads
-     * the last argument.
+     * Draws the shadow casters of cascade `index` into its depth map, unless `skips` is set. The last
+     * argument is never read.
      */
     void _drawCommon(CommandBuffer& buffer, int index, bool skips, bool);
     /** Blurs the depth map of cascade `index` once something was drawn into it. */
@@ -120,8 +117,7 @@ public:
 
     void exchangeParams(ParamArchive& archive) override;
 
-    // The extra casters of a cascade: three functions each, 0x90 bytes a cascade from 0xbb0
-    // (m_ExtraCasters[0] is cascade 0's second).
+    // The extra casters of a cascade (m_ExtraCasters).
     static const s32 EXTRA_CASTER_COUNT = 3;
     std::function<bool(CommandBuffer&)>& extraCaster(s32 cascade, s32 kind) {
         return m_ExtraCasters[cascade][kind];
@@ -178,7 +174,10 @@ public:
         s32 m_CascadePreset = 0;             // 0x20: "flags" w, index into the preset table (0 is manual)
     };
 
-    /** The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle". */
+    /**
+     * The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle". Kept (possibly original): the hidden
+     * visibility decides how the other files reach it.
+     */
     // Kept (possibly original): hidden visibility: the original reads the vector's data pointer directly
     // (adrp+ldr) from other units, not through the GOT.
     __attribute__((visibility("hidden"))) static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
@@ -201,7 +200,7 @@ public:
     CommandBuffer* m_CascadeBuffers[CASCADE_COUNT];  // 0x5e8
     RecordThreadArg m_RecordThreadArgs[CASCADE_COUNT];  // 0x5f8
     std::unique_ptr<u8[]> m_RecordThreadStacks[CASCADE_COUNT];  // 0x618
-    // The threads that record each cascade's map (recordThread). They are 8-byte aligned here, though
+    // The threads that record each cascade's map (recordThread), 8-byte aligned here, though
     // nn::os::ThreadType asks for 16.
     typedef nn::os::ThreadType RecordThreadType __attribute__((aligned(8)));
     RecordThreadType m_RecordThreads[CASCADE_COUNT];  // 0x628
@@ -236,7 +235,7 @@ public:
         u8 pad_05[0x10 - 0x05];
         nn::util::Vector3fType m_Min;  // 0x10
         nn::util::Vector3fType m_Max;  // 0x20
-        // Values calc carries over through calcView (same vector layout as models::CalcViewArg).
+        // What calc carries over through calcView (in the same layout as models::CalcViewArg).
         std::vector<nn::g3d::Aabb> m_Boxes;                       // 0x30
         std::vector<nn::util::MatrixRowMajor4x3fType> m_BoxMtxs;  // 0x48
         std::vector<f32> m_BoxShapes;                             // 0x60
@@ -248,7 +247,7 @@ public:
         bool m_SkipsNegativeLayers = false;  // 0xc5: m_SkipsNegativeLayers
         u8 pad_c6[0xd0 - 0xc6];
 
-        /** Empties the box and every list (models::CalcViewArg::reset's order). */
+        /** Empties the box and every list. */
         void reset() {
             m_HasBox = false;
             m_Boxes.clear();
@@ -270,8 +269,8 @@ public:
     /** Gives the box the shadow cascades cover (wld::GfxObj sets one from the map's collision). */
     std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)> m_GetCastBox;  // 0xb80
     /**
-     * Draw other shadow casters into the map, true when something was drawn (three slots per cascade from
-     * 0xbb0; wld::GfxObj sets cascade 0 slots 1 & 2 and cascade 1 slot 2).
+     * Functions that draw other shadow casters into the map of a cascade, true when something was drawn.
+     * wld::GfxObj sets slots 1 and 2 of cascade 0 and slot 2 of cascade 1.
      */
     std::function<bool(CommandBuffer&)> m_ExtraCasters[4][EXTRA_CASTER_COUNT];  // 0xbb0
     // The statistics of the last draw, by cascade (the third slot is never seen written). prepareDraw clears
@@ -307,7 +306,7 @@ public:
     f32 m_CustomLightAltitude = 40.0f;   // 0xe98
     bool m_UsesExtNewMethod = false;     // 0xe9c
     f32 m_ShadowCloseReceiverOffset = 0.0f;  // 0xea0
-    // Handed to the cascades beside m_ShadowCloseReceiverOffset; never set in the traced code.
+    // Given to the cascades beside m_ShadowCloseReceiverOffset; nothing known sets it.
     f32 m_ReceiverParam = 1.0f;          // 0xea4
     f32 m_ExtShadowBias = 0.0f;          // 0xea8
     // Bit 0 picks the cascades' other map format, bits 0 and 2 together the colour map.

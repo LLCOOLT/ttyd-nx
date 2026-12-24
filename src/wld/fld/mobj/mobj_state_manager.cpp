@@ -4,7 +4,7 @@
 
 #include "wld/fld/mobj/state.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class wld::base::StateManager<wld::fld::mobj::Mobj, wld::fld::mobj::MobjStateId>;
 
 namespace wld {

@@ -1,4 +1,5 @@
-// gfx::models::BatchObj.
+// gfx::models::BatchObj: a model drawn as a batch of instances of another model, with the instances' matrices
+// and materials in two uniform buffers.
 
 #include "gfx/models/batch_obj.h"
 
@@ -33,7 +34,7 @@ namespace {
 
 /**
  * What the vertex and pixel shaders read at slot 9: each instance's world matrix and the matrix its normals
- * are turned by (RTTI name).
+ * are turned by.
  */
 struct MatricesBlock {
     // 0x0000: the world matrices, INSTANCE_MAX of them; 0x6000: the normals' matrices, as many.
@@ -45,12 +46,8 @@ struct MaterialsBlock {
     nn::util::Float4 m_Rows[BatchObj::INSTANCE_MAX][3];  // 0x0000
 };
 
-/** The m_UpdateFlags bits calcWorld culls by. */
-const u64 UPDATE_CULLS_BY_DISTANCE = 1 << 13;
-const u64 UPDATE_CULLS_BY_FRUSTUM = 1 << 14;
-
 /** The collect type the batch draws for. */
-const CollectType COLLECT_BATCH = static_cast<CollectType>(9);
+const CollectType COLLECT_BATCH = COLLECT_TYPE_DEFAULT;
 
 /** Whether `str` starts with `prefix` (the callers build the string: it is destroyed after the test). */
 bool StartsWith(const std::string& str, const char* prefix) {
@@ -63,10 +60,7 @@ float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) 
     return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
 }
 
-/**
- * The rotation matrix of a unit quaternion as three rows, built with whole-vector operations;
- * ExponentialFog::calc has the same steps in another order.
- */
+/** The rotation matrix of a unit quaternion as three rows. */
 void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
@@ -279,7 +273,7 @@ void BatchObj::draw(CommandBuffer& buffer) {
     m_Model->drawShapes(buffer, m_InstanceCount);
 }
 
-/** Adds the batch's one draw element for collect type 9. */
+/** Adds the batch's one draw element, for the scenes' own pass only. */
 bool BatchObj::collect(element::Manager& manager, CollectType type) const {
     if (type == COLLECT_BATCH) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -314,7 +308,7 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
     }
     Instance instance;
     std::memmove(&instance.m_Matrix, &matrix, sizeof(instance.m_Matrix));
-    // The group index and the material rows (0x40-0x74) are cleared together.
+    // The group index and the material rows are cleared together.
     std::memset(&instance.m_Group, 0, offsetof(Instance, pad_74) - offsetof(Instance, m_Group));
     instance.m_Group = static_cast<s32>(m_Groups.size()) - 1;
     instance.m_UserData = userData;
@@ -335,11 +329,11 @@ void BatchObj::setInstanceMaterial(s32 index, const f32* material) {
 }
 
 /**
- * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `opaqueOnly` only
- * when the source model is opaque.
+ * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `sceneryOnly` only
+ * when the source model is scenery.
  */
-void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaqueOnly) {
-    if (m_Source == nullptr || (opaqueOnly && !m_Source->isOpaque())) {
+void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool sceneryOnly) {
+    if (m_Source == nullptr || (sceneryOnly && !m_Source->isScenery())) {
         return;
     }
     for (Group& group : m_Groups) {
@@ -364,9 +358,9 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     }
 }
 
-/** Slots 14 and 15: those of the model drawn, 0 without one. */
-u32 BatchObj::getDrawFlags() const {
-    return m_Model != nullptr ? m_Model->getDrawFlags() : 0;
+/** The number of triangles of the batched model, 0 without a model. */
+u32 BatchObj::getTriangleCount() const {
+    return m_Model != nullptr ? m_Model->getTriangleCount() : 0;
 }
 
 /** The number of shapes of the batched model, 0 without a model. */

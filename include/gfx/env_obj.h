@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::EnvObj (RTTI names): the "Environment" render object. It holds the scene's environment
+// gfx::EnvObj: the "Environment" render object. It holds the scene's environment
 // (the sun and the effect light, the ambient and image-based lighting, exposure, the clear colour, the shadow
 // and probe controls) and writes it every frame into one constant buffer, slot 0 of every stage, that the
 // deferred lighting (gfx::TileBasedObj) and the forward shaders read. Layout from the constructor, apply and

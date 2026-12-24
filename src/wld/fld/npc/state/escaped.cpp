@@ -15,7 +15,7 @@ void Escaped::postCollision(Npc* npc) {}
 /** Runs the script for a battle Mario ran away from. */
 void Escaped::enter(Npc* npc) {
     npc->m_StatusFlags |= chr::STATUS_NO_TOUCH;
-    npc->runAction(ACTION_TYPE_ESCAPED, ACTION_STOP_DEFAULT);
+    npc->runAction(ACTION_TYPE_ESCAPED, ACTION_RUN_CTRL_DEFAULT);
 }
 
 /** After the script the NPC is removed if it is set to, else it goes back to its event or to normal. */

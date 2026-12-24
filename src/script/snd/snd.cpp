@@ -34,20 +34,20 @@ static void Destruct(T* self) {
 }
 
 /** Makes the script's voice handle from the voice's name. */
-// FAKE: the original returns after the call (a normal call, not a tail call); no source form found
-// that blocks the tail call, so the attribute does.
+// FAKE: disable_tail_calls: the game returns here after the call. No form of the source was found that does this
+// by itself.
 __attribute__((disable_tail_calls)) static void ConstructVoiceHandle(const as::string& name, snd::VoiceHandle* self) {
     new (self) snd::VoiceHandle(snd::GetVoiceHandle(name.c_str()));
 }
 
 /** Makes the script's slot handle from the slot's name. */
-// FAKE: disable_tail_calls: the original returns after the call, as ConstructVoiceHandle.
+// FAKE: disable_tail_calls: the game returns after the call, as ConstructVoiceHandle.
 __attribute__((disable_tail_calls)) static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
     new (self) snd::SlotHandle(snd::GetSlotHandle(name.c_str()));
 }
 
 // The script opEquals of the handle types: whether both name the same object.
-// FAKE: the handles are read as a util::HandleBase, whose layout the original's code uses; snd::Handle
+// FAKE: the handles are read as a util::HandleBase, whose layout the game's code uses; snd::Handle
 // is declared with another one.
 namespace {
 /** Whether two handles name the same object. */

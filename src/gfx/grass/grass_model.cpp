@@ -1,4 +1,5 @@
-// gfx::grass::GrassModel: a swaying gobj model (include/gfx/grass/grass_model.h).
+// gfx::grass::GrassModel: a graphics object that sways in the wind and is crushed when something steps on it:
+// the grass and models like it.
 
 #include "gfx/grass/grass_model.h"
 
@@ -373,7 +374,8 @@ void GrassModel::calcWorld() {
     BonesBlock* block = m_Bones.map<BonesBlock>();
     if (block != nullptr) {
         for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-            // FAKE: the cast to a matrix of another type. The first three columns of the 4x4 matrix, stored by columns.
+            // FAKE: a cast to a matrix of another type: the first three columns of the 4x4 matrix are stored,
+            // by columns.
             nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(m_BoneMatrices[i]));
             nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
         }
@@ -381,7 +383,7 @@ void GrassModel::calcWorld() {
     }
 }
 
-/** The shape's parameter block, to both stages' constant buffer 3. */
+/** Binds the shape's parameter block as constant buffer 3 of the vertex and pixel stages. */
 static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
     nn::gfx::GpuAddress params;
     draw->m_ParamBuffer.getGpuAddress(&params);
@@ -395,7 +397,7 @@ static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
  */
 void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 shapeIndex) {
     u32 kind = model->m_Shapes[shapeIndex]->m_DrawPass;
-    // Not the shapes of these kinds.
+    // The shapes that belong only to shadow passes are left out.
     if ((kind >= 2 && kind <= 7) || kind == 9 || kind == 10 || kind == 11) {
         return;
     }
@@ -438,7 +440,7 @@ void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 sha
     } else if (model->m_FitShader == 1) {
         model->m_Manager->m_GobjManager->m_Shaders.m_Fit[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
     }
-    CollectType type = static_cast<CollectType>(9);
+    CollectType type = COLLECT_TYPE_DEFAULT;
     model->bindMaterial(buffer, type, shapeIndex);
     model->bindTextures(buffer, type, shapeIndex);
     BindShapeParams(buffer, model->m_ShapeDraws[shapeIndex].get());
@@ -510,12 +512,12 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
     }
 }
 
-/** DefaultObj's, then the material's texture and the "detail" texture. */
+/** Binds the textures DefaultObj binds, then the material's own texture and the "detail" texture. */
 void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     models::DefaultObj::bindTextures(buffer, type, shapeIndex);
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     // Both textures take the sampler of the material's first sampler.
-    // FAKE: each call takes a copy of it, which keeps the slot in a register.
+    // FAKE: each call takes a copy of it.
     nn::gfx::DescriptorSlot sampler = m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
     const MaterialParam& param = m_MaterialParams[materialIndex];
     if (param.m_Texture.IsValid()) {
@@ -549,7 +551,7 @@ void GrassModel::setMaterialTextures(const void* textureFile) {
         nn::gfx::DescriptorSlot slot = texture->GetUserDescriptorSlot();
         s32 format = texture->GetTextureInfo().GetArrayLength();
         m_MaterialParams[matIndex].m_Texture = slot;
-        // FAKE: memory clobber between the two element stores (gives the original's x20/x21 allocation).
+        // FAKE: FAKE_CLOBBER has no effect; it keeps the order of the two writes.
         FAKE_CLOBBER();
         m_MaterialParams[matIndex].m_Format = format;
     }

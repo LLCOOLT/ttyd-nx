@@ -29,9 +29,8 @@ public:
     // Brings in the caption of an enemy's first strike, "Battle_Trans_02" (fld::StateBattle::update calls it
     // for the enemy's first attack).
     void startReceived();
-    // The same for the player's first strike, "Battle_Trans_01". Main has no copy of it: it is inlined at
-    // the link into fld::StateBattle::update.
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    // Brings in the caption of a first strike by Mario's side, "Battle_Trans_01" (fld::StateBattle::update).
+    // Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
     __attribute__((visibility("hidden"))) void startSuccess();
 
     static const UIType* GetStaticType() {

@@ -223,9 +223,8 @@ public:
     bool m_RequestGameOver;
     // A battle is being started (isBattle).
     bool m_BattleStarting;  // 0x1cc
-    // Zeroed by the constructor up to 0x1ee; 0x1ee-0x1ef is left as it is (main's memset ends at
-    // 0x1ee), so those two bytes are alignment padding before m_GameOverFrame.
-    // While set the menu does not open (ui::hud::winMain) and its model is not updated. Only cleared (disposMap).
+    // Cleared by the constructor up to 0x1ee; the two bytes from there to m_GameOverFrame are padding. While it
+    // is set the menu does not open (ui::hud::winMain) and its model is not updated. Only cleared (disposMap).
     bool m_NoMenu;  // 0x1cd
     u8 reserved_1ce[0x1ee - 0x1ce];
     u8 pad_1ee[0x1f0 - 0x1ee];

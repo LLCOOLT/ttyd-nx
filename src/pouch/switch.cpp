@@ -214,8 +214,7 @@ template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch
 
 namespace {
 
-// FAKE: a used member pointer keeps vector<u32>::push_back(u32&&) out of line, as main has it: with
-// addMessageFlag as its only caller clang inlines it.
+// FAKE: a second use of vector<u32>::push_back, so that addMessageFlag calls it.
 typedef std::vector<u32, pouch::detail::scoped_allocator<u32> > FlagHashVector;
 __attribute__((used)) void (FlagHashVector::*const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
 

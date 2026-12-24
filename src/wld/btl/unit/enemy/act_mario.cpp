@@ -1,4 +1,5 @@
-// The battle unit data file enemy/act_mario: fixed data for the battle data module.
+// The battle unit data file enemy/act_mario (Doopliss as Mario in the epilogue's play): fixed data for the
+// battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -28,8 +29,8 @@ data::ENTRYUNIT act_mario_entry[] = {
     {"パーティクリスチーヌ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MONSTER, math::Vec3(0.0f, -50.0f, 110.0f)},
 };
 
-data::UNITFIXDATA unit_act_mario("ENEMY_ACT_MARIO_BASIC_PARAM", 0, "ENEMY_ACT_MARIO_REGIST_STATUS", 1, "actMario_parts",
-                                 "actMario_init_event", act_mario_data_table);
+data::UNITFIXDATA unit_act_mario("ENEMY_ACT_MARIO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_ACT_MARIO_REGIST_STATUS", 1,
+                                 "actMario_parts", "actMario_init_event", act_mario_data_table);
 
 }  // namespace enemy
 }  // namespace unit

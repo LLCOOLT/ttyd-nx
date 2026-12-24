@@ -38,7 +38,7 @@ FilePath::FilePath(const char* name, bool absolute) {
 /** zstd's allocation callbacks: its work memory comes from heap 1. */
 static void* ZstdAlloc(void*, size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
 
-/** The decompressor's free function. */
+/** zstd's free function. */
 static void ZstdFree(void*, void* address) {
     if (address != nullptr) {
         mem::g_Manager->GetAllocator(1)->Free(address);
@@ -237,8 +237,7 @@ File::~File() { m_Data.reset(); }
 
 }  // namespace fs
 
-// Kept (possibly original): main keeps this C++17 copy out of line for File::_loadingTask and the first cache
-// write of CacheFile::_loadingTask (inlined there from this unit; cache_file.cpp is C++14 and has its own
-// void copy).
+// Kept (possibly original): an explicit instantiation: the game has a copy of this function for File::_loadingTask
+// and the first cache write of CacheFile::_loadingTask.
 template std::list<fs::CacheEntry>::reference std::list<fs::CacheEntry>::emplace_back<fs::CacheEntry::Info&>(
     fs::CacheEntry::Info&);

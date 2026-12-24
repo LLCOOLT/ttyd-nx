@@ -189,8 +189,7 @@ void Config::load(const char* path) {
         JsonReader reader(&stream);
         pouch::PouchData* data = pouch::g_PouchData;
         reader.readRoot(GetConfigRecord(data));
-        // Unknown: what the word called `version` really is; when it is not 0 the file did not parse.
-        if (reader.version() != 0) {
+        if (reader.error() != 0) {
             ResetConfig(pouch::g_PouchData);
         }
     }

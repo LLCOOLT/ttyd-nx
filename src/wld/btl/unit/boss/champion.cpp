@@ -1,4 +1,4 @@
-// The battle unit data file boss/champion: fixed data for the battle data module.
+// The battle unit data file boss/champion (Rawk Hawk): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -25,7 +25,7 @@ data::BATTLEDATA champion_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_champion("ENEMY_CHAMPION_BASIC_PARAM", 0, "ENEMY_CHAMPION_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_champion("ENEMY_CHAMPION_BASIC_PARAM", UNITATTR_NULL, "ENEMY_CHAMPION_REGIST_STATUS", 1,
                                 "bossChampion_parts", "bossChampion_init_event", champion_data_table);
 
 }  // namespace boss

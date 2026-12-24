@@ -2771,19 +2771,24 @@ void ModelCtrl::resizeCh(s32 count) {
     }
 }
 
+/** What the slot of `handle` holds, whether or not the handle is still good. */
+static inline util::HandlePtr* GetSlotObject(const gfx::Handle<base::Model>& handle) {
+    return util::g_HandleSlots[handle.m_Type][handle.m_Index].object;
+}
+
 /**
- * The render object of the motion entry `anime` shown, switching to it (with every channel's
- * animation removed but channel `index`) when another is shown.
+ * Shows the render object that the motion entry `anime` belongs to. When another one is shown, every channel but
+ * `index` loses its animation first. Returns what the slot of m_Model holds afterwards.
  */
-inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
+inline util::HandlePtr* ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
     if (static_cast<s32>(m_Model.get()->m_CurrentObj) ==
         anime->objIndex + m_Variants[m_Variant].objBase) {
-        return;
+        return GetSlotObject(m_Model);
     }
     ModelSet::Load& load =
         m_Set->loads.at(anime->objIndex + m_Variants[m_Variant].objBase);
     if (load.model.handle.get() == nullptr) {
-        return;
+        return GetSlotObject(m_Model);
     }
     m_Model.get()->destroyAllAnime();
     for (size_t i = 0; i < m_AnimeNames.size(); i++) {
@@ -2793,6 +2798,11 @@ inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
     }
     base::Model* model = m_Model.get();
     model->m_CurrentObj = anime->objIndex + m_Variants[m_Variant].objBase;
+    util::HandleSlot& slot = util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index];
+    util::HandlePtr* object = slot.object;
+    // FAKE: always true (the two numbers are equal); it makes the compiler read both here already.
+    __builtin_assume(slot.serial != ~m_Model.m_Serial);
+    return object;
 }
 
 /**
@@ -2807,8 +2817,13 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     const AnimeEntry* anime =
         findAnime(m_MotionName, m_ModelStyle, m_AnimeNames[index], true);
     if (anime != nullptr && !anime->name.empty()) {
-        selectObj(anime, index);
-        const char* playingName = base::GetAnimeNameOf(m_Model.get(), index);
+        // FAKE: m_Model.get() written out with the object that selectObj read.
+        util::HandlePtr* object = selectObj(anime, index);
+        const char* playingName = base::GetAnimeNameOf(
+            util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index].serial == m_Model.m_Serial
+                ? static_cast<base::Model*>(object)
+                : nullptr,
+            index);
         if (std::strcmp(playingName, anime->name.c_str()) == 0 &&
             m_ModelStyle != static_cast<u32>(anime->style)) {
             // The style changes along with the motion's animation (the odd styles).
@@ -2817,7 +2832,7 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
             }
             return 1;
         }
-        // FAKE: main reloads slot.object from &slot.object after strcmp while reusing the serial check.
+        // FAKE: m_Model.get() written out again, so that the object is read from its slot a second time.
         util::HandlePtr** objPtr = &util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index].object;
         FAKE_VALUE(objPtr);
         base::Model* obj = static_cast<base::Model*>(*objPtr);
@@ -2825,6 +2840,8 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
             util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index].serial == m_Model.m_Serial
                 ? obj
                 : nullptr;
+        // FAKE: keeps the choice above in front of the call's other arguments.
+        FAKE_VALUE(model);
         model->changeAnime(anime->name.c_str(), index, static_cast<u32>(flags));
         if (static_cast<u32>(m_ModelStyle) < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
             m_ModelStyle = anime->style;

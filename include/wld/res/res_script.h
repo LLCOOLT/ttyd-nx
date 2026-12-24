@@ -11,19 +11,20 @@
 #include "as/script.h"
 #include "wld/res/res.h"
 
-// Kept (possibly original): util::Handle<Res>'s vtable is reached through the GOT, as when another unit defines it.
+// Kept (possibly original): instantiated in another file, as in the game.
 extern template class util::Handle<wld::res::Res>;
 
 namespace wld {
 namespace res {
 
+/** A script module. */
 class ResScript : public Res {
 public:
     ~ResScript() override;
 
     const ResType* getType() const override;
     /** The script named by the path, loaded in the background (with both flags false). */
-    // FAKE: noinline (main calls these from Manager::load/loadNow<ResScript>; see res_light.h).
+    // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
     __attribute__((noinline)) void load(const char* path) override;
     /** The same with the script's m_Persistent and m_GlobalSearch (wld::res::Manager::load). */
     void load(const char* path, bool persistent, bool globalSearch) {
@@ -39,7 +40,7 @@ public:
         m_Script = as::g_Manager->openScriptNow(path, persistent, globalSearch);
     }
     /** The same, loaded and built before it returns. */
-    // FAKE: noinline, so that it stays a call, as in main.
+    // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
     __attribute__((noinline)) void loadNow(const char* path) override;
     /** Drops the resource's use of the script. */
     void unload() override;

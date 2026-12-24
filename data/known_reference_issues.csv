@@ -1,0 +1,128 @@
+Address,Kind,Symbol,Main,Reason
+0x710001f734,no body,_ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE20__throw_length_errorEv,,"main has this function in 155 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x710020bd70,callee,_Z18HitSegmentTrianglePN4math4Vec3ERKS0_RKN2nn4util12Vector3fTypeES8_S8_S8_Pfb,0x710021ba60,main calls the overload of IntersectSegmentTriangle at 0x710021ba60 with one more argument (two-sided) that it ignores; ours declares it under another name
+0x71002508c4,no body,_ZN2nn3g3d7ResFile16FindExternalFileEPKc,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x7100270e9c,no body,_ZNKSt3__113__vector_baseIiNS_9allocatorIiEEE20__throw_length_errorEv,,"main has this function in 18 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x7100282ffc,no body,_ZN4math5Mtx438IdentityEv,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x7100286920,no body,_ZN4math8AngleABfEffff,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x7100286f50,no body,_ZN4math10CorrectDegEf,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x7100286fe0,no body,_ZN4math12CompareAngleEff,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x71002a5d74,no body,_ZNSt3__110__function6__baseIFvvEED2Ev,,"main has this function in 29 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x71002dc784,no body,_ZNKSt3__113__vector_baseIN4math4Vec3ENS_9allocatorIS2_EEE20__throw_length_errorEv,,"main has this function in 5 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x71003fb578,no body,_ZNK3wld3res9ResHandle5getAsINS0_8ResModelEEEPT_v,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x71003fba38,no body,_ZNK3wld3res9ResHandle5getAsINS0_9ResScriptEEEPT_v,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x710053b520,no body,_ZNSt3__113__vector_baseIiNS_9allocatorIiEEED2Ev,,"main has this function in 2 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x710058d9b0,callee,_ZNKSt3__113__vector_baseIZL11FlattenPathN3wld3chr9ChrHandleERN4math23RoundedNonuniformSplineEE10UninitVec3ZL11FlattenPathS3_S6_E15UninitVec3AllocE20__throw_length_errorEv,0x71005a10a8,FlattenPath uses its own vector type (a fake); main calls the same function of std::vector<math::Vec3>
+0x71008c41c0,no body,_ZNSt3__1L20__throw_out_of_rangeEPKc,,"main has this function in 4 places and our build in fewer; the code is the same, so the spare row is only not compared"
+0x710091d900,callee,_ZNKSt3__113__vector_baseIN3gfx6shadow4EdgeENS_9allocatorIS3_EEE20__throw_out_of_rangeEv,0x7100920bcc,the two functions have the same instructions; the row at 0x7100920bcc probably has the wrong one of the two names
+0x7100d14b6d,type,_ZTIN4util10HandleDataE,0x7100d14b6d,main has no class util::HandleData; ours is a base of HandleBase that holds its fields
+0x7100d267b2,type,_ZTSN3snd19TargetVibrationBaseE,0x7100d267b7,main calls this class snd::target::Vibration
+0x7100d2a234,type,_ZTSN3wld4base5StateINS_3fld4gmap4GmapEEE,0x7100d2a239,main has the class wld::fld::gmap::GmapState between the Gmap states and wld::base::State; ours has not
+0x7100d2a37b,type,_ZTSN3wld3fld6player16StyleChangeStateE,0x7100d2a38c,main calls this class wld::fld::player::PlayerState; it is the base of all player states
+0x7100d447c0,type,_ZTSN2nn14MemoryResourceE,0x7100d447c2,snd::Memory derives from fs::Memory in main and from nn::MemoryResource in ours
+0x7100e98468,type,_ZTIN3snd3evt6ActionE,0x7100e98498,main inherits snd::HandlePtr privately; ours publicly
+0x7100e984f0,type,_ZTIN3snd3evt9ActionSetE,0x7100e98520,main inherits snd::HandlePtr privately; ours publicly
+0x7100e98578,type,_ZTIN3snd3evt5EventE,0x7100e985a8,main inherits snd::HandlePtr privately; ours publicly
+0x7100e98fa0,type,_ZTIN3snd3evt7TriggerE,0x7100e98fd0,main inherits snd::HandlePtr privately; ours publicly
+0x7100e99118,type,_ZTIN3snd3evt10TriggerSetE,0x7100e99148,main inherits snd::HandlePtr privately; ours publicly
+0x7100eb9b78,type,_ZTIN4util10HandleBaseE,0x7100eb9b78,main has no base class here; ours has util::HandleData for the fields
+0x7100ecb698,type,_ZTIN3wld3fld6player5state9PlaneMode6ParamsE,0x7100ecb698,main derives these parameters from util::Property<Params>; ours have no base class
+0x7100ed2d10,type,_ZTIN3wld4base5StateINS_3fld4gmap4GmapEEE,0x7100ed2d10,main has the class wld::fld::gmap::GmapState between the Gmap states and wld::base::State; ours has not
+0x7100ed3260,type,_ZTIN3wld3fld6player5state7AirDownE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed32f8,type,_ZTIN3wld3fld6player5state5AirUpE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed3450,type,_ZTIN3wld3fld6player5state6DamageE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed34a8,type,_ZTIN3wld3fld6player5state4FallE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed35c0,type,_ZTIN3wld3fld6player5state6HammerE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed3648,type,_ZTIN3wld3fld6player5state4IdleE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed36a0,type,_ZTIN3wld3fld6player5state4InitE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed36f8,type,_ZTIN3wld3fld6player5state4JumpE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed3750,type,_ZTIN3wld3fld6player5state9KnockBackE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed37a8,type,_ZTIN3wld3fld6player5state5OtotoE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed3800,type,_ZTIN3wld3fld6player5state3RunE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed38a0,type,_ZTIN3wld3fld6player5state4StayE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed38f8,type,_ZTIN3wld3fld6player5state4StopE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed3950,type,_ZTIN3wld3fld6player5state4WalkE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100ed4648,type,_ZTIN3wld3fld3npc5state5BlockE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed46a0,type,_ZTIN3wld3fld3npc5state6DamageE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed46f8,type,_ZTIN3wld3fld3npc5state4DeadE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4750,type,_ZTIN3wld3fld3npc5state13DisposPrepareE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed47a8,type,_ZTIN3wld3fld3npc5state4DrawE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4800,type,_ZTIN3wld3fld3npc5state7EncountE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4858,type,_ZTIN3wld3fld3npc5state5EntryE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed48b0,type,_ZTIN3wld3fld3npc5state9EntryWaitE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4908,type,_ZTIN3wld3fld3npc5state7EscapedE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4960,type,_ZTIN3wld3fld3npc5state5EventE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed49b8,type,_ZTIN3wld3fld3npc5state9EventWaitE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4a10,type,_ZTIN3wld3fld3npc5state4ExitE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4b18,type,_ZTIN3wld3fld3npc5state4FallE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4b70,type,_ZTIN3wld3fld3npc5state10FindPlayerE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4bc8,type,_ZTIN3wld3fld3npc5state10LostPlayerE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4c20,type,_ZTIN3wld3fld3npc5state6NormalE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4c78,type,_ZTIN3wld3fld3npc5state5PauseE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4cd0,type,_ZTIN3wld3fld3npc5state7PrepareE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4d28,type,_ZTIN3wld3fld3npc5state11RangeActionE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4d80,type,_ZTIN3wld3fld3npc5state8ReactionE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4dd8,type,_ZTIN3wld3fld3npc5state6ReturnE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4e30,type,_ZTIN3wld3fld3npc5state8TalkableE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4e88,type,_ZTIN3wld3fld3npc5state7TalkingE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed4ee0,type,_ZTIN3wld3fld3npc5state6ZombieE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100ed5990,type,_ZTIN3wld3fld4item5state14AroundReactionE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5a28,type,_ZTIN3wld3fld4item5state5BoundE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5a80,type,_ZTIN3wld3fld4item5state5EntryE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5ad8,type,_ZTIN3wld3fld4item5state9EntryWaitE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5b30,type,_ZTIN3wld3fld4item5state11EscapeBoundE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5b88,type,_ZTIN3wld3fld4item5state4FallE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5be0,type,_ZTIN3wld3fld4item5state9GetActionE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5c38,type,_ZTIN3wld3fld4item5state8GetQuickE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5c90,type,_ZTIN3wld3fld4item5state15NoTouchGetQuickE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5ce8,type,_ZTIN3wld3fld4item5state14OutSideControlE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5d40,type,_ZTIN3wld3fld4item5state5PauseE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5d98,type,_ZTIN3wld3fld4item5state8ReactionE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5df0,type,_ZTIN3wld3fld4item5state4RiseE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5e48,type,_ZTIN3wld3fld4item5state4WaitE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5ea0,type,_ZTIN3wld3fld4item5state9WaitOrderE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed5ef8,type,_ZTIN3wld3fld4item5state6ZombieE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not
+0x7100ed6628,type,_ZTIN3wld3fld4mobj5state14OutSideControlE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed66c0,type,_ZTIN3wld3fld4mobj5state5PauseE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed6718,type,_ZTIN3wld3fld4mobj5state7PrepareE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed6770,type,_ZTIN3wld3fld4mobj5state8ReactionE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed67c8,type,_ZTIN3wld3fld4mobj5state4WaitE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed6820,type,_ZTIN3wld3fld4mobj5state6ZombieE,0x7100ed6610,main has the class wld::fld::mobj::MobjState between this state and wld::base::State; ours has not
+0x7100ed7090,type,_ZTIN3wld3fld5party5state7CommandE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7110,type,_ZTIN3wld3fld5party5state4DashE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7168,type,_ZTIN3wld3fld5party5state4FallE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed71c0,type,_ZTIN3wld3fld5party5state7FallDirE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7218,type,_ZTIN3wld3fld5party5state4InitE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7270,type,_ZTIN3wld3fld5party5state4JumpE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed72c8,type,_ZTIN3wld3fld5party5state7JumpDirE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7320,type,_ZTIN3wld3fld5party5state7LandingE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7378,type,_ZTIN3wld3fld5party5state6ReturnE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed73d0,type,_ZTIN3wld3fld5party5state4StayE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7428,type,_ZTIN3wld3fld5party5state4StopE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ed7480,type,_ZTIN3wld3fld5party5state4WalkE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100ee4e80,type,_ZTIN3wld3fld3npc5state12ReactionWindE,0x7100ed45b0,main has the class wld::fld::npc::NpcState between this state and wld::base::State; ours has not
+0x7100eecf58,type,_ZTIN3wld3fld6player5state9PlaneModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed008,type,_ZTIN3wld3fld6player5state9HipAttackE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed060,type,_ZTIN3wld3fld6player5state12PartyAbilityE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed1d8,type,_ZTIN3wld3fld6player5state12HammerKaitenE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed230,type,_ZTIN3wld3fld6player5state11YoshiFlyingE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed288,type,_ZTIN3wld3fld6player5state11KoopaBreathE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed340,type,_ZTIN3wld3fld6player5state10JabaraJumpE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed398,type,_ZTIN3wld3fld6player5state13JabaraHitFallE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed3f0,type,_ZTIN3wld3fld6player5state10JabaraGrabE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed488,type,_ZTIN3wld3fld6player5state13BeginShipModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed4a0,type,_ZTIN3wld3fld6player5state11EndShipModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed538,type,_ZTIN3wld3fld6player5state13BeginSlitModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed550,type,_ZTIN3wld3fld6player5state11EndSlitModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed5e8,type,_ZTIN3wld3fld5party5state13BeginSlitModeE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100eed600,type,_ZTIN3wld3fld5party5state11EndSlitModeE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100eed698,type,_ZTIN3wld3fld6player5state13BeginRollModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed6b0,type,_ZTIN3wld3fld6player5state11EndRollModeE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed768,type,_ZTIN3wld3fld6player5state9WaterDownE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed7c0,type,_ZTIN3wld3fld6player5state7WaterUpE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eed908,type,_ZTIN3wld3fld6player5state17HammerKaitenSwingE,0x7100ed3248,main has the class wld::fld::player::PlayerState between this state and wld::base::State; ours has not
+0x7100eeefe8,type,_ZTIN2fs6MemoryE,0x7100eeefd8,follows from snd::Memory: its wrong base gives nn::MemoryResource the address of fs::Memory
+0x7100eeefe8,type,_ZTIN2nn14MemoryResourceE,0x7100eeefe8,snd::Memory derives from fs::Memory in main and from nn::MemoryResource in ours
+0x7100f07028,type,_ZTIN3gfx24ModelReflectionComponentE,0x7100f07028,main has gfx::UtilMixin as a second base class; ours has not
+0x7100f07628,type,_ZTIN3wld3fld5party5state11CommandHintE,0x7100ed70b8,main has the class wld::fld::party::PartyState between this state and wld::base::State; ours has not
+0x7100f076c0,type,_ZTIN3wld3fld4item5state9WaterFallE,0x7100ed5978,main has the class wld::fld::item::ItemState between this state and wld::base::State; ours has not

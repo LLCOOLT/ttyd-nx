@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::CommandBuffer (RTTI name), the double-buffered nn::gfx command buffer a render object records into.
+// gfx::CommandBuffer, the double-buffered nn::gfx command buffer a render object records into.
 
 #include <stddef.h>
 
@@ -11,16 +11,10 @@
 
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Nvn.h"
+#include "gfx/render_category.h"
 #include "types.h"
 
 namespace gfx {
-
-/**
- * The shader a model is drawn with in a pass: a slot of ModelMaterial::m_Shaders (the values are listed in
- * models/default_obj.h). 64 bits wide: the draw lambdas load it
- * with `ldr x` (DefaultObj::collect's) and element::Manager::drawPicked passes a u64.
- */
-enum ModelShaderType : u64;
 
 class Manager;
 
@@ -104,15 +98,18 @@ public:
     CommandBuffer(Manager* manager, const InitArg& arg);
     ~CommandBuffer();
 
-    /** The nn::gfx out-of-memory callbacks: they give the buffer the next block of its memory. */
+    /**
+     * Gives the buffer its next block of command memory, when nn::gfx reports that the one in use is full.
+     */
     static void outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
+    /** Gives the buffer its next block of control memory, in the same way. */
     static void outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
     NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
     /**
-     * Switches to the other buffer and gives it its first blocks of memory, before recording
-     * (include/gfx/manager.h).
+     * Switches to the other buffer and gives it its first blocks of memory, before recording (defined in
+     * gfx/manager.h).
      */
     inline void reset();
     /** Marks what the next commands of the current buffer draw, for a graphics debugger. */

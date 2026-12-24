@@ -13,9 +13,9 @@
 namespace wld {
 namespace chr {
 
-// FAKE: second definitions of wld/chr/hit_obj_walk.h's HitFaceCollect and HitFaceBounds. collectFaces clears
-// and fills the members itself, in an order the class's constructor and member initialisers don't give, so
-// this copy has none. The functions below take the class by name.
+/** What CollectSceneFaces and CollectModelFaces look for: wld/chr/hit_obj_walk.h's HitFaceCollect. */
+// FAKE: a second definition of the class, without a constructor: collectFaces sets the members itself, in another
+// order.
 struct HitFaceCollect {
     HitFaceCollect() {}
 
@@ -65,8 +65,8 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* faces, HitFaceBounds*
 }  // namespace wld
 
 /**
- * Tests `segment` against the mesh data's scene (with `filter` null) or the faces of `*filter`, and
- * keeps the hit in `result` when it is nearer than what `result` holds.
+ * Tests `segment` against the mesh data's scene (with `*list` null) or the faces of `*list`, and keeps the hit in
+ * `result`, with the names of the object and the mesh part hit, when it is nearer than what `result` holds.
  */
 bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segment, CollisionResult* result,
                                                    const FaceHitList* const* list, FaceFilter filter, u64 exclude,
@@ -142,7 +142,7 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
     CTreeWiiU* tree = m_MeshData->m_Tree.get();
     CCollisionSceneWiiU* scene = m_MeshData->m_Scene.get();
     faceList.m_Count = max;
-    // FAKE: a volatile access, so that it stays where it is.
+    // FAKE: clears the flags from m_Skip's end on through volatile accesses, so that these stores stay here.
     *reinterpret_cast<volatile u64*>(reinterpret_cast<u8*>(&collect) + 0x8d) = 0;
     *reinterpret_cast<volatile bool*>(&collect.m_UseBounds) = false;
     math::Vec3 halfVal;
@@ -158,8 +158,7 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
     math::Vec3 centerVal;
     centerVal = centerV;
 #if MATCHING
-    // FAKE: __builtin_annotation on halfVal's w lane keeps main's second `mov v0.s[3], wzr` without
-    // INLINEASM scheduling interference in PostRAScheduler.
+    // FAKE: writes the fourth float of `halfVal` again with the value it has, so that its clearing stays.
     uint32x4_t halfU32 = vreinterpretq_u32_f32(halfVal._v);
     halfU32 = vsetq_lane_u32(__builtin_annotation(vgetq_lane_u32(halfU32, 3), "fake"), halfU32, 3);
     halfVal._v = vreinterpretq_f32_u32(halfU32);
@@ -177,7 +176,7 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
         CFaceHitQuery::Face& end = faces[static_cast<s32>(found)];
         end.m_Normal._v = vsetq_lane_f32(2.0f, end.m_Normal._v, 0);
         end.m_Info.m_Mesh = -2;
-        // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
+        // FAKE: counts as a write to memory, so that the number is read again.
         FAKE_CLOBBER();
         found = collect.m_Count;
     }

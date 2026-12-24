@@ -130,13 +130,6 @@ extern const char* g_MarioWeaponHammer[3];
 extern const char* PARTY_WEAPON_PNK_FIRST_ATTACK;
 extern const char* PARTY_WEAPON_PBM_FIRST;
 
-// BattleWork::m_SeqInit's steps (GameCube TTYD's SEQ_INIT values).
-const s32 BTLSEQ_INIT_START = 0x1000000;
-const s32 BTLSEQ_INIT_UNIT_SETUP = 0x1000001;
-const s32 BTLSEQ_INIT_WAIT_INIT_EVENT = 0x1000002;
-const s32 BTLSEQ_INIT_STEP_3 = 0x1000003;
-const s32 BTLSEQ_INIT_STEP_4 = 0x1000004;
-const s32 BTLSEQ_INIT_END = 0x1000005;
 // BattleWork::m_SeqFirstAct's first step, and m_SeqStage's after the set-up.
 const s32 BTLSEQ_FIRST_ACT_START = 0x2000000;
 const s32 BATTLE_STAGE_FIRST_ACT = 1;
@@ -1678,7 +1671,13 @@ void CommandWork::phaseFirstProcess() {
  * their priority.
  */
 __attribute__((noinline)) static void MakePhaseEventTable() {
-    BattleWork* wp = g_BattleWork;
+    // FAKE: reaches BattleWork::m_PhaseMoveTable without the union in battle.h, so that each access is one
+    // address computation without a cast of the union.
+    struct PhaseMoveTableView {
+        u8 pad_0[offsetof(BattleWork, m_PhaseMoveTable)];
+        PhaseMoveEntry m_PhaseMoveTable[UNIT_MAX];
+    };
+    PhaseMoveTableView* wp = reinterpret_cast<PhaseMoveTableView*>(g_BattleWork);
     for (s32 i = 0; i < UNIT_MAX; i++) {
         wp->m_PhaseMoveTable[i].m_UnitId = -1;
         wp->m_PhaseMoveTable[i].m_Priority = 0;

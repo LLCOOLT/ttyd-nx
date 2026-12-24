@@ -1,4 +1,5 @@
-// gfx::shadow::Shadow.
+// gfx::shadow::Shadow: a depth map a shadow is drawn into, the light's view of it and the states it is drawn
+// with. gfx::DepthShadowObj keeps one per cascade.
 
 #include "gfx/shadow/shadow.h"
 
@@ -309,7 +310,10 @@ const f32 PARALLEL_COSINE = 0.9f;
 /** The scalar product of two vectors. */
 inline f32 Dot(float32x4_t a, float32x4_t b) { return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0); }
 
-/** nn::util::neon's VectorTransform and Vector4Transform with each lane's splat taken first. */
+/**
+ * `v` times the first three columns of the matrix `m` (nn::util::neon::VectorTransform with its steps in
+ * another order).
+ */
 inline float32x4_t TransformBy(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t r = vmulq_f32(m.val[0], vdupq_laneq_f32(v, 0));
     r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
@@ -324,7 +328,10 @@ inline float32x4_t Transform4By(float32x4_t v, const float32x4x4_t& m) {
     return vfmaq_f32(r, m.val[3], vdupq_laneq_f32(v, 3));
 }
 
-/** nn::util::neon::MatrixInverse4x4 with the rows scaled before the determinant is compared with 0. */
+/**
+ * The inverse of the 4x4 matrix `matrix` and its determinant: nn::util::neon::MatrixInverse4x4 with its steps
+ * in another order.
+ */
 inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& matrix) {
     float32x4_t r0 = matrix.val[0];
     float32x4_t r1 = matrix.val[1];
@@ -338,7 +345,7 @@ inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& 
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    // The swizzles are table lookups (tbl), as in the game.
+    // The lanes are reordered with table lookups.
     const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
     const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
@@ -347,10 +354,6 @@ inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& 
     auto shuf2211 = [&](float32x4_t v) { return nn::util::neon::VectorSwizzle(v, SwizzleZZ, nn::util::neon::detail::SwizzleYY); };
     auto shuf3332 = [&](float32x4_t v) { return nn::util::neon::VectorSwizzle(v, nn::util::neon::detail::SwizzleWW, SwizzleWZ); };
 
-    // Columns 0 to 3 in order (c3's 2211 before its 1000): the tbl lookups are calls to Reassociate,
-    // which ranks them by position, so this order gives every product the game's operand order and
-    // leaves rcp*cof0, rcp*cof1 but cof2*rcp, cof3*rcp. cof0 and cof1 follow the p23 products, before
-    // the p01 ones (the game's schedule; UnprojectCorners, Viewproj::calcWorldPos).
     float32x4_t c0_1000 = shuf1000(c0);
     float32x4_t c0_2211 = shuf2211(c0);
     float32x4_t c0_3332 = shuf3332(c0);
@@ -382,7 +385,6 @@ inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& 
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
-    // High half first: the game adds the upper pair to the lower.
     float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
     float32x2_t detPair = vpadd_f32(sum, sum);
     float det = vget_lane_f32(detPair, 0);
@@ -552,16 +554,13 @@ inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
 /** Takes the first edge with an end at `point` out of `edges`, its other end into `*next`. */
 inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges,
                          const char* scope = nullptr) {
-    // FAKE: the loop below leaves by itself when there is no edge. A second way to `false` puts the block
-    // behind `scope`'s end away from the count's test, which then is the original's `cmp #1; b.lt`. No code
-    // of its own.
+    // FAKE: has no effect, the loop below leaves by itself when there is no edge.
     if (scope != nullptr && edges->empty()) {
         return false;
     }
     s32 count = static_cast<s32>(edges->size());
     for (s32 i = 0; i < count; i++) {
-        // FAKE: never entered, `at` below throws in that case: the one use of ClipBody's `scope`, which keeps
-        // the object until the code generator and has no code.
+        // FAKE: never entered: `at` throws in that case. It only uses ClipBody's `scope`.
         if (static_cast<size_t>(i) >= edges->size()) {
             __builtin_assume(((reinterpret_cast<uintptr_t>(scope) >> 6) & 1) == 0);
         }
@@ -594,10 +593,10 @@ inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
 inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, int count) {
     float32x4_t min = points[0]._v;
     float32x4_t max = points[0]._v;
-    // FAKE: FAKE_VALUE: base the loop on points + 1 so LSR uses index 0..0x70.
+    // FAKE: FAKE_VALUE has no effect; the loop counts from the second point.
     const nn::util::Vector3fType* p = points + 1;
     FAKE_VALUE(p);
-    // Kept (possibly original): unroll(disable): nn::g3d::Aabb::Set is inlined at link time in the original and stays rolled.
+    // Kept (possibly original): the pragma keeps the loop from being unrolled.
 #pragma clang loop unroll(disable)
     for (int i = 0; i < count - 1; i++) {
         float32x4_t point = p[i]._v;
@@ -608,7 +607,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
                           std::max(vgetq_lane_f32(max, 1), vgetq_lane_f32(point, 1)),
                           std::max(vgetq_lane_f32(max, 2), vgetq_lane_f32(point, 2)));
     }
-    // FAKE: FAKE_USE_FP_VOLATILE: extend zero's live range so RegAlloc gives it v1 and max v2.
+    // FAKE: FAKE_USE_FP_VOLATILE has no effect; it decides which value is kept in which register.
     float32x4_t zero = vdupq_n_f32(0.0f);
     FAKE_USE_FP_VOLATILE(zero);
     box->min._v = min;
@@ -619,7 +618,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
  * Takes the eight corners from clip space into the world: each through the inverse of `view` * `projection`,
  * divided by its w.
  */
-// FAKE: noinline: the original calls it out of line from Shadow::calcMatrices.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* corners, const nn::util::MatrixRowMajor4x3fType& view,
                              const nn::util::MatrixRowMajor4x4fType& projection) {
     float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x3(view._m, projection._m);
@@ -696,7 +695,7 @@ inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<n
 
 }  // namespace
 
-/** Both are always false. Linked once, so that the early constant propagation leaves the calls alone. */
+/** Always false. */
 inline bool Never() {
     return false;
 }
@@ -722,9 +721,7 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     edges.reserve(32);
     std::vector<nn::util::Vector3fType> clipped = MakeReserved<nn::util::Vector3fType>(16);
     std::vector<nn::util::Vector3fType> crossings = MakeReserved<nn::util::Vector3fType>(16);
-    // FAKE: the read through a choice that is always `crossings`: SROA then puts crossings' end before its
-    // begin and capacity in mem2reg's list, which gives the loops' phis the original's order. No code is left
-    // of it.
+    // FAKE: a choice that is always `crossings`.
     bool pickClipped;
     StoreFalse(&pickClipped);
     if (Never() && (pickClipped ? clipped : crossings).capacity() == 0) {
@@ -752,10 +749,9 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     nn::util::Vector3fType second;
     nn::util::Vector3fType next;
     {
-        // FAKE: an object nothing is stored in: the end of its life gives each return below a block of its
-        // own while registers are assigned. No code and no stack slot is left of it.
+        // FAKE: an object that nothing is stored in; it only marks where the function's parts end.
         char scope;
-        // FAKE: the odds make `edges` weigh more than `source` in the register allocator.
+        // FAKE: the branch weight only decides the order of the code.
         if (__builtin_expect_with_probability(edges.size() < 3, 1, .3)) {
             return;
         }
@@ -797,8 +793,7 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     AddPolygon(body, closing);
 }
 
-// FAKE: orders nothing and emits nothing: 64 fences the alias walks have to step over, so that
-// CalcLiSPSMMatrices' cleanup reads the body's faces again as the original's does.
+// FAKE: fences that make no code. CalcLiSPSMMatrices reads the body's faces again after them.
 #define ALIAS_FENCE_4() \
     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST); \
     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST)
@@ -907,7 +902,7 @@ inline bool TurnLightSpace(LiSPSMState* state, nn::util::Vector3fType* nearCamer
  * 5. The body's box fitted to the unit cube, with depth from 0 to 1.
  * False when the slice is empty.
  */
-// FAKE: noinline: the original calls it out of line from Shadow::calcMatrices.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32 index, nn::util::MatrixRowMajor4x3fType* view,
                                nn::util::MatrixRowMajor4x4fType* projection, const nn::util::Vector4fType* lightDir,
                                const nn::util::Vector4fType* range, const nn::util::MatrixRowMajor4x3fType* cameraView,
@@ -915,9 +910,8 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                                const nn::util::Vector4fType* eye, const void* volume) {
     using namespace nn::util::neon;
     const DepthShadowObj::CasterVolume* casterVolume = static_cast<const DepthShadowObj::CasterVolume*>(volume);
-    // 1. The light's view: up is the camera's direction, or the axis the light is least along
-    // when the two are within 5 degrees. The light and the camera are read through their pointers
-    // each time.
+    // 1. The light's view: up is the camera's direction, or the axis the light is least along when the two
+    // are within 5 degrees.
     float32x4_t up = eye[1]._v;
     f32 limit = cosf(nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 5.0f);
     if (std::fabs(Dot(eye[1]._v, lightDir->_v)) > limit) {
@@ -988,7 +982,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t eyePosition = eye[0]._v;
-    // FAKE: FAKE_BARRIER: one place more between the two loads, for the original's registers.
+    // FAKE: FAKE_BARRIER has no effect; it decides which value is kept in which register.
     FAKE_BARRIER();
     float32x4_t eyeDirection = eye[1]._v;
     // The view depths of the volume's near and far sides, taken at the first edge.
@@ -1142,10 +1136,9 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
 /**
  * Works out the light's view and projection for this frame (a light space perspective shadow map unless the
  * shadow is number 3), the view-projection into `viewProj`, the corners and planes of the light's volume
- * (m_Vectors, m_RenderView), and writes the matrices to m_Params. What DepthShadowObj::calc passes: the
- * camera's view and projection matrices, its eye followed by its direction, the light's direction, the
- * distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume. The label is the older,
- * invented name of the row in data/functions.csv.
+ * (m_Vectors, m_RenderView), and writes the matrices to m_Params. It is given the camera's view and
+ * projection matrices, the camera's eye followed by its direction, the light's direction, the distances the
+ * cascades cover and DepthShadowObj's CasterVolume.
  */
 void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
                           const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
@@ -1171,7 +1164,7 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
     UnprojectCorners(m_Vectors, m_View, m_Projection);
     nn::g3d::Aabb box;
     SetAabb(&box, m_Vectors, 8);
-    // FAKE: FAKE_VALUE: keep m_Vectors rematerialized after SetAabb instead of live in x21.
+    // FAKE: FAKE_VALUE has no effect; the address of m_Vectors is computed again after the call.
     Shadow* self = this;
     FAKE_VALUE(self);
     self->m_RenderView.SetBoxAndPlanes(box, self->m_Vectors);
@@ -1183,7 +1176,7 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
         self->m_SecondParams.m_Buffers[self->m_SecondParams.m_Current].m_Buffer.Map());
     second->_v = self->m_SecondValue._v;
     self->m_SecondParams.unmap();
-    // FAKE: FAKE_BARRIER_VOLATILE(): prevents tail-call elimination of m_SecondParams.unmap().
+    // FAKE: FAKE_BARRIER_VOLATILE has no effect; it keeps the call above from being the last instruction.
     FAKE_BARRIER_VOLATILE();
 }
 

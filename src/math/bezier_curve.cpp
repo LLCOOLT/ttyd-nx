@@ -811,6 +811,10 @@ T Evaluate(f32 time, f32 time_s, const CScriptArray& list) {
            length;
 }
 
+/**
+ * The list played over a loop: scaled so that the first half of the loop reaches the list's value at its
+ * middle, the second half returns from there.
+ */
 template <typename T>
 T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list) {
     f32 rate = LoopRate(time, time_s);

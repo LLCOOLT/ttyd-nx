@@ -51,6 +51,7 @@ TargetVibration::~TargetVibration() {
     }
 }
 
+/** Hands the players the scaled modulation. */
 void TargetVibration::UpdateAmplitude() {
     nn::hid::VibrationModulation modulation;
     f32 gain = (m_IsMuted | m_IsPaused) ? 0.0f : m_LeftScale;
@@ -70,6 +71,7 @@ void TargetVibration::UpdateAmplitude() {
     m_RightPlayer->m_Player.SetModulationTo(&m_RightPlayer->m_Owner->m_Mixer, modulation);
 }
 
+/** Loads the left and right vibration files. */
 void TargetVibration::Load(const void* left, s32 leftSize, const void* right, s32 rightSize) {
     if (left != nullptr && leftSize != 0) {
         m_LeftPlayer->m_Player.Load(left, leftSize);
@@ -85,6 +87,7 @@ void TargetVibration::SetLoop(bool loop) {
     m_RightPlayer->m_Player.SetLoop(loop);
 }
 
+/** From the start: both motors, the left one, the right one. */
 void TargetVibration::Play() {
     auto& left = m_LeftPlayer->m_Player;
     left.SetCurrentPosition(0);
@@ -116,6 +119,7 @@ bool TargetVibration::IsPlaying() {
     return m_RightPlayer->m_Player.IsPlaying();
 }
 
+/** A paused or muted vibration sends no amplitude. */
 void TargetVibration::Mute() { m_IsMuted = true; }
 
 void TargetVibration::Unmute() { m_IsMuted = false; }
@@ -124,6 +128,7 @@ void TargetVibration::Pause() { m_IsPaused = true; }
 
 void TargetVibration::Resume() { m_IsPaused = false; }
 
+/** Both stop both players. */
 void TargetVibration::Stop() {
     m_LeftPlayer->m_Player.Stop();
     m_RightPlayer->m_Player.Stop();
@@ -135,6 +140,7 @@ void TargetVibration::Cancel() {
     m_RightPlayer->m_Player.Stop();
 }
 
+/** Moves both players to `position`, or each to its own. */
 void TargetVibration::SetCurrentPosition(s32 position) {
     m_LeftPlayer->m_Player.SetCurrentPosition(position);
     m_RightPlayer->m_Player.SetCurrentPosition(position);

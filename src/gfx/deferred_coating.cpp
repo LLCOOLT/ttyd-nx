@@ -1,5 +1,5 @@
-// gfx::DeferredCoating: the coatings drawn after the deferred lighting. The constructor comes after draw
-// because the game's lambda types are numbered in that order.
+// gfx::DeferredCoating: the coatings drawn after the deferred lighting. Keep the functions in this order: the
+// names of the file's lambdas are numbered by it.
 
 #include "gfx/deferred_coating.h"
 
@@ -33,7 +33,7 @@ void DeferredCoating::_resetParams() {
     m_Range[0] = 0.0f;
     m_Range[1] = 1.0f;
     m_Offset = nn::util::Vector3f::ConstantZero;
-    // FAKE: Vector3f::ConstantOne is Vector3fType in headers; cast to Vector4fType& for 16-byte load.
+    // FAKE: read as a vector of four, so that all of it is copied at once.
     const nn::util::Vector4fType& one =
         reinterpret_cast<const nn::util::Vector4fType&>(nn::util::Vector3f::ConstantOne);
     m_Min._v = vmulq_f32(one._v, vdupq_n_f32(-10.0f));
@@ -62,7 +62,6 @@ void DeferredCoating::calc() {
     constants->m_UsesSpecular = m_UsesSpecular ? 1.0f : 0.0f;
     constants->m_SpecularPower = m_SpecularPower;
     constants->m_Intensity = m_Intensity;
-    // Each group of fields is read whole before it is written: the buffer may alias this.
     const f32* color = reinterpret_cast<const f32*>(&m_Color);
     f32 r = color[0], g = color[1], b = color[2];
     f32 saturation = static_cast<f32>(m_Saturation) * 0.01f;
@@ -82,7 +81,7 @@ void DeferredCoating::calc() {
 
 /**
  * Draws the coatings after the deferred lighting: the rainbow coatings first, nearest first, then the
- * coatings of shader type 0x29, and the foremost coating last.
+ * aurora coatings, and the foremost coating last.
  */
 void DeferredCoating::draw(CommandBuffer& buffer) {
 
@@ -90,7 +89,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
             return (e->m_CollectType & (element::COLLECT_DEFAULT | element::COLLECT_AFTER_REFLECTION)) != 0 &&
-                static_cast<u32>(e->m_ShaderType - 0x11) < 2;
+                static_cast<u32>(e->m_RenderCategory - 0x11) < 2;
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0 && m_RainbowLut.IsValid()) {
@@ -127,11 +126,11 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
 
         EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
-        // FAKE: branch weight on the no-env test; the original lays the no-env tail out before the env tail
+        // FAKE: the branch weight only decides the order of the code.
         if (__builtin_expect_with_probability(m_EnvTexture.empty() || env == nullptr, 1, 0.6)) {
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
-            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_COATING);
         } else {
             const char* name = m_EnvTexture.c_str();
             if (name != nullptr && name[0] != '\0') {
@@ -143,15 +142,15 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
             }
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
-            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x10);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_COATING);
             env->setTextures(buffer);
         }
     }
 
-    // The elements of shader type 0x29.
+    // The aurora coatings.
     count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
-        e->m_ShaderType == 0x29; },
+        e->m_RenderCategory == RENDER_CATEGORY_AURORA_COATING; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
         {
@@ -186,7 +185,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
             buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
         }
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     }
 
     // The third pass: clears m_Depth, draws into it with m_DepthLessEqual.
@@ -194,8 +193,8 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
 }
 
 /**
- * Draws the elements whose shape has special mask bit 0x2000 into the frame, nearest first, with a depth
- * buffer of their own. Guess: this keeps only the coating nearest to the camera.
+ * Draws the shapes with the foremost coating (chr::SetForemostDrawCoating) into the frame, nearest first,
+ * with a depth buffer of their own. Guess: this keeps only the coating nearest to the camera.
  */
 void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
@@ -232,7 +231,7 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
             buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, constants, m_Constants.m_Size);
         }
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0xc);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_MODEL_FADE_GI);
     }
 }
 

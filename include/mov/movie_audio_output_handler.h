@@ -28,7 +28,7 @@ enum MovieStatus : s32 {
 
 /** The clock the audio drives: the media time at a system time (microseconds), under a mutex. */
 struct MovieClock {
-    /** Inlined into mov::Movie::play and its destructor. */
+    /** A clock without times. */
     MovieClock() {
         nn::os::InitializeMutex(&m_Mutex, false, 0);
         m_MediaTime = -1;
@@ -60,7 +60,7 @@ const s32 MOVIE_AUDIO_OUT_BUFFER_COUNT = 4;
 /** The audio output (0x2c0 bytes). */
 class MovieAudioOut {
 public:
-    /** Inlined into MovieAudioOutputHandler::initialize. */
+    /** An output that is not open yet. */
     MovieAudioOut()
         : m_ChannelCount(-1), m_SampleRate(-1), m_InputChannelCount(-1), m_FrameSize(0),
           m_Started(false), m_Opened(false), m_Position(0), m_SampleByteSize(0),
@@ -137,7 +137,7 @@ public:
      */
     MovieStatus open(movie::Decoder* decoder, s32 sampleRate, s32 channelCount, u32 flags,
                      s32 channelLayout);
-    /** Starts the audio output and the thread, stops it and closes it. */
+    /** Starts the audio output and the thread; stop and close undo it. */
     MovieStatus start();
     void stop();
     void close();

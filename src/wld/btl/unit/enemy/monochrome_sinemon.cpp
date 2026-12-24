@@ -1,4 +1,4 @@
-// The battle unit data file enemy/monochrome_sinemon: fixed data for the battle data module.
+// The battle unit data file enemy/monochrome_sinemon (Cleft): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +16,7 @@ data::BATTLEDATA monochrome_sinemon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_monochrome_sinemon("ENEMY_MONOCHROME_SINEMON_BASIC_PARAM", 0x40000,
+data::UNITFIXDATA unit_monochrome_sinemon("ENEMY_MONOCHROME_SINEMON_BASIC_PARAM", UNITATTR_Leader,
                                           "ENEMY_MONOCHROME_SINEMON_REGIST_STATUS", 1, "monochromeSinemon_parts",
                                           "monochromeSinemon_init_event", monochrome_sinemon_data_table);
 

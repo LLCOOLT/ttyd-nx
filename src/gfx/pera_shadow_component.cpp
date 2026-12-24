@@ -1,5 +1,5 @@
-// gfx::PeraShadowComponent: the light direction and the shadow projection gfx::PeraObjShadow::calc
-// asks of each model that casts a pera shadow.
+// gfx::PeraShadowComponent: the light direction and the shadow projection that gfx::PeraObjShadow::calc asks
+// of each model that casts a paper character's shadow.
 
 #include <cfloat>
 #include <cmath>
@@ -45,7 +45,7 @@ const f64 SKINNED_HALF_SIZE = 0.7071067932881648;
 /** The half size of a circle-fitted box per unit of its corner radius. */
 const f32 CIRCLE_SCALE = 0.8f;
 
-/** `point` through `mtx` (the SDK's fused form), divided by w. */
+/** `point` transformed by `mtx` and divided by w. */
 inline nn::util::Vector3fType TransformCoordFma(const nn::util::MatrixRowMajor4x4fType& mtx, float32x4_t point) {
     nn::util::Vector3fType result;
     result._v = nn::util::neon::VectorTransformCoord(point, mtx._m);
@@ -142,7 +142,6 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
     const nn::g3d::ModelObj* g3dModel = static_cast<const nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 shapeCount = g3dModel->GetShapeCount();
 
-    // The skinned spheres and the final inverse use this copy; the corners and the ray read the argument again.
     nn::util::MatrixRowMajor4x4fType rotation = lightRotation;
     // The world box of the rigid shapes (their submesh boxes, the first placed by the shape's
     // offset) and the light-space box of the skinned ones (their spheres' centres through
@@ -190,7 +189,6 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
             const nn::g3d::Sphere* sphere = shapeObj->GetBounding();
             nn::util::Vector3fType center = TransformCoordFma(rotation, sphere->center._v);
             f32 half = static_cast<f32>(sphere->radius * SKINNED_HALF_SIZE);
-            // The lanes are set one by one; w is never written.
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 0) - half, box.min._v, 0);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 1) - half, box.min._v, 1);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 2) - half, box.min._v, 2);
@@ -347,7 +345,10 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
     return result;
 }
 
-/** The same, fitted to the box between `corner0` and `corner1` (written in part). */
+/**
+ * The view and projection of the model's shadow along the light, fitted to the box between `corner0` and
+ * `corner1` in place of the shapes' own.
+ */
 bool PeraShadowComponent::calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::util::MatrixRowMajor4x3fType* outView,
                                                    nn::util::MatrixRowMajor4x4fType* outProj,
                                                    const nn::util::Vector3fType& corner0,

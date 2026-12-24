@@ -51,7 +51,7 @@ class ObjRoot {
 public:
     ObjRoot()
         : m_Name(), m_Chr(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(),
-          m_BoundsRadius(__builtin_inff()), m_PrevBoundsCenter(), m_PrevBoundsRadius(__builtin_inff()), m_Group(0),
+          m_BoundsRadius(__builtin_inff()), m_WorldBoundsCenter(), m_WorldBoundsRadius(__builtin_inff()), m_Group(0),
           m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
     ~ObjRoot();
 
@@ -116,10 +116,11 @@ public:
     hit::HitInfoList m_HitInfos;                            // 0x38
     u8 pad_78[0x80 - 0x78];
     math::Mtx43 m_Matrix;           // 0x80
+    // The bounding sphere of the enabled shapes, in the object's space and in the world.
     math::Vec3 m_BoundsCenter;      // 0xc0
     f32 m_BoundsRadius;             // 0xd0
-    math::Vec3 m_PrevBoundsCenter;  // 0xe0
-    f32 m_PrevBoundsRadius;         // 0xf0
+    math::Vec3 m_WorldBoundsCenter;  // 0xe0
+    f32 m_WorldBoundsRadius;         // 0xf0
     u8 pad_f4[0x100 - 0xf4];
     // The groups of the shapes (bit 0: the character is pushed out of the shapes it meets,
     // hit::CollisionStep::entryResults).

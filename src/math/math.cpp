@@ -10,6 +10,7 @@
 
 namespace math {
 
+/** Trigonometry in degrees and radians (nn::util estimates). */
 f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
 f32 CosDeg(f32 degree) { return nn::util::CosEst(nn::util::DegreeToRadian(degree)); }
 // FAKE: OUT_OF_LINE_ACCESSOR: the sine (also returned) and cosine of an angle already reduced to one turn, for
@@ -105,6 +106,7 @@ f32 AcosDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AcosEst(x)); }
 f32 AsinRad(f32 x) { return nn::util::AsinEst(x); }
 f32 AcosRad(f32 x) { return nn::util::AcosEst(x); }
 
+/** Wrappers around the C library. */
 f32 Sinh(f32 x) { return std::sinh(x); }
 f32 Cosh(f32 x) { return std::cosh(x); }
 f32 Tanh(f32 x) { return std::tanh(x); }
@@ -143,6 +145,7 @@ f32 Fmod(f32 x, f32 y) { return std::fmod(x, y); }
 f32 Remainder(f32 x, f32 y) { return std::remainder(x, y); }
 f32 Remquo(f32 x, f32 y, s32& i) { return std::remquo(x, y, &i); }
 f32 Copysign(f32 x, f32 y) { return std::copysign(x, y); }
+/** The quiet NaN of `std::nanf` for the tag `x`. */
 f32 Nan(as::string x) { return std::nanf(x.c_str()); }
 
 f32 Nextafter(f32 x, f32 y) { return std::nextafter(x, y); }
@@ -157,6 +160,7 @@ f32 Y0(f32 x) { return ::y0f(x); }
 f32 Y1(f32 x) { return ::y1f(x); }
 f32 Yn(s32 i, f32 x) { return ::ynf(i, x); }
 
+/** Classification and comparison. */
 s32 Fpclassify(f32 x) { return std::fpclassify(x); }
 bool IsFinite(f32 x) { return std::isfinite(x); }
 bool IsInf(f32 x) { return std::isinf(x); }

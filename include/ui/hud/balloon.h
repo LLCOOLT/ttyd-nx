@@ -33,9 +33,7 @@ namespace hud {
 
 class Balloon : public Item {
 public:
-    // Out of line (src/ui/hud/balloon.cpp): inline here, every constructing unit emits an
-    // available_externally copy of the vtable, which then loses dso_local and ~Balloon reaches it
-    // through the GOT. LTO still inlines it into Manager::loadFiles.
+    // Defined in src/ui/hud/balloon.cpp, next to the destructor.
     explicit Balloon(Manager* manager);
     ~Balloon() override;
     // Follows Mario once built, builds the model until then.

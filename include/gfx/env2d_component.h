@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::Env2dComponent (RTTI name): binds the constants of gfx::Env2dObj's slots to the shapes of a model that
+// gfx::Env2dComponent: binds the constants of gfx::Env2dObj's slots to the shapes of a model that
 // were given one. Member names are invented.
 
 #include <map>
@@ -12,13 +12,13 @@ namespace gfx {
 
 class Env2dComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x3e;
     Env2dComponent();
     ~Env2dComponent() override;
     /**
-     * For variants 0 and 0x12, binds the constants and textures of the Env2dObj slot of the shape being
-     * drawn, and the first slot's again after it.
+     * For the material's own shader (MODEL_SHADER_BASE) and MODEL_SHADER_DEPTH_EQUAL, binds the constants and
+     * textures of the Env2dObj slot of the shape being drawn, and the first slot's again after it.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;

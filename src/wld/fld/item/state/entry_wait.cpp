@@ -31,12 +31,12 @@ void EntryWait::update(Item* item) {
     // An item used at once without a get event is got without its reaction.
     if (item->m_GetEventName.empty() && item->m_Data->getEvent == nullptr &&
         item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
-        item->m_GetEventType = 0;
-        // FAKE: keeps SimplifyCFG from sinking the two m_GetEventType stores into one.
+        item->m_GetEventType = GET_EVENT_NONE;
+        // FAKE: keeps the two assignments of m_GetEventType apart.
         FAKE_BARRIER();
         return;
     }
-    item->m_GetEventType = 1;
+    item->m_GetEventType = GET_EVENT_RUN;
 }
 
 }  // namespace state

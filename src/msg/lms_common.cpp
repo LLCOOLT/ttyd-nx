@@ -48,7 +48,7 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
 }
 
 /** Compares `size` characters of two labels: 0 when they are equal. */
-// FAKE: defined in this unit. No address in main: inlined at link into the label searches. Their compare loop
+// FAKE: a function in a file of its own: the original has it inlined in the label searches, whose compare loop
 // shows that it was compiled apart from them (the name's index is formed after the loop's counter).
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size) {
     for (s32 i = 0; i < size; i++) {

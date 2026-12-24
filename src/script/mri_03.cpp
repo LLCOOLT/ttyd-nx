@@ -1,4 +1,4 @@
-// The script namespace `mri_03`: the Great Tree's map 3 (punis walking a route to their parent).
+// The script namespace `mri_03`: the Great Tree's map 3 (Punies walking a route to their parent).
 
 #include "as/context.h"
 #include "as/register.h"
@@ -17,6 +17,14 @@ const s32 s_Route[] = {
 
 // The route's last point.
 const s32 ROUTE_LAST = 6;
+
+// Puni::m_SubMode on the route (WalkRoute).
+const s32 ROUTE_STEP_START = 0;
+const s32 ROUTE_STEP_WALK = 1;
+const s32 ROUTE_STEP_ARRIVE = 2;
+const s32 ROUTE_STEP_WAIT = 3;   // beside the parent, until puni_away
+const s32 ROUTE_STEP_LEAVE = 5;  // walks away from the parent
+const s32 ROUTE_STEP_LEFT = 6;   // stands again, facing the parent
 
 }  // namespace
 
@@ -37,7 +45,7 @@ inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* p
 static void WalkRoute(mri::Puni* puni) {
     const math::Vec3& base = mri::s_Position2;
     switch (puni->m_SubMode) {
-    case 0: {
+    case ROUTE_STEP_START: {
         s32 nearest = -1;
         f32 nearestDistance = 1000.0f;
         math::Vec3 points[4];
@@ -52,11 +60,11 @@ static void WalkRoute(mri::Puni* puni) {
             }
         }
         puni->m_RouteIndex = nearest;
-        puni->m_PrevAnim = 4;
-        puni->m_SubMode = 1;
+        puni->m_PrevAnim = mri::POSE_RUN_NUM;
+        puni->m_SubMode = ROUTE_STEP_WALK;
     }
         [[fallthrough]];
-    case 1: {
+    case ROUTE_STEP_WALK: {
         s32 index = puni->m_RouteIndex;
         math::Vec3 target = RoutePos(base, index, puni);
         if (math::Vec3Static::Distance(target, puni->m_Pos) > 1.0f) {
@@ -71,20 +79,20 @@ static void WalkRoute(mri::Puni* puni) {
             puni->m_Velocity = puni->m_Velocity + step;
         } else if (index == puni->m_RouteEnd + 5) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-            puni->m_SubMode = 2;
+            puni->m_SubMode = ROUTE_STEP_ARRIVE;
         } else if (index == ROUTE_LAST) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-            puni->m_SubMode = 2;
+            puni->m_SubMode = ROUTE_STEP_ARRIVE;
         } else {
             puni->m_RouteIndex = index + 1;
         }
         break;
     }
-    case 2:
-        puni->m_PrevAnim = 0;
-        puni->m_SubMode = 3;
+    case ROUTE_STEP_ARRIVE:
+        puni->m_PrevAnim = mri::POSE_NOM_NUM;
+        puni->m_SubMode = ROUTE_STEP_WAIT;
         break;
-    case 5: {
+    case ROUTE_STEP_LEAVE: {
         math::Vec3 parent(-40.0f, 0.0f, 2.0f);
         if (math::Vec3Static::Distance(parent, puni->m_Pos) < 8.5f) {
             math::Vec3 dir;
@@ -102,10 +110,10 @@ static void WalkRoute(mri::Puni* puni) {
             wld::fld::g_Manager->m_PuniManager->move(puni, 0);
             return;
         }
-        puni->m_SubMode = 6;
+        puni->m_SubMode = ROUTE_STEP_LEFT;
         break;
     }
-    case 6:
+    case ROUTE_STEP_LEFT:
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         if (puni->m_Pos.get_x() < -40.0f) {
             puni->m_Dir = 90.0f;
@@ -117,8 +125,8 @@ static void WalkRoute(mri::Puni* puni) {
 }
 
 /**
- * Sends puni `num` along the route on its side of the map; the context's local work 11 and 12 count the
- * punis sent each way.
+ * Sends Puni `num` along the route on its side of the map; the context's local work 11 and 12 count the
+ * Punies sent each way.
  */
 static void puni_parent(s32 num) {
     mri::Puni& puni = mri::g_Punis[num];
@@ -137,18 +145,18 @@ static void puni_parent(s32 num) {
     }
     count->refInt()++;
     puni.m_Side = side;
-    puni.m_SubMode = 0;
+    puni.m_SubMode = ROUTE_STEP_START;
     puni.m_Flags |= mri::PUNI_FLAG_Option;
-    puni.m_Mode = 0x21;
-    puni.m_PrevAnim = 1000;
+    puni.m_Mode = mri::PUNI_MODE_CUSTOM;
+    puni.m_PrevAnim = mri::POSE_XXX_NUM;
     puni.m_StateFunc = WalkRoute;
     puni.m_MoveFunc = mri::MovePuniDefault;
     as::Context::current()->done();
 }
 
-/** Sends puni `num` away from its parent. */
+/** Sends Puni `num` away from its parent. */
 static void puni_away(s32 num) {
-    mri::g_Punis[num].m_SubMode = 5;
+    mri::g_Punis[num].m_SubMode = ROUTE_STEP_LEAVE;
     as::Context::current()->done();
 }
 

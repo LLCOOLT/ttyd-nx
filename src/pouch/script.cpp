@@ -1,7 +1,6 @@
 // The pouch script natives and pouch::GswEvent (script type sw::GswEvent).
 
-// FAKE: as in src/wld/btl/data/data.cpp, the searches let the hash escape, so SetGswEvent's strcpy after them
-// is no tail call.
+// FAKE: the switch makes the name searches of snd/fnd/string.h pass their hash by address, as the game's do here.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 
 #include <stdio.h>
@@ -25,8 +24,7 @@ const s32 GSW_EVENT_COUNT = 406;
 }  // namespace
 
 /** The numbers of the story events by name; filled with the names. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
-// file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable(GSW_EVENT_COUNT);
 
 // The name of every story event, by number. Filled from the field data at start.
@@ -53,7 +51,7 @@ inline s32 GetCurrentEventNo() {
 }  // namespace
 
 /** The warning print, compiled out in the release build. */
-// FAKE: the message is passed by value, so the string is still built and its size store kept.
+// FAKE: an invented function: the message is passed by value, so that it is built although nothing prints it.
 static void PrintWarning(std::string) {}
 
 /**
@@ -87,8 +85,10 @@ static void SetGswEvent(const char* name) {
 /** The number of the story event called `name` (which must exist) plus `offset`. */
 s32 GetGswEventNo(const char* name, s32 offset) { return GetEventNo(name) + offset; }
 
+/** The name of the current story event. */
 as::string GswEvent::get_v() { return as::string(g_PouchData->gswEvent); }
 
+/** The number of the current story event. */
 s32 GswEvent::get_no() const { return GetCurrentEventNo(); }
 
 /** Where the current event stands against the event called `v`: -1 before it, 0 at it, 1 after it. */
@@ -101,8 +101,10 @@ s32 GswEvent::CompareNo(const char* v) const {
     return current >= no ? 1 : -1;
 }
 
+/** Moves the story on to the event `v`, as SetGswEvent. */
 void GswEvent::set_v(const as::string& v) { SetGswEvent(v.c_str()); }
 
+/** Moves the story on to the event with the number `no`. */
 void GswEvent::set_no(s32 no) { SetGswEvent(s_GswEventNames[std::max(no, 0)].c_str()); }
 
 /** Sets the story event without the work SetGswEvent does on a change. */
@@ -117,6 +119,7 @@ void GswEvent::set_no_direct(s32 no) {
     strcpy(g_PouchData->gswEvent, name);
 }
 
+/** The debugger's text; empty in this build. */
 as::string GswEvent::GetDbgCode() const { return as::string(""); }
 
 /** Whether the story is at the event `v` or past it. */
@@ -125,7 +128,7 @@ bool GswEvent::CompareLE(const as::string& v) const {
     return order == 0 || order == 1;
 }
 
-/** The comparisons with event names. */
+/** Whether the current event lies between `s` and `e`, both included. */
 bool GswEvent::CompareBW(const as::string& s, const as::string& e) const {
     s32 fromStart = CompareNo(as::string(s.c_str()).c_str());
     s32 fromEnd = CompareNo(as::string(e.c_str()).c_str());
@@ -140,15 +143,19 @@ bool GswEvent::CompareSE(const as::string& v) const {
     return order == -1 || order == 0;
 }
 
+/** Whether the story is at the event `v`. */
 bool GswEvent::CompareE(const as::string& v) const { return CompareNo(v.c_str()) == 0; }
 
+/** Whether the story is not at the event `v`. */
 bool GswEvent::CompareNE(const as::string& v) const { return CompareNo(v.c_str()) != 0; }
 
+/** Whether the story is past the event `v`. */
 bool GswEvent::CompareL(const as::string& v) const { return CompareNo(v.c_str()) == 1; }
 
+/** Whether the story is before the event `v`. */
 bool GswEvent::CompareS(const as::string& v) const { return CompareNo(v.c_str()) == -1; }
 
-/** The comparisons with event names. */
+/** Whether the current event lies between `s` and `e`, both included. */
 bool GswEvent::CompareBW(const as::string& s, s32 e) const {
     s32 fromStart = CompareNo(as::string(s.c_str()).c_str());
     bool afterStart = (fromStart == 0 || fromStart == 1);
@@ -156,7 +163,7 @@ bool GswEvent::CompareBW(const as::string& s, s32 e) const {
     return afterStart && beforeEnd;
 }
 
-/** The comparisons with event names. */
+/** Whether the current event lies between `s` and `e`, both included. */
 bool GswEvent::CompareBW(s32 s, const as::string& e) const {
     s32 cur = get_no();
     s32 fromEnd = CompareNo(as::string(e.c_str()).c_str());
@@ -171,19 +178,23 @@ bool GswEvent::CompareSE(s32 v) const { return get_no() <= v; }
 /** Whether the story is at the event `v` or past it. */
 bool GswEvent::CompareLE(s32 v) const { return get_no() >= v; }
 
-/** The comparisons with event names. */
+/** Whether the current event lies between `s` and `e`, both included. */
 bool GswEvent::CompareBW(s32 s, s32 e) const {
     bool afterStart = get_no() >= s;
     bool beforeEnd = get_no() <= e;
     return afterStart && beforeEnd;
 }
 
+/** Whether the story is at the event `v`. */
 bool GswEvent::CompareE(s32 v) const { return get_no() == v; }
 
+/** Whether the story is not at the event `v`. */
 bool GswEvent::CompareNE(s32 v) const { return get_no() != v; }
 
+/** Whether the story is past the event `v`. */
 bool GswEvent::CompareL(s32 v) const { return get_no() > v; }
 
+/** Whether the story is before the event `v`. */
 bool GswEvent::CompareS(s32 v) const { return get_no() < v; }
 
 }  // namespace pouch

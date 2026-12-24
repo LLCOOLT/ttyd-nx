@@ -39,7 +39,6 @@ static void DataFree() {
     }
 }
 
-
 /** Clears the flags of the star pieces and shine sprites already told. */
 static void TableClear() {
     as::Context::current()->done();

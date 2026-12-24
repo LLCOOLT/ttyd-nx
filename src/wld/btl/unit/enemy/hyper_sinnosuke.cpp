@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hyper_sinnosuke: fixed data for the battle data module.
+// The battle unit data file enemy/hyper_sinnosuke (Hyper Bald Cleft): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA hyper_sinnosuke_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hyper_sinnosuke("ENEMY_HYPER_SINNOSUKE_BASIC_PARAM", 0x40000,
+data::UNITFIXDATA unit_hyper_sinnosuke("ENEMY_HYPER_SINNOSUKE_BASIC_PARAM", UNITATTR_Leader,
                                        "ENEMY_HYPER_SINNOSUKE_REGIST_STATUS", 1, "hyperSinnosuke_parts",
                                        "hyperSinnosuke_init_event", hyper_sinnosuke_data_table);
 

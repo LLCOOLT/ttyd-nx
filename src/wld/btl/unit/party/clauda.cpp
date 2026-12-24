@@ -1,4 +1,4 @@
-// The battle unit data file party/clauda: fixed data for the battle data module.
+// The battle unit data file party/clauda (Flurrie): fixed data for the battle data module.
 
 #include "wld/btl/command.h"
 #include "wld/btl/unit/party/party.h"
@@ -10,7 +10,7 @@ namespace unit {
 namespace party {
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_NORMAL",
     "PARTY_WEAPON_PWD_LV1",
@@ -18,11 +18,8 @@ __attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_LV3_KUMO",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyClauda_weapons);
 }
@@ -40,8 +37,9 @@ data::BATTLEDATA clauda_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_clauda("PARTY_CLAUDA_BASIC_PARAM", 0x2000004, "PARTY_CLAUDA_REGIST_STATUS", 1,
-                              "unitpartsdata_Party_Clauda", "partyClauda_init_event", clauda_data_table);
+data::UNITFIXDATA unit_clauda("PARTY_CLAUDA_BASIC_PARAM", UNITATTR_Fly | UNITATTR_HPGaugeOff,
+                              "PARTY_CLAUDA_REGIST_STATUS", 1, "unitpartsdata_Party_Clauda", "partyClauda_init_event",
+                              clauda_data_table);
 
 }  // namespace party
 }  // namespace unit

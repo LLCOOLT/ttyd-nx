@@ -61,12 +61,14 @@ Effect::Effect(Manager* owner) : m_Manager(owner) {
 
 Effect::~Effect() {}
 
+/** Makes the library's instance. */
 Effect* Effect::Create(Manager* owner) {
     Effect* effect = new (Alloc(sizeof(Effect), ALLOC_ALIGNMENT)) Effect(owner);
     s_Instance = effect;
     return effect;
 }
 
+/** Moves the return volumes by the frame's time. */
 void Effect::Update() {
     f32 time = g_Target->GetFrameTime() / g_Proxy->GetFrameMilliSeconds();
     for (s32 i = 0; i < BUS_COUNT; i++) {
@@ -86,6 +88,7 @@ void Effect::Update() {
     }
 }
 
+/** Passes the return volume of `bus` to its Fx on `channel`. */
 void Effect::ApplyParam(s32 busIndex, s32 channel) {
     Bus& bus = m_Buses[busIndex];
     if (bus.m_Data == nullptr) {
@@ -162,6 +165,7 @@ void Effect::ApplyParam(s32 busIndex, s32 channel) {
     }
 }
 
+/** Puts the set-up `data` on `bus` and takes it off. */
 void Effect::SetData(s32 busIndex, const data::EffectData* data) {
     if (m_Manager->IsDisabled()) {
         return;
@@ -272,8 +276,13 @@ void Effect::ReleaseData(s32 busIndex) {
     }
 }
 
+/**
+ * Switches to the set-up `id` and sets a parameter of a bus, of every bus; the return volumes
+ * back to 1.
+ */
 void Effect::Change(s32 bus, const char* id) { SetData(bus, data::GetEffectData(id)); }
 
+/** Sets a parameter of every bus. */
 void Effect::SetParamAll(s32 channel, f32 value, f32 fade) {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         SetParam(i, channel, value, fade);
@@ -297,6 +306,10 @@ void Effect::ResetParams() {
     }
 }
 
+/**
+ * Makes the first Fx of `data` on `channel` and `bus` for `parent` and releases the Fx of a
+ * channel.
+ */
 Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::FxBase* parent) {
     if (data == nullptr) {
         return Handle();

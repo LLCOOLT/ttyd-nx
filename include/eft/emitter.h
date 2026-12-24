@@ -47,11 +47,11 @@ struct EmitterLight {
     std::string m_Name;            // 0x48
 
     /**
-     * Defaulted: `EmitterLight()` (value-initialised) is all zeroes but the handles' vtables, while a
-     * default-initialised light leaves the id for its maker to set.
+     * `EmitterLight()` is all zeroes but the handles; a light made without the parentheses leaves the id for
+     * its maker to set.
      */
     EmitterLight() = default;
-    // FAKE: copies with the handles' copies inlined in this file, as the original's vector growth has them.
+    // FAKE: the copy is written out with the handles' copies in it.
     EmitterLight(const EmitterLight& other)
         : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
           m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
@@ -107,7 +107,6 @@ struct EmitterTimer {
         f32 rate = 0.0f;
         if (m_Frame != sys::g_Counter) {
             m_Frame = sys::g_Counter;
-            // The stop flags are read before the system flags (as an argument would be).
             u32 stopFlags = m_StopFlags;
             u32 active = sys::GetActiveSystemFlags();
             rate = 0.0f;
@@ -134,8 +133,7 @@ static_assert(offsetof(EmitterTimer, m_Parent) == 0x18, "EmitterTimer layout");
 
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
-    // FAKE: always_inline: the original inlines it into both EffectEmitter and ModelEmitter's constructors;
-    // clang outlines it once there are two callers.
+    // FAKE: always_inline, so that it is inlined into both derived constructors.
     __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
         : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
@@ -149,8 +147,8 @@ public:
           m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
         setBillboard(scene->m_Camera);
     }
-    // FAKE: the global operator new's body as a class one. The original reloads the effect's data after
-    // allocating an emitter, which only a non-builtin allocation function gives.
+    // FAKE: the global operator new written out as one of the class; after such a call the compiler reads the
+    // effect's data again.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~Emitter() override;
     void updateBind() override;

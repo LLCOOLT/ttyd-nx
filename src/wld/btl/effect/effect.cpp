@@ -49,6 +49,9 @@ static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect);
 
 namespace {
 
+// The order the axes of an effect turn in (chr::ROTATE_ZXY).
+const s32 ROTATE_ORDER_DEFAULT = 3;
+
 /** The animation on channel `ch` of the model the effect shows, or null. */
 gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
     if (!effect->m_Handle.isValid()) {
@@ -92,10 +95,7 @@ util::HandleBase HandleOfObject(HandlePtr* object) {
     return handle;
 }
 
-/**
- * HandleOfObject with the type declared before the index: setFollowParts merges the empty
- * handle's type before its index.
- */
+/** HandleOfObject, written another way, for setFollowParts. */
 util::HandleBase HandleOfParts(HandlePtr* object) {
     HandlePtr* cached = nullptr;
     u64 serial = 0;
@@ -136,8 +136,6 @@ Effect::~Effect() {
         eft::g_Manager->killEffect(effect);
         m_Handle.m_Effect = nullptr;
     }
-    // m_FollowMobjLocatorName and m_FollowItemLocatorName are destroyed here, then the handle
-    // slot is freed (HandlePtr) and the Param at 0x20 destroyed.
 }
 
 const EffectType* Effect::getType() {
@@ -197,12 +195,12 @@ static_assert(offsetof(Effect, m_FollowMtx) == 0xc20, "m_FollowMtx offset");
 static_assert(offsetof(Effect, m_UseFollowMtx) == 0xc60, "m_UseFollowMtx offset");
 static_assert(offsetof(Effect, m_FollowEffectLocator) == 0xc90, "m_FollowEffectLocator offset");
 static_assert(offsetof(Effect, m_FollowUnitDisable) == 0xcc4, "m_FollowUnitDisable offset");
-static_assert(offsetof(Effect, m_FollowUILocator) == 0xd18, "m_FollowOther0Locator offset");
-static_assert(offsetof(Effect, m_FollowMapLocator) == 0xd48, "m_FollowOther1Locator offset");
+static_assert(offsetof(Effect, m_FollowUILocator) == 0xd18, "m_FollowUILocator offset");
+static_assert(offsetof(Effect, m_FollowMapLocator) == 0xd48, "m_FollowMapLocator offset");
 static_assert(offsetof(Effect, m_FollowRotate) == 0xdf0, "m_FollowRotate offset");
 
 /** The world matrix of the bone `locator` follows. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct::Locator* locator) {
     return math::Mtx43(locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex]._m);
 }
@@ -210,7 +208,7 @@ inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct
 namespace {
 
 /** Whether the locator and its bone are shown. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Locator* locator) {
     if (!locator->m_IsVisible) {
         return false;
@@ -222,10 +220,9 @@ inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Loca
     return boneVisible && shownByScale;
 }
 
-// FAKE: __attribute__((always_inline, flatten)) makes Clang mark only the locator call sites'
-// math::Mtx43::Identity() calls alwaysinline across LTO, matching the original's 3-inlined (locator) vs
-// 2-outlined (model) split.
 /** The identity matrix. */
+// FAKE: flatten: the original inlines math::Mtx43::Identity where the effect follows a locator, and calls it where it
+// follows a model.
 __attribute__((always_inline, flatten)) inline const math::Mtx43& IdentityFlat() {
     return math::Mtx43::Identity();
 }
@@ -248,7 +245,7 @@ inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect*
 }
 
 /** dst = src. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline void __attribute__((always_inline)) SetMtx43(math::Mtx43& dst, math::Mtx43 src) {
     dst = src;
 }
@@ -268,7 +265,7 @@ inline math::Vec3 LocatorWorldPos(const gfx::lct::Locator* locator) {
 }
 
 /** dst = src. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline void __attribute__((always_inline)) SetVec3(math::Vec3& dst, math::Vec3 src) {
     dst = src;
 }
@@ -390,8 +387,7 @@ after_follow_effect:
                     f32 rz = WrapDeg360(unitRot.get_z() + m_FollowRotate.get_z());
                     SetVec3(m_Position, pos);
                     SetVec3(m_Rot, math::Vec3(rx, ry, rz));
-                    // FAKE: (x, y, z, 0) as a lane shuffle over a base with only x and a zero w, which gives
-                    // the original's four `ext`s (as in UILevelUp::draw).
+                    // FAKE: (x, y, z, 0) put together from two vectors, as in the original (see UILevelUp::draw).
                     float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(scale._v, scale._v, 0, -1, -1, -1), 3);
                     m_Scale._v = __builtin_shufflevector(xw, scale._v, 0, 5, 6, 3);
                 }
@@ -649,8 +645,7 @@ after_follow_effect:
             eft::Emitter* emitter = effect->getEmitter(i);
             if (emitter != nullptr) {
                 emitter->setWorldMatrix(*followMtx);
-                // FAKE: a new value every pass, so the address is formed once before the loop, as in
-                // main.
+                // FAKE: hides the address, so that it is worked out once before the loop, as in the original.
                 FAKE_VALUE(followMtx);
             }
         }
@@ -729,8 +724,8 @@ void Effect::setDefaultRotateOrder() {
         eft::Emitter* emitter = effect->getEmitter(i);
         if (emitter != nullptr) {
             auto* rotate = emitter->m_Rotate;
-            if (rotate->m_AxisOrder != 3) {
-                rotate->m_AxisOrder = 3;
+            if (rotate->m_AxisOrder != ROTATE_ORDER_DEFAULT) {
+                rotate->m_AxisOrder = ROTATE_ORDER_DEFAULT;
                 *rotate->m_OwnerDirty = true;
             }
         }
@@ -738,8 +733,8 @@ void Effect::setDefaultRotateOrder() {
     eft::ModelEmitter* model = FindModelEmitter(m_Handle.m_Effect);
     if (model != nullptr) {
         auto* rotate = model->m_Rotate;
-        if (rotate->m_AxisOrder != 3) {
-            rotate->m_AxisOrder = 3;
+        if (rotate->m_AxisOrder != ROTATE_ORDER_DEFAULT) {
+            rotate->m_AxisOrder = ROTATE_ORDER_DEFAULT;
             *rotate->m_OwnerDirty = true;
         }
     }
@@ -756,8 +751,8 @@ void Effect::setDisplayTypeLayer() {
         eft::Emitter* emitter = effect->getEmitter(i);
         if (emitter != nullptr) {
             auto* rotate = emitter->m_Rotate;
-            if (rotate->m_AxisOrder != 3) {
-                rotate->m_AxisOrder = 3;
+            if (rotate->m_AxisOrder != ROTATE_ORDER_DEFAULT) {
+                rotate->m_AxisOrder = ROTATE_ORDER_DEFAULT;
                 *rotate->m_OwnerDirty = true;
             }
         }
@@ -892,8 +887,7 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     if (parts->m_Model.get() == nullptr) {
         util::HandleBase handle = HandleOf(parts);
         static_cast<util::HandleBase&>(m_FollowParts) = handle;
-        // FAKE: memset: the original keeps this null store in the branch; a plain `= nullptr` is sunk
-        // into the join with the else branch's store (a phi).
+        // FAKE: cleared with memset, so that the compiler does not join it with the store of the other case.
         std::memset(&m_FollowPartsLocator, 0, sizeof(m_FollowPartsLocator));
     } else {
         static_cast<util::HandleBase&>(m_FollowParts) = HandleOfParts(parts);
@@ -983,7 +977,7 @@ void Effect::updateBehind() {
     }
 }
 
-// The empty slots and the stubs of ui::UIModel's interface.
+// The functions an effect shares with ui::UIModel but does not need.
 
 const char* Effect::getAnimeName(s32 ch) {
     return nullptr;

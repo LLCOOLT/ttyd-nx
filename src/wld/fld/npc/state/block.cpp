@@ -16,7 +16,7 @@ void Block::update(Npc* npc) {}
 /** Stops the main script while Mario is in the way. */
 void Block::enter(Npc* npc) {
     npc->pauseMainAction();
-    npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+    npc->m_ActionScripts.stop(npc->m_ActionRunCtrl);
 }
 
 /**

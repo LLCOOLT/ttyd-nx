@@ -83,15 +83,16 @@ struct SelectWork {
     void updateCursorPos(bool immediate);
 
     struct Item {
-        u16 flags;  // ITEM_CHECKED, ITEM_CHECKED_MANY
+        u16 flags;  // ITEM_UNSELECTABLE to ITEM_ORDERED
         s16 itemId;  // the item's index in the item table (wld::fld::data::s_Data)
         u16 value;  // 0x4: the price or count the shop windows show (setSelectValue)
         u16 pouchIndex;
     };
 
-    // WORK_CLOSED, WORK_PRESS_Y
+    // WORK_*
     u16 flags;
     u8 pad_2[2];
+    // SELECT_STEP_*; the scripts add one to it at SELECT_STEP_HOLD to have the window closed.
     s32 closeRequests;
     s32 cursor;
     s32 top;  // 0xc: the first row shown
@@ -130,11 +131,26 @@ const u16 WORK_DECIDED = 0x1000;    // the window is done
 const u16 WORK_CANCELLED = 0x2000;  // with no choice
 const u16 WORK_CLOSED = 0x4000;
 const u16 WORK_PRESS_Y = 0x8000;
-/** Set by setSelectable on a row that cannot be chosen; ITEM_DISABLED plays its Disable animations. */
-const u16 ITEM_UNSELECTABLE = 0x3;
-const u16 ITEM_DISABLED = 0x2;
+/** SelectWork::closeRequests: the steps of the window (SelectMain in selector.cpp). */
+const s32 SELECT_STEP_OPEN = 0;
+const s32 SELECT_STEP_BUILD = 1;  // waits for the layouts, then brings the window in
+const s32 SELECT_STEP_PLACE = 2;
+const s32 SELECT_STEP_WAIT_IN = 3;
+const s32 SELECT_STEP_SHOW_CURSOR = 4;
+const s32 SELECT_STEP_SELECT = 5;  // the player chooses
+const s32 SELECT_STEP_DECIDED = 6;
+const s32 SELECT_STEP_HOLD = 7;  // stays open for the script, unless the window can be cancelled
+const s32 SELECT_STEP_CLOSE = 8;
+const s32 SELECT_STEP_END = 9;
+/** SelectWork::Item::flags. */
+const u16 ITEM_GRAY = 0x1;      // the icon is gray
+const u16 ITEM_DISABLED = 0x2;  // plays the Disable animations
+const u16 ITEM_UNSELECTABLE = 0x3;  // both: the row cannot be chosen (setSelectable)
+const u16 ITEM_STAT_MAX = 0x4;  // Mario's stat is at its highest already
+const u16 ITEM_EQUIPPED = 0x8;  // a badge that is worn; nothing reads it
 const u16 ITEM_CHECKED = 0x10;
 const u16 ITEM_CHECKED_MANY = 0x20;
+const u16 ITEM_ORDERED = 0x40;  // the request being worked on ("Order_On")
 
 /** The kinds of select window (script constants window::WINMGR_SELECT_*). */
 const s32 WINMGR_SELECT_KEYITEM = 0;
@@ -197,8 +213,8 @@ public:
     void hideRows();
     // Draws row `index`, moving it from row `from`'s place by `rate` when `from` is not negative.
     void drawRow(f32 rate, s32 index, s32 from);
-    // update's row setup and erase steps: external members with one caller, inlined only at the link (no
-    // address in main; names invented).
+    // The parts of update that fill the visible rows and that erase the window (names invented; the original has
+    // them inlined in update).
     void setupRows();
     void updateErase();
     // Updates the scroll bar.

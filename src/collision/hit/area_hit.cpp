@@ -1,4 +1,4 @@
-// Type information of the area hits and a call of the relay table's destructor.
+// Two definitions that only decide in which file the compiler puts shared code: the game uses neither.
 
 #include <typeinfo>
 
@@ -9,14 +9,14 @@
 namespace collision {
 namespace hit {
 
-// FAKE: in main another unit, linked before CheckCTree's, emits these std::type_info, so the result
-// tuples reach them through the GOT. This list gives them a definition outside CheckCTree's unit.
+/** The type information of the result tuples' base class. */
+// FAKE: a list that nothing reads: it puts this std::type_info in this file instead of check_c_tree.cpp.
 extern const std::type_info* const g_AreaHitTypes[] = {
     &typeid(util::DynamicTuple::DynamicTupleBase),
 };
 
-// FAKE: main's RelayTable destructor is reached through the GOT (another module refers to it), so
-// this out-of-line call gives it a user outside the shape manager's unit.
+/** Destroys `table`. */
+// FAKE: nothing calls it: it is a second user of the destructor, outside shape_obj_manager.cpp.
 void DestroyRelayTable(RelayTable* table) { table->~RelayTable(); }
 
 }  // namespace hit

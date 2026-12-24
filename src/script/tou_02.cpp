@@ -11,6 +11,7 @@
 #include "math/random.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/angle.h"
@@ -41,13 +42,13 @@ namespace tou_02 {
 /** One fan of the crowd (0x80 bytes), with the large crowd's pose of the same index (nannpc::MassNpc). */
 struct Fan {
     u16 flags;         // 0x00: FAN_FLAG_*
-    s16 state;         // 0x02: 0 walking about
+    s16 state;         // 0x02: FAN_STATE_*
     s16 animIdx;       // 0x04: its FanAnim in FanWork::anim, -1 for none
     u8 pad_6[0x10 - 0x6];
     math::Vec3 pos;    // 0x10
     math::Vec3 vel;    // 0x20
     u8 pad_30[0x40 - 0x30];
-    // 0x40: where a thrown fan (state 10) flies to; a blown fan's (20) offset so far.
+    // 0x40: where a thrown fan flies to; a blown fan's offset so far.
     math::Vec3 target;
     /** 0x50: a thrown fan's rise, speed along the ground and fall; a blown fan's step of the offset. */
     union {
@@ -71,6 +72,12 @@ struct Fan {
 // The fan stands in for Mario, the champion, the reporter or the cameraman (fans 0 to 3): it is
 // hidden and not counted.
 const u16 FAN_FLAG_STAND_IN = 1;
+
+// Fan::state. Names invented.
+const s16 FAN_STATE_WALK = 0;
+const s16 FAN_STATE_THROWN = 10;  // flies off along an arc
+const s16 FAN_STATE_BLOWN = 20;   // blown away by the wind
+const s16 FAN_STATE_END = 100;    // hides the fan, then goes on to a state without a step
 
 /** One motion of the crowd's entries (0x38 bytes): its character and motion, and the entries it spans. */
 struct FanAnim {
@@ -260,7 +267,7 @@ void tou_02::ext_fan_init() {
     s32 n = 0;
     if (work->num > 0) {
         do {
-            pose->flags |= 7;
+            pose->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
             pose->mtx = math::Mtx43::Identity();
             pose->pos = math::Vec3(0.0f, 0.0f, 0.0f);
             pose->dir = RandRange(0.0f, 360.0f);
@@ -281,7 +288,7 @@ void tou_02::ext_fan_init() {
                 wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[n];
                 npc.texId = std::uniform_int_distribution<s32>(found->start, found->end)(math::g_RandomEngine);
             }
-            fan->state = 0;
+            fan->state = FAN_STATE_WALK;
             f32 x = RandRange(-100.0f, 100.0f);
             f32 z = RandRange(-100.0f, 100.0f);
             fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -333,7 +340,7 @@ void tou_02::ext_fan_gather(const math::Vec3& center) {
     Fan* next = g_FanWork->fans;
     for (s32 i = 0; i < g_FanWork->num; i++, next++) {
         Fan& fan = *next;
-        if (fan.state != 0) {
+        if (fan.state != FAN_STATE_WALK) {
             continue;
         }
         toward = center - fan.pos;
@@ -358,13 +365,13 @@ void tou_02::ext_fan_separate(s32 marioIdx, f32 touchDepth) {
     Fan* nextFan = work->fans;
     for (s32 i = 0; i < work->num; i++, nextFan++) {
         Fan& fan = *nextFan;
-        if (fan.state != 0) {
+        if (fan.state != FAN_STATE_WALK) {
             continue;
         }
         Fan* nextOther = work->fans;
         for (s32 j = 0; j < work->num; j++, nextOther++) {
             Fan& other = *nextOther;
-            if (other.state != 0 || i == j) {
+            if (other.state != FAN_STATE_WALK || i == j) {
                 continue;
             }
             math::Vec3 apart = fan.pos - other.pos;
@@ -395,7 +402,7 @@ void tou_02::ext_fan_turn(const math::Vec3& center) {
     Fan* next = g_FanWork->fans;
     for (s32 i = 0; i < g_FanWork->num; i++, next++) {
         Fan& fan = *next;
-        if (fan.state != 0) {
+        if (fan.state != FAN_STATE_WALK) {
             continue;
         }
         // The motion switched to, when it changed; its random frame is drawn once for both sides.
@@ -470,19 +477,19 @@ void tou_02::ext_fan_main() {
                 marioPos = mario->m_Position;
                 pos = marioPos;
                 fan->pos = pos;
-                pose->flags &= ~1;
+                pose->flags &= ~EXTPOSE_FLAG_DispOn;
                 fan->flags |= FAN_FLAG_STAND_IN;
                 break;
             case 1:
                 pos = wld::fld::npc::GetHandle("レポーター", wld::fld::npc::NpcHandle())->m_Position;
                 fan->pos = pos;
-                pose->flags &= ~1;
+                pose->flags &= ~EXTPOSE_FLAG_DispOn;
                 fan->flags |= FAN_FLAG_STAND_IN;
                 break;
             case 2:
                 pos = wld::fld::npc::GetHandle("カメラマン１", wld::fld::npc::NpcHandle())->m_Position;
                 fan->pos = pos;
-                pose->flags &= ~1;
+                pose->flags &= ~EXTPOSE_FLAG_DispOn;
                 fan->flags |= FAN_FLAG_STAND_IN;
                 break;
             }
@@ -498,26 +505,26 @@ void tou_02::ext_fan_main() {
                 marioIdx = 0;
                 pos = mario->m_Position;
                 standInFan->pos = pos;
-                standInPose->flags &= ~1;
+                standInPose->flags &= ~EXTPOSE_FLAG_DispOn;
                 standInFan->flags |= FAN_FLAG_STAND_IN;
                 break;
             case 1:
                 pos = wld::fld::npc::GetHandle("チャンピョン", wld::fld::npc::NpcHandle())->m_Position;
                 marioPos = pos;
                 standInFan->pos = pos;
-                standInPose->flags &= ~1;
+                standInPose->flags &= ~EXTPOSE_FLAG_DispOn;
                 standInFan->flags |= FAN_FLAG_STAND_IN;
                 break;
             case 2:
                 pos = wld::fld::npc::GetHandle("レポーター", wld::fld::npc::NpcHandle())->m_Position;
                 standInFan->pos = pos;
-                standInPose->flags &= ~1;
+                standInPose->flags &= ~EXTPOSE_FLAG_DispOn;
                 standInFan->flags |= FAN_FLAG_STAND_IN;
                 break;
             case 3:
                 pos = wld::fld::npc::GetHandle("カメラマン１", wld::fld::npc::NpcHandle())->m_Position;
                 standInFan->pos = pos;
-                standInPose->flags &= ~1;
+                standInPose->flags &= ~EXTPOSE_FLAG_DispOn;
                 standInFan->flags |= FAN_FLAG_STAND_IN;
                 goto stand_in_done;
             }
@@ -535,7 +542,7 @@ stand_in_done:
         Fan* nextFan = g_FanWork->fans;
         for (s32 i = 0; i < g_FanWork->num; i++, nextFan++) {
             Fan& fan = *nextFan;
-            if (fan.state != 0) {
+            if (fan.state != FAN_STATE_WALK) {
                 continue;
             }
             wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -619,7 +626,7 @@ stand_in_done:
             }
             if (flung) {
                 // Thrown off: it flies to a point far to the side, up and down along an arc.
-                fan.state = 10;
+                fan.state = FAN_STATE_THROWN;
                 f32 rad = DegToRad(RandRange(135.0f, 225.0f));
                 f32 distance = RandRange(400.0f, 500.0f);
                 fan.target = math::Vec3(fan.pos.get_x() + distance * math::SinRad(rad), -100.0f,
@@ -656,7 +663,7 @@ stand_in_done:
                 side = following->m_Direction.isLeft() ? 270.0f : 90.0f;
             }
             f32 away = math::CorrectDeg(side + math::WrapDeg(angle - side, 0.0f) * 0.5f);
-            fan.state = 20;
+            fan.state = FAN_STATE_BLOWN;
             fan.target = math::Vec3();
             f32 speed = RandRange(0.1f, 0.2f);
             f32 rad = DegToRad(away);
@@ -674,17 +681,17 @@ stand_in_done:
         }
 
         // FAKE: OUT_OF_LINE_ACCESSOR: a call here that the link inlines to nothing, so g_FanWork is
-        // loaded afresh for the two loops below until the link, as in main.
+        // loaded afresh for the two loops below until the link, as in the game.
         (void)wld::fld::nannpc::GetMassWorkOutOfLine();
         g_FanWork->count = g_FanWork->num;
-        // Each fan's step by its state: 0 walking, 10 thrown along an arc, 20 blown away, 100 gone.
+        // Each fan's step.
         wld::fld::nannpc::MassNpc* stepPose = wld::fld::nannpc::GetMassWork().table.get();
         Fan* stepFan = g_FanWork->fans;
         for (s32 i = 0; i < g_FanWork->num; i++, stepPose++, stepFan++) {
             Fan& fan = *stepFan;
             wld::fld::nannpc::MassNpc& pose = *stepPose;
             switch (fan.state) {
-            case 10: {
+            case FAN_STATE_THROWN: {
                 f32 rise = fan.rise * 0.1f;
                 f32 y = fan.pos.get_y() + rise;
                 fan.pos.set_y(y);
@@ -696,12 +703,12 @@ stand_in_done:
                 fan.pos = math::Vec3(x, y, z);
                 fan.timer--;
                 if (fan.timer < 0) {
-                    fan.state = 100;
+                    fan.state = FAN_STATE_END;
                 }
                 snd::se::SetPos(fan.voice, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()));
                 break;
             }
-            case 0: {
+            case FAN_STATE_WALK: {
                 math::Vec3 heading = fan.vel;
                 heading.Normalize();
                 // FAKE: a spare vector local, `dir`.
@@ -775,7 +782,7 @@ stand_in_done:
                 }
                 break;
             }
-            case 20: {
+            case FAN_STATE_BLOWN: {
                 fan.timer--;
                 if (fan.timer > 0) {
                     // One coordinate at a time, first the offset, then the place.
@@ -802,18 +809,18 @@ stand_in_done:
                     f32 pz = fan.pos.get_z() + oz;
                     fan.pos.set_z(pz);
                 } else {
-                    fan.state = 100;
+                    fan.state = FAN_STATE_END;
                 }
                 snd::se::SetPos(fan.voice, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()));
                 break;
             }
-            case 100: {
-                pose.flags &= ~3;
+            case FAN_STATE_END: {
+                pose.flags &= ~(EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera);
                 fan.state++;
                 break;
             }
             }
-            if ((fan.flags & FAN_FLAG_STAND_IN) != 0 || fan.state != 0) {
+            if ((fan.flags & FAN_FLAG_STAND_IN) != 0 || fan.state != FAN_STATE_WALK) {
                 g_FanWork->count--;
             }
             pose.pos = fan.pos;
@@ -828,7 +835,7 @@ stand_in_done:
         g_FanMinZ = 10000.0f;
         for (s32 i = 0; i < g_FanWork->num; i++, rangeFan++, rangePose++) {
             // The stand-in fan 0 does not count.
-            if ((rangePose->flags & 1) && rangeFan->state == 0 && i != marioIdx) {
+            if ((rangePose->flags & EXTPOSE_FLAG_DispOn) && rangeFan->state == FAN_STATE_WALK && i != marioIdx) {
                 f32 x = rangePose->pos.get_x();
                 f32 z = rangePose->pos.get_z();
                 if (g_FanMinX > x) {
@@ -899,7 +906,6 @@ static void get_fan_pos_range(f32& min_x, f32& max_x, f32& min_z, f32& max_z) {
     max_z = tou_02::g_FanMaxZ;
     as::Context::current()->done();
 }
-
 
 /** The script API of namespace `tou_02`. */
 static as::RegisterGlobalFunction s_evt_ext_init("tou_02", asFUNCTION(evt_ext_init), "void evt_ext_init()");

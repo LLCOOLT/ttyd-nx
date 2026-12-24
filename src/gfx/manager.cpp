@@ -1,4 +1,5 @@
-// gfx::Manager.
+// gfx::Manager, the owner of the nn::gfx device, the memory, the descriptor pools and the frame buffers that
+// everything drawn shares.
 
 #include "gfx/manager.h"
 
@@ -25,10 +26,7 @@ inline GobjManager::GobjManager(Manager* manager) : m_Manager(manager) {}
 
 namespace {
 
-/**
- * Takes a lambda at parse time: its deduced return type makes clang mangle the closure type, and so
- * number it, while the function is parsed.
- */
+/** Gives `f` back. FAKE: a template that does nothing; it keeps the numbering of the file's lambdas. */
 // FAKE: a template that only hands the lambda back.
 template <class F>
 auto StandIn(F f) {
@@ -74,7 +72,7 @@ Manager::Manager() : ManagerSelf(this), m_DescriptorMutex(true) {
     m_DrawThreads[2] = nullptr;
     nn::util::VectorZero(&m_ClearColor);
     // As the boot scene does before it starts the renderer (scene::A_Boot). The renderer is still null here.
-    m_UpdateFlags |= 0x7fff;
+    m_UpdateFlags |= UPDATE_ALL;
     Renderer* renderer = m_Renderer;
     if (renderer != nullptr) {
         renderer->m_StartupSwitches[0] = true;
@@ -208,9 +206,9 @@ void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height
 }
 
 /**
- * Boot-time set-up of the graphics: the device and the display, the GPU memories, the frame's command buffer,
- * the descriptor pools, the four frame buffers every scene draws into, the general buffers, the shader and
- * texture libraries, the renderer and its "Final" pass.
+ * Sets the graphics up when the game starts: the device and the display, the GPU memories, the frame's
+ * command buffer, the descriptor pools, the four frame buffers every scene draws into, the general buffers,
+ * the shader and texture libraries, the renderer and its "Final" pass.
  */
 void Manager::initialize() {
     // NVN takes its memory from heap 3: 25 MB to start with.
@@ -475,8 +473,7 @@ void Manager::initialize() {
 
 /** The shared targets that follow the render resolution. */
 void Manager::_initializeGeneralBuffer() {
-    // FAKE: six lambdas of the original's file that leave no code; they give the std::function lambdas below
-    // their numbers ($_6 to $_8).
+    // FAKE: function objects that do nothing; they keep the numbering of the file's lambdas.
     [[maybe_unused]] auto standIn0 = StandIn([] {});
     [[maybe_unused]] auto standIn1 = StandIn([] {});
     [[maybe_unused]] auto standIn2 = StandIn([] {});
@@ -498,7 +495,7 @@ void Manager::_initializeGeneralBuffer() {
 /** Adds `camera` to the manager's camera list. */
 void Manager::addCamera(Camera* camera) { m_Cameras.push_back(camera); }
 
-/** The manager's lists of GPU memories and command buffers. */
+/** Adds a GPU memory to the manager's list. */
 void Manager::addGpuMemory(GpuMemory* memory) { m_GpuMemories.push_back(memory); }
 
 /** Adds a command buffer to the ones the manager flips each frame. */
@@ -525,20 +522,17 @@ GpuMemory* Manager::createGpuMemory(const GpuMemory::InitArg& arg) {
 }
 
 extern NVNboolean (*pfnc_nvnSamplerCompare)(const NVNsampler* sampler1, const NVNsampler* sampler2);
-/** Calls the NVN function through its pointer. */
+/** Whether two samplers are the same. */
 inline NVNboolean nvnSamplerCompare(const NVNsampler* sampler1, const NVNsampler* sampler2) {
     return pfnc_nvnSamplerCompare(sampler1, sampler2);
 }
 extern void (*pfnc_nvnSamplerPoolRegisterSampler)(const void* samplerPool, int id, const NVNsampler* sampler);
-/** Calls the NVN function through its pointer. */
+/** Puts `sampler` into the sampler pool under `id`. */
 inline void nvnSamplerPoolRegisterSampler(const void* samplerPool, int id, const NVNsampler* sampler) {
     pfnc_nvnSamplerPoolRegisterSampler(samplerPool, id, sampler);
 }
 
-/**
- * Descriptor slots: a sampler built from `sampler`, a texture view as a texture or as an image, every texture
- * of a BNTX file, and the release of the last two.
- */
+/** Registers `sampler` in the sampler pool and returns its descriptor slot. */
 nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     nn::gfx::DescriptorSlot result;
@@ -640,11 +634,10 @@ void Manager::registerTextureFile(nn::gfx::ResTextureFile* file) {
         s32 slot;
         {
             std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-            // m_TextureSlotBits.acquire(m_TextureSlotBase) written out.
+            // SlotBits::acquire written out.
             s32 index;
             bool found = m_TextureSlotBits.tryAcquire(&index);
-            // Kept (possibly original): found is expected true (the original branches on the index test, CodeGenPrepare's
-            // select-to-branch needs the weight).
+            // Kept (possibly original): the branch weight decides how the choice is compiled.
             s32 base = m_TextureSlotBase;
             slot = __builtin_expect(found, 1) ? base + index : base;
         }
@@ -846,7 +839,8 @@ void Manager::setScreenViewport(CommandBuffer& buffer) {
 }
 
 /**
- * The screen size: 3840x2160 when the render size is that, else 1920x1080 docked or 1280x720.
+ * Calls `func` with the screen size: 3840x2160 when the render size is that, else 1920x1080 docked or
+ * 1280x720 in the hand.
  */
 template <class Func>
 static inline void WithScreenSize(const Manager* manager, Func func) {
@@ -937,7 +931,10 @@ void Manager::main() {
     });
 }
 
-/** With `skipCopied` the buffers that have a copy function are left to Manager::main. */
+/**
+ * Resizes the shared colour buffers that follow the screen size. With `skipCopied` the buffers that have a
+ * copy function are left to Manager::main.
+ */
 void Manager::resizeGeneralColorBuffers(s32 width, s32 height, bool skipCopied) {
     for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
         GeneralBuffer<ColorBuffer>& general = m_GeneralColorBuffers[i];
@@ -976,7 +973,7 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
         bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
         if (docked) {
             w = reduced ? 1536 : 1600;
-            // FAKE: an empty asm hides `w` from the optimiser.
+            // FAKE: FAKE_VALUE has no effect, here and below; it keeps the choices apart.
             FAKE_VALUE(w);
             h = reduced ? 864 : 900;
         } else {
@@ -988,7 +985,6 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
         raw.str.~basic_string();
         if (docked) {
             h = 900;
-            // FAKE: an empty asm hides `h` from the optimiser.
             FAKE_VALUE_VOLATILE(h);
             w = 1600;
             FAKE_VALUE_VOLATILE(w);
@@ -996,7 +992,6 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
             h = 648;
             FAKE_VALUE_VOLATILE(h);
             w = 1152;
-            // FAKE: an empty asm hides `w` from the optimiser.
             FAKE_VALUE_VOLATILE(w);
         }
     }
@@ -1004,7 +999,7 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
     *height = h;
 }
 
-/** The next screen size, from the operation mode. */
+/** Asks for the screen size of the console in the hand. */
 void Manager::setHandheldMode() {
     PickScreenSize(m_Renderer, false, &m_RequestedWidth, &m_RequestedHeight);
     m_IsDocked = false;
@@ -1017,7 +1012,7 @@ void Manager::setDockedMode() {
 }
 
 /** Asks for the screen size that fits how the console is used, docked or in the hand. */
-// FAKE: noinline: the original calls it out of line from A_Boot::exec.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Manager::startup() {
     if (m_IsDocked) {
         PickScreenSize(m_Renderer, true, &m_RequestedWidth, &m_RequestedHeight);
@@ -1045,8 +1040,8 @@ void Manager::setFrameBufferView(CommandBuffer& buffer) {
 }
 
 /** Sets the viewport and the scissor to `width` x `height`. */
-// FAKE: Manager::setViewport for ReflectionObj::draw, where it has to stay a call until the link. Only
-// inlined copies exist.
+// FAKE: Manager::setViewport again, in this file so that ReflectionObj::draw only gets it inlined at the
+// link.
 void SetManagerViewport(Manager* manager, CommandBuffer& buffer, f32 width, f32 height) {
     manager->setViewport(buffer, width, height);
 }
@@ -1182,8 +1177,7 @@ bool Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx
  * The descriptor slot of `sampler`. An equal sampler that is known already is shared, else a copy is
  * registered.
  */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const nn::gfx::Sampler* sampler) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     nn::gfx::DescriptorSlot result;
@@ -1259,10 +1253,7 @@ void Manager::calcPostRenderObjs() {
     }
 }
 
-/**
- * addGpuMemory and addCommandBuffer are declared above. Removes the command buffer from the manager's list
- * and deletes it.
- */
+/** Removes the command buffer from the manager's list and deletes it. */
 void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
     m_CommandBuffers.erase(std::remove_if(m_CommandBuffers.begin(), m_CommandBuffers.end(), Is<CommandBuffer>{buffer}),
                            m_CommandBuffers.end());
@@ -1270,7 +1261,8 @@ void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
 }
 
 /** The graphics device. */
-// FAKE: no copy in the original; called by Finalizer's sampler lambda (src/gfx/finalizer.cpp).
+// FAKE: an invented function for Finalizer (src/gfx/finalizer.cpp), in this file so that it is only inlined
+// at the link.
 nn::gfx::Device* GetManagerDevice() {
     return &g_Manager->m_Device;
 }

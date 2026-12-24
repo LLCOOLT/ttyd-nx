@@ -1,4 +1,5 @@
-// gfx::MeshFogComponent.
+// gfx::MeshFogComponent: a fog range for some of a model's shapes, written to their effect parameters each
+// frame.
 
 #include "gfx/mesh_fog_component.h"
 
@@ -16,7 +17,7 @@ static nn::g3d::ModelObj* GetG3dModel(models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header, so that it is only inlined at the link.
 MeshFogComponent::MeshFogComponent() = default;
 
 MeshFogComponent::~MeshFogComponent() {}

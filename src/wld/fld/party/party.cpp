@@ -198,7 +198,7 @@ bool Party::isSlitMode() {
 void Party::switchAction(std::string funcName) {
     char decl[0x80];
     sprintf(decl, "void %s(string)", funcName.c_str());
-    m_ActionDecls[1] = std::string(decl);
+    m_ActionDecls[ACTION_HAMMER_HIT] = std::string(decl);
 }
 
 void Party::stop(bool waitGround, bool noMove, std::string stopName) {
@@ -220,8 +220,7 @@ __attribute__((always_inline)) static inline as::string ActionContextName(const 
 }
 
 /** The loaded script called `name`, or an empty handle. */
-// FAKE: the body of as::Manager::findScript, which main inlines into runAction; the manager's own
-// is kept out of line for its other callers (src/as/context.cpp).
+// FAKE: the body of as::Manager::findScript, written out for runAction.
 static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();
@@ -491,14 +490,38 @@ bool Party::canBeCalled() {
              running);
 }
 
-// The collision kinds of a partner's tests, and the variants Koops, Flurrie and the slit mode use.
-static const u64 PARTY_COLLISION_MASK = 0x0212b6e080318b0dULL;
-static const u64 KOOPS_COLLISION_MASK = 0x0212b6f088118b0dULL;
-static const u64 KOOPS_HOLD_COLLISION_MASK = 0x0212b6e088118b0dULL;
-static const u64 FLURRIE_COLLISION_KEEP = 0x0212b6b088318b0dULL;
-static const u64 FLURRIE_COLLISION_ADD = 0x100000000ULL;
-static const u64 SLIT_COLLISION_KEEP = 0x0212b6f188318a0dULL;
-static const u64 SLIT_COLLISION_ADD = 0x4000000000000ULL;
+// The attributes of the faces a partner passes through (getCollisionMask), beside COL_FLAG_IGNORE_*: a SOLID one
+// stops the partner in that state only, a THROUGH one lets it pass in that state only.
+static const u64 ATTRIBUTE_CLOUD_SOLID = 1ULL << 38;
+static const u64 ATTRIBUTE_CLOUD_THROUGH = 1ULL << 32;
+static const u64 ATTRIBUTE_SLIT_SOLID = 1ULL << 8;
+static const u64 ATTRIBUTE_SLIT_THROUGH = 1ULL << 50;
+
+// Koops while his shell is out, and while it is held out before it comes back.
+static const u64 KOOPS_HOLD_COLLISION_MASK =
+    (COL_FLAG_IGNORE_PARTY_MASK & ~COL_FLAG_IGNORE_KAKURE) | ATTRIBUTE_KOURA_THROUGH;
+static const u64 KOOPS_COLLISION_MASK = KOOPS_HOLD_COLLISION_MASK | COL_FLAG_IGNORE_OUTLINE;
+// Every bit the masks above can have, less the one that Flurrie or the slit mode takes away.
+static const u64 FLURRIE_COLLISION_KEEP =
+    (COL_FLAG_IGNORE_PARTY_MASK | KOOPS_COLLISION_MASK) & ~ATTRIBUTE_CLOUD_SOLID;
+static const u64 SLIT_COLLISION_KEEP =
+    (COL_FLAG_IGNORE_PARTY_MASK | KOOPS_COLLISION_MASK | ATTRIBUTE_CLOUD_THROUGH) & ~ATTRIBUTE_SLIT_SOLID;
+
+// What the partners' shell, wind and blast touch.
+static const u32 PARTY_ATTACK_COLLIDE_MASK = collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_MOBJ_MESH |
+                                             collision::hit::SHAPE_GROUP_ITEM | collision::hit::SHAPE_GROUP_MAP |
+                                             collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
+
+// The states in which a partner is not taken for stuck, as bits.
+static const u32 NO_STUCK_STATES =
+    1u << STATE_JUMP_DIR | 1u << STATE_FALL_DIR | 1u << STATE_COMMAND | 1u << STATE_COMMAND_HINT;
+
+// The attributes of the ground a partner does not stand on: the water's surface, outlines and four others that
+// have no name in the scripts.
+static const u64 UNSAFE_GROUND_ATTRIBUTES =
+    COL_FLAG_IGNORE_WATERSURFACE | COL_FLAG_IGNORE_OUTLINE | 0x20010000800080ULL;
+// The two of them that also rule out a place to come home to.
+static const u64 UNSAFE_HOME_ATTRIBUTES = 0x10000000080ULL;
 
 /** The segment test against the map's mesh. */
 static inline bool CheckMapSegment(const CollisionSegment& segment, CollisionResult* result) {
@@ -564,8 +587,7 @@ bool Party::checkFollowJump() {
         m_StateTime = 0;
         math::Vec3 diff = dest - pos;
         if (diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f) {
-            // FAKE: an opaque true made before the store, so its mov is scheduled in the arm and
-            // the arm's return is not tail-merged with the last one.
+            // FAKE: a true that the compiler does not know, so that this return stays apart from the last one.
             bool jump = __builtin_annotation(1u, "fake") != 0;
             m_FollowDest = math::Vec3(m_Trace.m_Path.back().pos);
             return jump;
@@ -611,8 +633,7 @@ static inline void SetDrawColor(const nn::util::Color4f& color) {
 }
 
 /** The map segment test with a result of its own, the scene passed in. */
-// FAKE: __builtin_annotation; main loads the scene's pointer before the result is
-// built and its map after.
+// FAKE: __builtin_annotation, so that the scene's pointer is read before the result is built and its map after.
 static inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* scene) {
     CollisionResult result;
     scene = reinterpret_cast<CollisionWorld*>(__builtin_annotation(reinterpret_cast<uintptr_t>(scene), "fake"));
@@ -707,14 +728,13 @@ void Party::resetFollow(bool reset) {
     point.Unlink();
     point.pos._v = m_Position._v;
     if (isDrawn()) {
-        point.mode = 0;
+        point.mode = Trace::TracePoint::MODE_DRAWN;
     } else if (isFalling()) {
-        point.mode = 2;
+        point.mode = Trace::TracePoint::MODE_FALL;
     } else {
-        point.mode = 1;
+        point.mode = Trace::TracePoint::MODE_JUMP;
     }
-    // FAKE: a value barrier on the point: main keeps only the point across the virtual calls and
-    // forms its list node (point + 8) again for push_front.
+    // FAKE: keeps only the point over the calls; its place in the list is worked out again for push_front.
     Trace::TracePoint* head = &point;
     FAKE_VALUE(head);
     m_Trace.m_Path.push_front(*head);
@@ -760,8 +780,7 @@ void Party::restart(std::string stopName) {
             }
             first = words.m_Begin;
             last = words.m_End;
-            // FAKE: two new values, the end the older one. GVN then stores the end, not the begin, when
-            // the list is empty here, as main does.
+            // FAKE: hides both ends of the list, so that the end is stored when the list is empty here.
             FAKE_VALUE2(last, first);
         }
     }
@@ -774,19 +793,15 @@ void Party::restart(std::string stopName) {
 }
 
 /** The object in the handle's slot, as a word. */
-// FAKE: the slot's object word as a u64, with no serial test. Main's loop loads it once per pass,
-// before the size read through operator->, and tests index then value (csel, no serial compare); a
-// typed pointer load is merged with operator->'s and moved into the loop's predecessors by load
-// PRE.
+// FAKE: the object's pointer is read as a number and without the test of the serial, so that each pass of the
+// loop reads it once.
 template <class T>
 static inline u64 LooseRaw(const gfx::Handle<T>& handle) {
     return *reinterpret_cast<const u64*>(&::util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
 }
 
-// FAKE: an empty std::function that is never destroyed. Main inlines
-// as::Manager::executeContext(const ContextHandle&) here, whose callback temporary was already
-// known empty after the call (no destructor); this unit's call site is too rare for that inline
-// (cold threshold 45 < cost 115), and a plain temporary keeps its destructor.
+// FAKE: an empty std::function that is never destroyed, for a call of as::Manager::executeContext that the game
+// has inlined here.
 struct EmptyReturnCallback {
     union {
         std::function<void(as::Context*)> func;
@@ -866,13 +881,13 @@ void Party::stopActionScript() {
     }
 }
 
-// FAKE: noinline: main calls it out of line from Fall::update and FallDir::update.
+// FAKE: noinline keeps the calls in Fall::update and FallDir::update, as in the game.
 __attribute__((noinline)) void Party::returnToTarget() {
     if (m_NoFollowMove || m_StopRequest.get() || m_Action.get()) {
         return;
     }
     if (m_Target.get() != nullptr) {
-        startAction(2, true, false);
+        startAction(ACTION_RESET_FOLLOW, true, false);
         const math::Vec3& pos = m_Target.get()->m_Position;
         m_FollowDest = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
@@ -880,7 +895,7 @@ __attribute__((noinline)) void Party::returnToTarget() {
 
 u64 Party::getCollisionMask() {
     player::Player* mario = player::GetMario();
-    u64 mask = PARTY_COLLISION_MASK;
+    u64 mask = COL_FLAG_IGNORE_PARTY_MASK;
     if (m_PartyMemberType == pouch::PARTY_NOKOTARO) {
         bool running = player::Player::isRunning(m_Command);
         if (player::Player::isRunning(m_CancelAction)) {
@@ -893,13 +908,13 @@ u64 Party::getCollisionMask() {
         }
     }
     if (m_PartyMemberType == pouch::PARTY_CLOUD) {
-        mask = (mask & FLURRIE_COLLISION_KEEP) | FLURRIE_COLLISION_ADD;
+        mask = (mask & FLURRIE_COLLISION_KEEP) | ATTRIBUTE_CLOUD_THROUGH;
     }
     if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
         State* state = m_StateManager->m_Current;
         if (state == nullptr ||
             (state->m_Id != STATE_BEGIN_SLIT_MODE && state->m_Id != STATE_END_SLIT_MODE)) {
-            mask = (mask & SLIT_COLLISION_KEEP) | SLIT_COLLISION_ADD;
+            mask = (mask & SLIT_COLLISION_KEEP) | ATTRIBUTE_SLIT_THROUGH;
         }
     }
     return mask;
@@ -1088,8 +1103,7 @@ void Party::updateAbility() {}
 }  // namespace wld
 
 /** Whether `script` has the function "void <name>(void)". */
-// FAKE: noinline: with the declaration's c_str taken before the handle, as main
-// has it, the function is small enough to be inlined into SetScriptFunc.
+// FAKE: noinline: the game calls it; SetScriptFunc would inline it otherwise.
 __attribute__((noinline)) static bool HasVoidFunction(as::ScriptHandle script, const char* name) {
     if (name == nullptr) {
         return false;
@@ -1107,7 +1121,7 @@ __attribute__((noinline)) static bool HasVoidFunction(as::ScriptHandle script, c
  */
 static void SetScriptFunc(wld::chr::ScriptFunc* func, const char* name, const char* altName, const char* defaultName,
                           as::ScriptHandle script) {
-    // FAKE: Retake keeps main's one not-found block.
+    // FAKE: Retake makes the handle again, so that all the ways in which no script is found end in one place.
     as::ScriptHandle module = as::Retake(script);
     const char* chosen = name;
     if (!HasVoidFunction(as::ScriptHandle(module.get()), name)) {
@@ -1137,7 +1151,7 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         std::unique_ptr<FaceHitList, FaceHitListDeleter> work;
-        tree->checkSegmentScene(segment, &result, ListOf(work), nullptr, PARTY_COLLISION_MASK, 0);
+        tree->checkSegmentScene(segment, &result, ListOf(work), nullptr, COL_FLAG_IGNORE_PARTY_MASK, 0);
     }
     if (result.m_Object == nullptr) {
         return true;
@@ -1162,17 +1176,16 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
     if (owner != nullptr && owner->m_Dispos != nullptr && owner->m_Dispos->noPartyStand) {
         return true;
     }
-    // The floor types 0x18, 0x1c, 0x29 and 0x41 and the kinds 0x20011080800080.
     switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
+    case COL_MATERIAL_LAVA:
+    case COL_MATERIAL_OIL:
+    case COL_MATERIAL_THORN:
+    case COL_MATERIAL_REALOIL:
         return true;
     default:
         break;
     }
-    if (result.m_Hit.m_Attribute & 0x20011080800080ULL) {
+    if (result.m_Hit.m_Attribute & UNSAFE_GROUND_ATTRIBUTES) {
         return true;
     }
     if (groundPos != nullptr) {
@@ -1181,13 +1194,13 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
     return false;
 }
 
-/** The floor types a partner cannot come home to. */
+/** The kinds of ground a partner cannot come home to. */
 static inline bool IsBadHomeFloor(u32 type) {
     switch (static_cast<u8>(type)) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
+    case COL_MATERIAL_LAVA:
+    case COL_MATERIAL_OIL:
+    case COL_MATERIAL_THORN:
+    case COL_MATERIAL_REALOIL:
         return true;
     default:
         return false;
@@ -1214,16 +1227,16 @@ Party::Party(Manager* manager)
       m_FollowTakingPlayer(false), m_CheckToHitMapUpper(true), m_CheckToHitMapLower(true),
       m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false),
       m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(),
-      // FAKE: a load MemCpyOpt stops at; GVN folds it once the run is one memset
+      // FAKE: a read between the members, so that their clears are not joined too early
       m_StopTime((__builtin_assume(*reinterpret_cast<const u64*>(&m_SeparateTime) == 0), 0)), m_FollowWait(0),
       m_LostCount(0), m_DebugDraw(false), m_DebugDrawFollowPath(false), m_IsFollower(false),
       m_DebugDrawFollowRays(false), reserved_26a0(0), m_ReturnPos(), m_StayTime(0),
       m_ReturnLimit(10), reserved_26d0(), m_MoveVoicePhase(0.0f), m_MoveVoiceFadeTime(0.0f),
       m_MoveSound(true), m_SlitModel(new chr::SlitModelCtrl()), m_KouraHitChr(), m_ReleaseAbilityKeep(false) {
     setWorkCount(16);
-    m_ActionDecls[0] = std::string("void return_home(string)");
-    m_ActionDecls[1] = std::string("void hammer_hit(string)");
-    m_ActionDecls[2] = std::string("void reset_follow(string)");
+    m_ActionDecls[ACTION_RETURN_HOME] = std::string("void return_home(string)");
+    m_ActionDecls[ACTION_HAMMER_HIT] = std::string("void hammer_hit(string)");
+    m_ActionDecls[ACTION_RESET_FOLLOW] = std::string("void reset_follow(string)");
     m_StateManager = new PartyStateManager(this);
     m_StopNames.clear();
 }
@@ -1311,7 +1324,7 @@ static inline void ResetActionScripts(Party* party, chr::ScriptFunc* funcs, u32 
 /** The functions of the partners' shared script, then the partner's own. */
 static inline void SetupScripts(Party* party) {
     as::ScriptHandle script = FindScript(as::g_Manager, "party_action");
-    FAKE_BARRIER();  // FAKE: main tests the handle again after the search's two ends join.
+    FAKE_BARRIER();  // FAKE: the handle is tested again after both ends of the search.
     party->m_Script = script;
     chr::ScriptFunc* actionFuncs = party->m_ActionFuncs;
     SetScriptFunc(&actionFuncs[0], "party_return", "void return_home(string)", "void return_home(string)",
@@ -1374,8 +1387,9 @@ void Party::init(const EntryParam& param) {
     m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
-    SetGroup(m_HitShape, exParty ? 0x400 : 0x40);
-    SetCollideMask(m_HitShape, 0x461);
+    SetGroup(m_HitShape, exParty ? collision::hit::SHAPE_GROUP_EX_PARTY : collision::hit::SHAPE_GROUP_PARTY);
+    SetCollideMask(m_HitShape, collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_HAMMER |
+                                   collision::hit::SHAPE_GROUP_PARTY | collision::hit::SHAPE_GROUP_EX_PARTY);
     m_Weight = static_cast<f32>(model->m_Weight);
     m_HitCorrect = model->m_HitCorrect;
     f32 hitWidth = model->m_HitWidth;
@@ -1429,7 +1443,8 @@ void Party::init(const EntryParam& param) {
     box.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
     box.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
     box.offset = math::Vec3(0.0f, halfHeight, 0.0f);
-    m_HitShape->addBox("thin_hammerhit", box, 0x40000, 0x1020);
+    m_HitShape->addBox("thin_hammerhit", box, collision::hit::SHAPE_GROUP_PARTY_HAMMER_HIT,
+                       collision::hit::SHAPE_GROUP_HAMMER | collision::hit::SHAPE_GROUP_HAMMER_RANGE);
     FindPart(m_HitShape, "thin_hammerhit")->m_BlocksMask = 0;
 
     if (std::string_view(param.name) == "ノコタロウ") {
@@ -1440,7 +1455,7 @@ void Party::init(const EntryParam& param) {
         kouraBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         kouraBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         kouraBox.offset = math::Vec3(0.0f, 1.0f, 0.0f);
-        m_HitShape->addBox("koura_hit", kouraBox, 0x10000, 0x411a);
+        m_HitShape->addBox("koura_hit", kouraBox, collision::hit::SHAPE_GROUP_ATTACK, PARTY_ATTACK_COLLIDE_MASK);
         FindPart(m_HitShape, "koura_hit")->m_BlocksMask = 0;
         FindPart(m_HitShape, "koura_hit")->m_Enabled = false;
     }
@@ -1451,7 +1466,7 @@ void Party::init(const EntryParam& param) {
         windBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         windBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         windBox.offset = math::Vec3(6.5f, 1.25f, 0.0f);
-        m_HitShape->addBox("wind_hit", windBox, 0x10000, 0x411a);
+        m_HitShape->addBox("wind_hit", windBox, collision::hit::SHAPE_GROUP_ATTACK, PARTY_ATTACK_COLLIDE_MASK);
         FindPart(m_HitShape, "wind_hit")->m_BlocksMask = 0;
         FindPart(m_HitShape, "wind_hit")->m_Enabled = false;
     }
@@ -1462,7 +1477,7 @@ void Party::init(const EntryParam& param) {
         blastBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         blastBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         blastBox.offset = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_HitShape->addBox("blast_hit", blastBox, 0x10000, 0x411a);
+        m_HitShape->addBox("blast_hit", blastBox, collision::hit::SHAPE_GROUP_ATTACK, PARTY_ATTACK_COLLIDE_MASK);
         FindPart(m_HitShape, "blast_hit")->m_BlocksMask = 0;
         FindPart(m_HitShape, "blast_hit")->m_Enabled = false;
     }
@@ -1785,9 +1800,8 @@ bool Party::isStateReady() {
 }
 
 /** How far the character went along the ground in the last step. */
-// FAKE: the helpers below take the character and copy the whole vector (_v). With the position passed by
-// reference the address of m_Position is formed once at the top of updateVisibility and kept in a
-// register for the later copies; main addresses it from `this` at each use.
+// FAKE: the helpers below take the character and copy the whole position, so that its address is not formed
+// once for all of them.
 static inline f32 StepLength(const chr::Chr* chr) {
     math::Vec3 flat;
     flat._v = chr->m_Position._v;
@@ -1865,7 +1879,7 @@ static inline bool IsStopDue(Party* party, bool actionCmd) {
 }
 
 /** Whether a floating partner follows the height of its target. */
-// FAKE: always_inline; main has it inline in updateVisibility.
+// FAKE: always_inline: the game has it inlined in updateVisibility.
 __attribute__((always_inline)) static inline bool CanFloatFollow(Party* party, bool targetDrawn) {
     bool canFloatFollow = targetDrawn;
     if (!party->m_Target.isSecond) {
@@ -1903,7 +1917,7 @@ __attribute__((always_inline)) static inline bool CanFloatFollow(Party* party, b
 }
 
 /** Player::isJabaraGrabAll written out. */
-// FAKE: the call is inlined at the link only and reads the state's id again there; main reads it once.
+// FAKE: written out, so that the state's id is read once.
 static inline bool IsJabaraGrab(player::Player* player) {
     if (player->isState(player::STATE_STOP)) {
         return player->isPrevState(player::STATE_JABARA_GRAB);
@@ -1977,7 +1991,7 @@ void Party::updateVisibility() {
                     goto after_follow_reset;
                 }
             }
-            if ((m_LostLevel != 1 || isDrawn()) && !(m_TargetDistance > 20.0f) &&
+            if ((m_LostLevel != LOST_LEVEL_TRACE || isDrawn()) && !(m_TargetDistance > 20.0f) &&
                 !(target->m_Position.get_y() - PosY(this) > 3.0f)) {
                 if (chr::Chr* t = m_Target.get()) {
                     math::Vec3 to = t->m_Position;
@@ -1986,16 +2000,16 @@ void Party::updateVisibility() {
                 }
             }
                 switch (m_LostLevel) {
-                case 0:
-                    m_LostLevel = 1;
+                case LOST_LEVEL_NONE:
+                    m_LostLevel = LOST_LEVEL_TRACE;
                     m_FollowWait = 4;
                     m_LostCount = 0;
                     break;
-                case 1:
+                case LOST_LEVEL_TRACE:
                     if (!m_Trace.m_Path.empty()) {
                         Trace::TracePoint& pt = m_Trace.m_Path.back();
                         m_FollowDest = math::Vec3(pt.pos);
-                        m_FollowPointJump = (pt.mode == 1);
+                        m_FollowPointJump = (pt.mode == Trace::TracePoint::MODE_JUMP);
                         m_Trace.pop();
                         if (!m_Trace.m_Restarted) {
                             if (m_FollowWait >= 1) {
@@ -2009,7 +2023,7 @@ void Party::updateVisibility() {
                                 }
                                 if (m_LostCount++ >= 0x32) {
                                     m_LostCount = 0;
-                                    m_LostLevel = 2;
+                                    m_LostLevel = LOST_LEVEL_LOST;
                                 }
                             }
                         }
@@ -2145,7 +2159,7 @@ after_follow_reset:;
 
 after_damage_check:
     m_StateManager->update();
-    if ((m_HitCheckFlags & 4) != 0) {
+    if ((m_HitCheckFlags & chr::CHECK_FLG_PLAYER_ACCESS) != 0) {
         m_HitCheckFlags =
             (m_HitCheckFlags & ~7u) | (m_HitCheckFlags & 3u) | ((m_StatusFlags & chr::STATUS_GROUND) << 2);
     }
@@ -2156,9 +2170,7 @@ after_damage_check:
         f32 moveDir = 0.0f;
         auto updateDir = [&](const math::Vec3& targetPos) {
             moveDir = math::CalcDir(targetPos.get_x() - moveX, targetPos.get_z() - moveZ);
-            // FAKE: FAKE_USE_VOLATILE(&targetPos): stops ThinLTO ArgumentPromotion from promoting
-            // `const math::Vec3& targetPos` to `<4 x float>` in q0; main keeps `ldr q0, [x1]` and
-            // leaves CalcDir's branches unconverted in EarlyIfConverter.
+            // FAKE: a use of the position's address, so that it is passed as a reference and not by value.
             FAKE_USE_VOLATILE(&targetPos);
             f32 diff = std::fmin(std::fmax(math::CompareAngle(m_NowDir, moveDir), -40.0f), 40.0f);
             m_NowDir += diff * 0.5f;
@@ -2223,7 +2235,7 @@ after_damage_check:
         if (!m_NoFollowMove) {
             if (m_FollowReset.get()) {
                 chr::Chr* target = m_Target.get();
-                if (target != nullptr && m_LostLevel != 2 && !fld::g_Manager->m_InBattle &&
+                if (target != nullptr && m_LostLevel != LOST_LEVEL_LOST && !fld::g_Manager->m_InBattle &&
                     static_cast<s32>(fld::g_Manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                     !fld::g_Manager->m_BattleStarting && !pouch::g_PouchData->inBattle) {
                     f32 savedPrevDir = m_PrevMoveDir;
@@ -2235,14 +2247,14 @@ after_damage_check:
 
                     u8 takingPlayer = prevTaking != 0;
                     f32 dt = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-                    // FAKE: keeps the flag worked out before the target's test, as in main.
+                    // FAKE: keeps the flag worked out before the target's test.
                     FAKE_VALUE(takingPlayer);
                     if (m_Target.isSecond) {
                         if (m_Target.second != nullptr) {
                         if (static_cast<player::Player*>(m_Target.second)->isDamageEvent(true)) {
                             goto after_follow_move;
                         }
-                        // FAKE: isDamageEvent is inferred read-only here; main reads the target again after it.
+                        // FAKE: the target is read again after isDamageEvent.
                         FAKE_CLOBBER();
                         player::Player* p = static_cast<player::Player*>(m_Target.second);
                         if (!p->m_StopWait->stopped || p->m_StopWait->restarting) {
@@ -2378,7 +2390,7 @@ after_follow_move:
             start.set_y(start.get_y() + 1.21f);
             math::Vec3 foundPos = tPos;
 
-            // FAKE: always_inline; main has the five tries written out (the fourth repeats the first).
+            // FAKE: always_inline: the game has the five tries written out (the fourth repeats the first).
             auto tryHomeOffset = [&](f32 offX, f32 offZ, bool last = false) __attribute__((always_inline)) -> bool {
                 math::Vec3 off(offX, 0.0f, offZ);
                 math::RotateDir(off, camAngle);
@@ -2392,8 +2404,8 @@ after_follow_move:
                 }
                 math::Vec3 top = cand + math::Vec3(0.0f, 2.0f, 0.0f);
                 math::Vec3 bottom = cand + math::Vec3(0.0f, -4.0f, 0.0f);
-                // FAKE: the type is kept past the result's scope for the second test (main's register
-                // coalescing); testing `res` twice inside the scope says the same.
+                // FAKE: the floor's type is kept past its result for the second test; testing `res` twice says
+                // the same.
                 u32 floorType;
                 {
                     CollisionResult res;
@@ -2401,7 +2413,7 @@ after_follow_move:
                         return false;
                     }
                     u64 attribute = res.m_Hit.m_Attribute;
-                    if (((getCollisionMask() | 0x10000000080ULL) & attribute) != 0) {
+                    if (((getCollisionMask() | UNSAFE_HOME_ATTRIBUTES) & attribute) != 0) {
                         return false;
                     }
                     floorType = res.m_Hit.m_PartWord;
@@ -2472,7 +2484,7 @@ after_follow_move:
                 bool skip = false;
                 if (m_PartyMemberType >= 9) {
                     player::Player* pMario = player::g_Manager->find("mario");
-                    if (pMario->m_StateManager->m_Current->m_Id == 0x11) {
+                    if (pMario->m_StateManager->m_Current->m_Id == player::STATE_PARTY_ABILITY) {
                         skip = true;
                     }
                 }
@@ -2525,7 +2537,7 @@ after_follow_move:
             // and the head) hit something for a second.
             auto isWallBlocked = [&]() -> bool {
                 player::Player* pM = player::g_Manager->find("mario");
-                // FAKE: branch weight for main's spill of the result.
+                // FAKE: a branch hint.
                 if (__builtin_expect_with_probability(pM->isYoshiRide(), 1, 0.5) || pM->isBarrelLift()) {
                     return false;
                 }
@@ -2593,7 +2605,8 @@ after_follow_move:
             bool lowBlocked = isLowBlocked();
             // Its places of the last frames are all near where it stands.
             bool stuckInHistory;
-            if ((m_StateManager->m_Current->m_Id & ~1u) == 2 && m_FollowHistory.size() > 0x14) {
+            if ((m_StateManager->m_Current->m_Id & ~1u) == STATE_WALK &&  // STATE_WALK or STATE_DASH
+                m_FollowHistory.size() > 0x14) {
                 auto first = m_FollowHistory.begin();
                 auto last = m_FollowHistory.end();
                 math::Vec3 avg = std::accumulate(first, last, math::Vec3::Zero());
@@ -2608,7 +2621,7 @@ after_follow_move:
 
             if (!m_NoFollowMove && !m_StopRequest.get() && !m_Action.get()) {
                 u32 sid = static_cast<u32>(m_StateManager->m_Current->m_Id);
-                if ((sid > 0xc || ((1u << sid) & 0x18a0u) == 0) &&
+                if ((sid > STATE_COMMAND_HINT || ((1u << sid) & NO_STUCK_STATES) == 0) &&
                     !player::Player::isRunning(m_DamageEvent)) {
                     math::Vec3 targetPos;
                     targetPos._v = m_Target.get()->m_Position._v;
@@ -2620,21 +2633,21 @@ after_follow_move:
                         __builtin_assume(moved >= 0.0f);
                         blocked = wallBlocked | (lowBlocked | stuckInHistory);
                     }
-                    // FAKE: branch weights here and in the next test for main's registers and layout.
+                    // FAKE: branch hints here and in the next test.
                     if (__builtin_expect_with_probability(blocked, 0, 0.846)) {
                         if (__builtin_expect_with_probability(!m_NoStuckAction, 0, 0.863) && m_FollowReset.get()) {
                             if (stuckInHistory || isFarFromTarget() ||
                                 targetPos.get_y() - m_Position.get_y() > 10.0f ||
                                 wallBlocked || lowBlocked ||
-                                (m_LostLevel == 2 && isOutOfScreen())) {
+                                (m_LostLevel == LOST_LEVEL_LOST && isOutOfScreen())) {
                                 m_StuckCount++;
                                 m_StuckTargetPos = math::Vec3(m_Target.get()->m_Position);
                                 if (m_StuckCount > 0xf) {
                                     if (!m_Target.isSecond) {
-                                        startAction(2, true, false);
+                                        startAction(ACTION_RESET_FOLLOW, true, false);
                                     } else if (m_Target.second != nullptr &&
                                                m_Target.second->isDrawn()) {
-                                        startAction(2, true, false);
+                                        startAction(ACTION_RESET_FOLLOW, true, false);
                                     }
                                 }
                                 goto after_stuck;
@@ -2706,7 +2719,7 @@ after_stuck:
     };
     bool moveSeAllowed = canPlayMoveSe();
 
-    // FAKE: always_inline; main has the loop written out once for each partner.
+    // FAKE: always_inline: the game has the loop written out for each partner.
     auto updateMoveSe = [&](const char* name, f32 baseDiv, f32 slowDiv,
                             f32 pitchScale) __attribute__((always_inline)) {
         bool playing = false;
@@ -2714,11 +2727,11 @@ after_stuck:
             auto* state = m_StateManager->m_Current;
             s32 sid = state != nullptr ? state->m_Id : -1;
             bool moving = true;
-            if (sid == 2) {
+            if (sid == STATE_WALK) {
                 m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv;
-            } else if (sid == 3) {
+            } else if (sid == STATE_DASH) {
                 m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv;
-            } else if (sid == 10) {
+            } else if (sid == STATE_STOP) {
                 f32 hspd = math::Vec3(m_MoveVec.get_x(), 0.0f, m_MoveVec.get_z()).Length();
                 if (hspd > 0.05f) {
                     f32 minSpd = (player::g_Manager->find("mario") != nullptr) ? 0.25f : 0.0f;
@@ -2821,8 +2834,7 @@ after_stuck:
 }
 
 /** The component T of a model, or null. */
-// FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
-// getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: a function of this file for gfx::FindComponent, which also passes on a null model.
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
@@ -2847,8 +2859,8 @@ void Party::updateBefore() {
     applySystemFlag(&slit->m_Loads);
     applySystemFlag(&slit->m_Loads2);
     applySystemFlag(&slit->m_Loads3);
-    bool showAfter = (mode != 3);
-    bool isSlit = (mode == 3);
+    bool showAfter = (mode != chr::PERA_SLIT);
+    bool isSlit = (mode == chr::PERA_SLIT);
     applySystemFlag(&m_SlitModel->m_Loads4);
     m_SlitModel->update(m_ModelLoads, isSlit);
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
@@ -2938,8 +2950,7 @@ static inline bool FindBoxSurface(const math::Vec3& local, f32 radius, const mat
         local.get_y() + radius < -extent.get_y() || extent.get_y() < local.get_y() - radius) {
         return false;
     }
-    // FAKE: __builtin_expect_with_probability: the weight gives main's order of the blocks
-    // (the edges, then the inside, then the front and back).
+    // FAKE: a branch hint, for the order of the cases (the edges, then the inside, then the front and back).
     if (__builtin_expect_with_probability(local.get_x() > -extent.get_x() && local.get_x() < extent.get_x() &&
                                               local.get_y() > -extent.get_y() && local.get_y() < extent.get_y() &&
                                               local.get_z() > -extent.get_z() && local.get_z() < extent.get_z(),
@@ -3083,7 +3094,7 @@ void Party::updateMove() {
         for (npc::Npc*& npc : ListNpcs(npc::g_Manager)) {
             collision::hit::ShapeObj* npcShape =
                 npc->m_HitShape->FindShape(".");
-            if ((npcShape->m_BlocksMask & 0x40) != 0 && npc->m_HitShape->isEnabled()) {
+            if ((npcShape->m_BlocksMask & collision::hit::SHAPE_GROUP_PARTY) != 0 && npc->m_HitShape->isEnabled()) {
                 PushApart(this, 0.4f, m_StrongStopResolve ? 1.0f : 0.0f, npc);
             }
         }
@@ -3129,7 +3140,7 @@ void Party::updateMove() {
                 continue;
             }
             math::Vec3 worldPoint;
-            // FAKE: `point` and `normal` are passed as copies, so that they are in registers before the link.
+            // FAKE: `point` and `normal` are passed as copies.
             worldPoint = box.matrix.Transform(math::Vec3(point));
             f32 dist = math::Vec3Static::DistanceSquared(pos, worldPoint);
             if (dist < bestDist) {
@@ -3338,7 +3349,7 @@ void Party::updateHit() {
         return;
     }
 
-    // FAKE: the probabilities give main's order of the two ends.
+    // FAKE: branch hints, for the order of the two ends.
     if (!isDrawn() ||
         (m_Target.isSecond &&
          __builtin_expect_with_probability(IsStopWaiting(static_cast<player::Player*>(m_Target.second)), 1, 0.51))) {
@@ -3350,18 +3361,17 @@ void Party::updateHit() {
         m_StateTime++;
     }
 
-    // An idle partner that may be called starts its idle action (1) when Mario is not in the
-    // state 0x20.
+    // A partner that may be called reacts to the hammer, but not to the spinning one.
     if (isDrawn() && !player::Player::isRunning(m_ActionContext) && canBeCalled() &&
         (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_HAMMER) != 0) {
         player::Player* mario = fld::g_Instance->m_PlayerManager->find("mario");
         if (mario == nullptr || mario->m_StateManager->m_Current == nullptr ||
-            mario->m_StateManager->m_Current->m_Id != 0x20) {
-            startAction(1, false, false);
+            mario->m_StateManager->m_Current->m_Id != player::STATE_KAITEN_HAMMER_SWING) {
+            startAction(ACTION_HAMMER_HIT, false, false);
             if (m_ActionId != -1 && m_ActionContext.get() != nullptr) {
                 as::g_Manager->executeContext(m_ActionContext);
                 if (m_Access != nullptr && m_Access->balloonType != 0) {
-                    m_HitCheckFlags &= ~4;
+                    m_HitCheckFlags &= ~chr::CHECK_FLG_PLAYER_ACCESS;
                 }
                 if (!player::Player::isRunning(m_ActionContext)) {
                     m_Action.m_Current = false;
@@ -3458,7 +3468,7 @@ void Party::updateHit() {
         }
     }
 
-    if ((m_StateManager->m_Current->m_Id & ~1) == 2) {
+    if ((m_StateManager->m_Current->m_Id & ~1) == STATE_WALK) {  // STATE_WALK or STATE_DASH
         if (m_FollowHistory.size() > 30) {
             m_FollowHistory.pop_front();
         }
@@ -3504,16 +3514,16 @@ void Party::updateHit() {
     collision::hit::ShapeObj* wind = FindShape(this, "wind_hit");
     if (wind->m_Active) {
         if (IsShapeEnabled(wind) && (sys::g_Counter & 1) != 0) {
-            math::Vec3 offset = wind->m_HitPos;
+            math::Vec3 offset = wind->m_BoundsCenter;
             offset.set_y(0.0f);
-            InfluenceGrass(gfx::g_Manager->m_GobjManager, offset + m_Position, wind->m_HitDistance, 1);
+            InfluenceGrass(gfx::g_Manager->m_GobjManager, offset + m_Position, wind->m_BoundsRadius, 1);
         }
         SetInfluenceMode(gfx::g_Manager->m_GobjManager, !canBeCalled());
     }
 
     collision::hit::ShapeObj* blast = FindShape(this, "blast_hit");
     if (blast->m_Active && IsShapeEnabled(blast)) {
-        InfluenceGrass(gfx::g_Manager->m_GobjManager, m_Position + blast->m_HitPos, blast->m_HitDistance, 0x10);
+        InfluenceGrass(gfx::g_Manager->m_GobjManager, m_Position + blast->m_BoundsCenter, blast->m_BoundsRadius, 0x10);
     }
 
     if ((m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0) {
@@ -3555,7 +3565,7 @@ void Party::notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) {
 
 void Party::startWarpFollow() {
     if (m_FollowReset.get()) {
-        startAction(2, true, false);
+        startAction(ACTION_RESET_FOLLOW, true, false);
     }
 }
 
@@ -3569,8 +3579,7 @@ static inline void RunActionScript(Party* party, const char* decl) {
 }
 
 /** m_ActionContext.get() for startAction's result. */
-// FAKE: FAKE_VALUE on the slot hides the entry's address from the link-time GVN, so it does not
-// reuse the wait test's slot load here (main reloads the slot on every path).
+// FAKE: hides the handle table's entry, so that it is read again here.
 static inline as::Context* GetActionContext(const as::ContextHandle& handle) {
     u32 index = handle.m_Index;
     if (index == as::HandlePtr::INVALID_INDEX) {
@@ -3593,7 +3602,7 @@ as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
         as::ContextHandle context = m_ActionContext;
         as::g_Manager->executeContext(context);
         if (m_Access != nullptr && m_Access->balloonType != 0) {
-            m_HitCheckFlags &= ~4;
+            m_HitCheckFlags &= ~chr::CHECK_FLG_PLAYER_ACCESS;
         }
         if (!player::Player::isRunning(m_ActionContext)) {
             m_Action.m_Current = false;

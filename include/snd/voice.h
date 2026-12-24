@@ -272,9 +272,12 @@ public:
     virtual f32 CalcDistance();
     /** The play position, in milliseconds (`offset` is passed on to the sound's GetPlayPosition). */
     virtual f32 GetPlayTime(s32 offset);
-    virtual bool IsPlayStarted();
+    /** Whether the sound has looped since it started. */
+    virtual bool HasLooped();
+    /** Forgets that the sound has looped. */
     virtual void UpdatePlayState();
-    virtual bool IsPlayFinished();
+    /** Whether the sound's data loops. */
+    virtual bool IsLoop();
     /** How loud the back end plays it now. */
     virtual f32 GetCurrentVolume() const;
     /**

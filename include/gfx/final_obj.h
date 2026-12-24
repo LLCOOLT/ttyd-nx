@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::FinalObj (RTTI name): the last screen pass, which copies the finished scene into the
+// gfx::FinalObj: the last screen pass, which copies the finished scene into the
 // display's colour target with the "final" shader. Member names are invented.
 
 #include <memory>

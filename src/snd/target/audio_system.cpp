@@ -1,5 +1,4 @@
-// snd::target::AudioSystem's destructor. GetInstance (inline in the header) reaches it through the
-// GOT, so it is defined outside the units that call GetInstance.
+// The destructor of snd::target::AudioSystem, in a file of its own as GetInstance reaches it through a pointer.
 
 #include "snd/target/audio_system.h"
 

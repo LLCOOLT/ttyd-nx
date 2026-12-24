@@ -24,12 +24,8 @@ struct I3dl2ReverbParam {
     f32 dryGain;
 };
 
-/**
- * Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve
- * (inlined in the effects' SetParam).
- */
-// FAKE: always_inline: the original has it inlined, and clang would keep a call.
-// FAKE: nn::util::SinEst written out with no debug info, only for the choice of registers.
+/** An estimate of the sine of `radian`. */
+// FAKE: nn::util::SinEst written out and always inlined, without debug information, which only changes registers.
 __attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
     namespace d = nn::util::detail;
     float sign;
@@ -44,7 +40,8 @@ __attribute__((always_inline, nodebug)) inline f32 SinEstNoDebug(f32 radian) {
     return x * y;
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+/** `degree` in radians. */
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline f32 FxDegToRad(f32 degree) { return degree * 3.1415927f / 180.0f; }
 
 __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
@@ -52,7 +49,8 @@ __attribute__((always_inline, nodebug)) inline f32 ScaleCurve(f32 rate) {
     return SinEstNoDebug(FxDegToRad(scale * 90.0f));
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+/** Moves `gain` from its value towards `min` as `rate` falls from 1 to 0, on a sine curve. */
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline f32 ScaleGain(f32 gain, f32 min, f32 max, f32 rate) {
     f32 scale = ScaleCurve(rate);
     if (max == 0.0f) {

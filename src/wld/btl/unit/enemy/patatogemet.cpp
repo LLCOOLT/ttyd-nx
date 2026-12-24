@@ -1,4 +1,4 @@
-// The battle unit data file enemy/patatogemet: fixed data for the battle data module.
+// The battle unit data file enemy/patatogemet (Spiky Parabuzzy): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,8 +16,8 @@ data::BATTLEDATA patatogemet_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_patatogemet("ENEMY_PATATOGEMET_BASIC_PARAM", 0x4, "ENEMY_PATATOGEMET_REGIST_STATUS", 1,
-                                   "patatogemet_parts", "patatogemet_init_event", patatogemet_data_table);
+data::UNITFIXDATA unit_patatogemet("ENEMY_PATATOGEMET_BASIC_PARAM", UNITATTR_Fly, "ENEMY_PATATOGEMET_REGIST_STATUS",
+                                   1, "patatogemet_parts", "patatogemet_init_event", patatogemet_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::TransferObj (RTTI names): a render object whose updates and drawing are std::functions set
+// gfx::TransferObj: a render object whose updates and drawing are std::functions set
 // by its owner (wld::GfxObj::initialize hands it other objects' draw functions: "ApplyProbeShadow",
 // "AR_DeferredDecal", ...). Member names are invented after the virtuals that call them.
 

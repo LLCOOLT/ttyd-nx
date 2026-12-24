@@ -241,7 +241,7 @@ static inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) 
 
 /** The unit's home position (the GameCube game's BtlUnit_GetHomePos). */
 static inline math::Vec3 GetHomePos(unit::BTLUNIT* unit) {
-    // FAKE: keeps getUnit's null result apart until after GetBodyPartsId's loop.
+    // FAKE: keeps the case of a missing unit apart until after GetBodyPartsId's loop.
     FAKE_VALUE(unit);
     float32x4_t raw = unit->m_HomePosition._v;
     float32x2_t z0 = vset_lane_f32(0.0f, vget_high_f32(raw), 1);

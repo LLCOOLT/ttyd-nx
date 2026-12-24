@@ -75,14 +75,14 @@ void winItemCursorOutSe() {
     PlayMenuSe("SE_SYS_Menu_Item_Cursor_Out");
 }
 
-/** Plays `se` when the item menu goes from list `from` to another. */
+/** Plays `se` when the item menu goes from list `from` to another list `to`. */
 void winItemSlideSe(s32 to, s32 from, const char* se) {
     if (to != from) {
         PlayMenuSe(se);
     }
 }
 
-/** Plays `se` as that move ends. */
+/** Plays `se` as the move from list `from` to list `to` ends. */
 void winItemSlideStopSe(s32 to, s32 from, const char* se) {
     if (to != from) {
         PlayMenuSe(se);
@@ -105,9 +105,8 @@ inline s32 CountHaveItems() {
     return count;
 }
 
-/** winItemNumUpdate's body. */
-// FAKE: always_inline: main has winItemNumUpdate inlined into winItemListMake (cost 540 over the 325
-// threshold in ours).
+/** Shows how many items the pouch holds and can hold: winItemNumUpdate, which winItemListMake repeats. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void UpdateItemNum(WinWork* wp) {
     s32 items = CountHaveItems();
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -248,8 +247,7 @@ s32 winItemGetId(s32 slot) {
 }
 
 /** Shows which items of the page can be used; key items always look usable. */
-// FAKE: `weak` keeps ThinLTO from inlining this into winItemInit and from dropping the unused `wp`, which
-// main's callers still pass (`noinline` alone lets the argument go).
+// FAKE: weak: its callers still pass `wp`, although nothing here reads it.
 __attribute__((weak)) void winItemButtonsUpdate(WinWork* wp, s32 list) {
     if (list == WIN_ITEM_LIST_ITEM) {
         for (s32 i = 0; i < WIN_ITEM_UNIT_COUNT; i++) {
@@ -366,17 +364,17 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
     units[index].playAnim(name, 0, true, false, false);
 }
 
-// ---- The item-use windows (GC win_item.c window_desc, itemUseDisp) ----
+// ---- The item-use windows ----
 
 struct WinMgrEntry;
 
-/** Hidden: main reaches it directly (adrp/ldrb), as from its own unit. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Whether g_CounterEntries is set up. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 
 namespace {
 
-/** Opens or closes one of the HUD's counter windows, if it is in use. */
+/** Opens counter window entry `index`, if it is in use. */
 inline void OpenCounterEntry(s32 index) {
     CounterEntry& entry = g_CounterEntries[index];
     if (entry.flags & COUNTER_ENTRY_ACTIVE) {
@@ -406,11 +404,11 @@ inline void SetCounterPriority(s32 index, s32 priority) {
 
 /** Takes a free window entry for `desc` and returns its index. */
 inline s32 OpenItemUseWindow(const CounterDesc* desc) {
-    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
+    // FAKE: the flag is read as a byte and compared with 1, as in OpenCounter.
     s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
     CounterEntry* entry = g_CounterEntries;
     s32 index = 0;
-    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice.
+    // Kept (possibly original): the loop is unrolled twice as in the original.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
         if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
@@ -446,7 +444,7 @@ static CounterDesc s_ItemUseDescs[2] = {
 void winItemUseOpen(WinWork* wp) {
     OpenCounterEntry(wp->useWindows[0]);
     OpenCounterEntry(wp->useWindows[1]);
-    // The use window is read from the manager anew after each store (no strict aliasing).
+    // g_Manager is read again after each store.
     Manager* manager = g_Manager;
     UseItem* use = manager->m_UseItem;
     use->m_Item = wp->useItem;
@@ -511,10 +509,8 @@ void winItemListMake(WinWork* wp) {
     SetCounterPriority(wp->useWindows[0], -200);
     SetCounterPriority(wp->useWindows[1], -100);
 
-    // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
-    // FAKE: used: main keeps the
-    // closure's `this` (the captured wp) though the body never reads it; `used` keeps dead-argument
-    // elimination and argument promotion off the lambda.
+    // Prints the tab button's title on its "Txt_Btn" node and shows it as read.
+    // FAKE: used: keeps the captured `wp` an argument of the lambda, although nothing in it reads it.
     auto setTab = [&wp](const std::string& part, const std::string& label) __attribute__((used)) {
         const char* partShort = reinterpret_cast<const char*>(&part) + 1;
         FAKE_VALUE(partShort);
@@ -527,7 +523,7 @@ void winItemListMake(WinWork* wp) {
                 msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
                 writer->StartPrint();
                 writer->resetCursor();
-                msg::CalcLabelWidth(writer, label.c_str());
+                msg::PrintLabel(writer, label.c_str());
                 writer->EndPrint();
             }
         }
@@ -549,7 +545,7 @@ void winItemListMake(WinWork* wp) {
 
     if (!wp->mailOpenId.empty()) {
         wp->itemList = WIN_ITEM_LIST_MAIL;
-        wp->itemState = 0xca;
+        wp->itemState = WIN_ITEM_STATE_LETTER_DIRECT;
         menu.playAnim("MainMenu_Item_Bg_KeyItem_In", 2, false, false, false);
         menu.playAnim("MainMenu_Item_Bg_Mail_In", 3, false, false, false);
         for (size_t i = 0; i < wp->mails.size(); i++) {
@@ -558,7 +554,7 @@ void winItemListMake(WinWork* wp) {
             }
         }
         winMailUnitSelect(wp, wp->mailSelect - wp->mailTop + 1);
-        // Unsigned: main keeps the index 32 bits wide up to its uses.
+        // FAKE: subtracted as unsigned numbers, for the original's 32-bit index.
         s32 idx = static_cast<u32>(wp->mailSelect - wp->mailTop) + 1;
         f32 rowStep = std::round(FindLocatorWorldPos(menu, "Lct_Mail01").GetY() -
                                  FindLocatorWorldPos(menu, "Lct_Mail00").GetY());
@@ -566,7 +562,7 @@ void winItemListMake(WinWork* wp) {
         f32 cy = FindLocatorWorldPos(menu, "Lct_Mail00").GetY() + rowOffset;
         SetItemMenuCursorPos(wp, FindLocatorWorldPos(g_WinModel.m_MailUnits[idx], "Lct_C_").GetX(), cy);
         FadeInBehind(141.0f);
-        g_WinWork.flags |= WIN_CLOSING;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
     }
 }
 
@@ -673,9 +669,8 @@ const char* const* const s_LugBookMessages[5] = {
     s_LugBook1Messages, s_LugBook2Messages, s_LugBook3Messages, s_LugBook4Messages, s_LugBook5Messages,
 };
 
-// FAKE: always_inline: main keeps these winItemMain helpers inlined even across cold switch paths where clang
-// -O3 would otherwise outline them. Opens `id` in the pouch, recounts unread mail and updates the mail tab's
-// badge.
+/** Marks the letter `id` as opened, counts the unread ones and updates the mail tab's mark. */
+// FAKE: always_inline: used on rare paths of winItemMain too, where the compiler would otherwise call it.
 __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, const std::string& id) {
     pouch::g_PouchData->openMail(id);
     s32 unread = 0;
@@ -689,8 +684,8 @@ __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, 
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_Num_New", "MainMenuItem_Btn03_Unread", unread, 0);
 }
 
-/** Sets the cursor finger target if moved and valid, clamping off-screen values. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Points the cursor finger at (x, y): winCursorPosSet with its two numbers apart. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y) {
     if (wp->cursorX != x || wp->cursorY != y) {
         if (__builtin_isnan(x) || __builtin_isnan(y)) {
@@ -698,7 +693,7 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
         }
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
             x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-            // Main (and winLogStoneCenterSet) clamps y against x here.
+            // As in winCursorPosSet, y is clamped from x.
             y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
         }
         wp->cursorX = x;
@@ -706,8 +701,8 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
     }
 }
 
-/** Stops channel `channel` of `layer`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Stops the animation on channel `channel` of `layer`. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channel) {
     if (!layer->m_Parts.empty()) {
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
@@ -716,11 +711,8 @@ __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channe
     }
 }
 
-/**
- * Displays spread `page` of the currently open Luigi book and sets the closing indicator. `page` is a
- * reference: main compares it as a local of the caller, not as a parameter.
- */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Shows page `page` of the open Luigi book, and the mark at its end. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32& page, s32 pages) {
     s32 left = page * 2;
     const char* const* msgs = s_LugBookMessages[wp->lugBook];
@@ -736,8 +728,8 @@ __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32
                   false, false);
 }
 
-/** Whether channel `channel` of `layer`'s own model has ended (or there is none). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Whether the animation on channel `channel` of `layer`'s own model has ended, or there is none. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -749,8 +741,8 @@ __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 chann
     return anim->isEnd();
 }
 
-/** World position of locator `name` on `layer`, or ConstantZero if absent. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The world position of locator `name` on `layer`, (0, 0, 0) when there is none. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
     return locator == nullptr ? nn::util::Vector3f::ConstantZero
@@ -772,13 +764,13 @@ s32 winItemMain(WinWork* wp) {
         if ((trigger & WIN_KEY_B) != 0) {
             return -2;
         }
-        if ((trigger & 0x5000) != 0) {
+        if ((trigger & WIN_KEY_L) != 0) {
             return -1;
         }
-        if ((trigger & 0xa000) != 0) {
+        if ((trigger & WIN_KEY_R) != 0) {
             return 1;
         }
-        if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
+        if ((trigger & WIN_KEY_CLOSE) != 0) {
             return -2;
         }
         s32 list = wp->itemList;
@@ -877,7 +869,7 @@ s32 winItemMain(WinWork* wp) {
                 break;
             }
         }
-        winLogStoneCenterSet(wp, winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_C_Category", nullptr));
+        winCursorPosSet(wp, winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_C_Category", nullptr));
         {
             std::string label = "";
             switch (wp->itemList) {
@@ -923,7 +915,7 @@ s32 winItemMain(WinWork* wp) {
                     s32 itemId = winItemGetId(wp->itemCursor[WIN_ITEM_LIST_ITEM]);
                     if (wld::fld::data::GetItemData(itemId)->statField) {
                         wp->useItem = itemId;
-                        wp->itemState = 300;
+                        wp->itemState = WIN_ITEM_STATE_USE;
                         wp->useItemParam = 0;
                         wp->useItemSlot = wp->itemCursor[WIN_ITEM_LIST_ITEM];
                         winItemPush(wp, wp->itemCursor[WIN_ITEM_LIST_ITEM], true);
@@ -940,8 +932,8 @@ s32 winItemMain(WinWork* wp) {
                         itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK3")) ||
                         itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK4")) ||
                         itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK5"))) {
-                        wp->itemState = 100;
-                        g_WinWork.flags |= WIN_CLOSING;
+                        wp->itemState = WIN_ITEM_STATE_BOOK_IN;
+                        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
                         wp->lugBook = itemId - static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_LUIGI__BOOK1"));
                         const char* const* msgs = s_LugBookMessages[wp->lugBook];
                         wp->lugBookPages = 0;
@@ -1062,11 +1054,11 @@ s32 winItemMain(WinWork* wp) {
                              150.0f);
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
-            } else if ((trigger & (WIN_KEY_PAD_LEFT | WIN_KEY_B)) != 0) {
+            } else if ((trigger & (WIN_KEY_CLOSE | WIN_KEY_B)) != 0) {
                 return -2;
-            } else if ((trigger & 0x5000) != 0) {
+            } else if ((trigger & WIN_KEY_L) != 0) {
                 return -1;
-            } else if ((trigger & 0xa000) != 0) {
+            } else if ((trigger & WIN_KEY_R) != 0) {
                 return 1;
             }
         }
@@ -1091,21 +1083,21 @@ s32 winItemMain(WinWork* wp) {
         }
         break;
     }
-    case 100:
+    case WIN_ITEM_STATE_BOOK_IN:
         if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
-            wp->itemState = 101;
+            wp->itemState = WIN_ITEM_STATE_BOOK;
         }
         break;
-    case 101:
+    case WIN_ITEM_STATE_BOOK:
         if ((wp->trigger & WIN_KEY_B) != 0) {
-            wp->itemState = 102;
+            wp->itemState = WIN_ITEM_STATE_BOOK_OUT;
             snd::se::Play("", "SE_SYS_Menu_Book_Close", snd::Fade(0.0f), 0.0f, 1.0f);
             g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
             wp->itemWindowOpen = true;
             if (!g_WinModel.m_Fade.m_Parts.empty()) {
                 g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
             }
-        } else if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
+        } else if ((wp->trigger & WIN_KEY_CLOSE) != 0) {
             g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
             wp->itemWindowOpen = true;
             if (!g_WinModel.m_Fade.m_Parts.empty()) {
@@ -1140,9 +1132,9 @@ s32 winItemMain(WinWork* wp) {
             }
         }
         break;
-    case 102:
+    case WIN_ITEM_STATE_BOOK_OUT:
         if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
-            g_WinWork.flags &= ~WIN_CLOSING;
+            g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
             wp->itemState = WIN_ITEM_STATE_LIST;
         }
         break;
@@ -1157,11 +1149,11 @@ s32 winItemMain(WinWork* wp) {
             pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
             snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             const wld::fld::data::UIMailData* mail = FindMailData(wp->mails[wp->mailSelect].name.c_str());
-            wp->itemState = 201;
+            wp->itemState = WIN_ITEM_STATE_LETTER;
             winMailOpen(wp, mail, wp->mailCursor, wp->mailTop, wp->mailSelect);
             wp->mailOpenScroll = wp->mailOpenScrollTo = 0.0f;
             wp->mailOpenScrollMax = winMailScrollMax(wp, mail);
-            g_WinWork.flags |= WIN_CLOSING;
+            g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
             wp->itemState = WIN_ITEM_STATE_TABS;
             PlayMenuSe("SE_SYS_Menu_Item_Cursor_Out");
@@ -1186,7 +1178,7 @@ s32 winItemMain(WinWork* wp) {
             } else if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
                 wp->mailSelect = 0;
             }
-        } else if ((stick & 0x20) == 0) {
+        } else if ((stick & WIN_KEY_PAD_RIGHT) == 0) {
             if ((trigger & WIN_KEY_X) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
@@ -1194,14 +1186,14 @@ s32 winItemMain(WinWork* wp) {
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
                 winMailUnitSelect(wp, -1);
-            } else if ((trigger & (WIN_KEY_PAD_LEFT | WIN_KEY_B)) != 0) {
+            } else if ((trigger & (WIN_KEY_CLOSE | WIN_KEY_B)) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 return -2;
-            } else if ((trigger & 0x5000) != 0) {
+            } else if ((trigger & WIN_KEY_L) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
                 return -1;
-            } else if ((trigger & 0xa000) != 0) {
+            } else if ((trigger & WIN_KEY_R) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
                 return 1;
@@ -1210,7 +1202,7 @@ s32 winItemMain(WinWork* wp) {
             s32 mailCount;
             s32 last;
             s32 next;
-            if ((wp->repeat & 0x20) != 0) {
+            if ((wp->repeat & WIN_KEY_PAD_RIGHT) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
                 mailCount = wp->mailCount;
@@ -1255,37 +1247,37 @@ s32 winItemMain(WinWork* wp) {
         f32 x = FindLocatorWorldPos(g_WinModel.m_MailUnits[unitIdx], "Lct_C_").GetX();
         SetItemMenuCursorPos(wp, x, y);
         if (wp->itemState == WIN_ITEM_STATE_MAIL) {
-            g_WinWork.flags &= ~WIN_CLOSING;
+            g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
         }
         winExplainSet(wp, 0, "msg_mail_receiver", "", "", -1);
         break;
     }
-    case 201: {
+    case WIN_ITEM_STATE_LETTER: {
         f32 prevScroll = wp->mailOpenScroll;
         if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
-            if ((wp->stickHold & 0x110000) != 0) {
+            if ((wp->stickHold & (WIN_KEY_STICK_UP | WIN_KEY_SUBSTICK_UP)) != 0) {
                 wp->mailOpenScrollTo -= 35.0f;
                 if (wp->mailOpenScrollTo < 0.0f) {
                     wp->mailOpenScrollTo = 0.0f;
                 }
-            } else if ((wp->stickHold & 0x220000) != 0) {
+            } else if ((wp->stickHold & (WIN_KEY_STICK_DOWN | WIN_KEY_SUBSTICK_DOWN)) != 0) {
                 wp->mailOpenScrollTo += 35.0f;
                 if (wp->mailOpenScrollTo > wp->mailOpenScrollMax) {
                     wp->mailOpenScrollTo = wp->mailOpenScrollMax;
                 }
             } else if ((wp->trigger & WIN_KEY_B) != 0) {
                 snd::se::Play("", "SE_SYS_Menu_Mail_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-                wp->itemState = 210;
-                wp->mailSaveCursorX = wp->cursorX;
-                wp->mailSaveCursorY = wp->cursorY;
+                wp->itemState = WIN_ITEM_STATE_LETTER_OUT;
+                wp->cursorPosX = wp->cursorX;
+                wp->cursorPosY = wp->cursorY;
                 winMailClose(wp);
                 if (wp->mailVoice.isValid()) {
                     snd::se::Stop(wp->mailVoice, snd::Fade(0.0f));
                 }
                 return 0;
-            } else if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
-                wp->mailSaveCursorX = wp->cursorX;
-                wp->mailSaveCursorY = wp->cursorY;
+            } else if ((wp->trigger & WIN_KEY_CLOSE) != 0) {
+                wp->cursorPosX = wp->cursorX;
+                wp->cursorPosY = wp->cursorY;
                 winMailClose(wp);
                 if (wp->mailVoice.isValid()) {
                     snd::se::Stop(wp->mailVoice, snd::Fade(0.0f));
@@ -1306,9 +1298,9 @@ s32 winItemMain(WinWork* wp) {
         }
         break;
     }
-    case 202:
+    case WIN_ITEM_STATE_LETTER_DIRECT:
         if (IsItemAnimEnd(&g_WinModel.m_Common, 0) && !wp->mailOpenId.empty()) {
-            wp->itemState = 201;
+            wp->itemState = WIN_ITEM_STATE_LETTER;
             OpenMailAndUpdateUnread(wp, wp->mailOpenId);
             pouch::g_Switch->setGswf("GSWF_EVT_FIRST_MAIL_OPEN", true);
             snd::se::Play("", "SE_SYS_Menu_Mail_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1319,12 +1311,12 @@ s32 winItemMain(WinWork* wp) {
             wp->mailOpenId.clear();
         }
         break;
-    case 210:
+    case WIN_ITEM_STATE_LETTER_OUT:
         if (IsItemAnimEnd(&g_WinModel.m_ItemWindow, 0)) {
             wp->itemState = WIN_ITEM_STATE_MAIL;
         }
         break;
-    case 300: {
+    case WIN_ITEM_STATE_USE: {
         UseItem* use = g_Manager->m_UseItem;
         if (use->m_Busy == 0) {
             switch (use->m_Result) {
@@ -1368,7 +1360,7 @@ s32 winItemMain(WinWork* wp) {
                 winMailUnitSelect(wp, wp->mailSelect - wp->mailCursor + 1);
             }
         }
-        if ((wp->trigger & WIN_KEY_PAD_LEFT) != 0) {
+        if ((wp->trigger & WIN_KEY_CLOSE) != 0) {
             winSortClose(wp);
             return -2;
         }
@@ -1378,12 +1370,9 @@ s32 winItemMain(WinWork* wp) {
     return 0;
 }
 
-/**
- * The draw callbacks of the two item-use windows' descriptors (the GC window_desc values). The Switch draws
- * the windows with their layouts, so both are empty.
- */
-static void itemUseDisp(WinMgrEntry* entry) {}
 /** Does nothing: the item-use window draws itself. */
+static void itemUseDisp(WinMgrEntry* entry) {}
+/** Does nothing: the second item-use window draws itself. */
 static void itemUseDisp2(WinMgrEntry* entry) {}
 
 

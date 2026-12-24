@@ -85,6 +85,7 @@ FxFinalMix::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Sets the sample rate of every band and switches the bands off. */
 void FxFinalMix::BiQuad4::SetSampleRate(uint16_t rate) {
     for (int i = 0; i < FILTER_COUNT; i++) {
         for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {

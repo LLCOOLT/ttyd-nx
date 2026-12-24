@@ -7,9 +7,9 @@
 #include "math/random.h"
 #include "math/vector.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
-
 
 // A position the natives place things from (the map's base point).
 // FAKE: `used` keeps the store in the initialiser.
@@ -23,9 +23,7 @@ void updateCrowd();
 
 /** One soldier of Bowser's army in the crowd (0x40 bytes). */
 struct Soldier {
-    // 0: gather (KpaSenZakoSyugo, KpaSenTogeSyugo), after m_Count frames; 1: running;
-    // SOLDIER_ARRIVED; SOLDIER_IDLE before the call.
-    s8 m_Mode;
+    s8 m_Mode;       // SOLDIER_*
     u8 pad_1;
     s16 m_Count;     // 0x2
     f32 m_Rate;      // 0x4: the run from m_From (0) to m_To (1)
@@ -41,10 +39,13 @@ struct Soldier {
 };
 static_assert(sizeof(Soldier) == 0x40, "Soldier layout");
 
+// Soldier::m_Mode. Names invented.
+const s8 SOLDIER_IDLE = -1;    // before the call
+const s8 SOLDIER_GATHER = 0;   // called: starts after m_Count frames
+const s8 SOLDIER_RUN = 1;
 const s8 SOLDIER_ARRIVED = 99;
-const s8 SOLDIER_IDLE = -1;
 
-// The number of minions and of spinies; the spinies follow the minions.
+// The number of minions on the right, and after them of Koopatrols, Hammer Bros and Magikoopas on the left.
 const s32 ZAKO_NUM = 100;
 const s32 TOGE_NUM = 100;
 
@@ -97,7 +98,7 @@ static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
 };
 
 /**
- * The soldiers line up off stage: ten rows of minions on the right and of spinies on the left, each row
+ * The soldiers line up off stage: ten rows of minions on the right and of the others on the left, each row
  * starting three frames after the one before.
  */
 void usu_00::prepareCrowd() {
@@ -111,7 +112,7 @@ void usu_00::prepareCrowd() {
     s32 i = 0;
     for (s64 n = 0; n < wld::fld::nannpc::GetMassWork().num; n++, i++, npcs++) {
         wld::fld::nannpc::MassNpc& npc = *npcs;
-        npc.flags |= 3;
+        npc.flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
         npc.mtx = math::Mtx43::Identity();
         if (i < ZAKO_NUM) {
             s32 row = static_cast<u8>(i) / 10;
@@ -146,7 +147,7 @@ void usu_00::prepareCrowd() {
                 npc.pos = soldier.m_From;
                 soldier.m_Count = (k / 10) * 3 + 1;
             }
-            // One of the three kinds of spiny: its entries of the stand and run motions.
+            // A Koopatrol, a Hammer Bro or a Magikoopa: its entries of the stand and run motions.
             u32 kind = math::Randi(0, 2);
             if (kind < 3) {
                 u8 standFirst, standLast, runFirst, runLast;
@@ -208,7 +209,7 @@ void usu_00::prepareCrowd() {
         case 190:
         case 191:
         case 192:
-            npc.flags &= ~1;
+            npc.flags &= ~EXTPOSE_FLAG_DispOn;
             break;
         }
     }
@@ -225,7 +226,7 @@ void usu_00::updateCrowd() {
         wld::fld::nannpc::MassNpc& npc = *table;
         Soldier& soldier = soldiers[i];
         switch (soldier.m_Mode) {
-        case 0:
+        case SOLDIER_GATHER:
             if (--soldier.m_Count == 0) {
                 // The motion's entries; each soldier is at its own point of the motion (the square of its index).
                 const u8& runFirst = soldier.m_RunFirst;
@@ -243,7 +244,7 @@ void usu_00::updateCrowd() {
                 soldier.m_Mode++;
             }
             break;
-        case 1: {
+        case SOLDIER_RUN: {
             f32 fromX = soldier.m_From.get_x();
             f32 rate = soldier.m_Rate;
             f32 x = (1.0f - rate) * fromX + rate * soldier.m_To.get_x();
@@ -268,7 +269,7 @@ void usu_00::updateCrowd() {
                     npc.texId = first + static_cast<u32>(pouch::g_PouchData->vCount + k * k) % (num * 7) / 7;
                 }
                 if (i == 140 || i == 130) {
-                    npc.flags |= 1;
+                    npc.flags |= EXTPOSE_FLAG_DispOn;
                 }
                 soldier.m_Mode = SOLDIER_ARRIVED;
             }
@@ -288,16 +289,16 @@ static void ExtEntry() {
 static void KpaSenZakoSyugo() {
     usu_00::Soldier* soldiers = usu_00::g_Soldiers;
     for (s32 i = 0; i < usu_00::ZAKO_NUM; i++) {
-        soldiers[i].m_Mode = 0;
+        soldiers[i].m_Mode = usu_00::SOLDIER_GATHER;
     }
     as::Context::current()->done();
 }
 
-/** The spinies gather. */
+/** The Koopatrols, Hammer Bros and Magikoopas gather. */
 static void KpaSenTogeSyugo() {
     usu_00::Soldier* soldiers = usu_00::g_Soldiers;
     for (s32 i = usu_00::ZAKO_NUM; i < usu_00::ZAKO_NUM + usu_00::TOGE_NUM; i++) {
-        soldiers[i].m_Mode = 0;
+        soldiers[i].m_Mode = usu_00::SOLDIER_GATHER;
     }
     as::Context::current()->done();
 }

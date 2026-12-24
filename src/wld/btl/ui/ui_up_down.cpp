@@ -18,7 +18,7 @@ void UIUpDown::entry() {
     m_Mode = 0;
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
-        mark.m_Kind = 4;
+        mark.m_Kind = UP_DOWN_KIND_NONE;
         mark.m_Layer = nullptr;
         mark.m_State = 0;
         mark.m_Label = nullptr;
@@ -38,7 +38,7 @@ void UIUpDown::entry() {
 /** Frees the marks. */
 void UIUpDown::release() {
     UIBase::release();
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer = nullptr;
@@ -46,7 +46,7 @@ void UIUpDown::release() {
 }
 
 /** Sets the number of each shown mark, then draws the layers. */
-// FAKE: branch weights on the tests of the kind, for the order of main's blocks.
+// FAKE: branch weights on the tests of the kind, for the order of the original's code.
 void UIUpDown::draw() {
     if (m_Mode == 1) {
         for (s32 i = 0; i < MARK_NUM; i++) {
@@ -55,28 +55,29 @@ void UIUpDown::draw() {
                 continue;
             }
             // FAKE: branch weight: it decides the order of the blocks.
-            if (__builtin_expect_with_probability(mark.m_Kind == 1 || mark.m_Kind == 3, 1, 0.55)) {
-                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense", 0x10004,
-                                      1.0f);
+            if (__builtin_expect_with_probability(mark.m_Kind == UP_DOWN_KIND_DEFENSE_UP ||
+                                                  mark.m_Kind == UP_DOWN_KIND_DEFENSE_DOWN, 1, 0.55)) {
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense",
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense_Thick",
-                                      0x10004, 1.0f);
-            } else if (__builtin_expect_with_probability(mark.m_Kind == 2, 0, 0.8)) {
-                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
-                                      1.0f);
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+            } else if (__builtin_expect_with_probability(mark.m_Kind == UP_DOWN_KIND_ATTACK_DOWN, 0, 0.8)) {
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack",
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
-                                      0x10004, 1.0f);
-            } else if (mark.m_Kind == 0) {
-                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
-                                      1.0f);
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+            } else if (mark.m_Kind == UP_DOWN_KIND_ATTACK_UP) {
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack",
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
-                                      0x10004, 1.0f);
+                                      TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             }
         }
     }
     UIBase::draw();
 }
 
-/** Kinds 0 and 1 take a free up mark, 2 and 3 a free down mark (attack, defence). */
+/** Shows `value` in a free up or down mark, as `kind` (UP_DOWN_KIND_*) asks, over (x, y, z) of the battle. */
 void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     s32 amount = value < 0 ? -value : value;
     f32 scale = g_DispScale;
@@ -84,9 +85,9 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     Mark* mark;
     const char* label;
     switch (kind) {
-    case 0:
+    case UP_DOWN_KIND_ATTACK_UP:
         for (s32 i = 0; i < MARK_UP_NUM; i++) {
-            if (m_Marks[i].m_Kind == 4) {
+            if (m_Marks[i].m_Kind == UP_DOWN_KIND_NONE) {
                 no = i;
                 break;
             }
@@ -95,14 +96,14 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
             return;
         }
         mark = &m_Marks[no];
-        mark->m_Kind = 0;
+        mark->m_Kind = UP_DOWN_KIND_ATTACK_UP;
         mark->m_Layer->changeAnime("Eff_PowerUp_Type_Attack", 0, 0, 0.0f);
         mark->m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
         label = "Battle_Eff_PowerUp_Num";
         break;
-    case 1:
+    case UP_DOWN_KIND_DEFENSE_UP:
         for (s32 i = 0; i < MARK_UP_NUM; i++) {
-            if (m_Marks[i].m_Kind == 4) {
+            if (m_Marks[i].m_Kind == UP_DOWN_KIND_NONE) {
                 no = i;
                 break;
             }
@@ -111,14 +112,14 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
             return;
         }
         mark = &m_Marks[no];
-        mark->m_Kind = 1;
+        mark->m_Kind = UP_DOWN_KIND_DEFENSE_UP;
         mark->m_Layer->changeAnime("Eff_PowerUp_Type_Defense", 0, 0, 0.0f);
         mark->m_Layer->changeAnime("Eff_PowerUp_IO", 1, 1, 0.0f);
         label = "Battle_Eff_PowerUp_Num";
         break;
-    case 2:
+    case UP_DOWN_KIND_ATTACK_DOWN:
         for (s32 i = MARK_UP_NUM; i < MARK_NUM; i++) {
-            if (m_Marks[i].m_Kind == 4) {
+            if (m_Marks[i].m_Kind == UP_DOWN_KIND_NONE) {
                 no = i;
                 break;
             }
@@ -127,14 +128,14 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
             return;
         }
         mark = &m_Marks[no];
-        mark->m_Kind = 2;
+        mark->m_Kind = UP_DOWN_KIND_ATTACK_DOWN;
         mark->m_Layer->changeAnime("Eff_PowerDown_Type_Attack", 0, 0, 0.0f);
         mark->m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
         label = "Battle_Eff_PowerDown_Num";
         break;
-    case 3:
+    case UP_DOWN_KIND_DEFENSE_DOWN:
         for (s32 i = MARK_UP_NUM; i < MARK_NUM; i++) {
-            if (m_Marks[i].m_Kind == 4) {
+            if (m_Marks[i].m_Kind == UP_DOWN_KIND_NONE) {
                 no = i;
                 break;
             }
@@ -143,7 +144,7 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
             return;
         }
         mark = &m_Marks[no];
-        mark->m_Kind = 3;
+        mark->m_Kind = UP_DOWN_KIND_DEFENSE_DOWN;
         mark->m_Layer->changeAnime("Eff_PowerDown_Type_Defense", 0, 0, 0.0f);
         mark->m_Layer->changeAnime("Eff_PowerDown_IO", 1, 1, 0.0f);
         label = "Battle_Eff_PowerDown_Num";
@@ -172,14 +173,14 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
 
 /** Once every mark's layer is loaded, hides them and starts following the units. */
 void UIUpDown::setup() {
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         if (!m_Marks[i].m_Layer->isReady()) {
             return;
         }
     }
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer->hide();
@@ -201,13 +202,13 @@ void UIUpDown::update() {
     math::Vec3 pos(0.0f, 0.0f, 20.0f);
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
-        if (static_cast<u32>(mark.m_Kind) > 3) {
+        if (static_cast<u32>(mark.m_Kind) > UP_DOWN_KIND_DEFENSE_DOWN) {
             continue;
         }
         if (mark.m_State == 1 && mark.m_Layer->isAnimeLooped(1)) {
             mark.m_Layer->hide();
             mark.m_State = 0;
-            mark.m_Kind = 4;
+            mark.m_Kind = UP_DOWN_KIND_NONE;
         }
         math::Vec3 screen;
         math::Vec3 at(0.0f, 0.0f, 0.0f);

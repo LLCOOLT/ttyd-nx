@@ -66,10 +66,7 @@ public:
     static void StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopAnime(EffectSignal* signal, s32 index, bool kill);
     static void SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index);
-    /**
-     * Gives channel `index` animation data `data` of `target`: its elements made anew, the channel
-     * marked active (inlined into StartAnime, as SoundSignal::SetAnimeData).
-     */
+    /** Gives channel `index` animation data `data` of `target`: its elements made anew, the channel marked active. */
     void SetAnimeData(SoundSignalTarget* target, const data::EffectSignalData* data, s32 index);
     /** Lets the frames start effects again. */
     void EnableTrigger();

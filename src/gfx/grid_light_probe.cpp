@@ -1,7 +1,5 @@
-// gfx::GridLightProbe (declared in gfx/manager.h): the light probes of the map, a stack of levels loaded
-// from "%s/%s.probe.header" and "%s/%s.probe.bntx" under the search paths, and the sub probe sets. The
-// unit also holds the fs::Manager::open<fs::File> and openNow<fs::File> instances, which come from
-// fs/manager.h.
+// gfx::GridLightProbe (declared in gfx/manager.h): the light probes of the map, a stack of levels loaded from
+// "%s/%s.probe.header" and "%s/%s.probe.bntx" under the search paths, and the sub probe sets.
 
 #include <cstdio>
 #include <cstring>
@@ -50,8 +48,7 @@ GridLightProbe::~GridLightProbe() {
 
 /** Drops the probes pushed last. */
 void GridLightProbe::pop() {
-    // FAKE: the level's files released inside an immediately called lambda (a helper boundary: the
-    // vector loop and clear are inlined as one function, as in main).
+    // FAKE: the level's files are released in a function object called in place.
     [&] {
         for (fs::File* file : m_LevelFiles[m_Depth]) {
             ReleaseFile(file);
@@ -64,8 +61,8 @@ void GridLightProbe::pop() {
 }
 
 /**
- * The search loop ends on a flag, not a return: with the pushes inside the loop, LICM hoists their
- * vector and string addresses into its preheader.
+ * Puts a level for the probes `name` on the stack, with the first search path's files. False when no path has
+ * them.
  */
 bool GridLightProbe::push(const char* name) {
     auto& files = m_LevelFiles[m_Depth];
@@ -205,9 +202,8 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
 }
 
 /** Loads the light probes `name` without sub probes. */
-// FAKE: load with no sub probes. The callers in other files call this and ThinLTO inlines it there;
-// in this file load's sub probes are known readonly, so the empty list's destructor is gone
-// before the import, as in the original callers.
+// FAKE: GridLightProbe::load with an empty list, in this file so that it is only inlined into its callers at
+// the link.
 bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name) {
     return probes.load(keepLevels, name, std::vector<std::string>());
 }
@@ -257,12 +253,12 @@ void GridLightProbe::addSearchPath(const char* path) {
     m_SearchPaths.emplace_back(path);
 }
 
-// FAKE: ClearProbeSearchPaths and UnloadProbes are invented out-of-line helpers for GfxObj::finalize
-// Left as calls before link, JumpThreading splits finalize's shared_ptr copy on the null control block,
-// and ThinLTO inlines them into both copies.
+// Forgets the directories the probes are looked for in.
+// FAKE: an invented function, for GfxObj::finalize: it is in this file so that it is only inlined at the
+// link.
 void ClearProbeSearchPaths(GridLightProbe* probes) { probes->m_SearchPaths.clear(); }
 
-/** Drops the probes of every map on the stack. */
+/** Drops the probes of every map on the stack. FAKE: as ClearProbeSearchPaths. */
 void UnloadProbes(GridLightProbe* probes) {
     while (probes->m_Depth >= 1) {
         probes->pop();
@@ -270,11 +266,12 @@ void UnloadProbes(GridLightProbe* probes) {
     probes->reset(false);
 }
 
-// FAKE: another one, for wld::fld::StateBattle::update: the id of the current level.
+// Sets the id of the current level.
+// FAKE: as ClearProbeSearchPaths, for wld::fld::StateBattle::update.
 void SetProbeLevelId(GridLightProbe* probes, const char* id) { probes->m_LevelIds[probes->m_Depth] = id; }
 
-// FAKE: HasProbeHeader is an invented out-of-line helper for Renderer::calc, as the two above for
-// GfxObj::finalize: whether one of the search paths has the header of the probes `name`.
+// Whether one of the search paths has the header of the probes `name`.
+// FAKE: as ClearProbeSearchPaths, for Renderer::calc.
 bool HasProbeHeader(const GridLightProbe& probes, const char* name) {
     char path[0x100];
     for (const std::string& dir : probes.m_SearchPaths) {
@@ -291,10 +288,7 @@ nn::gfx::DescriptorSlot GridLightProbe::findTexture(const char* name) const {
     return FindTextureSlot(m_Textures, name);
 }
 
-/**
- * The slot of the probes' texture `name`, invalid if none (which data/functions.csv names
- * gfx::GridLightProbe::findLevelTexture).
- */
+/** The slot of the texture `name` of the probes in use, invalid if none. */
 nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const {
     size_t index = m_SubProbeIndex - 1;
     const void* textures = m_Textures;
@@ -304,7 +298,8 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
     return FindTextureSlot(textures, name);
 }
 
-// FAKE: the reads of gfx/grid_light_probe.h: main has only inlined copies, made at the link.
+// Whether the header of the probes is loaded.
+// FAKE: this function and the reads below are in this file so that they are only inlined at the link.
 bool IsProbeHeaderLoaded(const GridLightProbe& probes) { return probes.m_Header != nullptr; }
 
 /** Whether the probes have their header and textures loaded. */
@@ -318,7 +313,7 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
     const GridLightProbe::Header* header;
     if (index < probes.m_SubProbes.size()) {
         header = probes.m_SubProbes[index].m_Header;
-        FAKE_BARRIER();  // FAKE: keeps the two arms' loads apart, as main has them
+        FAKE_BARRIER();  // FAKE: no effect; it keeps the two arms apart
     } else {
         header = probes.m_Header;
     }
@@ -331,7 +326,7 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
  */
 nn::util::Vector3fType GetProbeOrigin(const GridLightProbe& probes) {
     nn::util::Vector3fType origin = {vdupq_n_f32(0.0f)};
-    FAKE_VALUE_FP(origin._v);  // FAKE: zeroed before the header is chosen, as in main
+    FAKE_VALUE_FP(origin._v);  // FAKE: no effect; it keeps the zero before the choice below
     const GridLightProbe::Header* header = SelectHeader(probes);
     origin._v = vld1q_lane_f32(&header->m_Origin[0], origin._v, 0);
     origin._v = vld1q_lane_f32(&header->m_Origin[1], origin._v, 1);
@@ -413,8 +408,7 @@ bool GridLightProbe::getLightScale(f32& scale, f32& reference) const {
             const Header* sub = m_SubProbes[index].m_Header;
             scale = sub->m_LightScale;
             reference = sub->m_LightReference;
-            // FAKE: keeps the two arms' loads apart until this is inlined, where the assume folds away (main has
-            // both arms in one of TileBasedObj::calcPost's two copies)
+            // FAKE: __builtin_assume makes no code; it keeps the two arms apart.
             __builtin_assume(&scale != &reference);
         } else {
             scale = header->m_LightScale;

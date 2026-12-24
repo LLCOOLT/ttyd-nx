@@ -31,6 +31,7 @@ Battle::~Battle() {
     StopAll();
 }
 
+/** Stops the music and the fanfare that is playing at once (the destructor's body). */
 void Battle::StopAll() {
     Stop(0.0f);
     if (Voice* voice = m_Fanfare.Get<Voice>()) {
@@ -170,7 +171,7 @@ void Battle::UpdateState(s32 state) {
     }
 }
 
-// FAKE: noinline keeps the link from importing it into GogoS::Update's unit.
+// FAKE: noinline: GogoS::Update calls it.
 __attribute__((noinline)) void Battle::Update() {
     UpdateState(m_State);
 
@@ -197,6 +198,7 @@ __attribute__((noinline)) void Battle::Update() {
     }
 }
 
+/** Stops it over `fade` milliseconds. */
 void Battle::Stop(f32 fade) {
     if (m_IntroVoice.isValid()) {
         m_IntroVoice.Get<Voice>()->Stop(Fade(fade), false);
@@ -214,6 +216,10 @@ void Battle::Stop(f32 fade) {
     m_State = STATE_NONE;
 }
 
+/**
+ * Plays the battle music `flag_name`, or the stage's when null. `start` picks the intro: 0 a
+ * normal start, 1 Mario's first strike, 2 the enemy's.
+ */
 void Battle::Play(const char* flag_name, s32 start) {
     m_FanfareWin[0] = '\0';
     m_RequestCommand = false;
@@ -238,8 +244,7 @@ void Battle::Play(const char* flag_name, s32 start) {
     if (list->num <= 0) {
         return;
     }
-    // FAKE: __builtin_annotation keeps the two addresses in locals across the loop. `fanfare2Buf` is taken
-    // before `count` for the order of the registers.
+    // FAKE: the annotations hide the two addresses from the optimiser, so that they are taken before the loop.
     char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + sizeof(m_FanfareWin), "fake"));
     s64 count = list->num;
     const BattleData* data = list->data;
@@ -333,6 +338,7 @@ void Battle::Play(const char* flag_name, s32 start) {
 #undef ENTRY_FIELD
 }
 
+/** Sets the volume of the battle music. */
 void Battle::SetVolume(f32 vol, f32 fade) {
     if (m_Voice.isValid()) {
         m_Voice.Get<Voice>()->ApplySilent(vol, Fade(fade));
@@ -342,6 +348,10 @@ void Battle::SetVolume(f32 vol, f32 fade) {
     }
 }
 
+/**
+ * Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the
+ * sound data has that variant.
+ */
 Handle Battle::PlayVariant(const char* slot, const char* name) {
     char variant[0x40];
     switch (static_cast<u16>(pouch::g_PouchData->batStageSet)) {
@@ -411,6 +421,7 @@ Handle Battle::PrepareVariant(const char* slot, const char* name) {
     return handle;
 }
 
+/** Plays the fanfare `name`, and the battle's two fanfares after stopping the music. */
 void Battle::PlayFanfare(const char* name) {
     Battle* battle = g_Battle;
     battle->m_Fanfare = battle->PlayVariant("btlFF", name);
@@ -446,6 +457,7 @@ void Battle::PlayFanfare2() {
     }
 }
 
+/** Keeps the field's music and ambience settings and silences them for the battle. */
 void Battle::EnterBattle(f32 fade) {
     Battle* battle = g_Battle;
     f32 bgm_rate = g_GogoS->m_MonoBGM.m_BgmTarget;

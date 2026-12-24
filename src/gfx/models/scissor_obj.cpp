@@ -1,4 +1,5 @@
-// gfx::models::ScissorObj.
+// gfx::models::ScissorObj: an object that, when drawn, sets the viewport to the whole scene and the scissor
+// to a rectangle given in 1920x1080 screen units, scaled to the scene's size.
 
 #include "gfx/models/scissor_obj.h"
 
@@ -16,9 +17,7 @@ static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "");
 ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
     : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)) {
     u8* memory = m_StateMemory;
-    // FAKE: m_State is built here in the body (it is in an anonymous union, so not by the member
-    // initialisers), after the address of its memory is taken: the original computes that address before the
-    // state's constructor call and keeps it in x22 across it.
+    // FAKE: m_State is in an anonymous union and is built here, after the address of its memory is taken.
     new (&m_State) nn::gfx::ViewportScissorState;
     m_Scissor[0] = arg.m_Scissor[0];
     m_Scissor[1] = arg.m_Scissor[1];

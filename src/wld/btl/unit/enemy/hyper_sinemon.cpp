@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hyper_sinemon: fixed data for the battle data module.
+// The battle unit data file enemy/hyper_sinemon (Hyper Cleft): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,8 +16,9 @@ data::BATTLEDATA hyper_sinemon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hyper_sinemon("ENEMY_HYPER_SINEMON_BASIC_PARAM", 0x40000, "ENEMY_HYPER_SINEMON_REGIST_STATUS", 1,
-                                     "hyperSinemon_parts", "hyperSinemon_init_event", hyper_sinemon_data_table);
+data::UNITFIXDATA unit_hyper_sinemon("ENEMY_HYPER_SINEMON_BASIC_PARAM", UNITATTR_Leader,
+                                     "ENEMY_HYPER_SINEMON_REGIST_STATUS", 1, "hyperSinemon_parts",
+                                     "hyperSinemon_init_event", hyper_sinemon_data_table);
 
 }  // namespace enemy
 }  // namespace unit

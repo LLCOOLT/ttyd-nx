@@ -52,11 +52,8 @@ static void SetFlag(Flags* flags, s16 no) {
 }
 
 /** Whether flag `no` is set. */
-// FAKE: main inlines johoya::GetFlag (muj_10.cpp) here; this copy differs from it only in the
-// result's type. The u16 cast makes InstCombine do the tail in 16 bits after the last Reassociate
-// pass, so the byte stays a zext (lower complexity) and the mask phi keeps the left operand of the
-// `and`, and the 16-bit shift phi is never forwarded from the i32 switch condition (main's `and
-// w16` index, constants per case).
+// FAKE: a copy of johoya::GetFlag (muj_10.cpp) whose result passes through 16 bits; with the shared one the
+// shift and the mask are combined in another order.
 static s32 GetFlagLocal(const Flags* flags, s16 no) {
     u32 shift;
     u32 mask;

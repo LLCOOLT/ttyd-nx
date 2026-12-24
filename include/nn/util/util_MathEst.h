@@ -138,7 +138,7 @@ inline float AtanPolyNegSub(const float& constant, float x) {
 // debug values main's A57 FP load balancing sees (snd::coef::Apf::Calc, PeakingEQ::Calc).
 
 /** sin(x) = x * (1 - x^2/3! + x^4/5! - ...) */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline float SinEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
@@ -153,7 +153,7 @@ __attribute__((always_inline)) inline float SinEst(float radian) {
 }
 
 /** cos(x) = 1 - x^2/2! + x^4/4! - ... */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline float CosEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);

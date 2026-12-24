@@ -21,7 +21,7 @@ void StartHintCommand();
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
 /** Three steps of SelectHint's script condition (src/wld/fld/party/party_hint.cpp). */
-// FAKE: in this unit because main inlines them only at the link; their unit is not known.
+// FAKE: functions of their own for what the game has inlined; the file they belong to is not known.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
 void RunHintContext(const as::ContextHandle& context, bool* result);

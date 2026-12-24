@@ -1,9 +1,7 @@
 #pragma once
 
-// gfx::DarknessFilter (RTTI: `gfx::DarknessFilter : gfx::ScreenSpaceObj, private gfx::UtilMixin`): darkens
-// the screen around a point for the darkness events, masking the shapes gfx::DarknessEventComponent marks.
-// The states, samplers, mask passes and parameters are mapped; the rest is not yet. Member names are
-// invented.
+// gfx::DarknessFilter: darkens the screen around a point for the darkness events, masking the shapes
+// gfx::DarknessEventComponent marks. Member names are invented.
 
 #include <algorithm>
 #include <array>
@@ -142,7 +140,7 @@ public:
         f32 m_Slope = 0.0f;    // 0x04
         f32 m_Start = 0.0f;    // 0x08
 
-        /** The line from `start` at `begin` to `end` at `endTime`, seen at `frame`. */
+        /** Sets the value to the line from `start` at `begin` to `end` at `endTime`, seen at `frame`. */
         void set(f32 frame, f32 begin, f32 endTime, f32 start, f32 end) {
             m_Start = start;
             m_Elapsed = std::max(frame - begin, 0.0f);
@@ -150,7 +148,7 @@ public:
         }
     };
 
-    /** What the event player reports each frame (0x48 bytes). */
+    /** What the event player reports each frame. */
     struct EventState {
         s32 m_TexFrame = 0;                           // 0x00: the frame within the texture animation
         f32 m_Frame = 0.0f;                           // 0x04: the player's frame
@@ -185,7 +183,7 @@ public:
         bool m_Loops = false;  // 0x50
         u8 pad_51[0x58 - 0x51];
 
-        /** Waits paused. */
+        /** The player starts paused. */
         EventPlayer() { m_IsPaused = true; }
 
         /** Plays the events again from m_StartFrame. */
@@ -201,7 +199,7 @@ public:
          * comes from `params` (called with nulls to skip ahead).
          */
         void play(Params* params, EventState* state);
-        /** The end of play: reports the frame and steps it. */
+        /** Ends a step of play: reports the frame and moves on to the next. */
         void finishFrame(Params* params, EventState* state);
     };
 
@@ -392,7 +390,7 @@ public:
     util::Sampler m_LinearSampler;                       // 0xa78
     util::Sampler m_ClampSampler;                        // 0xaf8: clamped vertically
     SceneObj* m_Scene = nullptr;                         // 0xb78: whose elements are masked
-    // The camera the filter is drawn from (wld::GfxObj::initialize sets it through pad_b80).
+    // The camera the filter is drawn from (set by wld::GfxObj::initialize).
     union {
         Camera* m_Camera = nullptr;                      // 0xb80
         void* pad_b80;

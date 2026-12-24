@@ -1,4 +1,5 @@
-// gfx::SsrFaceComponent.
+// gfx::SsrFaceComponent: the shapes of a model whose material asks for the screen-space reflection
+// ("apply_reflection_face", "apply_ssr_texture" in its user data).
 
 #include "gfx/ssr_face_component.h"
 

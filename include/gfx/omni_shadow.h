@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::OmniShadow (RTTI name): the shadows of point and spot lights. Each frame it picks up to
+// gfx::OmniShadow: the shadows of point and spot lights. Each frame it picks up to
 // two shadow-casting lights of the renderer's light groups, nearest first, renders their depth
 // into the layers of one shadow map with a PointLightShadowRenderer (two faces) or a
 // SpotLightShadowRenderer, and blurs the layers. Parameter names come from its property set

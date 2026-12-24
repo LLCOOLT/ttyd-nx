@@ -97,8 +97,8 @@ public:
         return &s_Type;
     }
 
-    // Enters `child` and adds it to the children. Not inline: main inlined every call at link
-    // time, after the constructors of the new objects.
+    // Enters `child` and adds it to the children. Not inline here, so that the constructors of new objects come
+    // before the calls.
     void addChild(UIBase* child);
     // Takes `child` out of the list of children.
     void removeChild(UIBase* child);
@@ -164,6 +164,11 @@ const s32 MOVE_STATE_MOVE = 4;
 /** How many animation slots a UIModel names. */
 const s32 ANIME_SLOT_COUNT = 16;
 
+/** UIModel::m_LoadState: nothing loaded, the resources load, the model is made. */
+const s32 MODEL_LOAD_NONE = 0;
+const s32 MODEL_LOAD_BUSY = 1;
+const s32 MODEL_LOAD_DONE = 2;
+
 /** A UI object drawn with a model (vtable). */
 class UIModel : public UIBase {
 public:
@@ -183,7 +188,7 @@ public:
           m_BlendFrame(0.0f),
           m_BlendFrames(0.0f),
           m_DefaultAnimeIndex(0),
-          m_LoadState(0) {}
+          m_LoadState(MODEL_LOAD_NONE) {}
     ~UIModel() override;
 
     // Plays animation `anime` on channel `ch`.
@@ -264,7 +269,7 @@ public:
     // Replaces the texture `base` of every material by `sub` of `file`.
     void replaceTexture(const char* base, const char* sub, nn::gfx::ResTextureFile* file);
 
-    // The same code as UIBase's.
+    // As UIBase's.
     const UIType* getType() override;
     bool isReady() override;
     // Forgets the animations and faces the model forward.
@@ -279,7 +284,7 @@ public:
     // Loads model `model` of folder `folder` as the object called `name`, or called as the model when `name`
     // is null.
     void load(const char* name, const char* folder, const char* model);
-    // The same in the 2D layout scene (8) and in scene 3, without the light.
+    // Loads a model as load does, but into the 2D layout scene (8) or scene 3, and without the light.
     void loadLayout(const char* name, const char* folder, const char* layout);
     void loadFront(const char* name, const char* folder, const char* model);
     // (createModel is declared with the virtual functions above.)
@@ -325,13 +330,25 @@ public:
     f32 m_BlendFrame;         // 0x688
     f32 m_BlendFrames;        // 0x68c
     s32 m_DefaultAnimeIndex;  // 0x690
-    // 1 while the resources load.
+    // MODEL_LOAD_*
     s32 m_LoadState;  // 0x694
 };
 static_assert(sizeof(UIModel) == 0x6a0, "UIModel layout");
 static_assert(offsetof(UIModel, m_ModelRes) == 0x1f0, "UIModel layout");
 static_assert(offsetof(UIModel, m_Clipped) == 0x67e, "UIModel layout");
 static_assert(offsetof(UIModel, m_LoadState) == 0x694, "UIModel layout");
+
+/**
+ * UILayer::setText's `flags`: the text's place around the pane's origin (centred without any) and its colour (white
+ * without BLACK). Nothing tests CENTER and WHITE.
+ */
+const u32 TEXT_FLAG_LEFT = 1 << 0;
+const u32 TEXT_FLAG_RIGHT = 1 << 1;
+const u32 TEXT_FLAG_CENTER = 1 << 2;
+const u32 TEXT_FLAG_TOP_LEFT = 1 << 4;
+const u32 TEXT_FLAG_TOP = 1 << 5;
+const u32 TEXT_FLAG_WHITE = 1 << 16;
+const u32 TEXT_FLAG_BLACK = 1 << 17;
 
 /** A UI object drawn with a layout (vtable). */
 class UILayer : public UIModel {
@@ -368,7 +385,7 @@ public:
     // Makes `target` follow the locator `name` of the layout (only its position if `posOnly`;
     // btl::ui::SetFollowUI).
     void setFollow(const char* name, UIBase* target, bool posOnly);
-    // The same in the second list of followers, placed in draw before the first.
+    // Makes `target` follow the locator `name` in the second list of followers, which draw places first.
     void setFollowLocator(const char* name, UIBase* target);
     // Loads the layout like load, in scene 3 or as a model in scene 5 with its light.
     void loadFront(const char* name, const char* folder, const char* layout);
@@ -376,14 +393,13 @@ public:
     // Writes the message `label` in the text pane `pane` at `scale` (`flags` choose the alignment and the
     // colour).
     void setText(const char* label, const char* pane, u32 flags, f32 scale);
-    // The same over two lines.
+    // Writes the message `label` over two lines.
     void setTextLines(const char* label, const char* pane, u32 flags, f32 scale);
-    // The same with the number `value`: the message is expanded into `buffer`, `size` units long, like the
-    // overloads below.
+    // Writes message `label` with the number `value` put in; the message is expanded into `buffer`, `size` units
+    // long.
     void setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
                  f32 scale);
-    // The same with the message's insert values: two numbers, a text, or a text and a number. The message is
-    // expanded into `buffer`, `size` units long.
+    // Writes message `label` with two numbers, a text, or a text and a number put in; `buffer` as above.
     void setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
                  u32 flags, f32 scale);
     void setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane, u32 flags,
@@ -525,7 +541,7 @@ public:
 
     // Closes the list (the command menu passes 0).
     void end(s32 mode);
-    // Opens the list of `weapons` with the cursor `cursor` (not named in main).
+    // Opens the list of `weapons` with the cursor `cursor` (name invented).
     void open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode);
     // Open the operation menu's list (Mario's or the partner's), the partner change's (which also stops the
     // layout's animation), the multi-item list and the tattle list.
@@ -598,7 +614,8 @@ static_assert(offsetof(UICommandList, m_SelectCostType) == 0x66d8, "UICommandLis
 static_assert(offsetof(UICommandList, m_ButtonState) == 0x67b0, "UICommandList layout");
 static_assert(offsetof(UICommandList, m_Help) == 0x6810, "UICommandList layout");
 
-/** UICommandList::m_State: the kind of list open (the update and draw of each), then closing and closed. */
+/** UICommandList::m_State: off, the kind of list open (the update and draw of each), then closing and closed. */
+const s32 COMMAND_LIST_STATE_NONE = 0;
 const s32 COMMAND_LIST_KIND_WEAPON = 1;
 const s32 COMMAND_LIST_KIND_OPERATION = 2;
 const s32 COMMAND_LIST_KIND_CHANGE_PARTY = 3;
@@ -620,12 +637,13 @@ const s32 COMMAND_LIST_BUTTON_SCROLL_DOWN = 10;
 const s32 COMMAND_LIST_BUTTON_SCROLL_UP = 12;
 const s32 COMMAND_LIST_BUTTON_SCROLL_TOP = 13;
 const s32 COMMAND_LIST_BUTTON_SCROLL_BOTTOM = 14;
-/**
- * UICommandList::m_ScrollState: still, settled, and scrolling (10 down, 11 up, 12 to the top, 13 to the
- * bottom).
- */
+/** UICommandList::m_ScrollState: the list opens, stands still, or scrolls (a row down or up, to an end). */
 const s32 COMMAND_LIST_SCROLL_NONE = 0;
 const s32 COMMAND_LIST_SCROLL_SETTLED = 2;
+const s32 COMMAND_LIST_SCROLL_DOWN = 10;
+const s32 COMMAND_LIST_SCROLL_UP = 11;
+const s32 COMMAND_LIST_SCROLL_TOP = 12;
+const s32 COMMAND_LIST_SCROLL_BOTTOM = 13;
 
 /**
  * The names of the units (RTTI wld::btl::ui::UIEnemyName; src/wld/btl/ui/ui_enemy_name.cpp). The names and
@@ -655,9 +673,9 @@ public:
         return &s_Type;
     }
 
-    // Starts showing the names of the targets as the target selection starts (not named in main).
+    // Starts showing the names of the targets as the target selection starts (name invented).
     void startSelect();
-    // Creates and loads the layouts (entry's body, out of line in main).
+    // Creates and loads the layouts for entry.
     void createLayouts();
 
     // One target's name plate (TargetName) and the name it shows.
@@ -747,12 +765,11 @@ public:
     UILayer* m_Layout = nullptr;  // 0x1f8: Command_Layout
     Explain m_Explains[MESSAGE_EXPLAIN_MAX];  // 0x200
 
-    // Whether a message window is still up (not named in main; the battle's act waits for it).
+    // Whether a message window is still up; the battle's act waits for it (name invented).
     bool isOpen();
-    // Opens the windows of the manager's announcements that have frames and are not open yet (not named in
-    // main).
+    // Opens the windows of the manager's announcements that have frames and are not open yet (name invented).
     void announce();
-    // Closes explanation window `index` (inlined into update in main).
+    // Closes explanation window `index`.
     void closeExplain(s32 index);
 };
 static_assert(sizeof(UIMessage) == 0x290, "UIMessage layout");
@@ -838,7 +855,7 @@ struct StatusIconWork {
     // Over the unit: its position and its status icon offset.
     math::Vec3 m_Position;  // 0x0
     math::Vec3 m_Offset;    // 0x10
-    // Cleared with m_Offset; not read in this unit.
+    // Cleared with m_Offset; nothing in the UI reads it.
     u32 m_Flags;  // 0x20
     u8 pad_24[0x30 - 0x24];
     // The icons of the statuses (by the checks) and of the shown statuses (getDispStatus).
@@ -846,7 +863,7 @@ struct StatusIconWork {
     StatusIconDisp m_DispStatus[STATUS_ICON_DISP_MAX];  // 0x18f0
     // The dizzy icon's spin in degrees, 4 more each frame.
     f32 m_GuruguruAngle;  // 0x31b0
-    u8 pad_31b4[0x31b8 - 0x31b4];
+    u8 reserved_31b4[0x31b8 - 0x31b4];
     // The frames the HP and the FP regeneration icons have pulsed for.
     s32 m_RegenerationHpFrame;  // 0x31b8
     s32 m_RegenerationFpFrame;  // 0x31bc
@@ -1030,10 +1047,8 @@ public:
         math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x40
     };
     Star m_Stars[RESULT_STAR_POINT_STAR_MAX];  // 0x610 (0x50 bytes each)
-    // A star flying from its place to the star point counter, with its effect.
-    // Declared default constructor and no pad members: the constructor initializes m_FlyStars
-    // with {} (aggregate initialization, each star's members set in the constructor itself, no
-    // memset of the array since the constructor is user-declared), which gives main's store order.
+    // A star flying from its place to the star point counter, with its effect. It has a constructor, so that
+    // UIStarPoint's constructor sets every star's members itself, as in the original.
     struct FlyStar {
         FlyStar() = default;
         math::Vec3 m_From = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x0
@@ -1127,8 +1142,7 @@ public:
     struct SelectObject {
         SelectObject() = default;
         UILayer* m_Layer = nullptr;  // 0x0
-        // FAKE: storage instead of the handle (util::Unowned): main's ~UILevelUp is only a tail
-        // call to ~UIBase, with no vtable store and no destruction of the handles.
+        // FAKE: util::Unowned: the original's ~UILevelUp doesn't destroy the handles.
         util::Unowned<mobj::MobjHandle> m_Panel;  // 0x8
         math::Vec3 m_Position = math::Vec3();  // 0x30
         math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);  // 0x40
@@ -1154,8 +1168,7 @@ public:
     // The object selected (LEVEL_UP_SELECT_*).
     u32 m_SelectIndex;  // 0xf80
     u8 pad_f84[0xf88 - 0xf84];
-    // The stage's lights over the objects (lvup_light_select_*).
-    // FAKE: storage instead of the handles, as m_Panel.
+    // FAKE: util::Unowned: not destroyed, as m_Panel.
     util::Unowned<mobj::MobjHandle> m_Lights[LEVEL_UP_SELECT_MAX];  // 0xf88
     // LEVEL_UP_STATE_*
     s32 m_State;  // 0xfe8
@@ -1275,6 +1288,20 @@ const s32 HELP_AC_STATE_NONE = 0;
 const s32 HELP_AC_STATE_SHOWN = 1;
 const s32 HELP_AC_STATE_TIMED = 2;
 const s32 HELP_AC_STATE_END = 3;
+/**
+ * ACHelpDisp::m_State while a list of the command menu shows the help: the list of attacks and items, of partners
+ * and of special moves.
+ */
+const s32 ACHELP_STATE_LIST = 4;
+const s32 ACHELP_STATE_LIST_PARTY = 5;
+const s32 ACHELP_STATE_LIST_SPECIAL = 6;
+
+/** UIAC::m_State: before and after its layouts are loaded. */
+const s32 AC_STATE_NONE = 0;
+const s32 AC_STATE_READY = 1;
+/** UIAC::showSuccess's judgements after BTL_PRIZELV_LUCKY: a guard and a Superguard pressed at the wrong time. */
+const s32 AC_JUDGE_GUARD_MISS = 11;
+const s32 AC_JUDGE_SUPER_GUARD_MISS = 12;
 
 /** The action command texts (RTTI wld::btl::ui::UIAC; src/wld/btl/ui/uiac.cpp). */
 class UIAC : public UIBase {
@@ -1282,7 +1309,8 @@ public:
     // The kinds of text (UIAC::Text::m_Kind; showSuccess's `type` maps to them): the attack's
     // grades, the guards, the acrobatics, the lucky dodge, and none.
     enum TextKind {
-        AC_TEXT_ATTACK_0 = 0,  // Txt_AttackJudge_7 .. _5: kinds 0 to 6
+        // 0 to 6: the grades, BTL_PRIZELV_QUARTER_NICE to BTL_PRIZELV_EXCELLENT
+        AC_TEXT_ATTACK_0 = 0,
         AC_TEXT_GUARD = 7,
         AC_TEXT_SUPER_GUARD = 8,
         AC_TEXT_GUARD_MISS = 9,
@@ -1329,7 +1357,7 @@ public:
     // Once the layouts are loaded, readies the object.
     virtual void setup();
 
-    // Shows the success text of kind `type` (0 to 12) at (x, y, z) (the btl::ac native SuccessEffect).
+    // Shows the judgement `type` (BTL_PRIZELV_* or AC_JUDGE_*) at (x, y, z) (the btl::ac native SuccessEffect).
     void showSuccess(s32 type, f32 x, f32 y, f32 z);
     // A free attack grade text, or the oldest one, hidden again; null when none.
     Text* getAttackText();
@@ -1347,7 +1375,7 @@ public:
     // Set: the next success also adds NOZZLE_RUN_ENEMY_ADD_RATE to the audience.
     bool m_AddAudience = false;  // 0x640
     u8 pad_641[0x644 - 0x641];
-    // 1 once setup has run.
+    // AC_STATE_*
     s32 m_State = 0;  // 0x644
 };
 static_assert(sizeof(UIAC) == 0x650, "UIAC layout");
@@ -1358,8 +1386,14 @@ static_assert(offsetof(UIAC::Text, m_Serial) == 0x1c, "UIAC::Text layout");
 
 /** The effects UIACEffect keeps. */
 const s32 AC_EFFECT_MAX = 5;
-/** UIACEffect::Effect::m_Kind of a free effect, and its m_State: in, looping, out. */
+/** UIACEffect::Effect::m_Kind: the judgement of the input (the three kinds of "Nice" are one); none when free. */
+const s32 AC_EFFECT_KIND_NICE = 0;
+const s32 AC_EFFECT_KIND_GOOD = 1;
+const s32 AC_EFFECT_KIND_GREAT = 2;
+const s32 AC_EFFECT_KIND_WONDERFUL = 3;
+const s32 AC_EFFECT_KIND_EXCELLENT = 4;
 const s32 AC_EFFECT_KIND_NONE = 5;
+/** UIACEffect::Effect::m_State: in, looping, out. */
 const s32 AC_EFFECT_STATE_NONE = 0;
 const s32 AC_EFFECT_STATE_IN = 1;
 const s32 AC_EFFECT_STATE_LOOP = 2;
@@ -1396,7 +1430,7 @@ public:
         s32 m_State = 0;  // 0x08
         // The frames the loop runs before it ends.
         f32 m_Timer = 0.0f;  // 0x0c
-        // The kind of input shown (0 to 4); AC_EFFECT_KIND_NONE when free.
+        // AC_EFFECT_KIND_*
         s32 m_Kind = AC_EFFECT_KIND_NONE;   // 0x10
         u8 pad_14[0x18 - 0x14];
     };
@@ -1619,8 +1653,7 @@ public:
     // 1 once setup has run.
     s32 m_State = 0;  // 0x1f0
     u8 pad_1f4[0x1f8 - 0x1f4];
-    // One group in the original (main forms the group's address 0x1f8 once and stores m_Skipped at +0x14 from
-    // it in start).
+    // One struct in the original: start addresses it as one block.
     struct {
         UILayer* m_Window = nullptr;  // 0x1f8: Wdw_Arena
         UILayer* m_Check = nullptr;   // 0x200: AC_Parts_Check
@@ -1760,7 +1793,7 @@ public:
     // Shows `num` FP lost.
     void damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer);
 
-    // `= {}`: main sets each number's members in this class's constructor.
+    // `= {}`: the original sets each number's members in this class's constructor.
     Number m_Numbers[DAMAGE_NUMBER_MAX] = {};  // 0x1f0
     // The depth the next number is drawn at (50 to 80).
     f32 m_Depth = 0.0f;  // 0x49f0
@@ -1829,7 +1862,7 @@ public:
     void end(s32 mode, s32 wait);
     // Closes the ring at once (the command menu calls it when it closes the ring).
     void close();
-    // Opens the ring of `items` with the cursor `cursor` (not named in main).
+    // Opens the ring of `items` with the cursor `cursor` (name invented).
     void open(CommandCursor* cursor, CommandRingItem* items, s32 mode);
     // The frames of the ring while it opens and turns and while it closes.
     void updateOpen();
@@ -1870,8 +1903,7 @@ public:
     // RING_COMMAND_STATE_*
     s32 m_State = 0;  // 0xd80
     u8 pad_d84[0xd88 - 0xd84];
-    // The ring's work block (0xd88-0xe28): one nested struct in main (open's slot address is formed as
-    // +0xd88, then +0x78).
+    // The ring's work, one struct in the original: open addresses it as one block.
     struct {
         CommandCursor* m_Cursor = nullptr;      // 0xd88
         CommandRingItem* m_Items = nullptr;     // 0xd90
@@ -1908,12 +1940,7 @@ static_assert(offsetof(UIRingCommand, m_CenterShiftSet) == 0xec0, "UIRingCommand
 static_assert(sizeof(UIRingCommand::Button) == 0x240, "UIRingCommand::Button layout");
 static_assert(offsetof(UIRingCommand::Button, m_TextSet) == 0x234, "UIRingCommand::Button layout");
 
-/**
- * UIRingCommand::m_State: off, opening and open, closing, ended. BattleWork::m_BattleFlags2: the HP balloons
- * stay hidden (meaning not traced further).
- */
-const u32 BATTLEFLAG2_HIDE_PINCH = 0x80000;
-
+/** UIRingCommand::m_State: off, opening and open, closing, ended. */
 const s32 RING_COMMAND_STATE_NONE = 0;
 const s32 RING_COMMAND_STATE_OPEN = 1;
 const s32 RING_COMMAND_STATE_CLOSE = 2;
@@ -1926,7 +1953,7 @@ const s32 RING_COMMAND_OPEN_BACK = 10;
 /** UIRingCommand::m_ButtonFlags: drawn, in front. */
 const u32 RING_BUTTON_FLAG_DRAW = 1;
 const u32 RING_BUTTON_FLAG_FRONT = 2;
-/** UIRingCommand::m_ButtonState (meanings from updateOpen and updateClose). */
+/** UIRingCommand::m_ButtonState while the ring is open (updateOpen). */
 const s32 RING_BUTTON_STATE_WAIT = 0;    // waits its delay, then comes in
 const s32 RING_BUTTON_STATE_IN = 1;      // turns to its place
 const s32 RING_BUTTON_STATE_LEAVE = 2;   // flies to the moved locator
@@ -1935,11 +1962,18 @@ const s32 RING_BUTTON_STATE_LEFT = 4;    // turns one place left
 const s32 RING_BUTTON_STATE_RIGHT = 5;   // turns one place right
 const s32 RING_BUTTON_STATE_BACK = 10;   // back from the moved locator
 const s32 RING_BUTTON_STATE_GROW = 11;   // grows back at its place
+/** UIRingCommand::m_ButtonState while the ring closes (updateClose). */
+const s32 RING_BUTTON_CLOSE_NONE = -1;
+const s32 RING_BUTTON_CLOSE_FLY = 0;      // the chosen button flies to the moved locator
+const s32 RING_BUTTON_CLOSE_MOVED = 1;    // it waits there
+const s32 RING_BUTTON_CLOSE_JUMP = 2;     // it goes there at once
+const s32 RING_BUTTON_CLOSE_SHRINK = 10;  // another button shrinks away at its place
+const s32 RING_BUTTON_CLOSE_GONE = 11;
 
 /**
  * The break slot's state bits (OnBreakSlotFlag, BATTLE_BREAKSLOT_FLAG_*) and the turn the slot breaks in.
  */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotFlags;
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotBreakTurn;
 /** Whether the bingo of the break slot is in (IsBingoIn). */
@@ -1975,8 +2009,8 @@ public:
 static_assert(sizeof(UIScript) == 0x200, "UIScript layout");
 static_assert(offsetof(UIScript, m_State) == 0x1f0, "UIScript layout");
 
-// FAKE: src/wld/btl/ui/types.cpp refers to the GetStaticType functions, so that the nodes are reached through
-// the GOT, as when another unit defines them.
+// FAKE: src/wld/btl/ui/types.cpp refers to the GetStaticType functions, so that the type nodes are reached as from
+// another file, as in the original.
 
 /** `ui` as a T, or null when it is null or of another class. */
 template <class T>
@@ -2043,7 +2077,11 @@ const s32 UI_INDEX_AUDIENCE_ATTACK = 47;
 const s32 UI_INDEX_UP_DOWN = 48;
 /** The size of Manager::m_UIs (the last entry is not used). */
 const s32 UI_COUNT = 50;
+/** Manager::m_EntryState: the next object is entered, or has to get ready. */
+const s32 ENTRY_STATE_ENTER = 0;
+const s32 ENTRY_STATE_WAIT = 1;
 
+/** The battle's displays (UI_INDEX_*) and what they share. */
 class Manager {
 public:
     // Room for the objects, the work cleared.
@@ -2104,8 +2142,7 @@ public:
     };
     static const s32 WORK_COUNT = 9;
     Work m_Works[WORK_COUNT];  // 0x28
-    // The step of the entry sequence update runs (-1: none) and its state (0: enter the step's object, 1:
-    // wait until it is ready).
+    // The object the entry sequence update runs is at (-1: none) and ENTRY_STATE_*.
     s32 m_EntryStep;   // 0x1e40
     s32 m_EntryState;  // 0x1e44
 };
@@ -2114,7 +2151,7 @@ static_assert(offsetof(Manager, m_EntryState) == 0x1e44, "Manager layout");
 static_assert(sizeof(Manager::Work) == 0x358, "Manager::Work layout");
 static_assert(offsetof(Manager::Work, m_ExpandBuffer) == 0x154, "Manager::Work layout");
 
-/** Defined in src/script/btl/ui.cpp, where main has it. */
+/** Defined in src/script/btl/ui.cpp, as in the original. */
 template <>
 UIScript* Manager::getUI<UIScript>();
 
@@ -2169,6 +2206,12 @@ UIGuard* Manager::getUI<UIGuard>();
  */
 class UIUpDown : public UIBase {
 public:
+    // What a mark shows: attack or defence going up or down; none while it is free.
+    static const s32 UP_DOWN_KIND_ATTACK_UP = 0;
+    static const s32 UP_DOWN_KIND_DEFENSE_UP = 1;
+    static const s32 UP_DOWN_KIND_ATTACK_DOWN = 2;
+    static const s32 UP_DOWN_KIND_DEFENSE_DOWN = 3;
+    static const s32 UP_DOWN_KIND_NONE = 4;
     // One mark (0x30 bytes).
     struct Mark {
         UILayer* m_Layer = nullptr;
@@ -2177,8 +2220,8 @@ public:
         u8 pad_c[0x10 - 0xc];
         // The label of the number the mark shows (its text is set in draw).
         const char* m_Label = nullptr;  // 0x10
-        // At most 3 while the mark is in use (0 and 2 attack, 1 and 3 defence); 4 once it is done.
-        s32 m_Kind = 4;
+        // UP_DOWN_KIND_*
+        s32 m_Kind = UP_DOWN_KIND_NONE;
         s32 m_Value = 0;  // 0x1c: the number shown
         // The battle position the mark is over.
         math::Vec3 m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -2191,8 +2234,8 @@ public:
     ~UIUpDown() override;
     // Starts a free mark of `kind` showing `value` over `pos` (the GameCube game's effUpdownEntry).
     void entryMark(s32 kind, s32 value, math::Vec3 pos);
-    // FAKE: LTO ArgumentPromotion passes `math::Vec3` as three scalars (s0, s1, s2) in main;
-    // a noinline overload that takes the scalars stands in for it.
+    // The mark `kind` with the number `value` at (x, y, z).
+    // FAKE: three floats for a position: the original's function gets them one by one.
     void entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z);
 
     const UIType* getType() override;

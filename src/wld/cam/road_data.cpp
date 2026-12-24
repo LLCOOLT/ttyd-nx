@@ -1,3 +1,5 @@
+// wld::cam::RoadData: switching the curves and play models of the camera's road on and off by name.
+
 #include "wld/cam/road_data.h"
 #include "wld/cam/road_play_model_control.h"
 
@@ -6,10 +8,6 @@
 namespace wld {
 namespace cam {
 
-/**
- * Calls `func` with false for the curves called `name` (or whose name starts with it), and with `exclusive` with true
- * for all the others.
- */
 bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*, bool)>& func, bool startWith,
                             bool exclusive) const {
     CRCurve* curve = m_Curves;
@@ -47,6 +45,7 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
     s32 count = 0;
     RoadPlayModel* model = m_PlayModels;
     for (s32 i = 0; i < m_PlayModelCount; i++, model++) {
+        // BUG: true for the models whose names differ; forEachCurve compares the result with 0.
         bool match = startWith ? strncmp(model->m_Name, name, length) : strcmp(model->m_Name, name);
         if (!match) {
             if (exclusive) {
@@ -71,7 +70,6 @@ void RoadData::CurveOn(const char* name, bool startWith, bool exclusive) {
     forEachCurve(name, [](CRCurve* curve, bool other) { curve->m_IsOff = other; }, startWith, exclusive);
 }
 
-/** Finds the play model called `name` and calls `func` with it (RoadPlayModelOff and RoadPlayModelOn). */
 void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on, bool startWith, bool exclusive) {
     if (data == nullptr) {
         return;

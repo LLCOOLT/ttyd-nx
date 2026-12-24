@@ -19,8 +19,7 @@ namespace pm2 {
 
 /** The values and whether the native set them. */
 struct PrintValues {
-    // Out of line (src/msg/message.cpp) like InsertValues': inline, the optimiser reaches the first value of a
-    // WindowParam from the param's own address, where main's AddCore keeps the values' address.
+    // Defined in src/msg/message.cpp, like InsertValues'.
     PrintValues();
 
     InsertValues values;
@@ -48,7 +47,7 @@ s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const m
  * counterpart of msg::Message::setTargetChr), points it at a position, and finds where the tail of a message
  * that `unit` speaks points, from the unit.
  */
-// FAKE: names of ours for code main has inlined at the link only.
+// FAKE: invented functions: the original has their code only inside PrintCore.
 void SetTargetUnit(msg::Message& message, const wld::btl::unit::UnitHandle& unit);
 void PointTogeAt(msg::Message* message, math::Vec3 pos);
 void GetUnitTogeOffset(const wld::btl::unit::BTLUNIT* unit, f32* x, f32* y, f32* z);
@@ -88,10 +87,7 @@ s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const Wi
 s32 SelectCore(bool first, s32* window, s32* result, s32 reserved, const char* label, s32 cursor,
                const WindowParam* param, const math::Vec3* pos);
 
-/**
- * Closes the message windows the battle's Print natives opened (main has it inlined in
- * BattleWork::end).
- */
+/** Closes the message windows the battle's Print natives opened. */
 void CloseBattleMessages();
 
 }  // namespace pm2

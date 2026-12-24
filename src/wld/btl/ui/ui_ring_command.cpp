@@ -1,8 +1,9 @@
-// The ring of commands (unit wld/btl/ui/ui_ring_command).
+// The ring of commands.
 
 #include <cstring>
 
 #include "gfx/ui_gray_scale_component.h"
+#include "math/interp.h"
 #include "math/math.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
@@ -66,21 +67,19 @@ static inline s32 GetStepFrames(s32 div) {
 // FAKE: always_inline, as the game has it inlined at each placement.
 __attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
     ring->getRingCenter(&button.m_Position);
-    // FAKE: nodebug, so no DBG_VALUE of `x` ends the A57 FP balancing chain of the product (main's s4/s3).
+    // FAKE: nodebug: a debug record of `x` would change the registers of the product.
     __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f - angle);
     f32 y = s_RingHeight * math::SinRad(4.712389f - angle);
     button.m_Position = math::Vec3(button.m_Position.get_x() + x, button.m_Position.get_y() + y, y);
     button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
 }
 
-/**
- * Same as PlaceOnRing with m_Depth stored before m_Position, matching updateOpen's exact instruction schedule
- * (leaving PlaceOnRing untouched so updateClose stays O).
- */
-// FAKE: always_inline + separate copy with m_Depth before m_Position for updateOpen.
+/** Places `button` at `angle` on the ring, as PlaceOnRing does; updateOpen's copy. */
+// FAKE: a second PlaceOnRing that sets the depth before the position, the order the original has in updateOpen;
+// always_inline, as the game has it inlined at each placement.
 __attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
     ring->getRingCenter(&button.m_Position);
-    // FAKE: nodebug, so no DBG_VALUE of `x` ends the A57 FP balancing chain of the product (main's s4/s3).
+    // FAKE: nodebug: a debug record of `x` would change the registers of the product.
     __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f - angle);
     f32 y = s_RingHeight * math::SinRad(4.712389f - angle);
     button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
@@ -130,14 +129,14 @@ static inline void SetIconAnime(UIRingCommand::Button& button, const char* icon)
     }
 }
 
-/** Gives a button its default pose (channel 1) and stops its blend. */
+/** Gives the button layout `layer` its default pose (channel 1) and stops its blend. */
 static inline void SetDefault(UILayer* layer) {
     layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
     layer->setAnimeFrame(0.0f, 1);
     layer->setAnimeSpeed(0.0f, 1);
 }
 
-/** The same for a ring button, its layer read at each call. */
+/** Gives `button` its default pose (channel 1) and stops its blend. */
 static inline void SetDefault(UIRingCommand::Button& button) {
     button.m_Layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
     button.m_Layer->setAnimeFrame(0.0f, 1);
@@ -155,13 +154,13 @@ const UIType* UIRingCommand::getType() {
 void UIRingCommand::entry() {
     m_State = RING_COMMAND_STATE_NONE;
     // Clears everything from m_Cursor to m_Unused at once.
-    // FAKE: the address is taken before m_Unused's store: main stores it after the memset's arguments.
+    // FAKE: the address is taken before m_Unused's store, as in the original.
     void* cursor = &m_Cursor;
     m_Unused = 0;
     std::memset(cursor, 0, 0x123);
     s_RingWidth = sac::GetParam("RING_COMMAND_WIDTH");
     s_RingHeight = sac::GetParam("RING_COMMAND_HEIGHT");
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         m_Buttons[i].m_TextSet = false;
@@ -174,7 +173,7 @@ void UIRingCommand::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX - 1; i++) {
         Button& button = m_Buttons[i];
@@ -188,9 +187,8 @@ void UIRingCommand::entry() {
         addChild(button.m_Layer);
         button.m_Layer->load("base", "ui/battle", "Btn_Main");
     }
-    // FAKE: the last button is written out, its position set before m_TextSet. The zero and (1, 1, 1)
-    // constants live across all the buttons; with the last zero store earlier, the zero's live range is the
-    // shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
+    // FAKE: the last button is written out, its position set before m_TextSet: that decides the registers of the
+    // constants used for all buttons.
     {
         Button& button = m_Buttons[RING_COMMAND_BUTTON_MAX - 1];
         button.m_Layer = nullptr;
@@ -242,9 +240,8 @@ void UIRingCommand::update() {
 }
 
 /** The component that draws `model` in grey, or null. */
-// FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
-// keeps getCurrentObj's empty test and passes a null model into the component search (as in
-// UICommandList::draw).
+// The gray scale component of a button's model.
+// FAKE: a function of its own keeps getCurrentObj's empty test apart from the search (as in UICommandList::draw).
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
@@ -293,13 +290,13 @@ static void DrawChangeButton(UIRingCommand* ui) {
 }
 
 /** The text (once) and the gray scale of a button's icon. */
-// FAKE: left with external linkage, so it is inlined only at the link and the ring loop's early exit keeps
-// one tail before that. No copy in main.
+// Sets the face of button `index` of the ring.
+// FAKE: not static: draw then has it inlined late, which keeps the ring loop's early end in one place.
 void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
     if (!button.m_TextSet) {
         button.m_TextSet = true;
-        button.m_Layer->setText(ui->m_Items[index].m_Layout, "Txt_Action", 0x20000, 1.0f);
-        button.m_Layer->setText("Battle_Btn_Main_11", "Txt_Monoshiri", 0x20000, 1.0f);
+        button.m_Layer->setText(ui->m_Items[index].m_Layout, "Txt_Action", TEXT_FLAG_BLACK, 1.0f);
+        button.m_Layer->setText("Battle_Btn_Main_11", "Txt_Monoshiri", TEXT_FLAG_BLACK, 1.0f);
     }
     // The icon turns gray for an entry that is not enabled.
     if (button.m_Layer->m_ModelCreated) {
@@ -312,8 +309,8 @@ void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) 
 }
 
 /** UIRingCommand::draw's body after its state test. */
-// FAKE: left with external linkage, so it is inlined only at the link (the order of its loops' counters needs
-// that). No copy in main.
+// Draws the ring's buttons.
+// FAKE: not static: draw then has it inlined late, which gives its loops the original's counters.
 void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
     CommandWork* command = g_BattleWork->m_Command;
@@ -362,7 +359,7 @@ void DrawRing(UIRingCommand* ui) {
     }
 
     // The HP balloons and their loops.
-    if (!(g_BattleWork->m_BattleFlags2 & BATTLEFLAG2_HIDE_PINCH)) {
+    if (!(g_BattleWork->m_BattleFlags2 & BATTLE_FLAG2_NO_PINCH_DANGER)) {
         bool danger = false;
         bool pinch = false;
         unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -374,15 +371,15 @@ void DrawRing(UIRingCommand* ui) {
                 ui->m_PinchPanel->changeAnime("Balloon_CautionHP_HP1on", 1, 0, 0.0f);
                 if (!ui->m_PinchTextSet[0]) {
                     ui->m_PinchTextSet[0] = true;
-                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", 0x20000, 1.0f);
-                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", 0x20000, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", TEXT_FLAG_BLACK, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", TEXT_FLAG_BLACK, 1.0f);
                 }
             } else {
                 ui->m_PinchPanel->changeAnime("Balloon_CautionHP_HP5on", 1, 0, 0.0f);
                 if (!ui->m_PinchTextSet[1]) {
                     ui->m_PinchTextSet[1] = true;
-                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", 0x20000, 1.0f);
-                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", 0x20000, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", TEXT_FLAG_BLACK, 1.0f);
+                    ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", TEXT_FLAG_BLACK, 1.0f);
                 }
             }
             // Set after the texts, so each arm above ends in its own calls.
@@ -407,16 +404,16 @@ void DrawRing(UIRingCommand* ui) {
                 ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_HP1on", 1, 0, 0.0f);
                 if (!ui->m_PinchTextSet[2]) {
                     ui->m_PinchTextSet[2] = true;
-                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", 0x20000, 1.0f);
-                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", 0x20000, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1", TEXT_FLAG_BLACK, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP1", "Txt_HP1_Shadow", TEXT_FLAG_BLACK, 1.0f);
                 }
             } else {
                 pinch = true;
                 ui->m_PartyPinchPanel->changeAnime("Balloon_CautionHP_HP5on", 1, 0, 0.0f);
                 if (!ui->m_PinchTextSet[3]) {
                     ui->m_PinchTextSet[3] = true;
-                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", 0x20000, 1.0f);
-                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", 0x20000, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5", TEXT_FLAG_BLACK, 1.0f);
+                    ui->m_PartyPinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", TEXT_FLAG_BLACK, 1.0f);
                 }
             }
             f32 side = party->m_HomePosition.get_x() < -120.0f ? -128.0f : 128.0f;
@@ -533,7 +530,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
             if (m_ButtonSlot[index] >= cursor->m_Num) {
                 m_ButtonSlot[index] -= cursor->m_Num;
             }
-            // The index moves on before the last button's exit (main keeps the sum for the wrap test).
+            // The index moves on before the last button's exit; the wrap test uses it again.
             m_ButtonFlags[index++] = 0;
             if (i + 2 >= cursor->m_Num) {
                 break;
@@ -764,9 +761,11 @@ void UIRingCommand::updateOpen() {
             f32 targetX = center.get_x() + x;
             f32 targetY = center.get_y() + y;
             button.m_Position.set_x(
-                IntplValue(button.m_Position.get_x(), targetX, 4, (s32)m_ButtonTimer[i], GetStepFrames(5), false));
+                IntplValue(button.m_Position.get_x(), targetX, math::MOVE_TYPE_DECEL, (s32)m_ButtonTimer[i],
+                           GetStepFrames(5), false));
             button.m_Position.set_y(
-                IntplValue(button.m_Position.get_y(), targetY, 4, (s32)m_ButtonTimer[i], GetStepFrames(5), false));
+                IntplValue(button.m_Position.get_y(), targetY, math::MOVE_TYPE_DECEL, (s32)m_ButtonTimer[i],
+                           GetStepFrames(5), false));
             button.m_Depth = depth;
             m_ButtonTimer[i] += GetFieldTimeStep();
             if (12.0f < m_ButtonTimer[i] && button.m_Layer->isAnimeLooped(0)) {
@@ -808,14 +807,16 @@ void UIRingCommand::updateClose() {
     for (s32 i = 0; i < cursor->m_Num; i++) {
         Button& button = m_Buttons[i];
         switch (m_ButtonState[i]) {
-        case 0: {
+        case RING_BUTTON_CLOSE_FLY: {
             // Flies to the moved locator, then waits there.
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT;
             math::Vec3 moved = m_Layout->getLocatorWorldPos("Lct_Btn_Main_Moved");
             button.m_Position.set_x(
-                IntplValue(button.m_Position.get_x(), moved.get_x(), 4, (s32)m_ButtonTimer[i], GetStepFrames(5), false));
+                IntplValue(button.m_Position.get_x(), moved.get_x(), math::MOVE_TYPE_DECEL, (s32)m_ButtonTimer[i],
+                           GetStepFrames(5), false));
             button.m_Position.set_y(
-                IntplValue(button.m_Position.get_y(), moved.get_y(), 4, (s32)m_ButtonTimer[i], GetStepFrames(5), false));
+                IntplValue(button.m_Position.get_y(), moved.get_y(), math::MOVE_TYPE_DECEL, (s32)m_ButtonTimer[i],
+                           GetStepFrames(5), false));
             if (3.0f <= m_ButtonTimer[i]) {
                 m_Moved = 1;
             }
@@ -825,7 +826,7 @@ void UIRingCommand::updateClose() {
                     button.m_Layer->hideLocator("Txt_Action");
                     button.m_Layer->showLocator("Txt_Monoshiri");
                 }
-                m_ButtonState[i] = 1;
+                m_ButtonState[i] = RING_BUTTON_CLOSE_MOVED;
             } else {
                 if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
@@ -834,11 +835,11 @@ void UIRingCommand::updateClose() {
             }
             break;
         }
-        case 1:
+        case RING_BUTTON_CLOSE_MOVED:
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT;
             m_Moved = 1;
             break;
-        case 2: {
+        case RING_BUTTON_CLOSE_JUMP: {
             // At the moved locator at once.
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT;
             button.m_Position = m_Layout->getLocatorWorldPos("Lct_Btn_Main_Moved");
@@ -851,24 +852,24 @@ void UIRingCommand::updateClose() {
                     button.m_Layer->hideLocator("Txt_Action");
                     button.m_Layer->showLocator("Txt_Monoshiri");
                 }
-                m_ButtonState[i] = 1;
+                m_ButtonState[i] = RING_BUTTON_CLOSE_MOVED;
             }
             break;
         }
-        case 10: {
+        case RING_BUTTON_CLOSE_SHRINK: {
             // Shrinks away at its place.
             m_ButtonFlags[i] = (m_ButtonFlags[i] & ~(RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT)) |
                                RING_BUTTON_FLAG_DRAW;
             PlaceOnRing(this, button, GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
             f32 scale = m_ButtonTimer[i] * -0.1f + 1.0f;
             if (scale <= 0.0f) {
-                m_ButtonState[i] = 11;
+                m_ButtonState[i] = RING_BUTTON_CLOSE_GONE;
             }
             button.m_Scale = math::Vec3(scale, scale, 1.0f);
             m_ButtonTimer[i] += GetFieldTimeStep();
             break;
         }
-        case 11:
+        case RING_BUTTON_CLOSE_GONE:
             m_ButtonFlags[i] &= ~RING_BUTTON_FLAG_DRAW;
             if (button.m_Layer->isShow()) {
                 button.m_Layer->hide();
@@ -898,7 +899,7 @@ void UIRingCommand::close() {
             button.m_Layer->changeAnime("Btn_Main_Out", 0, 0, 0.0f);
         }
         button.m_TextSet = false;
-        m_ButtonState[i] = -1;
+        m_ButtonState[i] = RING_BUTTON_CLOSE_NONE;
     }
     m_State = RING_COMMAND_STATE_CLOSE;
 }
@@ -914,14 +915,14 @@ void UIRingCommand::reopen() {
         m_ButtonSlot[index] = i;
         m_ButtonFlags[index] = RING_BUTTON_FLAG_DRAW;
         if (i == cursor->m_Num - 1) {
-            m_ButtonState[index] = 1;
+            m_ButtonState[index] = RING_BUTTON_CLOSE_MOVED;
             if (std::strcmp(button.m_Layer->getAnimeName(0), "Btn_Main_Out2") == 0) {
                 button.m_Layer->changeAnime("Btn_Main_In2", 0, 1, 0.0f);
             } else if (std::strcmp(button.m_Layer->getAnimeName(0), "Btn_Main_Out2_Iconoff") == 0) {
                 button.m_Layer->changeAnime("Btn_Main_Iconoff_Move", 0, 1, 0.0f);
             }
         } else {
-            m_ButtonState[index] = 11;
+            m_ButtonState[index] = RING_BUTTON_CLOSE_GONE;
         }
         button.m_Layer->show();
         button.m_TextSet = false;
@@ -941,8 +942,8 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
         index = index + 1 < num ? index + 1 : 0;
     }
     UILayer* layer = ring->m_Buttons[index].m_Layer;
-    // FAKE: branch weight and a barrier in one arm: main picks the name with a branch after the vtable load.
-    // The call through the member pointer loads the callee before the arguments are evaluated.
+    // FAKE: a branch weight and a barrier in one arm: the original picks the name with a branch. The call through the
+    // member pointer looks the function up before the arguments are worked out.
     (layer->*&UILayer::changeAnime)(
         __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; }) : "Btn_Main_Out2", 0, 1, 0.0f);
 }
@@ -952,7 +953,7 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    // FAKE: branch weight: main falls into the cursor-out arm.
+    // FAKE: a branch weight: the cursor-out arm comes first in the original.
     if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {
@@ -967,7 +968,7 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     m_PinchPanel->deleteAnime(0);
     m_PartyPinchPanel->hide();
     m_PartyPinchPanel->deleteAnime(0);
-    // Written out (not StopLoop): each Fade temporary keeps its own stack slot, as in main.
+    // Written out (not StopLoop): each Fade keeps its own place on the stack, as in the original.
     if (m_DangerSe.isValid()) {
         snd::se::Stop(m_DangerSe, snd::Fade(0.0f));
         m_DangerSe.clear();
@@ -984,7 +985,7 @@ void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    // FAKE: branch weight: main falls into the cursor-out arm.
+    // FAKE: a branch weight: the cursor-out arm comes first in the original.
     if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {

@@ -100,8 +100,7 @@ s32 GetItemIndex(const char* id) {
     return static_cast<s32>(FindItemIndex(id));
 }
 
-// FAKE: a second copy of GetItemIndex: inlined into badgeshop::GetSpecialZaikoCount, where main
-// merges the two results at 32 bits.
+// FAKE: a second GetItemIndex, for badgeshop::GetSpecialZaikoCount.
 s32 GetItemIndexNarrow(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {
         return -1;

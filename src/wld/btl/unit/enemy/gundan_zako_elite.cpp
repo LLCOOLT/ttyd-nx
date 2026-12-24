@@ -1,4 +1,4 @@
-// The battle unit data file enemy/gundan_zako_elite: fixed data for the battle data module.
+// The battle unit data file enemy/gundan_zako_elite (Elite X-Naut): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,7 +14,7 @@ data::BATTLEDATA gundan_zako_elite_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gundan_zako_elite("ENEMY_GUNDAN_ZAKO_ELITE_BASIC_PARAM", 0,
+data::UNITFIXDATA unit_gundan_zako_elite("ENEMY_GUNDAN_ZAKO_ELITE_BASIC_PARAM", UNITATTR_NULL,
                                          "ENEMY_GUNDAN_ZAKO_ELITE_REGIST_STATUS", 1, "gundanZakoElite_parts",
                                          "gundanZakoElite_init_event", gundan_zako_elite_data_table);
 

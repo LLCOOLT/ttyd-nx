@@ -1,4 +1,4 @@
-// What owns the battle's effects (wld::btl::effect::Manager) and the effects' entry functions.
+// What owns the battle's effects (wld::btl::effect::Manager) and the functions that start an effect.
 
 #include <cstring>
 #include <new>
@@ -15,7 +15,7 @@ namespace wld {
 namespace btl {
 namespace effect {
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline EffectHandle::EffectHandle(Effect* object) : Handle<Effect>(object) {}
@@ -50,9 +50,8 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     return EffectHandle(effect);
 }
 
-// FAKE: Finish with the handle test split as the original has it for the scaled Entry (the id read
-// through the handle's own address).
-/** The handle of the effect just made. */
+/** Finish, for the Entry with a scale. */
+// FAKE: written another way: the original reads the id through the address of the handle here.
 EffectHandle FinishSplit(Manager* owner, Effect* effect) {
     eft::Handle* handle = &effect->m_Handle;
     bool valid = false;
@@ -94,10 +93,8 @@ Effect* Manager::find(const char* name) {
     return nullptr;
 }
 
-// FAKE: the 0x14-byte handle copy written as head, id word and tail pieces, each loaded just before it
-// is needed. A plain assignment right after the call stores the tail first; the original stores the head
-// first, then the id word, then the tail.
 /** dst = src. */
+// FAKE: copied in three pieces from the front, because the original stores them in that order.
 static inline void AssignHeadFirst(eft::Handle& dst, const eft::Handle& src) {
     u64 a, b;
     u32 c;

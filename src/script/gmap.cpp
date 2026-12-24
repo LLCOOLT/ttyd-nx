@@ -464,10 +464,10 @@ static bool LinkCheckWalk(const as::string& id) {
         return false;
     }
     u32 event = wld::fld::player::GetMario()->m_Flags->event;
-    if (event & 2) {
+    if (event & wld::fld::player::EVENT_ENTER) {
         return link->m_Walk[0];
     }
-    if (event & 4) {
+    if (event & wld::fld::player::EVENT_EXIT) {
         return link->m_Walk[1];
     }
     return false;
@@ -536,8 +536,8 @@ static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::strin
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     if (link->getType() == LINK_TYPE_DOKAN || link->getType() == LINK_TYPE_DOKAN_BG) {
         lobj = link->m_DokanLobj.c_str();
-        // FAKE: keep link + 0x140 in a register across anim= so camera's inline buffer forms ldr x9, [x19], #9.
-        // Three chained asms push the load's depth past the post-RA scheduler's latency, so the inline add goes first.
+        // FAKE: no code; keeps the address of the pipe's animation name at hand over the assignment above.
+        // Three in a row, so that the addition comes first.
         const u8* p = reinterpret_cast<const u8*>(&link->m_DokanAnim) + 0x10;
         FAKE_VALUE(p);
         FAKE_VALUE(p);
@@ -643,17 +643,17 @@ static bool LinkCheckSameMap() {
 }
 
 /**
- * Whether the map the player leaves to is in the same group as this one (the groups of the map data, or
- * their names).
+ * Whether the map Mario leaves for, or comes from, is in the same group as this one (the groups of the map
+ * data, or their names).
  */
 static bool LinkCheckSameGroup() {
     as::Context::current()->done();
-    // Mario's event flags: bit 2 takes the next map from the link the player arrives by, bit 1 the
-    // course id the links kept.
+    // While Mario leaves, the other map is the one behind the link; while he comes in, it is the one he was
+    // on before.
     u32 events = wld::fld::player::g_Manager->find("mario")->m_Flags->event;
     const wld::fld::gmap::MapData* there;
     const wld::fld::gmap::MapData* here;
-    if (events & 4) {
+    if (events & wld::fld::player::EVENT_EXIT) {
         wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
         const char* next;
         // A switch (bit tests 0x32 and 0xc, the default unlikely), not the hand-written masks.
@@ -682,7 +682,7 @@ static bool LinkCheckSameGroup() {
         here = wld::fld::gmap::FindMapData(wld::fld::g_Manager->m_MapData->m_MapId,
                                            wld::fld::g_Manager->m_MapData->m_Group);
         there = wld::fld::gmap::FindMapData(next, wld::fld::g_Manager->m_MapData->m_Group);
-    } else if (events & 2) {
+    } else if (events & wld::fld::player::EVENT_ENTER) {
         as::string course = wld::fld::g_Manager->m_MaplinkManager->m_LastCourseId;
         if (course.empty()) {
             here = nullptr;

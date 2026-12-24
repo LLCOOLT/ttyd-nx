@@ -52,6 +52,13 @@ const s32 REGION_AMERICA = 2;
 const s32 REGION_EUROPE = 4;
 const s32 REGION_ASIA = 8;
 
+// Manager::m_Phase. Names invented.
+const s32 CREDIT_PHASE_LOAD = 0;
+const s32 CREDIT_PHASE_READY = 1;  // loaded, or stopped by End
+const s32 CREDIT_PHASE_START = 2;  // Begin was called: from the top at the next frame
+const s32 CREDIT_PHASE_PLAY = 3;
+const s32 CREDIT_PHASE_END = 4;    // all credits have been handed out
+
 /** The column of a credits line that holds the value for `region` (the table; Japan's is the default). */
 static s32 RegionColumn(s32 region) {
     switch (region) {
@@ -85,8 +92,7 @@ static inline void InsertEnd(Manager* manager) {
     end.scaleRegion1 = 0.0f;
     end.baseX = 0.0f;
     end.align = ALIGN_CENTER;
-    // FAKE: keeps the align store apart from the next two (main stores moveType and animeChannel as one
-    // zero doubleword); no code.
+    // FAKE: no code; keeps the store of the align apart from the next two.
     FAKE_BARRIER();
     end.moveType = 0;
     end.animeChannel = 0;
@@ -94,8 +100,7 @@ static inline void InsertEnd(Manager* manager) {
 }
 
 /** Starts the process of the staff credits, unless it runs already. */
-// FAKE: noinline: main's Create() calls it; with sys::proc::Manager::find a call at compile time
-// Create is small enough for clang to inline it.
+// FAKE: noinline: the game's Create() calls it; without the mark clang would inline it.
 __attribute__((noinline)) void StartProcess() {
     sys::proc::Manager* procs = sys::proc::g_Manager;
     if (procs->find(Manager::NAME) != nullptr) {
@@ -110,7 +115,7 @@ __attribute__((noinline)) void StartProcess() {
 }
 
 Manager::Manager()
-    : m_Loaded(false), m_Phase(0), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
+    : m_Loaded(false), m_Phase(CREDIT_PHASE_LOAD), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
       m_LastPairCount(0), m_Region(REGION_JAPAN), m_Credits(), m_ScrollSpeed(0.0f),
       m_OnePersonHeight(0.0f), m_CompanyHeight(0.0f), m_PartHeight(0.0f), m_CenterSpace(0.0f), m_Time(0.0f),
       m_OnePersonInterval(0.0f), m_CompanyInterval(0.0f), m_PartInterval(0.0f), m_ScreenTime(0.0f),
@@ -122,55 +127,55 @@ Manager::Manager()
     } else {
         // The region of each language of the console (nn::settings::Language order).
         switch (sys::g_Language) {
-        case 0:
+        case 0:  // Japanese
             m_Region = REGION_JAPAN;
             break;
-        case 1:
+        case 1:  // American English
             m_Region = REGION_AMERICA;
             break;
-        case 2:
+        case 2:  // French
             m_Region = REGION_EUROPE;
             break;
-        case 3:
+        case 3:  // German
             m_Region = REGION_EUROPE;
             break;
-        case 4:
+        case 4:  // Italian
             m_Region = REGION_EUROPE;
             break;
-        case 5:
+        case 5:  // Spanish
             m_Region = REGION_EUROPE;
             break;
-        case 6:
+        case 6:  // Chinese
             m_Region = REGION_ASIA;
             break;
-        case 7:
+        case 7:  // Korean
             m_Region = REGION_ASIA;
             break;
-        case 8:
+        case 8:  // Dutch
             m_Region = REGION_EUROPE;
             break;
-        case 9:
+        case 9:  // Portuguese
             m_Region = REGION_EUROPE;
             break;
-        case 10:
+        case 10:  // Russian
             m_Region = REGION_EUROPE;
             break;
-        case 11:
+        case 11:  // Taiwanese
             m_Region = REGION_ASIA;
             break;
-        case 12:
+        case 12:  // British English
             m_Region = REGION_EUROPE;
             break;
-        case 13:
+        case 13:  // Canadian French
             m_Region = REGION_AMERICA;
             break;
-        case 14:
+        case 14:  // Latin American Spanish
             m_Region = REGION_AMERICA;
             break;
-        case 15:
+        case 15:  // Simplified Chinese
             m_Region = REGION_ASIA;
             break;
-        case 16:
+        case 16:  // Traditional Chinese
             m_Region = REGION_ASIA;
             break;
         }
@@ -196,8 +201,8 @@ Manager::~Manager() {
     m_Credits.clear();
 }
 
-// The layout scenes of the field's 2D and of the fade, which the credits hide.
-// FAKE: noinline, so that it stays a call, as in main.
+/** The layout scenes of the field's 2D and of the fade, which the credits hide. */
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     gfx::RenderObj* fade = renderer->find<gfx::RenderObj>("fade_scene");
@@ -211,18 +216,18 @@ __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     m_CreditVisible = visible;
 }
 
-/** The first frame marks the credits loaded; Begin's phase 2 restarts them from the top. */
+/** The first frame marks the credits loaded; after Begin they start again from the top. */
 bool Manager::exec() {
     switch (m_Phase) {
-    case 0:
+    case CREDIT_PHASE_LOAD:
         m_PairCount = 0;
         m_LastPairCount = 0;
-        m_Phase = 1;
+        m_Phase = CREDIT_PHASE_READY;
         m_Loaded = true;
         break;
-    case 2:
+    case CREDIT_PHASE_START:
         m_CurrentId = 0;
-        m_Phase = 3;
+        m_Phase = CREDIT_PHASE_PLAY;
         m_PlayTime = 0.0f;
         break;
     }
@@ -230,7 +235,7 @@ bool Manager::exec() {
 }
 
 /** Loads the credits anew and starts them from the beginning. */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) void Manager::reload() {
     m_LoadTime = 0.0f;
     load();
@@ -672,15 +677,15 @@ static bool Next() {
     s32 phase = manager->m_Phase;
     s32 index = manager->m_CurrentId;
     bool waiting = false;
-    if (phase == 3) {
+    if (phase == ui::staffcredit::CREDIT_PHASE_PLAY) {
         if ((size_t)(s64)index >= manager->m_Credits.size()) {
-            manager->m_Phase = 4;
+            manager->m_Phase = ui::staffcredit::CREDIT_PHASE_END;
             waiting = true;
         }
-    } else if ((size_t)(s64)index >= manager->m_Credits.size() || phase != 4) {
+    } else if ((size_t)(s64)index >= manager->m_Credits.size() || phase != ui::staffcredit::CREDIT_PHASE_END) {
         waiting = true;
     } else {
-        manager->m_Phase = 3;
+        manager->m_Phase = ui::staffcredit::CREDIT_PHASE_PLAY;
     }
     if (!waiting && !(credits[index].startTime <= manager->m_PlayTime)) {
         waiting = true;
@@ -689,7 +694,7 @@ static bool Next() {
         as::Context::running()->wait();
         return true;
     }
-    // Entries of the first four types that scrolled out of the screen are skipped.
+    // Lines of text (CREDIT_PART to CREDIT_ONEPERSON) that scrolled out of the screen are skipped.
     f32 threshold = manager->m_PlayTime + -1200.0f / manager->m_ScrollSpeed;
     while ((size_t)(s64)index < manager->m_Credits.size()) {
         const ui::staffcredit::Credit& credit = credits[index];
@@ -702,7 +707,7 @@ static bool Next() {
     manager->m_CurrentId = index + 1;
     ui::staffcredit::Credit* current = &credits[index];
     manager->m_Current = current;
-    bool more = current->type != 11;
+    bool more = current->type != Manager::CREDIT_END;
     as::Context::current()->done();
     return more;
 }
@@ -751,8 +756,8 @@ static void SetPlayTimeFrame(f32 frame) {
 static void Begin() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
-        if (manager->m_Phase == 1) {
-            manager->m_Phase = 2;
+        if (manager->m_Phase == ui::staffcredit::CREDIT_PHASE_READY) {
+            manager->m_Phase = ui::staffcredit::CREDIT_PHASE_START;
         }
         as::Context::current()->done();
     }
@@ -763,7 +768,7 @@ static void Begin() {
 static void End() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
-        manager->m_Phase = 1;
+        manager->m_Phase = ui::staffcredit::CREDIT_PHASE_READY;
         as::Context::current()->done();
     }
     as::Context::current()->done();

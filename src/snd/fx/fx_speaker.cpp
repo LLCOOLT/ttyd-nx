@@ -98,6 +98,7 @@ FxSpeaker::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Sets the sample rate of every band and switches the bands off. */
 void FxSpeaker::BiQuad4::SetSampleRate(uint16_t rate) {
     for (int i = 0; i < FILTER_COUNT; i++) {
         for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
@@ -114,6 +115,7 @@ FxSpeaker::BiQuad4::~BiQuad4() {
     }
 }
 
+/** The level of filter `index` on channel `channel`, in decibels. */
 float FxSpeaker::GetLevel(int index, int channel) {
     m_Mutex.Lock();
     float level = m_Meters[channel][index].level;

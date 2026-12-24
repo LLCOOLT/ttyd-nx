@@ -1,4 +1,4 @@
-// The battle unit data file enemy/basabasa: fixed data for the battle data module.
+// The battle unit data file enemy/basabasa (Swooper): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,8 +27,9 @@ data::BATTLEDATA basabasa_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_basabasa("ENEMY_BASABASA_BASIC_PARAM", 0x4040002, "ENEMY_BASABASA_REGIST_STATUS", 1,
-                                "btl_basabasa_parts", "btl_basabasa_init_event", basabasa_data_table);
+data::UNITFIXDATA unit_basabasa("ENEMY_BASABASA_BASIC_PARAM", UNITATTR_Ceil | UNITATTR_Leader | UNITATTR_LookCamera,
+                                "ENEMY_BASABASA_REGIST_STATUS", 1, "btl_basabasa_parts", "btl_basabasa_init_event",
+                                basabasa_data_table);
 
 }  // namespace enemy
 }  // namespace unit

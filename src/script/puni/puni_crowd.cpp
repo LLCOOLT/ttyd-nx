@@ -1,4 +1,4 @@
-// The Great Tree's puni system: the crowd models of the characters it creates, their update and their
+// The Great Tree's Puni system: the crowd models of the characters it creates, their update and their
 // show and hide (mri::g_PuniScriptWork). Including wld/fld/map/mri.h gives it the static initialiser of
 // the shared tables.
 
@@ -25,14 +25,15 @@
 #include "wld/manager.h"
 #include "wld/system.h"
 
-
 namespace mri {
 
 // The work's definition: its destructor is the one the static initialiser registers.
 PuniScriptWork g_PuniScriptWork;
 
-// The table CreatePunis points m_Pattern at (.data). Incomplete: only its first 0x20 halfwords are given
-// (Unknown: its size and reader); only CreatePunis refers to it.
+/**
+ * The table CreatePunis points m_Pattern at (.data). Incomplete: only its first 0x20 halfwords are given
+ * (Unknown: its size and reader); only CreatePunis refers to it.
+ */
 static u16 g_PuniPattern[0x20] = {
     0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
     0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
@@ -45,7 +46,7 @@ static u16 g_PuniPattern[0x20] = {
  * ends it): one crowd model (ExtObj) per name, an instance set per character of that name.
  */
 void CreatePunis(s32 count, const char* table, void (*init)(), void (*update)(), void (*draw)()) {
-    // The parameter is a char pointer: main's code differs with a pointer to the struct.
+    // The parameter is a char pointer: the game's code differs with a pointer to the struct.
     const PuniMotionFrame* frames = reinterpret_cast<const PuniMotionFrame*>(table);
     // The number of characters of each model.
     std::map<std::string, s32> counts;
@@ -228,7 +229,7 @@ void ExtDispOff() {
 }
 
 /** One frame of the Punies: runs their script, turns them to the camera and draws them. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UpdatePuniSystem() {
     if (pouch::g_PouchData->inBattle) {
         return;
@@ -300,7 +301,7 @@ draw:
         while (dispDir >= 360.0f) {
             dispDir -= 360.0f;
         }
-        // FAKE: volatile reads of the table: main loads each value before m_Matrix.
+        // FAKE: volatile reads of the table: the game loads each value before m_Matrix.
         f32 c = const_cast<const volatile f32*>(s_SinTableDeg)[static_cast<s32>(dispDir + 90.0f)];
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[2]).set_z(c);
         f32 s = const_cast<const volatile f32*>(s_SinTableDeg)[static_cast<s32>(dispDir)];
@@ -348,7 +349,7 @@ draw:
             gfx::models::ExtObj* model = found->second;
             s32 index = model->m_InstanceCount;
             gfx::models::ExtObj::Instance* instance = &model->m_Instances[index];
-            // FAKE: main computes the instance's address before it counts it.
+            // FAKE: the game computes the instance's address before it counts it.
             FAKE_VALUE(index);
             FAKE_VALUE(index);
             FAKE_VALUE(index);

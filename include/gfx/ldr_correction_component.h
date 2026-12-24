@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::LdrCorrectionComponent (RTTI name): draws one shape of a model with the "correct_preview" filter
+// gfx::LdrCorrectionComponent: draws one shape of a model with the "correct_preview" filter
 // shader, reading the "pre_hud" colour buffer and the "LdrCorrectionFilter" render object's constants. Member
 // names are invented.
 

@@ -1,5 +1,5 @@
-// The battle unit data file party/barrel (Admiral Bobbery): fixed data for the battle data module, and the
-// flight of his thrown bomb. The file name is invented after the data's names.
+// The battle unit data file party/barrel (Admiral Bobbery): fixed data for the battle data module, and the flight of
+// the Bob-ombs of his Bomb Squad. The file name is invented after the data's names.
 
 #include <cmath>
 
@@ -17,9 +17,6 @@ namespace wld {
 namespace btl {
 namespace unit {
 
-// The unit kind the throw counts to spread the shots' directions (BTLUNIT::m_KindId).
-const s32 KIND_ID_SHOT_SPREAD = 3;
-
 namespace party {
 
 /**
@@ -36,11 +33,11 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
         unit->m_MovePosition = unit->m_Position;
         s32 count = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            if (wp->m_Units[i] != nullptr && wp->m_Units[i]->m_KindId == KIND_ID_SHOT_SPREAD) {
+            if (wp->m_Units[i] != nullptr && wp->m_Units[i]->m_KindId == UNITKIND_NPC) {
                 count++;
             }
         }
-        // Straight along +X (90), fanned out one degree per shot.
+        // Straight to the right, fanned out one degree per shot (the NPCs of a battle are the shots).
         unit->m_MoveAngle = wld::AngleABf(0.0f, 0.0f, 1.0f, 0.0f) + static_cast<f32>(static_cast<s32>(id) % count);
         unit->m_FallAccel = 0.2f;
         f32 radians = nn::util::DegreeToRadian(static_cast<f32>(angle));
@@ -50,7 +47,8 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
     }
     f32 time = pouch::g_PouchData->fieldTimeStep;
     // Steps of at most one frame.
-    // FAKE: the landing test is the negated rise test, and the step is taken off with its own fmin.
+    // FAKE: the landing test is written as `!(posY > floor)`, and the step is worked out again to take it off, because
+    // only so the code comes out as in the original.
     f32 floor;
     f32 posY;
     if (time > 0.0f) {
@@ -95,7 +93,7 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
 }
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyBarrel_weapons[] = {
     "PARTY_WEAPON_PBM_NORMAL",
     "PARTY_WEAPON_PBM_LV1",
@@ -103,11 +101,8 @@ __attribute__((used)) const char* partyBarrel_weapons[] = {
     "PARTY_WEAPON_PBM_LV3",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyBarrel_weapons);
 }
@@ -130,7 +125,7 @@ data::BATTLEDATA barrel_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", 0x2000000, "PARTY_BARREL_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", UNITATTR_HPGaugeOff, "PARTY_BARREL_REGIST_STATUS", 1,
                               "unitpartsdata_Party_Barrel", "partyBarrel_init_event", barrel_data_table);
 
 }  // namespace party

@@ -57,7 +57,7 @@ struct ShapePairContext {
     CollisionStep* m_Step;
     u32 m_Flags;
 };
-/** Tests every shape of `step` against the ones after it (in shape_visit.cpp). */
+/** Tests every plain shape of `step` against all the others (in shape_visit.cpp). */
 void VisitShapePairs(CollisionStep* step, u32 flags);
 
 /**

@@ -1,4 +1,4 @@
-// The explanation window of the action commands (unit wld/btl/ui/ui_help_ac).
+// The explanation window of the action commands.
 
 #include "pouch/pouch.h"
 #include "wld/btl/ac.h"
@@ -8,9 +8,6 @@
 namespace wld {
 namespace btl {
 namespace ui {
-
-/** The BattleWork::m_BattleFlags bit of the action-command master's practice. */
-static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 UIHelpAC::~UIHelpAC() {}
 
@@ -54,25 +51,26 @@ void UIHelpAC::update() {
     }
 }
 
-/**
- * Each state has its own copy of the text block (machine tail merging joins them): with two uses of 0x20010
- * constant hoisting takes it as the base and gets 0x20001 by `sub #0xf` in the master's block.
- */
+/** Draws the help text. Each state has its own copy of the text block, as in the original. */
 void UIHelpAC::draw() {
     if (m_State == HELP_AC_STATE_END) {
         if (g_ACHelpDisp.m_Message != nullptr) {
             m_Explain->show();
-            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
-            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
-                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", TEXT_FLAG_BLACK | TEXT_FLAG_TOP_LEFT, 1.0f);
+            if ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) &&
+                g_ACHelpDisp.m_State != ACHELP_STATE_LIST_PARTY) {
+                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT,
+                                   1.0f);
             }
         }
     } else if (m_State == HELP_AC_STATE_SHOWN) {
         if (g_ACHelpDisp.m_Message != nullptr) {
             m_Explain->show();
-            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
-            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
-                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
+            m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", TEXT_FLAG_BLACK | TEXT_FLAG_TOP_LEFT, 1.0f);
+            if ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) &&
+                g_ACHelpDisp.m_State != ACHELP_STATE_LIST_PARTY) {
+                m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT,
+                                   1.0f);
             }
         }
     }
@@ -105,12 +103,12 @@ void UIHelpAC::start() {
     m_Layout->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
     m_Layout->setAnimeFrame(999.0f, 0);
     m_Layout->setFollow("Lct_Explain", m_Explain, false);
-    // The action command master's explanation, unless the help is closing.
-    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER)) {
+    // The action command master's explanation, except in the lists of partners and special moves.
+    if (!(g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER)) {
         m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
-    } else if (g_ACHelpDisp.m_State == 5) {
+    } else if (g_ACHelpDisp.m_State == ACHELP_STATE_LIST_PARTY) {
         m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
-    } else if (g_ACHelpDisp.m_State == 6) {
+    } else if (g_ACHelpDisp.m_State == ACHELP_STATE_LIST_SPECIAL) {
         m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
     } else {
         m_Explain->changeAnime("Command_Explain_Type_ACmaster", 1, 0, 0.0f);

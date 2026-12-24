@@ -1,5 +1,5 @@
-// gfx::MaskedModelRenderer: draws models where others have set a mask. The functions stand in the order in
-// which the game's lambda types are numbered.
+// gfx::MaskedModelRenderer: draws models where others have set a mask. Keep the functions in this order: the
+// names of the file's lambdas are numbered by it.
 
 #include "gfx/masked_model_renderer.h"
 
@@ -33,32 +33,31 @@ static void ResetDrawCache(Manager* manager) {
 }
 
 /**
- * The models of shader type 0x10 mark the stencil, those of type 0x27 draw where it is marked, and the mask
- * is cleared again.
+ * The elements of RENDER_CATEGORY_EFFECT_MASK mark the stencil, those of RENDER_CATEGORY_MASKED_MODEL draw
+ * where it is marked, and the mask is cleared again.
  */
 void MaskedModelRenderer::draw(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
-    s32 maskCount = elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x10; },
-                                     [](const element::Element* a, const element::Element* b) {
-                                         return a->m_Depth > b->m_Depth;
-                                     });
+    s32 maskCount = elements->pickup(
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_EFFECT_MASK; },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; });
     if (maskCount > 0) {
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
         BindCamera(buffer, m_Camera);
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_MaskWrite);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_SHADOW);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
     }
     s32 maskedCount = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == 0x27; },
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_MASKED_MODEL; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; });
     if (maskedCount > 0) {
         BindCamera(buffer, m_Camera);
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_MaskTest);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_AUTO);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
     if (maskCount > 0) {
@@ -67,7 +66,7 @@ void MaskedModelRenderer::draw(CommandBuffer& buffer) {
         BindCamera(buffer, m_Camera);
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_MaskClear);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_SHADOW);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
     }
 }

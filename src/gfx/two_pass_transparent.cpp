@@ -1,5 +1,5 @@
-// gfx::TwoPassTransparent: transparent shapes drawn depth first. The functions stand in the order in which
-// the game's lambda types are numbered.
+// gfx::TwoPassTransparent: transparent shapes drawn depth first. Keep the functions in this order: the names
+// of the file's lambdas are numbered by it.
 
 #include "gfx/two_pass_transparent.h"
 
@@ -45,7 +45,7 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
     }
 
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == SHADER_TYPE; },
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_TWO_PASS_TRANSPARENT; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; });
     if (count <= 0) {
         return;
@@ -64,7 +64,7 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetConstantBuffer(10, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
     }
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
     // The colour pass, where the depth is the elements' own.
@@ -75,7 +75,7 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_ColorPassBlend);
     buffer.current().SetDepthStencilState(&m_DepthEqual);
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 7);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_CHANGE_LAYER);
 }
 
 TwoPassTransparent::TwoPassTransparent(Manager& manager) : RenderObj(manager) {

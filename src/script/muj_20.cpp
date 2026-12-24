@@ -1,7 +1,7 @@
 // The script namespace `muj_20`.
 
-// FAKE: SetAnimeTable's `Id` is noescape here, as link-time optimisation infers it in main for this
-// unit: elmos1000tai_nannpc_mode_setup's closing done() stays a tail call.
+// FAKE: declares SetAnimeTable with a promise that it does not keep the address of the id it gets, so that
+// elmos1000tai_nannpc_mode_setup ends with a jump, as in the game.
 #define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "as/context.h"
 #include "as/register.h"
@@ -23,9 +23,8 @@
 #include <random>
 #include "wld/fld/nannpc.h"
 
-// FAKE: libc++ 13's uniform_int_distribution for u32, as the class template but without the
-// overlay's noinline on the two-argument operator(): main inlines the crowd's u32 draws (only this
-// unit uses them); the overlay keeps the int draws out of line.
+// FAKE: libc++ 13's uniform_int_distribution for u32 without the noinline that this project's copy of the
+// library has: the game has the draws of the crowd inside its loops.
 template <>
 class std::uniform_int_distribution<u32> {
 public:
@@ -88,7 +87,7 @@ void updateNpc(wld::fld::nannpc::NanNpc* npc);
 
 // The body attack's counters: the NPCs that have leapt off (g_BodyAttackHits) of those the
 // attack hit (g_BodyAttackCount); how far the leaving NPCs go.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_BodyAttackHits;
 extern __attribute__((visibility("hidden"))) s32 g_BodyAttackCount;
 extern __attribute__((visibility("hidden"))) f32 g_LeaveDistance;
@@ -144,7 +143,7 @@ static inline math::Vec3 LeaveCenter() {
 const f32 HOP_PERIOD = 500.0f;
 
 /** The point (x, y, z), its z written again. */
-// FAKE: the barrier keeps the set vector, so set_z's z and w inserts stay as in main.
+// FAKE: the barrier keeps the vector whole, so that set_z writes z and clears the fourth component again.
 static inline math::Vec3 MakePos(f32 x, f32 y, f32 z) {
     math::Vec3 pos(x, y, z);
     FAKE_VALUE_FP(pos._v);
@@ -347,8 +346,8 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     case MODE_LEAVE: {
         // A step of 800 ms away from the centre.
         npc->startTime = pouch::g_PouchData->fieldTime;
-        // FAKE: the distance read before the vector work, and `away` declared before it is assigned, both
-        // for main's registers and lane inserts.
+        // FAKE: the distance is read before the vectors, and `away` is declared before it is assigned; both
+        // decide the order of what follows.
         f32 distance = g_LeaveDistance;
         math::Vec3 away;
         away = math::Vec3Static::XZ_Normalize(npc->pos - LeaveCenter());
@@ -465,7 +464,7 @@ static void elmos1000tai_start() {
 /** Waits until all Embers have appeared. */
 static void elmos1000tai_wait_start() {
     // FAKE: the guard keeps the table's load out of the size's block, so the two are addressed
-    // separately as in main
+    // separately as in the game
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
@@ -479,7 +478,7 @@ static void elmos1000tai_wait_start() {
 }
 
 /**
- * Elmos' body attack: from `hit_pos` along `hit_normal` (on the ground), the waiting NPCs in a cone ahead
+ * The Embers' body attack: from `hit_pos` along `hit_normal` (on the ground), the waiting NPCs in a cone ahead
  * are knocked to leap off, the more of them the harder the hit (`hit_power`, 0 to 1). The cone is 60 degrees
  * to each side; its reach is the farthest waiting NPC within 10 degrees, up to 50 (the distances are
  * squared).
@@ -498,7 +497,7 @@ static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3
 
     f32 farthest = 0.0f;
     // FAKE: the guards of this loop and the next keep the table's load out of the size's block, so
-    // the two are addressed separately as in main
+    // the two are addressed separately as in the game
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
@@ -568,8 +567,7 @@ static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3
             } while (r.LengthSquared() > 0.25f);
             hit++;
             npc->moveStart = hit_pos + rot.Rotate(r * 3.0f);
-            // FAKE: one instruction index more before the table is read again; it swaps the registers of
-            // the table and the size of an NPC, as in main
+            // FAKE: no code; it decides where the table and the size of an NPC are kept, as in the game.
             FAKE_BARRIER();
         }
         if (hitNum <= hit) {
@@ -603,8 +601,8 @@ static f32 elmos1000tai_get_body_attack_hit_rate() {
 /** Lets the waiting Embers leave, as far as `nDistance`. */
 static void elmos1000tai_leave_start(f32 nDistance) {
     muj_20::g_LeaveDistance = nDistance;
-    // FAKE: the count kept in a local and reread after the store gives main's reload order
-    // (count, then table)
+    // FAKE: the count is kept in a local and read again after each store: the game reads the count first, then
+    // the table.
     s32 num = wld::fld::nannpc::g_Work.tableSize;
     for (s32 i = 0; i < num; i++) {
         if (wld::fld::nannpc::g_Work.table[i].mode == 3) {

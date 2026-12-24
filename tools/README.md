@@ -7,7 +7,7 @@ Scripts for setup, building, checking and reporting. Run them from the repositor
 | `python tools/setup.py` | Checks your copy of the game's `main` and prepares it for the build |
 | `python tools/setup.py --tables` | Makes `build/tables/vtables.csv` and `script_api.csv` from the 1.0.1 executable, for the tools that read them |
 | `bash tools/gate.sh` | Builds what has changed and checks every matched function. The line that starts with `GATE` is the result |
-| `python tools/refcheck.py` | Compares what the matched functions refer to (variables, tables, callees), not only their instructions |
+| `python tools/refcheck.py` | Compares what the matched functions refer to (variables, tables, callees), not only their instructions. With `--gate`, as `tools/gate.sh` runs it, only the cases in `data/known_reference_issues.csv` are allowed |
 | `python tools/check_repo.py` | Checks documents, tables and writing rules without game files. It fails when a count is higher than in `check_repo_baseline.json` |
 | `python tools/check_offsets.py` | Compares the offsets and sizes in the comments of `include/` with the compiler's layout. Needs libclang 13.0.0 |
 | `python tools/quick.py <address>` | Checks one function in seconds after a change. Needs one finished build |

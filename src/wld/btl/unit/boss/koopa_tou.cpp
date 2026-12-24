@@ -1,4 +1,4 @@
-// The battle unit data file boss/koopa_tou: fixed data for the battle data module.
+// The battle unit data file boss/koopa_tou (Bowser in Glitzville): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA koopa_tou_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_koopa_tou("ENEMY_KOOPA_TOU_BASIC_PARAM", 0, "ENEMY_KOOPA_TOU_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_koopa_tou("ENEMY_KOOPA_TOU_BASIC_PARAM", UNITATTR_NULL, "ENEMY_KOOPA_TOU_REGIST_STATUS", 1,
                                  "bossKoopaTou_parts", "bossKoopaTou_init_event", koopa_tou_data_table);
 
 }  // namespace boss

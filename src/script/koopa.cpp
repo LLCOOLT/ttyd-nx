@@ -45,9 +45,8 @@ inline collision::hit::ShapeObj* GetBodyShape(wld::chr::Chr* chr) {
 
 /** Whether the spheres of two body shapes overlap. */
 inline bool IsTouching(const collision::hit::ShapeObj* a, const collision::hit::ShapeObj* b) {
-    // For these shapes the field m_HitDistance holds the radius.
-    f32 distSq = (b->m_HitPos - a->m_HitPos).LengthSquared();
-    f32 radius = a->m_HitDistance + b->m_HitDistance;
+    f32 distSq = (b->m_BoundsCenter - a->m_BoundsCenter).LengthSquared();
+    f32 radius = a->m_BoundsRadius + b->m_BoundsRadius;
     return distSq < radius * radius;
 }
 
@@ -65,7 +64,6 @@ inline std::list<T*> GetLiveChrs(List& chrs) {
 }
 
 }  // namespace
-
 
 /** The coins of Bowser's 2D stages. */
 static s32 GetCoin() {
@@ -154,7 +152,6 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
     }
     as::Context::current()->done();
 }
-
 
 /** The script API of namespace `koopa`. */
 static as::RegisterGlobalFunction s_GetCoin("koopa", asFUNCTION(GetCoin), "int GetCoin()");

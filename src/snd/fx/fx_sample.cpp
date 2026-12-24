@@ -53,10 +53,10 @@ void FxSample::Disable() {
 bool FxSample::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 /**
- * The mono effect `handle` names, through a copy of the handle, or null when it names none (the
- * natives snd::effect::SetMonoEffectParam, src/script/snd/effect.cpp, which declares it; inlined
- * there after the link, so the copy's escape does not untail their closing done()).
+ * The mono effect `handle` names, or null when it names none, for the natives snd::effect::SetMonoEffectParam
+ * (src/script/snd/effect.cpp, which declares it).
  */
+// FAKE: in another file than its callers, so that it is inlined only at the link.
 FxSample* GetMonoEffect(Handle& handle) {
     Handle copy = handle;
     return copy.DynamicCast<FxSample>();

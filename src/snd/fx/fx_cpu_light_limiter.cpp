@@ -42,6 +42,7 @@ void FxCpuLightLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& 
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** The size of the work buffer the effect needs for times up to `timeMax` milliseconds. */
 size_t FxCpuLightLimiter::GetRequiredBufferSize(int timeMax) {
     m_LookAheadTimeMax = timeMax;
     nn::os::LockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
@@ -50,6 +51,7 @@ size_t FxCpuLightLimiter::GetRequiredBufferSize(int timeMax) {
     return size;
 }
 
+/** Starts the effect on its work buffer. */
 void FxCpuLightLimiter::Setup(void* buffer, size_t size) {
     m_Buffer = buffer;
     m_BufferSize = size;
@@ -66,6 +68,7 @@ void FxCpuLightLimiter::Setup(void* buffer, size_t size) {
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** Passes m_Param on to the running effect. */
 void FxCpuLightLimiter::ApplyParam() {
     if (m_Buffer == nullptr) {
         return;

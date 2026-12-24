@@ -1,4 +1,5 @@
-// gfx::ReplaceAlbedoComponent (its empty destructor is in model_component.cpp).
+// gfx::ReplaceAlbedoComponent: shows a shape with another texture (its empty destructor is in
+// model_component.cpp).
 
 #include <cstring>
 

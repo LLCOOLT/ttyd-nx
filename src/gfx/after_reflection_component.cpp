@@ -18,7 +18,6 @@ s32 GetAfterReflectionCategory(std::string_view kind);
 
 AfterReflectionComponent::AfterReflectionComponent() = default;
 
-/** The vectors and the shared setting destroy themselves. */
 AfterReflectionComponent::~AfterReflectionComponent() {}
 
 /**

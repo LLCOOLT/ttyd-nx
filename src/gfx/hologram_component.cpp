@@ -1,4 +1,6 @@
-// gfx::HologramComponent.
+// gfx::HologramComponent: draws a model as a hologram, with the "chara"/"hologram" shader, at one of six
+// levels with or without noise, and fades it in and out (chr::SetHologramEffectLevel, SetHologramEffectShow,
+// SetHologramEffectHide).
 
 #include "gfx/hologram_component.h"
 
@@ -60,17 +62,21 @@ void HologramComponent::calc() {
     m_UniformBuffer.unmap();
 }
 
-/** Binds the shader, the texture and the constants for the draws of type 9 and 11. */
+/**
+ * Binds the shader, the texture and the constants for the draws of COLLECT_TYPE_DEFAULT and
+ * COLLECT_TYPE_GFX_FILTER_MASK.
+ */
 void HologramComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if ((collectType & ~2ull) != 9) {
         return;
     }
     Shader* shader;
-    if (m_UsesFadePass && shaderType == 1 && collectType == 11) {
+    if (m_UsesFadePass && shaderType == MODEL_SHADER_SHADOW && collectType == COLLECT_TYPE_GFX_FILTER_MASK) {
         shader = m_FadeShader.get();
     } else {
-        // This tests the shader type, not the collect type.
-        shader = shaderType == 11 ? m_FadeShader.get() : m_Shader.get();
+        // 11 is a collect type above (COLLECT_TYPE_GFX_FILTER_MASK), but it is compared with a shader type
+        // here, as in the game.
+        shader = shaderType == MODEL_SHADER_MODEL_FADE ? m_FadeShader.get() : m_Shader.get();
     }
     shader->m_Program->Load(&buffer.current());
     if (m_TextureSlot.IsValid()) {

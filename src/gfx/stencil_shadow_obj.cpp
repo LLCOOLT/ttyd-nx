@@ -1,5 +1,5 @@
-// gfx::StencilShadowObj: the stencil shadows of the map. The functions stand in the order in which the game's
-// lambda types are numbered.
+// gfx::StencilShadowObj: the simple box, circle and ellipse shadows of the map, drawn as volumes into the
+// stencil. Keep the functions in this order: the names of the file's lambdas are numbered by it.
 
 #include <algorithm>
 #include <cfloat>
@@ -22,7 +22,7 @@
 extern "C" {
 extern void (*pfnc_nvnCommandBufferBindPolygonState)(NVNcommandBuffer* commandBuffer,
                                                      const NVNpolygonState* state);
-/** Calls the NVN function through its pointer. */
+/** Binds a polygon state. */
 inline void nvnCommandBufferBindPolygonState(NVNcommandBuffer* commandBuffer, const NVNpolygonState* state) {
     pfnc_nvnCommandBufferBindPolygonState(commandBuffer, state);
 }
@@ -80,7 +80,7 @@ inline math::Vec3 GetNearEye(const StencilShadowObj* obj) {
            static_cast<const math::Vec3&>(eyeAndDir.m_Dir) * obj->m_Camera->m_Projection->m_Near;
 }
 
-/** Identity matrices and zero vectors (the constructor's fills leave m_Params3 alone). */
+/** Fills the block with identity matrices and zero vectors (m_Params3 is left as it is). */
 void ResetBlock(BoxSkeletonBlock* block) {
     for (s32 i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
         nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -146,7 +146,7 @@ static const u32 s_VolumeIndices[0x6c] = {
     10, 11, 23, 11, 22, 23, 11, 9, 14, 9, 12, 14,
 };
 
-/** The stencil settings are cleared as a whole (padding included), then set. */
+/** What the base class is given: a pass with a stencil test. */
 static ScreenSpaceObj::InitArg MakeVolumeInitArg() {
     ScreenSpaceObj::InitArg arg(1);
     arg.m_Stencil.m_StencilTest = true;
@@ -418,7 +418,7 @@ void StencilShadowObj::calc() {
     m_Camera->calcWorldPos(&nearCorner, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
     f32 nearDist = (nearCorner - nearEye).Length();
 
-    // FAKE: always_inline, so that it is inlined at every use, as in the original.
+    // FAKE: always_inline, so that it is inlined at every use.
     auto fillRichKind = [&](VolumeInstances& vk, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
         vk.m_Count = 0;
         void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
@@ -488,8 +488,7 @@ void StencilShadowObj::calc() {
                 f32 blurRad = blur * minR;
                 nn::util::Float4* params3 = &static_cast<nn::util::Float4*>(blockRaw)[vk.m_Count];
                 params3 += 0xa00;
-                // FAKE: FAKE_VALUE: keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str
-                // q2, [x8, #0xa000].
+                // FAKE: FAKE_VALUE has no effect; it decides how the address is computed.
                 FAKE_VALUE(params3);
                 if (blurRad > 0.0f) {
                     nn::util::VectorStore(params3, math::Vec4(blurRad, 1.0f / blurRad, minR, topOffset));
@@ -681,7 +680,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
-    // FAKE: always_inline, so that it is inlined at every use, as in the original.
+    // FAKE: always_inline, so that it is inlined at every use.
     auto drawRichPass = [&](const std::shared_ptr<Shader>& stencilShader, const std::shared_ptr<Shader>& shadeShader,
                             const VolumeInstances& kind) __attribute__((always_inline)) {
         if (kind.m_Count < 1) {
@@ -790,7 +789,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         info.SetCullMode(nn::gfx::CullMode_Back);
         info.SetDepthClipEnabled(true);
     });
-    // VS0: front faces in front of the surface count up (z-pass), only where (s & 0x17) < 7.
+    // Volume state 0: front faces in front of the surface count up, only where (s & 0x17) < 7.
     util::InitializeDepthStencilState(&m_VolumeStates[0], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
@@ -803,7 +802,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         front.SetStencilRef(7);
     });
-    // VS1: back faces in front of the surface count down.
+    // Volume state 1: back faces in front of the surface count down.
     util::InitializeDepthStencilState(&m_VolumeStates[1], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
         info.SetDepthWriteEnabled(false);
@@ -829,7 +828,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         back.SetStencilRef(7);
     });
-    // RS0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
+    // Second set, state 0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
     util::InitializeDepthStencilState(&m_VolumeStates2[0], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
         info.SetDepthWriteEnabled(false);
@@ -842,7 +841,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         front.SetStencilRef(1);
     });
-    // RS1: back faces behind the surface on marked pixels.
+    // Second set, state 1: back faces behind the surface on marked pixels.
     util::InitializeDepthStencilState(&m_VolumeStates2[1], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
@@ -880,7 +879,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
     });
 }
 
-/** Handles event 0 only. */
+/** Event 0 (the screen size changed) is the only one that is reported as handled. */
 bool StencilShadowObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }

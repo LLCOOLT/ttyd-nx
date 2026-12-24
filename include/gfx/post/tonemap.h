@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::post::Tonemap (RTTI name): the tone mapping and vignette pass. The parameter names come from the
+// gfx::post::Tonemap: the tone mapping and vignette pass. The parameter names come from the
 // property sets ("tonemap/triple", "vignette").
 
 #include <stddef.h>

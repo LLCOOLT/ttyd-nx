@@ -1,4 +1,5 @@
-// The battle unit data file boss/moamoa_tentacle_a: fixed data for the battle data module.
+// The battle unit data file boss/moamoa_tentacle_a (the Smorg's tentacle A): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -13,7 +14,7 @@ data::BATTLEDATA moamoa_tentacle_a_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_moamoa_tentacle_a("ENEMY_MOAMOA_TENTACLE_A_BASIC_PARAM", 0x200000,
+data::UNITFIXDATA unit_moamoa_tentacle_a("ENEMY_MOAMOA_TENTACLE_A_BASIC_PARAM", UNITATTR_NoSpin,
                                          "ENEMY_MOAMOA_TENTACLE_A_REGIST_STATUS", 1, "bossMoamoaTentacleA_parts",
                                          "bossMoamoaTentacleA_init_event", moamoa_tentacle_a_data_table);
 

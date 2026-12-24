@@ -541,9 +541,8 @@ static bool search_function(const as::string& func) {
 }
 
 /** The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast). */
-// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the null
-// result typed as HandlePtr keeps main's null test before the m_Parent store. Not static: that
-// changes run_brother's register allocation.
+// FAKE: stands for a function of as::Handle that gives the table's object without a type; its result keeps
+// the null test before the m_Parent store.
 inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
         return nullptr;
@@ -562,7 +561,7 @@ static inline void SetParent(as::ContextHandle& handle) {
 }
 
 /** The brother forms: stopping the starting context stops the new one too. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static void SetBrother(as::ContextHandle& handle) {
     handle.get()->m_Brother = as::ContextHandle(as::Context::current());
 }
@@ -583,7 +582,7 @@ inline as::Context* GetEntryContext(const as::HandleEntry& entry, const as::Cont
 }
 
 /** MarkChild() with the handle's table entry looked up once. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static void MarkChildEntry(as::ContextHandle& handle) {
     const as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
     GetEntryContext(entry, handle)->m_Flags |= as::Context::FLAG_CHILD;
@@ -591,7 +590,7 @@ inline __attribute__((always_inline)) static void MarkChildEntry(as::ContextHand
 }
 
 /** Passes `arg` to the function the new context runs. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
     handle.get()->m_ScriptContext->SetArgObject(0, arg);
 }
@@ -601,7 +600,7 @@ inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& hand
  * characters, its inherited values and its local work variables, is passed `arg` first when `passArg` is
  * set; the caller then makes it a child of the starting context (SetParent).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle, CScriptAny* arg = nullptr,
                                                               bool passArg = false) {
     as::Context* parent = as::Context::running();
@@ -616,7 +615,7 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
     child->m_InheritWork[0].setVariable(parent->m_InheritWork[0]);
     child->m_InheritWork[1].setVariable(parent->m_InheritWork[1]);
     child->m_InheritData = parent->m_InheritData;
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the game.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         handle.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
@@ -627,7 +626,7 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
 }
 
 /** Makes a new script function the child of the running one, with its characters and work variables. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static void InheritContext(as::ContextHandle& handle) {
     InheritWork(handle);
     SetParent(handle);
@@ -638,7 +637,7 @@ inline __attribute__((always_inline)) static void InheritContext(as::ContextHand
  * The script of the function the running context runs: where a function the script asked for does not have
  * is looked up.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static as::ScriptHandle RunningFunctionScript() {
     const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
     return as::g_Manager->findScript(name);
@@ -648,7 +647,7 @@ inline __attribute__((always_inline)) static as::ScriptHandle RunningFunctionScr
  * Looks `decl` up in `target` (the caller then falls back to the running function's script,
  * RunningFunctionScript, when it is not there). Returns the function found, or null.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(const as::ScriptHandle& target,
                                                                            const char* decl) {
     as::Manager* manager = as::g_Manager;
@@ -657,7 +656,7 @@ inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(const
 }
 
 /** Looks the method `decl` of the class `type` up in `target`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static asIScriptFunction* FindMethod(const as::ScriptHandle& target,
                                                                            asITypeInfo* type, const char* decl) {
     as::Manager* manager = as::g_Manager;
@@ -667,7 +666,7 @@ inline __attribute__((always_inline)) static asIScriptFunction* FindMethod(const
 }
 
 /** Starts `decl` of `target` with the running context's priority and run control. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static as::ContextHandle CreateContext(const as::ScriptHandle& target,
                                                                              const char* decl, u64 flags) {
     as::Script* s = target.get();
@@ -679,7 +678,7 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateContext(con
  * The module that declares the class `type`, as run() finds it: the class's own module, or the module
  * findClassModule finds for `decl` (null if there is none).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static asIScriptModule* FindClassModule(asITypeInfo* type,
                                                                               const as::ScriptHandle& target,
                                                                               const char* decl) {
@@ -693,7 +692,7 @@ inline __attribute__((always_inline)) static asIScriptModule* FindClassModule(as
 }
 
 /** Starts the method `decl` of the class `type` on the object `classObj` holds. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static as::ContextHandle CreateMethodContext(const as::ScriptHandle& target,
                                                                                    const CScriptAny& classObj,
                                                                                    asITypeInfo* type, const char* decl,
@@ -760,7 +759,7 @@ enum ClassLookup {
  * Starts `func` of the running context's script, or, given a class object, the method `func` of its class on
  * the object. `flags` 3 puts the new context in the late list (the post_ forms).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
     const CScriptAny* classObj, const as::string& func, u64 flags, ClassLookup lookup) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
@@ -788,10 +787,8 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
                 target = RunningFunctionScript();
             } else {
                 as::ScriptHandle script(static_cast<as::Script*>(module->GetCustomPointer()));
-                // FAKE: a dead store of the serial before the assignment. It keeps the block after the
-                // constructor too big for the first JumpThreading, so the inlined operator='s lookup is not
-                // folded by GVN, as in main. The same store of m_Ptr leaves one branch of the other arm
-                // inverted (b.eq/b, main has b.ne/b).
+                // FAKE: a store that the assignment below repeats. It keeps the compiler from working out the
+                // assignment's lookup beforehand.
                 target.m_Serial = script.m_Serial;
                 target = script;
             }
@@ -811,13 +808,13 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
     return handle;
 }
 
-// Starts the method `func` of a script object beside the running function.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Starts the method `func` of a script object beside the running function. */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle run(const CScriptAny* classObj, const as::string& func) {
     return RunFunction(classObj, func, 2, LOOKUP_MODULE);
 }
 
-/** Without a class object (null): the callee looks in the calling script. */
+/** The same without a class object: `func` is looked up in the calling script. */
 static as::ContextHandle run(const as::string& func) {
     return run(nullptr, func);
 }
@@ -827,7 +824,7 @@ static as::ContextHandle run(const as::string& func) {
  * running context also the new one's brother. run_brother passes the function it found on to createContext
  * and the argument after the links; the other forms look the function up again and pass the argument first.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
     const as::string& func, CScriptAny* arg, u64 flags, bool brother, bool withFunction) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
@@ -872,14 +869,13 @@ static as::ContextHandle run(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 2, false, false);
 }
 
-// Starts the method `func` of a script object, to run each frame after the ordinary script
-// functions.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Starts the method `func` of a script object, to run each frame after the ordinary script functions. */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny* classObj, const as::string& func) {
     return RunFunction(classObj, func, 3, LOOKUP_METHOD);
 }
 
-/** Without a class object (null): the callee looks in the calling script. */
+/** The same without a class object: `func` is looked up in the calling script. */
 static as::ContextHandle post_run(const as::string& func) {
     return post_run(nullptr, func);
 }
@@ -889,9 +885,10 @@ static as::ContextHandle post_run(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 3, false, false);
 }
 
-// Starts the method `func` of a script object as a brother: it is stopped together with the running
-// function.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Starts the method `func` of a script object as a brother: it is stopped together with the running function.
+ */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny* classObj, const as::string& func) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
     as::ContextHandle handle;
@@ -930,7 +927,7 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
     return handle;
 }
 
-/** Without a class object (null): the callee looks in the calling script. */
+/** The same without a class object: `func` is looked up in the calling script. */
 static as::ContextHandle run_brother(const as::string& func) {
     return run_brother(nullptr, func);
 }
@@ -1157,9 +1154,8 @@ static bool wait_timer() {
     f32 rate = GetFrameRate(as::Context::running());
     as::Context::current()->m_TimerWork.refFloat() -= rate * (1000.0f / 60.0f);
     f32 left = as::Context::current()->m_TimerWork.getFloat();
-    // FAKE: Context::end written out with a member function pointer: clang loads a virtual callee
-    // only after the arguments of a member call, but a pointer-to-member call loads it first (main
-    // selects the result after the vtable load).
+    // FAKE: Context::end called through a member function pointer, so that the function is looked up before
+    // its argument is chosen.
     as::Context* context = as::Context::current();
     (context->m_ScriptContext->*&asIScriptContext::SetCustomInt)(left <= 0.0f ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
     context->m_AbortHandler = nullptr;

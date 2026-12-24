@@ -1,4 +1,4 @@
-// The battle unit data file enemy/mahorn: fixed data for the battle data module.
+// The battle unit data file enemy/mahorn (Wizzerd): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -33,8 +33,8 @@ data::BATTLEDATA mahorn_data_table2[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_mahorn("ENEMY_MAHORN_BASIC_PARAM", 0x4, "ENEMY_MAHORN_REGIST_STATUS", 6, "mahorn_parts",
-                              "mahorn_init_event", mahorn_data_table);
+data::UNITFIXDATA unit_mahorn("ENEMY_MAHORN_BASIC_PARAM", UNITATTR_Fly, "ENEMY_MAHORN_REGIST_STATUS", 6,
+                              "mahorn_parts", "mahorn_init_event", mahorn_data_table);
 
 }  // namespace enemy
 }  // namespace unit

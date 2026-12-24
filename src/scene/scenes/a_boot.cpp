@@ -66,7 +66,7 @@ static inline void EndGame(wld::Manager* world) {
         world->m_CamManager = nullptr;
     }
     world->m_GfxObj->finalize();
-    sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
+    sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
     if (timer.m_IsPaused) {
         timer.m_IsPaused = false;
     }
@@ -87,8 +87,8 @@ static bool IsAllLoaded(gfx::TextureLibrary* library) {
 }
 
 A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
-    m_Step = 0;
-    m_NoSaveData = false;
+    m_Step = STEP_WAIT_SCRIPTS;
+    m_IsLibraryEmpty = false;
     pad_69 = false;
     if (wld::fld::g_Manager->m_InMap) {
         wld::fld::g_Manager->exitMap();
@@ -111,7 +111,7 @@ bool A_Boot::exec() {
     std::uniform_int_distribution<s32> dist(0, 100);
     dist(math::g_RandomEngine);
     switch (m_Step) {
-    case 0: {
+    case STEP_WAIT_SCRIPTS: {
         if (!g_IsStartupDone) {
             break;
         }
@@ -136,7 +136,7 @@ bool A_Boot::exec() {
         m_Step++;
         break;
     }
-    case 1: {
+    case STEP_WAIT_FADE: {
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             break;
         }
@@ -148,19 +148,18 @@ bool A_Boot::exec() {
         m_Step++;
         break;
     }
-    case 2: {
+    case STEP_WAIT_DATA: {
         if (!StartupData::IsLoaded()) {
             break;
         }
-        if (m_NoSaveData) {
+        if (m_IsLibraryEmpty) {
             eft::g_Manager->m_Resources->loadStartup();
         }
         gfx::Manager* manager = gfx::g_Manager;
-        // FAKE: a relaxed atomic read, so that GVN does not forward it into the reload before
-        // startup() (main keeps the null check and reloads m_Renderer).
+        // FAKE: a relaxed atomic read, so that m_Renderer is loaded again for startup() below.
         gfx::Renderer* renderer = __atomic_load_n(&manager->m_Renderer, __ATOMIC_RELAXED);
         manager->m_StartupMask = 0xf;
-        manager->m_UpdateFlags |= 0x7fff;
+        manager->m_UpdateFlags |= gfx::UPDATE_ALL;
         if (renderer != nullptr) {
             renderer->m_StartupSwitches[0] = true;
             renderer->m_StartupSwitches[1] = true;
@@ -172,27 +171,27 @@ bool A_Boot::exec() {
         m_Step++;
         break;
     }
-    case 3: {
+    case STEP_NEXT: {
         gfx::TextureLibrary* library = gfx::g_Manager->m_TextureLibrary;
         s32 isEmpty = library->m_Entries.empty();
         if (isEmpty) {
             library->loadStartup();
         }
-        m_NoSaveData = isEmpty;
+        m_IsLibraryEmpty = isEmpty;
         snd::g_GogoS->m_GroupCtrl->LoadCommon();
         Manager* manager = m_Manager;
         manager->m_HasNextEntry = true;
         manager->m_NextEntry = manager->findEntry("A_Logo", 0);
         return false;
     }
-    case 4: {
+    case STEP_UNUSED_FADE: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
         if (fade != nullptr) {
             fade->isEnd();
         }
         break;
     }
-    case 5: {
+    case STEP_UNUSED_WAIT: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
         if (fade != nullptr && !fade->isEnd()) {
             break;

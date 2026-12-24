@@ -1,4 +1,4 @@
-// gfx::RenderObj::exchangeVisible.
+// gfx::RenderObj::exchangeVisible, in a file of its own.
 
 #include "gfx/param_archive.h"
 

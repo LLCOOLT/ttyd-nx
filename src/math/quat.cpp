@@ -6,16 +6,20 @@
 
 namespace math {
 
+/** Makes the rotation its inverse. */
 void Quat::Inverse() { _v = nn::util::neon::QuaternionInverse(_v); }
 
+/** `v` rotated: q * v * q^-1 for a unit quaternion. */
 Vec3 Quat::Rotate(const Vec3& v) const { return Vec3(nn::util::neon::VectorRotate(v._v, _v)); }
 
+/** Scales to length 1; false (and zero) when the length is below the SDK's epsilon. */
 bool Quat::Normalize() {
     f32 lengthSquared;
     _v = nn::util::neon::QuaternionNormalize(&lengthSquared, _v);
     return lengthSquared != 0.0f;
 }
 
+/** The dot product with `q`. */
 f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::VectorDot(_v, q._v), 0); }
 
 namespace {
@@ -48,6 +52,7 @@ inline float32x2_t SinEst2(float32x2_t radian) {
 
 }  // namespace
 
+/** Yaw, pitch and roll. */
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     // FAKE: the assume (x is not NaN) sits between the first vector load and its lane extracts, so
     // VectorCombine keeps main's ldr q + lane moves for the first block only.
@@ -66,6 +71,7 @@ void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     yaw = std::atan2(t3, t4);
 }
 
+/** The rotation as angles about x, y and z. */
 Vec3 Quat::ToEulerianAngle() const {
     f32 yaw;
     f32 pitch;
@@ -74,6 +80,7 @@ Vec3 Quat::ToEulerianAngle() const {
     return Vec3(roll, pitch, yaw);
 }
 
+/** Spherical interpolation and spherical cubic interpolation through `b` and `c`. */
 Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -99,7 +106,7 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
 namespace {
 
 /** The rotation `t` of the way from `a` to `b`, the shorter way round. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -149,7 +156,8 @@ __attribute__((always_inline)) inline Quat SlerpInlineLast(const Quat& a, const 
 
 }  // namespace
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** The spherical spline from `a` (t = 0) to `b` (t = 1) with the control rotations `c` and `d`. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     f32 t2 = 2.0f * t * (1.0f - t);
     Quat qa = a;
@@ -161,6 +169,7 @@ __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Q
     return SlerpInlineLast(outer, inner, t2);
 }
 
+/** The rotation axis scaled by the angle. */
 Vec3 Quat::ToAxisAngle() const {
     f32 x = get_x();
     f32 y = get_y();
@@ -185,6 +194,10 @@ Vec3 Quat::ToAxisAngle() const {
     return Vec3(vx, vy, vz);
 }
 
+/**
+ * Returns the shortest rotation that turns the unit vector `from` into `to`; the identity when they point
+ * opposite ways.
+ */
 Quat Quat::SetRotationArc(const Vec3& from, const Vec3& to) {
     return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }

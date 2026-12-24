@@ -1,4 +1,4 @@
-// The battle unit data file enemy/yami_togekuri: fixed data for the battle data module.
+// The battle unit data file enemy/yami_togekuri (Spiky Gloomba): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,9 @@ data::BATTLEDATA yami_togekuri_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_yami_togekuri("ENEMY_YAMI_TOGEKURI_BASIC_PARAM", 0x40000, "ENEMY_YAMI_TOGEKURI_REGIST_STATUS", 1,
-                                     "yamiTogekuri_parts", "yamiTogekuri_init_event", yami_togekuri_data_table);
+data::UNITFIXDATA unit_yami_togekuri("ENEMY_YAMI_TOGEKURI_BASIC_PARAM", UNITATTR_Leader,
+                                     "ENEMY_YAMI_TOGEKURI_REGIST_STATUS", 1, "yamiTogekuri_parts",
+                                     "yamiTogekuri_init_event", yami_togekuri_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -124,7 +124,8 @@ public:
 namespace font {
 
 /** The bitmap font's nn::font::ResFont, with a baseline position the manager can set. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below, decides how the other files reach the class's
+// functions.
 class __attribute__((visibility("hidden"))) _ResFont : public nn::font::ResFont {
 public:
     ~_ResFont() override {}  // deleting:

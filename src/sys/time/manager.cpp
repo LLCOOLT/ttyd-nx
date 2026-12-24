@@ -53,9 +53,9 @@ Manager::Manager()
       m_Timers{
           Timer(nullptr, 0, true),
           Timer(&m_Timers[0], 0, false),
-          Timer(&m_Timers[1], 0, false),
-          Timer(&m_Timers[1], 0, false),
-          Timer(&m_Timers[1], SYSTEM_FLAG_MENU, false),
+          Timer(&m_Timers[TIMER_BASE], 0, false),
+          Timer(&m_Timers[TIMER_BASE], 0, false),
+          Timer(&m_Timers[TIMER_BASE], SYSTEM_FLAG_MENU, false),
       },
       m_MaxFrameStep(4) {}
 
@@ -139,8 +139,7 @@ Manager* Manager::Create() {
 }
 
 /** The milliseconds the field clock moves in this frame. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
-// file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 __attribute__((visibility("hidden"))) f32 GetFieldDeltaMsec() {
     return g_TimeManager->m_Timers[TIMER_FIELD].m_Rate * (1000.0f / 60.0f);
 }

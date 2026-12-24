@@ -1,4 +1,4 @@
-// The script namespace `mri_13`: the Great Tree's map 13 (punis on a falling floor).
+// The script namespace `mri_13`: the Great Tree's map 13 (Punies on a falling floor).
 
 #include "as/context.h"
 #include "as/register.h"
@@ -9,7 +9,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
 
-/** Stops puni `num` where it stands: no roll, no movement. */
+/** Stops Puni `num` where it stands: no roll, no movement. */
 static void evt_puni_force_pose(s32 num) {
     mri::Puni& puni = mri::g_Punis[num];
     puni.m_Roll = 0.0f;
@@ -40,7 +40,7 @@ inline bool FloorHeight(const math::Vec3& pos, f32* height) {
 }
 }  // namespace
 
-/** Puts every active puni on the floor below the first one. */
+/** Puts every active Puni on the floor below the first one. */
 static void yuka_fall_check(f32 move_y) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     const math::Vec3& punipos = mri::g_Punis[1].m_Pos;

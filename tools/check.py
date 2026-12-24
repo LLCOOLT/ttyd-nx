@@ -619,6 +619,7 @@ def main():
             for x in failures[:50]:
                 print("  " + x)
             sys.exit(1)
+        print(f"O rows with unverified references: {unv}")
         print(f"GATE OK (O {q['O']}, m {q['m']}, M {q['M']})")
         return
     for (quality, status), v in sorted(counts.items()):

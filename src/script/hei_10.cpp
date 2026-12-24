@@ -13,6 +13,7 @@
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "wld/angle.h"
 #include "wld/fld/manager.h"
@@ -22,14 +23,14 @@
 
 namespace hei_10 {
 
-/** The chorobons' hooks of the crowd. */
+/** The Fuzzies' hooks of the crowd. */
 void prepareChorobons();
 void updateChorobons();
 
-/** One chorobon of the crowd (0x40 bytes). Only what the natives use is mapped. */
+/** One Fuzzy of the crowd (0x40 bytes). Unknown: the members without a name; no native uses them. */
 struct Chorobon {
     u16 reserved_0;  // set to 0 and never read
-    s16 m_State;  // 1: run away (evt_chorobon_escape); 99: gone (evt_chorobon_wait); 100: jumping
+    s16 m_State;  // CHOROBON_STATE_*
     u16 m_Timer;  // 0x4
     u8 pad_6[0x10 - 0x6];
     math::Vec3 m_Target;  // 0x10: where a jump goes
@@ -38,25 +39,31 @@ struct Chorobon {
     u8 pad_26[2];
     f32 m_Speed;          // 0x28
     f32 m_Gravity;        // 0x2c
-    u16 m_Escaping;       // 0x30: set with the state by evt_chorobon_escape
+    u16 m_Escaping;       // 0x30: the state after the jump; 1 as well by evt_chorobon_escape
     u8 pad_32[0x40 - 0x32];
 };
 static_assert(sizeof(Chorobon) == 0x40, "Chorobon layout");
 
-/** The chorobons (the hooks allocate it). */
+// Chorobon::m_State. Names invented.
+const s16 CHOROBON_STATE_HOP = 0;     // starts a small hop
+const s16 CHOROBON_STATE_ESCAPE = 1;  // starts a jump away from Mario
+const s16 CHOROBON_STATE_GONE = 99;
+const s16 CHOROBON_STATE_JUMP = 100;  // in the air
+
+/** The Fuzzies (the hooks allocate it). */
 struct ChorobonWork {
     u8 pad_0[0x4];
     s32 m_Count;
     Chorobon* m_Chorobons;
 };
 
-// The chorobons' work.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The Fuzzies' work.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ChorobonWork* g_ChorobonWork = nullptr;
 
 }  // namespace hei_10
 
-/** The chorobons of the crowd. */
+/** The Fuzzies of the crowd. */
 static const wld::fld::nannpc::Entry s_ChorobonEntries[] = {
     {"チョロボン", "N_WaitA1", 0.0f},
     {"チョロボン", "N_WaitA1", 2.0f},
@@ -81,40 +88,39 @@ static const wld::fld::nannpc::Entry s_ChorobonEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-/** Puts `pose_num` chorobons on the map. */
+/** Puts `pose_num` Fuzzies on the map. */
 static void evt_ext_entry(s32 pose_num) {
     wld::fld::nannpc::SetupWithCount(pose_num, s_ChorobonEntries, hei_10::prepareChorobons,
                                      hei_10::updateChorobons, nullptr);
     as::Context::current()->done();
 }
 
-/** Every chorobon runs away. */
+/** Every Fuzzy runs away. */
 static void evt_chorobon_escape() {
     hei_10::ChorobonWork* work = hei_10::g_ChorobonWork;
     hei_10::Chorobon* chorobon = work->m_Chorobons;
     for (s32 i = 0; i < work->m_Count; i++, chorobon++) {
-        chorobon->m_State = 1;
+        chorobon->m_State = hei_10::CHOROBON_STATE_ESCAPE;
         chorobon->m_Escaping = 1;
     }
 }
 
-/** Once every chorobon is gone, releases the crowd. */
+/** Once every Fuzzy is gone, releases the crowd. */
 static void evt_chorobon_wait() {
     hei_10::ChorobonWork* work = hei_10::g_ChorobonWork;
     hei_10::Chorobon* chorobon = work->m_Chorobons;
     for (s32 i = 0; i < work->m_Count; i++, chorobon++) {
-        if (chorobon->m_State != 99) {
+        if (chorobon->m_State != hei_10::CHOROBON_STATE_GONE) {
             return;
         }
     }
     wld::fld::nannpc::ReleaseWithCount();
 }
 
-
 /** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(0.0f, 1.5f, 0.0f);
 
-/** The chorobons are scattered over the field, up to 23 to either side of the centre and 10 in depth. */
+/** The Fuzzies are scattered over the field, up to 23 to either side of the centre and 10 in depth. */
 void hei_10::prepareChorobons() {
     ChorobonWork* work = static_cast<ChorobonWork*>(g_ScriptAllocator.Allocate(sizeof(ChorobonWork), 0x20));
     g_ChorobonWork = work;
@@ -131,13 +137,13 @@ void hei_10::prepareChorobons() {
     Chorobon* chorobon = work2->m_Chorobons;
     s32 i = 0;
     do {
-        npc->flags |= 7;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
         npc->mtx = math::Mtx43::Identity();
         npc->pos.set_x(math::Randf(-230.0f, 230.0f) * 0.1f);
         npc->pos.set_y(s_BasePos.get_y() - 1.5f);
         npc->pos.set_z(math::Randf(-100.0f, 100.0f) * 0.1f);
         chorobon->reserved_0 = 0;
-        chorobon->m_State = 0;
+        chorobon->m_State = CHOROBON_STATE_HOP;
         chorobon->m_Timer = 0;
         i++;
         npc++;
@@ -167,12 +173,12 @@ static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::f
     chorobon->m_JumpTimer = static_cast<s16>(distance / chorobon->m_Speed);
     chorobon->m_SpeedY = chorobon->m_Gravity * chorobon->m_JumpTimer * 0.5f + dy / chorobon->m_JumpTimer;
     chorobon->m_Escaping = next;
-    chorobon->m_State = 100;
+    chorobon->m_State = hei_10::CHOROBON_STATE_JUMP;
 }
 
 /**
- * The chorobons hop about (state 0, kept on the field) until the script lets them run away from Mario (state
- * 1); 80 from him they are gone (99). State 100 is the jump of either.
+ * The Fuzzies hop about, kept on the field, until the script lets them run away from Mario; 80 from him they are
+ * gone.
  */
 void hei_10::updateChorobons() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -185,7 +191,7 @@ void hei_10::updateChorobons() {
     s32 i = 0;
     do {
         switch (chorobon->m_State) {
-        case 0: {
+        case CHOROBON_STATE_HOP: {
             f32 angle = RandRange(0.0f, 360.0f);
             f32 dist = RandRange(4.0f, 7.0f) * 0.1f;
             math::Vec3 from = npc->pos;
@@ -197,7 +203,7 @@ void hei_10::updateChorobons() {
             StartJump(x, y, z, speed, gravity, npc, chorobon, chorobon->m_State);
             break;
         }
-        case 100: {
+        case CHOROBON_STATE_JUMP: {
             npc->pos.set_y(npc->pos.get_y() + chorobon->m_SpeedY);
             chorobon->m_SpeedY -= chorobon->m_Gravity;
             f32 angle = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), chorobon->m_Target.get_x(),
@@ -210,7 +216,7 @@ void hei_10::updateChorobons() {
             }
             break;
         }
-        case 1: {
+        case CHOROBON_STATE_ESCAPE: {
             math::Vec3 marioPos = mario->m_Position;
             f32 dx = npc->pos.get_x() - marioPos.get_x();
             f32 dz = npc->pos.get_z() - marioPos.get_z();
@@ -228,12 +234,12 @@ void hei_10::updateChorobons() {
                 StartJump(x, y, z, speed, gravity, npc, chorobon, chorobon->m_State);
                 std::uniform_int_distribution<s32>(0, 0xfffe)(math::g_RandomEngine);
             } else {
-                chorobon->m_State = 99;
+                chorobon->m_State = CHOROBON_STATE_GONE;
             }
             break;
         }
         }
-        if (chorobon->m_State == 0) {
+        if (chorobon->m_State == CHOROBON_STATE_HOP) {
             if (npc->pos.get_x() > 23.0f) {
                 npc->pos.set_x(23.0f);
             } else if (npc->pos.get_x() < -23.0f) {

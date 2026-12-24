@@ -139,11 +139,10 @@ typedef void* (*LMS_MallocFunc)(size_t size);
 typedef void (*LMS_FreeFunc)(void* ptr);
 
 /**
- * The allocation hooks, set by msg::Manager's constructor through the inlined LMS_SetMemFuncs. Defined in
- * src/msg/lms.cpp, the library's unit; data/lto_symbols.txt lists them as `extern` so that LTO does not fold
- * them.
+ * The allocation hooks of the library, set by msg::Manager's constructor through LMS_SetMemFuncs and defined in
+ * src/msg/lms.cpp.
  */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 __attribute__((visibility("hidden"))) extern LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) extern LMS_FreeFunc LMSi_FreeFunc;
 
@@ -164,10 +163,7 @@ inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     return true;
 }
 
-/**
- * Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp; no address
- * in main, the link inlines it into every caller).
- */
+/** Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp). */
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size);
 
 inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
@@ -180,10 +176,7 @@ inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
 }
 
 
-/**
- * The index of the text with this label: -1 not found, -2 no labels (src/msg/lms.cpp; no address in main, the
- * link inlines it into every caller).
- */
+/** The index of the text with this label: -1 not found, -2 no labels (src/msg/lms.cpp). */
 s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label);
 /** The text with this label, or null. */
 const void* LMS_GetTextByLabel(const LMS_MessageBinary* msg, const char* label);

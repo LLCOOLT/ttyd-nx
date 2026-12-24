@@ -213,7 +213,8 @@ static const PlayerStyle* FindPlayerData(const char* name) {
 }
 
 /** Takes the style `name` and sizes the collision object and the character from it. */
-// FAKE: always_inline; main has the three copies whole (setPeachSizeNormal, Big, Small).
+// FAKE: always_inline: the game has it written out in setPeachSizeNormal, setPeachSizeBig and
+// setPeachSizeSmall.
 __attribute__((always_inline)) static inline void SetStyleSize(Player* player, const char* name) {
     *player->m_Style = *FindPlayerData(name);
     f32& offsetY = player->m_HitObj->offsetY;
@@ -443,8 +444,7 @@ static inline std::string FunctionDecl(const char* func) {
     return std::string(buf);
 }
 
-// FAKE: Party::canBeCalled declared with a u32 result under its own symbol: the two types differ,
-// so the link does not inline the call.
+// FAKE: Party::canBeCalled declared with a u32 result, so that the call below stays a call.
 u32 PartyCanBeCalled(party::Party* party) __asm__("_ZN3wld3fld5party5Party11canBeCalledEv");
 
 /** The partner's PARTY_* number, read again. */
@@ -546,7 +546,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
-                // FAKE: the u32 view of canBeCalled keeps this call out of line, as in main.
+                // FAKE: PartyCanBeCalled is Party::canBeCalled, kept a call.
                 (m_Party->m_PartyMemberType == pouch::PARTY_YOSHI && (PartyCanBeCalled(m_Party) & 1) == 0) ||
                 (std::string_view(m_Style->m_Name) != "MarioBarrelLift" &&
                  m_Party->m_PartyMemberType == pouch::PARTY_BARREL &&
@@ -766,8 +766,7 @@ bool Player::canAct() {
     return !(event & EVENT_PARTY_CHANGE);
 }
 
-// FAKE: always_inline; main has the four copies whole, which a plain `inline` of this size is
-// called for.
+// FAKE: always_inline: the game has it written out for each of the four shortcuts.
 __attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, u32 button, bool withKoopa2D, bool quick) {
     if (force) {
         return true;
@@ -790,7 +789,7 @@ __attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, 
                 if (fade == nullptr || fade->isEnd()) {
                     fade = fade::g_Manager->m_Fades[1];
                     if (fade == nullptr || fade->isEnd()) {
-                        return (m_Key.keys.trigger & BUTTONS_SHORTCUT_MASK) == button && !(m_Key.disabled & button);
+                        return (m_Key.keys.trigger & KEYS_MENU_ALONE) == button && !(m_Key.disabled & button);
                     }
                 }
             }
@@ -800,26 +799,26 @@ __attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, 
 }
 
 bool Player::isEnableShortcut1() {
-    return isEnableShortcut(m_ForceShortcut[0], 0x1000, false, false);
+    return isEnableShortcut(m_ForceShortcut[0], KEY_SHORTCUT_1, false, false);
 }
 
-/** Whether the second shortcut button works. */
+/** Whether the item menu's shortcut works. */
 bool Player::isEnableShortcut2() {
-    return isEnableShortcut(m_ForceShortcut[1], 0x2000, false, false);
+    return isEnableShortcut(m_ForceShortcut[1], KEY_SHORTCUT_2, false, false);
 }
 
-/** Whether the third shortcut button works. */
+/** Whether the badge menu's shortcut works. */
 bool Player::isEnableShortcut3() {
-    return isEnableShortcut(m_ForceShortcut[2], 0x4000, false, false);
+    return isEnableShortcut(m_ForceShortcut[2], KEY_SHORTCUT_3, false, false);
 }
 
 bool Player::isEnableMenu() {
-    return isEnableShortcut(m_ForceMenu, 0x40, true, false);
+    return isEnableShortcut(m_ForceMenu, KEY_MENU, true, false);
 }
 
-/** Whether the fourth shortcut button works. */
+/** Whether the journal's shortcut works. */
 bool Player::isEnableShortcut4() {
-    return isEnableShortcut(m_ForceShortcut[3], 0x8000, false, false);
+    return isEnableShortcut(m_ForceShortcut[3], KEY_SHORTCUT_4, false, false);
 }
 
 bool Player::isEnablePartyAbility() {
@@ -841,7 +840,7 @@ bool Player::isEnablePartyAbility() {
 
 /** Whether Mario may ask the partner for a hint: he stands free, nothing is running and no script forbids it. */
 bool Player::isEnableCallPartyHint() {
-    if (!(m_Key.keys.mask & 0x20) && m_SystemCtrl->type == SYSTEM_CTRL_NONE) {
+    if (!(m_Key.keys.mask & KEY_PARTY_HINT) && m_SystemCtrl->type == SYSTEM_CTRL_NONE) {
         if (m_ForceCallPartyHint) {
             return true;
         }
@@ -867,12 +866,12 @@ bool Player::isStartPartyAbility() {
     }
     if (m_Party != nullptr) {
         switch (m_Party->m_PartyMemberType) {
-        case 1:
+        case pouch::PARTY_CHRISTINE:
             if (g_Manager->m_Param->m_ShellTime > 0.0f) {
                 return false;
             }
             [[fallthrough]];
-        case 7:
+        case pouch::PARTY_CHUCHULINA:
             if (!isEnableCallPartyHint()) {
                 return false;
             }
@@ -886,17 +885,17 @@ bool Player::isStartPartyAbility() {
     }
     u32 buttons = m_Key.keys.trigger;
     u32 disabled = m_Key.disabled;
-    if ((buttons & BUTTONS_SHORTCUT_MASK) == 0x80 && !(disabled & 0x80)) {
+    if ((buttons & KEYS_MENU_ALONE) == KEY_PARTY_ABILITY && !(disabled & KEY_PARTY_ABILITY)) {
         return true;
     }
     std::string_view name(m_Style->m_Name);
     if (name.size() != 14 || __builtin_expect(std::memcmp(name.data(), "MarioYoshiRide", 14) != 0, 1)) {
         return false;
     }
-    if (__builtin_expect((buttons & 0x80000) != 0, 0)) {
+    if (__builtin_expect((buttons & KEY_MODE_END) != 0, 0)) {
         // FAKE: `buttons` is read here, so that the two tests stay branches.
         FAKE_USE_VOLATILE(buttons);
-        if (!(disabled & 0x80000)) {
+        if (!(disabled & KEY_MODE_END)) {
             return true;
         }
     }
@@ -904,7 +903,7 @@ bool Player::isStartPartyAbility() {
 }
 
 bool Player::isEnableQuickMenu() {
-    return isEnableShortcut(m_ForceQuickMenu, 0x100, false, true);
+    return isEnableShortcut(m_ForceQuickMenu, KEY_QUICK_MENU, false, true);
 }
 
 bool Player::isPlainStage() const {
@@ -982,7 +981,7 @@ namespace {
 
 /** The groups the NPCs' shapes are in. */
 const u32 HIT_OWNER_OBJECT_FLAGS =
-    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_ATTACK | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT | collision::hit::SHAPE_GROUP_NPC_BODY;
 
 /** The part of a hit's results that belongs to the map mesh, or null. */
 collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
@@ -1233,7 +1232,7 @@ namespace {
 
 
 /** Bowser's splash out of and into the water in the 2D stages, by level. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* player) {
     // One call per case: the strings stay in the code (no lookup table of pointers).
     switch (player->getKoopa2DLevel()) {
@@ -1320,7 +1319,7 @@ bool Player::isEnableStatusShow() {
         m_DisableMenuBy[1] || m_DisableMenuForParty) {
         return false;
     }
-    return (m_Key.keys.trigger & BUTTON_STATUS) && !(m_Key.disabled & BUTTON_STATUS);
+    return (m_Key.keys.trigger & KEY_STATUS) && !(m_Key.disabled & KEY_STATUS);
 }
 
 bool Player::isLowPriorityStop() {
@@ -1578,45 +1577,66 @@ bool Player::isEnableEncount() {
 }
 
 
-/** The collide mask of the player's hit shape. */
+// The attributes of the map's faces that getCollisionMask changes, by what they do to Mario. The tests go through a
+// face when the mask holds one of its attributes. The *_SOLID ones stop only the form they are named after, the
+// *_THROUGH ones let only that form (or move) through.
+const u64 ATTRIBUTE_PLANE_SOLID = 1ull << 11;
+const u64 ATTRIBUTE_PLANE_THROUGH = 1ull << 29;
+const u64 ATTRIBUTE_SLIT_SOLID = 1ull << 8;
+const u64 ATTRIBUTE_SLIT_THROUGH = 1ull << 50;
+const u64 ATTRIBUTE_ROLL_SOLID = 1ull << 9;
+const u64 ATTRIBUTE_ROLL_THROUGH = 1ull << 51;
+const u64 ATTRIBUTE_SHIP_THROUGH = 1ull << 30;
+const u64 ATTRIBUTE_JABARA_JUMP_SOLID = 1ull << 42;
+const u64 ATTRIBUTE_JABARA_JUMP_THROUGH = 1ull << 55;
+const u64 ATTRIBUTE_JABARA_GRAB_THROUGH = 1ull << 24;
+const u64 ATTRIBUTE_KAITEN_HAMMER_THROUGH = 1ull << 12;
+const u64 ATTRIBUTE_KOOPA_SOLID = 1ull << 0;
+const u64 ATTRIBUTE_KOOPA_THROUGH = 1ull << 28;
+const u64 ATTRIBUTE_SLIT_OUT_SOLID = 1ull << 39;  // while g_MoveWork.slitOutTime runs
+
+/** The attributes of the map's faces the player's hit shape goes through, by his form, state and side. */
 u64 Player::getCollisionMask() {
-    u64 mask = g_MoveWork.fallProof ? 0x210b6f080110b1dull : 0x210b6e080110b1dull;
+    u64 mask = g_MoveWork.fallProof ? COL_FLAG_IGNORE_PLAYER_MASK | COL_FLAG_IGNORE_OUTLINE : COL_FLAG_IGNORE_PLAYER_MASK;
     State* state = m_StateManager->m_Current;
     if (state != nullptr && state->m_Id == STATE_PLANE_MODE) {
-        mask = (mask & 0x210b6f08011031dull) | 0x20000000;
+        mask = (mask & ((COL_FLAG_IGNORE_PLAYER_MASK | COL_FLAG_IGNORE_OUTLINE) & ~ATTRIBUTE_PLANE_SOLID)) |
+               ATTRIBUTE_PLANE_THROUGH;
     }
     s32 type = m_Pera->m_Type;
     if (type == chr::PERA_SLIT) {
         if (state == nullptr || (state->m_Id & ~1) != STATE_SLIT_MODE_START) {
-            mask = (mask & ~0x100ull) | 0x4000000000000ull;
+            mask = (mask & ~ATTRIBUTE_SLIT_SOLID) | ATTRIBUTE_SLIT_THROUGH;
         }
     }
     if (type == chr::PERA_ROLL) {
-        mask = (mask & ~0x200ull) | 0x8000000000000ull;
+        mask = (mask & ~ATTRIBUTE_ROLL_SOLID) | ATTRIBUTE_ROLL_THROUGH;
     }
     if (type == chr::PERA_SHIP) {
-        mask = (mask & 0x3fffdff3fffffffull) | 0x40000000;
+        // Without the attribute of what stops only the ship (bit 41) and the water's surface (bit 31), which it floats
+        // on; bit 30 is set right after, and those from 58 up are never set.
+        mask = (mask & 0x3fffdff3fffffffull) | ATTRIBUTE_SHIP_THROUGH;
     }
     if (isJabaraJumpAll() &&
         (state == nullptr || (state->m_Id != STATE_JABARA_JUMP && state->m_Id != STATE_JABARA_GRAB))) {
-        mask = (mask & ~0x40000000000ull) | 0x80000000000000ull;
+        mask = (mask & ~ATTRIBUTE_JABARA_JUMP_SOLID) | ATTRIBUTE_JABARA_JUMP_THROUGH;
     }
     if (state != nullptr) {
         if (state->m_Id == STATE_JABARA_GRAB) {
-            mask = (mask & ~0x10000000000000ull) | 0x1000000;
+            mask = (mask & ~ATTRIBUTE_JABARA_GRAB_SOLID) | ATTRIBUTE_JABARA_GRAB_THROUGH;
         }
         if (state->m_Id == STATE_KAITEN_HAMMER_SWING) {
-            mask |= 0x1000;
+            mask |= ATTRIBUTE_KAITEN_HAMMER_THROUGH;
         }
     }
     if (m_Koopa2D && getKoopa2DLevel() >= 1) {
-        mask |= 0x200000;
+        mask |= COL_FLAG_IGNORE_KAKURE;
     }
     if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
-        mask = (mask & ~1ull) | 0x10000000;
+        mask = (mask & ~ATTRIBUTE_KOOPA_SOLID) | ATTRIBUTE_KOOPA_THROUGH;
     }
     if (g_MoveWork.slitOutTime > 0.0f) {
-        mask &= ~0x8000000000ull;
+        mask &= ~ATTRIBUTE_SLIT_OUT_SOLID;
     }
     return mask;
 }
@@ -1657,7 +1677,7 @@ const u8 ENTRY_MODE_SHIP = 3;
 const u8 ENTRY_MODE_YOSHI = 4;
 
 // The kinds of collision the recover position is cast against.
-const u64 RECOVER_COLLISION_MASK = 0x0210b6e080110b1d;
+const u64 RECOVER_COLLISION_MASK = COL_FLAG_IGNORE_PLAYER_MASK;
 // The attribute bits of the floors the player is not put back on.
 const u64 RECOVER_UNSAFE_ATTRIBUTES = 0x20011080a00080;
 
@@ -1700,12 +1720,12 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     if (mobj != nullptr && mobj->m_Dispos != nullptr && mobj->m_Dispos->noPartyStand) {
         return true;
     }
-    // The floor types 0x18, 0x1c, 0x29 and 0x41.
+    // The low byte is the floor's material.
     switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
-    case 0x18:
-    case 0x1c:
-    case 0x29:
-    case 0x41:
+    case COL_MATERIAL_LAVA:
+    case COL_MATERIAL_OIL:
+    case COL_MATERIAL_THORN:
+    case COL_MATERIAL_REALOIL:
         return true;
     default:
         break;
@@ -1719,7 +1739,8 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     return false;
 }
 
-// FAKE: always_inline; main inlines Chr::changeMotion in onAnimeEvent, setKoopa2DMode and toRollModeImmediate.
+// FAKE: always_inline: the game has Chr::changeMotion inlined in onAnimeEvent, setKoopa2DMode and
+// toRollModeImmediate.
 __attribute__((always_inline)) static inline void ChangeMotionInline(chr::Chr* chr, const char* name) {
     if (chr->m_ModelLoads.m_MotionSource != nullptr &&
         std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) != 0) {
@@ -1917,7 +1938,7 @@ static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
     base::Model* model = player->m_ModelLoads.m_Model.operator->();
     base::ModelUnit* const* objs = model->m_Objs.data();
     u32 idx = model->m_CurrentObj;
-    // FAKE: the annotation hides `CastPeraChara(objs[idx])` from the optimiser.
+    // FAKE: the annotation keeps the cast's result a value of its own.
     return reinterpret_cast<gfx::models::PeraChara*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(CastPeraChara(objs[idx])), "fake"));
 }
@@ -1938,8 +1959,7 @@ void Player::updateChildren() {
 }
 
 /** The component T of a model, or null. */
-// FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
-// getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: a function of this file for gfx::FindComponent, which also passes on a null model.
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
@@ -2019,8 +2039,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FAKE: weak: keeps function-attribute inference off it, so cases::Obj::checkPlayer
-// reads m_Flags again after the call as main does.
+// FAKE: weak, so that cases::Obj::checkPlayer reads its flags again after the call.
 __attribute__((weak)) bool Player::isFree() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request || m_InDamageEvent || isRunning(m_DamageEvent) ||
@@ -2185,8 +2204,7 @@ inline void ClearMembers(T* first, U* last) {
 }
 
 /** The work of the player's system control, cleared. */
-// FAKE: SystemCtrl's first values in two steps, in the order main's stores have. The members of its
-// own first; the pointer is not known to be apart from these stores.
+// FAKE: SystemCtrl's first values are set in two steps, for the order of the stores.
 SystemCtrl* NewSystemCtrl() {
     SystemCtrl* ctrl = static_cast<SystemCtrl*>(::operator new(sizeof(SystemCtrl)));
     ctrl->stickOnPrev = false;
@@ -2226,8 +2244,8 @@ std::unique_ptr<SystemCtrl> ClearSystemCtrl(SystemCtrl* ctrl) {
 }
 
 /** Forgets the last damage. Returns false. */
-// FAKE: the damage event's members set again right after they are constructed, each handle's index
-// before its serial as main has them; the first values are dropped. Returns false.
+// FAKE: the damage event's members are set again right after they are constructed, for the order of the stores.
+// Returns false.
 bool ClearDamageEvent(Player* player) {
     player->m_InDamageEvent = false;
     player->m_DamageType = 0;
@@ -2283,8 +2301,8 @@ void Player::setupStyle() {
     } else if (side == pouch::SIDE_KOOPA) {
         *m_Style = *FindPlayerData("Koopa");
         // Bowser's breath: two boxes, both off until the breath state turns them on.
-        // FAKE: the box is built as a collision::shape::OBB (extent + Mtx43); with collision::object::ObjRoot::Box's
-        // Vec3 members the default constructors leave zero stores and the rows copy through x registers.
+        // FAKE: the box is built as a collision::shape::OBB and not as an ObjRoot::Box, whose constructor
+        // clears it first.
         collision::shape::OBB obb;
         obb.extent = math::Vec3(12.5f, 6.5f, 3.0f);
         obb.matrix = math::Mtx43::Identity();
@@ -2549,8 +2567,8 @@ static inline s32 RawCount(const std::vector<T>& v) {
 }
 
 /** The model in the handle's slot, or null when it is gone. */
-// FAKE: HandleBase::get with the slot's serial passed in, as in chr.cpp: main drops the serial test
-// of the second lookup because the first one was dereferenced.
+// FAKE: HandleBase::get with the serial passed in (as in chr.cpp), so that the second lookup does not test it
+// again.
 static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
                                              const u64* serialPtr) {
     if (idx == ::util::HANDLE_INDEX_NONE) {
@@ -2618,8 +2636,7 @@ void Player::init(const char* id, const char* model) {
     gfx::ModelTranslucentComponent* firstTranslucent = nullptr;
     gfx::ModelReflectionComponent* firstReflection = nullptr;
     for (s64 i = 0;; i++) {
-        // FAKE: the annotations keep the loads of the loop head and the bounds check apart, as main has
-        // them.
+        // FAKE: the annotations keep the reads of the loop's test and of the bounds check apart.
         base::Model* model =
             reinterpret_cast<base::Model*>(__builtin_annotation(reinterpret_cast<uintptr_t>(baseModel), "fake"));
         if (i >= RawCount(model->m_Objs)) {
@@ -2891,7 +2908,7 @@ static inline bool IsReverse(const Player* player, s32 stickLv, f32 moveDir) {
     return false;
 }
 
-// FAKE: sets MoveWork::slitDepth, in another unit (style.cpp) and so inlined at link time only.
+// FAKE: sets MoveWork::slitDepth; in another file (style.cpp), so that it is a function of its own.
 void SetSlitDepth(s32 depth);
 bool IsNot(bool value);
 
@@ -3555,8 +3572,8 @@ blink_done:
                                 ? (noEdge ? math::Vec4(0.0f, 0.0f, 1.0f, 1.0f) : math::Vec4(1.0f, 0.0f, 1.0f, 1.0f))
                                 : wallColor;
                 bool nearEnd = true;
-                // Kept (possibly original): pragma keeps the two-iteration edge probe loop rolled as in main;
-                // without it clang completely unrolls near/far (~+440 bytes).
+                // Kept (possibly original): the pragma keeps the loop over the two probes a loop, as in the
+                // game.
 #pragma clang loop unroll(disable)
                 while (true) {
                     math::Vec3 step = math::Vec3Static::Zero();
@@ -3780,7 +3797,7 @@ blink_done:
         } else if ((m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_FLOAT)) == 0) {
             mat = m_HitFootMaterials[0];
         }
-        if (mat == 0x29) {
+        if (mat == COL_MATERIAL_THORN) {
             bool left = m_Direction.isLeft();
             f32 knockDir = getCameraAngle() + (left ? 90.0f : 270.0f);
             damage(5, 4, 60, 1.0f, chr::ChrHandle(), nullptr, nullptr, false, false,
@@ -3793,7 +3810,7 @@ blink_done:
             s32 place = contact->m_Place;
             collision::result::ResultMeshHit* hit = static_cast<collision::result::ResultMeshHit*>(
                 contact->m_Result->Get(typeid(collision::result::ResultMeshHit)));
-            if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == 7 || place == 8)) {
+            if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == collision::hit::HIT_PLACE_ONGROUND || place == collision::hit::HIT_PLACE_ONWALL)) {
                 bool canAct = (m_Flags->action & ACTION_VIVIAN_HIDE) == 0;
                 bool side = isCheckToHitMapSide();
                 bool partyChange = (m_Flags->event & EVENT_PARTY_CHANGE) != 0;
@@ -4332,7 +4349,7 @@ void Player::updateHit() {
         m_RunHistory.pop_front();
     }
     m_RunHistory.push_back(running);
-    // FAKE: not used; main reads the history's start before the test.
+    // FAKE: not used; the start of the history is read before the test, as in the game.
     const math::Vec3& oldest = m_PosHistory.front();
     static_cast<void>(oldest);
     if (m_PosHistory.size() >= 16) {
@@ -4584,7 +4601,7 @@ static inline std::list<mobj::Mobj*> GetMobjList() {
 }
 
 /** The pointer itself, as a value the optimizer knows nothing about. */
-// FAKE: __builtin_annotation: makes no code; it only keeps what is computed from the pointer where it is used.
+// FAKE: __builtin_annotation: makes no code; what is worked out from the pointer stays where it is used.
 template <class T>
 static inline T* KeepPointer(T* pointer) {
     return reinterpret_cast<T*>(__builtin_annotation(reinterpret_cast<uintptr_t>(pointer), "fake"));
@@ -4595,13 +4612,13 @@ static inline T* KeepPointer(T* pointer) {
  * (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
  * fall. Each object hit gets draw flag bit 31.
  */
-// FAKE: always_inline: main has it written out at each use.
+// FAKE: always_inline: so that it is written out at each use, as in the game.
 template <s32 N>
 __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2DHead(Player* player, const Koopa2DHeadProbe (&probes)[N],
                                                                  s32 steps, f32 rise, f32 dir) {
     std::vector<mobj::Mobj*> hits;
-    // FAKE: KeepPointer, here, for `self` and `jump` and for `params`: main takes the addresses of
-    // m_Koopa2D and m_Jump.params in this loop's body, behind its first constants, and not before the loop.
+    // FAKE: KeepPointer for `self`, `jump` and `params`, so that the addresses of the members are formed inside
+    // this loop.
     Player* jumper = KeepPointer(player);
     for (s32 i = 0; i < steps; i++) {
         bool hit = false;
@@ -4620,10 +4637,10 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
             CollisionResult up;
             CollisionResult down;
             CollisionSegment downSegment(upSegment.m_End, upSegment.m_Start);
-            u64 mask = player->getCollisionMask() | 0x200000;
+            u64 mask = player->getCollisionMask() | COL_FLAG_IGNORE_KAKURE;
             g_CollisionScene->checkSegment(&up, upSegment, nullptr, mask);
             g_CollisionScene->checkSegment(&down, downSegment, nullptr, mask);
-            if (kind != 1 || (status & 2) != 0) {
+            if (kind != 1 || (status & chr::STATUS_JUMP) != 0) {
                 const char* name = static_cast<const char*>(up.m_Object);
                 if (name != nullptr && down.m_Object == nullptr) {
                     std::string_view part(name);
@@ -4638,8 +4655,8 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
                     }
                     if (hit) {
                         // The jump's parameters become those of its fall.
-                        // FAKE: through two locals, the second pair first: a plain copy through `params` is over
-                        // before m_Jump.step is stored; main's ends after it.
+                        // FAKE: through two locals, the second pair first, so that the copy ends after
+                        // m_Jump.step is set.
                         u64 fall[2];
                         std::memcpy(&fall[1], &player->m_Jump.data->fallParams[2], sizeof(fall[1]));
                         std::memcpy(&fall[0], player->m_Jump.data->fallParams, sizeof(fall[0]));
@@ -4664,7 +4681,7 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
 }
 
 /** The map objects whose shape "." the sphere `probe` touches. `nameLength`: the length of that name. */
-// FAKE: always_inline: main has it written out at each of the four uses.
+// FAKE: always_inline: so that it is written out at each use, as in the game.
 __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collision::hit::ShapeObj& probe, bool off, size_t nameLength,
                                                                    std::vector<mobj::Mobj*>& hits) {
     std::list<mobj::Mobj*> chrs = GetMobjList();
@@ -4683,7 +4700,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
 }
 
 /** ShapeObj::SetShape for a sphere. */
-// FAKE: always_inline: main has it written out at each use.
+// FAKE: always_inline: so that it is written out at each use, as in the game.
 __attribute__((always_inline)) static inline void SetSphere(collision::hit::ShapeObj& obj, const collision::shape::Sphere& value) {
     collision::shape::Sphere* shape = reinterpret_cast<collision::shape::Sphere*>(obj.m_Shape);
     obj.MarkChanged();
@@ -4729,7 +4746,7 @@ static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f3
  * One level's probes: the head's, then the body's; each object the body touches gets draw flag
  * bit 30.
  */
-// FAKE: always_inline: main has it written out at each use.
+// FAKE: always_inline: so that it is written out at each use, as in the game.
 template <s32 N, s32 M>
 __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player, const Koopa2DHeadProbe (&head)[N],
                                                                   const Koopa2DBodyProbe (&probes)[M],
@@ -4741,8 +4758,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
     f32 dir = left ? -1.0f : 1.0f;
     hits = HitKoopa2DHead(player, head, steps, rise, dir);
     const Koopa2DBodyProbe* probe = probes;
-    // FAKE: __builtin_annotation of the two constants: main makes them before the loop, between its first
-    // and its last address; the values are unchanged.
+    // FAKE: the annotations keep the two constants values of their own, made before the loop.
     u64 groups = __builtin_annotation(static_cast<u64>(0x8d5a00000001), "fake");
     size_t nameLength = __builtin_annotation(static_cast<size_t>(1), "fake");
     for (const Koopa2DBodyProbe* end = probes + M; probe != end; probe++) {
@@ -4756,7 +4772,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
 }
 
 /** Level 0's probes: the head's, then one sphere in front. */
-// FAKE: always_inline: main has it written out at each use.
+// FAKE: always_inline: so that it is written out at each use, as in the game.
 __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player, const Koopa2DHeadProbe (&head0)[3], f32 rise,
                                                                   std::vector<mobj::Mobj*>& hits) {
     dbg::g_DrawManager->m_Style->m_Enabled = false;
@@ -4837,7 +4853,7 @@ void Player::updateKoopa2DHit() {
     u32 status = m_StatusFlags;
     s32 level = getKoopa2DLevel();
     f32 rise;
-    if ((status & 2) == 0) {
+    if ((status & chr::STATUS_JUMP) == 0) {
         rise = level == 0 ? 0.2f : (level == 3 ? 3.5f : 0.0f);
     } else {
         rise = moved;
@@ -4986,7 +5002,7 @@ namespace player {
  * Sizes the collision object and the character from the style in use (SetStyleSize without
  * taking a style).
  */
-// FAKE: always_inline; main has each copy whole.
+// FAKE: always_inline: the game has it written out at each use.
 __attribute__((always_inline)) static inline void ApplyStyleSize(Player* player) {
     f32 width = player->m_Style->m_HitSize.get_x() * 2.0f;
     f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
@@ -5204,7 +5220,7 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
             dir = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         f32 rest = whole - m_SlideVec.Length();
-        // FAKE: `length` is read once more here, so that `add` does not take its register.
+        // FAKE: a use of `length` that makes no code.
         FAKE_VALUE_FP_DEP(rest, length);
         math::Vec3 slide = m_SlideVecPrev + dir * std::max(rest, add);
         slide -= slide * inertia;
@@ -5406,8 +5422,7 @@ void Player::applyYoshiColor() {
             continue;
         }
         nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(external->pData);
-        // FAKE: obj is read through a cast of the node, not `->obj`, so GVN's PRE after
-        // the loop carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
+        // FAKE: obj is read through a cast of the node, so that it is read again for each use.
         gfx::models::DefaultObj* obj = *reinterpret_cast<gfx::models::DefaultObj**>(model->m_Objs[i]);
         s32 materialCount = obj->m_G3dModel.GetMaterialCount();
         for (s32 j = 0; j < materialCount; j++) {
@@ -5526,9 +5541,8 @@ namespace {
 }  // namespace fld
 }  // namespace wld
 
-// Kept (possibly original): main keeps four copies of a vector-base destructor in this unit, each taken only as the destructor of
-// PlaneMode's s_Touched/s_TouchedPrev in a static registration record that our toolchain does not emit. The
-// explicit instantiations keep the destructors defined here.
+// Kept (possibly original): explicit instantiations of the destructor of PlaneMode's s_Touched and
+// s_TouchedPrev, which the game has here four times.
 template class std::__vector_base<void*, std::allocator<void*> >;
 template class std::__vector_base<u32, std::allocator<u32> >;
 template class std::__vector_base<s32, std::allocator<s32> >;

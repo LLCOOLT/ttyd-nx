@@ -109,10 +109,8 @@ static_assert(offsetof(OceanClipComponent, m_Mode) == 0x20, "OceanClipComponent 
 /** Gives the shapes of the model's "Coating" materials their gradient. */
 class SparklyCoatingComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x15;
-    // The render category of the shapes the component sets.
-    static const s32 RENDER_CATEGORY = 0x12;
 
     ~SparklyCoatingComponent() override;
     void calc() override;
@@ -133,12 +131,12 @@ static_assert(offsetof(SparklyCoatingComponent, m_GradEnd) == 0x20, "SparklyCoat
 
 class HighlightCoatingComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x16;
     ~HighlightCoatingComponent() override;
     /**
      * Writes m_BasePos, moved by the model's world matrix, to the effect parameters of the shapes of render
-     * category RENDER_CATEGORY.
+     * category RENDER_CATEGORY_HIGHLIGHT_COATING.
      */
     void calc() override;
     /**
@@ -146,8 +144,6 @@ public:
      * "Coating" user data is "HighlightBasePos".
      */
     void initialize(models::DefaultObj* model);
-
-    static const s32 RENDER_CATEGORY = 0x13;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     nn::util::Vector3f m_BasePos = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x10
@@ -265,15 +261,15 @@ public:
                                   const nn::util::MatrixRowMajor4x4fType& lightRotation,
                                   const nn::util::Vector3fType& lightDir);
 
-    /** The kind of model (m_Disabled). */
-    s32 kind() const { return static_cast<s32>(m_Disabled); }
+    /** The kind of model (m_Kind) as a signed number. */
+    s32 kind() const { return static_cast<s32>(m_Kind); }
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     u8 pad_10[0x50 - 0x10];
-    // The kind of model: 0 from DefaultObj::enablePeraShadow(true) (the battle's paper models), 1 the NPC
-    // kind, 2 from chr::EnablePeraShadow. PeraObjShadow::calc takes the kind to pick the shadow's texture
-    // size and whether it casts without the limit break mode. Not set by the constructor.
-    u32 m_Disabled;            // 0x50
+    // The kind of model: 0 the party, the player and the battle units, 1 the NPCs, whose shadows
+    // PeraObjShadow draws only in the limit break mode, 2 from chr::EnablePeraShadow. Not set by the
+    // constructor.
+    u32 m_Kind;            // 0x50
     bool m_CastShadow = true;  // 0x54 (chr::SetCastPeraShadowEnable)
     u8 pad_55[0x58 - 0x55];
     // The size (2 x the half sizes, in light-space world units) of the last shadow projection, and the world
@@ -283,7 +279,7 @@ public:
     nn::util::Vector3fType m_ShadowCenter = {};  // 0x60
     s32 m_Channel = 0;      // 0x70 (chr::SetChannelPeraShadow; chr::EnablePeraShadow sets 1)
     // The box is fitted as a square of 0.8 x the farthest light-plane corner distance when every casting
-    // shape is rigid; PeraObjShadow sets it for a component of m_Disabled 1.
+    // shape is rigid; PeraObjShadow sets it for a component of m_Kind 1.
     bool m_FitsCircle = true;  // 0x74
     // Counted by PeraObjShadow::calc with the casters that have a shadow volume (use unknown).
     bool m_CastsAfterReflection = false;     // 0x75: true from chr::EnablePeraShadow
@@ -304,7 +300,7 @@ static_assert(offsetof(PeraShadowComponent, m_ClipsToRay) == 0x77, "PeraShadowCo
 /** Lights a map's model as it opens: writes the colour, alpha and emission of every shape. */
 class MapOpenComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x36;
     ~MapOpenComponent() override;
     /**
@@ -343,7 +339,7 @@ public:
     std::function<void(models::DefaultObj*)> m_OnFadeOutStart;  // 0x110: shadow off
     f32 m_Time;    // 0x140: how far the fade is, in seconds
     f32 m_Length;  // 0x144: how long the fade takes (0.12 seconds from DefaultObj::startFade)
-    bool m_IsFadeType4;  // 0x148: the model's fade type is 4 (written to the constants)
+    bool m_ShowsOriginalOpacity;  // 0x148: the fade type is FADE_ORIGINAL_OPACITY
 
     /**
      * Steps the fade by `frameRate` frames, runs the callbacks at its ends and writes the constants and the
@@ -353,7 +349,7 @@ public:
 };
 static_assert(offsetof(ModelFadeComponent, m_Model) == 0x8, "ModelFadeComponent layout");
 static_assert(offsetof(ModelFadeComponent, m_Time) == 0x140, "ModelFadeComponent layout");
-static_assert(offsetof(ModelFadeComponent, m_IsFadeType4) == 0x148, "ModelFadeComponent layout");
+static_assert(offsetof(ModelFadeComponent, m_ShowsOriginalOpacity) == 0x148, "ModelFadeComponent layout");
 
 /**
  * The settings of a model's reflection drawn after the scene (RTTI gfx::AfterReflectionCore, the object
@@ -465,8 +461,8 @@ public:
      * to the value). The names of the values are invented.
      */
     enum BlendType : s32 {
-        BLEND_TYPE_SHADER_18 = 0,  // with shader type 0x18 only
-        BLEND_TYPE_SHADER_19 = 1,  // with shader type 0x19 only
+        BLEND_TYPE_FILTER = 0,  // with MODEL_SHADER_FILTER only
+        BLEND_TYPE_FILTER_BLEND_EX = 1,  // with MODEL_SHADER_FILTER_BLEND_EX only
         BLEND_TYPE_OPAQUE = 2,     // with every shader type, without the alpha
     };
 
@@ -488,7 +484,7 @@ public:
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    BlendType m_BlendType = BLEND_TYPE_SHADER_18;  // 0x10
+    BlendType m_BlendType = BLEND_TYPE_FILTER;  // 0x10
     UniformBuffer m_UniformBuffer;          // 0x18
     u8 pad_b8[0xc0 - 0xb8];
     nn::util::Vector3f m_Albedo = {{{1.0f, 1.0f, 1.0f, 0.0f}}};  // 0xc0

@@ -1,9 +1,9 @@
 #pragma once
 
 // gfx::ModelFadeRenderer (RTTI: derived from gfx::ScreenSpaceObj): draws the fading models (the elements of
-// shader type 0x18) into a 1600x900 texture of its own, then resolves the texture onto the frame buffer with
-// the "forward"/"resolve_fade" shader. It steps every ModelFadeComponent of its scene's models each frame.
-// The method names with an underscore come from the lambdas' RTTI; member names are invented.
+// RENDER_CATEGORY_FADE) into a 1600x900 texture of its own, then resolves the texture onto the frame buffer
+// with the "forward"/"resolve_fade" shader. It steps every ModelFadeComponent of its scene's models each
+// frame. The method names with an underscore come from the lambdas' RTTI; member names are invented.
 
 #include <memory>
 

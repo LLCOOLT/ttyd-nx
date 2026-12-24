@@ -1,7 +1,7 @@
 #pragma once
 
-// Helpers shared by the pause menu's units (src/ui/hud/win_root.cpp, src/ui/hud/win_mario.cpp,
-// win_item.cpp, win_log.cpp): file-local in each of main's units.
+// Helpers shared by the pause menu's files (src/ui/hud/win_root.cpp, win_mario.cpp, win_item.cpp, win_log.cpp),
+// each of which has its own copy.
 
 #include <cstring>
 
@@ -23,7 +23,7 @@ namespace hud {
 namespace {
 
 /** Plays a menu sound effect. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -35,7 +35,7 @@ inline const wld::fld::item::ItemData* GetItemData(s16 id) {
     return data != nullptr ? &data[id] : nullptr;
 }
 
-/** The same from an index held as an int: the names' lookups widen the index in two steps. */
+/** The item data of item `index`, an int here (GetItemData takes the item's 16-bit id). */
 inline const wld::fld::item::ItemData* GetItemDataAt(s32 index) {
     const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
@@ -59,10 +59,7 @@ inline s32 CompareKindReverse(s16 a, s16 b) {
 }
 
 
-/**
- * Puts menu `menu`'s layout at the place of a sheet, once it is built. The same for the sheet at `index` of
- * the stack (its address taken once the menu is known to have a model).
- */
+/** Moves the layout of menu `menu` to the place of sheet `index` of the stack, at depth `z`, once it is built. */
 inline void SetMenuPos(s32 menu, const WinWork* wp, s32 index, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -72,7 +69,7 @@ inline void SetMenuPos(s32 menu, const WinWork* wp, s32 index, f32 z) {
     }
 }
 
-/** The same at place (x, y). */
+/** Moves the layout of menu `menu` to (x, y, z) once it is built. */
 inline void SetMenuPos(s32 menu, f32 x, f32 y, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -96,7 +93,7 @@ inline void SetPartLabel(Layer* layer, const char* part, const char* node, const
         msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
         writer->StartPrint();
         writer->resetCursor();
-        msg::CalcLabelWidth(writer, label);
+        msg::PrintLabel(writer, label);
         writer->EndPrint();
     }
 }
@@ -123,10 +120,8 @@ inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
     return nullptr;
 }
 
-/**
- * Layer::show written out: main has it inlined before the caller is optimised, so the model pointer the
- * caller tests afterwards is read again on every path.
- */
+/** Shows the layer and its parts (a copy of Layer::show). */
+// A copy in this header is inlined earlier, so that the callers read the layer's model again after it.
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;

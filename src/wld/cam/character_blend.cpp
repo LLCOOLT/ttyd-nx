@@ -1,4 +1,4 @@
-// The character whose blend phase the field camera follows (wld::cam::CharacterBlend).
+// wld::cam::CharacterBlend: the zoom of the field camera onto Mario.
 
 #include <cmath>
 
@@ -15,7 +15,7 @@ namespace cam {
 // The conversion of milliseconds to frames (60 a second).
 static const f32 MS_TO_FRAMES = 0.06f;
 
-/** Copies a Vec2 into two floats. */
+/** Sets a value and slope pair from a vector. */
 static void SetPair(nn::util::Float2& pair, const math::Vec2& value) {
     pair.x = value.x;
     pair.y = value.y;
@@ -51,8 +51,7 @@ CharacterBlend::CharacterBlend() {
     SetPair(m_Follow.m_Out, math::Vec2Static::Zero());
     SetPair(m_Smooth.m_From, math::Vec2Static::Zero());
     SetPair(m_Smooth.m_To, math::Vec2Static::Zero());
-    // FAKE: the smoothing output is overwritten below; main keeps the static's guard check but no store,
-    // while SetPair here leaves a store that is scheduled ahead of the rest.
+    // FAKE: the game asks for the zero vector once more without storing it: m_Smooth.m_Out is set below.
     (void)math::Vec2Static::Zero();
     m_ScaleMax = 2.0f;
     m_ScaleBlend = 0.0f;
@@ -97,10 +96,10 @@ CharacterBlend::CharacterBlend() {
 }
 
 /**
- * The height of the curve through `from` and `to` (the x of each is the height on the screen, the
- * y the zoom and the z the slope's angle in degrees) at `height`, between the two.
+ * The zoom at `height` on the curve from `fromPoint` to `toPoint` (in each, x is the height on the screen, y
+ * the zoom and z the angle of the slope in degrees).
  */
-// FAKE: always_inline, as the game has it inlined at its calls.
+// FAKE: always_inline: the game has no copy of it on its own.
 __attribute__((always_inline)) static f32 EvalPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
     math::Vec4 from(fromPoint);
     math::Vec4 to(toPoint);
@@ -131,8 +130,8 @@ __attribute__((always_inline)) static f32 EvalPointCurve(float32x4_t fromPoint, 
     return base + total;
 }
 
-// FAKE: the same curve as EvalPointCurve with its statements in another order, for the upper two points:
-// the game's two inlined copies are scheduled differently.
+/** The same as EvalPointCurve, for the upper two points. */
+// FAKE: a copy with its statements in another order, as the game's two copies differ in it.
 __attribute__((always_inline)) static f32 EvalHighPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
     math::Vec4 from(fromPoint);
     math::Vec4 to(toPoint);
@@ -164,8 +163,8 @@ __attribute__((always_inline)) static f32 EvalHighPointCurve(float32x4_t fromPoi
 }
 
 /** The follow curve: HermiteSpan::eval(), written out for the follow value. */
-// FAKE: always_inline, the statement order and the FAKE_VALUE_FP marks. The marks give main's operand order
-// (Reassociate ranks the marked values by position) and its schedule; no instruction comes from them.
+// FAKE: always_inline, the order of the statements and the FAKE_VALUE_FP marks, which keep the compiler from
+// reordering the sums. No instruction comes from the marks.
 __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32 span) {
     f32 to = c.m_To.x;
     f32 startSlope = c.m_From.y;
@@ -220,9 +219,6 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
 }
 
 void CharacterBlend::update(f32 step, MainCamera* camera) {
-    // The body sits inside `step != 0` (an early `return` puts the bare `ret` first in the
-    // layout), and the head's screen position is declared at its top: its lifetime end gives the
-    // later returns their own block, so the prologue is shrink-wrapped past the step test.
     if (step != 0.0f) {
         nn::util::Vector3fType headScreen;
         fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");

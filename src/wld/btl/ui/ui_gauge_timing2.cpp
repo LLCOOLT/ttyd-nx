@@ -262,12 +262,9 @@ const UIType* UIGaugeTiming2::getType() {
 
 namespace ac {
 
-/**
- * Window-check and button-press loops for GaugeTiming2Main. Kept out of gauge_timing2.cpp until ThinLTO with
- * a timer-dependent negative step so pre-link IndVarSimplify skips LFTR and post-GVN InstCombine turns `i -=
- * neg_step` into a fresh `add` ahead of GEP uses in IVUsers.
- */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The loops of ac::GaugeTiming2Main that test the windows and the button. */
+// FAKE: always_inline, and in this file rather than gauge_timing2.cpp: only then does the step count come out as in
+// the original.
 [[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed) {
     s64 neg_step = (ac->m_Timer == 1000 ? -1 : 1);
     f32 gauge = ac->m_TimingGauge;

@@ -1,4 +1,4 @@
-// gfx::util's texture-file and render-target helpers.
+// gfx::util's helpers for the texture files (.bntx) of model files and for the render targets.
 
 #include "gfx/util/texture.h"
 
@@ -14,8 +14,8 @@
 #include "nn/settings/settings_Language.h"
 
 namespace sys {
-/** include/script/game.h. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The language the game runs in (see include/script/game.h). */
+// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 }  // namespace sys
@@ -61,8 +61,8 @@ inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* f
 }
 
 /**
- * The bind callback of a model file with one texture file (`userData`, or null): its texture, or the texture
- * library's.
+ * Finds the texture `name` for a model file: in its texture file (`userData`, or null), or else in the
+ * texture library.
  */
 nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile* file = static_cast<nn::gfx::ResTextureFile*>(userData);
@@ -80,7 +80,10 @@ nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
     return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
 }
 
-/** The same with the model file's texture file and its language's (`userData` holds both). */
+/**
+ * Finds the texture `name` for a model file that also has a texture file for the language (`userData` holds
+ * both).
+ */
 nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile** files = static_cast<nn::gfx::ResTextureFile**>(userData);
     if (files == nullptr) {
@@ -122,8 +125,7 @@ void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
 }
 
 /** A bone's name. */
-// FAKE: the pointer is read as an integer and cast, as the SDK's BinPtr does: ResBone::GetName() reads a
-// pointer, and its address is then formed a second time.
+// FAKE: the pointer is read as an integer and cast, as the SDK does.
 static inline const char* GetBoneName(const nn::g3d::ResBone* bone) {
     const uintptr_t name = *reinterpret_cast<const uintptr_t*>(bone);
     return reinterpret_cast<const nn::util::BinString*>(name)->chars;
@@ -183,8 +185,7 @@ void InitializeResFileTextures(nn::g3d::ResFile* file) {
                 s32 parentIndex = bone->GetParentIndex();
                 if (parentIndex < boneCount && IsLangBone(skeleton->GetBone(parentIndex)->GetName())) {
                     std::string boneName(GetBoneName(bone));
-                    // Whether the name starts with the language code and "__", compared in place: the
-                    // name's data pointer is read before the length check and its dtor reuses it.
+                    // Whether the name starts with the language code and "__".
                     if (std::equal(lang.data(), lang.data() + lang.size(), boneName.data())) {
                         bone->SetFlag(bone->GetFlag() | 0x0f000000);
                         bone->SetScale(nn::util::Float3{1.0f, 1.0f, 1.0f});

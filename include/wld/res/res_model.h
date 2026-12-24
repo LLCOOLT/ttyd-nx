@@ -11,13 +11,14 @@
 namespace wld {
 namespace res {
 
+/** A model with its animations. */
 class ResModel : public Res {
 public:
     ResModel() : m_File(nullptr) {}
     ~ResModel() override;
 
     const ResType* getType() const override;
-    // FAKE: noinline (main calls these from Manager::load/loadNow<ResModel>; see res_light.h).
+    // FAKE: noinline: the game calls the two, where the compiler would copy them into the callers.
     __attribute__((noinline)) void load(const char* path) override;
     __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;

@@ -1,4 +1,5 @@
-// gfx::LdrCorrectionComponent.
+// gfx::LdrCorrectionComponent: draws one shape of a model with the "correct_preview" filter shader, reading
+// the "pre_hud" colour buffer and the "LdrCorrectionFilter" render object's constants.
 
 #include "gfx/ldr_correction_component.h"
 

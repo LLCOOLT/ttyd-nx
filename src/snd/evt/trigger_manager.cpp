@@ -41,6 +41,7 @@ TriggerManager::~TriggerManager() {
     nn::os::FinalizeMutex(&m_Mutex);
 }
 
+/** Makes the manager and keeps it in s_Instance. */
 TriggerManager* TriggerManager::Create(snd::Manager* owner) {
     TriggerManager* manager = new (snd::Alloc(sizeof(TriggerManager), ALLOC_ALIGNMENT)) TriggerManager(owner);
     s_Instance = manager;
@@ -65,6 +66,7 @@ void TriggerManager::DestroyTrigger(Trigger* trigger) {
     m_TriggerPool.FreeIndexFirst(trigger);
 }
 
+/** Destroys the released triggers and sets and drops the actions that are gone. */
 void TriggerManager::Collect() {
     nn::os::LockMutex(&m_Mutex);
     TriggerSet* set = m_TriggerSets.Front();
@@ -191,12 +193,17 @@ void TriggerManager::DestroyAllTriggerSets() {
     }
 }
 
+/** Offers the actions of `set` to every trigger set. */
 void TriggerManager::AttachActionSet(Handle& handle) {
     for (TriggerSet* set = m_TriggerSets.Front(); set != nullptr; set = set->m_Link.next) {
         set->AttachActionSet(handle);
     }
 }
 
+/**
+ * The distance from `pos` to the nearest target trigger in `mask`, within the height band
+ * (on the ground plane) when `use_height` is set; 99999 if there is none.
+ */
 f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u32 mask, const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
     if (use_height) {

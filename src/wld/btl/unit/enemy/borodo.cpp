@@ -1,5 +1,5 @@
-// The battle unit data file enemy/borodo: fixed data for the battle data module, and the body of
-// the Bristle's _drop_item.
+// The battle unit data file enemy/borodo (Bandit): fixed data for the battle data module, and the body of the native
+// _drop_item of the thieves.
 
 #include "as/string.h"
 #include "wld/btl/battle.h"
@@ -20,8 +20,8 @@ data::BATTLEDATA borodo_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_borodo("ENEMY_BORODO_BASIC_PARAM", 0, "ENEMY_BORODO_REGIST_STATUS", 1, "borodo_parts",
-                              "borodo_init_event", borodo_data_table);
+data::UNITFIXDATA unit_borodo("ENEMY_BORODO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_BORODO_REGIST_STATUS", 1,
+                              "borodo_parts", "borodo_init_event", borodo_data_table);
 
 /**
  * The item the unit stole into `reg` ("ITEM_NULL" for none); a stolen item is then no longer shown when the

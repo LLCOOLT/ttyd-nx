@@ -1,7 +1,7 @@
 #pragma once
 
 // save::data::Config (RTTI name, from the std::bind of its members): the save file of the
-// game's settings ("save:/cf.bin"). Only what other areas call is declared.
+// game's settings ("save:/cf.bin").
 
 namespace save {
 namespace data {

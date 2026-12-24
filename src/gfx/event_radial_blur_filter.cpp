@@ -1,4 +1,4 @@
-// gfx::EventRadialBlurFilter.
+// gfx::EventRadialBlurFilter: a blur towards a point of the screen, turned on by the events.
 
 #include "gfx/event_filters.h"
 #include "gfx/frame_buffer.h"

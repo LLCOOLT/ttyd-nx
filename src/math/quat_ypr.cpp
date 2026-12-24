@@ -41,6 +41,7 @@ static inline void SinCosEstQuat(f32* outSin, f32* outCos, f32 radian) {
     *outCos = c;
 }
 
+/** The rotation by roll (z), then pitch (x), then yaw (y), in radians. */
 Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
     f32 sr, cr, sp, cp, sy, cy;
     SinCosEstQuat(&sr, &cr, roll * 0.5f);

@@ -28,19 +28,20 @@
 
 namespace mri {
 
-/** A fallen puni that landed on a floor, or on what is neither an updraft nor water. */
-// FAKE: always_inline, so the landing written in both arms is tail-merged into one block as in main.
+/** A fallen Puni that landed on a floor, or on what is neither an updraft nor water. */
+// FAKE: always_inline, so that the landing is written in both branches; the compiler joins the two again, as
+// in the game.
 static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::Vec3& pos) {
     puni->m_NextMode = PUNI_MODE_PREHAGURE;
-    // In the area 18 a puni fallen below the trap floor is caught in its trap.
+    // In the area 18 a Puni fallen below the trap floor is caught in its trap.
     if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
         s32 no = puni->m_Number;
         pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
         if (no < DUMMY_NUM) {
             char name[64];
             sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
-            // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the cleared
-            // bit's mask above getGsw's result and keeps it first in the `and`.
+            // FAKE: no code; `no` is hidden after the sprintf, which keeps the mask in front of getGsw's
+            // result.
             FAKE_VALUE(no);
             u8 bits = pouch::g_Switch->getGsw(name);
             // The trap's bit is cleared.
@@ -55,12 +56,12 @@ static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::
 /** One frame of falling: lands on a floor, or goes on in an updraft or in water. */
 void puniModeFall(Puni* puni) {
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // starts
         puni->m_Flags &= ~PUNI_FLAG_Option;
         puni->m_Velocity = math::Vec3(0.0f, -PUNI_FALL_YSPEED, 0.0f);
         puni->m_SubMode = 1;
         return;
-    case 1: {
+    case 1: {  // falls
         puni->m_Velocity.set_y(puni->m_Velocity.get_y() - PUNI_FALL_ADD_YSPEED);
         f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
         wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
@@ -78,7 +79,7 @@ void puniModeFall(Puni* puni) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
                    (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT)) {
-            // A floor hit lands below, with every other hit (one LandOnFloor site; see the comment above).
+            // Into the updraft: the bubble closes round it.
             puni->m_Anim = POSE_NOM_NUM;
             puni->m_NextMode = PUNI_MODE_PREUPDRAFT;
         } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
@@ -92,7 +93,7 @@ void puniModeFall(Puni* puni) {
         puni->m_SubMode = 2;
         return;
     }
-    case 2:
+    case 2:  // down
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_SubMode = 0;
         puni->m_Rolling = false;
@@ -197,7 +198,7 @@ void puniModeUpdraft(Puni* puni) {
 
     // A wind blows the bubble sideways: the push grows to m_JumpB, then dies down.
     switch (sub) {
-    case 0: {
+    case 0: {  // rises
         if (puni->m_Wind > 10.0f) {
             puni->m_Opponent = g_PuniSystem->m_Mario;
             math::Vec3 away;
@@ -210,8 +211,8 @@ void puniModeUpdraft(Puni* puni) {
             away.set_y(0.0f);
             math::Vec3 dir;
             dir = away.XY();
-            // FAKE: the assume (true: dir's z and w are 0) is a second reader of `dir`, and w is cleared
-            // through the integer view of the lanes, so InstCombine keeps the w = 0 main writes again.
+            // FAKE: the assume (true: dir's last two components are 0) is a second use of `dir`, and the
+            // fourth component is cleared as a whole number, so that the game's second clearing stays.
             __builtin_assume((unsigned __int128)dir._v != ((unsigned __int128)1 << 127));
             puni->m_MoveStart._v = nn::util::neon::VectorZeroW(dir._v);
             puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
@@ -226,7 +227,7 @@ void puniModeUpdraft(Puni* puni) {
         }
         break;
     }
-    case 1: {
+    case 1: {  // pushed by the wind
         f32 push = puni->m_ModeTimer;
         f32 accel = puni->m_ModeTimer2;
         math::Vec3 wind;
@@ -239,7 +240,7 @@ void puniModeUpdraft(Puni* puni) {
         }
         break;
     }
-    case 2: {
+    case 2: {  // the push dies down
         f32 push = puni->m_ModeTimer;
         math::Vec3 wind;
         wind = puni->m_MoveStart * push;
@@ -253,7 +254,7 @@ void puniModeUpdraft(Puni* puni) {
     }
     }
 
-    // Velocity is loaded first and kept raw (one operator= at the floor); pos is spilled below it.
+    // The place before the move, for a floor above it.
     math::Vec3 pos = math::Vec3Static::Zero();
     math::Vec3 velocity = puni->m_Velocity;
     pos = puni->m_Pos;
@@ -274,8 +275,8 @@ void puniModeUpdraft(Puni* puni) {
     if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
         if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
             // Through floors it rises on regardless.
-            // FAKE: w cleared through the integer view of the lanes, then z set again from `pos`. Main keeps
-            // both lane moves; pos's own operator= or set_z folds the second one.
+            // FAKE: the fourth component is cleared as a whole number, then z set again from `pos`; the game keeps
+            // both steps.
             math::Vec3 from(nn::util::neon::VectorZeroW(pos._v));
             from._v = vsetq_lane_f32(pos.get_z(), from._v, 2);
             puni->m_Velocity = velocity;

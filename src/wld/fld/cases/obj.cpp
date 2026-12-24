@@ -11,6 +11,7 @@
 #include "as/manager.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "collision/hit/hit_place.h"
 #include "wld/fld/find_function.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/mobj/mobj.h"
@@ -23,7 +24,7 @@ namespace fld {
 namespace cases {
 
 /** The held object's type (typeid(void) when empty). */
-// FAKE: a function of its own, inlined at the link (Check_Access::ShowBalloon).
+// FAKE: a function of its own, so that Check_Access::ShowBalloon keeps the test for an empty holder.
 const std::type_info& any_unique::type() const {
     return m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
 }
@@ -32,7 +33,7 @@ namespace {
 
 /**
  * After the check: a case met (or forced by m_Done) becomes FLAG_HIT with `chr` kept, unless
- * its running function holds it (FLAG_WAIT_RUN) or is stopped for it (FLAG_RESTART).
+ * its running function holds it (FLG_UNIQUE) or is stopped for it (FLG_OVER_WRITE).
  */
 inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
     if (obj->m_Done) {
@@ -43,10 +44,10 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
     {
     as::Context* running = obj->m_Running.get();
     if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
-        if ((obj->m_Flags & Obj::FLAG_RESTART) != 0) {
+        if ((obj->m_Flags & Obj::FLG_OVER_WRITE) != 0) {
             as::g_Manager->stopContext(obj->m_Running, true);
             obj->m_Running.reset();
-        } else if ((obj->m_Flags & Obj::FLAG_WAIT_RUN) != 0) {
+        } else if ((obj->m_Flags & Obj::FLG_UNIQUE) != 0) {
             return true;
         }
     }
@@ -59,17 +60,17 @@ miss:
     if ((obj->m_Flags & Obj::FLAG_HIT) == 0) {
         return false;
     }
-    return (obj->m_Flags & Obj::FLAG_STAY_HIT) != 0;
+    return (obj->m_Flags & Obj::FLG_WAIT) != 0;
 }
 
 }  // namespace
 
-// FAKE: noinline: main keeps it out of line from cases::Manager::checkPlayer.
+// FAKE: noinline keeps the call in cases::Manager::checkPlayer.
 __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
-    if ((m_Flags & FLAG_NOT_PLAYER) != 0) {
+    if ((m_Flags & FLG_FORCE_EXEC) != 0) {
         return false;
     }
-    if ((m_Flags & FLAG_ANY_STATE) == 0 && !player->isFree()) {
+    if ((m_Flags & FLG_NONPLAYABLE) == 0 && !player->isFree()) {
         return false;
     }
     if ((m_Flags & FLAG_ENABLED) == 0) {
@@ -79,9 +80,9 @@ __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
     return Hit(this, player, met);
 }
 
-// FAKE: noinline: main calls it out of line from fld::Manager::update.
+// FAKE: noinline keeps the call in fld::Manager::update.
 __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
-    if ((~m_Flags & (FLAG_NOT_PLAYER | FLAG_ENABLED)) != 0) {
+    if ((~m_Flags & (FLG_FORCE_EXEC | FLAG_ENABLED)) != 0) {
         return false;
     }
     bool met = m_Check->check(this, chr);
@@ -93,16 +94,18 @@ __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
  * script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
  * has one, else a global function of the same declarations.
  */
-// FAKE: noinline: main calls it out of line from fld::Manager::update.
+// FAKE: noinline keeps the call in fld::Manager::update.
 __attribute__((noinline)) void Obj::run() {
     if ((m_Flags & FLAG_HIT) == 0) {
         return;
     }
-    if ((m_Flags & 0x10) != 0) {
+    if ((m_Flags & FLG_ONCE) != 0) {
         m_Flags &= ~FLAG_ENABLED;
         m_Check->onCancel(this);
     }
-    u32 priority = (m_Flags & 0x40) != 0 ? 2 : 0x10;
+    // The run control bit of the function's context: a system flag holds the contexts of the bits it covers
+    // (GetRunCtrl in src/main_loop.cpp). Bit 1 is held by every flag, bit 4 only by the item get, the menu and higher.
+    u32 runCtrl = (m_Flags & FLG_SYS_STOP) != 0 ? 0x2 : 0x10;
     auto formatStr = [](const char* fmt, const char* a, const char* b = nullptr) -> as::string {
         char buf[0x100];
         if (b != nullptr) {
@@ -126,38 +129,37 @@ __attribute__((noinline)) void Obj::run() {
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script, m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
                 makeDecl(m_Func).c_str(),
-                m_Count, priority, 2);
+                m_Priority, runCtrl, 2);
         } else {
             m_Running = as::g_Manager->createNamedMethodContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(), m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
                 makeDecl(m_Func).c_str(),
-                m_Count, priority, 2);
+                m_Priority, runCtrl, 2);
         }
     } else {
         if (as::g_Manager->findFunction(m_Script, makeDecl(m_Func).c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script,
                 makeDecl(m_Func).c_str(),
-                m_Count, priority, 2);
+                m_Priority, runCtrl, 2);
         } else {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(),
                 makeDecl(m_Func).c_str(),
-                m_Count, priority, 2);
+                m_Priority, runCtrl, 2);
         }
     }
     if (m_Arg2 != nullptr && m_Running.get() != nullptr) {
         m_Running.get()->m_ScriptContext->SetArgObject(0, m_Arg2);
     }
-    // FAKE: main passes no character (x2 is left as it is), like the Check_* overrides' base calls
+    // FAKE: the argument is not set, as in the original: no run() reads its character.
     chr::Chr* unspecified;
     m_Check->run(this, unspecified);
     m_Callback(this);
     if (m_Running.get() != nullptr) {
         // The character the case met, as each kind; without one, the player it was set up with.
-        // FAKE: the last kind's handle is copied field by field and its object stored after the
-        // branches, where main has one store of a selected value to a selected address.
+        // FAKE: the last kind's handle is copied field by field, so that both branches share the store of its object.
         util::HandlePtr** slot;
         util::HandlePtr* object;
         if (chr::Chr* chr = m_Chr.get()) {
@@ -235,9 +237,9 @@ void Obj::reset() {
     m_Func[0] = 0;
     m_Script.reset();
     m_Running.reset();
-    m_Count = 1;
+    m_Priority = PRIORITY_NORMAL;
     m_Player.reset();
-    m_CaseType = -1;
+    m_CaseType = collision::hit::HIT_PLACE_NONE;
     m_TypeMask = 0;
     m_Check = nullptr;
     m_Callback = nullptr;
@@ -265,12 +267,12 @@ void Obj::setup(EntryData& data) {
     s32 type = data.m_Type;
     m_CaseType = type;
     m_TypeMask |= 1u << type;
-    if ((data.m_Flags & FLAG_OPTION_MASK) != 0) {
-        data.m_Flags |= FLAG_HAS_OPTION;
+    if ((data.m_Flags & FLAG_SYSTEM_FLAGS_MASK) != 0) {
+        data.m_Flags |= FLG_LOCK;
     }
     m_Flags |= data.m_Flags;
     m_Script = data.m_Script;
-    m_Count = data.m_Count;
+    m_Priority = data.m_Priority;
     EntryData::Callback callback = DefaultCallback;
     if (data.m_Callback != nullptr) {
         callback = data.m_Callback;

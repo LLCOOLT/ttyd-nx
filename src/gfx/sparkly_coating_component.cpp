@@ -1,4 +1,4 @@
-// gfx::SparklyCoatingComponent.
+// gfx::SparklyCoatingComponent: the settings of the sparkly coating of a model's materials.
 
 #include <cstring>
 
@@ -10,7 +10,7 @@
 namespace nn {
 namespace g3d {
 
-/** The SDK's lookup: a missing name is the index -1. */
+/** The bone's user data called `name`, null when it has none (the SDK's lookup). */
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -51,7 +51,7 @@ static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeInd
 /** Hands the two ends of the coating's gradient to every sparkly shape of the model. */
 void SparklyCoatingComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
-        if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY) {
+        if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY_SPARKLY_COATING) {
             float32x4_t begin = m_GradBegin._v;
             float32x4_t end = m_GradEnd._v;
             SetShapeEffectParams(m_Model, i, begin);

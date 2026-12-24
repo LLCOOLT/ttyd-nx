@@ -1,5 +1,4 @@
-// The HUD manager's unit (inside the code the unit list calls wld/btl/ui/ui_model): the base of the HUD items
-// and the HUD manager.
+// The HUD manager and the base of the HUD items.
 
 #include "ui/manager.h"
 
@@ -77,20 +76,20 @@ void Manager::clearBinds() {
     m_Binds.clear();
 }
 
-/** Whether a button of the field (0x7bc0f) is held or a stick is tilted (inline in main). */
+/** Whether a button of the field (0x7bc0f) is held or a stick is tilted. */
 static inline bool IsPlayerInput() {
     return (hid::g_Manager->m_PadHold & 0x7bc0f) != 0 || vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
            vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f || vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f;
 }
 
-/** Stopped and restarting (inline in main). */
+/** Stopped and restarting. */
 static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
     bool stopped = stopWait->stopped;
     bool restarting = stopWait->restarting;
     return !stopped || restarting;
 }
 
-/** Whether Mario's stop or his talk state keeps the status bar from counting down (inline in main). */
+/** Whether Mario's stop or his talk state keeps the status bar from counting down. */
 static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     wld::fld::player::State* state = mario->m_StateManager->m_Current;
     if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != 0xb)) {
@@ -128,8 +127,8 @@ void Manager::main() {
             bool stopped = mario->m_StopWait->isStop();
             bool runTimer = !IsStatusHold(mario);
             if (runTimer) {
-                // The input test first and written out: main tests the sticks as "not all zero" without
-                // branches and joins that with the stop flag (an inline helper returning it does not).
+                // The input test first and written out: the original tests all sticks at once and joins that with
+                // the stop.
                 const auto& sticks = hid::g_Manager->m_Sticks;
                 if (((hid::g_Manager->m_PadHold & 0x7bc0f) != 0 ||
                      !(vgetq_lane_f32(sticks, 0) == 0.0f && vgetq_lane_f32(sticks, 1) == 0.0f &&
@@ -184,8 +183,8 @@ void Manager::main() {
 }
 
 /** A draw event that sets everything back to 0, with the argument `arg`. */
-// FAKE: the event is built field by field in a function of its own: main clears its start only
-// after the renderer is loaded.
+// FAKE: the event is built field by field in a function of its own: the original clears it only after the renderer
+// is loaded.
 static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
     gfx::SceneDrawEvent ev;
     ev.m_Width = 0.0f;
@@ -294,7 +293,7 @@ void Manager::loadIconFile(u32 index) {
     }
 }
 
-/** Gives every material of `model` the icon `texture` for its samplers called `sampler`. */
+/** Gives the material `material` of `model` the icon `texture` for its samplers called `sampler`. */
 void Manager::setIconTexture(void* model, const char* material, const char* sampler, const char* texture) {
     s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
@@ -319,7 +318,7 @@ void Manager::setIconTexture(void* model, const char* material, const char* samp
     }
 }
 
-/** The same for the material `material` only. */
+/** Gives every material of `model` the icon `texture` for its samplers called `sampler`. */
 void Manager::setIconTexture(void* model, const char* sampler, const char* texture) {
     s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
@@ -469,15 +468,12 @@ void Manager::loadFiles() {
     }
 }
 
-/**
- * The page the pause menu opens on and the request to open it (read by the menu's frame, winMain). Hidden:
- * main reaches it directly.
- */
+/** The page the pause menu opens on and the request to open it, read by the menu's frame (winMain). */
 struct MenuOpenRequest {
     s32 page;      // MENU_PAGE_*
     bool request;  // true: open
 };
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) MenuOpenRequest g_MenuOpenRequest;
 /** The item the item page opens on. */
 extern __attribute__((visibility("hidden"))) std::string g_MenuOpenItem;
@@ -532,7 +528,7 @@ void Manager::openItemMenu(const as::string& item) {
 
 /** The badge page, once the story has passed STG0_17 and Mario has a badge. */
 void Manager::openBadgeMenu() {
-    // FAKE: CompareNo never reads its object and main passes none.
+    // FAKE: not set: CompareNo never reads its object, and the original passes none.
     const pouch::GswEvent* gsw;
     if (static_cast<u32>(gsw->CompareNo(as::string("STG0_17").c_str())) < 2 ||
         pouch::g_PouchData->getHaveBadgeCount() > 0) {

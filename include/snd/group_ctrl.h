@@ -7,8 +7,8 @@
 // dispositions (snd::data::DisposData) name the groups a control loads. The game keeps the one
 // instance in snd::Game (m_GroupCtrl) and pushes controls through snd::GroupCtrlPush.
 //
-// Also declared here: the sound data lookups of the unit (the data files and the
-// "snd::data::s_*DataList" tables they hold).
+// Also declared here: the lookups of the sound data (the data files and the "snd::data::s_*DataList" tables they
+// hold).
 
 #include <stddef.h>
 

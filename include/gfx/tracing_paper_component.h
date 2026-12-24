@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::TracingPaperComponent (RTTI name): lets gfx::TracingPaperObj draw a model's tracing paper layers with
+// gfx::TracingPaperComponent: lets gfx::TracingPaperObj draw a model's tracing paper layers with
 // its own shader. The model's shapes whose material uses the "layerd_tracing_paper" shader archive get a
 // shader each. Member names are invented.
 

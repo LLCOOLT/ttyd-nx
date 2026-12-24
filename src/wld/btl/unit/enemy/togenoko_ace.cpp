@@ -1,4 +1,4 @@
-// The battle unit data file enemy/togenoko_ace: fixed data for the battle data module.
+// The battle unit data file enemy/togenoko_ace (Dark Koopatrol): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -34,8 +34,9 @@ data::BATTLEDATA togenokoAce_data_table_guard[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_togenoko_ace("ENEMY_TOGENOKO_ACE_BASIC_PARAM", 0, "ENEMY_TOGENOKO_ACE_REGIST_STATUS", 1,
-                                    "togenokoAce_parts", "togenokoAce_init_event", togenokoAce_data_table);
+data::UNITFIXDATA unit_togenoko_ace("ENEMY_TOGENOKO_ACE_BASIC_PARAM", UNITATTR_NULL,
+                                    "ENEMY_TOGENOKO_ACE_REGIST_STATUS", 1, "togenokoAce_parts",
+                                    "togenokoAce_init_event", togenokoAce_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -24,7 +24,7 @@
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/parts.h"
 
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the game.
 extern template class gfx::Handle<wld::base::Model>;
 
 using namespace wld::btl;

@@ -58,6 +58,7 @@ inline s32 DivOrZero(s32 a, s32 b) { return b != 0 ? a / b : 0; }
 
 BGM::~BGM() { Clear(0.0f); }
 
+/** Stops and removes every piece of music on the stack. */
 void BGM::Clear(f32 fade) {
     while (m_Stack.size() != 0) {
         Stop(fade, true);
@@ -82,6 +83,7 @@ void BGM::Mute(f32 fade) {
     entry.m_IsMuted = true;
 }
 
+/** The mute a fanfare puts on the music while it plays. */
 void BGM::MuteForFF(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -327,6 +329,10 @@ f32 BGM::GetVolumeTimer() {
     return 0.0f;
 }
 
+/**
+ * Stops the top music over `fade` milliseconds and removes it from the stack; without
+ * `force` the timer's music stays.
+ */
 void BGM::Stop(f32 fade, bool force) {
     if (!force && m_Stack.size() != 0 && m_Stack.back().m_IsTimer) {
         return;
@@ -434,6 +440,10 @@ void BGM::SetVolume(s32 ch, f32 vol, f32 fade) {
     channel.m_Volume = vol;
 }
 
+/**
+ * The volumes of one channel of the current music, through the voice's Param::SetVolumeEx and Param::SetVolumeExEx; the music under the timer's only takes them while
+ * muted or paused.
+ */
 void BGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
@@ -526,6 +536,7 @@ void BGM::PlayAdd(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32
     }
 }
 
+/** The parts of PlayAdd, PlaySync and PlayAddSync that start the voices. */
 void BGM::PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (m_Stack.size() == 0) {
         return;
@@ -545,6 +556,7 @@ void BGM::PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, 
     }
 }
 
+/** Plays the list in time with the music playing. */
 void BGM::PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol) {
     if (m_Stack.size() == 0) {
         return;
@@ -618,6 +630,10 @@ void BGM::PlayAddSyncNew(s32 ch, const char* flag_name, s32 skip_time, f32 fade,
 
 BGM::BGM() : m_ChangeState(0), m_StopCount(0) {}
 
+/**
+ * The beat of the voice's play position at `bpm` beats a minute, within `beats` (-1 before it
+ * plays).
+ */
 s32 BGM::CalcBeat(Handle& voice, s32 bpm, s32 beats) {
     Voice* ptr = voice.Get<Voice>();
     if (ptr != nullptr && ptr->IsActive()) {
@@ -630,6 +646,7 @@ s32 BGM::CalcBeat(Handle& voice, s32 bpm, s32 beats) {
     return -1;
 }
 
+/** Whether the top of the stack is the timer's music. */
 bool BGM::IsActiveTimer() {
     if (m_Stack.size() == 0) {
         return false;
@@ -652,6 +669,7 @@ bool BGM::IsPrepared() {
     return true;
 }
 
+/** Plays the music `flag_name` unless the timer's music plays; false if it did not start. */
 bool BGM::Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (IsActiveTimer()) {
         return false;
@@ -664,6 +682,7 @@ bool BGM::Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time)
     return Play(list, fade, dly, vol, skip_time, 0);
 }
 
+/** Stops one channel of the top music; channel 0 stops it all. */
 void BGM::StopChannel(s32 ch, f32 fade) {
     if (m_Stack.size() != 0) {
         Entry& entry = m_Stack.back();
@@ -754,6 +773,7 @@ bool BGM::IsActive(s32 ch) {
     return static_cast<Voice*>(voice)->IsActive();
 }
 
+/** Whether a channel of the top music plays unmuted and unpaused, and that channel's stop time. */
 bool BGM::IsPlaying() {
     if (m_Stack.size() == 0) {
         return false;
@@ -782,6 +802,7 @@ f32 BGM::GetCurrentVolume() {
     return 0.0f;
 }
 
+/** The flag name of the top music while it plays. */
 const char* BGM::GetCurrentBGM() {
     if (m_Stack.size() == 0) {
         return nullptr;
@@ -808,12 +829,18 @@ void BGM::SetVolumeExTimer(f32 vol, f32 fade) {
     }
 }
 
+/**
+ * Slots 5-7: empty hooks. UpdateTrain is called each frame for the top entry while its train
+ * music is on (CustomBGM overrides it).
+ */
 void BGM::UpdateTrain(Entry& entry) {}
 
+/** Called with each voice the music prepares, and each one it starts, with its flag name. */
 void BGM::OnPrepare(Voice* voice, const char* flag_name) {}
 
 void BGM::OnPlay(Voice* voice, const char* flag_name) {}
 
+/** The per-frame update. */
 void BGM::Update() {
     UpdateCtrlBGM();
     if (m_Stack.size() == 0) {
@@ -822,8 +849,7 @@ void BGM::Update() {
     Entry& entry = m_Stack.back();
     // The voice the beat is taken from.
     Handle* handle = &entry.m_Channels[0].m_Voice;
-    // FAKE: branch weight (0.70 to 0.73 work): sync 0's block is then too cold for block placement to
-    // copy the return block in after it, so the last value's store falls into the epilogue as in the original.
+    // FAKE: a branch weight that only decides the order of the code.
     if (__builtin_expect_with_probability(entry.m_IsBeat, true, 0.72)) {
         if (entry.m_CtrlData == nullptr) {
             return;
@@ -838,8 +864,7 @@ void BGM::Update() {
         if (entry.m_Sync == 0) {
             handle = &entry.GetChannel(entry.m_CtrlNo).m_Voice;
             bool valid;
-            // FAKE: nomerge keeps this test out of the post-RA tail merge with the beat test and the last
-            // loop step (the original keeps all three apart).
+            // FAKE: nomerge keeps this test apart from the beat test and the end of the loop.
             [[clang::nomerge]] valid = handle->isValid();
             if (!valid) {
                 return;
@@ -912,8 +937,9 @@ void BGM::Update() {
     }
 }
 
+/** The ctrl music's update, called by Update. */
 void BGM::UpdateCtrlBGM() {
-    // FAKE: GetListenerPos never reads its argument; the original passes none.
+    // FAKE: the cast fills in an argument that GetListenerPos never reads; the game passes none.
     fnd::Vec3 pos = GetListenerPos(*reinterpret_cast<Handle*>(this));
     if (pos.y <= -100000.0f) {
         return;
@@ -1080,6 +1106,10 @@ void BGM::UpdateCtrlBGM() {
     }
 }
 
+/**
+ * Plays the music `id` under control of the "ctrl" data: `no` picks the part to start with,
+ * `sync` starts it in time with the playing one.
+ */
 void BGM::PlayCtrlBGM(const char* id, s32 sync, s32 no, s32 skip_time) {
     if (m_Stack.size() != 0 && m_Stack.back().m_IsTimer) {
         return;
@@ -1158,6 +1188,7 @@ void BGM::Prepare(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 ski
     }
 }
 
+/** Pushes a new entry for the list, or loads the list into the top one. */
 void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 no) {
     Entry entry;
     for (u32 i = 0; i < list.m_Count; i++) {
@@ -1227,6 +1258,10 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
     }
 }
 
+/**
+ * True if the music already plays (nothing new started). `resume` resumes music that is muted
+ * or paused instead of comparing it.
+ */
 bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 resume) {
     bool changed = false;
     if (m_Stack.size() == 0) {
@@ -1276,7 +1311,7 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
                     same_first = true;
                 }
             }
-            // FAKE: `!changed` says the same as the index test; it keeps the original's flag over the loop below.
+            // FAKE: `!changed` says the same as the index test; it keeps the flag in use.
             if (i == list.m_Count || !changed) {
                 for (u32 j = list.m_Count; j < CHANNEL_COUNT; j++) {
                     Channel& channel = entry.m_Channels[j];
@@ -1501,6 +1536,7 @@ void BGM::CleanStack() {
     m_Stack.push_back(top);
 }
 
+/** Pushes the timer's music. */
 void BGM::PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     Entry entry = {};
     Channel& channel = entry.m_Channels[0];
@@ -1529,10 +1565,12 @@ bool IsActiveTimer() {
     return bgm->m_Stack.back().m_IsTimer;
 }
 
+/** The library's BGM: set, created, destroyed, read. */
 void SetInstance(BGM* bgm) {
     s_Instance = bgm;
 }
 
+/** The library's Env: created, destroyed. */
 BGM* Create() {
     s_Instance = new BGM;
     return s_Instance;
@@ -1567,6 +1605,7 @@ void ChangeCtrlBGM(s32 no, bool noBridge) {
     bgm->m_ChangeState = 3;
 }
 
+/** Whether the change ChangeCtrlBGM started is over. */
 bool IsDoneChangeCtrlBGM() {
     return s_Instance->m_ChangeState == 2;
 }
@@ -1709,6 +1748,7 @@ s32 GetTimeCtrlBGM() {
     return bgm->m_Stack.back().m_Time;
 }
 
+/** Turn the train music on and off, after the natives set snd::CustomBGM::m_TrainEnabled. */
 void EnableTrain() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -2051,10 +2091,18 @@ void PlayBeat(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayBeat(flag_name, fade, 0.0f, 1.0f, 0);
 }
 
+/**
+ * Background music (snd::BGM). `ch` picks one of the music channels; the functions without it work
+ * on the current one.
+ */
 void CleanStack() {
     s_Instance->CleanStack();
 }
 
+/**
+ * Whether the top music is paused; the mute volume of the current music and the extra volume of the
+ * timer's.
+ */
 bool IsPaused() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -2075,6 +2123,7 @@ void Silent(s32 ch, f32 rate, f32 fade) {
     }
 }
 
+/** The mute volume of every voice. */
 void SetMuteVolume(f32 vol, f32 fade) {
     s_Instance->SetMuteVolume(vol, fade);
 }
@@ -2107,6 +2156,7 @@ void SetVolumeExTimer(f32 vol, f32 fade) {
     s_Instance->SetVolumeExTimer(vol, fade);
 }
 
+/** The flag name of the music playing, or null. */
 const char* GetCurrentBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {

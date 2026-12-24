@@ -37,9 +37,25 @@ __attribute__((visibility("hidden"))) inline const math::Vec3& SetupZeroPos() {
     return s_Zero;
 }
 
-/**
- * What the item manager's entry sets an item up from (Item::setup).
- */
+// SetupParam::fromType (the script constants item::FromType_*): where an item comes from.
+const s32 FROM_TYPE_DEFAULT = 0;  // jumps out
+const s32 FROM_TYPE_STAY = 1;     // lies in its place
+const s32 FROM_TYPE_ENEMY = 3;    // an enemy or the audience threw it
+
+// SetupParam::vanishType (item::VanishType_*): whether an item vanishes after a time.
+const s32 VANISH_TYPE_NONE = 0;
+const s32 VANISH_TYPE_TIME = 1;
+
+// SetupParam::entryType (item::EntryType_*). Nothing reads it.
+const s32 ENTRY_TYPE_NORMAL = 0;
+const s32 ENTRY_TYPE_DROP = 1;
+
+// Item::m_GetEventType: what happens as Mario touches the item (Action::startGet).
+const s32 GET_EVENT_NONE = 0;   // got at once
+const s32 GET_EVENT_RUN = 1;    // got with the Reaction state and its get event
+const s32 GET_EVENT_SHOP = 2;   // nothing: it lies in a shop
+
+/** What the item manager's entry sets an item up from (Item::setup). */
 struct SetupParam {
     u8 pad_0[0x8 - 0x0] = {};
     void* mobj = nullptr;           // 0x8: the map object the item comes from, or null
@@ -52,9 +68,9 @@ struct SetupParam {
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag = nullptr;  // 0x40: the flag that, once set, keeps the item from being made
     s32 noEntry = 0;                // 0x48
-    s32 entryKind = 0;              // 0x4c
-    s32 vanishState = 0;            // 0x50
-    s32 dropKind = 0;               // 0x54: 1 from item::EntryDrop and EntryDropDiscard
+    s32 fromType = FROM_TYPE_DEFAULT;     // 0x4c
+    s32 vanishType = VANISH_TYPE_NONE;    // 0x50
+    s32 entryType = ENTRY_TYPE_NORMAL;    // 0x54
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;       // 0x59
     u8 pad_5a = 0;
@@ -67,7 +83,7 @@ struct SetupParam {
     u8 pad_6e[0x70 - 0x6e];
     s32 entryCount = 1;             // 0x70: 1 from the script entries
 };
-static_assert(offsetof(SetupParam, entryKind) == 0x4c, "SetupParam layout");
+static_assert(offsetof(SetupParam, fromType) == 0x4c, "SetupParam layout");
 static_assert(offsetof(SetupParam, entryCount) == 0x70, "SetupParam layout");
 /**
  * What the item manager keeps for each item type (RTTI wld::fld::item::Action, abstract; the
@@ -254,11 +270,11 @@ public:
     // The gravity scale of its jumps (1 after construction; setEntryJump passes it on).
     f32 m_JumpGravity;  // 0xf78
     u8 pad_f7c[0xf80 - 0xf7c];
-    // The item's type (from its data's kind) and the manager's handler of the type.
+    // The item's type (ITEM_TYPE_*, from its data's kind) and the manager's handler of the type.
     s32 m_Type;                 // 0xf80
     ItemType* m_TypeHandler;    // 0xf88
-    s32 m_EntryKind;            // 0xf90: SetupParam::entryKind (3 for a ...)
-    s32 m_VanishState;      // 0xf94 (item::DisableVanish)
+    s32 m_FromType;            // 0xf90: FROM_TYPE_*
+    s32 m_VanishType;       // 0xf94 (VANISH_TYPE_*; item::DisableVanish)
     /** The time until the item blinks and vanishes. */
     struct Vanish {
         /** Runs a frame of the vanishing of `item`. */
@@ -270,7 +286,7 @@ public:
         Timer blinkTimer = {};  // 0x14: the frame in the period, and the frame it shows at
         s32 hideFrame = 0;     // 0x1c: the frame in the period it hides at
     } m_Vanish;
-    s32 m_GetEventType;     // 0xfb8: 1 once item::SetItemGetEvent names an event
+    s32 m_GetEventType;     // 0xfb8 (GET_EVENT_*)
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
     bool reserved_fbd;      // 0xfbd
     // Set while the item is not displayed (updateMove; the O_BOOK items keep it clear).
@@ -292,7 +308,7 @@ public:
 static_assert(sizeof(Item) == 0x1090, "Item layout");
 static_assert(offsetof(Item, m_StateManager) == 0xf20, "Item layout");
 static_assert(offsetof(Item, m_EntrySpeed) == 0xf70, "Item layout");
-static_assert(offsetof(Item, m_VanishState) == 0xf94, "Item layout");
+static_assert(offsetof(Item, m_VanishType) == 0xf94, "Item layout");
 static_assert(offsetof(Item, m_GetFunc) == 0xff8, "Item layout");
 static_assert(offsetof(Item, m_CheckWaitFall) == 0x1089, "Item layout");
 static_assert(sizeof(Item::Vanish) == 0x20, "Item::Vanish layout");
@@ -314,10 +330,8 @@ inline ItemHandle::ItemHandle(Item* item) : Handle<Item>(item) {}
 inline ItemHandle::ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag)
     : Handle<Item>(item, tag) {}
 #ifdef TTYD_ITEM_HANDLE_COPY_DEFERRED
-// FAKE: a unit that defines this copies with the out-of-line setLink (inlined only at link time), so the copy
-// keeps util::Handle<Item>'s vtable store before ItemHandle's, as main does in badgeshop's name_disp_all
-// lambda __clone. Not the default: the script native GetItemHandle loses its owner's base vtable store when
-// every unit copies this way.
+// FAKE: a file that defines this copies a handle through setLink as a function of its own, as the badge shop's name
+// display does. Not the default: the script native GetItemHandle copies the other way.
 inline ItemHandle::ItemHandle(const ItemHandle& h)
     : Handle<Item>(h.get(), typename util::Handle<Item>::DeferredTag()) {}
 #else

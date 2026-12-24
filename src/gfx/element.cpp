@@ -1,4 +1,5 @@
-// gfx::element.
+// gfx::element: the draw elements that models collect each frame (ModelObj::collect) and that the render
+// objects pick and sort.
 
 #include "gfx/element.h"
 
@@ -7,9 +8,8 @@
 namespace gfx {
 namespace element {
 
-// FAKE: in the original another unit emits gfx::Shape's std::type_info, so the element filters reach it
-// through the GOT. Until that unit is decompiled, this list gives it a definition linked before the filters'
-// units.
+// FAKE: a list that nothing reads. It gives gfx::Shape's type information a definition ahead of the element
+// filters' files.
 extern const std::type_info* const g_OwnerTypes[] = {
     &typeid(Shape),
 };
@@ -24,13 +24,13 @@ u32 Element::getBlendRank() const {
     case 0x80:
     case 0x20:
         switch (m_BlendType) {
-        case 1:
-        case 2:
-        case 3:
-        case 4:
-        case 6:
-            // FAKE: a conditional, not a case of its own, so that the rank stays a variable in the callers.
-            return m_BlendType == 1 ? 1 : 2;
+        case BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE:
+        case BLEND_TYPE_TRANSLUCENT:
+        case BLEND_TYPE_OTHER:
+        case BLEND_TYPE_MUL:
+        case BLEND_TYPE_G_TRANS:
+            // FAKE: a conditional, not a case of its own.
+            return m_BlendType == BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE ? 1 : 2;
         default:
             return 0;
         }

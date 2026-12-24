@@ -1,4 +1,4 @@
-// The display of an action command that holds the stick to the left (unit wld/btl/ui/ui_keep_left).
+// The display of an action command that holds the stick to the left.
 
 #include "wld/btl/ui/ui_keep_left.h"
 
@@ -147,7 +147,7 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            // Kept (possibly original): branch weight: main places the star's time test out of line.
+            // Kept (possibly original): branch weight: a star whose time has not come is rare.
             if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
                 UILayer* star = m_Star;
                 if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {

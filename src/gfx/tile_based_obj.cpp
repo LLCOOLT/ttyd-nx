@@ -1,4 +1,5 @@
-// gfx::TileBasedObj.
+// gfx::TileBasedObj: the tile-based deferred lighting ("lighting"/"tile_based" and its after-reflection and
+// dark flame variations), with the caustics under the sea and the dark flame's colour.
 
 #include "gfx/tile_based_obj.h"
 
@@ -25,11 +26,11 @@ extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer
                                                                  float dilate);
 }
 
-/** Inline wrappers, like those of nn/gfx/gfx_Nvn.h. */
+/** Turns conservative rasterization on or off. */
 static inline void nvnCommandBufferSetConservativeRasterEnable(NVNcommandBuffer* commandBuffer, NVNboolean enable) {
     pfnc_nvnCommandBufferSetConservativeRasterEnable(commandBuffer, enable);
 }
-/** Widens the triangles for conservative rasterization (the graphics library's function pointer). */
+/** Widens the triangles for conservative rasterization. */
 static inline void nvnCommandBufferSetConservativeRasterDilate(NVNcommandBuffer* commandBuffer, float dilate) {
     pfnc_nvnCommandBufferSetConservativeRasterDilate(commandBuffer, dilate);
 }
@@ -75,8 +76,8 @@ const Shader* ShaderSelector::find(const s32* values, size_t count) const {
 namespace {
 
 /**
- * m_ParamBuffer ("LmtxCaustics", the type its fill lambda takes): the matrices of the lamps that carry their
- * own (3x4, transposed; LightRecord::m_MatrixSlot 1-4), then the caustics.
+ * What m_ParamBuffer holds: the matrices of the lamps that carry their own (3x4, transposed;
+ * LightRecord::m_MatrixSlot 1-4), then the caustics.
  */
 struct CausticsParams {
     f32 m_SeaY;               // 0xc0
@@ -95,24 +96,18 @@ struct LmtxCaustics {
 static_assert(sizeof(LmtxCaustics) == 0xf0, "LmtxCaustics layout");
 typedef LmtxCaustics TileParams;
 
-/**
- * The per-tile light index lists (m_LightIndexBuffer, the type its fill lambda takes): the shader writes
- * them, 0xff is empty.
- */
+/** What m_LightIndexBuffer holds: each tile's list of lights. The shader writes them; 0xff is empty. */
 struct OutLightIndices {
     u8 m_Data[0x10];
 };
 const size_t LIGHT_INDEX_BYTES = 0xff0000;  // the tiles' lists (m_LightIndexBuffer)
 
-/**
- * The SDK's logic operation that ors the source into the target; the image format of one 32-bit unsigned
- * integer per tile (the enums of gfx_Enum.h lack both).
- */
+/** The SDK's logic operation that ors the source into the target; gfx_Enum.h has no name for it. */
 const s32 LogicOperation_Or = 7;
 const s32 GpuAccess_UnorderedAccessBuffer = 1 << 6;  // the storage buffers' access flag
 const nn::gfx::ImageFormat ImageFormat_R32_Uint = static_cast<nn::gfx::ImageFormat>(0x1403);
 
-/** One lamp of m_LightListBuffer (0x70 bytes), as calcPost writes it. */
+/** One lamp of m_LightListBuffer, as calcPost writes it. */
 struct LightRecord {
     // Position, and 1 / the inner radius (the one the shader's fall-off starts at; both radii are
     // times the radius scale when LightInfo::m_RadiusScale is set; the outer is clamped to 0.02-200
@@ -140,18 +135,18 @@ struct LightRecord {
 };
 static_assert(sizeof(LightRecord) == 0x70, "LightRecord layout");
 
-/** m_LightListBuffer (0xe000 bytes, storage buffer 0). */
+/** What m_LightListBuffer holds. */
 struct LightList {
     LightRecord m_Lights[TileBasedObj::MAX_LIGHTS];
 };
 
-/** m_PrimitiveBuffer (0x600 bytes): the 3x4 instance matrices of the spot cones. */
+/** What m_PrimitiveBuffer holds: the 3x4 instance matrices of the spot cones. */
 struct PrimitiveMatrices {
     nn::util::FloatColumnMajor4x3 m_Matrices[TileBasedObj::MAX_PRIMITIVES];
 };
 static_assert(sizeof(LightList) == 0xe000 && sizeof(PrimitiveMatrices) == 0x600, "buffer layouts");
 
-/** m_LightBuffer (0xa0 bytes, constant slot 4 of the tile pass). */
+/** What m_LightBuffer holds: the constants of the tile pass (slot 4). */
 struct TileConstants {
     s32 m_LightCount;           // 0x00
     u8 pad_04[0x0c - 0x04];
@@ -243,7 +238,7 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     _initializeAfterReflection();
 }
 
-/** The cone, its buffers and the tile texture the cones are rasterised into, with their states. */
+/** Makes the cone, its buffers and the tile texture the cones are rasterised into, with their states. */
 void TileBasedObj::_initializeLightPrimitive() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_PrimitiveCount = 0;
@@ -320,9 +315,9 @@ void TileBasedObj::_initializeLightPrimitive() {
     }
 }
 
-/** The state the cones are drawn with after the reflection. */
+/** Makes the state the cones are drawn with after the reflection. */
 void TileBasedObj::_initializeAfterReflection() {
-    // FAKE: the state is built inside the right operand, so the finalizer's address is taken after it.
+    // FAKE: a comma expression, which decides when the finalizer's address is taken.
     m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false), &m_PrimitiveBlend);
     util::InitializeDepthStencilState(
         &m_PrimitiveDepthStencil,
@@ -519,10 +514,7 @@ static inline float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, ui
     return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
 }
 
-/**
- * The rotation matrix of a unit quaternion as three rows, built with whole-vector operations;
- * ExponentialFog::calc and BatchObj have the same steps in other orders.
- */
+/** The rotation matrix of a unit quaternion as three rows. */
 static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
@@ -539,7 +531,7 @@ static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& r
     squaresB = vaddq_f32(squaresB, squaresB);
     const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
     float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
-    FAKE_VALUE_FP(diagonal);  // FAKE: keeps the diagonal's subtraction before the products
+    FAKE_VALUE_FP(diagonal);  // FAKE: no effect; it keeps the order of the calculation
     float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t products = vmulq_f32(yzx, xyz);
     float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
@@ -961,7 +953,6 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         m_Camera->m_Uniform.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Compute, address, 0x1f0);
     }
-    // The index of the command buffer is read before each address (gpuAddress, returned by value).
     {
         s32 current = buffer.m_Current;
         nn::gfx::GpuAddress address = m_LightBuffer.gpuAddress();
@@ -1079,9 +1070,7 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
 }
 
 /** An archive that neither reads nor writes yet. */
-// FAKE: the dark flame's archive made in a helper (no symbol): its three members are stored one by one, then
-// the property and the name's 32 bytes as one block (the original's order; an `{}` initialiser zeroes the
-// archive's padding with them in one run).
+// FAKE: the members are set one by one.
 static inline StartupParamArchive MakeArchive() {
     StartupParamArchive archive;
     archive.m_Property = nullptr;
@@ -1090,7 +1079,10 @@ static inline StartupParamArchive MakeArchive() {
     return archive;
 }
 
-/** The "caustics" parameters, and on reading the startup data's "dark_flame". */
+/**
+ * Exchanges the "caustics" parameters with `archive`, and when it is read also takes the dark flame's from
+ * the start-up data ("dark_flame").
+ */
 void TileBasedObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_AppliesCaustics = false;

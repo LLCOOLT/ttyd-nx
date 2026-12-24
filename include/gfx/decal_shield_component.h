@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::DecalShieldComponent (RTTI name): the shapes of a model that keep the decals off; its virtual slots
-// are the base's. Member names are invented.
+// gfx::DecalShieldComponent: the shapes of a model that keep the decals off. Member names are invented.
 
 #include <string>
 #include <vector>
@@ -13,9 +12,9 @@ namespace gfx {
 
 class DecalShieldComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x39;
-    /** One entry of m_Entries (0x28 bytes): a shape that shields from the decals. */
+    /** A shape that shields from the decals. */
     struct Entry {
         /** The "Type" values of the bone's "DecalShield" data. */
         enum Type : s32 {

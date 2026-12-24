@@ -125,7 +125,7 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             // The rear pair: the delayed input through equaliser 1, then the same mix
             write(DELAY_CENTER_L, left);
             write(DELAY_CENTER_R, right);
-            // centerRight is declared first: its phi then comes first and the sum reads centerLeft + centerRight
+            // centerRight is declared first, which only fixes the order of the sum.
             int32_t centerRight;
             int32_t centerLeft = read(DELAY_CENTER_L);
             centerRight = read(DELAY_CENTER_R);
@@ -228,6 +228,10 @@ inline void FxSurround::UpdateFilter(int index) {
     filter->Calc();
 }
 
+/**
+ * Set the Q (0.1 - 100), frequency (100 - 23999 Hz) and gain (-10 - 10 dB) of equaliser
+ * `index`.
+ */
 void FxSurround::SetQ(int index, float q) {
     m_Mutex.Lock();
     m_Q[index] = std::max(std::min(q, 100.0f), 0.1f);

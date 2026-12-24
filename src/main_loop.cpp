@@ -70,7 +70,7 @@ void Main();
 namespace ui {
 namespace hud {
 void CounterMain();
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -327,7 +327,7 @@ void NotificationThread(void* argument) {
     }
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
     if (!on) {
         // Cleared at the end of the frame, by MainLoop.

@@ -45,11 +45,9 @@ CCollisionScene* GetMeshScene(collision::object::ObjRoot* shape) {
         part->m_Owner->m_Changed = true;
     }
     const collision::object::ObjRoot::MeshDesc& desc = part->GetShape<collision::object::ObjRoot::MeshDesc>();
-    // FAKE: main wrote `if (std::shared_ptr<void> data = desc.data.lock()) return ...;` with no
-    // fallback return, which Nintendo's LLVM jump-threaded through ~shared_ptr before pruning the
-    // null-control and non-zero-count paths to unreachable. Clang 13 folds the cleanup switch to
-    // llvm.assume (or skips inlining ~shared_ptr on an unreachable branch), so spell out the
-    // threaded weak-lock + shared-release CFG here.
+    // FAKE: the original must be `if (std::shared_ptr<void> data = desc.data.lock()) return ...;` without a
+    // return after it. Our compiler drops other parts of that than the game's did, so the lock and the release
+    // are written out here.
     struct WeakPtrLayout {
         void* ptr;
         std::__shared_weak_count* cntrl;
@@ -110,10 +108,8 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 
 }  // namespace
 
-// FAKE: m_StateManager starts out as StaticTarget::getChr()'s null, a call that ThinLTO inlines
-// only at link time. At compile time it keeps MemCpyOpt from merging m_Data and m_StateManager into
-// a memset before the out-of-line ResHandle(); after inlining the memset forms past m_ScriptRes's
-// serial, as in main (whose ResHandle() was inline).
+// FAKE: m_StateManager starts as the null of StaticTarget::getChr(), a function in another file, so that the
+// clears of the members around it are not joined too early.
 Gmap::Gmap(Manager* manager)
     : MapBase(GetOwner(manager)),
       m_StateManager(reinterpret_cast<GmapStateManager*>(
@@ -153,8 +149,8 @@ void Gmap::init(const char* name, const MapData* data) {
     // The Glitzville map has two variants, picked by the story's progress.
     const char* variant = nullptr;
     if (std::strcmp(data->m_MapId, "tou_03") == 0) {
-        // FAKE: CompareNo reads the global pouch and ignores its object; main passes none (x0
-        // keeps the string's pointer), which an object that is never set gives.
+        // FAKE: CompareNo reads the global pouch and ignores its object, and the game passes none; so this
+        // pointer is never set.
         const pouch::GswEvent* gsw;
         bool passed;
         {
@@ -348,8 +344,7 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
     return pos;
 }
 
-// FAKE: noinline: a noinline function is not imported at the link, so its sret argument is not nocapture
-// in script/gmap.cpp and GetWorldMtxNode's last call is not a tail call (main).
+// FAKE: noinline keeps the call in script/gmap.cpp's GetWorldMtxNode, as in the game.
 __attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
     math::Mtx43 mtx = math::Mtx43::Zero();
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();

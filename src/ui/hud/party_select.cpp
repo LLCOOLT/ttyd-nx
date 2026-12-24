@@ -1,4 +1,4 @@
-// ui::hud::PartySelect, the window that changes the partner (unit ui/hud/party_select).
+// ui::hud::PartySelect, the window that changes the partner.
 
 #include "ui/hud/items.h"
 #include "math/math.h"

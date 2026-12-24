@@ -48,6 +48,7 @@ inline f32 Wrap(f32 value, f32 min, f32 max) {
 
 }  // namespace
 
+/** Direction of the vector (x, z), in [0, 360). */
 f32 CalcDir(f32 x, f32 z) {
     f32 absX = std::fabs(x);
     f32 absZ = std::fabs(z);
@@ -80,12 +81,14 @@ f32 CalcDir(f32 x, f32 z) {
     return 360.0f - angle;
 }
 
+/** Direction from (ax, az) to (bx, bz), in [0, 360). */
 // FAKE: noinline: main calls it out of line at all 56 callers; without it ThinLTO imports
 // and inlines AngleABf(f32 x4) (68 IR insts) across TUs.
 __attribute__((noinline)) f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     return CalcDir(bx - ax, bz - az);
 }
 
+/** Rotates (x, z) by `dir` degrees. */
 void RotateDir(f32& x, f32& z, f32 dir) {
     f32 radian = nn::util::DegreeToRadian(dir);
     f32 s = std::sin(radian);
@@ -96,6 +99,7 @@ void RotateDir(f32& x, f32& z, f32 dir) {
     z = newZ;
 }
 
+/** Rotates `pos` about the Y axis by `dir` degrees. */
 void RotateDir(Vec3& pos, f32 dir) {
     f32 radian = nn::util::DegreeToRadian(dir);
     f32 s = std::sin(radian);
@@ -106,10 +110,13 @@ void RotateDir(Vec3& pos, f32 dir) {
     pos.set_z(newZ);
 }
 
+/** `d` wrapped into [0, 360). */
 f32 CorrectDeg(f32 d) { return Wrap(d, 0.0f, 360.0f); }
 
+/** `d` relative to the camera direction `cam_d`, wrapped into [0, 360). */
 f32 CalcDirDir(f32 d, f32 cam_d) { return CorrectDeg(d + cam_d); }
 
+/** Signed difference `d2 - d1` taking the short way round, in (-180, 180]. */
 f32 CompareAngle(f32 d1, f32 d2) {
     d1 = CorrectDeg(d1);
     d2 = CorrectDeg(d2);

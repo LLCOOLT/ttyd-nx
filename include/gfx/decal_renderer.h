@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::DecalRenderer, gfx::DecalRendererOnShadow (RTTI names): draw the decals of the scene's models.
+// gfx::DecalRenderer, gfx::DecalRendererOnShadow: draw the decals of the scene's models.
 
 #include <stddef.h>
 #include <array>

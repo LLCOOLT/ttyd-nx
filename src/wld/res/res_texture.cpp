@@ -1,4 +1,4 @@
-// wld::res::ResTexture.
+// wld::res::ResTexture, a texture file.
 
 #include "wld/res/res_texture.h"
 

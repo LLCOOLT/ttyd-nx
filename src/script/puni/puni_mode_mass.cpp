@@ -1,4 +1,4 @@
-// The gather mode of the punis (PUNI_MODE_MASS): they crowd at a target of the puni system and
+// The gather mode of the Punies (PUNI_MODE_MASS): they crowd at a target of the Puni system and
 // go back to their line, or to the trap, once it is gone.
 
 #include <algorithm>
@@ -60,7 +60,7 @@ void puniModeMass(Puni* puni) {
         return;
     }
 
-    // The wind is checked for one puni in 16 each frame (every puni at once in the area 18).
+    // The wind is checked for one Puni in 16 each frame (every Puni at once in the area 18).
     u32 frame = static_cast<u32>(g_PuniRetraceCount) & 0xf;
     u32 slot = puni->m_Number & 0xf;
     if (system->m_AreaCode == 18) {
@@ -83,7 +83,7 @@ void puniModeMass(Puni* puni) {
     f32 distance = puni->m_MassTargetDistance;
     if ((system->m_AreaCode == 18 || system->m_AreaCode == 13) ? distance > 0.2f : distance > PUNI_MASS_DIST) {
         if (distance < PUNI_MASS_DIST_REV && static_cast<u32>(system->Random()) % 3 == 0 /* unsigned remainder, as main */) {
-            // Now and then a puni near the target backs off.
+            // Now and then a Puni near the target backs off.
             math::Vec3 offset;
             offset = puni->m_Pos - mass.m_Pos;
             math::Vec3 dir = offset;
@@ -113,7 +113,7 @@ void puniModeMass(Puni* puni) {
     puni->m_Dir = toward.get_x() < 0.0f ? 270.0f : 90.0f;
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     switch (puni->m_SubMode) {
-    case 0:
+    case 0:  // starts
         puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
         puni->m_SubMode = 1;
         puni->m_SubMode = system->m_AreaCode == 13 ? 10 : 1;
@@ -123,8 +123,8 @@ void puniModeMass(Puni* puni) {
         puni->m_ModeTimer = 0.0f;
         puni->m_ModeTimer2 = 0.0f;
         break;
-    case 5:
-        // A puni stuck in place for a while steps aside along z.
+    case 5:  // on its way
+        // A Puni stuck in place for a while steps aside along z.
         if (puni->m_ModeTimer >= 120.0f) {
             puni->m_ModeTimer = 0.0f;
             puni->m_ModeTimer2 = 0.0f;
@@ -140,7 +140,7 @@ void puniModeMass(Puni* puni) {
             puni->m_ModeTimer += step;
         }
         break;
-    case 6:
+    case 6:  // steps aside
         if (puni->m_ModeTimer2 >= 30.0f) {
             puni->m_SubMode = 5;
         } else {

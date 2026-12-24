@@ -1,4 +1,4 @@
-// The battle's message windows (unit wld/btl/ui/ui_message).
+// The battle's message windows.
 
 #include <cstring>
 
@@ -21,7 +21,7 @@ namespace {
 
 /** The text pane of the explanations, its flags and the size of the text buffer. */
 const char* const EXPLAIN_TEXT_PANE = "Txt_Explan";
-const u32 EXPLAIN_TEXT_FLAGS = 0x20010;
+const u32 EXPLAIN_TEXT_FLAGS = TEXT_FLAG_BLACK | TEXT_FLAG_TOP_LEFT;
 const s32 EXPLAIN_TEXT_SIZE = 0x100;
 /** The windows that stack (AnnounceMessageArgString's), and the ones that show a number. */
 const s32 EXPLAIN_STACK_FIRST = 1;
@@ -46,8 +46,8 @@ inline f32 FindParamValue(const char* name) {
  * A message argument as a pointer or 64-bit integer (0 for a float or none): unit::UnitWork::getPointer with
  * the types tested in another order.
  */
-// FAKE: main tests UNITWORK_STRING, UNITWORK_INT and UNITWORK_POINTER in that order here; reordering
-// UnitWork::getPointer itself loses five battle unit functions.
+// FAKE: a second UnitWork::getPointer: the original tests UNITWORK_STRING, UNITWORK_INT and UNITWORK_POINTER in
+// that order only here.
 inline s64 ArgPointer(const unit::UnitWork& value) {
     switch (value.m_Type) {
     case unit::UNITWORK_STRING:
@@ -74,7 +74,7 @@ void UIMessage::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = new UILayer(m_Manager);
@@ -133,7 +133,7 @@ void UIMessage::update() {
                 continue;
             }
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
-            // How long it has been up, taken before the pad check (main reads both frames first).
+            // How long it has been up, taken before the pad check.
             f32 shown = work.m_FramesTotal - work.m_Frames;
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 explain.m_SkipRequested = true;
@@ -168,7 +168,7 @@ void UIMessage::update() {
 
 /**
  * Plays the closing of explanation window `index` (put at its end while the action command help is shown,
- * which shows again), or hides a window already closing. Inlined twice into update in main.
+ * which shows again), or hides a window already closing.
  */
 void UIMessage::closeExplain(s32 index) {
     Explain& explain = m_Explains[index];

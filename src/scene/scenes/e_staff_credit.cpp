@@ -87,8 +87,7 @@ enum {
 
 /** Whether the script context of `thread` still runs. */
 bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
-    // after the slot tests, so main reloads it instead of reusing RunScript's store.
+    // FAKE: the thread is read as an as::ContextHandle, which has its layout.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
@@ -164,12 +163,12 @@ bool E_StaffCredit::exec() {
         return true;
     }
     case STEP_WAIT_RES: {
-        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[6]) {
+        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[wld::res::RES_CATEGORY_MAP_SCRIPT]) {
             if (!res.isLoaded()) {
                 return true;
             }
         }
-        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[5]) {
+        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[wld::res::RES_CATEGORY_MAP]) {
             if (!res.isLoaded()) {
                 return true;
             }

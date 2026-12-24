@@ -1,8 +1,7 @@
 #pragma once
 
-// mov::Manager (RTTI name, a sys::proc::Proc): the movies being played and prepared, by their path
-// ("contents:/movie/<name>.webm"). Only the members the `mov` natives use are mapped; the names of the movie
-// class and of the members are invented.
+// mov::Manager (a sys::proc::Proc): the movies being played and prepared, by their path
+// ("contents:/movie/<name>.webm"). The names of the movie class and of the members are invented.
 
 #include <map>
 #include <memory>
@@ -64,7 +63,6 @@ struct PlayParam {
     bool m_Flag6 = true;        // 0x06: true from playback (the shader's gamma option)
     bool m_Background = false;  // 0x07: true from mov::PrepareBackground
     bool m_Paused = false;      // 0x08: mov::StartAndPause sets it, Restart clears it
-    // Seven bytes of alignment padding: no member, the implicit copy (Movie::play) moves 9 bytes.
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x10
     u64 m_Target = 0;                                 // 0x28
     std::string m_TargetTexture;                      // 0x30
@@ -174,7 +172,7 @@ public:
 /**
  * The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the memory manager.
  */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
 __attribute__((visibility("hidden"))) void* MovieAllocate(size_t size, size_t alignment, void* userData);
 __attribute__((visibility("hidden"))) void MovieFree(void* p, void* userData);
 __attribute__((visibility("hidden"))) void* MovieReallocate(void* p, size_t size, void* userData);

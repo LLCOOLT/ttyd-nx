@@ -17,14 +17,15 @@
 using namespace wld::btl;
 using namespace wld::btl::unit;
 
-// FAKE: hidden redeclarations: main reaches the nannpc set-ups' callbacks and tables with adrp/add.
+// FAKE: declared again as hidden, so that the callbacks and tables are reached directly, as from their own
+// file.
 namespace wld::btl::unit::enemy {
 __attribute__((visibility("hidden"))) void ChorogunExtInit();
 __attribute__((visibility("hidden"))) void ChorogunExtMain();
 __attribute__((visibility("hidden"))) void TeresaExtInit();
 __attribute__((visibility("hidden"))) void TeresaExtMain();
 __attribute__((visibility("hidden"))) extern const fld::nannpc::Entry chorogun_ext_entries[];
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern const fld::nannpc::Entry teresa_ext_entries[];
 }  // namespace wld::btl::unit::enemy
 
@@ -261,14 +262,13 @@ static void honenoko_copy_status(s32 unitIdSrc, s32 unitIdDst) {
     as::Context::current()->done();
 }
 
-/** The number of Togenoko (`kind` 1) or Togenoko Ace (2) units in the battle. */
+/** The number of Koopatrols (`kind` 1) or Dark Koopatrols (2) in the battle. */
 static s32 togenoko_getnum(s32 kind) {
     s32 num;
     if (kind == 1) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
-            // the compare call's path); no code.
+            // FAKE: no code; makes the loop read g_BattleWork again on every pass.
             FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO") {
@@ -278,8 +278,7 @@ static s32 togenoko_getnum(s32 kind) {
     } else if (kind == 2) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
-            // the compare call's path); no code.
+            // FAKE: no code; makes the loop read g_BattleWork again on every pass.
             FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO_ACE") {

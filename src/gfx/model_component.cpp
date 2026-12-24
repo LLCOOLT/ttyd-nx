@@ -1,4 +1,4 @@
-// The destructors of the model components that own nothing.
+// The destructors of the model components (gfx::ModelComponent) that own nothing.
 
 #include "gfx/model_component.h"
 

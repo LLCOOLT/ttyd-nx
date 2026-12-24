@@ -37,6 +37,7 @@ FxSpectrumNX::~FxSpectrumNX() {
 
 void FxSpectrumNX::Update() {}
 
+/** Takes the user effect's samples, analyses them and measures the bands. */
 void FxSpectrumNX::UpdateTime(f32 time) {
     if (!GetEffect()->IsEnabled()) {
         return;

@@ -1,4 +1,4 @@
-// The script namespace `mri_02`: the Great Tree's map 2 (a floor switch that the punis weigh down).
+// The script namespace `mri_02`: the Great Tree's map 2 (a floor switch that the Punies weigh down).
 
 #include <string.h>
 
@@ -31,7 +31,7 @@ inline Mobj* FindSwitch() {
 
 }  // namespace
 
-/** Moves the switch down towards the depth the punis' weight gives it, a step a frame. */
+/** Moves the switch down towards the depth the Punies' weight gives it, a step a frame. */
 static void moveSwitch() {
     mri::SwitchWork* work = mri::g_SwitchWork;
     if (as::Context::running()->isFirstCall()) {
@@ -47,7 +47,7 @@ static void moveSwitch() {
             if (pouch::g_Switch->getGswf("GSWF_MRI_02_BALL")) {
                 s32 count = 0;
                 mri::Puni* punis = &mri::g_Punis[1];
-                // i + 1 <= 0, not i < 0: LSR then keeps i counting up (adds #1; b.hs).
+                // Written `i + 1 <= 0`, not `i < 0`: the compiler then keeps counting up to 0, as in the game.
                 for (s64 i = -mri::MIKATA_END; i + 1 <= 0; i++) {
                     if (i == -100) {
                         continue;
@@ -81,7 +81,7 @@ static void moveSwitch() {
     as::Context::running()->wait();
 }
 
-/** The number of punis on the switch. */
+/** The number of Punies on the switch. */
 static void setPuniWeight(f32 y) {
     mri::g_SwitchWork->m_Weight = y;
     as::Context::current()->done();

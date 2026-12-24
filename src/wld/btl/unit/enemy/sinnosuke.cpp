@@ -1,4 +1,4 @@
-// The battle unit data file enemy/sinnosuke: fixed data for the battle data module.
+// The battle unit data file enemy/sinnosuke (Bald Cleft): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA sinnosuke_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_sinnosuke("ENEMY_SINNOSUKE_BASIC_PARAM", 0x40000, "ENEMY_SINNOSUKE_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_sinnosuke("ENEMY_SINNOSUKE_BASIC_PARAM", UNITATTR_Leader, "ENEMY_SINNOSUKE_REGIST_STATUS", 1,
                                  "btl_sinnosuke_parts", "btl_sinnosuke_init_event", sinnosuke_data_table);
 
 }  // namespace enemy

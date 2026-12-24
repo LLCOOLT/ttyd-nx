@@ -28,11 +28,13 @@ const f32 ANIME_STOP_FADE = 33.0f;
 // The output mode (IProxy) at which a channel plays its surround sounds.
 const s32 OUTPUT_MODE_SURROUND = 2;
 
-// FAKE: always_inline: the original inlines it into StopLightAnime, StopEffectAnime and
-// StopVoiceAnime (StopAnime has the body written out).
-// Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
-// anime, or if `kill`), its trigger and action sets, its entries' voices and effect emitters. Clears
-// the channel's bit in `mask`; the signal goes idle once no channel of any kind plays.
+/**
+ * Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
+ * anime, or if `kill`), its trigger and action sets, its entries' voices and effect emitters. Clears
+ * the channel's bit in `mask`; the signal goes idle once no channel of any kind plays.
+ */
+// FAKE: always_inline: the game has copies in StopLightAnime, StopEffectAnime and StopVoiceAnime (StopAnime has the
+// body written out).
 __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
                                                        fnd::UniquePtr<SoundSignal::Channel>& channels, s32 index,
                                                        u32& mask, bool kill, f32 fade, const char* stopWarning,
@@ -126,6 +128,7 @@ inline PlayParam MakeRangeVoiceParam() {
 
 }  // namespace
 
+/** Takes `data` and makes an Entry per entry of it. */
 void SoundSignal::Channel::SetData(const data::SoundSignalData* data) {
     if (data == nullptr || data->m_EntryCount <= 0) {
         return;
@@ -195,6 +198,7 @@ SoundSignal::~SoundSignal() {
     m_LightChannels.reset();
 }
 
+/** Stops every anime. */
 void SoundSignal::Clear() {
     if (m_AnimeMask != 0) {
         for (s32 i = 0; i < m_AnimeChannelCount; i++) {
@@ -230,6 +234,7 @@ void SoundSignal::Clear() {
     m_LightAnimeMask = 0;
 }
 
+/** Gives the signal back to the manager; follows the target. */
 void SoundSignal::Release() {
     if (m_Owner != nullptr) {
         m_Owner->DestroyStoppedSoundSignal(this);
@@ -926,6 +931,10 @@ void SoundSignal::UpdateLightAnime() {
     }
 }
 
+/**
+ * Stops the sounds of every anime channel. Static like StopAnime: the field's bellows fall
+ * calls it on a handle's GetPtr() and keeps the cast's null test.
+ */
 void SoundSignal::StopAnimeAll(SoundSignal* signal, f32 fade, bool kill) {
     if (signal->m_AnimeMask != 0) {
         for (s32 i = 0; i < signal->m_AnimeChannelCount; i++) {
@@ -934,6 +943,7 @@ void SoundSignal::StopAnimeAll(SoundSignal* signal, f32 fade, bool kill) {
     }
 }
 
+/** Stops the sounds it plays. */
 void SoundSignal::Stop() {
     for (s32 i = 0; i < m_AnimeChannelCount; i++) {
         Channel& channel = m_AnimeChannels[i];
@@ -965,12 +975,18 @@ void SoundSignal::Stop() {
     m_Voice.clear();
 }
 
+/** Stops the signal and gives it back to the manager. */
 void SoundSignal::Destroy(SoundSignal* signal) {
     signal->Stop();
     signal->m_Destroyed = true;
     signal->m_Owner->PlaySoundSignal(signal);
 }
 
+/**
+ * Takes the default actor, once. The game calls these three on the result of a handle's
+ * GetPtr() and keeps the cast's null test, so they are static: a member call would let the
+ * compiler assume `this` is not null.
+ */
 void SoundSignal::Start(SoundSignal* signal) {
     if (signal->m_Started) {
         return;
@@ -979,6 +995,7 @@ void SoundSignal::Start(SoundSignal* signal) {
     signal->m_Started = true;
 }
 
+/** Plays from `actor`. */
 void SoundSignal::SetActor(const Handle& actor) {
     if (m_Started) {
         if (m_Actor.isValid()) {
@@ -990,6 +1007,10 @@ void SoundSignal::SetActor(const Handle& actor) {
     m_Started = false;
 }
 
+/**
+ * The name added to the signal data's; turns the control `name` on or off without playing it;
+ * stops the sounds it plays over `fade`.
+ */
 void SoundSignal::SetAddName(SoundSignal* signal, const char* name) {
     if (name == nullptr) {
         name = "";
@@ -997,6 +1018,7 @@ void SoundSignal::SetAddName(SoundSignal* signal, const char* name) {
     std::strcpy(signal->m_AddName, name);
 }
 
+/** Takes `data` for a channel. */
 void SoundSignal::SetAnimeData(SoundSignalTarget* target, const data::SoundSignalData* data, s32 index) {
     if (index >= m_AnimeChannelCount) {
         return;
@@ -1011,13 +1033,17 @@ void SoundSignal::SetAnimeData(SoundSignalTarget* target, const data::SoundSigna
     m_Owner->PlaySoundSignal(this);
 }
 
+/**
+ * Plays the sounds of animation `name` of `target` on channel `index`, and stops those of
+ * channel `index`, killing them at once if `kill`, else over `fade` frames.
+ */
 void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index) {
     if (index >= signal->m_AnimeChannelCount) {
         return;
     }
     Channel* channels = signal->m_AnimeChannels.get();
     Channel& channel = channels[index];
-    // FAKE: as in StartLightAnime, the original takes the address of channel.data before the stop call.
+    // FAKE: takes the address of channel.data before the call that stops the channel.
     const data::SoundSignalData*& channelData = channel.data;
     StopAnime(signal, index, false, ANIME_STOP_FADE);
     signal->m_Target = target;
@@ -1163,8 +1189,7 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     }
     Channel* channels = signal->m_LightChannels.get();
     Channel& channel = channels[index];
-    // FAKE: the original takes the address of channel.data before the stop call, so the channel's
-    // address is computed there; through `channel.data` later the address is rebuilt after the if.
+    // FAKE: takes the address of channel.data before the call that stops the channel.
     const data::SoundSignalData*& channelData = channel.data;
     StopLightAnime(signal, index, false);
     signal->m_Target = target;
@@ -1302,6 +1327,7 @@ void SoundSignal::SetEffectAnimeData(SoundSignalTarget* target, const data::Soun
     m_Owner->PlaySoundSignal(this);
 }
 
+/** Follows `target` with the signal data called `name`. */
 void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, const char* name) {
     if (signal->m_AnimeChannelCount < 1) {
         return;
@@ -1336,8 +1362,7 @@ void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, cons
             }
         }
     }
-    // Kept (possibly original): branch hint: the original places the release block after the return and repeats the
-    // isValid test after the data and voice paths.
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(!channel.voice.isValid() && channel.data == nullptr, 0)) {
         // Nothing to follow: let go of the target and the actor.
         if (signal->m_EffectAnimeMask != 0) {
@@ -1595,6 +1620,7 @@ void SoundSignal::StopVoiceAnime(SoundSignal* signal, s32 index, bool kill) {
     signal->m_Paused = false;
 }
 
+/** Moves channel `index` to `frame`; a negative frame kills its sounds. */
 void SoundSignal::SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame) {
     if (index >= signal->m_AnimeChannelCount) {
         return;
@@ -1623,10 +1649,12 @@ void SoundSignal::SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame) {
     }
 }
 
+/** Pause and resume the playing of new sounds; keep the signal alive without a target. */
 void SoundSignal::Pause(SoundSignal* signal) { signal->m_Paused = true; }
 
 void SoundSignal::Resume(SoundSignal* signal) { signal->m_Paused = false; }
 
+/** Lets new sounds play again. */
 void SoundSignal::ClearPause() { m_Paused = false; }
 
 void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
@@ -1686,6 +1714,7 @@ void SoundSignal::SetCtrlNameNoPlay(SoundSignal* signal, const char* name, bool 
     }
 }
 
+/** Plays the voice of `entry`. */
 void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSignalEntryData* data) {
     const char* name = data->voiceName;
     if (name != nullptr) {
@@ -1709,7 +1738,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 f32 x = 0.0f;
                 f32 y = 0.0f;
                 f32 z = 0.0f;
-                // FAKE: branch weight: the original lays the bone arm out after the offset arm.
+                // FAKE: a branch weight that only decides the order of the code.
                 if (m_VoiceAnimeMask == 0 && __builtin_expect_with_probability(m_EffectAnimeMask == 0, 1, 0.2) &&
                     m_Target != nullptr) {
                     fnd::Vec3 pos = m_Target->getBonePosition(data->boneName);
@@ -1722,7 +1751,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 }
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
-                // FAKE: branch weight: the original lays the shared PlayVoicePos call out after the next arm.
+                // FAKE: a branch weight that only decides the order of the code.
             } else if (__builtin_expect_with_probability(data->atOffset, 1, 0.757)) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash,

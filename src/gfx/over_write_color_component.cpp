@@ -1,4 +1,4 @@
-// gfx::OverWriteColorComponent.
+// gfx::OverWriteColorComponent: draws a model's materials in one colour or with a filter over them.
 
 #include "gfx/model_component.h"
 
@@ -48,15 +48,15 @@ void OverWriteColorComponent::calc() {
 }
 
 /**
- * Binds the constants for the colour's draw: blend type 0 draws with variant 0x18, 1 with 0x19, the others
- * with every variant.
+ * Binds the constants for the colour's draw: blend type 0 is drawn with MODEL_SHADER_FILTER only, 1 with
+ * MODEL_SHADER_FILTER_BLEND_EX, the others with every shader.
  */
 void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enable) {
         return;
     }
-    if ((m_BlendType == BLEND_TYPE_SHADER_18 && shaderType != 0x18) ||
-        (m_BlendType == BLEND_TYPE_SHADER_19 && shaderType != 0x19)) {
+    if ((m_BlendType == BLEND_TYPE_FILTER && shaderType != MODEL_SHADER_FILTER) ||
+        (m_BlendType == BLEND_TYPE_FILTER_BLEND_EX && shaderType != MODEL_SHADER_FILTER_BLEND_EX)) {
         return;
     }
     nn::gfx::GpuAddress address;

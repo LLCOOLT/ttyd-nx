@@ -146,7 +146,7 @@ inline bool FindLinkIndex(const s32& flagId, s32& out) {
 }  // namespace
 
 /** Resets the play order of a sequence voice: in order, or shuffled for TYPE_SHUFFLE. */
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
     info->m_OrderPos = 0;
     info->m_DecimationVolume = 1.0f;
@@ -190,6 +190,10 @@ __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, Seq
     }
 }
 
+/**
+ * The file loaders of the two signal data modules ("data/data_sndSignal.elf",
+ * "data/data_eftSignal.elf").
+ */
 void LoadSoundSignalFile(const char* path) {
     s_SoundSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_SoundSignalFile.GetPtr())->LoadNow();
@@ -201,6 +205,7 @@ void LoadEffectSignalFile(const char* path) {
     static_cast<DataFile*>(s_EffectSignalFile.GetPtr())->LoadNow();
 }
 
+/** Points the sequence entries at the voices they name, after both indexes are built. */
 void LinkVoiceInfo() {
     s32 voiceCount = s_VoiceFind->m_Count;
     for (s32 i = 0; i < voiceCount; i++) {
@@ -233,6 +238,10 @@ void LinkVoiceInfo() {
     }
 }
 
+/**
+ * The categories of the voice data ("snd::data::s_categoryData", a null-ended list of names): built
+ * once, forgotten, by index and their number.
+ */
 void InitializeCategoryData() {
     if (s_CategoryData != nullptr) {
         return;
@@ -265,6 +274,10 @@ s32 GetCategoryDataNum() {
     return s_CategoryDataNum;
 }
 
+/**
+ * The name index of the slot data: built once, freed, the entry at `index` of the sorted index and
+ * its size.
+ */
 void InitializeSlotData() {
     if (s_SlotFind != nullptr) {
         return;
@@ -503,6 +516,10 @@ VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     return s_VoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
+/**
+ * The sequence voice data ("snd::data::s_seqVoiceDataList"): the same lookups, the set-up of one
+ * entry's state with its play order, and the reset of that order.
+ */
 void InitializeSeqVoiceData() {
     if (s_SeqVoiceFind != nullptr) {
         return;
@@ -591,7 +608,7 @@ void InitializeSeqVoiceData() {
         }
     }
     if (s_SeqVoiceFind->m_Sorted != nullptr) {
-        // FAKE: Sort written out; the original's comparator is a local of this function (the lowest stack slot).
+        // FAKE: Sort written out, which only changes places on the stack.
         SeqVoiceFind::Less less;
         u32 count32 = s_SeqVoiceFind->m_Count;
         std::__1::__sort<SeqVoiceFind::Less&>(s_SeqVoiceFind->m_Sorted, s_SeqVoiceFind->m_Sorted + count32, less);
@@ -694,6 +711,7 @@ SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
 
 void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) { ShuffleOrder(data, info); }
 
+/** The entries above by name, or null. */
 const SurroundData* GetSurroundData(const char* name) {
     const DataList<SurroundData>* list = FindList<SurroundData>("snd::data::s_surroundDataList");
     if (list == nullptr) {
@@ -735,6 +753,7 @@ const BusData* GetAuxBusData(const char* name) {
     return nullptr;
 }
 
+/** The fade data called `name`, or null. */
 const FadeData* GetFadeData(const char* name) {
     const DataList<FadeData>* list = FindList<FadeData>("snd::data::s_fadeDataList");
     if (list == nullptr) {
@@ -748,6 +767,10 @@ const FadeData* GetFadeData(const char* name) {
     return nullptr;
 }
 
+/**
+ * The signal data of the two signal modules ("snd::data::s_soundSignalData",
+ * "snd::data::s_effectSignalData": null-ended lists of null-ended lists), indexed by name.
+ */
 void InitializeSoundSignalData() {
     if (s_SoundSignalFind != nullptr) {
         return;
@@ -790,6 +813,7 @@ s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
     return IndexOf(s_SoundSignalFind, s_SoundSignalFind->SearchHash(name, hash));
 }
 
+/** The signal data with id `id`, from the sorted index or the unsorted one. */
 SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     if (s_SoundSignalFind == nullptr) {
         InitializeSoundSignalData();
@@ -876,6 +900,7 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     return s_EffectSignalFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
+/** The entry named `name`, or null. */
 const FinalMixData* FindFinalMixData(const char* name) {
     const DataList<FinalMixData>* list = FindList<FinalMixData>("snd::data::s_finalMixDataList");
     if (list == nullptr) {
@@ -895,6 +920,7 @@ const SettingData* GetSettingData() {
         g_Target->FindDataList("snd::data::s_settingData", nullptr, nullptr, nullptr));
 }
 
+/** The vibration data ("snd::data::s_vibrationDataList") and its per-entry state. */
 void InitializeVibrationData() {
     if (s_VibrationFind != nullptr) {
         return;
@@ -991,7 +1017,7 @@ namespace {
  * Builds the index of table `table` of the replacement data, a pair of lists (the badge and
  * moon modes).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
     const DataList<ReplaceFlagData>* const* lists = static_cast<const DataList<ReplaceFlagData>* const*>(
         g_Target->FindDataList("snd::data::s_replaceFlagDataList", nullptr, nullptr, nullptr));
@@ -1007,6 +1033,7 @@ __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
 
 }  // namespace
 
+/** The replace flags ("snd::data::s_replaceFlagDataList"), in two indexes picked by `table`. */
 void InitializeReplaceFlagData() {
     if (s_ReplaceFlagFind[0] != nullptr) {
         return;
@@ -1053,6 +1080,7 @@ ReplaceFlagData* FindReplaceFlagData(const char* name, u32 hash, s32 table) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
+/** The define data called `name`, or a default entry. */
 const DefineData* GetDefineData(const char* name) {
     // The entry returned for a name the list lacks.
     static const DefineData s_DefaultDefine = {"", {0.0f}};
@@ -1067,6 +1095,10 @@ const DefineData* GetDefineData(const char* name) {
     return &s_DefaultDefine;
 }
 
+/**
+ * The event flags and events ("snd::data::s_eventFlagDataList", "s_eventDataList") by index or
+ * name, and their numbers.
+ */
 const EventFlagData* GetEventFlagData(s32 index) {
     const DataList<EventFlagData>* list = FindList<EventFlagData>("snd::data::s_eventFlagDataList");
     if (list == nullptr || index >= list->num) {
@@ -1114,7 +1146,7 @@ s32 GetEventDataNum() {
  * Gives every name in the trigger and action data its number in the table of flag names, once, so
  * that they can be compared as numbers.
  */
-// FAKE: noinline: the original calls it out of line from Get*Data.
+// FAKE: noinline: the Get*Data functions call it.
 __attribute__((noinline)) void InitializeTriggerData() {
     DataList<TriggerData>* triggerList =
         const_cast<DataList<TriggerData>*>(FindList<TriggerData>("snd::data::s_triggerDataList"));

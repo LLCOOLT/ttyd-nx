@@ -1,4 +1,5 @@
-// gfx::post::Dof, gfx::post::EventDof: the depth of field.
+// gfx::post::Dof, the depth of field pass, and gfx::post::EventDof, the one the events drive. The parameters
+// are named after the property set "dof".
 
 #include "gfx/post/dof.h"
 
@@ -27,16 +28,13 @@ static_assert(sizeof(EventDof) == 0x8f0, "");
 
 namespace {
 
-// FAKE: `used` and not const: the table stays writable data, so the copy below reads it in blocks.
+// FAKE: `used` and not const, which keeps the table in writable data.
 __attribute__((used)) nn::util::Float3 BOX_VERTICES[8] = {
     {-0.5f, 0.5f, -0.5f},  {-0.5f, 0.5f, 0.5f},  {0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, 0.5f},
     {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f},
 };
 
-// FAKE: Dof's parameter block, written through its own pointer. the original stores m_OnlyFarOptimization
-// through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64 store already uses it,
-// as in the original), and only when the flag's address exists before the float stores and the flag is
-// written after them.
+// FAKE: Dof's parameters as a block, written through a pointer of its own.
 struct DofSettings {
     DofSettings() {
         bool& onlyFar = m_OnlyFarOptimization;
@@ -85,8 +83,7 @@ void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, Gp
 }
 
 /** The NVN state of the object's depth-stencil state. */
-// FAKE: reached by byte offset. the original forms the address again in Dof::draw's last block instead of
-// keeping the one it bound earlier; `&m_DepthStencil` is folded into that one.
+// FAKE: reached by its offset in bytes, so that the address is computed again at each use.
 NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
     return reinterpret_cast<NVNdepthStencilState*>(reinterpret_cast<u8*>(object) +
                                                    offsetof(ScreenSpaceObj, m_DepthStencil));
@@ -94,7 +91,10 @@ NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
 
 }  // namespace
 
-/** The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the first blur. */
+/**
+ * Makes the target for the circle of confusion (CoC: how far a pixel is out of focus), at the 1600x900 the
+ * scene is drawn at, and the scene's colour copy for the first blur.
+ */
 DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     ColorBuffer* coc = new ColorBuffer(m_Manager);
     m_Coc.reset(coc);
@@ -190,7 +190,7 @@ void Dof::calc() {
     }
 }
 
-/** The "dof" parameters. */
+/** Exchanges the "dof" parameters with `archive`. */
 void Dof::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_NearStart = 0.0f;
@@ -374,8 +374,8 @@ void Dof::draw(CommandBuffer& buffer) {
 }
 
 /** Sets the textures and constants of the bloom's vertical blur of mip `level`. */
-// FAKE: not dof code. Bloom::draw's vertical blur pass, kept in another unit than its only caller so that it is
-// inlined at the link (see bloom.cpp).
+// FAKE: an invented function of Bloom::draw (src/gfx/post/bloom.cpp), in this file so that it is only inlined
+// at the link.
 void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level) {
     s32 current = buffer.m_Current;
     const nn::gfx::DescriptorSlot& textureSlot = self.m_BlurWorkTargets[level].m_TextureSlot;

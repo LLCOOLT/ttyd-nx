@@ -2,6 +2,7 @@
 
 #include "nn/util/util_MathEst.h"
 
+/** Value between `value1` and `value2` at `time` of `time_s` along the curve `type` (a MOVE_TYPE_*). */
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s) {
     if (time_s == 0.0f || time_s <= time) {
         return value2;

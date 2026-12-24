@@ -1,5 +1,5 @@
-// Helpers of the puni system of the Great Tree (mri): the saved local words of the punis, the cloud
-// wind, the drawing of a puni, the end of its mode, the map's links and the puni sounds. The GameCube
+// Helpers of the Puni system of the Great Tree (mri): the saved local words of the Punies, the cloud
+// wind, the drawing of a Puni, the end of its mode, the map's links and the Puni sounds. The GameCube
 // game kept these in mri_puni.c.
 
 #include <cmath>
@@ -26,7 +26,7 @@
 
 namespace mri {
 
-// The group of local words the saved punis are kept in.
+// The group of local words the saved Punies are kept in.
 static const char* const LSW_GROUP = "COURCE";
 
 /**
@@ -37,7 +37,8 @@ std::string MakeLswName(const std::string& base, s32 index, s32 part) {
     return "_" + base + "_id" + std::to_string(index) + "_index" + std::to_string(part) + "_";
 }
 
-// FAKE: pure attribute so GVN does not reload the temporary std::string after getLsw.
+// FAKE: declared again as a function without side effects, so that the name made for it is not read again
+// after the call.
 extern "C" __attribute__((pure)) s32 GetLswPure(pouch::Switch* sw, const char* group, const char* name)
     __asm__("_ZN5pouch6Switch6getLswEPKcS2_");
 
@@ -73,7 +74,7 @@ void SetLswData(const std::string& base, s32 index, const LswData* data) {
 f32 GetCloudWindRate(const math::Vec3& pos) {
     f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-    // FAKE: main makes the 0 once, after the lookup, and returns it from d8.
+    // FAKE: no code; the game makes the 0 once, after the lookup, and returns it from there.
     FAKE_VALUE_FP(rate);
     if (mario != nullptr) {
         math::Vec3 at(vsetq_lane_f32(pos.get_y() + 1.0f, pos._v, 1));
@@ -153,9 +154,8 @@ void puniAnimation(Puni* puni, PuniModel* model) {
             model->m_Matrix->set_axis_w(tx);
             math::Vec3 ty = model->m_Matrix->get_axis_w();
             f32 y = puni->m_Pos.get_y() + puni->m_OffsetY;
-            // FAKE: main stores the whole row after its y lane; the three assumes put the
-            // row's load and store more than 30 instructions apart, past VectorCombine's
-            // scan, so it does not narrow the store to the lane.
+            // FAKE: the assumes make no code; they keep the read and the write of the whole vector far enough
+            // apart, so that the compiler does not write only the one component.
             FAKE_KEEP_VECTOR(ty._v);
             FAKE_KEEP_VECTOR(puni->m_Pos._v);
             FAKE_KEEP_VECTOR(puni->m_PrevPos._v);
@@ -177,7 +177,7 @@ void puniAnimation(Puni* puni, PuniModel* model) {
         return;
     }
 
-    // The character drawn for the special puni, kept out of the collisions, and its
+    // The character drawn for the special Puni, kept out of the collisions, and its
     // animation names.
     wld::fld::npc::Npc* npc;
     const char (*names)[0x10];
@@ -212,7 +212,7 @@ void puniAnimation(Puni* puni, PuniModel* model) {
         s32 offset;
         if (puni->m_Mode == PUNI_MODE_PARENT_MAIN) {
             offset = static_cast<s32>(static_cast<f32>(static_cast<s16>(puni->m_MarioDistance / 0.1f)) * 0.125f);
-            if (puni->m_Anim == 0) {
+            if (puni->m_Anim == POSE_NOM_NUM) {
                 offset += puni->m_Number * 40;
             }
         } else {
@@ -272,10 +272,10 @@ void puniAnimation(Puni* puni, PuniModel* model) {
 
 /**
  * Fills g_PuniMotionFrames: the pictures of each motion one after the other, in the order the motion
- * lists of the system number them. The maps with jabbies (area codes 9 and 12) have theirs in place of
- * the punis' jump, surprise and bubble motions.
+ * lists of the system number them. The maps with Jabbies (area codes 9 and 12) have theirs in place of
+ * the Punies' jump, surprise and bubble motions.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void MakePuniTexBuf() {
     PuniMotionFrame* entry = g_PuniMotionFrames;
     auto addEntries = [&](const std::string& model, const std::string& anim, s32 count) {
@@ -327,7 +327,7 @@ __attribute__((noinline)) void MakePuniTexBuf() {
     entry->m_Frame = 0.0f;
 }
 
-/** Copies the animation names into the puni system. */
+/** Copies the animation names into the Puni system. */
 void InitPuniSystem() {
     PuniSystem* system = g_PuniSystem;
     strcpy(system->m_AnimNames[0][0], GUIDEANIM_NOM.c_str());
@@ -427,13 +427,12 @@ s32 CountMapLinks() {
     return i;
 }
 
-// The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more).
+// The label of the sound by the number of Punies it is played for (1, 2-5, 6-10, 11-50, more).
 #define PUNI_COUNT_LABEL(count, prefix, suffix) ({ const char* l_; if ((count) == 1) l_ = prefix "1" suffix; else if ((count) < 3) l_ = prefix "2" suffix; else if ((count) < 6) l_ = prefix "3" suffix; else if ((count) < 11) l_ = prefix "4" suffix; else if ((count) < 51) l_ = prefix "5" suffix; else l_ = prefix "6" suffix; l_; })
 
 // Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already; with
-// `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
-// keeps its own stack slot for the Fade.
-// FAKE: macros instead of inline helpers.
+// `onlyIdle` a playing sound is never replaced.
+// FAKE: macros instead of inline helpers: the game has the code written out at each use.
 #define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
 
 // Stops the sound of `handle`, leaving it empty (at each call site, as above).
@@ -446,9 +445,9 @@ s32 CountMapLinks() {
     } while (0)
 
 /**
- * The sounds of the punis as a crowd, on the handles of the first character: the pipe sounds
- * as punis go into or out of a pipe, the surprise jump, and the follow loop of the walking and
- * running punis, each at the middle of the punis it is played for and chosen by their number.
+ * The sounds of the Punies as a crowd, on the handles of the first character: the pipe sounds
+ * as Punies go into or out of a pipe, the surprise jump, and the follow loop of the walking and
+ * running Punies, each at the middle of the Punies it is played for and chosen by their number.
  */
 void puniSound() {
     Puni* leader = &g_Punis[0];

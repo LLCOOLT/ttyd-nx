@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::GobjInfluencerComponent (RTTI name): lets bones of a model push the "Grass" render object's grass
+// gfx::GobjInfluencerComponent: lets bones of a model push the "Grass" render object's grass
 // aside. Member names are invented.
 
 #include <vector>
@@ -12,7 +12,7 @@ namespace gfx {
 
 class GobjInfluencerComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0xc;
     GobjInfluencerComponent();
     ~GobjInfluencerComponent() override;

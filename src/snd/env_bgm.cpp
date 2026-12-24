@@ -71,7 +71,7 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
 }
 
 /** A new element for `elementData`. */
-// FAKE: always_inline: the original inlines it into Play and Change.
+// FAKE: always_inline: the game has copies in Play and Change.
 __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM, const data::EnvBGMElementData& elementData) {
     EnvBGM::Element* element = envBGM->m_ElementAlloc.Alloc();
     element->m_Type = elementData.m_Type;
@@ -108,6 +108,7 @@ EnvBGM::~EnvBGM() {
     m_GroupAlloc.Finalize();
 }
 
+/** Stops every group; without `keep` the music is forgotten. */
 void EnvBGM::Stop(f32 fade, bool keep) {
     for (Group* group : m_Groups) {
         StopGroup(group, fade, keep);
@@ -117,6 +118,7 @@ void EnvBGM::Stop(f32 fade, bool keep) {
     }
 }
 
+/** The per-frame update. */
 void EnvBGM::Update() {
     for (Group* group : m_Groups) {
         if (group->m_Starting) {
@@ -127,6 +129,7 @@ void EnvBGM::Update() {
     }
 }
 
+/** Starts the played music once the listener is placed, and updates the elements of a group. */
 void EnvBGM::StartGroup(Group* group) {
     if (!group->m_Starting) {
         return;
@@ -593,6 +596,7 @@ void EnvBGM::UpdateGroup(Group* group) {
     }
 }
 
+/** Adds the group `name`, removes it, removes them all. */
 void EnvBGM::AddGroup(const char* name) {
     if (FindGroup(name) != nullptr) {
         return;
@@ -615,6 +619,7 @@ void EnvBGM::RemoveGroup(const char* name) {
     }
 }
 
+/** Stops the elements of a group; with `keep` the group stays until they have faded. */
 void EnvBGM::StopGroup(Group* group, f32 fade, bool keep) {
     for (Element*& element : group->m_Elements) {
         ForEachVoice(element, [fade](Voice* voice) { voice->Stop(Fade(fade), true); });
@@ -639,6 +644,7 @@ void EnvBGM::RemoveAllGroups() {
     m_Last = nullptr;
 }
 
+/** Plays the environment music of `data`; Change switches to it from the playing one. */
 void EnvBGM::Play(const data::EnvBGMData* data) {
     if (m_Groups.size() == 0) {
         return;
@@ -663,6 +669,7 @@ void EnvBGM::Play(const data::EnvBGMData* data) {
     StartGroup(group);
 }
 
+/** Prepares an element and adds it to the last group. */
 void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) {
     if (m_Groups.size() == 0) {
         return;
@@ -793,6 +800,7 @@ void EnvBGM::Change(const data::EnvBGMData* data) {
     UpdateGroup(m_Groups.back());
 }
 
+/** The listener's position, as Env::GetListenerPos. */
 fnd::Vec3 EnvBGM::GetListenerPos() {
     fnd::Vec3 pos(0.0f, -100000.0f, 0.0f);
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
@@ -805,6 +813,7 @@ fnd::Vec3 EnvBGM::GetListenerPos() {
     return pos;
 }
 
+/** The point of an element nearest `listener`, on a line or in a circle. */
 void EnvBGM::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& listener) {
     // The point of each placement nearest the listener; the nearest of them wins.
     out = fnd::Vec3(START_DISTANCE, START_DISTANCE, START_DISTANCE);
@@ -890,6 +899,7 @@ void EnvBGM::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& l
     }
 }
 
+/** Frees the elements of a group. */
 void EnvBGM::ClearGroup(Group* group) {
     while (group->m_Elements.size() != 0) {
         Element* element = group->m_Elements.back();
@@ -904,6 +914,7 @@ void EnvBGM::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
+/** Kills every voice, those of a group. */
 void EnvBGM::Kill() {
     for (Group* group : m_Groups) {
         KillGroup(group);
@@ -925,6 +936,7 @@ void EnvBGM::KillGroup(Group* group) {
     ClearGroup(group);
 }
 
+/** Silences every playing group to `rate`, one group. */
 void EnvBGM::Silent(f32 rate, f32 fade) {
     for (Group* group : m_Groups) {
         SilentGroup(group, rate, fade);
@@ -938,6 +950,7 @@ void EnvBGM::SilentGroup(Group* group, f32 rate, f32 fade) {
     }
 }
 
+/** The mute volume of a group's voices. */
 void EnvBGM::SetMuteVolumeGroup(Group* group, f32 vol, f32 fade) {
     for (Element*& element : group->m_Elements) {
         ForEachVoice(element, [vol, fade](Voice* voice) { voice->ApplyMuteVolume(vol, fade); });
@@ -964,6 +977,7 @@ void EnvBGM::Mute(f32 fade) {
     }
 }
 
+/** The mute a fanfare puts on the music while it plays. */
 void EnvBGM::MuteForFF(f32 fade) {
     for (Group* group : m_Groups) {
         group->m_MutedForFF = true;
@@ -1009,6 +1023,7 @@ void EnvBGM::ResumeMuteForFF(f32 fade) {
     }
 }
 
+/** The volume of every voice; the fade is not used. */
 void EnvBGM::SetVolume(f32 vol, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -1017,6 +1032,7 @@ void EnvBGM::SetVolume(f32 vol, f32 fade) {
     }
 }
 
+/** The loudest voice that is heard. */
 f32 EnvBGM::GetActiveVolume() {
     f32 volume = 0.0f;
     for (Group* group : m_Groups) {
@@ -1048,6 +1064,7 @@ void EnvBGM::StopElement(const char* name, f32 fade) {
     }
 }
 
+/** The element `name` of the playing music. */
 void EnvBGM::PlayElement(const char* name, f32 fade) {
     fnd::Vec3 pos = GetListenerPos();
     for (Group* group : m_Groups) {
@@ -1126,6 +1143,10 @@ void EnvBGM::SetLPFElement(const char* name, f32 lpf, f32 fade) {
     }
 }
 
+/**
+ * The level of an ELEMENT_MIX element at `pos`: 1 within the inner radius, falling to 0 at the
+ * edge of its nearest circle.
+ */
 f32 EnvBGM::CalcMixRate(Element* element, const fnd::Vec3& pos, const fnd::Vec3& listener) {
     f32 rate = 0.0f;
     f32 nearestDistance = START_DISTANCE;
@@ -1167,6 +1188,7 @@ f32 EnvBGM::CalcMixRate(Element* element, const fnd::Vec3& pos, const fnd::Vec3&
     return rate;
 }
 
+/** Whether `pos` is inside a box or circle of the element. */
 bool EnvBGM::IsInside(Element* element, const fnd::Vec3& pos) {
     bool inside = false;
     for (Pos*& area : element->m_Positions) {
@@ -1291,6 +1313,7 @@ void EnvBGM::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3&
 
 namespace envbgm {
 
+/** The library's Env: created, destroyed. */
 EnvBGM* Create() {
     EnvBGM* envBGM = new EnvBGM();
     s_Instance = envBGM;
@@ -1307,6 +1330,7 @@ EnvBGM* GetInstance() {
     return s_Instance;
 }
 
+/** Environment music (snd::EnvBGM). */
 void Play(const char* flag_name) {
     EnvBGM* envBGM = s_Instance;
     if (const data::EnvBGMData* data = data::GetEnvBGMData(flag_name)) {
@@ -1338,6 +1362,7 @@ void Silent(f32 rate, f32 fade) {
     s_Instance->Silent(rate, fade);
 }
 
+/** The mute volume of every voice. */
 void SetMuteVolume(f32 vol, f32 fade) {
     EnvBGM* envBGM = s_Instance;
     for (EnvBGM::Group* group : envBGM->m_Groups) {
@@ -1414,7 +1439,7 @@ void ResetBGM(f32 fade) {
 
 }  // namespace envbgm
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) Wind::Wind() : m_Current(nullptr), m_Last(nullptr), m_SpeedScale(1.0f), m_Paused(false) {
     m_PosAlloc.Setup(128);
     m_ElementAlloc.Initialize(64);

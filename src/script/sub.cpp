@@ -18,7 +18,6 @@
 
 using pouch::g_PouchData;
 
-
 /** A random number from 0 to `max`. */
 static s32 Rnd(s32 max) {
     as::Context::current()->done();

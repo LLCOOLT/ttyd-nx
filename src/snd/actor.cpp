@@ -37,6 +37,10 @@ void Actor::Release() { m_Owner->DestroyReleasedActor(this); }
 
 void Actor::Update() {}
 
+/**
+ * The frame's work, run by the manager: takes over the parent's parameters, or moves the values
+ * by `frames` and the position towards m_MovePos.
+ */
 void Actor::UpdateActor(f32 frames) {
     if (!m_IsActive) {
         return;
@@ -100,6 +104,7 @@ void Actor::UpdateActor(f32 frames) {
     }
 }
 
+/** Scales a position about the listener by the actor's and the listener's scales. */
 void Actor::ApplyScale(f32& x, f32& y, f32& z) {
     Listener* listener = m_Owner->GetListener(m_Target->m_Index);
     if (listener == nullptr) {
@@ -124,6 +129,7 @@ void Actor::ApplyScale(f32& x, f32& y, f32& z) {
     }
 }
 
+/** Passes a new position to the back end and applies it there. */
 void Actor::UpdateTarget() {
     if (!m_IsActive || !m_IsTargetPosChanged) {
         return;
@@ -137,8 +143,13 @@ void Actor::UpdateTarget() {
     m_Target->SetPosition(pos);
 }
 
+/** Leaves the manager's lists, to be released once its voices are done. */
 void Actor::Detach() { m_Owner->ReleaseActor(this); }
 
+/**
+ * The Param overrides: the position is the parent's when there is one, and setting it moves the
+ * actor there at once.
+ */
 void Actor::SetPos(f32 x, f32 y, f32 z) {
     if (m_Pos.x != x || m_Pos.y != y || m_Pos.z != z) {
         m_Pos.x = x;
@@ -159,6 +170,7 @@ void Actor::SetPos(f32 x, f32 y, f32 z) {
 
 void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
 
+/** Sets the position to move to over the next frames, or to jump to. */
 void Actor::MovePos(const fnd::Vec3& pos) {
     f32 x = pos.x;
     f32 y = pos.y;
@@ -202,6 +214,7 @@ fnd::Vec3 Actor::GetPos() const {
     return fnd::Vec3(x, y, z);
 }
 
+/** The position passed to the back end (in Param's velocity slots). */
 void Actor::GetSurroundPos(f32& x, f32& y, f32& z) const {
     if (Actor* parent = m_Parent.Get<Actor>()) {
         parent->GetSurroundPos(x, y, z);
@@ -223,6 +236,7 @@ fnd::Vec3 Actor::GetSurroundPos() const {
 /** Sets a free number on the actor's sound in the back end. */
 void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
 
+/** Param's, times (plus) the action's. */
 f32 Actor::CalcVolume() const {
     f32 volume = Param::CalcVolume();
     if (m_Action.isValid()) {

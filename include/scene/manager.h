@@ -56,15 +56,14 @@ public:
     bool exec() override;
 
     /**
-     * The registered scene called `name` (`length` characters; all of it when 0), or the entry kept
-     * for "<restart>" (0x70) or "<prev>" (0x78); null if none.
+     * The registered scene called `name` (`length` characters; all of it when 0), the running scene's for
+     * "<restart>" or the one before it for "<prev>"; null if none.
      */
     const SceneEntry* findEntry(const char* name, size_t length);
 
     // The registered scenes, null-terminated (g_SceneEntries).
     const SceneEntry* const* m_Entries;  // 0x58
-    // A scene asks to be replaced: the debug menu label (s_Menu) of the scene to go to, and
-    // the request.
+    // A scene asks to be replaced by the one its debug menu (s_Menu) has under the label m_NextLabel.
     bool m_ChangeRequest;  // 0x60
     // A scene picked the next one itself: the flag and the scene's entry.
     bool m_HasNextEntry;  // 0x61
@@ -76,7 +75,7 @@ public:
     // The scene running now.
     Scene* m_Scene;  // 0x80
     const char* m_NextLabel;  // 0x88
-    // Cleared with m_NextLabel at each change of scene; its setter is not mapped.
+    // Cleared with m_NextLabel at each change of scene; nothing sets it.
     bool m_LabelSet;  // 0x90
     // System ticks, kept below one second.
     s64 m_Tick;  // 0x98

@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "fake.h"
+#include "math/interp.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -25,24 +26,21 @@ namespace wld {
 namespace btl {
 namespace unit {
 /** The battle's script that runs the win events (defined in src/wld/btl/seq_phase.cpp's unit). */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
 namespace ui {
 
-/**
- * The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it stores
- * the vtable directly, so it is defined with the key function (~UILevelUp).
- */
-// FAKE: noinline: main's Manager::createUIs calls it out of line.
+/** Sets the panels, lights and texts up. */
+// FAKE: noinline: the original's Manager::createUIs calls it as a function.
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
     : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{},
       m_SelectIndex(LEVEL_UP_SELECT_NONE), m_State(LEVEL_UP_STATE_NONE) {
     std::strcpy(m_Name, "UILevelUp");
 }
 
-/** The stage object called `name` (main inlines StageWork::findObject without its bound). */
+/** The stage object called `name` (StageWork::findObject without its bound). */
 static StageObject* FindStageObject(const char* name) {
     StageObject* object = g_BattleWork->m_StageWork->m_Objects;
     while (object->m_Id == 0 || std::strcmp(object->m_FixData->m_Name, name) != 0) {
@@ -69,7 +67,7 @@ static mobj::MobjHandle FindMobj(const char* name) {
 }
 
 /** Plays the animation and the light animation `name` on a stage light. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
     if (light.get() == nullptr) {
         return;
@@ -78,11 +76,8 @@ static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& 
     light->changeLightAnime(name, 0);
 }
 
-/**
- * Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag (+0x10) and
- * its looped flag (+0x5d, kept once a one-shot animation ends).
- */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Whether the light animation of `object`'s model has ended: it neither plays nor has looped. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* object) {
     gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
     if (obj->m_LightAnim == nullptr) {
@@ -111,7 +106,7 @@ static inline const char* PlateMaterial(s32 select) {
  * Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and one that has
  * finished turning off to its dark one ("C1").
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light, bool keepNullPaths = false) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
@@ -135,7 +130,7 @@ static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& 
     object->changeAnime(next, 0, 0.0f, false, false);
     mobj::Mobj* lit = light.get();
     if (keepNullPaths) {
-        FAKE_VALUE(lit); // FAKE: main keeps the checked get's null paths for the HP light call
+        FAKE_VALUE(lit); // FAKE: the original keeps the null tests of the lookup for the HP light
     }
     lit->changeLightAnime(next, 0);
 }
@@ -190,11 +185,12 @@ void UILevelUp::update() {
         case LEVEL_UP_OBJECT_STATE_MOVE:
             // The decided object moves to Lct_Select and grows over a second, its panel lit.
             object.m_Time += pouch::g_PouchData->fieldTimeStep;
-            object.m_Position.set_x(IntplValue(object.m_Position.get_x(), select.get_x(), 5,
+            object.m_Position.set_x(IntplValue(object.m_Position.get_x(), select.get_x(), math::MOVE_TYPE_DOUBLE_DECEL,
                                                static_cast<s32>(object.m_Time), 60, false));
-            object.m_Position.set_y(IntplValue(object.m_Position.get_y(), select.get_y(), 5,
+            object.m_Position.set_y(IntplValue(object.m_Position.get_y(), select.get_y(), math::MOVE_TYPE_DOUBLE_DECEL,
                                                static_cast<s32>(object.m_Time), 60, false));
-            object.m_ScaleRate = IntplValue(1.0f, 1.2f, 5, static_cast<s32>(object.m_Time), 60, false);
+            object.m_ScaleRate = IntplValue(1.0f, 1.2f, math::MOVE_TYPE_DOUBLE_DECEL, static_cast<s32>(object.m_Time),
+                                            60, false);
             if (const char* material = PlateMaterial(i)) {
                 (*object.m_Panel)->setBakeFade(material, object.m_Time / 60.0f);
             }
@@ -212,7 +208,7 @@ void UILevelUp::update() {
             break;
         case LEVEL_UP_OBJECT_STATE_BOUND: {
             object.m_Time += pouch::g_PouchData->fieldTimeStep;
-            f32 angle = IntplValue(0.0f, 180.0f, 0, static_cast<s32>(object.m_Time), 20, false);
+            f32 angle = IntplValue(0.0f, 180.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(object.m_Time), 20, false);
             object.m_Bounce = nn::util::SinEst(angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
             if (object.m_Time >= 20.0f) {
                 object.m_Layer->changeAnime("Result_LvUp_Unit_Decide2", 1, 0, 0.0f);
@@ -252,8 +248,8 @@ void UILevelUp::draw() {
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    m_Trans->setText("Battle_LvUp", "Txt_LvUp", 0x10004, 1.0f);
-    m_Trans->setText("Battle_LvUp", "Txt_LvUp_Thick", 0x10004, 1.0f);
+    m_Trans->setText("Battle_LvUp", "Txt_LvUp", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+    m_Trans->setText("Battle_LvUp", "Txt_LvUp_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     m_Trans->show();
     for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
         SelectObject& object = m_SelectObjects[i];
@@ -278,23 +274,23 @@ void UILevelUp::draw() {
         panel->m_Scale = s_One * object.m_ScaleRate;
         object.m_Panel->get()->show();
         if (i == LEVEL_UP_SELECT_HP) {
-            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", 0x10004, 1.0f);
-            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP_Thick", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_01", "Txt_HP_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         } else if (i == LEVEL_UP_SELECT_FP) {
-            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP", 0x10004, 1.0f);
-            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP_Thick", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_02", "Txt_FP_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         } else if (i == LEVEL_UP_SELECT_BP) {
-            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
-            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+            object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         }
-        object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1", 0x10004,
-                                1.0f);
+        object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1",
+                                TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         object.m_Layer->setText("Battle_LvUp_Num_01", object.m_Value, object.m_ValueText, 0x100, "Txt_Num1_Thick",
-                                0x10004, 1.0f);
+                                TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         object.m_Layer->setText("Battle_LvUp_Num_02", object.m_NextValue, object.m_NextValueText, 0x100, "Txt_Num2",
-                                0x10004, 1.0f);
+                                TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         object.m_Layer->setText("Battle_LvUp_Num_02", object.m_NextValue, object.m_NextValueText, 0x100,
-                                "Txt_Num2_Thick", 0x10004, 1.0f);
+                                "Txt_Num2_Thick", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     }
     // The help explains the stat selected, or that it cannot rise further.
     const char* help = "help_btl_levelup_select";
@@ -463,8 +459,8 @@ void UILevelUp::selectFP() {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_HP]->get() != nullptr) {
             light = &*m_Lights[LEVEL_UP_SELECT_HP];
-            // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
-            // instead of GVN forwarding the arm's loads; the assume drops the null test again.
+            // FAKE: hides the handle's address, so that the shared call reads the handle again, as in the original;
+            // the assume drops the null test again.
             FAKE_VALUE(light);
             __builtin_assume(light != nullptr);
         }
@@ -472,8 +468,8 @@ void UILevelUp::selectFP() {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_BP]->get() != nullptr) {
             light = &*m_Lights[LEVEL_UP_SELECT_BP];
-            // FAKE: hides the handle's address, so that the shared call reloads the handle (main)
-            // instead of GVN forwarding the arm's loads; the assume drops the null test again.
+            // FAKE: hides the handle's address, so that the shared call reads the handle again, as in the original;
+            // the assume drops the null test again.
             FAKE_VALUE(light);
             __builtin_assume(light != nullptr);
         }

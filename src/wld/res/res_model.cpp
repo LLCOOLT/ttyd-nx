@@ -1,4 +1,4 @@
-// wld::res::ResModel.
+// wld::res::ResModel, a model file.
 
 #include "wld/res/res_model.h"
 
@@ -12,7 +12,7 @@ namespace res {
 
 ResModel::~ResModel() { ResModel::unload(); }
 
-// FAKE: noinline: main calls it out of line from Res::Manager::load<ResModel> and loadModels.
+// FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
 __attribute__((noinline)) void ResModel::load(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->open(path, &fs::g_Memory);

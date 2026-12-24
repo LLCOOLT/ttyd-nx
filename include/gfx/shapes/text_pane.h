@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::shapes::TextPane (RTTI; derived from gfx::ShapeObj): the pane of a layout that shows a text. ui::UI
-// creates it for a text locator of a model. SDK objects whose type is unknown are left as storage.
+// gfx::shapes::TextPane (RTTI; derived from gfx::ShapeObj): the shape that draws the text of a layout's text
+// pane. ui::UI makes one for a text locator of a model.
 
 #include <stddef.h>
 #include <memory>
@@ -59,7 +59,7 @@ public:
     ui::UI* m_Locator;               // 0x30
     s32 m_CharMax;                   // 0x38
     std::unique_ptr<msg::TextWriter> m_Writer;  // 0x40: prints the pane's text
-    // The SDK's display string buffer the writer fills; its vertex work memory is the pointer at 0xe8.
+    // The SDK's display string buffer, which the writer fills.
     nn::font::DispStringBuffer m_DispString;  // 0x48
     u8 pad_80[0xe4 - 0x48 - sizeof(nn::font::DispStringBuffer)];
     s32 m_DispCharCount;             // 0xe4: the characters in m_DispStringWork
@@ -70,10 +70,8 @@ public:
     nn::gfx::VertexState m_VertexState;  // 0x158
     nn::gfx::Sampler m_Sampler;      // 0x178
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x1f0
-    // The writer's character drawing parameters (0x38 bytes; its deleting destructor is the
-    // third vtable slot).
+    // What the writer handles the tags of the text with (color, size, waits).
     std::unique_ptr<msg::TagProcessor> m_DrawParam;  // 0x1f8
-    // ui::UI::createTextPane passes the font size as the constructor's `charMax`.
     bool m_Clip;  // 0x200: the text is cut to the pane while a message page scrolls in
     bool m_ClipSet;                  // 0x201
     u8 pad_202[0x210 - 0x202];
@@ -84,7 +82,7 @@ public:
     nn::gfx::DescriptorSlot m_ShadowSamplerSlot;  // 0x348
     // Constants of the pane's shader, set by the constructor.
     f32 m_ShaderParams[0x20];        // 0x350
-    // Per-character work the message window clears when a page starts.
+    // Unknown: 96 values the message window clears when a page starts.
     f32 m_CharWork[0x60];  // 0x3d0
     // The text style is smaller than full width (UIStyleData::widthRate below 100, from
     // msg::SetTextStyle).

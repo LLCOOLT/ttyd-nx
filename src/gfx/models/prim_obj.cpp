@@ -1,4 +1,5 @@
-// gfx::models::PrimObj and gfx::models::PrimMaskObj.
+// gfx::models::PrimObj, a model built from primitives the game gives it (coloured, optionally textured
+// vertices), and gfx::models::PrimMaskObj, the mask its triangles draw into the stencil.
 
 #include "gfx/models/prim_obj.h"
 
@@ -35,9 +36,8 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
     attribute->SetBufferIndex(0);
 }
 
-/** Inlined into PrimObj's constructor. */
-// FAKE: always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's constructor as in the original
-// (plain `inline` stays out of line at ThinLTO --lto-O2).
+/** A mask for `owner`'s triangles, with a vertex buffer big enough for them. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name,
                                                                s32 vertexCount, PrimObj* owner)
     : ModelObj(manager, scene, name), m_VertexBuffer() {
@@ -73,9 +73,8 @@ __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager,
     m_Shader->selectProgram();
 }
 
-/** Inlined into PrimObj::PrimObj (same pattern as FillObj::initializeStates). */
-// FAKE: always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj so InlineFunction prepends
-// PrimMaskObj's allocas above initializeStates()'s, matching the original's stack layout (sp+0x40..x29-0x20).
+/** Makes the vertex buffer and the blend and depth states. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void PrimObj::initializeStates() {
     // Position, texture coordinate and colour (0x24 bytes a vertex).
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
@@ -124,8 +123,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     m_Vertices.reserve(m_VertexCount);
 
-    // Kept (possibly original): with the plain test's odds the cost of keeping the handle counter's address in a register ties
-    // with loading it again, and the allocator then does not keep it as the original does.
+    // Kept (possibly original): the branch weight decides which value is kept in a register.
     if (__builtin_expect(arg.m_HasMask, 1)) {
         s32 vertexCount = m_VertexCount;
         SceneObj* uiScene = ::g_Wld->m_GfxObj->getSceneObj();
@@ -160,7 +158,7 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     element::ElementArg arg;
     arg.m_Name = m_Name;
     arg.m_CollectType = element::COLLECT_LAYER;
-    arg.m_SubType = 2;
+    arg.m_BlendType = element::BLEND_TYPE_TRANSLUCENT;
     arg.m_Depth = m_ElementDepth;
     manager.add(std::move(draw), arg);
     return true;
@@ -237,7 +235,7 @@ void PrimObj::calcWorld() {
     u32 counter = sys::g_Counter;
     for (s32 i = 0; i < count; i++) {
         nn::util::Vector3fType pos = m_Vertices[i].m_Position;
-        // FAKE: the assume keeps the vector load and its lane reads.
+        // FAKE: FAKE_KEEP_VECTOR has no effect; it keeps the four numbers together.
         FAKE_KEEP_VECTOR(pos._v);
         nn::util::VectorStore(&out->m_Position, pos);
         vst1_f32(&out->m_TexCoord.x, m_Vertices[i].m_TexCoord._v);
@@ -428,19 +426,19 @@ void PrimMaskObj::draw(CommandBuffer& buffer) {
     buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, count, 0);
 }
 
-/** Adds one stencil element of shader type 13 for collect type 9. */
+/** Adds one stencil element of RENDER_CATEGORY_OTHERS_NO_DRAW for the scenes' own pass. */
 bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
-    if (type == 9) {
+    if (type == COLLECT_TYPE_DEFAULT) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
             const_cast<PrimMaskObj*>(this)->draw(buffer);
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
-        arg.m_SubType = 0;
-        arg.m_Pass = 0;
-        arg.m_Group = 1;
-        arg.m_ShaderType = 13;
+        arg.m_BlendType = element::BLEND_TYPE_OPAQUE;
+        arg.m_CullMode = 0;
+        arg.m_DepthMode = 1;
+        arg.m_RenderCategory = RENDER_CATEGORY_OTHERS_NO_DRAW;
         manager.add(std::move(draw), arg);
     }
     return true;

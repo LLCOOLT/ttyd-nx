@@ -1,4 +1,4 @@
-// The damage functions the weapons name (unit wld/btl/weapon): the power of an attack from the weapon's raw
+// The damage functions the weapons name (WEAPON::m_DamageFunction): the power of an attack from the weapon's raw
 // powers (WEAPON::m_RawPower), the action command's result, the levels of Mario's boots and hammer, the
 // partners' levels and the badges worn.
 
@@ -43,8 +43,8 @@ inline s32 GetPowerLvIndex(s32 success, s32 index) {
 }
 
 /**
- * The first index of Mario's level `lv` (from 1) of his boots or hammer. The levels are signed
- * bytes (ldrsb; `char` is unsigned here).
+ * The first index of Mario's level `lv` (from 1) of his boots or hammer. The levels are read as
+ * signed bytes.
  */
 inline s32 GetMarioLvIndex(s8 lv) {
     return (lv - 1) * 2;

@@ -49,8 +49,8 @@ char g_LinkId[0x100];
 static const u8 SIDE_PEACH = 1;
 
 D_GamePlay::D_GamePlay(Manager* manager) : Scene(manager) {
-    // FAKE: the base constructor already clears the step; main stores it again after the vtable.
-    m_Step = 0;
+    // FAKE: the base constructor has cleared the step already; the game stores it twice.
+    m_Step = STEP_INIT;
     const char* mapId = manager->m_Params->get("mapId");
     const char* linkId = m_Manager->m_Params->get("linkId");
     if (mapId == nullptr || mapId[0] == '\0') {
@@ -80,7 +80,7 @@ D_GamePlay::~D_GamePlay() {
             world->m_CamManager = nullptr;
         }
         world->m_GfxObj->finalize();
-        sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
+        sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
         if (timer.m_IsPaused) {
             timer.m_IsPaused = false;
         }
@@ -137,7 +137,7 @@ bool D_GamePlay::exec() {
         break;
     }
     case STEP_END: {
-        sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
+        sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
         if (timer.m_IsPaused) {
             timer.m_IsPaused = false;
         }

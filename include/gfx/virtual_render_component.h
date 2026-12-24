@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::VirtualRenderComponent (RTTI name): draws a model's "pera", "mario" and "base" materials with the
+// gfx::VirtualRenderComponent: draws a model's "pera", "mario" and "base" materials with the
 // "virtual" shaders. Member names are invented.
 
 #include <memory>

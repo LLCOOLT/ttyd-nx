@@ -1,3 +1,6 @@
+// collision::hit::ShapeObjManager: the pool of the characters' collision objects, and the functions the field
+// asks the player's contacts with (relay_point.h).
+
 #include "collision/hit/shape_obj_manager.h"
 
 #include <string.h>
@@ -30,16 +33,16 @@ namespace hit {
 ShapeObjManager::ShapeObjManager() {
     m_ObjAlloc.Initialize(OBJ_MAX, 0x20);
     m_NoShapeCtrl = new NoShapeCtrl;
-    m_Ctrls[0] = new SegmentCtrl;
-    m_Ctrls[1] = new SphereCtrl;
-    m_Ctrls[2] = new AABBCtrl;
-    m_Ctrls[3] = new AACylinderCtrl;
-    m_Ctrls[4] = new YAOBBCtrl();
-    m_Ctrls[5] = new OBBCtrl;
-    m_Ctrls[6] = new AAEllipseCtrl;
-    m_Ctrls[7] = new UndefinedCtrl;
-    m_Ctrls[8] = new HammerCtrl;
-    m_Ctrls[9] = new UndefinedCtrl;
+    m_Ctrls[SHAPE_KIND_SEGMENT - 1] = new SegmentCtrl;
+    m_Ctrls[SHAPE_KIND_SPHERE - 1] = new SphereCtrl;
+    m_Ctrls[SHAPE_KIND_AABB - 1] = new AABBCtrl;
+    m_Ctrls[SHAPE_KIND_AACYLINDER - 1] = new AACylinderCtrl;
+    m_Ctrls[SHAPE_KIND_YAOBB - 1] = new YAOBBCtrl();
+    m_Ctrls[SHAPE_KIND_OBB - 1] = new OBBCtrl;
+    m_Ctrls[SHAPE_KIND_ELLIPSE - 1] = new AAEllipseCtrl;
+    m_Ctrls[SHAPE_KIND_POINT - 1] = new UndefinedCtrl;
+    m_Ctrls[SHAPE_KIND_HAMMER - 1] = new HammerCtrl;
+    m_Ctrls[SHAPE_KIND_HAMMER_KAITEN - 1] = new UndefinedCtrl;
 }
 
 ShapeObjManager::~ShapeObjManager() {
@@ -57,30 +60,39 @@ ShapeObjManager::~ShapeObjManager() {
 /** A character without a collision shape. */
 void NoShapeCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
+/** Does nothing: there is no shape. */
 void NoShapeCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {}
 
+/** Does nothing: there is no shape. */
 void NoShapeCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {}
 
+/** Does nothing: there is no shape. */
 void NoShapeCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 
+/** Does nothing: there is no shape. */
 void NoShapeCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 /** The controller of the shape kinds without one of their own. */
 void UndefinedCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
+/** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {}
 
+/** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {}
 
+/** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 
+/** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 
+/** The attribute of the mesh the point of place `place` hit, or 0. */
 u32 GetRelayMeshAttribute(u32 place) {
     RelayPoint* point = GetRelayTable().findObjType(place, HITOBJTYPE_MAP);
     if (point == nullptr) {
@@ -90,6 +102,7 @@ u32 GetRelayMeshAttribute(u32 place) {
     return mesh != nullptr ? mesh->attribute : 0;
 }
 
+/** Calls `func` with every point of the places in `placeMask` (a bit per HitPlace); false when there was none. */
 bool ForEachRelayPoint(u32 placeMask, const wld::chr::Chr* chr, std::function<void(RelayPoint*)> func) {
     RelayTable& table = GetRelayTable();
     std::function<void(RelayPoint*)> call(func);
@@ -120,6 +133,7 @@ bool ForEachRelayPoint(u32 placeMask, const wld::chr::Chr* chr, std::function<vo
     return found;
 }
 
+/** Whether the mesh node `node` of `chr`'s map model is `branch` or below it. */
 bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
     if (chr == nullptr) {
         return false;
@@ -131,8 +145,6 @@ bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
     return IsInCollisionGroup(branch, node, static_cast<const CCollisionSceneWiiU*>(data->m_Scene.get()));
 }
 
-// ---- the objects -------------------------------------------------------------------------------
-
 namespace {
 /** Makes a collision object in the pool's memory `mem`. */
 inline object::ObjRoot* CreateObjRoot(void* mem) {
@@ -143,8 +155,8 @@ inline object::ObjRoot* CreateObjRoot(void* mem) {
     new (&obj->m_Matrix) math::Mtx43(id);
     new (&obj->m_BoundsCenter) math::Vec3();
     obj->m_BoundsRadius = __builtin_inff();
-    new (&obj->m_PrevBoundsCenter) math::Vec3();
-    obj->m_PrevBoundsRadius = __builtin_inff();
+    new (&obj->m_WorldBoundsCenter) math::Vec3();
+    obj->m_WorldBoundsRadius = __builtin_inff();
     obj->m_Group = 0;
     obj->m_CollideMask = 0;
     obj->m_Enabled = true;
@@ -156,12 +168,14 @@ inline object::ObjRoot* CreateObjRoot(void* mem) {
 }
 }  // namespace
 
+/** Takes an object from the pool; it joins m_Objects at the next cleanup. */
 object::ObjRoot* ShapeObjManager::createObj() {
     object::ObjRoot* obj = CreateObjRoot(m_ObjAlloc.Alloc());
-    m_ActiveObjects.push_back(obj);
+    m_NewObjects.push_back(obj);
     return obj;
 }
 
+/** Takes `obj` out of the lists; cleanup gives it back to the pool. */
 void ShapeObjManager::removeObj(object::ObjRoot* obj) {
     if (obj == nullptr) {
         return;
@@ -170,14 +184,15 @@ void ShapeObjManager::removeObj(object::ObjRoot* obj) {
     if (it != m_Objects.end()) {
         m_Objects.erase(it);
     }
-    it = std::find(m_ActiveObjects.begin(), m_ActiveObjects.end(), obj);
-    if (it != m_ActiveObjects.end()) {
-        m_ActiveObjects.erase(it);
+    it = std::find(m_NewObjects.begin(), m_NewObjects.end(), obj);
+    if (it != m_NewObjects.end()) {
+        m_NewObjects.erase(it);
     }
     obj->m_Chr = nullptr;
     m_RemovedObjects.push_back(obj);
 }
 
+/** Destroys the removed objects and moves the new ones to m_Objects. */
 void ShapeObjManager::cleanup() {
     for (object::ObjRoot* obj : m_RemovedObjects) {
         if (obj != nullptr) {
@@ -187,18 +202,18 @@ void ShapeObjManager::cleanup() {
     }
     m_RemovedObjects.clear();
     m_RemovedObjects.shrink_to_fit();
-    for (object::ObjRoot*& obj : m_ActiveObjects) {
+    for (object::ObjRoot*& obj : m_NewObjects) {
         m_Objects.push_back(std::move(obj));
     }
-    m_ActiveObjects.clear();
-    m_ActiveObjects.shrink_to_fit();
+    m_NewObjects.clear();
+    m_NewObjects.shrink_to_fit();
 }
 
 }  // namespace hit
 
 namespace object {
 
-// FAKE: noinline: main calls it out of line from ShapeObjManager::cleanup.
+// FAKE: noinline: ShapeObjManager::cleanup calls it.
 __attribute__((noinline)) ObjRoot::~ObjRoot() {}
 
 }  // namespace object

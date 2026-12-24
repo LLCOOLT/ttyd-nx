@@ -1,4 +1,4 @@
-// The Glitz Pit's battle UI (unit wld/btl/ui/ui_arena).
+// The Glitz Pit's battle UI.
 
 #include <cstring>
 
@@ -23,7 +23,7 @@ namespace {
 /** The manager's work (Manager::m_Works) that holds the match's condition message. */
 const s32 ARENA_WORK = 8;
 /** The text panes' flags and the size of the text buffer. */
-const u32 REQUEST_TEXT_FLAGS = 0x20004;
+const u32 REQUEST_TEXT_FLAGS = TEXT_FLAG_BLACK | TEXT_FLAG_CENTER;
 const s32 REQUEST_TEXT_SIZE = 0x100;
 /** The window's place while it opens. */
 const f32 WINDOW_OPEN_Z = 20.0f;
@@ -58,8 +58,7 @@ inline s32 GetArgValue(const Manager::WorkValue& arg) {
 }
 
 /** Plays the window's sound `flag` under `name`. */
-// FAKE: always_inline: built in a helper the Fade temporaries get lifetime markers and share one slot as in
-// main; plain inline stays a call (update is over the inliner's budget).
+// FAKE: always_inline: the original has it inlined, and the Fades of its calls share their place on the stack.
 inline __attribute__((always_inline)) void PlaySe(const char* name, const char* flag) {
     snd::se::Play(name, flag, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -104,7 +103,7 @@ inline s32 CheckWaitTurn(u32 turn, u32 last, u32 first, s32 n) {
 }
 
 /** How many actions Mario has taken in this battle. */
-// FAKE: always_inline: main inlines both sums (as in act_record.cpp); plain inline keeps MarioActions a call.
+// FAKE: always_inline: the original inlines both sums (as in act_record.cpp); plain inline keeps MarioActions a call.
 __attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
@@ -112,7 +111,7 @@ __attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
 }
 
 /** The actions the partner has taken in this battle. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline s32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +

@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::AuroraFilmRenderer (RTTI names): the aurora film, waterfall, pond and bubble blower surfaces. The
-// parameter names come from the property set ("aurora_film").
+// gfx::AuroraFilmRenderer: draws the aurora film, waterfall, pond and bubble blower surfaces.
 
 #include <stddef.h>
 #include <memory>
@@ -75,7 +74,7 @@ public:
     ~AuroraFilmRenderer() override;
     /** Refills the constants and gives them to the aurora film component of every shown model of m_Scene. */
     void calc() override;
-    /** Draws the elements of model shader 0x23. */
+    /** Draws the elements of RENDER_CATEGORY_BUBBLE_BLOWER. */
     void draw(CommandBuffer& buffer) override;
 
     /** Nothing to wait for: the caller may delete the object at once. */
@@ -88,8 +87,6 @@ public:
     SceneObj* m_Scene = nullptr;    // 0x5b0: set by wld::GfxObj::initialize
     Camera* m_Camera = nullptr;     // 0x5b8: set by wld::GfxObj::initialize
     UniformBuffer m_Constants;      // 0x5c0: Constants
-    // The struct ends at the light direction: m_Models is at 0x708, so these flags are members of
-    // the renderer (a 16-byte aligned struct holding them would take 0xb0 bytes).
     Params m_Params;                            // 0x660
     nn::util::Vector3fType m_DirLightDirection = {{0.0f, 0.0f, 0.0f, 0.0f}};  // 0x6f0
     bool m_WaterFallUsesUniqueDirLight = false;     // 0x700: "waterFall_UseUniqueDirLight"

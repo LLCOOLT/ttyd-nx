@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::MeshFogComponent (RTTI name): a fog range for some of a model's shapes, written to their effect
+// gfx::MeshFogComponent: a fog range for some of a model's shapes, written to their effect
 // parameters each frame. Member names are invented.
 
 #include <vector>
@@ -12,7 +12,7 @@ namespace gfx {
 
 class MeshFogComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x2b;
     /** The fog of one shape (12 bytes). */
     struct ShapeFog {

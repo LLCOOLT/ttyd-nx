@@ -10,8 +10,8 @@
 namespace gfx {
 
 /**
- * nn::util::neon::MatrixInverse4x3 with its steps in the order calc has them (the copy in gfx/env_obj.cpp,
- * but for the transpose's row 0).
+ * The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in the order calc has
+ * them.
  */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     using namespace nn::util::neon;
@@ -21,14 +21,13 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
+    // FAKE: as above.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -43,7 +42,6 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
     rcp = vmulq_f32(rcp, rcpStep2);
 
-    // The transpose takes the plain row 0: its zips come before those with zero.
     float32x4x4_t t;
     MatrixTranspose4x3(&t, m.val[0], m.val[1], m.val[2]);
     float32x4_t t1_yzxw = VectorSwizzle(t.val[1], detail::SwizzleYZ, detail::SwizzleXW);
@@ -144,7 +142,6 @@ void Camera::calc() {
     f32 step = 0.0f;
     if (m_Clock.m_LastCounter != sys::g_Counter) {
         m_Clock.m_LastCounter = sys::g_Counter;
-        // The stop flags are read before the system flags (as in eft::EmitterTimer::update).
         u32 stopFlags = m_Clock.m_StopFlags;
         u32 active = sys::GetActiveSystemFlags();
         f32 rate = 0.0f;

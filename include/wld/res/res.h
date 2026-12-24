@@ -3,7 +3,7 @@
 // wld::res: the world's resources (wld::res::Res and its ResFile, ResModel, ResTexture, ResElf, ResScript and
 // ResLight; wld::res::Manager). A resource is named by a wld::res::ResHandle, derived from
 // wld::Handle<wld::res::Res>. Each class returns its node in the resources' type tree; the handle's typed
-// lookup walks that tree. The class names are the game's, the member names are invented.
+// lookup walks that tree. The class names are the game's.
 
 #include "fs/elf_file.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -16,6 +16,7 @@ namespace res {
 /** A node of the resources' type tree: each class's node points at its base class's. */
 class ResType {
 public:
+    /** A node under `parent`, or a root when it is null. */
     explicit ResType(const ResType* parent) : m_Parent(parent) {}
 
     /** Whether this is `type` or a class derived from it. */
@@ -32,7 +33,7 @@ public:
 
 class Res;
 
-/** The node of T's class's base: every resource class derives from Res, the root. */
+/** The node of the base class of T: every resource class derives from Res, the root. */
 template <class T>
 struct ResParent {
     static const ResType* get();
@@ -58,24 +59,24 @@ inline const ResType* ResParent<T>::get() {
 extern template const ResType* GetResType<Res>();
 
 /**
- * A resource, kept in one of the resource manager's lists (its node at 0x10) and in a slot of its pool
- * (wld::res::Manager). The pool's slots have room for 64 more bytes, for the members of the derived classes
- * (util::FastAllocLite<wld::res::Res, 64u>).
+ * A resource: a file the world uses, with the count of its users. It is kept in one of the lists of
+ * wld::res::Manager and in a slot of its pool. A slot has 64 bytes more than a Res, for the members of the
+ * derived classes.
  */
 class Res : public nn::util::IntrusiveListBaseNode<Res>, public HandlePtr {
 public:
+    /** A resource without a file and without users. */
     Res() : HandlePtr(HANDLE_TYPE_WORLD), m_RefCount(0), m_Name(), m_Category(0) {}
 
-    /** Slot 2: the node of the object's class. */
+    /** The node of the object's class. */
     virtual const ResType* getType() const = 0;
-    /**
-     * Slot 3 queues the file for loading, slot 4 loads it on the calling thread (fs::Manager's
-     * open and openNow forms), slot 5 frees it, slot 6 tells whether it has loaded (bit 2 of the
-     * file's flags).
-     */
+    /** Queues the file for loading and returns at once. */
     virtual void load(const char* path) = 0;
+    /** Loads the file before it returns. */
     virtual void loadNow(const char* path) = 0;
+    /** Lets go of the file. */
     virtual void unload() = 0;
+    /** Whether the file has been loaded. */
     virtual bool isLoaded() const = 0;
 
     // The handles in use: the manager frees the resource when the last one is released.
@@ -96,7 +97,7 @@ public:
     ~ResElf() override;
 
     const ResType* getType() const override;
-    // FAKE: noinline (main calls these from Manager::load/loadNow<ResElf>; see res_light.h).
+    // FAKE: noinline: the game calls the two, where the compiler would copy them into the callers.
     __attribute__((noinline)) void load(const char* path) override;
     __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;
@@ -110,20 +111,24 @@ public:
 static_assert(sizeof(ResElf) == 0x130, "ResElf layout");
 static_assert(offsetof(ResElf, m_File) == 0x128, "ResElf layout");
 
+/** Names a resource; it is empty once the resource is gone. It does not count as a user. */
 class ResHandle : public Handle<Res> {
 public:
-    // FAKE: the constructors are out of line in src/wld/manager.cpp, the vtable's unit: inline, every
-    // unit that builds a handle would emit an available_externally copy of the vtable, which
-    // takes dso_local from it, and Manager::loadNow<ResElf> would store it through the GOT.
+    /** Names nothing. */
+    // FAKE: the constructors are defined in src/wld/manager.cpp, where the game has the class's vtable.
     ResHandle();
-    // FAKE: the vptr only, for BTLUNIT's constructor, which stores the fields itself.
+    /** Leaves the fields to the caller. */
+    // FAKE: for BTLUNIT's constructor, which stores the fields itself.
     explicit ResHandle(NoInit fields);
+    /** Names `res`. */
     explicit ResHandle(Res* res);
-    // FAKE: tag selecting HandleBase::setLink() for Manager::load/loadNow existing-hit returns.
+    /** The same. */
+    // FAKE: the tag chooses a copy of HandleBase::set that gives the game's code where a resource was already
+    // loaded.
     ResHandle(Res* res, util::Handle<Res>::DeferredTag tag);
+    /** Names what `other` names. */
     ResHandle(const ResHandle& other);
-    // FAKE: out of line (src/wld/manager.cpp) so that the vtable is emitted there, where main has it with the
-    // handle's deleting destructor; the resource manager reaches it through the GOT.
+    // FAKE: defined in src/wld/manager.cpp for the same reason as the constructors.
     ~ResHandle() override;
 
     /** The resource as a T, or null when the handle names none or another kind of resource. */
@@ -131,8 +136,8 @@ public:
     T* getAs() const;
 };
 
-// Kept (possibly original): the type nodes are instantiated in src/wld/res/manager.cpp only, so that every other
-// unit reaches them through the GOT, as main does (they sit in the resource manager's data).
+// Kept (possibly original): the type nodes are instantiated in src/wld/res/manager.cpp only, where the game has
+// them.
 extern template const ResType* GetResType<ResElf>();
 
 }  // namespace res

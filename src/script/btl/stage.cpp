@@ -119,7 +119,6 @@ static void NozzleDoneCountUp() {
     as::Context::current()->done();
 }
 
-
 /** Hides the falling frame of the stage and forgets its script. */
 static void _fall_frame_clear() {
     StageWork* stage = g_BattleWork->m_StageWork;
@@ -169,7 +168,6 @@ static void SetFogTurnCountE(s32 turn) {
 static void _object_fall_count(s32 targetType) {
     as::Context::current()->done();
 }
-
 
 /** Whether this battle changes how the washtub falls onto the stage. Guess: from the flag's name. */
 static bool _object_fall_tub_undefault() {
@@ -361,7 +359,6 @@ static bool GetObjectFixDataNoSlide(s32 index) {
     return stage->m_Objects[index].m_FixData->m_NoSlide;
 }
 
-
 /** Does nothing in this version. */
 static void SetObjectAlpha(s32 index, f32 alpha) {
     as::Context::current()->done();
@@ -398,7 +395,6 @@ static void SetFlagIronFrame(bool flag) {
     stage->m_Flags = (stage->m_Flags & ~STAGE_FLAG_IRON_FRAME_OFF) | (flag ? STAGE_FLAG_IRON_FRAME_OFF : 0);
     as::Context::current()->done();
 }
-
 
 /**
  * Turns the stage's nozzles if the stage has them, and returns the turning script to wait for. `nozzle` is 0
@@ -653,7 +649,7 @@ static mobj::MobjHandle GetObjectMobj(s32 index) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     as::Context* context = as::Context::current();
     s64 i = index;
-    // FAKE: the index is widened before the call of done(); no code.
+    // FAKE: no code; the index is made ready before the call of done().
     FAKE_VALUE(i);
     context->done();
     return objects[i].m_Mobj;
@@ -777,8 +773,8 @@ static inline gfx::ModelAnim* GetMobjAnime(mobj::Mobj* object, s32 index) {
     return object->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
 }
 
-// Plays `name` on the map object of stage object `index` if its model has it.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Plays `name` on the map object of stage object `index` if its model has it. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void ChangeMobjAnime(s32 index, const as::string& name, f32 blend, s32 ch, bool force) {
     StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
     mobj::Mobj* mobj = object.m_Mobj.get();
@@ -971,7 +967,7 @@ static void SetObjectAnimeFrame(s32 index, f32 frame) {
 static as::string GetObjectAnimeName(s32 index, s32 ch) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     s64 i = index;
-    // FAKE: the objects are read and the index widened before the string is made; no code.
+    // FAKE: no code; the list and the index are made ready before the string is.
     FAKE_VALUE2(objects, i);
     as::string name("");
     mobj::Mobj* object = objects[i].m_Mobj.get();
@@ -1151,7 +1147,7 @@ static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dis
     for (u64 i = 0; i < mgr->m_Categories.size(); i++) {
         eft::Category* category = mgr->m_Categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
-            // FAKE: keeps `name` in a register across the loop.
+            // FAKE: no code; keeps the address of `name` at hand across the loop.
             FAKE_VALUE(name);
             if (effect.m_Name[0] != '\0' && strcmp(effect.m_Name, name) == 0) {
                 found = eft::Handle(&effect, effect.m_Id);
@@ -1882,7 +1878,7 @@ static inline unit::UNITPARTS* FindParts(s32 unitId, s32 partsId) {
 }
 
 /** The script a handle points at, or null once it is gone. */
-// FAKE: ContextHandle::get() with the handle's serial read into a local after the slot test.
+// FAKE: ContextHandle::get() with the handle's serial number read before the slot's.
 static inline as::Context* FindContext(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
         return nullptr;
@@ -1955,7 +1951,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
 
     // A guard: the success mark over the target (higher when the other of the pair stands in front)
     // and its guard event.
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    // FAKE: always_inline, so that it is inlined at every use, as in the game.
     auto handleGuardSuccess = [](unit::BTLUNIT* guardTarget) __attribute__((always_inline)) {
         math::Vec3 pos;
         pos = guardTarget->m_Position;
@@ -2072,7 +2068,8 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
 }
 
 /** The script a handle points at, or null once it is gone. */
-// FAKE: FindContext with the handle table's address made opaque, so that it is set up before the loop.
+// FAKE: FindContext, but the handle table's address is hidden from the optimiser, so that it is read before
+// the loop.
 static inline as::Context* FindRunningContext(const as::ContextHandle& handle) {
     auto* table = reinterpret_cast<as::HandleEntry*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(as::g_HandleTable), "fake"));
@@ -2088,8 +2085,8 @@ static inline as::Context* FindRunningContext(const as::ContextHandle& handle) {
 }
 
 /** The function kept in a unit's work value, or 0 when it holds something else. */
-// FAKE: UnitWork::getEventFunc with the string tag made opaque, so that it is set up before the
-// pointer tag.
+// FAKE: UnitWork::getEventFunc with the string's tag hidden from the optimiser, so that it is set up before
+// the pointer's.
 static inline s64 GetReactionFunc(const unit::UnitWork& data) {
     s32 stringType = __builtin_annotation(unit::UNITWORK_STRING, "fake");
     if (data.m_Type == unit::UNITWORK_POINTER || data.m_Type == unit::UNITWORK_INT || data.m_Type == stringType) {
@@ -2099,8 +2096,8 @@ static inline s64 GetReactionFunc(const unit::UnitWork& data) {
 }
 
 /** A unit's work value as an integer, whatever it holds. */
-// FAKE: UnitWork::getInt that writes the integer and float tags back from two opaque values, so that
-// they are set up before the loop. The value does not change.
+// FAKE: UnitWork::getInt that writes the integer and float tags back from two hidden values, so that they are
+// set up before the loop. The value does not change.
 static inline s32 GetReactionInt(unit::UnitWork& data, s32 intType, s32 floatType) {
     switch (data.m_Type) {
     case unit::UNITWORK_STRING:
@@ -2263,8 +2260,8 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                                 if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
-                                // FAKE: the tags are annotated, so that they are hoisted before the pointer's (see
-                                // GetReactionInt).
+                                // FAKE: the annotations hide the tags, so that they are set up before the
+                                // pointer's (see GetReactionInt).
                                 s32 intType = __builtin_annotation(unit::UNITWORK_INT, "fake");
                                 s32 floatType = __builtin_annotation(unit::UNITWORK_FLOAT, "fake");
                                 unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);

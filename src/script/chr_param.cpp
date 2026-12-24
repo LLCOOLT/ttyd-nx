@@ -14,7 +14,6 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-
 /** The name of a character. */
 static as::string GetName(ChrHandle handle) {
     Chr* chr = handle.get();

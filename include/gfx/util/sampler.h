@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::util::Sampler (RTTI name, from the Finalizer's lambdas): an nn::gfx sampler and the slot
+// gfx::util::Sampler (from the Finalizer's lambdas): an nn::gfx sampler and the slot
 // the manager gave it in the sampler descriptor pool. Member names are invented.
 
 #include <functional>

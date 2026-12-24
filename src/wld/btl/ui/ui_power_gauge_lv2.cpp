@@ -1,4 +1,4 @@
-// The gauge display of an action command that mashes a button to a star (unit wld/btl/ui/ui_power_gauge_lv2).
+// The gauge display of an action command that mashes a button to a star.
 
 #include "wld/btl/ui/ui_power_gauge_lv2.h"
 
@@ -250,7 +250,7 @@ void UIPowerGaugeLv2::draw() {
                 break;
             }
             }
-            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             m_Gauge->show();
             m_PrevGauge = gauge;
             if (ac->m_Result == 0 || ac->m_Result == AC_RESULT_SUCCESS) {

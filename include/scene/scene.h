@@ -17,16 +17,15 @@ extern Manager* g_ResManager;
 
 namespace scene {
 
-// The resource category a scene's own resources load into (wld::res::Manager).
+// The resource category a scene's own resources load into: the map's (wld::res::RES_CATEGORY_MAP).
 const u32 RES_CATEGORY_SCENE = 5;
 
 class Manager;
 class Scene;
 
 /**
- * A script thread a scene runs: a handle into the script manager's table of 0x2000 threads
- * (index 0x2000 is no thread) and the thread object it resolved to. The layout matches
- * as::util::notice::Manager's thread fields; the script area owns the real type.
+ * A script context a scene runs, laid out as an as::ContextHandle: the slot and serial in the handle table
+ * (index NO_THREAD is none) and the context it resolved to.
  */
 struct ScriptThread {
     static const u32 NO_THREAD = 0x2000;
@@ -45,7 +44,7 @@ public:
     struct NoStep {};
     Scene(Manager* manager, NoStep) : m_Manager(manager), m_IsActive(true) {}
 
-    /** Three hooks every scene leaves empty. */
+    /** Three virtual functions no scene overrides and nothing calls. Unknown: what they were for. */
     virtual void Hook3() {}
     virtual void Hook4() {}
     virtual void Hook5() {}
@@ -69,7 +68,7 @@ struct SceneEntry {
     s32 menuSize;
 };
 
-// The registered scenes, null-terminated, and how many. Defined in a unit.
+// How many scenes are registered, and their entries, ended by a null.
 extern s32 g_SceneEntryCount;
 extern const SceneEntry* g_SceneEntries[];
 

@@ -1,4 +1,4 @@
-// The names of the units (unit wld/btl/ui/ui_enemy_name).
+// The names of the units.
 
 #include <cstring>
 #include <string>
@@ -10,6 +10,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/command.h"
+#include "wld/btl/command/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/ui.h"
@@ -52,15 +53,14 @@ void UIEnemyName::createLayouts() {
     m_Button = new UILayer(m_Manager);
     addChild(m_Button);
     m_Button->load("Btn_Sub", "ui/battle", "Btn_Sub");
-    // Unrolled to match the straight-line layer initialization and inlining in main.
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Names[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Names[i].m_Layer);
         m_Names[i].m_Layer->load("base", "ui/battle", "TargetName");
     }
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Cursors[i].m_Layer = new UILayer(m_Manager);
@@ -116,24 +116,24 @@ static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT
             return &command->m_MarioActClass;
         }
         return &command->m_PartyActClass;
-    case 0:
+    case btl::command::ACTCLASS_JUMP:
         return &command->m_JumpCursor;
-    case 1:
+    case btl::command::ACTCLASS_HAMMER:
         return &command->m_HammerCursor;
-    case 2:
+    case btl::command::ACTCLASS_ITEM:
         return &command->m_ItemCursor;
-    case 3:
+    case btl::command::ACTCLASS_MULTI_ITEM:
         return &command->m_MultiItemCursor;
-    case 4:
+    case btl::command::ACTCLASS_SUPER_ACTION:
         return &command->m_SuperActionCursor;
-    case 5:
+    case btl::command::ACTCLASS_OPERATION:
         if (actor->m_KindId == UNITKIND_MARIO) {
             return &command->m_MarioOperation;
         }
         return &command->m_PartyOperation;
-    case 6:
+    case btl::command::ACTCLASS_PARTY_TECH:
         return &command->m_PartyTechCursor;
-    case 8:
+    case btl::command::ACTCLASS_CHANGE_PARTY:
         return &command->m_ChangePartyCursor;
     case ACTKIND_SPECIAL:
         return &command->m_SpecialCursor;
@@ -269,11 +269,11 @@ void UIEnemyName::draw() {
                     pos.set_z(70.0f);
                     plate.m_Layer->m_Position.Set(pos.get_x(), pos.get_y(), pos.get_z());
                     if (plate.m_Count < 2) {
-                        plate.m_Layer->setText("Battle_TargetName", plate.m_Name, plate.m_Text, 0x100, "Txt_TargetName",
-                                               0x20004, 1.0f);
+                        plate.m_Layer->setText("Battle_TargetName", plate.m_Name, plate.m_Text, 0x100,
+                                               "Txt_TargetName", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
                     } else {
                         plate.m_Layer->setText("Battle_TargetName_Multiple", plate.m_Name, plate.m_Count, plate.m_Text,
-                                               0x100, "Txt_TargetName", 0x20004, 1.0f);
+                                               0x100, "Txt_TargetName", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
                     }
                     if (plate.m_IsEnemy) {
                         plate.m_Layer->changeAnime("TargetName_Type_Enemy", 0, 0, 0.0f);
@@ -298,21 +298,28 @@ void UIEnemyName::draw() {
                 s32 index = ::ui::hud::IconGetIndex(icon, false);
                 m_Button->changeMaterialTexture("Mt_Icon", file, file->GetResTexture(index < 0 ? 0 : index)->GetName());
             }
-            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[0], 0x100, "Txt_Skill", 0x20001, 1.0f);
-            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[1], 0x100, "Txt_Skill_Shadow", 0x20001, 1.0f);
-            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[2], 0x100, "Txt_Skill_Disable", 0x20001, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[0], 0x100, "Txt_Skill",
+                              TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[1], 0x100, "Txt_Skill_Shadow",
+                              TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[2], 0x100, "Txt_Skill_Disable",
+                              TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
             // The action command master mode shows the cost as nothing.
             auto setNull = [&](const char* label) {
-                m_Button->setText(label, "Txt_Point", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
+                m_Button->setText(label, "Txt_Point", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                m_Button->setText(label, "Txt_Point_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                m_Button->setText(label, "Txt_Point_Disable", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                m_Button->setText(label, "Txt_Point_Select", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
             };
             auto setCost = [&](const char* label) {
-                m_Button->setText(label, cost, m_PointText[0], 0x100, "Txt_Point", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[1], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[3], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[2], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
+                m_Button->setText(label, cost, m_PointText[0], 0x100, "Txt_Point", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT,
+                                  1.0f);
+                m_Button->setText(label, cost, m_PointText[1], 0x100, "Txt_Point_Shadow",
+                                  TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                m_Button->setText(label, cost, m_PointText[3], 0x100, "Txt_Point_Disable",
+                                  TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                m_Button->setText(label, cost, m_PointText[2], 0x100, "Txt_Point_Select",
+                                  TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
             };
             if (costType == 2) {
                 if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {

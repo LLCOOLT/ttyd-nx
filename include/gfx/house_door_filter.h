@@ -88,7 +88,7 @@ public:
      */
     void end();
 
-    /** Writes the stencil mask where the scene's elements of shader type 13 are. */
+    /** Writes the stencil mask where the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW are. */
     void _writeStencilMask(CommandBuffer& buffer);
 
     SceneObj* m_Scene = nullptr;          // 0x630: the scene whose elements make the mask

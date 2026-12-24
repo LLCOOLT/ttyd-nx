@@ -1,4 +1,4 @@
-// The HUD's access balloon (inside the code the unit list calls wld/btl/ui/ui_model).
+// The HUD's access balloon: the button and its text over Mario or the thing he can use.
 
 #include "ui/hud/balloon.h"
 
@@ -35,7 +35,7 @@ namespace hud {
  * The balloon animation of the button `name` shows: A and Y as they are, X pointing at the side of the screen
  * the partner is not on.
  */
-// FAKE: noinline: main calls it out of line from Balloon::open.
+// FAKE: noinline: the original's Balloon::open calls it as a function.
 __attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
     if (strcmp(name, "Balloon_A") == 0) {
         return "Info_Access_Type_A_S";
@@ -89,9 +89,7 @@ inline UI* FindBalloonUI(SceneNode* node, gfx::models::DefaultObj* model, const 
 }
 
 /** FindBalloonUI for the second search in build. */
-// FAKE: memory clobber in the owner loop: main reloads m_ActionUI after this search (ldr before the m_KeyUI
-// store), as if the loop could write memory; without it the stored m_ActionUI is forwarded and the
-// reload/store order differs (127 lines, 744 bytes).
+// FAKE: a memory clobber in the owner loop: the original reads m_ActionUI again after this search.
 inline UI* FindBalloonUIClobber(SceneNode* node, gfx::models::DefaultObj* model, const char* name) {
     UI* ui = node->m_UIs;
     if (model == nullptr) {
@@ -144,11 +142,11 @@ void Balloon::build() {
 /** Prints message `label` once on the text of `ui` to measure it, in the message's colour. */
 inline void MeasureLabel(UI* ui, const char* label) {
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
-    writer->SetDrawFlag(0x111);
+    writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
     writer->resetCursor();
     writer->StartPrint();
     writer->SetTextColor(msg::g_Manager->getTextColor(label));
-    msg::CalcLabelWidth(writer, label);
+    msg::PrintLabel(writer, label);
     writer->EndPrint();
 }
 
@@ -157,7 +155,7 @@ inline void MeasureLabel(UI* ui, const char* label) {
  * _Far) follows the player's mode. A balloon already showing the same texts stays as it is, else it waits to
  * show anew.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void Balloon::open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1) {
     m_Pos0 = *pos0;
     m_Pos1 = *pos1;
@@ -171,7 +169,7 @@ __attribute__((noinline)) void Balloon::open(const char* button, const char* lab
     if (mario != nullptr) {
         s32 type = mario->m_Pera->m_Type;
         bool koopa2D = mario->m_Koopa2D;
-        // main tests the 2D flag first: either a background pera or the flag picks the far size.
+        // Either a background pera or the 2D flag picks the far size.
         size = (type == wld::chr::PERA_BACKGROUND || koopa2D) ? "Info_Access_Size_Far" : "Info_Access_Size_Default";
     }
     m_Model->m_AnimSet->play(size, 0, 0);
@@ -254,7 +252,7 @@ Balloon::~Balloon() {
 }
 
 /** Puts the balloon over `chr`, moved by `offset` and kept between the screen heights `top` and `bottom`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math::Vec3 offset, f32 top, f32 bottom) {
     if (wld::fld::g_Manager->isBattle()) {
         m_Model->setTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
@@ -319,10 +317,7 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math:
     model->m_Srt->m_IsDirty |= wasDirty;
 }
 
-/**
- * A follower's or Mario's position on the 1920x1080 screen, (1920, 1080, 1) when off camera. Inlined twice
- * into MonosiriBalloon::update: its locals give main's two merged 16-byte slots (screen, world position).
- */
+/** A follower's or Mario's position on the 1920x1080 screen, (1920, 1080, 1) when off camera. */
 static math::Vec3 GetBalloonScreenPos(gfx::Camera* camera, const math::Vec3& pos) {
     nn::util::Vector3fType screen;
     math::Vec3 screenPos(1920.0f, 1080.0f, 1.0f);
@@ -403,10 +398,7 @@ void Balloon::update() {
     build();
 }
 
-/**
- * Item's out-of-line members, after the balloon's in main's unit: ~Balloon stores Item's vtable directly
- * (adrp/add), so the vtable is defined here.
- */
+/** What Item does unless a HUD item overrides it. */
 s32 Item::getNotificationKind() { return 0; }
 
 /** Does nothing; the notices use it to learn of a newer one. */

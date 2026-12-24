@@ -53,10 +53,12 @@ inline f32 LinearValue(f32 value1, f32 value2, f32 time, f32 time_s) {
 
 }  // namespace
 
+/** Value between `value1` and `value2` at `time` of `time_s` along the curve `type` (a MOVE_TYPE_*). */
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s) {
     return ::intplGetValue(type, value1, value2, time, time_s);
 }
 
+/** Blends the curve with a straight line: `pow` 1 is the pure curve, 0 the pure line. */
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s, f32 pow) {
     if (pow <= 0.0f) {
         return LinearValue(value1, value2, time, time_s);
@@ -70,6 +72,7 @@ f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s, f32 po
 
 namespace interp {
 
+/** Curve values from 0 to 1. */
 f32 Linear(f32 time, f32 time_s, f32 pow) { return intplGetValue(MOVE_TYPE_LINEAR, 0.0f, 1.0f, time, time_s, pow); }
 f32 Accel(f32 time, f32 time_s, f32 pow) { return intplGetValue(MOVE_TYPE_ACCEL, 0.0f, 1.0f, time, time_s, pow); }
 f32 DoubleAccel(f32 time, f32 time_s, f32 pow) {
@@ -147,6 +150,10 @@ static const T& StoredValue(const EasingParam::Storage storage, const void* valu
     return *static_cast<const T*>(static_cast<const CScriptArray*>(values)->At(index));
 }
 
+/**
+ * Recomputes m_Length from the first two control values: their difference, or the distance between them;
+ * 1 with fewer than two.
+ */
 void EasingParam::UpdateLength() {
     f32 length = 1.0f;
     if (m_Values != nullptr) {
@@ -224,6 +231,7 @@ void EasingParam::UpdateLength() {
     m_Length = length;
 }
 
+/** Drops the control values: releases the script array or frees the vector. */
 void EasingParam::Clear() {
     if (m_Values == nullptr) {
         return;
@@ -247,6 +255,7 @@ void EasingParam::Clear() {
     m_Storage = STORAGE_NONE;
 }
 
+/** Script SetParam: the float, Vec2 and Vec3 versions of the script types. */
 void EasingParam::SetParam(s32 curveType, s32 easingType) { Reset(curveType, easingType, nullptr, 0, 0.0f, false); }
 
 void EasingParam::SetParam(s32 curveType, s32 easingType, const CScriptArray* values) {
@@ -419,6 +428,7 @@ static void DestructVec3EasingParam(EasingParam* self) { self->~EasingParam(); }
  */
 static f32 Curve(f32 time, f32 time_s, const EasingParam& p) { return bezier::Curve(time, time_s, p); }
 static f32 Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Curve(time, time_s, list); }
+/** The curve played forward over the first half of the loop and back over the second. */
 static f32 CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::CurveLoop(time, time_s, p); }
 static f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list) { return bezier::CurveLoop(time, time_s, list); }
 static f32 CurveLength(const EasingParam& p) { return p.GetLength(); }
@@ -446,6 +456,7 @@ static f32 CurveLoopLength(const CScriptArray& list) {
 
 static Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec2Curve(time, time_s, p); }
 static Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Vec2Curve(time, time_s, list); }
+/** The point of a closed curve through the points of `list`. */
 static Vec2 Vec2CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec2CurveLoop(time, time_s, p); }
 
 /** The point at `time` of `time_s` seconds on a closed curve through the points of `list`. */
@@ -479,6 +490,7 @@ static f32 Vec2CurveLoopLength(const CScriptArray& list) {
 
 static Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec3Curve(time, time_s, p); }
 static Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Vec3Curve(time, time_s, list); }
+/** The point of a closed curve through the points of `list`. */
 static Vec3 Vec3CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec3CurveLoop(time, time_s, p); }
 
 /** The point at `time` of `time_s` seconds on a closed curve through the points of `list`. */
@@ -512,6 +524,7 @@ static f32 Vec3CurveLoopLength(const CScriptArray& list) {
 
 // Natives of the named curves: one EasingParam over the control values in `arg`.
 
+/** Curve values from 0 to 1. */
 static f32 Linear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 1));
 }

@@ -64,7 +64,7 @@ inline f32 FollowRadius(Party* party) {
 }
 
 // The collision kinds of the follow states' segment tests.
-const u64 FOLLOW_COLLISION_MASK = 0x0213b6e080318b0dULL;
+const u64 FOLLOW_COLLISION_MASK = COL_FLAG_IGNORE_PARTY_MASK | 1ULL << 48;
 
 /** The jump and step state back to rest as a moving, resting or returning state starts. */
 void StopJump(Party* party);

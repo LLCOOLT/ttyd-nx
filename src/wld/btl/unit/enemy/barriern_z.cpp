@@ -1,4 +1,4 @@
-// The battle unit data file enemy/barriern_z: fixed data for the battle data module.
+// The battle unit data file enemy/barriern_z (Z-Yux): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -18,7 +18,7 @@ data::BATTLEDATA barriern_z_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_barriern_z("ENEMY_BARRIERN_Z_BASIC_PARAM", 0x4, "ENEMY_BARRIERN_Z_REGIST_STATUS", 9,
+data::UNITFIXDATA unit_barriern_z("ENEMY_BARRIERN_Z_BASIC_PARAM", UNITATTR_Fly, "ENEMY_BARRIERN_Z_REGIST_STATUS", 9,
                                   "barriernZ_parts", "barriernZ_init_event", barriern_z_data_table);
 
 }  // namespace enemy

@@ -1,7 +1,6 @@
 #pragma once
 
-// snd::fnd::Vec3: the sound library's 3D vector (class name from RTTI). It has a virtual
-// destructor, inline, so its users inline it.
+// snd::fnd::Vec3: the sound library's 3D vector (class name from RTTI), with a virtual destructor.
 
 #include "types.h"
 

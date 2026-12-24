@@ -11,16 +11,10 @@
 
 namespace snd {
 
-/**
- * The game's object sounds (RTTI snd::Gobj; 0xb0 bytes, built inline by GogoS::Initialize);
- * the instances are kept in a grid of cells.
- */
+/** The game's object sounds (RTTI snd::Gobj), kept in a grid of cells. */
 class Gobj {
 public:
-    /**
-     * The key function: the vtable is defined in gobj.cpp, which reaches it directly, and
-     * GogoS::Initialize, which builds the object inline, through the GOT.
-     */
+    /** Frees the cells. */
     virtual ~Gobj();
     /** Updated each frame while on, and cleared when the map is released. */
     void Update();
@@ -82,12 +76,7 @@ public:
     /** The cell at `pos`, or null outside the grid. */
     Cell* getCell(f32 x, f32 z);
 
-    /**
-     * Built inline by GogoS::Initialize.
-     * Out of line (gobj.cpp) and inlined by the link into GogoS::Initialize: inline here, every
-     * constructing unit would get an available_externally vtable and the destructors would reach
-     * it through the GOT.
-     */
+    /** An empty grid. */
     Gobj();
 
     bool m_Enabled;  // 0x08

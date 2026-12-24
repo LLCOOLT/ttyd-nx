@@ -17,7 +17,7 @@ namespace cases {
  * push stops.
  */
 bool Check_HitObjPushMsec::check(Obj* obj, chr::Chr* chr) {
-    // FAKE: main forms `this` + 8 in the null case, where get<Work>() would give null.
+    // FAKE: with no work the pointer is a little past null, where get<Work>() would give null.
     Work* work = obj->m_Param.m_Ptr != nullptr
                      ? obj->m_Param.get<Work>()
                      : reinterpret_cast<Work*>(reinterpret_cast<u8*>(this) + 8);

@@ -87,13 +87,13 @@ void FindPlayer::postCollision(Npc* npc) {
     if (IsInTraceArea(npc)) {
         if (!mario->isEnableEncount()) {
             npc->changeState(NPC_STATE_RETURN, false);
-            npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
+            npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionRunCtrl);
         } else if (IsLostPlayer(npc, mario)) {
             s32 frames = npc->m_ChaseWaitFrames - 1;
             npc->m_ChaseWaitFrames = frames < 0 ? 0 : frames;
             if (npc->m_ChaseWaitFrames < 1) {
                 npc->changeState(NPC_STATE_LOST_PLAYER, false);
-                npc->runAction(ACTION_TYPE_LOST, npc->m_ActionStopMode);
+                npc->runAction(ACTION_TYPE_LOST, npc->m_ActionRunCtrl);
             }
         } else {
             npc->m_ChaseWaitFrames = 30;
@@ -101,7 +101,7 @@ void FindPlayer::postCollision(Npc* npc) {
         npc->m_ChaseEnded = true;
     } else {
         npc->changeState(NPC_STATE_RETURN, false);
-        npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
+        npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionRunCtrl);
     }
     gfx::Manager* gfx = gfx::g_Manager;
     f32 radius = npc->m_HitWidth;

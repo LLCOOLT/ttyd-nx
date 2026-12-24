@@ -1,4 +1,4 @@
-// The gauge display of an action command that holds a button (unit wld/btl/ui/ui_power_gauge).
+// The gauge display of an action command that holds a button.
 
 #include "wld/btl/ui/ui_power_gauge.h"
 
@@ -119,7 +119,7 @@ void UIPowerGauge::drawAC() {
             } else {
                 m_Plate->setAnimeFrame(gauge, 0);
             }
-            if (ac->m_Flag & 4) {
+            if (ac->m_Flag & ac::ACFLAG_ACPOWERGAUGE_GAUGE_DISP_SIGNAL) {
                 if (gauge >= static_cast<f32>(ac->m_Params[4]) && gauge <= 100.0f) {
                     m_Plate->setAnimeFrame(100.0f, 0);
                 } else if (ac->m_Result == AC_RESULT_MISS && gauge > 100.0f) {
@@ -264,7 +264,7 @@ void UIPowerGauge::start() {
             m_Plate2->changeAnime("AC_TYUR2_Bar_Move", 2, 0, 0.0f);
             m_Plate2->setAnimeFrame(0.0f, 2);
             m_Plate2->setAnimeSpeed(0.0f, 2);
-            m_Plate2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            m_Plate2->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             plate = m_Plate2;
             break;
         case 2:
@@ -285,8 +285,7 @@ void UIPowerGauge::start() {
         plate->show();
         m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         m_Check->hide();
-        // The held key and L/R arms are the same; the back end merges them (cmp #2 and cmp #1 both
-        // branch to one block in main).
+        // The held key and the L/R arms are the same.
         UILayer** follower;
         UILayer** owner;
         const char* checkLocator;

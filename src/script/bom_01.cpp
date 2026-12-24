@@ -16,6 +16,7 @@
 #include "nn/util/util_MathEst.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/angle.h"
@@ -57,11 +58,17 @@ struct BomOne {
 };
 static_assert(sizeof(BomOne) == 0x50, "BomOne layout");
 
-// The bob-ombs' states.
-const u8 BOM_STATE_STAY = 6;      // check_bom1000_all_stay waits for all of them
-const u8 BOM_STATE_JUMP = 100;
-const u8 BOM_STATE_WALK = 0x7e;   // round the route (evt_bom1000)
-const u8 BOM_STATE_FALL = 0x7f;   // falling in (bom_fall)
+// The bob-ombs' states. Names invented.
+const u8 BOM_STATE_COME = 0;       // walks to the point where they gather
+const u8 BOM_STATE_CLIMB_1 = 1;    // jumps up round that point, higher each time
+const u8 BOM_STATE_CLIMB_2 = 2;
+const u8 BOM_STATE_CLIMB_3 = 3;
+const u8 BOM_STATE_CLIMB_TOP = 4;  // jumps to its place, turning in the air
+const u8 BOM_STATE_SETTLE = 5;
+const u8 BOM_STATE_STAY = 6;       // check_bom1000_all_stay waits for all of them
+const u8 BOM_STATE_JUMP = 100;     // in the air; m_NextState follows
+const u8 BOM_STATE_HIDDEN = 0x7e;  // below the map until m_Wait is over (evt_bom1000)
+const u8 BOM_STATE_FALL = 0x7f;    // falls and sways (bom_fall)
 
 const s32 BOM_MAX = 1000;
 const s32 BOM_ANIME_MAX = 8;
@@ -138,7 +145,7 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
 }
 
 /** Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     s32 i = 0;
     while (bom_01::g_ScriptNodes[i].m_Disp != nullptr) {
@@ -229,12 +236,12 @@ static bool bom_all_stay(bom_01::BomWork* work) {
     }
     return true;
 }
+
 /** Whether all 1000 bob-ombs have come to rest. */
 static bool check_bom1000_all_stay() {
     as::Context::current()->done();
     return bom_all_stay(bom_01::g_Bom->m_Disp);
 }
-
 
 /**
  * The position of the bob-omb that speaks next, from the left (`mode` 0) or right half of the crowd, and the
@@ -327,12 +334,14 @@ static inline f32 RouteDistance(const math::Vec3& a, const math::Vec3& b) {
 static inline void ResetBom(bom_01::BomOne* boms, s32 index) {
     boms[index].m_SpeedY = 0.0f;
     boms[index].m_Gravity = 0.0f;
-    boms[index].m_State = 0;
+    boms[index].m_State = bom_01::BOM_STATE_COME;
 }
+
 /** Sets what bob-omb `index` is doing (BOM_STATE_*). */
 static inline void SetState(bom_01::BomOne* boms, s32 index, u8 state) {
     boms[index].m_State = state;
 }
+
 /** Sets how long bob-omb `index` waits. */
 static inline void SetWait(bom_01::BomOne* boms, s32 index, f32 wait) {
     boms[index].m_Wait = wait;
@@ -346,9 +355,9 @@ void bom_01::prepareCrowd() {
     for (s32 i = 0; i < work->m_Num; i++, npcs++) {
         wld::fld::nannpc::MassNpc& npc = *npcs;
         ResetBom(boms, i);
-        npc.flags |= 7;
+        npc.flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
         npc.mtx = math::Mtx43::Identity();
-        SetState(boms, i, BOM_STATE_WALK);
+        SetState(boms, i, BOM_STATE_HIDDEN);
         SetWait(boms, i, RandStep(0.0f, 133.33333f));
 
         // A random point along the route.
@@ -536,7 +545,7 @@ void bom_01::updateCrowd() {
         math::Vec3 center = s_StayCenter + math::Vec3();
         f32 posY = pos.get_y();
         switch (bom.m_State) {
-        case 0: {
+        case BOM_STATE_COME: {
             // Walks to the stay point; within 28 of it the bob-omb starts jumping round it.
             math::Vec3 npcPos(pos.get_x(), pos.get_y(), pos.get_z());
             f32 dist = (center - npcPos).Length();
@@ -547,11 +556,11 @@ void bom_01::updateCrowd() {
                 npc.pos = npcPos + toCenter * (pouch::g_PouchData->fieldTimeStep * 0.3f);
                 npc.dir = wld::AngleABf(0.0f, 0.0f, npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
             } else {
-                bom.m_State = 1;
+                bom.m_State = BOM_STATE_CLIMB_1;
             }
             break;
         }
-        case 1: {
+        case BOM_STATE_CLIMB_1: {
             // A jump to a random point of the arc round the stay point.
             f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<220, 360, 130, 20, 0>(angle);
@@ -560,10 +569,10 @@ void bom_01::updateCrowd() {
                                                           radius * -math::CosDeg(around));
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
             f32 gravity = RandStep(0.01f, 0.02f);
-            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, 2);
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, BOM_STATE_CLIMB_2);
             break;
         }
-        case 2: {
+        case BOM_STATE_CLIMB_2: {
             f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<140, 220, 170, 45, 70>(angle);
             f32 radius = RandStep(13.0f, 14.0f);
@@ -572,10 +581,10 @@ void bom_01::updateCrowd() {
                                 math::Vec3(4.0f, 0.0f, 0.0f);
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
             f32 gravity = RandStep(0.01f, 0.02f);
-            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, 3);
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, BOM_STATE_CLIMB_3);
             break;
         }
-        case 3: {
+        case BOM_STATE_CLIMB_3: {
             f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<60, 140, 210, 45, 110>(angle);
             f32 radius = RandStep(14.5f, 15.0f);
@@ -593,10 +602,10 @@ void bom_01::updateCrowd() {
             math::Vec3 target = math::Vec3(offset, height, 0.0f) + onRing;
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
             f32 gravity = RandStep(0.01f, 0.02f);
-            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, 4);
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, BOM_STATE_CLIMB_TOP);
             break;
         }
-        case 4: {
+        case BOM_STATE_CLIMB_TOP: {
             // A free point on the stage, on its slope: the points that are not within 7.5 of it
             // are drawn again.
             f32 x;
@@ -620,7 +629,7 @@ void bom_01::updateCrowd() {
             }
             f32 speed = RandStep(3.0f, 3.0f) * 0.1f;
             f32 gravity = RandStep(0.1f, 0.1f) * 0.1f;
-            JumpTo(x, y, z, speed, gravity, i, 5);
+            JumpTo(x, y, z, speed, gravity, i, BOM_STATE_SETTLE);
             BomOne& jumping = g_Bom->m_Disp->m_Boms[i];
             wld::fld::nannpc::MassNpc& jumpNpc = wld::fld::nannpc::GetMassWork().table[i];
             jumping.m_Turn = true;
@@ -630,7 +639,7 @@ void bom_01::updateCrowd() {
             jumping.m_TurnFrom = jumpNpc.dir;
             break;
         }
-        case 5:
+        case BOM_STATE_SETTLE:
             SetRandomAnime(wld::fld::nannpc::GetMassWork().table[i], "N_WaitA1");
             bom.m_State = BOM_STATE_STAY;
             break;
@@ -669,10 +678,10 @@ void bom_01::updateCrowd() {
             }
             break;
         }
-        case BOM_STATE_WALK:
+        case BOM_STATE_HIDDEN:
             bom.m_Wait -= pouch::g_PouchData->fieldTimeStep;
             if (bom.m_Wait < 0.0f) {
-                bom.m_State = 0;
+                bom.m_State = BOM_STATE_COME;
                 npc.pos.set_y(0.0f);
             }
             break;
@@ -684,7 +693,7 @@ void bom_01::updateCrowd() {
                 f32 sway = nn::util::SinEst(static_cast<f32>(static_cast<u32>(pouch::g_PouchData->vCount + i)) / 100.0f) * 10.0f;
                 math::Mtx43 rot;
                 rot.SetRotateAxis('z', sway);
-                // Re-touch Identity() between SetRotateAxis and set_axis_w to match static guard ordering.
+                // Kept (possibly original): the identity matrix is asked for once more; its value is not used.
                 static_cast<void>(math::Mtx43::Identity());
                 math::Vec3 drop;
                 drop.set_y(-2.0f * dt);
@@ -766,7 +775,7 @@ void bom_01::prepareStayCrowd() {
         wld::fld::nannpc::MassNpc& npc = *npcs;
         ResetBom(boms, i);
         SetState(boms, i, BOM_STATE_STAY);
-        npc.flags |= 3;
+        npc.flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
         npc.mtx = math::Mtx43::Identity();
         math::Vec3 offset;
         f32 x;
@@ -797,7 +806,6 @@ void bom_01::prepareStayCrowd() {
         SetRandomAnime(wld::fld::nannpc::GetMassWork().table[i], "N_WaitA1");
     }
 }
-
 
 /** The script API of namespace `bom_01`. */
 static as::RegisterGlobalFunction s_bom_01_bom_disp_off("bom_01", asFUNCTION(bom_01_bom_disp_off), "void bom_01_bom_disp_off()");

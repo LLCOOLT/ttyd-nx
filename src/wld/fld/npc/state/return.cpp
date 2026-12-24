@@ -88,7 +88,7 @@ void Return::postCollision(Npc* npc) {
         npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames > 0 ? npc->m_ChaseWaitFrames - 1 : 0;
         if (npc->m_ChaseWaitFrames <= 0) {
             npc->changeState(NPC_STATE_FIND_PLAYER, false);
-            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionStopMode);
+            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionRunCtrl);
         }
     } else {
         npc->m_ChaseWaitFrames = 0;

@@ -111,8 +111,8 @@ void Separate() {
                         npc->pos.set_z(npc->pos.get_z() - 0.01f);
                     }
                 }
-                // FAKE: keeps the end of this block apart from the loop's step, where SimplifyCFG merges them. GVN can
-                // then load the table and its size once more here and carry them over the skipped NPCs, as main does.
+                // FAKE: keeps the end of this block apart from the loop's step, so that the table and its size
+                // are read once more here.
                 FAKE_BARRIER();
             }
         }
@@ -292,9 +292,7 @@ void Main() {
 // FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 void AddNpc(__attribute__((noescape)) const Id& id) {
     auto* tableRef = &GetMassWork().table;
-    // FAKE: keeps the crowd-table select in the entry block as one load of the picked address
-    // (InstCombine would load both tables); volatile so it is not sunk into the preheader, where a
-    // plain asm splits the scheduling region.
+    // FAKE: keeps the choice of the crowd's table apart from the read of it.
     FAKE_VALUE_VOLATILE(tableRef);
     MassNpc* pose = tableRef->get();
     NanNpc* table = g_Work.table;
@@ -302,15 +300,12 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
         NanNpc& npc = table[i];
         const char* idName = id.name;
         const char* name;
-        // FAKE: branch weights give main's block order: pointer first, then the name/none select,
-        // index (sprintf) last.
+        // FAKE: a branch hint, for the order of the three cases.
         if (__builtin_expect_with_probability(id.kind == ID_POINTER, 1, 0.375)) {
             name = idName;
         } else if (!__builtin_expect_with_probability(id.kind == ID_INDEX, 1, 0.375)) {
             const bool nn = id.kind != ID_NAME;
-            // FAKE: a second use of the compare stops InstCombine turning select(ne, null, name)
-            // into select(eq, name, null); main has `csel x2, xzr, x2, ne` (strcpy of a null name
-            // is undefined anyway).
+            // FAKE: a second use of the test, so that the choice between the name and null stays in this order.
             __builtin_assume(nn || idName != nullptr);
             name = nn ? nullptr : idName;
         } else {

@@ -1,4 +1,4 @@
-// The battle unit data file enemy/crimson_togemet: fixed data for the battle data module.
+// The battle unit data file enemy/crimson_togemet (Red Spike Top): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -35,8 +35,9 @@ data::BATTLEDATA crimson_togemet_data_table_ceil[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_crimson_togemet("ENEMY_CRIMSON_TOGEMET_BASIC_PARAM", 0, "ENEMY_CRIMSON_TOGEMET_REGIST_STATUS", 1,
-                                       "crimsonTogemet_parts", "crimsonTogemet_init_event", crimson_togemet_data_table);
+data::UNITFIXDATA unit_crimson_togemet("ENEMY_CRIMSON_TOGEMET_BASIC_PARAM", UNITATTR_NULL,
+                                       "ENEMY_CRIMSON_TOGEMET_REGIST_STATUS", 1, "crimsonTogemet_parts",
+                                       "crimsonTogemet_init_event", crimson_togemet_data_table);
 
 }  // namespace enemy
 }  // namespace unit

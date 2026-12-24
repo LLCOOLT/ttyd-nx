@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward (RTTI names): the grass of the map's graphics objects
+// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward: the grass of the map's graphics objects
 // (GobjManager), drawn in the deferred pass and again, through GrassDrawObjOnForward, in the forward pass.
 // Things that touch the grass (GobjInfluencerComponent) leave influencers that bend it for a number of
 // frames. Member names are invented; the members the constructor sets up are mapped from it, their use is not

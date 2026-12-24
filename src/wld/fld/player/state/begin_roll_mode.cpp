@@ -25,7 +25,7 @@ void BeginRollMode::postCollision(Player* player) {}
 namespace {
 
 /** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -91,7 +91,7 @@ void BeginRollMode::enter(Player* player) {
         player->m_Pera->update();
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
-    player->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | 0x100);
+    player->m_StatusFlags &= ~STATUS_IN_AIR_MASK;
     ResetRollDir(player);
     m_AnimeChanged = false;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;

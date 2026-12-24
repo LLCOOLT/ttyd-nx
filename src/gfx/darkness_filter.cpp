@@ -1,5 +1,5 @@
-// gfx::DarknessFilter: the dark of the unlit rooms, the light around the player and the filter shadows. The
-// constructor comes last because the game's lambda types are numbered in that order.
+// gfx::DarknessFilter: the dark of the unlit rooms, the light around the player and the filter shadows.Keep
+// the functions in this order: the names of the file's lambdas are numbered by it.
 
 #include "gfx/darkness_filter.h"
 
@@ -66,8 +66,7 @@ const DarknessEventComponent::MaskType* GetMaskType(const element::Element* e) {
 }
 
 /**
- * The SDK's VectorSinCosEst with its polynomial steps in another order, which gives the order of the operands
- * below.
+ * The sine and cosine of four angles in radians: the SDK's VectorSinCosEst with its steps in another order.
  */
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
@@ -135,10 +134,7 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
 }
 
 /** The same rotation as calc() has it. */
-// FAKE: the statement order. The whole sine comes first, then the cosine, each step a value of its own (their
-// order decides the order of the original's constants and products). Each lane of the cosine comes before the
-// sine's, the second row pair's zip and x lanes come after the first product, and each zip is one shuffle of
-// the two vectors, so that the original's operand order comes out in all three copies.
+// FAKE: the order of the statements.
 inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(v._v, Float1Divided2Pi);
@@ -205,9 +201,7 @@ inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
 }
 
 /** The SDK's MatrixLookAtRightHanded. */
-// FAKE: the statement order. The eye is negated once, before the last axis (which gives the original's
-// registers to the long-lived constants), and each dot product goes into its axis before the next one is
-// taken.
+// FAKE: the order of the statements.
 inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     using namespace ::nn::util::neon;
     float lengthSquared;
@@ -607,7 +601,6 @@ void DarknessFilter::calc() {
                                             vgetq_lane_f32(m_Lights[i].m_Position._v, 1),
                                             vgetq_lane_f32(m_Lights[i].m_Position._v, 2), m_Lights[i].m_Radius));
     }
-    // Both groups are read whole before they are stored.
     f32 fadeEnable = Flag(m_CustomFadeEnable);
     f32 fadeWidth = m_FadeWidth;
     f32 fadeExp = m_FadeExp;
@@ -987,7 +980,7 @@ void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
     if (count >= 1) {
         SetDarknessView(*m_Manager->m_Renderer, *m_Camera);
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
     if (m_Applied.m_MasksNearReceivers) {
@@ -1001,19 +994,19 @@ void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
         if (count >= 1) {
             SetDarknessView(*m_Manager->m_Renderer, *m_Camera);
             m_Manager->m_Renderer->clearDrawCache();
-            m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         }
     }
 }
 
 /**
- * Draws the shapes of shader type 0x2c (the darkness models: the hands and what the events place) into the
- * colour buffer, with their alpha left alone. Inlined into draw.
+ * Draws the shapes of RENDER_CATEGORY_DARKNESS_HAND (the darkness models: the hands and what the events
+ * place) into the colour buffer, with their alpha left alone. Inlined into draw.
  */
 void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) { return e->m_ShaderType == 0x2c; }, 0);
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_DARKNESS_HAND; }, 0);
     if (count < 1) {
         return;
     }
@@ -1030,7 +1023,7 @@ void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
     }
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     SetAlphaMask(buffer, false);
 }
 
@@ -1216,8 +1209,7 @@ DarknessFilter::DarknessFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(3)), m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
       m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),
       m_SpecialLightIntensity(1.0f), m_IsStarted(false), m_EventPlayer(new EventPlayer) {
-    // FAKE: the original numbers one more lambda before the samplers' and none of its code is left; this one,
-    // called in place, takes its number ($_3).
+    // FAKE: a function object that does nothing; it keeps the numbering of the file's lambdas.
     [] {}();
     m_IsEventReady = true;
     m_ChecksUnlocked = true;

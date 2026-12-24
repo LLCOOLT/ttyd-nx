@@ -16,8 +16,8 @@ namespace {
 char s_Path[0x100];
 
 /**
- * Whether the style fonts 2 to 6 (and their aliases) of `language` are the pair fonts of its own script
- * (nn::settings::Language 6, 7, 11, 15 and 16).
+ * Whether the style fonts 2 to 6 (and their aliases) of `language` are pair fonts of its own script: true for
+ * Chinese and Korean.
  */
 bool UsesPairFonts(s32 language) {
     switch (language) {
@@ -73,7 +73,7 @@ void Manager::load() {
         }
         snprintf(s_Path, sizeof(s_Path), "contents:/font/%s", entry.name);
         size_t length = strlen(s_Path);
-        // FAKE: ptrtoint + add with length on the left to match `add x8, x0, x20`.
+        // FAKE: the address is added up as an integer, with the length first.
         if (strcmp(reinterpret_cast<const char*>(length + reinterpret_cast<uintptr_t>(s_Path)) - 6, ".bffnt") == 0) {
             s32 baselinePos = entry.param;
             BitmapFontFile* file = fs::g_Manager->open<BitmapFontFile>(s_Path, &fs::g_Memory);
@@ -104,8 +104,8 @@ void Manager::main() {
             pairFont(2).SetFont(&pairFont(0), m_Files[1]->getFont());
             // Pair font 4 (file 3's style) is left unpaired in every language.
             switch (static_cast<s32>(sys::g_Language)) {
-            case 6:
-            case 15: {
+            case nn::settings::Language_Chinese:
+            case nn::settings::Language_SimplifiedChinese: {
                 u32 first = 0x4e00;
                 u32 last = 0x9fef;
                 SetCodeRange(m_Files[23], 1, &first, &last);
@@ -126,7 +126,7 @@ void Manager::main() {
                 pairFont(11).SetAlternateChar(0x25a1);
                 break;
             }
-            case 7:
+            case nn::settings::Language_Korean:
                 PAIR_WITH_HANGUL(pairFont(3), m_Files[2], m_Files[28]);
                 pairFont(3).SetAlternateChar(0x25a1);
                 PAIR_WITH_HANGUL(pairFont(5), m_Files[4], m_Files[30]);
@@ -134,8 +134,8 @@ void Manager::main() {
                 PAIR_WITH_HANGUL(pairFont(6), m_Files[5], m_Files[31]);
                 pairFont(6).SetAlternateChar(0x25a1);
                 break;
-            case 11:
-            case 16:
+            case nn::settings::Language_Taiwanese:
+            case nn::settings::Language_TraditionalChinese:
                 PAIR_WITH_IDEOGRAPHS(pairFont(3), m_Files[18], m_Files[2]);
                 pairFont(3).SetAlternateChar(0x25a1);
                 PAIR_WITH_IDEOGRAPHS(pairFont(5), m_Files[20], m_Files[4]);

@@ -3,7 +3,10 @@
 // The fixed data of the battle unit kinds and the units they place, defined by the data files under
 // src/wld/btl/unit/{boss,enemy,mario,mapobj,npc,party}. Each file holds a kind's UNITFIXDATA, its
 // data tables (data::BATTLEDATA, wld/btl/unit/btlunit.h) and the ENTRYUNITs of the units it summons.
-// The files' static initialisers fill them all; the battle data module registers them by name.
+// The files' static initialisers fill them all; the battle data module registers them by name (g_UnitFixDataTable
+// by the kind's Japanese name, g_EntryUnitTable and g_BattleDataTable by the variable's name, in
+// src/wld/btl/data/). The strings name script functions and rows of the battle's data files. What a unit does is
+// in its scripts, which are not part of this repository.
 
 #include "math/vector.h"
 #include "types.h"
@@ -22,17 +25,19 @@ namespace data {
  * g_UnitFixDataTable, registered under the kind's Japanese name).
  */
 struct UNITFIXDATA {
-    UNITFIXDATA(const char* basicParam, u32 flags, const char* registStatus, u8 group, const char* parts,
+    UNITFIXDATA(const char* basicParam, u32 attribute, const char* registStatus, u8 partsNum, const char* parts,
                 const char* initEvent, BATTLEDATA* dataTable)
-        : m_BasicParam(basicParam), m_Flags(flags), m_RegistStatus(registStatus), m_Group(group), m_Parts(parts),
-          m_InitEvent(initEvent), m_DataTable(dataTable), pad_38(0) {}
+        : m_BasicParam(basicParam), m_Attribute(attribute), m_RegistStatus(registStatus), m_PartsNum(partsNum),
+          m_Parts(parts), m_InitEvent(initEvent), m_DataTable(dataTable), pad_38(0) {}
 
     // The names of the kind's entries in g_UnitDataTable ("ENEMY_KURIBOO_BASIC_PARAM") and
     // g_RegistTable.
     const char* m_BasicParam;
-    u32 m_Flags;
+    // The attributes the unit starts with (unit::UNITATTR_*).
+    u32 m_Attribute;
     const char* m_RegistStatus;
-    u8 m_Group;
+    // The number of its parts.
+    u8 m_PartsNum;
     // The name of the kind's parts in g_UnitPartsFixDataTable.
     const char* m_Parts;
     // The event the unit starts with.

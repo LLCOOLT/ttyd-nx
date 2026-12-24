@@ -36,7 +36,7 @@ static bool CompareAnimNames(const AnimTableEntry& a, const AnimTableEntry& b) {
     return strcmp(a.m_Name.c_str(), b.m_Name.c_str()) < 0;
 }
 
-/** An empty table. */
+/** An empty table for `file`. */
 AnimTable::AnimTable(fs::ResFile* file) : m_File(file), pad_20(), m_AnimCount(0), m_EntryCount(0) {}
 
 AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : AnimTable(file) {
@@ -119,8 +119,7 @@ void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
         if (name[end] == '.') {
             break;
         }
-        // Kept (possibly original): [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end tests
-        // '.' first (cmp + ccmp, loop unrotated as the original); without it the tests are lowered 0-first.
+        // Kept (possibly original): [[unlikely]] decides which of the two characters is tested first.
         if (name[end] == '\0') [[unlikely]] {
             break;
         }

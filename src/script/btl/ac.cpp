@@ -140,7 +140,6 @@ static void HelpDispOn() {
     as::Context::current()->done();
 }
 
-
 /** Hides the help text of the action command. */
 static void HelpDispOff() {
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
@@ -608,8 +607,10 @@ static const s32 WEAPON_AC_LEVEL_MAX = 7;
 // The level of Mario's guard without badges.
 static const s32 GUARD_LEVEL_BASE = 3;
 
-// The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the native is
-// then left without done()).
+/**
+ * The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the native is then
+ * left without done()).
+ */
 // FAKE: always_inline.
 __attribute__((always_inline)) static inline f32 GetMarioGuardFrame(const char* name) {
     data::WeaponAC* weaponAC = (*data::g_WeaponACTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
@@ -767,7 +768,7 @@ static void ACHelpSetHelp(const as::string& msg) {
 }
 
 /** The display object of action command `type` (ACTYPE_*), or null. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) wld::btl::ui::UIBase* GetACUI(s32 type) {
     switch (type) {
     case ac::ACTYPE_TIMING_A:

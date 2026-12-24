@@ -1,4 +1,4 @@
-// The battle unit data file enemy/fire_bros: fixed data for the battle data module.
+// The battle unit data file enemy/fire_bros (Fire Bro): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -13,8 +13,8 @@ data::BATTLEDATA fire_bros_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_fire_bros("ENEMY_FIRE_BROS_BASIC_PARAM", 0, "ENEMY_FIRE_BROS_REGIST_STATUS", 7, "fireBros_parts",
-                                 "fireBros_init_event", fire_bros_data_table);
+data::UNITFIXDATA unit_fire_bros("ENEMY_FIRE_BROS_BASIC_PARAM", UNITATTR_NULL, "ENEMY_FIRE_BROS_REGIST_STATUS", 7,
+                                 "fireBros_parts", "fireBros_init_event", fire_bros_data_table);
 
 }  // namespace enemy
 }  // namespace unit

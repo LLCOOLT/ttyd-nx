@@ -21,6 +21,13 @@ class BTLUNIT;
 struct UnitWork;
 }  // namespace unit
 
+// BattleWork::m_SeqInit's steps (GameCube TTYD's SEQ_INIT values).
+const s32 BTLSEQ_INIT_START = 0x1000000;
+const s32 BTLSEQ_INIT_UNIT_SETUP = 0x1000001;
+const s32 BTLSEQ_INIT_WAIT_INIT_EVENT = 0x1000002;
+const s32 BTLSEQ_INIT_STEP_3 = 0x1000003;
+const s32 BTLSEQ_INIT_STEP_4 = 0x1000004;
+const s32 BTLSEQ_INIT_END = 0x1000005;
 // The steps of BattleWork::m_SeqMove (CommandWork::seqMove) and m_SeqAct (seqAct), as GameCube
 // TTYD numbers them.
 const s32 BTLSEQ_MOVE_START = 0x5000000;

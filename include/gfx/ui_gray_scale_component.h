@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::UiGrayScaleComponent (RTTI name): draws a model in grey, the whole model at one rate or each material
+// gfx::UiGrayScaleComponent: draws a model in grey, the whole model at one rate or each material
 // at its own. The rate goes to every shape's effect parameters. Member names are invented.
 
 #include <memory>

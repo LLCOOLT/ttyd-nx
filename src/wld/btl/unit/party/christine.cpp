@@ -1,9 +1,9 @@
-// The battle unit data file party/christine: fixed data for the battle data module.
+// The battle unit data file party/christine (Goombella): fixed data for the battle data module, and her tattles.
 
 #include <string>
-#include "fake.h"
 
 #include "as/string.h"
+#include "fake.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "ui/hud/monosiri.h"
@@ -12,6 +12,7 @@
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui_monosiri_view.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/dictionary.h"
 #include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 #include "wld/btl/work.h"
@@ -29,13 +30,13 @@ namespace party {
 as::string ChristineGetTattle(u32 id, s32 partsId) {
     std::string kind;
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
-    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time;
-    // without it the null path is dropped when the import's BTLUNIT type differs.
+    // FAKE: an empty barrier, so that the compiler keeps the case of no unit, although it would crash here.
     FAKE_BARRIER();
     kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
 }
 
+/** Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on). */
 void ChristineSetTattleFlag(u32 id) {
     std::string kind;
     kind = g_BattleWork->getUnit(id)->m_Kind;
@@ -51,40 +52,38 @@ static inline void CloseMonosiriView(ui::UIMonosiriView* view) {
 
 /**
  * One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit work
- * CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2 waits a frame (3), 4
- * closes the window (5), 5 waits until it is closed (6).
+ * CHRISTINE_WORK_DICTIONARY. The window shows the kind of the unit `targetId`; the part is not used.
  */
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BattleWork* work = g_BattleWork;
     BTLUNIT* unit = BattleGetUnitPtr(work, id);
-    // FAKE: the assume is a use of `unit` that is no load, so the null result of BattleGetUnitPtr's
-    // range test stays after the inlining at the link (main reads through the null pointer there).
-    // An empty asm does the same, but the switch's table is not compressed then.
+    // FAKE: says that `unit` is not null. Without it the compiler drops the case of no unit, which the original has
+    // although it would crash here.
     FAKE_ASSUME_NOT_NULL(unit);
     UnitWork& uw = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
     s32 step = uw.getInt();
     switch (step) {
-    case 1: {
+    case DICTIONARY_STEP_OPEN: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, targetId);
         // FAKE: as above, for `target`.
         FAKE_ASSUME_NOT_NULL(target);
         view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
-        step = 2;
+        step = DICTIONARY_STEP_OPENED;
         break;
     }
-    case 2:
-        step = 3;
+    case DICTIONARY_STEP_OPENED:
+        step = DICTIONARY_STEP_SHOWN;
         break;
-    case 4: {
+    case DICTIONARY_STEP_CLOSE: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         CloseMonosiriView(view);
-        step = 5;
+        step = DICTIONARY_STEP_CLOSING;
         break;
     }
-    case 5: {
+    case DICTIONARY_STEP_CLOSING: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
-        step = view->m_State == ui::MONOSIRI_VIEW_STATE_NONE ? 6 : 5;
+        step = view->m_State == ui::MONOSIRI_VIEW_STATE_NONE ? DICTIONARY_STEP_CLOSED : DICTIONARY_STEP_CLOSING;
         break;
     }
     }
@@ -92,7 +91,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
 }
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_NORMAL_JUMP",
     "PARTY_WEAPON_PKR_MONOSIRI",
@@ -100,11 +99,8 @@ __attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_KISS",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyChristine_weapons);
 }
@@ -122,8 +118,9 @@ data::BATTLEDATA christine_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_christine("PARTY_CHRISTINE_BASIC_PARAM", 0x2000000, "PARTY_CHRISTINE_REGIST_STATUS", 1,
-                                 "unitpartsdata_Party_Christine", "partyChristine_init_event", christine_data_table);
+data::UNITFIXDATA unit_christine("PARTY_CHRISTINE_BASIC_PARAM", UNITATTR_HPGaugeOff, "PARTY_CHRISTINE_REGIST_STATUS",
+                                 1, "unitpartsdata_Party_Christine", "partyChristine_init_event",
+                                 christine_data_table);
 
 }  // namespace party
 }  // namespace unit

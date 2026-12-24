@@ -3,9 +3,8 @@
 
 #include "as/context.h"
 #include "as/handle.h"
-// FAKE: the handle assignment made visible to this unit's own optimisation, so that
-// StopWait::update's erase of the restarted stops needs no reload of the vector's begin (main moves
-// the restarts with the assignment inlined and the erase based at the element).
+// FAKE: the handle's assignment is defined in this file too, so that StopWait::update's move of the stops has
+// it inlined.
 namespace as {
 template <>
 inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
@@ -121,7 +120,7 @@ inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
 #include <limits>
 #include "player_local.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class wld::base::StateManager<wld::fld::player::Player, wld::fld::player::PlayerStateId>;
 
 namespace wld {
@@ -177,7 +176,8 @@ f32 KoopaSwimDecelRate(Player* player) {
 }
 
 /** The model back to its plain motion ("通常") and its paper type, as the immediate ends leave it. */
-// FAKE: always_inline: main has it written out in each immediate end, the player read again after each call.
+// FAKE: always_inline: the game has it written out in each immediate end, the player read again after each
+// call.
 __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manager) {
     chr::ModelCtrl& motionLoads = manager->m_Player->m_ModelLoads;
     if (motionLoads.m_MotionSource != nullptr && std::strcmp(motionLoads.m_MotionName.c_str(), "通常") != 0) {
@@ -200,7 +200,7 @@ __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manag
 
 }  // namespace
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) f32 UpdateStickSpin(StickSpin& spin, f32 x, f32 y) {
     if (std::sqrt(x * x + y * y) > 0.5f) {
         f32 now = StickAngle(x, y);
@@ -267,14 +267,6 @@ static inline bool IsLinkAlive(const maplink::LinkNode* link) {
     return link != nullptr && link->m_Index != util::HANDLE_INDEX_NONE &&
            util::g_HandleSlots[link->m_Type][link->m_Index].object == link;
 }
-
-// Bits of PlayerKey::keys and PlayerKey::disabled that the mode changes test.
-const u32 BUTTON_PLANE_MODE = 0x200;
-
-const u32 BUTTON_ROLL_END = 0x80000;
-
-// The slit mode's button.
-const u32 BUTTON_SLIT_MODE = 0x400;
 
 PlayerStateManager::PlayerStateManager(Player* player) : StateManager(player, STATE_NUM), m_Player(player) {
     m_States[STATE_IDLE] = std::make_unique<state::Idle>("Idle", STATE_IDLE);
@@ -458,9 +450,7 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
 }
 
 /** Whether Mario is in the background or is Bowser in a side scrolling stage. */
-// FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
-// body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
-// flips.
+// FAKE: the inverse of Player::isPlainStage as a function of this file, for the order of its two cases.
 static inline bool IsFlatStage(const Player& player) {
     s32 type = player.m_Pera->m_Type;
     bool koopa = player.m_Koopa2D;
@@ -763,7 +753,7 @@ void PlayerStateManager::updateJumpData() {
         player = m_Player;
         s32 level = player->getKoopa2DLevel();
         if ((u32)level <= 3) {
-            FAKE_VALUE(level);  // FAKE: keeps the index signed (`sxtw`, as in main)
+            FAKE_VALUE(level);  // FAKE: keeps the index signed.
             player->m_Jump.data = FindJumpData(s_SwimJumpNames[level]);
             player->m_JumpDataOnce = true;
         }
@@ -930,23 +920,22 @@ void PlayerStateManager::checkModeChange() {
             s32 planes = pouch::g_PouchData->checkItem("ITEM_KEY_PLANE");
             player = m_Player;
             u32 disabled = player->m_Key.disabled;
-            if (planes > 0 && (player->m_Key.keys.trigger & BUTTON_PLANE_MODE) != 0 &&
-                (disabled & BUTTON_PLANE_MODE) == 0) {
+            if (planes > 0 && (player->m_Key.keys.trigger & KEY_PLANE_MODE) != 0 &&
+                (disabled & KEY_PLANE_MODE) == 0) {
                 // BUG: the ground eight units below is looked for, but the result is thrown away.
                 CollisionSegment segment(
                     math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, 0.1f, 0.0f))._v)),
                     math::Vec3(nn::util::neon::VectorZeroW((player->m_Position + math::Vec3(0.0f, -8.0f, 0.0f))._v)));
                 CollisionResult result;
-                g_CollisionScene->checkSegment(&result, segment, nullptr, 0x210b6e080110b1dull);
+                g_CollisionScene->checkSegment(&result, segment, nullptr, COL_FLAG_IGNORE_PLAYER_MASK);
             }
         }
-    } else if (((player->m_Key.keys.mask | player->m_Key.modeMask) & 1) == 0) {
+    } else if (((player->m_Key.keys.mask | player->m_Key.modeMask) & KEY_JUMP) == 0) {
         player->m_StatusFlags |= chr::STATUS_AIRBORNE;
         next = STATE_JUMP;
         if (g_Manager->m_Param->m_ShellTime > 0.0f) {
             Player* shell = m_Player;
-            // FAKE: main sets the jump state again right after reloading the player here, so the
-            // block does not end in the same `mov #5` as the other arm and is not tail-merged.
+            // FAKE: the jump state is set again here, so that this end stays apart from the other one.
             FAKE_VALUE(next);
             shell->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
         }
@@ -956,8 +945,8 @@ void PlayerStateManager::checkModeChange() {
     u32 hold = player->m_Key.keys.hold;
     u32 disabledButtons = player->m_Key.disabled;
     if (side == pouch::SIDE_KOOPA) {
-        if ((hold & BUTTON_KOOPA_BREATH) != 0) {
-            if ((disabledButtons & BUTTON_KOOPA_BREATH) == 0) {
+        if ((hold & KEY_KOOPA_BREATH) != 0) {
+            if ((disabledButtons & KEY_KOOPA_BREATH) == 0) {
                 next = STATE_KOOPA_BREATH;
             }
         }
@@ -995,8 +984,8 @@ void PlayerStateManager::checkModeChange() {
     }
     player = m_Player;
     u32 disabled = player->m_Key.disabled;
-    if (player->m_Pera->m_Type == chr::PERA_ROLL && (player->m_Key.keys.trigger & BUTTON_ROLL_END) != 0 &&
-        (disabled & BUTTON_ROLL_END) == 0) {
+    if (player->m_Pera->m_Type == chr::PERA_ROLL && (player->m_Key.keys.trigger & KEY_MODE_END) != 0 &&
+        (disabled & KEY_MODE_END) == 0) {
         if (canEndRollMode()) {
             next = STATE_ROLL_MODE_END;
         } else if (!m_Player->m_SystemCtrl->staying) {
@@ -1125,16 +1114,15 @@ s32 PlayerStateManager::updateStick(bool noX, bool noY) {
 
 /** Whether the jump button is pressed and not disabled. */
 static bool JumpPressed(const Player& player) {
-    return (player.m_Key.keys.trigger & BUTTON_JUMP) && !(player.m_Key.disabled & BUTTON_JUMP);
+    return (player.m_Key.keys.trigger & KEY_JUMP) && !(player.m_Key.disabled & KEY_JUMP);
 }
 
-/** Whether the Y-access mode is on (bit 0 of the flags and a non-zero mode). */
+/** Whether an access is offered that the jump's button takes. */
 static bool YAccessOn(const PlayerParam& param) {
-    return (param.m_YAccessFlags & 1) && param.m_YAccess;
+    return (param.m_YAccessFlags & KEY_JUMP) && param.m_YAccess;
 }
 
-// FAKE: weak: keeps function-attribute inference off it, so PlayerKey::update reads
-// keys.mask again after the call as main does.
+// FAKE: weak, so that PlayerKey::update reads the mask again after the call.
 __attribute__((weak)) bool PlayerStateManager::isStartJump() {
     if (m_Changed) {
         return false;
@@ -1155,7 +1143,7 @@ __attribute__((weak)) bool PlayerStateManager::isStartJump() {
 
 /** Whether the hammer button is not pressed or disabled. */
 static bool HammerBlocked(const Player& player) {
-    return !(player.m_Key.keys.trigger & BUTTON_HAMMER) || (player.m_Key.disabled & BUTTON_HAMMER);
+    return !(player.m_Key.keys.trigger & KEY_HAMMER) || (player.m_Key.disabled & KEY_HAMMER);
 }
 
 /** Whether the hammer may be swung. */
@@ -1182,8 +1170,8 @@ bool PlayerStateManager::isStartHipAttack() {
     }
     f32 speed = m_Player->m_Jump.params[0];
     if (speed > g_MoveWork.hipAttackSpeedMin && speed < g_MoveWork.hipAttackSpeedMax) {
-        bool btn = (m_Player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) != 0;
-        bool dis = !(m_Player->m_Key.disabled & BUTTON_HIP_ATTACK);
+        bool btn = (m_Player->m_Key.keys.trigger & KEY_HIP_ATTACK) != 0;
+        bool dis = !(m_Player->m_Key.disabled & KEY_HIP_ATTACK);
         bool ok = btn && dis;
         return ok && boots;
     }
@@ -1197,9 +1185,9 @@ bool PlayerStateManager::canBeginSlitMode() {
         Player* player = m_Player;
         if (!g_MoveWork.slitToggle) {
             PlayerKey& key = player->getKey();
-            can = decided = (key.keys.hold & BUTTON_SLIT_MODE) != 0 && (key.disabled & BUTTON_SLIT_MODE) == 0;
+            can = decided = (key.keys.hold & KEY_SLIT_MODE) != 0 && (key.disabled & KEY_SLIT_MODE) == 0;
         } else {
-            if ((player->m_Key.keys.trigger & BUTTON_SLIT_MODE) != 0) {
+            if ((player->m_Key.keys.trigger & KEY_SLIT_MODE) != 0) {
                 g_MoveWork.slitToggleOn = !g_MoveWork.slitToggleOn;
             }
             if (g_MoveWork.slitToggleOn) {
@@ -1207,8 +1195,7 @@ bool PlayerStateManager::canBeginSlitMode() {
             }
         }
     }
-    // FAKE: the address of m_Player taken separately on both paths, for main's merged pointer at
-    // the final event test.
+    // FAKE: the address of m_Player is taken on both ways, for the event test at the end.
     Player** owner;
     if (decided) {
         owner = &m_Player;
@@ -1270,7 +1257,7 @@ bool PlayerStateManager::canBeginSlitMode() {
             }
         }
         if (!narrow) {
-            FAKE_BARRIER();  // FAKE: keeps this test in one block of its own, not folded into the test above.
+            FAKE_BARRIER();  // FAKE: keeps this test apart from the one above.
             narrow = dist[0] + dist[1] < 2.4f;
         }
         if (narrow) {
@@ -1375,7 +1362,7 @@ u8 PlayerStateManager::updateHeight() {
     f32 y = player->m_Position.get_y();
     bool inRange = g_MoveWork.waterRange > 0.0f;
     bool belowSurface = y - g_MoveWork.waterBaseY < g_MoveWork.waterRange;
-    // FAKE: the annotation hides the value from the optimiser.
+    // FAKE: the annotation keeps the flag a number.
     bool notFalling = __builtin_annotation(static_cast<u8>(player->m_Jump.falling), "f") == 0;
     s32 nf = __builtin_annotation(static_cast<s32>(notFalling), "nf");
     s32 water0 = __builtin_annotation(nf & inRange, "w");
@@ -1526,8 +1513,8 @@ void PlayerStateManager::updateStickMove() {
     moveX *= scale;
     moveZ *= scale;
     m_Player->updatePosHistory(frames, math::Vec3(moveX, 0.0f, moveZ));
-    u32 material = m_Player->m_HitFootMaterials[0] - 0xb;
-    bool slippery = material < 0x39 && ((0x100000000008001ull >> material) & 1) != 0;
+    u32 material = m_Player->m_HitFootMaterials[0] - COL_MATERIAL_ICE;
+    bool slippery = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
     bool onSlide = slippery || collision::dbg::g_DebugFlag.m_SlideAlways;
     bool keep = onSlide && !collision::dbg::g_DebugFlag.m_NoSlide;
     if (keep) {
@@ -1636,8 +1623,7 @@ void PlayerStateManager::updateGroundMove() {
     }
     if (len > 0.0f) {
         if (relay != nullptr) {
-            // FAKE: the odds (the compiler's own guess is 0.625) only change how the block frequencies are rounded,
-            // which decides a tie between the registers of `halfFrames` and `move`.
+            // FAKE: a branch hint.
             if (__builtin_expect_with_probability(normal.get_y() != 0.0f, 1, 0.7)) {
                 // Along the slope: the direction projected onto the mesh's plane.
                 math::MoveDir(vec, 1.0f, m_Player->m_Dir);
@@ -1659,8 +1645,8 @@ void PlayerStateManager::updateGroundMove() {
     m_Player->updatePosHistory(halfFrames, vec);
     Player* player = m_Player;
     // Slippery ground (the foot materials 11, 26 and 67) or the debug switch: the slide instead.
-    u32 material = player->m_HitFootMaterials[0] - 0xb;
-    bool slippery = material < 0x39 && ((0x100000000008001ull >> material) & 1) != 0;
+    u32 material = player->m_HitFootMaterials[0] - COL_MATERIAL_ICE;
+    bool slippery = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
     bool slide = slippery || collision::dbg::g_DebugFlag.m_SlideAlways;
     bool keep = slide && !collision::dbg::g_DebugFlag.m_NoSlide;
     if (keep) {
@@ -1705,8 +1691,7 @@ static inline f32 DownDokanDistance(const math::Vec3& pos, const math::Vec3& cen
     return math::Vec3Static::Distance(p, center);
 }
 /** A copy of a shape of the map's collision data. */
-// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
-// which the implicit copy does not do.
+// FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -1784,7 +1769,7 @@ void PlayerStateManager::checkArea(Player* player) {
             u32 tooFar = 1;  // at the pipe's height, but not over it
             {
                 ShapeCopy shape = GetAabb(shapes, index);
-                // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main loads the whole vector.
+                // FAKE: the centre is three floats in c_b_shape_data.h; here the whole vector is read.
                 const math::Vec3& center = *reinterpret_cast<const math::Vec3*>(&shape.m_Aabb->m_Center);
                 if (*shape.m_Mark != 0xff || player->m_Position.get_y() - 0.5f < center.get_y() ||
                     player->m_Position.get_y() - 5.0f > center.get_y()) {
@@ -1800,7 +1785,7 @@ void PlayerStateManager::checkArea(Player* player) {
                     tooFar = 0;
                 }
             }
-            FAKE_VALUE(tooFar);  // FAKE: the flag stays a whole register, tested as `cbnz`.
+            FAKE_VALUE(tooFar);  // FAKE: keeps the flag a number.
             if (tooFar != 0) {
                 continue;
             }
@@ -1818,8 +1803,7 @@ void PlayerStateManager::checkArea(Player* player) {
     if (ctrl->downDokanEntered && !(dist < leave) && player->m_MoveSpeed != 0.0f) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = false;
-    // FAKE: the constant_p test (always true) goes away only in the link; until then the distance test
-    // below is not folded with the one above.
+    // FAKE: the first test is always true; it keeps the test of the distance apart from the one above.
     } else if (!__builtin_constant_p(dist) && dist < leave) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = true;
@@ -1897,13 +1881,12 @@ void PlayerStateManager::postCollisionCommon() {
     }
     player = m_Player;
     // The slippery grounds (materials 11, 26 and 67), or any ground when the setting says so.
-    u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
-    bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
+    u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
+    bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
     bool slide = ice || flags.m_SlideAlways;
     bool keep = slide && !flags.m_NoSlide;
-    // FAKE: FAKE_ORDER_FLAG keeps the or as airborne | rising (Reassociate otherwise puts the
-    // later-loaded rising flag first; main `orr w10, w11, w10`).
+    // FAKE: FAKE_ORDER_FLAG keeps the order of the two flags.
     if (keep && (player->m_SlideWithStick || level == 0) &&
         !(FAKE_ORDER_FLAG(player->m_HitObj->m_Airborne) | player->m_HitObj->m_Rising)) {
         player->m_MoveSpeed = 0.0f;
@@ -1924,7 +1907,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     entry.mode = 2;
     std::string& own = this->name;
     bool take;
-    // FAKE: branch weight. Main lays the `take = false` block out before this reset.
+    // FAKE: a branch hint.
     if ((!stopped || restarting) && __builtin_expect_with_probability(request, 1, 0.7) == 0) {
         nextNoWaitAccess = false;
         this->priority = 0;
@@ -2048,7 +2031,7 @@ void StopWait::update(Player* player) {
             stop->partyAbilityStop = player->getStateManager()->m_Current->m_Id == STATE_PARTY_ABILITY;
             player->m_StateManager->change(STATE_STOP);
             player->m_MoveSpeed = 0.0f;
-            player->m_StatusFlags |= (stop->flags & STOP_WAIT_NO_HIT) != 0 ? 0x50000 : 0x40000;
+            player->m_StatusFlags |= (stop->flags & STOP_WAIT_NO_HIT) != 0 ? chr::STATUS_NO_CTRL | chr::STATUS_NO_TOUCH : chr::STATUS_NO_CTRL;
             stop->stopped = true;
             if (stop->priority <= 300) {
                 player->m_Flags->event |= EVENT_STEALTH;
@@ -2092,7 +2075,7 @@ void StopWait::update(Player* player) {
         if (current == nullptr || current->m_Id != STATE_STOP) {
             return;
         }
-        player->m_StatusFlags &= 0xeff87fff;
+        player->m_StatusFlags &= ~STATUS_STOP_MASK;
         player->m_SystemCtrl->stopHold = false;
         stop->nextNoWaitAccess = false;
         stop->priority = 0;
@@ -2109,7 +2092,7 @@ void StopWait::update(Player* player) {
         return;
     }
     // In the air, the first frame only lets the player fall.
-    if ((player->m_HitResultFlags & 0x10000) == 0 && (stop->flags & STOP_WAIT_AIR) == 0) {
+    if ((player->m_HitResultFlags & HIT_MAP) == 0 && (stop->flags & STOP_WAIT_AIR) == 0) {
         player->m_StatusFlags &= ~chr::STATUS_NO_HIT_MAP;
         stop->flags |= STOP_WAIT_AIR;
         return;
@@ -2132,7 +2115,7 @@ void StopWait::update(Player* player) {
         }
     }
     player->m_MoveSpeed = 0.0f;
-    player->m_StatusFlags &= 0xeff87fff;
+    player->m_StatusFlags &= ~STATUS_STOP_MASK;
     player->m_SystemCtrl->stopHold = false;
     stop->nextNoWaitAccess = false;
     stop->priority = 0;

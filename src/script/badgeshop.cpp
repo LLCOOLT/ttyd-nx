@@ -38,6 +38,7 @@
 #include "ui/hud/balloon.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
+#include "ui/hud/win_root.h"
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "wld/fld/item/data.h"
@@ -57,7 +58,7 @@ namespace badgeshop {
 // The number of goods of the badge shop (its price units "Unit_Price0" to "Unit_Price4").
 const s32 GOODS_MAX = 5;
 
-/** The badge shop in use (0xf8 bytes). Only what the natives use is mapped. */
+/** The badge shop in use (0xf8 bytes). Unknown: the members without a name; no native uses them. */
 struct ShopWork {
     u16 flags;                  // 0x00
     /** Bit 0 of each is set once the goods is sold (GetBargainZaikoCount counts the others). */
@@ -191,7 +192,7 @@ static inline s32 GetStockKind(const u8* bits, s32 index) {
 
 /** How many of the badge at `index` the table `bits` holds, 0 to 3. */
 // FAKE: a copy of badgeshop::GetKind that returns u16 and sets the shift before the mask. This gives
-// the original's order of the operands where the result is added up.
+// the game's order of the operands where the result is added up.
 static inline u16 GetThrowKind(const u8* bits, s32 index) {
     s32 slot = index & 3;
     s32 shift;
@@ -325,7 +326,7 @@ static void PointWinDisp(ui::hud::CounterEntry* win);
 
 namespace ui {
 namespace hud {
-// Kept (possibly original): hidden visibility, the original reaches it directly.
+// Kept (possibly original): hidden visibility: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -358,8 +359,8 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
 }
 
 /** Layer::show() and Layer::hide(), written out for name_disp_all. */
-// FAKE: FAKE_NEW_BLOCK keeps the end of the loop and the scissor tests in two blocks until the
-// registers are given out; otherwise the price is read again one block later.
+// FAKE: FAKE_NEW_BLOCK keeps the end of the loop and the scissor tests apart; otherwise the price is read
+// again later than in the game.
 static inline void ShowLayer(ui::Layer* layer) {
     for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
@@ -389,8 +390,8 @@ static inline void HideLayer(ui::Layer* layer) {
 }
 
 /** The item in the slot of `handle`, or null. The slot is known to be taken: no test for an empty handle. */
-// FAKE: outside the anonymous namespace. Inside it the optimiser passes the handle's fields by value
-// and reads its serial number before the slot.
+// FAKE: outside the anonymous namespace, or the optimiser passes the handle's fields one by one and reads
+// them in another order.
 inline wld::fld::item::Item* GetSlotItem(const wld::fld::item::ItemHandle& handle) {
     u32 index = handle.m_Index;
     const util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][index];
@@ -477,8 +478,8 @@ void name_disp_all() {
             float32x4_t pos = vsetq_lane_f32(0.0f, item.get()->m_Position._v, 3);
             ui::Layer* l = layer;
             ui::BindModel* m = l->m_Model;
-            // FAKE: the annotation hides the pointer (as in shop's $_1), so GVN cannot forward the tested null into the
-            // scale store and drop the test; __builtin_annotation avoids INLINEASM scheduling effects.
+            // FAKE: the annotation hides the pointer, so that the test for a missing layer is not dropped
+            // because of the write through it.
             l = reinterpret_cast<ui::Layer*>(__builtin_annotation(reinterpret_cast<uintptr_t>(l), "fake"));
             if (m != nullptr) {
                 m->m_Translate = pos;
@@ -500,8 +501,8 @@ inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 le
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`. */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
     msg::pm2::InsertValues values;
     values.values[0] = price;
@@ -567,7 +568,7 @@ static void Setup() {
                 wld::fld::item::SetupParam param;
                 // The first field of SetupParam holds the map; it has no name yet.
                 std::memcpy(param.pad_0, &gmap, sizeof(gmap));
-                param.entryKind = 1;
+                param.fromType = 1;
                 param.name = name;
                 param.itemId = data->id;
                 param.pos = math::Vec3(world.val[3]);
@@ -608,7 +609,7 @@ static void Setup() {
     }
 
     /**
-     * The shop's three windows: name, list and points. Not const: the original reads the rectangles from the
+     * The shop's three windows: name, list and points. Not const: the game reads the rectangles from the
      * table at run time.
      */
     static ui::hud::CounterDesc s_WindowDescs[3] = {
@@ -738,7 +739,7 @@ static void ListWinMain(ui::hud::CounterEntry* win) {
 }
 
 /** The help text, as UTF-8. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 namespace msg {
 namespace pm2 {
@@ -790,7 +791,6 @@ static void PointWinDisp(ui::hud::CounterEntry* win) {
     }
 }
 
-
 /** Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
 static inline void OpenCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
@@ -812,8 +812,8 @@ static inline void CloseCounterEntry(s32 index) {
 }
 
 /** The loaded script called `name`, or an empty handle. */
-// FAKE: the body of as::Manager::findScript, to have it inlined here; the manager's own stays a call
-// for its other callers.
+// FAKE: a copy of as::Manager::findScript, to have it inlined here; the manager's own stays a call for its
+// other callers.
 static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();
@@ -829,8 +829,7 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
 }
 
 /**
- * The balloon over the goods `index` (an item "bdg%d"), with the cursor's sound. A function of its own, so
- * that its by-value arguments share stack slots with ShopMain's locals.
+ * The balloon over the goods `index` (an item "bdg%d"), with the cursor's sound.
  */
 static void OpenItemBalloon(s32 index) {
     math::Vec3 pos = math::Vec3Static::Zero();
@@ -896,7 +895,7 @@ static void ShopMain() {
     wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
     if (access) {
         // FAKE: keeps the settings' two reads (here for m_BalloonShown, below for m_ShellTime) from being
-        // joined into one above the test.
+        // merged into one above the test.
         FAKE_BARRIER();
     } else {
         if (players->m_Param->m_ShellTime > 0.0f) {
@@ -920,7 +919,7 @@ static void ShopMain() {
     do {
         if (s_Work.flags & 2) {
             as::Context* ctx = s_Work.mainEvt.get();
-            if (ctx == nullptr || ctx->m_State != 1) {
+            if (ctx == nullptr || ctx->m_State != as::Context::STATE_RUNNING) {
                 s_Work.flags &= ~2u;
                 if (s_Work.buyItem != "ITEM_NULL") {
                     s_Work.soldOut[s_Work.cursor] |= 1;
@@ -940,7 +939,7 @@ static void ShopMain() {
                 s_Work.selected = -1;
             }
             cur = s_Work.selected;
-            if (cur == -1 || stopped || !(trig & 0x100u)) {
+            if (cur == -1 || stopped || !(trig & ui::hud::WIN_KEY_A)) {
                 break;
             }
             mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
@@ -954,7 +953,7 @@ static void ShopMain() {
             s_Work.selected = -1;
             s_Work.flags |= 2u;
             s_Work.buyItem = "ITEM_NULL";
-            // FAKE: something after the call in its block, so that the string's address is set up
+            // FAKE: no code; something has to follow the call here, so that its text argument is set up
             // before buyItem's.
             FAKE_BARRIER();
         }
@@ -1017,8 +1016,8 @@ static void ShopMain() {
         std::sprintf(name, "bdg%d", static_cast<s32>(i));
         wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
         wld::fld::item::Item* p = item.get();
-        // FAKE: the annotation hides the pointer (as in name_disp_all), so the handle's validity tests are not threaded
-        // past the sold test.
+        // FAKE: the annotation hides the pointer, so that the handle's tests are not joined with the sold
+        // test.
         p = reinterpret_cast<wld::fld::item::Item*>(__builtin_annotation(reinterpret_cast<uintptr_t>(p), "fake"));
         if ((s_Work.soldOut[i] & 1) && p != nullptr) {
             p->hide();

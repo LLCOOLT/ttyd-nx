@@ -4814,7 +4814,7 @@ void AudienceWork::setupMember(s32 no, s32 kind, s32 status) {
     // The kind's model, loaded once.
     if (member->m_ModelName != nullptr && member->m_Model.get() == nullptr) {
         member->m_SceneIndex = 5;
-        res::PushCategory(1);
+        res::PushCategory(res::RES_CATEGORY_BATTLE);
         char path[0x80];
         sprintf(path, "contents:/%s.bfres", member->m_ModelName);
         member->m_ModelRes = res::g_ResManager->load<res::ResModel>(path);

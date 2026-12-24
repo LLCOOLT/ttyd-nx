@@ -1,4 +1,4 @@
-// as::ContextHandle: the script's access to a context's local work variables.
+// as::ContextHandle: the script's access to a context's local work variables, and whether a context runs.
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -11,6 +11,7 @@ Variable& ContextHandle::getLW_Var(s32 no) const {
     return get()->m_LocalWork[no];
 }
 
+/** Whether `context` is registered in the handle table and runs. */
 bool IsRunningContext(const Context* context) {
     return context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
            g_HandleTable[context->m_HandleIndex].ptr == context &&

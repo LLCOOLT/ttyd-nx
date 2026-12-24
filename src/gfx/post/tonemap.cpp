@@ -1,4 +1,6 @@
-// gfx::post::Tonemap.
+// gfx::post::Tonemap: the tone mapping and vignette pass. At the end of the file are the cell lookups of
+// CCollisionScene::FaceLists: they belong to the collision code (include/global/c_collision_scene.h), but the
+// game has them in this place.
 
 #include "gfx/post/tonemap.h"
 
@@ -17,7 +19,7 @@ Tonemap::Tonemap(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     // One shader per vignette variant, without and with the exponent curve.
-    // Kept (possibly original): the loop stays rolled, as in the original.
+    // Kept (possibly original): the pragma keeps the loop from being unrolled.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < VARIANT_COUNT; i++) {
         m_LinearShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
@@ -215,8 +217,7 @@ s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
  * The cell of the collision grid's tree that holds a box: the smallest one that contains both corners in
  * `code`.
  */
-// FAKE: noinline: the original calls it out of line from CollisionStep::checkMeshes and
-// FaceLists::GetEntries.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);

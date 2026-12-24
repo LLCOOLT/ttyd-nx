@@ -1,4 +1,4 @@
-// The aiming display of Koops's and Bobbery's shots (unit wld/btl/ui/ui_shot_target).
+// The aiming display of Koops's and Bobbery's shots.
 
 #include "wld/btl/ui/ui_shot_target.h"
 

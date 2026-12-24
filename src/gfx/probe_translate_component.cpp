@@ -1,4 +1,4 @@
-// gfx::ProbeTranslateComponent.
+// gfx::ProbeTranslateComponent: moves the light probes along with a locator of a model.
 
 #include "gfx/model_component.h"
 
@@ -21,7 +21,7 @@ void ProbeTranslateComponent::calc() {
     Renderer* renderer = g_Manager->m_Renderer;
     if (renderer->m_ProbeFollowMode != 0) {
         if (renderer->m_ProbeFollowMode == 1) {
-            // FAKE: the original copies the 16 bytes from the locator's world position on.
+            // FAKE: the locator's position is copied as a whole vector, with the number behind it.
             renderer->m_ProbeFollowPosition = *reinterpret_cast<const nn::util::Vector3fType*>(&m_Locator->m_WorldPos);
         }
     } else {

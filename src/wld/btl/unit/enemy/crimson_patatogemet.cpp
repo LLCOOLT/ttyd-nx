@@ -1,4 +1,5 @@
-// The battle unit data file enemy/crimson_patatogemet: fixed data for the battle data module.
+// The battle unit data file enemy/crimson_patatogemet (Red Spiky Parabuzzy): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +16,7 @@ data::BATTLEDATA crimson_patatogemet_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_crimson_patatogemet("ENEMY_CRIMSON_PATATOGEMET_BASIC_PARAM", 0x4,
+data::UNITFIXDATA unit_crimson_patatogemet("ENEMY_CRIMSON_PATATOGEMET_BASIC_PARAM", UNITATTR_Fly,
                                            "ENEMY_CRIMSON_TOGEMET_REGIST_STATUS", 1, "crimson_patatogemet_parts",
                                            "crimson_patatogemet_init_event", crimson_patatogemet_data_table);
 

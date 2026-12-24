@@ -225,10 +225,12 @@ static Mtx43 MakeRotation(const Vec3& radian) { return Mtx43::MakeRotation(radia
 static Mtx43 LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     return Mtx43::LookAtRightHanded(position, target, upward);
 }
+
 /** The matrix of a camera at `position` that looks in a direction. */
 static Mtx43 LookToRightHanded(const Vec3& position, const Vec3& direction, const Vec3& upward) {
     return Mtx43::LookToRightHanded(position, direction, upward);
 }
+
 /** The matrix for a view in perspective, with the angle of the view and the shape of the picture. */
 static Mtx44 PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip) {
     return Mtx44::PerspectiveFieldOfViewRightHanded(fieldOfView, aspectRatio, nearClip, farClip);

@@ -1,7 +1,7 @@
 #pragma once
 
-// mov::MovieDrawObj (RTTI name): the render object that draws the frames of a movie. Only the
-// members its destructor, calc and draw's first steps use are mapped; their names are invented.
+// mov::MovieDrawObj: the render object that draws the frames of a movie. The members' names are
+// invented.
 
 #include <list>
 #include <memory>
@@ -73,8 +73,7 @@ public:
     gfx::util::Sampler m_Sampler;                     // 0xa68
     // The pair of planes the next frame is copied into (0 or 1).
     s32 m_WriteIndex = 0;  // 0xae8
-    // 0xaec: negative until a frame can be shown (mov::CanStartRendering); else the pair of
-    // planes shown.
+    // 0xaec: negative until a frame can be shown (mov::CanStartRendering); then the pair of planes shown.
     s32 m_ShownIndex = -1;
     // Frames drawn since the frame list ran empty; past 3 the movie is taken to be done.
     s32 m_EmptyCount = 0;  // 0xaf0

@@ -13,9 +13,8 @@ class ResModel;
 class ResScript;
 class ResFile;
 
-// FAKE: main's getAs<ResModel/ResScript/ResFile> send every null case to one `mov x19, xzr` block,
-// the others let the slot's null test branch straight to the return. An empty asm in the shared
-// not-found path gives the first.
+/** Whether getAs<T> has one shared path for every way of finding nothing. */
+// FAKE: the game's getAs for models, scripts and files has it, for the other classes it does not.
 template <class T>
 struct GetAsSharedNull {
     static const bool value = false;
@@ -40,7 +39,7 @@ T* ResHandle::getAs() const {
         return static_cast<T*>(res);
     }
     if (GetAsSharedNull<T>::value) {
-        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+        // FAKE: keeps the compiler from splitting the shared path.
         FAKE_BARRIER();
     }
     return nullptr;

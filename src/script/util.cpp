@@ -13,7 +13,6 @@
 #include <random>
 #include <cmath>
 
-
 /** A random number from 0 to |max| - 1. */
 static s32 Randi(s32 max) {
     as::Context::current()->done();

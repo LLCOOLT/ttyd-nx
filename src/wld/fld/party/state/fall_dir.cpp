@@ -1,7 +1,6 @@
 // A partner's FallDir state (wld::fld::party::state::FallDir).
 
-// FAKE: sinf and cosf declared const before <cmath>, so the calls are the llvm.sin/llvm.cos intrinsics
-// (no errno) and Reassociate keeps `x * cos + z * sin` in source order, as main has it.
+// FAKE: sinf and cosf declared const (they set no errno here), which keeps the order of the products below.
 extern "C" float sinf(float) __attribute__((const));
 extern "C" float cosf(float) __attribute__((const));
 

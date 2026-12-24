@@ -1,4 +1,4 @@
-// The battle unit data file boss/cortez: fixed data for the battle data module.
+// The battle unit data file boss/cortez (Cortez): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -32,7 +32,7 @@ data::BATTLEDATA cortez_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_cortez("ENEMY_CORTEZ_BASIC_PARAM", 0x200000, "ENEMY_CORTEZ_REGIST_STATUS", 19,
+data::UNITFIXDATA unit_cortez("ENEMY_CORTEZ_BASIC_PARAM", UNITATTR_NoSpin, "ENEMY_CORTEZ_REGIST_STATUS", 19,
                               "bossCortez_parts", "bossCortez_init_event", cortez_data_table);
 
 }  // namespace boss

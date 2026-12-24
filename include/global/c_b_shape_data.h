@@ -187,10 +187,7 @@ public:
         return -1;
     }
 
-    /**
-     * The number of shapes of each list here and in every child. Inline: as linkonce_odr definitions
-     * they are not marked readonly, so their callers reload the children after each call.
-     */
+    /** The number of shapes of each list here and in every child. */
     u64 CountAabbs() const {
         u64 count = m_Aabbs.m_Count;
         for (u64 i = 0; i < m_Children.size(); i++) {

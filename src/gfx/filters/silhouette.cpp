@@ -1,5 +1,4 @@
-// gfx::filters::Silhouette: the outline of characters that stand behind something. draw comes before the
-// constructor because the game's lambda types are numbered in that order.
+// gfx::filters::Silhouette: the outline of characters that stand behind something.
 
 #include <cmath>
 #include <cstring>
@@ -53,7 +52,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
 
     if (m_HiddenMaskFlag != 0) {
         s32 picked = m_Scene->m_ElementManager->pickup(
-            [this](const element::Element* e) { return m_HiddenMaskFlag == e->m_ShaderType; }, 0);
+            [this](const element::Element* e) { return m_HiddenMaskFlag == e->m_RenderCategory; }, 0);
         if (picked == 0) {
             return;
         }
@@ -66,12 +65,12 @@ void Silhouette::draw(CommandBuffer& buffer) {
         buffer.current().SetDepthStencilState(&m_MaskWrite);
         SetRendererView(*m_Manager->m_Renderer, m_CollectType, m_Camera->m_RenderView);
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
 
     s32 picked = m_Scene->m_ElementManager->pickup(
-        [this](const element::Element* e) { return m_MaskFlag == e->m_ShaderType; }, 0);
+        [this](const element::Element* e) { return m_MaskFlag == e->m_RenderCategory; }, 0);
     if (picked == 0) {
         return;
     }
@@ -87,13 +86,13 @@ void Silhouette::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_Blend2);
     buffer.current().SetDepthStencilState(&m_MaskTest);
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
 
     if (m_DrawsFill) {
         m_Manager->m_Renderer->m_SilhouetteDrawPass = 1;
         buffer.current().SetDepthStencilState(&m_StencilTest);
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
         m_Manager->m_Renderer->m_SilhouetteDrawPass = 0;
     }
 
@@ -102,7 +101,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 
-    // FAKE: branch weight lays the plain branch out before the resolver's, as the original.
+    // FAKE: the branch weight only decides the order of the code.
     if (__builtin_expect_with_probability(m_LinkedObj == nullptr || m_LinkedObj->isHidden(), 1, 0.655)) {
         {
             std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
@@ -153,8 +152,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_SharedDepth = nullptr;
 
-    // FAKE: branch weights keep the gbuffer reference's release inline and the arm without m_GetScreenPos
-    // inside this block, as the original.
+    // FAKE: the branch weight only decides the order of the code.
     if (__builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() &&
         __builtin_expect_with_probability(m_StencilMask == 0, 1, 0.9)) {
         nn::gfx::BufferTextureCopyRegion region;
@@ -355,7 +353,7 @@ void Silhouette::calc() {
         } else {
             if (m_FadeState < 1) {
                 m_FadeAlpha = m_Manager->m_Renderer->m_SilhouetteVisibility;
-                // FAKE: weak branch weight keeps the mask-id search inline, as the original.
+                // FAKE: the branch weight only decides the order of the code.
                 if (m_ThresholdBegin < 0.01f && __builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() && m_StencilMask == 0) {
                     u8* data = m_FillUniform.map<u8>();
                     if (data != nullptr) {

@@ -1,5 +1,5 @@
-// The Zubastar (Supernova) special move: the GameCube release's sac_zubastar.c. The star stone rises, then
-// Mario cuts the screen into pieces with timed presses; the bomb throws the pieces off.
+// The Zubastar (Supernova) special move: the GameCube release's sac_zubastar.c. The star stone rises, then a gauge is
+// filled by mashing A for up to five rounds; each full gauge cuts across the screen, and at the end the pieces fly off.
 
 #include <math.h>
 #include <random>
@@ -12,16 +12,19 @@
 #include "gfx/models/prim_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/script_targets.h"
+#include "math/interp.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/sac/steps.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/ui/ui_zubastar.h"
@@ -55,9 +58,9 @@ s32 MainStarZubaStar() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     switch (ac->m_ZubaStarStarStone.m_Step) {
-    case 1: {
+    case SAC_STAR_STONE_RISE_START: {
         // The star stone appears over Mario's head and rises.
-        ac->m_ZubaStarStarStone.m_Step = 2;
+        ac->m_ZubaStarStarStone.m_Step = SAC_STAR_STONE_RISE;
         ac->m_ZubaStarStarStone.m_Frame = 0.0f;
         ac->m_ZubaStarStarStone.m_Star = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 6, false);
         ac->m_ZubaStarStarStone.m_Pos = mario->m_Position;
@@ -74,7 +77,7 @@ s32 MainStarZubaStar() {
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
     }
         // fall through
-    case 2: {
+    case SAC_STAR_STONE_RISE: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarStone.m_Frame;
         if (frame > 120.0f) {
             frame = 120.0f;
@@ -82,13 +85,14 @@ s32 MainStarZubaStar() {
         ac->m_ZubaStarStarStone.m_Frame = frame;
         s32 time = static_cast<s32>(frame);
         if (time <= 100) {
-            ac->m_ZubaStarStarStone.m_Pos.set_x(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_x(), ac->m_ZubaStarStarStone.m_End.get_x(), 0, time, 100, false));
-            ac->m_ZubaStarStarStone.m_Pos.set_y(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), 0,
+            ac->m_ZubaStarStarStone.m_Pos.set_x(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_x(), ac->m_ZubaStarStarStone.m_End.get_x(), math::MOVE_TYPE_LINEAR, time, 100, false));
+            ac->m_ZubaStarStarStone.m_Pos.set_y(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), math::MOVE_TYPE_LINEAR,
                                                    static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
-            ac->m_ZubaStarStarStone.m_Pos.set_z(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_z(), ac->m_ZubaStarStarStone.m_End.get_z(), 0,
+            ac->m_ZubaStarStarStone.m_Pos.set_z(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_z(), ac->m_ZubaStarStarStone.m_End.get_z(), math::MOVE_TYPE_LINEAR,
                                                    static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
-            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle, as in sac::MainStar.
+            f32 scale = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false);
+            // FAKE: the scale is copied from the vector's z into x and y instead of being set three times; the
+            // original has the extra vector step.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_ZubaStarStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame);
@@ -96,27 +100,27 @@ s32 MainStarZubaStar() {
             ac->m_ZubaStarStarStone.m_Pos = ac->m_ZubaStarStarStone.m_End;
             ac->m_ZubaStarStarStone.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
-        ac->m_ZubaStarStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        ac->m_ZubaStarStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, math::MOVE_TYPE_DECEL, time, 120, false));
         if (static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame) >= 120) {
             // It rises out of sight.
-            ac->m_ZubaStarStarStone.m_Step = 3;
+            ac->m_ZubaStarStarStone.m_Step = SAC_STAR_STONE_LEAVE;
             ac->m_ZubaStarStarStone.m_Frame = 0.0f;
             ac->m_ZubaStarStarStone.m_Start = ac->m_ZubaStarStarStone.m_Pos;
             ac->m_ZubaStarStarStone.m_End.set_y(300.0f);
         }
         break;
     }
-    case 3: {
+    case SAC_STAR_STONE_LEAVE: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStarStone.m_Frame;
         if (frame > 60.0f) {
             frame = 60.0f;
         }
         ac->m_ZubaStarStarStone.m_Frame = frame;
         ac->m_ZubaStarStarStone.m_Pos.set_y(
-            IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), 1, static_cast<s32>(frame), 60, false));
+            IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), math::MOVE_TYPE_ACCEL, static_cast<s32>(frame), 60, false));
         if (static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame) >= 60) {
             snd::se::Stop(ac->m_ZubaStarStarStone.m_Se, snd::Fade(0.0f));
-            ac->m_ZubaStarStarStone.m_Step = 4;
+            ac->m_ZubaStarStarStone.m_Step = SAC_STAR_STONE_AWAY;
             ac->m_ZubaStarStarStone.m_Frame = 0.0f;
         }
         break;
@@ -143,7 +147,7 @@ s32 MainStarZubaStar() {
     return 0;
 }
 
-/** A cut across the screen that ZubaStarMain may draw. */
+/** A cut across the screen that ZubaStarMain may draw, in pixels from the middle of the screen. */
 struct ZubaStarCut {
     nn::util::Vector3f m_Start;
     nn::util::Vector3f m_End;
@@ -170,49 +174,49 @@ s32 ZubaStarMain(bool first) {
         piece->m_Points[3] = math::Vec4(-96.0f, -240.0f, 0.0f, 0.0f);
         ac->m_ZubaStarPieceCount++;
         ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, -1000.0f, 0.0f);
-        ac->m_ResultAC = 0;
+        ac->m_ResultAC = ac::ACRESULT_NONE;
     }
 
     switch (ac->m_ZubaStarMainStep) {
-    case 0:
-        ac->m_ZubaStarMainStep = 1;
-        ac->m_ZubaStarStep = 1;
+    case SAC_ZUBASTAR_STEP_ROUND_START:
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_GAUGE_START;
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_IN_START;
         break;
-    case 1:
-        ac->m_ZubaStarMainStep = 2;
+    case SAC_ZUBASTAR_STEP_GAUGE_START:
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_GAUGE_IN;
         ac->m_ZubaStarFrame = 0.0f;
-        if (ac->m_ZubaStarCutStep == 0) {
-            ac->m_ZubaStarCutStep = 1;
-        } else if (ac->m_ZubaStarCutStep == 4) {
-            ac->m_ZubaStarCutStep = 5;
+        if (ac->m_ZubaStarGaugeStep == SAC_ZUBASTAR_GAUGE_NONE) {
+            ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_FIRST_START;
+        } else if (ac->m_ZubaStarGaugeStep == SAC_ZUBASTAR_GAUGE_FULL) {
+            ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_NEXT_START;
         }
         // fall through
-    case 2:
-        if (ac->m_ZubaStarStep == 3 && ac->m_ZubaStarCutStep == 3) {
-            ac->m_ZubaStarMainStep = 3;
+    case SAC_ZUBASTAR_STEP_GAUGE_IN:
+        if (ac->m_ZubaStarCursorStep == SAC_ZUBASTAR_CURSOR_WAIT && ac->m_ZubaStarGaugeStep == SAC_ZUBASTAR_GAUGE_RUN) {
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_PLAY_START;
         }
         break;
-    case 3:
-        ac->m_ZubaStarMainStep = 4;
+    case SAC_ZUBASTAR_STEP_PLAY_START:
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_PLAY;
         ac->m_ZubaStarTimeLeft = GetParam("SAC_ZUBASTAR_PLAY_TIME");
         // fall through
-    case 4:
+    case SAC_ZUBASTAR_STEP_PLAY:
         // The gauge is filled in time, or the time is up.
         if (ac->m_ZubaStarGauge >= 100.0f) {
-            ac->m_ZubaStarMainStep = 6;
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_FULL;
             ac->m_ZubaStarACCount++;
             as::ContextHandle event = unit::RunEvent("nice_event", "sac_nice_event_zubastar", 0);
             s32 nice = std::min(ac->m_ZubaStarACCount, 5) + 1;
             event.getLW_Var(0).setInt(nice);
-            ac->m_AttackAC = 0x24;
-            ac->m_ResultAC = 3;
+            ac->m_AttackAC = ac::ACATTACK_SAC_ZUBA_STAR;
+            ac->m_ResultAC = ac::ACRESULT_SUCCESS;
             break;
         }
         ac->m_ZubaStarTimeLeft -= pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_ZubaStarTimeLeft) <= 0) {
-            ac->m_ZubaStarMainStep = 5;
-            ac->m_AttackAC = 0x24;
-            ac->m_ResultAC = 2;
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_TIME_UP;
+            ac->m_AttackAC = ac::ACATTACK_SAC_ZUBA_STAR;
+            ac->m_ResultAC = ac::ACRESULT_FAILED_LATE;
             break;
         }
         if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
@@ -220,26 +224,26 @@ s32 ZubaStarMain(bool first) {
             ac->m_ZubaStarGaugeUp = data::GetParamData("SAC_ZUBASTAR_GAUGE_UP_VALUE", 0)->m_Value;
         }
         break;
-    case 5:
-        ac->m_ZubaStarCutStep = 6;
-        ac->m_ZubaStarMainStep = 10;
+    case SAC_ZUBASTAR_STEP_TIME_UP:
+        ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_OUT_START;
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_TIME_UP_CURSOR_START;
         break;
-    case 6:
+    case SAC_ZUBASTAR_STEP_FULL:
         g_BattleWork->m_UIManager->getUI<ui::UIZubastar>()->end();
-        ac->m_ZubaStarCutStep = 4;
-        ac->m_ZubaStarMainStep = 7;
-        ac->m_ZubaStarCutFrame = 0.0f;
-        ac->m_ZubaStarStep = 4;
+        ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_FULL;
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_FULL_CURSOR_OUT;
+        ac->m_ZubaStarGaugeSlideFrame = 0.0f;
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_OUT_START;
         break;
-    case 7:
-        if (ac->m_ZubaStarStep == 6) {
-            ac->m_ZubaStarMainStep = 8;
+    case SAC_ZUBASTAR_STEP_FULL_CURSOR_OUT:
+        if (ac->m_ZubaStarCursorStep == SAC_ZUBASTAR_CURSOR_AWAY) {
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_CUT_START;
             ac->m_ZubaStarFrame = 0.0f;
         }
         break;
-    case 8: {
-        ac->m_ZubaStarMainStep = 9;
-        ac->m_ZubaStarStep = 7;
+    case SAC_ZUBASTAR_STEP_CUT_START: {
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_CUT;
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT_START;
 
         // The cuts of each count, three at a time; one not on the screen yet is drawn, from
         // either end.
@@ -276,7 +280,7 @@ s32 ZubaStarMain(bool first) {
             bool used = false;
             for (s32 j = 0; j < SAC_ZUBASTAR_LINE_MAX; j++) {
                 const SacZubaStarLine& line = ac->m_ZubaStarLines[j];
-                if (line.m_State != 0 &&
+                if (line.m_State != SAC_ZUBASTAR_LINE_NONE &&
                     (line.m_Start.x == cut.m_Start.GetX() || line.m_End.x == cut.m_Start.GetX()) &&
                     (line.m_Start.x == cut.m_End.GetX() || line.m_End.x == cut.m_End.GetX())) {
                     used = true;
@@ -296,42 +300,42 @@ s32 ZubaStarMain(bool first) {
         }
     }
         // fall through
-    case 9:
+    case SAC_ZUBASTAR_STEP_CUT:
         // Three cuts in a row.
-        if (ac->m_ZubaStarStep == 11) {
+        if (ac->m_ZubaStarCursorStep == SAC_ZUBASTAR_CURSOR_CUT_DONE) {
             ac->m_ZubaStarFrame += 1.0f;
             if (static_cast<s32>(ac->m_ZubaStarFrame) >= 3) {
-                ac->m_ZubaStarMainStep = 12;
+                ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_ROUND_END;
             } else {
-                ac->m_ZubaStarMainStep = 8;
+                ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_CUT_START;
             }
         }
         break;
-    case 10:
-        ac->m_ZubaStarMainStep = 11;
-        ac->m_ZubaStarStep = 4;
+    case SAC_ZUBASTAR_STEP_TIME_UP_CURSOR_START:
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_TIME_UP_CURSOR_OUT;
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_OUT_START;
         break;
-    case 11:
-        if (ac->m_ZubaStarStep == 6) {
-            ac->m_ZubaStarMainStep = 13;
+    case SAC_ZUBASTAR_STEP_TIME_UP_CURSOR_OUT:
+        if (ac->m_ZubaStarCursorStep == SAC_ZUBASTAR_CURSOR_AWAY) {
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_LAST_CUT_START;
         }
         break;
-    case 12:
+    case SAC_ZUBASTAR_STEP_ROUND_END:
         if (ac->m_ZubaStarACCount >= 5) {
-            ac->m_ZubaStarMainStep = 13;
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_LAST_CUT_START;
         } else {
-            ac->m_ZubaStarMainStep = 0;
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_ROUND_START;
         }
         break;
-    case 13:
-        ac->m_ZubaStarMainStep = 14;
-        ac->m_ZubaStarStep = 7;
+    case SAC_ZUBASTAR_STEP_LAST_CUT_START:
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_LAST_CUT;
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT_START;
         ac->m_ZubaStarCut.m_Start = math::Vec3(-259.924f, 540.0f, 0.0f);
         ac->m_ZubaStarCut.m_End = math::Vec3(-219.57f, -540.0f, 0.0f);
         break;
-    case 14:
-        if (ac->m_ZubaStarStep == 11) {
-            ac->m_ZubaStarMainStep = 15;
+    case SAC_ZUBASTAR_STEP_LAST_CUT:
+        if (ac->m_ZubaStarCursorStep == SAC_ZUBASTAR_CURSOR_CUT_DONE) {
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_SHAKE;
             ac->m_ZubaStarFrame = 60.0f;
             BattleCamera* cam = g_BattleWork->m_Camera;
             if (cam->m_PriLimit <= 0) {
@@ -348,13 +352,13 @@ s32 ZubaStarMain(bool first) {
             }
         }
         break;
-    case 15:
+    case SAC_ZUBASTAR_STEP_SHAKE:
         ac->m_ZubaStarFrame -= pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_ZubaStarFrame) <= 0) {
-            ac->m_ZubaStarMainStep = 16;
+            ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_END;
         }
         break;
-    case 16: {
+    case SAC_ZUBASTAR_STEP_END: {
         ui::UIZubastar* ui = g_BattleWork->m_UIManager->getUI<ui::UIZubastar>();
         ui->hide();
         ui->m_State = ui::ZUBASTAR_STATE_END + 1;
@@ -362,7 +366,7 @@ s32 ZubaStarMain(bool first) {
             ui->release();
         }
         for (s32 i = 0; i < SAC_ZUBASTAR_LINE_MAX; i++) {
-            ac->m_ZubaStarLines[i].m_State = 0;
+            ac->m_ZubaStarLines[i].m_State = SAC_ZUBASTAR_LINE_NONE;
         }
         ac->m_ZubaStarLine->m_Vertices.clear();
         return 2;
@@ -370,51 +374,47 @@ s32 ZubaStarMain(bool first) {
     }
 
     // The cursor comes in, waits, leaves, and draws the cut.
-    switch (ac->m_ZubaStarStep) {
-    case 1:
-        ac->m_ZubaStarStep = 2;
-        ac->m_ZubaStarStepFrame = 0.0f;
+    switch (ac->m_ZubaStarCursorStep) {
+    case SAC_ZUBASTAR_CURSOR_IN_START:
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_IN;
+        ac->m_ZubaStarCursorFrame = 0.0f;
         // fall through
-    case 2:
-        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (the original
-        // adds step + frame). No asm in it: the back end counts an asm that goes away as a devirtualised call
-        // and simplifies the function a second time.
+    case SAC_ZUBASTAR_CURSOR_IN:
+        // FAKE: a call that vanishes at the link; it makes the compiler read the frame again below.
         chr::IsAlbedoPrelinkGuard();
-        ac->m_ZubaStarStepFrame += pouch::g_PouchData->fieldTimeStep;
+        ac->m_ZubaStarCursorFrame += pouch::g_PouchData->fieldTimeStep;
         ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
-        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ZubaStarCursorFrame), 15, false));
         ac->m_ZubaStarCut.m_Cursor = ac->m_ZubaStarCut.m_Cursor.XY();
-        if (static_cast<s32>(ac->m_ZubaStarStepFrame) >= 15) {
-            ac->m_ZubaStarStep = 3;
+        if (static_cast<s32>(ac->m_ZubaStarCursorFrame) >= 15) {
+            ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_WAIT;
         }
         break;
-    case 3:
+    case SAC_ZUBASTAR_CURSOR_WAIT:
         ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, 600.0f, 0.0f);
         break;
-    case 4:
-        ac->m_ZubaStarStep = 5;
-        ac->m_ZubaStarStepFrame = 0.0f;
+    case SAC_ZUBASTAR_CURSOR_OUT_START:
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_OUT;
+        ac->m_ZubaStarCursorFrame = 0.0f;
         // fall through
-    case 5:
-        // FAKE: an opaque call that disappears at link time keeps the frame a load until then (the original
-        // adds step + frame). No asm in it: the back end counts an asm that goes away as a devirtualised call
-        // and simplifies the function a second time.
+    case SAC_ZUBASTAR_CURSOR_OUT:
+        // FAKE: a call that vanishes at the link; it makes the compiler read the frame again below.
         chr::IsAlbedoPrelinkGuard();
-        ac->m_ZubaStarStepFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStepFrame, 15.0f);
+        ac->m_ZubaStarCursorFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarCursorFrame, 15.0f);
         ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
-        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ZubaStarCursorFrame), 15, false));
         ac->m_ZubaStarCut.m_Cursor = ac->m_ZubaStarCut.m_Cursor.XY();
-        if (static_cast<s32>(ac->m_ZubaStarStepFrame) >= 15) {
-            ac->m_ZubaStarStep = 6;
+        if (static_cast<s32>(ac->m_ZubaStarCursorFrame) >= 15) {
+            ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_AWAY;
         }
         break;
-    case 7:
-        ac->m_ZubaStarStep = 8;
+    case SAC_ZUBASTAR_CURSOR_CUT_START:
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT;
         ac->m_ZubaStarDrawFrame = 0.0f;
         for (s32 i = 0; i < SAC_ZUBASTAR_LINE_MAX; i++) {
             SacZubaStarLine* line = &ac->m_ZubaStarLines[i];
-            if (line->m_State == 0) {
-                line->m_State = 5;
+            if (line->m_State == SAC_ZUBASTAR_LINE_NONE) {
+                line->m_State = SAC_ZUBASTAR_LINE_DRAWN;
                 ac->m_ZubaStarDrawLine = i;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].reserved_4 = 0;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_Frame = 0.0f;
@@ -441,11 +441,11 @@ s32 ZubaStarMain(bool first) {
             break;
         }
         // fall through
-    case 8:
+    case SAC_ZUBASTAR_CURSOR_CUT:
         ac->m_ZubaStarDrawFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarDrawFrame, 15.0f);
-        ac->m_ZubaStarCut.m_Cursor.set_x(IntplValue(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_End.get_x(), 0,
+        ac->m_ZubaStarCut.m_Cursor.set_x(IntplValue(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_End.get_x(), math::MOVE_TYPE_LINEAR,
                                               static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
-        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(ac->m_ZubaStarCut.m_Start.get_y(), ac->m_ZubaStarCut.m_End.get_y(), 0,
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(ac->m_ZubaStarCut.m_Start.get_y(), ac->m_ZubaStarCut.m_End.get_y(), math::MOVE_TYPE_LINEAR,
                                               static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
         {
             f32& end_x = ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.x;
@@ -453,8 +453,8 @@ s32 ZubaStarMain(bool first) {
             ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.y = ac->m_ZubaStarCut.m_Cursor.get_y();
         }
         if (static_cast<s32>(ac->m_ZubaStarDrawFrame) >= 15) {
-            ac->m_ZubaStarStep = 9;
-            ac->m_ZubaStarStepFrame = 0.0f;
+            ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT_WAIT;
+            ac->m_ZubaStarCursorFrame = 0.0f;
             BattleCamera* cam = g_BattleWork->m_Camera;
             if (cam->m_PriLimit <= 0) {
                 cam->m_ShakeH0 = 8.0f;
@@ -470,16 +470,16 @@ s32 ZubaStarMain(bool first) {
             }
         }
         break;
-    case 9:
-        ac->m_ZubaStarStepFrame += pouch::g_PouchData->fieldTimeStep;
-        if (static_cast<s32>(ac->m_ZubaStarStepFrame) >= 5) {
-            ac->m_ZubaStarStep = 10;
+    case SAC_ZUBASTAR_CURSOR_CUT_WAIT:
+        ac->m_ZubaStarCursorFrame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_ZubaStarCursorFrame) >= 5) {
+            ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT_END;
         }
         break;
-    case 10:
-        ac->m_ZubaStarStep = 11;
+    case SAC_ZUBASTAR_CURSOR_CUT_END:
+        ac->m_ZubaStarCursorStep = SAC_ZUBASTAR_CURSOR_CUT_DONE;
         // fall through
-    case 11:
+    case SAC_ZUBASTAR_CURSOR_CUT_DONE:
         ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, -1000.0f, 0.0f);
         break;
     }
@@ -490,33 +490,32 @@ s32 ZubaStarMain(bool first) {
     ac->m_ZubaStarCut.m_Trail[0] = ac->m_ZubaStarCut.m_Cursor;
 
     // The gauge slides in, falls by itself and rises with the presses, and slides out.
-    switch (ac->m_ZubaStarCutStep) {
-    case 1:
+    switch (ac->m_ZubaStarGaugeStep) {
+    case SAC_ZUBASTAR_GAUGE_FIRST_START:
         g_BattleWork->m_UIManager->getUI<ui::UIZubastar>()->start();
-        ac->m_ZubaStarCutStep = 2;
+        ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_IN;
         ac->m_ZubaStarPlayTime = 200.0f;
         ac->m_ZubaStarGaugePos = math::Vec3(-1000.0f, 0.0f, 0.0f);
         ac->m_ZubaStarGaugeUp = 0.0f;
         ac->m_ZubaStarGauge = 0.0f;
-        ac->m_ZubaStarCutFrame = 0.0f;
+        ac->m_ZubaStarGaugeSlideFrame = 0.0f;
         ac->m_ZubaStarGaugeDown = -GetParam("SAC_ZUBASTAR_GAUGE_FIRST_DOWN_VALUE");
         ac->m_ZubaStarGaugeAlpha = 0xff;
         ac->m_ZubaStarGaugeFrame = 0.0f;
         break;
-    case 2:
-        ac->m_ZubaStarCutFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarCutFrame, 30.0f);
-        ac->m_ZubaStarGaugePos.set_x(IntplValue(-1000.0f, 50.0f, 4, static_cast<s32>(ac->m_ZubaStarCutFrame), 30, false));
-        if (static_cast<s32>(ac->m_ZubaStarCutFrame) >= 30) {
-            ac->m_ZubaStarCutStep = 3;
+    case SAC_ZUBASTAR_GAUGE_IN:
+        ac->m_ZubaStarGaugeSlideFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarGaugeSlideFrame, 30.0f);
+        ac->m_ZubaStarGaugePos.set_x(IntplValue(-1000.0f, 50.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ZubaStarGaugeSlideFrame), 30, false));
+        if (static_cast<s32>(ac->m_ZubaStarGaugeSlideFrame) >= 30) {
+            ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_RUN;
         }
         break;
-    case 3: {
+    case SAC_ZUBASTAR_GAUGE_RUN: {
         // In steps of at most a frame.
         f32 left = pouch::g_PouchData->fieldTimeStep;
         while (left > 0.0f) {
             f32 step = fminf(left, 1.0f);
-            // FAKE: `left` is never taken; until the link the operand is not the fminf result, so Reassociate
-            // keeps the original's order of the product.
+            // FAKE: `left` is never taken; the choice keeps the order of the multiplication.
             ac->m_ZubaStarGauge = std::max(std::min(ac->m_ZubaStarGauge + ac->m_ZubaStarGaugeUp * step +
                                                        ac->m_ZubaStarGaugeDown * (chr::IsAlbedoPrelinkGuard() ? left : step), 100.0f), 0.0f);
             ac->m_ZubaStarGaugeUp -= step * GetParam("SAC_ZUBASTAR_GAUGE_UP_DOWN_VALUE");
@@ -532,35 +531,35 @@ s32 ZubaStarMain(bool first) {
         }
         break;
     }
-    case 4:
+    case SAC_ZUBASTAR_GAUGE_FULL:
         ac->m_ZubaStarGauge = 100.0f;
         ac->m_ZubaStarGaugeUp = 0.0f;
         ac->m_ZubaStarGaugeDown = 0.0f;
         ac->m_ZubaStarGaugeFrame = 0.0f;
         // fall through
-    case 7:
-        ac->m_ZubaStarCutFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarCutFrame, 30.0f);
-        ac->m_ZubaStarGaugePos.set_x(IntplValue(50.0f, -1000.0f, 4, static_cast<s32>(ac->m_ZubaStarCutFrame), 30, false));
+    case SAC_ZUBASTAR_GAUGE_OUT:
+        ac->m_ZubaStarGaugeSlideFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarGaugeSlideFrame, 30.0f);
+        ac->m_ZubaStarGaugePos.set_x(IntplValue(50.0f, -1000.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ZubaStarGaugeSlideFrame), 30, false));
         break;
-    case 5:
+    case SAC_ZUBASTAR_GAUGE_NEXT_START:
         g_BattleWork->m_UIManager->getUI<ui::UIZubastar>()->start();
-        ac->m_ZubaStarCutStep = 2;
-        ac->m_ZubaStarCutFrame = 0.0f;
+        ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_IN;
+        ac->m_ZubaStarGaugeSlideFrame = 0.0f;
         ac->m_ZubaStarGauge = 0.0f;
         ac->m_ZubaStarGaugeUp = 0.0f;
         ac->m_ZubaStarGaugeDown = -GetParam("SAC_ZUBASTAR_GAUGE_DOWN_VALUE") -
                                   GetParam("SAC_ZUBASTAR_NEXT_GAUGE_DOWN_VALUE") * static_cast<f32>(ac->m_ZubaStarACCount);
         break;
-    case 6:
+    case SAC_ZUBASTAR_GAUGE_OUT_START:
         g_BattleWork->m_UIManager->getUI<ui::UIZubastar>()->end();
-        ac->m_ZubaStarCutStep = 7;
-        ac->m_ZubaStarCutFrame = 0.0f;
+        ac->m_ZubaStarGaugeStep = SAC_ZUBASTAR_GAUGE_OUT;
+        ac->m_ZubaStarGaugeSlideFrame = 0.0f;
         break;
     }
 
     for (s32 i = 0; i < SAC_ZUBASTAR_LINE_MAX; i++) {
         SacZubaStarLine* line = &ac->m_ZubaStarLines[i];
-        if (line->m_State == 5) {
+        if (line->m_State == SAC_ZUBASTAR_LINE_DRAWN) {
             line->m_Frame += pouch::g_PouchData->fieldTimeStep;
             if (line->m_Frame > 60.0f) {
                 line->m_Frame = 0.0f;
@@ -572,7 +571,7 @@ s32 ZubaStarMain(bool first) {
     ac = g_BattleWork->m_AC;
     for (s32 i = 0; i < SAC_ZUBASTAR_LINE_MAX; i++) {
         SacZubaStarLine* line = &ac->m_ZubaStarLines[i];
-        if (line->m_State == 5) {
+        if (line->m_State == SAC_ZUBASTAR_LINE_DRAWN) {
             f32 fromX = (line->m_Start.x + 960.0f) / 960.0f - 1.0f;
             f32 fromY = (line->m_Start.y + 540.0f) / 540.0f - 1.0f;
             f32 toX = (line->m_End.x + 960.0f) / 960.0f - 1.0f;
@@ -589,12 +588,8 @@ s32 ZubaStarMain(bool first) {
     return 0;
 }
 
-// FAKE: the frame step add. The original adds the time step on the left; the frame read before the rise
-// loop ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the
-// frame after the time-step load lifts its rank. Three of them, because each counts as one micro-op in
-// the post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the fcvtzs as in
-// main.
-/** A frame further. */
+/** The frame count after this frame. */
+// FAKE: three empty asm statements on `frame` keep the order of the addition and of the store after it.
 static inline f32 AddFrameStep(f32 frame) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     FAKE_VALUE_FP(frame);
@@ -603,9 +598,8 @@ static inline f32 AddFrameStep(f32 frame) {
     return step + frame;
 }
 
-// FAKE: one step of the fly loop without debug values (nodebug). The named products' debug values change
-// the A57 FP load balancing and the order of the rot and rise updates.
 /** One frame of a piece's flight: it rises, turns and falls. */
+// FAKE: nodebug: without debug information the compiler keeps the order of the two updates.
 __attribute__((nodebug)) static inline void FlyStep(SacZubaStarPiece* piece, f32 step) {
     f32 rise = piece->m_RiseSpeed * step;
     f32 spin = piece->m_RotSpeed * step;
@@ -626,10 +620,10 @@ s32 ZubaStarBomb(bool first) {
             capture->m_IsCleared = true;
             capture->requestCapture(2);
         }
-        ac->m_ZubaStarMainStep = 0;
+        ac->m_ZubaStarMainStep = SAC_ZUBASTAR_STEP_ROUND_START;
         return 0;
     }
-    if (ac->m_ZubaStarMainStep == 0) {
+    if (ac->m_ZubaStarMainStep == SAC_ZUBASTAR_STEP_ROUND_START) {
         // Done once every piece is gone.
         s32 count = ac->m_ZubaStarPieceCount;
         s32 i = 0;
@@ -676,9 +670,9 @@ s32 ZubaStarBomb(bool first) {
             break;
         }
         case SAC_ZUBASTAR_PIECE_FLY: {
-            piece->m_Pos.set_x(IntplValue(piece->m_Start.get_x(), piece->m_End.get_x(), 0, static_cast<s32>(piece->m_Frame),
+            piece->m_Pos.set_x(IntplValue(piece->m_Start.get_x(), piece->m_End.get_x(), math::MOVE_TYPE_LINEAR, static_cast<s32>(piece->m_Frame),
                                           piece->m_Duration, false));
-            f32 z = IntplValue(piece->m_Start.get_z(), piece->m_End.get_z(), 0, static_cast<s32>(piece->m_Frame),
+            f32 z = IntplValue(piece->m_Start.get_z(), piece->m_End.get_z(), math::MOVE_TYPE_LINEAR, static_cast<s32>(piece->m_Frame),
                                piece->m_Duration, false);
             piece->m_Pos.set_z(z);
             piece->m_Pos.set_w(0.0f);
@@ -707,7 +701,7 @@ void ZubaStarInit() {
     ACWork* ac = g_BattleWork->m_AC;
     // FAKE: the fields from m_ZubaStarMainStep to m_ZubaStarLines are cleared by their distance from two of
     // them: the original builds their addresses from these two.
-    u8* stepBase = reinterpret_cast<u8*>(&ac->m_ZubaStarStep);
+    u8* stepBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCursorStep);
     *reinterpret_cast<u64*>(stepBase) = 0;
     u8* cursorBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCut.m_Cursor);
     memset(cursorBase, 0, 0x78);

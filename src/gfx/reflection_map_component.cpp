@@ -1,4 +1,4 @@
-// gfx::ReflectionMapComponent.
+// gfx::ReflectionMapComponent: the shapes of a model that reflect a picture of their own.
 
 #include "gfx/reflection_map_component.h"
 
@@ -25,8 +25,7 @@ inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
         return nullptr;
     }
     int index = m_pUserDataDic->FindIndex(name);
-    // FAKE: a relaxed atomic load (a plain ldr), as LoadMember in gfx/models/default_obj.cpp: the compiler
-    // knows that `this` is dereferenceable and would load the array before the index test.
+    // FAKE: an atomic load, which is the same instruction as a plain one; it is not moved before the test.
     return index == -1 ? nullptr : &__atomic_load_n(&m_pUserDataArray, __ATOMIC_RELAXED)[index];
 }
 
@@ -93,8 +92,7 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
     Shape shape;
     shape.m_ShapeIndex = shapeIndex;
     shape.m_Targets = TARGET_BASE | TARGET_COATING;
-    // FAKE: the names and the flag are already empty and false here. Clearing them again after the two stores
-    // above replaces the constructor's clear, and its place there decides the original's registers.
+    // FAKE: the names and the flag are already empty and false here; clearing them again changes nothing.
     for (std::string& name : shape.m_TextureNames) {
         new (&name) std::string();
     }

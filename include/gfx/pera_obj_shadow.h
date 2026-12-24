@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::PeraObjShadow (RTTI names): the shadows of the paper characters ("pera"). Only part of
-// the members are mapped.
+// gfx::PeraObjShadow: the shadows of the paper characters ("pera"). Each caster gets a small
+// shadow map of its own.
 
 #include <stddef.h>
 #include <array>
@@ -33,8 +33,8 @@ class SceneObj;
 class Shader;
 
 /**
- * gfx::Volume (RTTI names, from its lambdas): the placing of a caster's shadow volume, a cube mesh put on the
- * light's view volume, in a constant buffer.
+ * gfx::Volume: where a caster's shadow volume is: a cube mesh put on the light's view volume, in
+ * a constant buffer.
  */
 class Volume {
 public:
@@ -61,16 +61,12 @@ static_assert(sizeof(Volume) == 0xa0, "Volume layout");
 
 class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
-    // The full-screen quad the shadows are resolved with: two buffers and its vertex state
-    // (0xc8 bytes; the class name is not known).
+    // The mesh the shadow volume is drawn with. Unknown: the game's name of the class.
     struct Mesh;
-    /**
-     * What a caster is made from: the model, the bounds it gathers and the elements it collects (0xe0 bytes).
-     * A base of its own: Caster's move assignment copies m_Model apart from the plain members after it.
-     */
+    /** What a caster is made from: the model, the bounds it gathers and the elements it collects. */
     struct CasterModel {
-        // 0x000: what the model's calcView is handed (TYPE_PERA_SHADOW once made): it gathers the box of the
-        // shapes of a mass-instanced model.
+        // What the model's calcView is given (TYPE_PERA_SHADOW); a mass-instanced model adds the boxes of its
+        // instances to it.
         models::CalcViewArg m_Arg;
         std::unique_ptr<element::Manager> m_Elements;  // 0x0d0
         ModelObj* m_Model = nullptr;            // 0x0d8
@@ -85,19 +81,18 @@ public:
         bool m_IsMainKind = true;               // 0x219: the component's kind is 0 or 2, not the NPC kind
         u8 pad_21a[0x21c - 0x21a];
         s32 m_Kind = 0;                         // 0x21c: the component's kind (PeraShadowComponent::m_Kind)
-        // 0x220: what calcShadowMtxs returned, a skinned (non-rigid) shape cast (picks the larger
-        // map; calcShadowMtxsFromBounds' result for a mass-instanced model)
+        // 0x220: a skinned shape casts, which picks the larger map (what calcShadowMtxs returned).
         bool m_HasSkinnedShape = false;
         u8 pad_221[0x224 - 0x221];
         s32 m_Channel = 0;                      // 0x224: the channel's settings the shadow uses
-        bool m_CastsAfterReflection = false;                 // 0x228: the component's byte 0x75
+        bool m_CastsAfterReflection = false;                 // 0x228: PeraShadowComponent's flag of the same name
         bool m_UsesDarknessFade = true;         // 0x229: PeraShadowComponent::m_UsesDarknessFade
         bool m_IsMassInstanced = false;         // 0x22a: the model's name holds "ExtObj"
     };
 
-    explicit PeraObjShadow(Manager& manager);  // (not finished)
+    explicit PeraObjShadow(Manager& manager);  
     ~PeraObjShadow() override;
-    /** Gathers the casters and fits the shadow views (not finished). */
+    /** Gathers the casters and fits a light camera to each. */
     void calc() override;
     /** Copies the views to the renderer and collects each enabled caster's model. */
     void prepareDraw() override;
@@ -108,13 +103,16 @@ public:
     void draw(CommandBuffer& buffer) override;
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
     /**
-     * Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages (slot 10,
-     * called by the "AR_PeraObjShadow" transfer object).
+     * Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages (the
+     * "AR_PeraObjShadow" transfer object calls it too).
      */
     void drawPost(CommandBuffer& buffer) override;
-    /** The "pera_shadow" parameters. */
+    /** Exchanges the "pera_shadow" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
-    /** Draws the shadows, before or after the reflection; always returns true (name from its lambdas). */
+    /**
+     * Draws the shadows of the casters that come before the reflection, or those after it. Always returns
+     * true.
+     */
     bool _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
     /** Darkens the scene behind one caster's shadow map, isLast for the last caster of the pass. */
     void _drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth, s32 casterIndex, s32 sizeIndex, s32 channel,
@@ -221,33 +219,31 @@ public:
         f32 m_LightDir[4];       // 0x50
         nn::util::Float3 m_Center;  // 0x60: the shadow camera's eye (the centre of its near plane)
     };
-    // Per caster slot: for the full-screen receive draw (slot 4), the shadow view and its inverse,
-    // the fade and blur settings and the light direction; for the casters' draw into the map
-    // (slot 11, 0x6c bytes), the view-projection with the mapping values; and the blur scale.
+    // Per caster: for the full-screen receive draw, the light's view and its inverse, the fade and blur
+    // settings and the light direction; for the casters' draw into the map, the view-projection with the
+    // mapping values; and the blur scale.
     std::array<UniformBuffer, MAX_CASTERS> m_ReceiveConstants;    // 0x10a0
     std::array<UniformBuffer, MAX_CASTERS> m_CasterConstants;     // 0x38a0
     std::array<UniformBuffer, MAX_CASTERS> m_BlurScaleConstants;  // 0x60a0
     Texture* m_ShadowTexture;  // 0x88a0
-    // Six shaders of the shadow passes (types unknown).
+    // The six shaders of the shadow passes.
     std::shared_ptr<Shader> m_Shaders[6];  // 0x88a8
-    // [0] the casters whose shadow volume is not empty this frame, [1] of them, those whose component has
-    // byte 0x75 (indexed by _drawCore's afterReflection).
+    // [0] the casters whose shadow volume is not empty this frame, [1] those of them that cast after the
+    // reflection.
     s32 m_CasterCounts[2];                  // 0x8908
     s32 m_MaxChannelCount;                  // 0x8910
     u8 pad_8914[0x8920 - 0x8914];
     static const s32 CHANNEL_COUNT = 2;
     Channel m_Channels[CHANNEL_COUNT];      // 0x8920
-    // Set by the constructor; nothing is known to read it (the same 0.8 as calcShadowMtxs' circle
-    // fit, which uses its own constant; name a guess).
+    // Guess: the name. Nothing reads it; calcShadowMtxs has the same 0.8 for its circle as a constant.
     f32 m_CircleScale = 0.8f;               // 0x8a00
-    // How far before the box (toward the light) the shadow camera's near plane is, and how far past
-    // it its far plane is, in world units (calcShadowMtxs' offset and depth). Set only by the
-    // constructor: no parameter key reads them.
+    // How far before the box (toward the light) the shadow camera's near plane is, and how far past it its
+    // far plane is, in world units. Only the constructor sets them.
     f32 m_NearOffset = 0.5f;                // 0x8a04
     f32 m_FarDepth = 0.0f;                  // 0x8a08
     // The sun shadow's "to occlusion" percentage (ShadowReceiver's, scaled by the channel's).
     s32 m_SunShadowToOcclusion;             // 0x8a0c
-    // 0x8a10-0x8a15: set by the constructor (uses unknown but for m_LimitBreakMode).
+    // Switches the constructor sets.
     bool m_BlursMap = true;                 // 0x8a10
     bool m_TestsDepth = true;                 // 0x8a11
     // The casters of the NPC kind (and the like) shadow only while this is set.
@@ -286,15 +282,11 @@ static_assert(offsetof(PeraObjShadow::ReceiveConstants, m_Mapping) == 0xb0, "Per
 static_assert(sizeof(PeraObjShadow::CasterConstants) == 0x6c, "PeraObjShadow::CasterConstants layout");
 static_assert(offsetof(PeraObjShadow::CasterConstants, m_Center) == 0x60, "PeraObjShadow::CasterConstants layout");
 
-/**
- * Read off its unique_ptr reset: both buffers are finalized with m_Device, then the layout's vertex state
- * (and its memory).
- */
+/** The full-screen quad: two buffers and their vertex state. */
 struct PeraObjShadow::Mesh {
     explicit Mesh(nn::gfx::Device* device) : m_Device(device) {}
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
-    // keeps the counts' zero stores before it reads the manager's memory, so the new mesh is not known to be
-    // apart from the manager.
+    // FAKE: the global operator new written out as one of the class (as in eft::Emitter), which decides the
+    // order of the constructor's first writes.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~Mesh();
 

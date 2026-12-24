@@ -1,4 +1,4 @@
-// The battle unit data file boss/cortez_claw: fixed data for the battle data module.
+// The battle unit data file boss/cortez_claw (Cortez's hook): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -30,8 +30,9 @@ data::BATTLEDATA cortez_claw_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_cortez_claw("ENEMY_CORTEZ_CLAW_BASIC_PARAM", 0x2000004, "ENEMY_CORTEZ_CLAW_REGIST_STATUS", 1,
-                                   "bossCortezClaw_parts", "bossCortezClaw_init_event", cortez_claw_data_table);
+data::UNITFIXDATA unit_cortez_claw("ENEMY_CORTEZ_CLAW_BASIC_PARAM", UNITATTR_Fly | UNITATTR_HPGaugeOff,
+                                   "ENEMY_CORTEZ_CLAW_REGIST_STATUS", 1, "bossCortezClaw_parts",
+                                   "bossCortezClaw_init_event", cortez_claw_data_table);
 
 }  // namespace boss
 }  // namespace unit

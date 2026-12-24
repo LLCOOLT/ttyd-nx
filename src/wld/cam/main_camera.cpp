@@ -1,3 +1,5 @@
+// wld::cam::MainCamera, a state of the field camera, with its fixed target and its sound listener.
+
 #include "wld/cam/manager.h"
 
 #include <string.h>
@@ -43,10 +45,7 @@ inline void ResetShift(Shift& shift, f32 reserveCount, f32 maxSpeed, f32 maxAcce
     shift.m_Accel = maxAccel;
 }
 
-/**
- * The camera animations of a model, as MainCamera::update reads them: the result of one of its g3d camera
- * animations (nn::g3d::CameraAnimResult). Names invented.
- */
+/** Where a camera animation of a model puts the camera at its current frame (nn::g3d::CameraAnimResult). */
 struct CameraAnimResult {
     f32 m_Near;
     f32 m_Far;
@@ -58,7 +57,7 @@ struct CameraAnimResult {
     f32 m_TwistRad;
 };
 
-/** A user data entry of an animation resource (0x40 bytes). */
+/** A user data entry of an animation resource. */
 struct AnimUserData {
     const char* m_Name;    // 0x00
     const s32* m_Values;   // 0x08
@@ -67,7 +66,7 @@ struct AnimUserData {
     u8 pad_15[0x40 - 0x15];
 };
 
-/** A g3d camera animation resource: bit 8 of its flags makes it a rotate camera. */
+/** The file data of a camera animation. */
 struct CameraAnimRes {
     u8 pad_0[4];
     u16 m_Flags;  // 0x04
@@ -76,7 +75,7 @@ struct CameraAnimRes {
     const nn::g3d::ResDic* m_UserDataDic;  // 0x28
 };
 
-/** A g3d camera animation object (0x68 bytes). */
+/** A camera animation being played. */
 struct CameraAnimObj {
     u8 pad_0[0x48];
     const CameraAnimResult* m_Result;  // 0x48
@@ -84,11 +83,13 @@ struct CameraAnimObj {
     const CameraAnimRes* m_Res;  // 0x60
 };
 
+/** The file data of a scene animation: here only the names of its camera animations. */
 struct SceneAnimRes {
     u8 pad_0[0x20];
     const nn::g3d::ResDic* m_CameraAnimDic;  // 0x20
 };
 
+/** An animation channel of a model (gfx::ModelAnim), seen as the owner of camera animations. */
 struct AnimSlotCameras {
     u8 pad_0[0x2c0];
     CameraAnimObj* m_CameraAnims;  // 0x2c0
@@ -97,7 +98,7 @@ struct AnimSlotCameras {
     s32 m_CameraAnimCount;  // 0x2e0
 };
 
-// A camera animation's rotate-camera flag.
+// Bit of CameraAnimRes::m_Flags: the animation gives the camera's rotation, not a point to look at.
 const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
 }  // namespace
@@ -328,6 +329,8 @@ void MainCamera::reset(s32 option) {
 }
 
 namespace {
+
+/** The settings of a horizontal or vertical shift, which lie one after the other in a MainCamera. */
 struct ShiftParam {
     bool disable;
     f32 rate;
@@ -337,6 +340,8 @@ struct ShiftParam {
     f32 maxSpeed;
     f32 maxAccel;
 };
+
+/** The members of a Listener before its history. */
 struct ListenerPrefix {
     s32 mode;
     f32 param[3];
@@ -365,6 +370,7 @@ void MainCamera::copyState(const MainCamera& source) {
     memcpy(&m_ShiftTranslateX.m_Inverted, &source.m_ShiftTranslateX.m_Inverted, 0x49);
     memcpy(&m_ShiftTranslateY.m_Inverted, &source.m_ShiftTranslateY.m_Inverted, 0x49);
     memcpy(&m_ShiftX.m_Inverted, &source.m_ShiftX.m_Inverted, 0x49);
+    // BUG: m_ShiftX again, where m_ShiftY must be meant.
     memcpy(&m_ShiftX.m_Inverted, &source.m_ShiftX.m_Inverted, 0x49);
     memcpy(&m_PartyShift.m_Inverted, &source.m_PartyShift.m_Inverted, 0x49);
     memcpy(&m_PartyShift.m_Damp, &source.m_PartyShift.m_Damp, 0x11);
@@ -472,6 +478,7 @@ static void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, 
 // The three ways a state runs.
 
 /** The view from a camera animation. */
+// The user data "NearFarOff" of the animation keeps the near and far planes the state has.
 void UpdateAnim(MainCamera* camera) {
     util::HandlePtr* handle = camera->m_AnimTarget.get();
     if (handle != nullptr && camera->m_AnimFrame <= 15) {
@@ -699,9 +706,9 @@ void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
 }
 
 void MainCamera::update(f32 step) {
-    // A state runs in one of three ways: a camera animation (m_UseAnim, Manager::playAnim), the
-    // road camera (m_UseRoad, with the shifts), or neither, which leaves the view as the
-    // natives set it and only rebuilds the projection.
+    // A state runs in one of three ways: a camera animation (m_UseAnim), following a target
+    // (m_UseRoad), or neither, which leaves the view as scripts set it and only rebuilds the
+    // projection.
     gfx::Camera* cam = m_Controller->m_Camera;
     f32 viewAngleY = vgetq_lane_f32(m_Controller->m_Blend->m_TargetRot.m_Value._v, 1);
     m_ViewAngleY = viewAngleY;
@@ -743,7 +750,6 @@ void MainCamera::update(f32 step) {
     }
     m_Listener.update(m_View);
 }
-
 
 void MainCamera::beginAnim() {}
 

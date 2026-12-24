@@ -1,4 +1,5 @@
-// The battle unit data file npc/christine: fixed data for the battle data module.
+// The battle unit data file npc/christine (Goombella in the prologue, before she joins): fixed data for
+// the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +15,9 @@ data::BATTLEDATA christine_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_christine("NPC_CHRISTINE_BASIC_PARAM", 0x12000000, "NPC_CHRISTINE_REGIST_STATUS", 1,
-                                 "npcChristine_parts", "npcChristine_init_event", christine_data_table);
+data::UNITFIXDATA unit_christine("NPC_CHRISTINE_BASIC_PARAM", UNITATTR_HPGaugeOff | UNITATTR_Noncombatant,
+                                 "NPC_CHRISTINE_REGIST_STATUS", 1, "npcChristine_parts", "npcChristine_init_event",
+                                 christine_data_table);
 
 }  // namespace npc
 }  // namespace unit

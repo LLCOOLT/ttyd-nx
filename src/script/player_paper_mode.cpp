@@ -386,6 +386,7 @@ static bool IsSlitModeAll() {
     return mario->isPeraType(wld::chr::PERA_SLIT) || mario->isState(STATE_SLIT_MODE_START) ||
            mario->isState(STATE_SLIT_MODE_END);
 }
+
 /** Whether Mario is paper-thin and not turning so or back. */
 static bool isSlitModeOnly() {
     Player* mario = GetMario();
@@ -393,6 +394,7 @@ static bool isSlitModeOnly() {
     return mario->isPeraType(wld::chr::PERA_SLIT) && !mario->isState(STATE_SLIT_MODE_START) &&
            !mario->isState(STATE_SLIT_MODE_END);
 }
+
 /** Whether Mario is rolled up, or rolling himself up or out. */
 static bool IsRollModeAll() {
     Player* mario = GetMario();
@@ -400,16 +402,19 @@ static bool IsRollModeAll() {
     return mario->isPeraType(wld::chr::PERA_ROLL) || mario->isState(STATE_ROLL_MODE_START) ||
            mario->isState(STATE_ROLL_MODE_END);
 }
+
 /** The state of the paper plane. */
 static state::PlaneMode* GetPlaneModeState(Player* player) {
     return static_cast<state::PlaneMode*>(player->m_StateManager->m_States[STATE_PLANE_MODE].get());
 }
+
 /** The plane's rotation: the first value of the block PlaneMode::m_SubWork points to. */
 static f32 GetPlaneModeRotate() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return GetPlaneModeState(mario)->m_SubWork->rotate;
 }
+
 /** Keeps the paper plane's tilt and speed. */
 static void FixPlaneModeRotate(f32 rotate) {
     Player* mario = GetMario();
@@ -418,6 +423,7 @@ static void FixPlaneModeRotate(f32 rotate) {
     plane->m_KeepSpeed = true;
     plane->m_FixedRotate = rotate;
 }
+
 /** Ends FixPlaneModeRotate. */
 static void UnfixPlaneModeRotate() {
     Player* mario = GetMario();
@@ -426,6 +432,7 @@ static void UnfixPlaneModeRotate() {
     plane->m_KeepSpeed = false;
     plane->m_FixedRotate = 0.0f;
 }
+
 /** Sets whether Mario keeps his place in the plane mode. */
 static inline void SetKeepPos(state::PlaneMode* plane, bool keep) {
     plane->m_KeepPos = keep;
@@ -437,6 +444,7 @@ static void SetPlaneModeStop(bool stop) {
     as::Context::current()->done();
     SetKeepPos(GetPlaneModeState(mario), stop);
 }
+
 /** Starts the sound of the paper plane's flight. */
 static void StartPlaneModeLoopSound() {
     Player* mario = GetMario();
@@ -447,6 +455,7 @@ static void StartPlaneModeLoopSound() {
                                     snd::data::GetDefineData("SND_FADE_FAST")->value.f);
     }
 }
+
 /** Stops the sound of the paper plane's flight. */
 static void StopPlaneModeLoopSound() {
     Player* mario = GetMario();
@@ -458,18 +467,21 @@ static void StopPlaneModeLoopSound() {
         plane->m_Se.clear();
     }
 }
+
 /** Lets the paper boat's sound play. */
 static void StartShipModeLoopSound() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_StopShipModeLoopSound = false;
 }
+
 /** Keeps the paper boat's sound from playing. */
 static void StopShipModeLoopSound() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_StopShipModeLoopSound = true;
 }
+
 /** How far the hammer spin is charged, 0 when it is not. */
 static s32 GetKaitenHammerChargeLevel() {
     Player* mario = GetMario();
@@ -482,6 +494,7 @@ static s32 GetKaitenHammerChargeLevel() {
                    ->m_Step;
     return step == -1 ? 0 : step;
 }
+
 /** How far the spring jump is charged, 0 when it is not. */
 static s32 GetJabaraJumpChargeLevel() {
     Player* mario = GetMario();
@@ -492,6 +505,7 @@ static s32 GetJabaraJumpChargeLevel() {
     s32 step = static_cast<state::JabaraJump*>(mario->m_StateManager->m_States[STATE_JABARA_JUMP].get())->m_Step;
     return step == -1 ? 0 : step;
 }
+
 /** Whether the hammer spin is at a charged step. */
 static bool IsKaitenHammerChargeState() {
     Player* mario = GetMario();
@@ -502,6 +516,7 @@ static bool IsKaitenHammerChargeState() {
     return static_cast<state::HammerKaiten*>(mario->m_StateManager->m_States[STATE_KAITEN_HAMMER_START].get())
                ->m_Step != -1;
 }
+
 /** Whether the spring jump is at a charged step. */
 static bool IsJabaraJumpChargeState() {
     Player* mario = GetMario();
@@ -511,12 +526,14 @@ static bool IsJabaraJumpChargeState() {
     }
     return static_cast<state::JabaraJump*>(mario->m_StateManager->m_States[STATE_JABARA_JUMP].get())->m_Step != -1;
 }
+
 /** Whether the Y button now ends the paper boat. */
 static bool IsAccessYShipCancel() {
     wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param.get();
     as::Context::current()->done();
     return (param->m_YAccess != 0) & (param->m_YAccessType == wld::fld::player::ACCESS_Y_SHIP_CANCEL);
 }
+
 /** Ends the paper boat's effect for the minigame. */
 static void EraseEffectForShipModeGame() {
     Player* mario = GetMario();
@@ -528,6 +545,7 @@ static void EraseEffectForShipModeGame() {
         mario->m_ShipEffectShown = false;
     }
 }
+
 /** The paper modes leave the music alone; its filter and volume go back at once. */
 static void DisablePaperModeBgmControl() {
     GetMario()->m_DisablePaperModeBgmControl = true;
@@ -536,6 +554,7 @@ static void DisablePaperModeBgmControl() {
     snd::slot::SetLPFEx("AMB_Master", 0.0f, 0.0f);
     as::Context::current()->done();
 }
+
 /** Lets Mario's paper forms change the music again. */
 static void EnablePaperModeBgmControl() {
     GetMario()->m_DisablePaperModeBgmControl = false;
@@ -914,7 +933,7 @@ void RollWork::updateSpeed(Player* player) {
             f32 pushX = g_RollSlopePushX - push;
             g_RollSlopePushX = pushX;
             if (g_RollStickPushX + pushX <= -100.0f) {
-                // FAKE: a block of its own: one block more before register allocation.
+                // FAKE: what follows stays a block of its own.
                 FAKE_NEW_BLOCK();
                 g_RollStickPushX = -100.0f - pushX;
             }
@@ -1093,7 +1112,7 @@ void RollWork::updateSpeed(Player* player) {
 }
 
 /** Turns the rolled-up Mario's model and slope to the angles of the roll. */
-// FAKE: noinline: main keeps it out of line from RollWork::follow.
+// FAKE: noinline: RollWork::follow calls it in the game.
 __attribute__((noinline)) void RollWork::updateLct(Player* player) {
     if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         if (player->m_StateManager->m_Current == nullptr ||
@@ -1174,7 +1193,7 @@ void RollWork::follow(Player* player) {
 }
 
 /** Whether Mario faces to the left on the screen. */
-// FAKE: noinline: main keeps it out of line from EndRollMode::enter.
+// FAKE: noinline: EndRollMode::enter calls it in the game.
 __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
     f32 camAngle = player->m_ModelLoads.m_Model->getCamAngle();
     f32 dir = player->m_Dir;
@@ -1207,7 +1226,7 @@ void RollWork::updateEnd(Player* player) {
 }
 
 /** Turns the roll's locators back and switches them off. */
-// FAKE: noinline: main calls it out of line from endRollModeImmediate and EndRollMode.
+// FAKE: noinline: the game calls it out of line from endRollModeImmediate and EndRollMode.
 __attribute__((noinline)) void RollWork::finish(Player* player) {
     gfx::lct::Locator* lct = FindLocator(player, "Roll_Lct");
     if (lct != nullptr) {
@@ -1222,7 +1241,7 @@ __attribute__((noinline)) void RollWork::finish(Player* player) {
     }
 }
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 /** The direction of the stick in degrees, worked out in eighths of a turn. */

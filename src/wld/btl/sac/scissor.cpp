@@ -9,13 +9,16 @@
 #include "gfx/camera.h"
 #include "gfx/models/prim_obj.h"
 #include "gfx/scene_obj.h"
+#include "math/interp.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/sac/steps.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/ui/ui_scissor.h"
@@ -23,6 +26,7 @@
 #include "wld/btl/unit/constants.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "wld/btl/weapon/constants.h"
 #include "wld/btl/weapon/power.h"
 
 namespace wld {
@@ -191,12 +195,16 @@ void Tess(math::Vec2* points, s32 count) {
     AddTri(ac, points);
 }
 
-/** The star's glow: the alpha of the trail's five stars once the drawing runs. */
+/**
+ * Fades the cursor and the four stars of its trail out in 30 frames once the time is up. The alpha is worked out but
+ * not used.
+ */
 inline void UpdateTrailAlpha() {
     static const f32 s_TrailAlpha[] = {255.0f, 192.0f, 128.0f, 64.0f, 32.0f};
     for (s32 i = 0; i < 5; i++) {
         ACWork* work = g_BattleWork->m_AC;
-        if (work->m_ScissorStarStone.m_Step < 6 || (i == 0 && static_cast<u32>(work->m_ScissorStarStone.m_Step - 2) >= 5)) {
+        if (work->m_ScissorStarStone.m_Step < SAC_SCISSOR_STAR_STONE_END || (i == 0 &&
+            static_cast<u32>(work->m_ScissorStarStone.m_Step - SAC_STAR_STONE_RISE) >= 5)) {
             break;
         }
         f32 frame = pouch::g_PouchData->fieldTimeStep + work->m_ScissorStarStone.m_Frame;
@@ -204,7 +212,7 @@ inline void UpdateTrailAlpha() {
             frame = 30.0f;
         }
         work->m_ScissorStarStone.m_Frame = frame;
-        IntplValue(s_TrailAlpha[i], 0.0f, 0, static_cast<s32>(frame), 30, false);
+        IntplValue(s_TrailAlpha[i], 0.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(frame), 30, false);
     }
 }
 
@@ -225,9 +233,9 @@ s32 StarControlScissor() {
         ac->m_ScissorTrailY[0] = ac->m_ScissorCursorY;
     }
     switch (ac->m_ScissorStarStone.m_Step) {
-    case 1: {
+    case SAC_STAR_STONE_RISE_START: {
         // The star stone appears over Mario's head and rises.
-        ac->m_ScissorStarStone.m_Step = 2;
+        ac->m_ScissorStarStone.m_Step = SAC_STAR_STONE_RISE;
         ac->m_ScissorStarStone.m_Frame = 0.0f;
         ac->m_ScissorStarStone.m_Star = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 3, false);
         ac->m_ScissorStarStone.m_Pos = mario->m_Position;
@@ -241,7 +249,7 @@ s32 StarControlScissor() {
         ac->m_ScissorStarStone.m_End = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
     }
         // fall through
-    case 2: {
+    case SAC_STAR_STONE_RISE: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarStone.m_Frame;
         if (frame > 120.0f) {
             frame = 120.0f;
@@ -250,14 +258,14 @@ s32 StarControlScissor() {
         s32 time = static_cast<s32>(frame);
         if (time <= 100) {
             ac->m_ScissorStarStone.m_Pos.set_x(
-                IntplValue(ac->m_ScissorStarStone.m_Start.get_x(), ac->m_ScissorStarStone.m_End.get_x(), 0, time, 100, false));
-            ac->m_ScissorStarStone.m_Pos.set_y(IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), 0,
+                IntplValue(ac->m_ScissorStarStone.m_Start.get_x(), ac->m_ScissorStarStone.m_End.get_x(), math::MOVE_TYPE_LINEAR, time, 100, false));
+            ac->m_ScissorStarStone.m_Pos.set_y(IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), math::MOVE_TYPE_LINEAR,
                                                           static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false));
-            ac->m_ScissorStarStone.m_Pos.set_z(IntplValue(ac->m_ScissorStarStone.m_Start.get_z(), ac->m_ScissorStarStone.m_End.get_z(), 0,
+            ac->m_ScissorStarStone.m_Pos.set_z(IntplValue(ac->m_ScissorStarStone.m_Start.get_z(), ac->m_ScissorStarStone.m_End.get_z(), math::MOVE_TYPE_LINEAR,
                                                           static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false));
-            f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle: the original broadcasts the scale out of the z lane of (0, 0, scale)
-            // (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
+            f32 scale = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false);
+            // FAKE: the scale is copied from the vector's z into x and y instead of being set three times; the
+            // original has the extra vector step.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_ScissorStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_ScissorStarStone.m_Frame);
@@ -265,10 +273,10 @@ s32 StarControlScissor() {
             ac->m_ScissorStarStone.m_Pos = ac->m_ScissorStarStone.m_End;
             ac->m_ScissorStarStone.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
-        ac->m_ScissorStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
+        ac->m_ScissorStarStone.m_Rot.set_y(IntplValue(0.0f, 2160.0f, math::MOVE_TYPE_DECEL, time, 120, false));
         if (static_cast<s32>(ac->m_ScissorStarStone.m_Frame) >= 120) {
-            // It drops into the drawing area.
-            ac->m_ScissorStarStone.m_Step = 3;
+            // It flies up out of sight.
+            ac->m_ScissorStarStone.m_Step = SAC_STAR_STONE_LEAVE;
             ac->m_ScissorStarStone.m_Frame = 0.0f;
             ac->m_ScissorStarStone.m_Start = ac->m_ScissorStarStone.m_Pos;
             ac->m_ScissorStarStone.m_End.set_y(300.0f);
@@ -280,15 +288,15 @@ s32 StarControlScissor() {
         }
         break;
     }
-    case 3: {
+    case SAC_STAR_STONE_LEAVE: {
         ac->m_ScissorStarStone.m_Frame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarStone.m_Frame;
-        ac->m_ScissorStarStone.m_Pos.set_y(IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), 1,
+        ac->m_ScissorStarStone.m_Pos.set_y(IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), math::MOVE_TYPE_ACCEL,
                                                       static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 60, false));
         if (static_cast<s32>(ac->m_ScissorStarStone.m_Frame) < 60) {
             break;
         }
-        // The star becomes the cursor: the drawing's display opens.
-        ac->m_ScissorStarStone.m_Step = 4;
+        // The star drops back in as the cursor, and the drawing's display opens.
+        ac->m_ScissorStarStone.m_Step = SAC_SCISSOR_STAR_STONE_CURSOR_IN;
         ac->m_ScissorStarStone.m_Frame = 0.0f;
         for (s32 i = 0; i < 4; i++) {
             ac->m_ScissorTrailX[i] = 0.0f;
@@ -311,19 +319,19 @@ s32 StarControlScissor() {
                                                        ui::g_DispScale * ac->m_ScissorStarStone.m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         break;
     }
-    case 4: {
+    case SAC_SCISSOR_STAR_STONE_CURSOR_IN: {
         f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarStone.m_Frame;
         if (frame > 60.0f) {
             frame = 60.0f;
         }
         ac->m_ScissorStarStone.m_Frame = frame;
-        f32 y = IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), 4, static_cast<s32>(frame), 60, false);
+        f32 y = IntplValue(ac->m_ScissorStarStone.m_Start.get_y(), ac->m_ScissorStarStone.m_End.get_y(), math::MOVE_TYPE_DECEL, static_cast<s32>(frame), 60, false);
         ac->m_ScissorStarStone.m_Pos.set_y(y);
         f32 x = ac->m_ScissorStarStone.m_Pos.get_x();
         ac->m_ScissorCursorY = y;
         ac->m_ScissorCursorX = x;
         if (static_cast<s32>(ac->m_ScissorStarStone.m_Frame) >= 60) {
-            ac->m_ScissorStarStone.m_Step = 5;
+            ac->m_ScissorStarStone.m_Step = SAC_SCISSOR_STAR_STONE_DRAW;
             ac->m_ScissorStarStone.m_Frame = 0.0f;
         }
         break;
@@ -333,7 +341,7 @@ s32 StarControlScissor() {
     // The star model follows the star (it is put out of sight once it is the cursor).
     item::Item* star = ac->m_ScissorStarStone.m_Star.get();
     if (star != nullptr) {
-        if (ac->m_ScissorStarStone.m_Step >= 4) {
+        if (ac->m_ScissorStarStone.m_Step >= SAC_SCISSOR_STAR_STONE_CURSOR_IN) {
             star->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         } else {
             f32 scale = ui::g_DispScale;
@@ -346,7 +354,7 @@ s32 StarControlScissor() {
         star->m_Scale = math::Vec3(size, size, size);
     }
     if (ac->m_ScissorStarStone.m_Se.isValid()) {
-        bool drawing = static_cast<u32>(ac->m_ScissorStarStone.m_Step - 4) < 3;
+        bool drawing = static_cast<u32>(ac->m_ScissorStarStone.m_Step - SAC_SCISSOR_STAR_STONE_CURSOR_IN) < 3;
         math::Vec3 pos = ac->m_ScissorStarStone.m_Pos;
         f32 scale = ui::g_DispScale;
         f32 x = scale * pos.get_x();
@@ -357,7 +365,7 @@ s32 StarControlScissor() {
         }
     }
 
-    if (static_cast<u32>(ac->m_ScissorStarStone.m_Step - 4) < 3) {
+    if (static_cast<u32>(ac->m_ScissorStarStone.m_Step - SAC_SCISSOR_STAR_STONE_CURSOR_IN) < 3) {
         UpdateTrailAlpha();
     }
     return 0;
@@ -378,7 +386,7 @@ s32 ScissorTimerMain() {
         ac->m_ScissorTimerFrame = 0.0f;
         // fall through
     case SAC_SCISSOR_TIMER_SLIDE_IN:
-        ac->m_ScissorTimerPos.set_x(IntplValue(320.0f, 120.0f, 4, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
+        ac->m_ScissorTimerPos.set_x(IntplValue(320.0f, 120.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
         ac->m_ScissorTimerFrame += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_ScissorTimerFrame) > 15) {
             ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_COUNT;
@@ -398,7 +406,7 @@ s32 ScissorTimerMain() {
         }
         break;
     case SAC_SCISSOR_TIMER_SLIDE_OUT:
-        ac->m_ScissorTimerPos.set_x(IntplValue(120.0f, 320.0f, 4, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
+        ac->m_ScissorTimerPos.set_x(IntplValue(120.0f, 320.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
         ac->m_ScissorTimerFrame += pouch::g_PouchData->fieldTimeStep;
         if (static_cast<s32>(ac->m_ScissorTimerFrame) > 15) {
             ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_END;
@@ -435,7 +443,7 @@ s32 ScissorControl(bool first) {
         ac->m_ScissorStickX = 0.0f;
         ac->m_ScissorStickY = 0.0f;
         memset(points, 0, SAC_SCISSOR_POINT_MAX * sizeof(math::Vec2));
-        ac->m_ResultAC = 0;
+        ac->m_ResultAC = ac::ACRESULT_NONE;
         ac->m_ScissorFlags &= ~SAC_SCISSOR_FLAG_REGION_DRAWN;
         ac->m_ScissorLine->m_Vertices.clear();
         ac->m_ScissorStrokeCount++;
@@ -491,7 +499,7 @@ s32 ScissorControl(bool first) {
             if (ac->m_ScissorDrawSe.isValid()) {
                 snd::se::Stop(ac->m_ScissorDrawSe, snd::Fade(0.0f));
             }
-            ac->m_ScissorStarStone.m_Step = 6;
+            ac->m_ScissorStarStone.m_Step = SAC_SCISSOR_STAR_STONE_END;
             return 2;
         }
 
@@ -509,7 +517,7 @@ s32 ScissorControl(bool first) {
                     ac->m_ScissorDrawSe = snd::VoiceHandle();
                 }
                 if (ac->m_ScissorDrawSe.isValid()) {
-                    f32 pan = IntplValue(-0.8f, 1.0f, 0, static_cast<s32>((ac->m_ScissorCursorX - s_CenterX) + s_HalfX),
+                    f32 pan = IntplValue(-0.8f, 1.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>((ac->m_ScissorCursorX - s_CenterX) + s_HalfX),
                                          static_cast<s32>(s_HalfX + s_HalfX), false);
                     snd::se::SetPan(ac->m_ScissorDrawSe, pan, 0.0f);
                 }
@@ -545,7 +553,7 @@ s32 ScissorControl(bool first) {
                 points[(*pointCount) - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled by four.
 #pragma clang loop unroll_count(4)
                 for (s64 k = 0; k < i; k++) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));
@@ -583,9 +591,9 @@ s32 ScissorControl(bool first) {
         g_BattleWork->m_AC->m_ScissorBlinkFrame = blink;
         s32 time = static_cast<s32>(blink);
         if (time < 30) {
-            IntplValue(0.0f, 255.0f, 0, time, 29, false);
+            IntplValue(0.0f, 255.0f, math::MOVE_TYPE_LINEAR, time, 29, false);
         } else {
-            IntplValue(255.0f, 0.0f, 0, time - 30, 59, false);
+            IntplValue(255.0f, 0.0f, math::MOVE_TYPE_LINEAR, time - 30, 59, false);
         }
     }
     return 0;
@@ -599,116 +607,117 @@ closed:
  * `ox` and `oy`.
  */
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
-    f32 maxx, minx;
+    f32 maxX1, minX1;
     if (x1 <= x2) {
-        minx = x1;
-        maxx = x2;
+        minX1 = x1;
+        maxX1 = x2;
     } else {
-        minx = x2;
-        maxx = x1;
+        minX1 = x2;
+        maxX1 = x1;
     }
-    f32 maxy, miny;
+    f32 maxY1, minY1;
     if (y1 <= y2) {
-        miny = y1;
-        maxy = y2;
+        minY1 = y1;
+        maxY1 = y2;
     } else {
-        miny = y2;
-        maxy = y1;
+        minY1 = y2;
+        maxY1 = y1;
     }
-    f32 maxx2, minx2;
+    f32 maxX2, minX2;
     if (x3 <= x4) {
-        minx2 = x3;
-        maxx2 = x4;
+        minX2 = x3;
+        maxX2 = x4;
     } else {
-        minx2 = x4;
-        maxx2 = x3;
+        minX2 = x4;
+        maxX2 = x3;
     }
-    f32 miny2, maxy2;
+    f32 minY2, maxY2;
     if (y3 <= y4) {
-        miny2 = y3;
-        maxy2 = y4;
+        minY2 = y3;
+        maxY2 = y4;
     } else {
-        miny2 = y4;
-        maxy2 = y3;
+        minY2 = y4;
+        maxY2 = y3;
     }
     f32 dx1 = x2 - x1;
     f32 dy1 = y2 - y1;
     f32 dx2 = x4 - x3;
     f32 dy2 = y4 - y3;
-    // Per segment: 0 sloped, 1 vertical, 2 horizontal.
-    s32 kind1 = dy1 == 0.0f ? 2 : (dx1 == 0.0f ? 1 : 0);
-    s32 kind2 = dy2 == 0.0f ? 2 : (dx2 == 0.0f ? 1 : 0);
+    enum { SLOPED, VERTICAL, HORIZONTAL };
+    s32 kind1 = dy1 == 0.0f ? HORIZONTAL : (dx1 == 0.0f ? VERTICAL : SLOPED);
+    s32 kind2 = dy2 == 0.0f ? HORIZONTAL : (dx2 == 0.0f ? VERTICAL : SLOPED);
 
-    if ((kind1 | kind2) == 0) {
-        f32 a1, a2, d;
+    if ((kind1 | kind2) == SLOPED) {
+        // Each line by its smaller ratio, y over x or x over y, so that no division is by a small number.
+        f32 ratio1, ratio2, div;
         if (fabsf(dx1) > fabsf(dy1)) {
-            a1 = dy1 / dx1;
+            ratio1 = dy1 / dx1;
             if (fabsf(dx2) > fabsf(dy2)) {
-                a2 = dy2 / dx2;
-                d = a1 - a2;
-                d = d != 0.0f ? d : 1e-6f;
-                *ox = ((y3 - y1) + (a1 * x1 - a2 * x3)) / d;
-                *oy = a1 * (*ox - x1) + y1;
+                ratio2 = dy2 / dx2;
+                div = ratio1 - ratio2;
+                div = div != 0.0f ? div : 1e-6f;
+                *ox = ((y3 - y1) + (ratio1 * x1 - ratio2 * x3)) / div;
+                *oy = ratio1 * (*ox - x1) + y1;
             } else {
-                a2 = dx2 / dy2;
-                d = 1.0f - a1 * a2;
-                d = a1 * a2 != 1.0f ? d : 1e-6f;
-                *ox = (((y1 - a1 * x1) - y3) * a2 + x3) / d;
-                *oy = a1 * (*ox - x1) + y1;
+                ratio2 = dx2 / dy2;
+                div = 1.0f - ratio1 * ratio2;
+                div = ratio1 * ratio2 != 1.0f ? div : 1e-6f;
+                *ox = (((y1 - ratio1 * x1) - y3) * ratio2 + x3) / div;
+                *oy = ratio1 * (*ox - x1) + y1;
             }
         } else {
-            a1 = dx1 / dy1;
+            ratio1 = dx1 / dy1;
             if (fabsf(dx2) > fabsf(dy2)) {
-                a2 = dy2 / dx2;
-                d = 1.0f - a1 * a2;
-                d = a1 * a2 != 1.0f ? d : 1e-6f;
-                *oy = (((x1 - a1 * y1) - x3) * a2 + y3) / d;
-                *ox = a1 * (*oy - y1) + x1;
+                ratio2 = dy2 / dx2;
+                div = 1.0f - ratio1 * ratio2;
+                div = ratio1 * ratio2 != 1.0f ? div : 1e-6f;
+                *oy = (((x1 - ratio1 * y1) - x3) * ratio2 + y3) / div;
+                *ox = ratio1 * (*oy - y1) + x1;
             } else {
-                a2 = dx2 / dy2;
-                d = a1 - a2;
-                d = d != 0.0f ? d : 1e-6f;
-                *oy = ((x3 - x1) + (a1 * y1 - a2 * y3)) / d;
-                *ox = a1 * (*oy - y1) + x1;
+                ratio2 = dx2 / dy2;
+                div = ratio1 - ratio2;
+                div = div != 0.0f ? div : 1e-6f;
+                *oy = ((x3 - x1) + (ratio1 * y1 - ratio2 * y3)) / div;
+                *ox = ratio1 * (*oy - y1) + x1;
             }
         }
-        if (*ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
-            *oy >= miny2 && *oy <= maxy2) {
+        if (*ox >= minX1 && *ox <= maxX1 && *oy >= minY1 && *oy <= maxY1 && *ox >= minX2 && *ox <= maxX2 &&
+            *oy >= minY2 && *oy <= maxY2) {
             return true;
         }
-    } else if (kind1 == 0 && kind2 == 1) {
+    } else if (kind1 == SLOPED && kind2 == VERTICAL) {
         *ox = x3;
         *oy = (dy1 / dx1) * (x3 - x1) + y1;
-        return *ox >= minx && *ox <= maxx && *oy >= miny2 && *oy <= maxy2;
-    } else if (kind1 == 1 && kind2 == 0) {
+        return *ox >= minX1 && *ox <= maxX1 && *oy >= minY2 && *oy <= maxY2;
+    } else if (kind1 == VERTICAL && kind2 == SLOPED) {
         *ox = x1;
         *oy = (x1 - x3) * (dy2 / dx2) + y3;
-        return *ox >= minx2 && *ox <= maxx2 && *oy >= miny && *oy <= maxy;
-    } else if (kind1 == 0 && kind2 == 2) {
+        return *ox >= minX2 && *ox <= maxX2 && *oy >= minY1 && *oy <= maxY1;
+    } else if (kind1 == SLOPED && kind2 == HORIZONTAL) {
         *oy = y3;
         *ox = ((y3 - y1) + (dy1 / dx1) * x1) / (dy1 / dx1);
-        return *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2;
-    } else if (kind1 == 2 && kind2 == 0) {
+        return *oy >= minY1 && *oy <= maxY1 && *ox >= minX2 && *ox <= maxX2;
+    } else if (kind1 == HORIZONTAL && kind2 == SLOPED) {
         f32 slope = dy2 / dx2;
         *oy = y1;
         *ox = ((y1 - y3) + slope * x3) / slope;
-        return *oy >= miny2 && *oy <= maxy2 && *ox >= minx && *ox <= maxx;
-    } else if (kind1 == 1 && kind2 == 1) {
+        return *oy >= minY2 && *oy <= maxY2 && *ox >= minX1 && *ox <= maxX1;
+    } else if (kind1 == VERTICAL && kind2 == VERTICAL) {
         if (x1 == x3) {
             *ox = x3;
             *oy = y3;
-            if ((y1 >= miny2 && y1 <= maxy2) || (y2 >= miny2 && y2 <= maxy2)) {
+            if ((y1 >= minY2 && y1 <= maxY2) || (y2 >= minY2 && y2 <= maxY2)) {
                 return true;
             }
         }
-    } else if (kind1 == 1 && kind2 == 2) {
+    } else if (kind1 == VERTICAL && kind2 == HORIZONTAL) {
         *ox = x1;
         *oy = y3;
-        return x1 >= minx2 && x1 <= maxx2 && y3 >= miny && y3 <= maxy;
-    } else if (kind1 == 2 && kind2 == 1) {
+        return x1 >= minX2 && x1 <= maxX2 && y3 >= minY1 && y3 <= maxY1;
+    } else if (kind1 == HORIZONTAL && kind2 == VERTICAL) {
         *ox = x3;
         *oy = y1;
-        return x3 >= minx && x3 <= maxx && y1 >= miny2 && y1 <= maxy2;
+        return x3 >= minX1 && x3 <= maxX1 && y1 >= minY2 && y1 <= maxY2;
     } else {
         if (dy1 != 0.0f || dy2 != 0.0f) {
             return false;
@@ -716,7 +725,7 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
         if (y1 == y3) {
             *ox = x3;
             *oy = y3;
-            if ((x1 >= minx2 && x1 <= maxx2) || (x2 >= minx2 && x2 <= maxx2)) {
+            if ((x1 >= minX2 && x1 <= maxX2) || (x2 >= minX2 && x2 <= maxX2)) {
                 return true;
             }
         }
@@ -760,7 +769,7 @@ s32 ScissorDamage(bool pre) {
     s32 unitCount = 0;
     bool allHit = true;
     for (s32 id = 0; id < UNIT_MAX; id++) {
-        // FAKE: the original reads g_BattleWork again at the top of every pass (GVN hoists it otherwise).
+        // FAKE: makes the compiler read g_BattleWork again for every unit.
         FAKE_CLOBBER();
         unit::BTLUNIT* unit = g_BattleWork->m_Units[id];
         if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
@@ -774,10 +783,10 @@ s32 ScissorDamage(bool pre) {
             continue;
         }
         if ((body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_NoSelect | unit::PARTSATTR_Invincible)) != 0 ||
-            body->m_DefenceAttr[0] == 4) {
+            body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE_EXCEPT_GULP) {
             continue;
         }
-        if (body->m_DefenceAttr[0] == 2) {
+        if (body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) {
             if (!IsScissorImmune(unit)) {
                 continue;
             }
@@ -844,16 +853,17 @@ s32 ScissorDamage(bool pre) {
             unit::UNITPARTS* body = unit->findBodyParts();
             s32 turn;
             s32 power;
-            if (IsScissorImmune(unit) && body->m_DefenceAttr[0] == 2) {
-                BattleDamageDirect(mario->m_Id, unit, body, 0, 0, 0, 0, 0, 0, 0, false, -5, 0);
+            if (IsScissorImmune(unit) && body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) {
+                BattleDamageDirect(mario->m_Id, unit, body, 0, 0, 0, 0, 0, 0, 0, false, unit::BTLID_SYSTEM, 0);
             } else if ((unit->getStatus(STATUS_FREEZE, &turn, &power), turn != 0) ||
                        (unit->getStatus(STATUS_STAN, &turn, &power), turn != 0) ||
                        (unit->getStatus(STATUS_SLEEP, &turn, &power), turn != 0)) {
-                BattleDamageDirect(mario->m_Id, unit, body, 0, 0, 0, 0, 0, 0, 0, false, -5, 0);
+                BattleDamageDirect(mario->m_Id, unit, body, 0, 0, 0, 0, 0, 0, 0, false, unit::BTLID_SYSTEM, 0);
             } else {
                 s32 marioId = mario->m_Id;
-                BattleDamageDirect(marioId, unit, body, 0, 0, 0, 0, 2, 0, 0, false, -5, 0);
-                // FAKE: keeps SimplifyCFG from sinking the calls into one (the original has them apart).
+                BattleDamageDirect(marioId, unit, body, 0, 0, 0, 0, weapon::ATTACKPATTERN_DAMAGE_MOTION, 0, 0, false,
+                                   unit::BTLID_SYSTEM, 0);
+                // FAKE: keeps the compiler from merging this call with the ones above.
                 FAKE_ASSUME_NONNEG(marioId);
             }
         }
@@ -874,7 +884,7 @@ s32 ScissorDamage(bool pre) {
         } else {
             result = -1;
         }
-        ac->m_AttackAC = 0x21;
+        ac->m_AttackAC = ac::ACATTACK_SAC_KAKONDE_PON;
         ac->m_ResultAC = resultAC;
     } else {
         result = 0;
@@ -985,7 +995,7 @@ void ScissorInit() {
     ac->m_ScissorTimerPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_ScissorPoints = nullptr;
     ac->m_ScissorTris = nullptr;
-    ac->m_ScissorStarStone.m_Step = 0;
+    ac->m_ScissorStarStone.m_Step = SAC_STAR_STONE_NONE;
     ac->m_ScissorStarStone.m_Frame = 0.0f;
     ac->m_ScissorStarStone.m_Star.m_Index = util::HANDLE_INDEX_NONE;
     ac->m_ScissorStarStone.m_Star.m_Type = util::HANDLE_TYPE_NONE;
@@ -1055,7 +1065,7 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     // A chord that crosses an edge is no diagonal.
     s32 k = 0;
     do {
-        // FAKE: a block of its own: the original keeps `k` and `k + 1` in two registers here.
+        // FAKE: starts a new block, so that `k` and `k + 1` are kept apart.
         FAKE_NEW_BLOCK();
         const math::Vec2& p = points[k];
         const math::Vec2& q = points[k + 1 != count ? k + 1 : 0];

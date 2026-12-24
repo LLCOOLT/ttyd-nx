@@ -53,8 +53,8 @@ void LinkBero::entry(LinkNode* link) {
     data.m_Func = ExitFunc(link);
     data.m_Type = 0;
     as::ScriptHandle script = g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
-    // FAKE: a dead store of the cached pointer before the assignment. It keeps the block after getScript() too big
-    // for the first JumpThreading, so the inlined operator='s lookup is not folded by GVN, as in main.
+    // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
+    // assignment.
     data.m_Script.m_Ptr = script.m_Ptr;
     data.m_Script = script;
     data.m_Callback = ExitByCase;

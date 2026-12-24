@@ -1,8 +1,9 @@
 #pragma once
 
-// gfx::ReflectionObj (RTTI name): the screen-space and planar reflections ("reflection" shaders "ssr_main",
-// "ssr_raytrace", "ssr_blend", ...) and the reflection coating of shapes. The functions are named after their
-// lambdas' types.
+// gfx::ReflectionObj: the reflections of floors and walls, traced on the screen or drawn from a
+// mirrored camera ("reflection" shaders "ssr_main", "ssr_raytrace", "ssr_blend", ...), and the reflection
+// coating of shapes. SSR stands for screen-space reflection, IBL for image based lighting. Function names
+// with a leading underscore are the game's.
 
 #include <array>
 #include <memory>
@@ -49,7 +50,10 @@ public:
      * nothing to draw.
      */
     bool _drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* color2);
-    /** The reflections of the shapes that reflect for real. */
+    /**
+     * Draws the "ReflectionFaceTarget" shapes into the images the model reflections show (the face target and
+     * the real target). Returns whether anything was drawn.
+     */
     bool _drawRealReflection(CommandBuffer& buffer);
     /** The depth of the shapes drawn into the plane reflection. */
     void _drawPlaneReflectionDepth(CommandBuffer& buffer);
@@ -65,7 +69,7 @@ public:
     SceneObj* m_Scene;  // 0x630: the scene whose elements are reflected
     Camera* m_Camera;   // 0x638: the scene's camera, which calc mirrors for the real target
     std::array<std::shared_ptr<Shader>, 8> m_PhaseShaders;  // 0x640: "reflection" with "phase" 0 to 7
-    // The variations of the "reflection" shaders, by their options ("with_force", ...;
+    // The variations of "ssr_mask", "ssr_raytrace" and "ssr_blend", by their options ("with_force", ...;
     // "single_depth", ...; "apply_sun_shading", ...).
     std::vector<std::shared_ptr<Shader>> m_ForceShaders;    // 0x6c0
     std::vector<std::shared_ptr<Shader>> m_DepthShaders;    // 0x6d8
@@ -116,8 +120,7 @@ public:
     nn::gfx::BlendState m_Blend1;                    // 0xa28
     nn::gfx::BlendState m_Blend2;                    // 0xa50
     nn::gfx::BlendState m_Blend3;                    // 0xa78
-    // The depth-stencil states of the passes (0xaa0); the constructor's lambdas $_13-$_32 and
-    // $_36 describe them.
+    // The depth-stencil states of the passes; draw's comments name them by these numbers.
     nn::gfx::DepthStencilState m_StencilState0;      // 0xaa0
     nn::gfx::DepthStencilState m_StencilState1;      // 0xabc
     nn::gfx::DepthStencilState m_StencilState2;      // 0xad8
@@ -149,10 +152,10 @@ public:
     nn::gfx::BlendState m_EqualBlend;                // 0xd98
     nn::gfx::DepthStencilState m_EqualDepth;         // 0xdc0: depth test equal, no writes
     // Counts calc takes from the scene for draw and the constants.
-    s32 m_CoatingShapeCount;  // 0xddc: shapes with a reflection_cube/plane coating
-    // The reflection-map shapes (ReflectionMapComponent) the rays use: images (the "SSR_Image"
-    // targets) and the two kinds that stop a ray ("SSR_Stop" and "SSR_End"; unknown: in which order).
-    // They pick the "use_rmap_image" and "use_rmap_stop" variants of "ssr_raytrace".
+    s32 m_CoatingShapeCount;  // 0xddc: shapes with a "reflection_cube" or "reflection_plane" coating
+    // The reflection-map shapes (ReflectionMapComponent) the rays use: images (the "SSR_Image" targets) and
+    // the two kinds that stop a ray ("SSR_Stop" and "SSR_End"; unknown: in which order). They pick the
+    // "use_rmap_image" and "use_rmap_stop" variants of "ssr_raytrace".
     s32 m_RmapImageCount;     // 0xde0
     s32 m_RmapStopCounts[2];  // 0xde4
     s32 m_ReflectionFaceShapeCount;  // 0xdec: the reflection-map shapes with the ReflectionFace target
@@ -267,7 +270,7 @@ public:
     nn::util::Vector3fType m_RealTargetNormal;      // 0x12b0
     nn::util::Vector3fType m_RealTargetPoint;       // 0x12c0
     bool m_RealTargetUsesMipmap;    // 0x12d0
-    bool m_RealTargetUsesShading;   // 0x12d1: draw flags 0x20 in place of 0x25
+    bool m_RealTargetUsesShading;   // 0x12d1: drawn with MODEL_SHADER_REFLECTION
     u8 pad_12d2[0x12d4 - 0x12d2];
     s32 m_RealTargetResolutionLevel;  // 0x12d4
     s32 m_RealPlaneWidth;      // 0x12d8: the part of the plane buffers drawn into
@@ -284,7 +287,7 @@ public:
     f32 m_NormalYThreshold;         // 0x1308
     bool m_IsNormalYAbs;            // 0x130c
     bool m_MasksByDetail;           // 0x130d
-    bool m_IsSsrEnabled;       // 0x130e: with m_IsForwardEnabled, draw also picks special mask bit 0
+    bool m_IsSsrEnabled;       // 0x130e: with m_IsForwardEnabled, draw also marks the "SsrFace" shapes
     bool m_UnusedEnable;       // 0x130f: set by the constructor; nothing reads it
     bool m_IsDeferredEnabled;  // 0x1310: "isActiveDefferd"; draw does nothing without it
     bool m_IsForwardEnabled;   // 0x1311

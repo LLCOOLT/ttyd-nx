@@ -1,4 +1,4 @@
-// The battle unit data file boss/majolyne: fixed data for the battle data module.
+// The battle unit data file boss/majolyne (Beldam in chapter 2): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +16,7 @@ data::BATTLEDATA majolyne1_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_majolyne1("ENEMY_MAJOLYNE1_BASIC_PARAM", 0, "ENEMY_MAJOLYNE1_REGIST_STATUS", 2,
+data::UNITFIXDATA unit_majolyne1("ENEMY_MAJOLYNE1_BASIC_PARAM", UNITATTR_NULL, "ENEMY_MAJOLYNE1_REGIST_STATUS", 2,
                                  "bossMajolyne_parts", "bossMajolyne_init_event", majolyne1_data_table);
 
 }  // namespace boss

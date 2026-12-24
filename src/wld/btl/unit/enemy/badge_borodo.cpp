@@ -1,4 +1,4 @@
-// The battle unit data file enemy/badge_borodo: fixed data for the battle data module.
+// The battle unit data file enemy/badge_borodo (Badge Bandit): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,9 @@ data::BATTLEDATA badge_borodo_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_badge_borodo("ENEMY_BADGE_BORODO_BASIC_PARAM", 0, "ENEMY_BADGE_BORODO_REGIST_STATUS", 1,
-                                    "badgeBorodo_parts", "badgeBorodo_init_event", badge_borodo_data_table);
+data::UNITFIXDATA unit_badge_borodo("ENEMY_BADGE_BORODO_BASIC_PARAM", UNITATTR_NULL,
+                                    "ENEMY_BADGE_BORODO_REGIST_STATUS", 1, "badgeBorodo_parts",
+                                    "badgeBorodo_init_event", badge_borodo_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -24,6 +24,7 @@ Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32
     return (temp - prev.tangent) * 0.5f;
 }
 
+/** `v` with 0 as the fourth element. */
 Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.GetZ(), 0.0f); }
 
 }  // namespace
@@ -45,6 +46,7 @@ inline Vec3 GetOnCubic(const Mtx44& basis, const nn::util::Vector3f& startPos, c
     return Vec3(result.get_x(), result.get_y(), result.get_z());
 }
 
+/** Appends a node and adds its distance from the previous one to the total. */
 void RoundedNonuniformSpline::addNode(const Vec3& pos) {
     if (m_Nodes->empty()) {
         m_Distance = 0.0f;
@@ -56,6 +58,7 @@ void RoundedNonuniformSpline::addNode(const Vec3& pos) {
     m_Nodes->push_back(Node(pos));
 }
 
+/** Works out the velocity at every point once all are added. */
 void RoundedNonuniformSpline::build() {
     s32 count = m_Nodes->size();
     for (s32 i = 1; i < count - 1; i++) {
@@ -73,6 +76,7 @@ void RoundedNonuniformSpline::build() {
     m_Nodes->back().tangent = GetEndVelocity(*m_Nodes, m_Nodes->size() - 1);
 }
 
+/** The place on the spline at `time`. */
 Vec3 RoundedNonuniformSpline::getPosition(f32 time) {
     time = time > 1.0f ? 1.0f : time;
     time = time < 0.0f ? 0.0f : time;
@@ -91,6 +95,7 @@ Vec3 RoundedNonuniformSpline::getPosition(f32 time) {
     return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
 }
 
+/** The acceleration at `time`. */
 Vec3 RoundedNonuniformSpline::getAcceleration(f32 time) {
     time = time > 1.0f ? 1.0f : time;
     time = time < 0.0f ? 0.0f : time;
@@ -109,6 +114,7 @@ Vec3 RoundedNonuniformSpline::getAcceleration(f32 time) {
     return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
 }
 
+/** The velocity at `time`. */
 Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
     time = time > 1.0f ? 1.0f : time;
     time = time < 0.0f ? 0.0f : time;
@@ -127,7 +133,8 @@ Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
     return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** The length of the curve, summed over `division` chords per node span. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) f32 RoundedNonuniformSpline::getLength(s32 division) {
     size_t count = m_Nodes->size();
     size_t samples = count + (count - 1) * (division - 1);

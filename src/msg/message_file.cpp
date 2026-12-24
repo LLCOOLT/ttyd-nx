@@ -184,7 +184,7 @@ const UIStyleData* Manager::getStyleData(const char* label) {
         if (elf->m_File != nullptr) {
             data = static_cast<const UIStyleData*>(elf->getSymbol("wld::fld::data::s_UIStyleData"));
             if (data != nullptr && data->name != nullptr) {
-                // FAKE: FAKE_VALUE: keep byte-offset IV [x0, x8] instead of post-index [x8], #0x70.
+                // FAKE: the offset in bytes, hidden from the compiler: the original steps an offset, not a pointer.
                 s64 off = sizeof(UIStyleData);
                 const char* name;
                 do {
@@ -210,7 +210,7 @@ void LmsFree(void* ptr) { ::operator delete(ptr); }
  * The size of the text with this label in the first ready file that has it, or of a space. The copies of a
  * label's text have it in place; the other callers call getTextSize.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
                                                               const char* label, s32 missing) {
     for (const Manager::FileEntry& entry : files) {
@@ -226,7 +226,7 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
 }
 
 /** The size in bytes of the text called `label`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
     return LabelTextSize(m_Files, label, sizeof(char16_t));
 }
@@ -242,7 +242,7 @@ void Manager::loadMapSlot(const char* fileName) {
 }
 
 /** Copies the text called `label` to `out`. `unused` is not read. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
     const u16* text = getText(label);
@@ -443,8 +443,7 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
             }
         }
     }
-    // FAKE: slight branch-weight nudge prevents MachineCSE::PerformSimplePRE from hoisting
-    // ADRP(&sys::g_Language) above the two ChangeFirstCase guards (0.50 + 0.50 <= 1.00 tie).
+    // FAKE: a branch weight just under even keeps the language's address from being formed above the two tests.
     if (__builtin_expect_with_probability(lower && outSize > 1, true, 0.45)) {
         ChangeFirstCase(out, outUnits, true);
     }
@@ -711,8 +710,7 @@ const VoiceEntry s_VoiceTable[20] = {
 }  // namespace
 
 /** Who speaks the text called `label` (its "holder" attribute), or null. */
-// FAKE: noinline: main calls it out of line from PrintPartyHelp (script/msg.cpp), which would inline it
-// otherwise.
+// FAKE: noinline: PrintPartyHelp (script/msg.cpp) calls it as a function in the original and would inline it.
 __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -722,7 +720,7 @@ __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
 }
 
 /** The sound the speaker of the text called `label` talks with, or null. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -743,7 +741,7 @@ __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     return nullptr;
 found:
     // The entries that take their voice from the character's data, 10 to 16.
-    // FAKE: a bit test (10 to 16, and 20 past the end) before the range check, as main has both.
+    // FAKE: a bit test (10 to 16, and 20 past the end) before the range check: the original has both.
     if ((0x11fc00ULL >> i) & 1) {
         if (static_cast<u64>(i - 10) > 6) {
             return nullptr;
@@ -761,7 +759,7 @@ found:
 }
 
 /** The text's place in a sorted list for the game's language, 0 when no file has the text. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;
     u32 result = 0;

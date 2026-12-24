@@ -1,4 +1,4 @@
-// ui::hud::Incoming, the "new mail" notice (unit ui/hud/incoming).
+// ui::hud::Incoming, the "new mail" notice.
 
 #include "ui/hud/items.h"
 
@@ -73,9 +73,8 @@ inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mai
 
 }  // namespace
 
-// The steps of Incoming::update. They have external linkage and are not `inline`, so they stay out of line
-// before the link: ThinLTO imports Layer::findUI and Layer::show into them, then internalizes them and
-// inlines each into update as its only caller, as in main.
+// The steps of Incoming::update. They are not static, so that the compiler builds each on its own before it
+// inlines them, as in the original.
 
 /** Step 0: drops the mail read already or kept too long, then lets the notice open. */
 void UpdateWait(Incoming* self) {

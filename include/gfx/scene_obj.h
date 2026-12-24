@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::SceneObj (RTTI name): a render object that draws a scene of models into its own frame buffer. Eight
+// gfx::SceneObj: a render object that draws a scene of models into its own frame buffer. Eight
 // classes derive from it (SceneObjForwardDefault, SceneObjForwardOpaque, SceneObjAfterPP, SceneObjAfterPP2D,
 // SceneObjAfterReflection, SceneObjOrthoClipZ, SceneObjOffscreen, VirtualScene).
 
@@ -58,13 +58,15 @@ public:
 
     /** Takes `model` out of the scene and queues it for deletion. */
     void removeModel(ModelObj* model);
-    /** Adds `model` to the scene's models and `obj` to its update objects. */
+    /** Adds `model` to the models the scene updates and draws. */
     void addModel(ModelObj* model);
+    /** Adds an object that the scene updates before its models and deletes with itself. */
     void addUpdateObj(UpdateObj* obj);
 
     /**
-     * Updates the update objects and the models, in parallel on the worker pool when the manager's flags ask
-     * for it and `serial` is clear, then sets up the element managers' view (calc's tail).
+     * Updates the update objects, then the models and their world matrices, and gives the element managers
+     * the camera's view. The work runs on the worker pool when the manager's update flags ask for it and
+     * `serial` is clear.
      */
     void _update(bool serial);
 
@@ -75,10 +77,8 @@ public:
         renderer->m_Views[pass] = m_Camera->m_RenderView;
     }
     /**
-     * The scene whose element manager holds what this scene draws: the model scene, unless the models are
-     * collected into this scene's own manager. The scene draws its depth before its colours: the renderer
-     * allows it for the screen in use, and the scene has a second element manager, its own frame buffer and
-     * its own models.
+     * Whether the scene draws its depth before its colours: the renderer asks for it (bit 0 docked, bit 1
+     * handheld), and the scene has a second element manager, its own frame buffer and its own models.
      */
     bool drawsDepthFirst() const {
         bool docked = m_Manager->m_IsDocked;
@@ -130,11 +130,15 @@ public:
         s32 count = frameBuffer->m_ColorCount;
         buffer.current().SetRenderTargets(count, targets, depth);
     }
+    /**
+     * The scene whose element manager holds what this scene draws: the model scene, unless the models are
+     * collected into this scene's own manager.
+     */
     SceneObj* getElementScene() { return m_ModelScene != nullptr && !m_CollectsModelScene ? m_ModelScene : this; }
 
     /**
-     * Reserves the model lists and creates the element list and both element managers (the constructor's
-     * tail). Bit 0 of `flags` is the managers' InitArg::m_Flag.
+     * Makes the empty scene: reserves the model lists and creates the element list and both element managers.
+     * With bit 0 of `flags` the element managers draw on threads of their own.
      */
     void _setup(u32 flags);
 
@@ -152,7 +156,7 @@ public:
     std::vector<ModelObj*> m_Models;  // 0x5d0: the models the scene draws
     std::vector<UpdateObj*> m_UpdateObjs;  // 0x5e8: deleted with the scene
     std::unique_ptr<element::List> m_Elements;  // 0x600: what _pickupCore picked
-    // Empty in every scene traced.
+    // Unknown: nothing in the game sets it.
     std::string m_Label;  // 0x608
     // The point and spot lights of the scene (eft::Emitter makes and destroys its lights in it).
     LightGroup* m_LightGroup = nullptr;  // 0x620
@@ -211,15 +215,15 @@ class SceneObjOrthoClipZ : public SceneObj {
 public:
     explicit SceneObjOrthoClipZ(Manager& manager);
     ~SceneObjOrthoClipZ() override;
-    /** SceneObj's update, viewed orthographically. */
+    /** Updates the scene as SceneObj does, then has the elements sorted by their z alone. */
     void calc() override;
-    /** Collects the models without handing a view to the renderer. */
+    /** Collects the draw elements of the models without handing the camera's view to the renderer. */
     void prepareDraw() override;
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
     s32 _pickupCore(const element::Manager* manager) override;
 
     std::unique_ptr<element::List> m_ClipElements;  // 0x6e8
-    // drawMain picks the elements between the two depths into m_ClipElements.
+    // drawMain draws the planar shadow receivers (m_ClipElements) into the depth first.
     bool m_ClipsDepth = true;    // 0x6f0
     f32 m_ClipDepthMax = 1.0f;   // 0x6f4: the elements picked are nearer
     f32 m_ClipDepthMin = 0.0f;   // 0x6f8: and not nearer than this
@@ -271,7 +275,7 @@ public:
 
     nn::gfx::DepthStencilState m_MaskClear;  // 0x830
     nn::gfx::DepthStencilState m_MaskWrite;  // 0x84c
-    // The scene whose elements of shader type 0x25 are drawn into the stencil before this scene.
+    // The scene whose elements of RENDER_CATEGORY_AFTER_UI are drawn into the stencil before this scene.
     SceneObj* m_SourceScene;  // 0x868
     // Unknown: only freed by the destructor.
     std::vector<u32> m_Work;  // 0x870
@@ -280,7 +284,9 @@ static_assert(sizeof(SceneObjAfterPP2D) == 0x890, "SceneObjAfterPP2D layout");
 static_assert(offsetof(SceneObjAfterPP2D, m_MaskClear) == 0x830, "SceneObjAfterPP2D layout");
 static_assert(offsetof(SceneObjAfterPP2D, m_Work) == 0x870, "SceneObjAfterPP2D layout");
 
-/** The scene drawn only while the renderer draws the reflection pass's follow-up. */
+/**
+ * The scene of the shapes drawn after the reflections (their elements are element::COLLECT_AFTER_REFLECTION).
+ */
 class SceneObjAfterReflection : public SceneObj {
 public:
     /** Inlined into wld::GfxObj::initialize ("AfterReflection"). */
@@ -290,7 +296,7 @@ public:
     void prepareDraw() override;
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
     void drawPost(CommandBuffer& buffer) override;
-    /** The count picked by the last prepareDraw. */
+    /** Keeps the elements prepareDraw has picked and returns their count. */
     s32 _pickupCore(const element::Manager* manager) override;
 };
 

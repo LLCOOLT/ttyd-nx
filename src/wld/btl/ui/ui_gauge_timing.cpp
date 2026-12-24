@@ -1,4 +1,4 @@
-// The gauge display of an action command that holds and releases the stick (unit wld/btl/ui/ui_gauge_timing).
+// The gauge display of an action command that holds and releases the stick.
 
 #include "wld/btl/ui/ui_gauge_timing.h"
 

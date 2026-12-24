@@ -114,8 +114,7 @@ public:
      * Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade already
      * running there is restarted with it when it shows the same thing (the script's Run, Fadein and Fadeout).
      */
-    // FAKE: noescape stands for what LTO infers from the original's definition (the script natives' closing
-    // calls after it are tail calls).
+    // FAKE: noescape: the function does not keep the pointer.
     void run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center);
 
     /** The entry called `name` in the fade data, or null. */

@@ -11,6 +11,7 @@
 #include "fake.h"
 #include "gfx/scene_obj.h"
 #include "shop/shop.h"
+#include "ui/hud/win_root.h"
 #include "version.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/mobj/manager.h"
@@ -70,7 +71,7 @@ static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
 
 namespace ui {
 namespace hud {
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -98,6 +99,7 @@ void DispUnitPrice(bool show) {
         }
     }
 }
+
 /**
  * Update the shop's three info panels: the goods and its stock (Lct_Info_Shop_01), the items carried
  * (Lct_Info_Shop_02) and the deposit (Lct_Info_Shop_03).
@@ -157,7 +159,7 @@ void UpdateShopInfo2() {
         msg::TextWriter writer(*layer->findUI("Lct_Info_Shop_02", "Txt_Title")->m_TextPane.get()->m_Writer.get());
         writer.StartPrint();
         writer.resetCursor();
-        msg::CalcLabelWidth(&writer, "Shop_Info_01");
+        msg::PrintLabel(&writer, "Shop_Info_01");
         writer.EndPrint();
         layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top", "Shop_Info_Num_Top", have, 0, 0, 0);
         layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", have, 0, 0, 0);
@@ -192,7 +194,7 @@ void UpdateShopInfo3() {
         msg::TextWriter writer(*layer->findUI("Lct_Info_Shop_03", "Txt_Title")->m_TextPane.get()->m_Writer.get());
         writer.StartPrint();
         writer.resetCursor();
-        msg::CalcLabelWidth(&writer, "Shop_Info_03");
+        msg::PrintLabel(&writer, "Shop_Info_03");
         writer.EndPrint();
         layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top", "Shop_Info_Num_Top", kept, 0, 0, 0);
         layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", kept, 0, 0, 0);
@@ -239,11 +241,11 @@ void UpdateShopInfo1() {
 
 /** Opens a window of `desc` in the first free counter entry: its index. */
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
-    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
+    // FAKE: the flag is read as a byte and compared with 1, as in OpenCounter.
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
     s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
-    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice; clang would
+    // Kept (possibly original): loop pragma: the game keeps this search a loop unrolled twice; clang would
     // unroll it fully and then keep the caller's loop over the windows rolled.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
@@ -396,14 +398,14 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         wld::fld::item::SetupParam param;
         // The first field of SetupParam holds the map; it has no name yet.
         std::memcpy(param.pad_0, &gmap, sizeof(gmap));
-        param.entryKind = 1;
+        param.fromType = 1;
         param.name = name;
         param.itemId = work.m_Goods[i].m_ItemNo.c_str();
         param.pos = math::Vec3(mtx._m.val[3]);
         param.noTypeSetup = true;
         wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
-        // FAKE: main keeps get()'s null paths; without the barrier the first store through the item
-        // drops them.
+        // FAKE: no code; keeps the tests for a missing item, which the first store through it would make
+        // unneeded.
         FAKE_BARRIER();
         item->m_GetEventType = 2;
         item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
@@ -470,7 +472,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
 
     /**
-     * The shop's three windows: name, list and points. Not const: the original reads the rectangles from the
+     * The shop's three windows: name, list and points. Not const: the game reads the rectangles from the
      * table at run time.
      */
     static ui::hud::CounterDesc s_WindowDescs[3] = {
@@ -486,7 +488,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         work.m_Windows[w] = OpenWindow(&s_WindowDescs[w]);
     }
 
-    work.m_Unknown144 = -1;
+    work.m_StandingGoods = -1;
     work.m_PriceVisible = true;
 
     {
@@ -509,8 +511,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         delete data.m_Param.m_Ptr;
         data.m_Param.m_Ptr = holder;
         ParamHolder* accessHolder = new ParamHolder(access);
-        // FAKE: main knows the first holder's type and content when it deletes it; written as
-        // `data.m_Param = any_unique(access)` the delete is a virtual call.
+        // FAKE: the assume tells what the first holder contains; without it the delete is a virtual call.
         __builtin_assume(holder->m_Ptr == none);
         holder->ParamHolder::~any_ptr();
         ::operator delete(holder);
@@ -903,8 +904,8 @@ namespace shop {
 static void SetPriceText(ui::Layer* layer, s32 price);
 
 /** The item `handle` names, or null. */
-// FAKE: the index is tested here and the slot by the out-of-line GetHandleObject, inlined only at the link:
-// main keeps the missing index on an edge of its own and lets the other failed tests share one.
+// FAKE: the index is tested here and the slot by the out-of-line GetHandleObject, inlined only at the link,
+// so that a missing index keeps a way of its own.
 static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
         return nullptr;
@@ -912,9 +913,11 @@ static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& h
     return static_cast<wld::fld::item::Item*>(util::GetHandleObject(handle));
 }
 
-// Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not
-// bound yet is set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not bound yet is
+ * set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
+ */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void name_disp_all() {
     for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
         u8 show = g_ShopWork.m_PriceVisible;
@@ -985,9 +988,8 @@ __attribute__((noinline)) static void name_disp_all() {
             }
             ui::Layer* l = layer;
             ui::BindModel* m = l->m_Model;
-            // FAKE: an opaque copy of the layer on the null path, so GVN cannot forward the tested null
-            // into the scale store's model load there (it would drop the test as UB). The store path
-            // reloads the layer after the translate store, as main does.
+            // FAKE: no code; the missing layer is hidden, so that the test for it is not dropped because of
+            // the write through it.
             FAKE_VALUE_VOLATILE(l);
             if (m != nullptr) {
                 m->m_Translate = itemPos._v;
@@ -1051,7 +1053,7 @@ static void ShopList() {
 #if TTYD_VERSION >= 101
     // 1.0.1 also waits until the window is built and its opening animation has ended.
     ui::Layer* window;
-    if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0 ||
+    if ((pouch::g_PouchData->buttonTrigger & ui::hud::WIN_KEY_B) == 0 ||
         !(window = ui::g_Manager->findBind("Wdw_ShopPoint"))->isLoaded() || window->m_Parts.empty() ||
         !IsAnimEnd(window->m_Model->m_Obj->m_AnimSet->getAnime(0))) {
         as::Context::running()->wait();
@@ -1059,7 +1061,7 @@ static void ShopList() {
     }
     window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
 #else
-    if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0) {
+    if ((pouch::g_PouchData->buttonTrigger & ui::hud::WIN_KEY_B) == 0) {
         as::Context::running()->wait();
         return;
     }
@@ -1184,9 +1186,8 @@ static void ShopMain() {
     bool access = wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0);
     wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
     if (access) {
-        // FAKE: its load keeps the settings' two loads (here for m_Unk13c, below for m_ShellTime) from
-        // being hoisted into one above the test by the last SimplifyCFG. Unlike badgeshop's
-        // FAKE_BARRIER it is no memory writer: g_Manager stays known up to the balloon.
+        // FAKE: no code; keeps the settings' two reads (here for m_Unk13c, below for m_ShellTime) from being
+        // merged into one above the test.
         __builtin_assume(mario->m_StatusFlags != 0xffffffffu);
     } else {
         if (players->m_Param->m_ShellTime > 0.0f) {
@@ -1199,17 +1200,17 @@ static void ShopMain() {
     }
     s32 nextCursor =
         (players->m_Param->m_BalloonShown | g_ShopWork.m_Closing) ? -1 : found;
-    g_ShopWork.m_Flags |= 1;
-    s32 prevCursor = g_ShopWork.m_Unknown144;
+    g_ShopWork.m_Flags |= SHOP_FLAG_DISPLAY;
+    s32 prevCursor = g_ShopWork.m_StandingGoods;
     bool stopped = mario->m_StopWait->isStop();
     if (stopped) {
         noAccess = true;
     }
 
-    if (g_ShopWork.m_Flags & 2) {
+    if (g_ShopWork.m_Flags & SHOP_FLAG_SUB_EVENT) {
         as::Context* ctx = g_ShopWork.m_SubEvt.get();
-        if (ctx == nullptr || ctx->m_State != 1) {
-            g_ShopWork.m_Flags &= ~2u;
+        if (ctx == nullptr || ctx->m_State != as::Context::STATE_RUNNING) {
+            g_ShopWork.m_Flags &= ~static_cast<u32>(SHOP_FLAG_SUB_EVENT);
             mario->m_StopWait->restart(mario, "Shop", false);
             // The key items are taken for good.
             if (g_ShopWork.m_BuyItem == "ITEM_KEY_CONTACT_LENS") {
@@ -1238,40 +1239,40 @@ static void ShopMain() {
         u32 trig = pouch::g_PouchData->buttonTrigger;
         if (!noAccess && nextCursor >= 0 && nextCursor < g_ShopWork.m_GoodsCount &&
             !(g_ShopWork.m_GoodsFlags[nextCursor] & GOODS_FLAG_GONE)) {
-            g_ShopWork.m_Unknown144 = nextCursor;
+            g_ShopWork.m_StandingGoods = nextCursor;
             g_ShopWork.m_CurrentGoods = nextCursor;
         } else if (!noAccess && nextCursor == 0 && (g_ShopWork.m_GoodsFlags[0] & GOODS_FLAG_SOLD_OUT)) {
-            g_ShopWork.m_Unknown144 = -2;
+            g_ShopWork.m_StandingGoods = -2;
         } else {
-            g_ShopWork.m_Unknown144 = -1;
+            g_ShopWork.m_StandingGoods = -1;
         }
-        if (g_ShopWork.m_Unknown144 != -1) {
-            g_ShopWork.m_Flags |= 1;
-            if (!stopped && (trig & 0x100u)) {
+        if (g_ShopWork.m_StandingGoods != -1) {
+            g_ShopWork.m_Flags |= SHOP_FLAG_DISPLAY;
+            if (!stopped && (trig & ui::hud::WIN_KEY_A)) {
                 mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
-                if (g_ShopWork.m_Unknown144 >= 0) {
+                if (g_ShopWork.m_StandingGoods >= 0) {
                     as::Manager* manager = as::g_Manager;
                     g_ShopWork.m_SubEvt = manager->createNamedContext(
                         "shop_buy", manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop"),
                         g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
                         2);
-                } else if (g_ShopWork.m_Unknown144 == -2) {
+                } else if (g_ShopWork.m_StandingGoods == -2) {
                     as::Manager* manager = as::g_Manager;
                     g_ShopWork.m_SubEvt =
                         manager->createNamedContext("shop_buy", manager->findScript("gor_01"), "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
                 }
-                g_ShopWork.m_Unknown144 = -1;
-                g_ShopWork.m_Flags |= 2u;
+                g_ShopWork.m_StandingGoods = -1;
+                g_ShopWork.m_Flags |= SHOP_FLAG_SUB_EVENT;
                 g_ShopWork.m_BuyItem = "ITEM_NULL";
-                // FAKE: something after the call in its block, as badgeshop's: the string's address
-                // is then set up before m_BuyItem's, as in main.
+                // FAKE: no code; something has to follow the call here, so that its text argument is set up
+                // before m_BuyItem's (as in badgeshop.cpp).
                 FAKE_BARRIER();
             }
         }
     }
 
     // The balloon over the goods Mario stands at.
-    s32 cur = g_ShopWork.m_Unknown144;
+    s32 cur = g_ShopWork.m_StandingGoods;
     if (prevCursor != cur) {
         if (cur >= 0) {
             OpenItemBalloon(cur);
@@ -1283,7 +1284,7 @@ static void ShopMain() {
     }
 
     // The name window and the explanation come in with a goods and go out without one.
-    if (prevCursor < 0 && g_ShopWork.m_Unknown144 >= 0) {
+    if (prevCursor < 0 && g_ShopWork.m_StandingGoods >= 0) {
         s32 index = g_ShopWork.m_Windows[1];
         ui::hud::CounterEntry& list = ui::hud::g_CounterEntries[index];
         list.param = 0;
@@ -1301,17 +1302,17 @@ static void ShopMain() {
         explain->m_Shown = true;
         OpenCounterEntry(g_ShopWork.m_Windows[0]);
         OpenCounterEntry(g_ShopWork.m_Windows[1]);
-    } else if (prevCursor >= 0 && g_ShopWork.m_Unknown144 < 0) {
+    } else if (prevCursor >= 0 && g_ShopWork.m_StandingGoods < 0) {
         if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
             layer->playAnim("Shop_Normal_Name_Out", 0, false, false, false);
-            if (!(g_ShopWork.m_Flags & 2)) {
+            if (!(g_ShopWork.m_Flags & SHOP_FLAG_SUB_EVENT)) {
                 layer->queueAnim("Shop_Normal_Name_Hide", 0);
             }
-            if (!(g_ShopWork.m_Flags & 2)) {
+            if (!(g_ShopWork.m_Flags & SHOP_FLAG_SUB_EVENT)) {
                 snd::se::Play("", "SE_SYS_Shop_Info_Out", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
             }
         }
-        if (!(g_ShopWork.m_Flags & 2)) {
+        if (!(g_ShopWork.m_Flags & SHOP_FLAG_SUB_EVENT)) {
             ui::g_Manager->m_Explain->out(0);
         }
         CloseCounterEntry(g_ShopWork.m_Windows[0]);
@@ -1335,9 +1336,11 @@ static void ShopMain() {
     UpdateShopInfo2();
 }
 
-// Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
-// for a shop with goods on map objects (`usu` false), "ItemLctMain".
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and, for a shop
+ * with goods on map objects (`usu` false), "ItemLctMain".
+ */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStartLayout(bool usu) {
     if (pouch::g_PouchData->side == 0) {
         ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
@@ -1360,8 +1363,7 @@ __attribute__((noinline)) void UIStartLayout(bool usu) {
 }
 
 /** The process called `name` in either list, or null. */
-// FAKE: prevents GVN/CSE from merging the second `find("ShopMain")` in `UIEndLayout` with the
-// outer existence check without reloading `g_Manager`/`m_Lists[0]` or hoisting the string load.
+// FAKE: looks the process up a second time instead of using the first result again.
 static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char* name) {
     if (!mgr->m_Lists[0].empty()) {
         const char* n = name;

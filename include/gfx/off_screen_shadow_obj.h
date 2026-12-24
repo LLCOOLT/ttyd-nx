@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::OffScreenShadowObj (RTTI name; gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the drop shadow
+// gfx::OffScreenShadowObj (gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the drop shadow
 // drawn from an off-screen view. The parameter names come from the property set ("drop_shadow").
 
 #include <stddef.h>

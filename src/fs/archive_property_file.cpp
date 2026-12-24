@@ -166,8 +166,8 @@ ArchiveProperties::Property* LoadProperty(char* body, u32 length) {
 }
 
 /**
- * Parses the file's data. It is not in the anonymous namespace: it must stay out of line until the
- * link, so that _setupTask still tail-calls the unlock in onFlag.
+ * Parses the file's data. It is not in the anonymous namespace, so that it is inlined into _setupTask only at the
+ * link.
  */
 void ParseArchiveProperties(ArchivePropertyFile* self);
 /**

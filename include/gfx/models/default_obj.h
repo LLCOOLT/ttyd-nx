@@ -1,8 +1,9 @@
 #pragma once
 
-// gfx::models::DefaultObj, the model object most of the game shows (RTTI; derived from gfx::ModelObj). It
-// holds a g3d model at 0x600 and its animations at 0x7a0. Only the virtual slots and the members other areas
-// read are declared so far; their names are invented after what the functions do.
+// gfx::models::DefaultObj, the model object most of the game shows (RTTI; derived from gfx::ModelObj), and
+// what it is made of: materials, shape constants, lights, stencil shadows. It holds an nn::g3d model, its
+// animations, the locators on its bones and the components that change how it is drawn. The names are
+// invented after what the functions do, except those the scripts name.
 
 #include "gfx/anim/anim_set.h"
 #include <array>
@@ -67,47 +68,6 @@ class DefaultObj;
  */
 void SetResolutionRatio(nn::g3d::MaterialObj* material, s32 index, f32 ratio);
 
-/** The number of model shader types (ModelShaderType 0-0x23): each material keeps a shader per type. */
-static const s32 MODEL_SHADER_TYPE_COUNT = 0x24;
-
-/**
- * The slots of ModelMaterial::m_Shaders that DefaultObj::_createMaterials fills, named after the shader each
- * one gets (the archive, then the shading model; "own" is the material's own pair). Slots 3, 4, 9, 0xa, 0x11
- * and 0x13 stay empty. The names are invented.
- */
-enum ModelShaderSlot : s32 {
-    SHADER_SLOT_BASE = 0,                // own (the G-buffer or forward draw)
-    SHADER_SLOT_SHADOW = 1,              // "shadow": "<archive>_<model>", "<archive>", "base"
-    SHADER_SLOT_SHADOW_VSM = 2,          // the same, with option new_vsm_method
-    SHADER_SLOT_OMNI_SHADOW = 5,         // "shadow": "omni_<archive>_<model>", "omni_<archive>", "omni"
-    SHADER_SLOT_SPOT_SHADOW = 6,         // "shadow": "spot_..." the same way
-    SHADER_SLOT_CHANGE_LAYER = 7,        // "change_layer": "<archive>_<model>", "<archive>", "base"
-    SHADER_SLOT_CHANGE_LAYER_2D = 8,     // "change_layer": the name of slot 7 + "_2d", "base_2d"
-    SHADER_SLOT_MODEL_FADE = 0xb,        // "change_layer": "model_fade_<archive>_<model>", "model_fade"
-    SHADER_SLOT_MODEL_FADE_GI = 0xc,     // the same, with option apply_gi
-    SHADER_SLOT_PLANE_CLIP = 0xd,        // own, with option plane_clip
-    SHADER_SLOT_SHADOW_PLANE_CLIP = 0xe,  // "shadow": "base_plane_clip"
-    SHADER_SLOT_COLOR_METAL = 0xf,       // "<archive>": "color_metal", when the archive has it
-    SHADER_SLOT_COATING = 0x10,          // "lighting": "<coating>_coating", for a "Coating" user data
-    SHADER_SLOT_DEPTH_EQUAL = 0x12,      // own, with option depth_test_equal
-    SHADER_SLOT_DECAL_RECEIVE_MASK = 0x14,  // "decal": "receive_mask"
-    SHADER_SLOT_LOD_DITHER = 0x15,       // own, with option lod_dither_change ("base" "base" only)
-    SHADER_SLOT_OFFSCREEN_SHADOW = 0x16,  // "ui"/"vat": "<model>_shadow", "offscreen_shadow"
-    SHADER_SLOT_PERA_SHADOW = 0x17,      // "shadow": "pera_shadow"
-    SHADER_SLOT_FILTER = 0x18,           // "filter": "<archive>_<model>", "<archive>_pera" (mario), "<archive>", "base"
-    SHADER_SLOT_FILTER_BLEND_EX = 0x19,  // the same, with option for_blend_ex
-    SHADER_SLOT_COMBINE = 0x1a,          // "<archive>": "<model>_combine"
-    SHADER_SLOT_COMBINE_SHADING = 0x1b,  // "<archive>": "<model>_combine_shading"
-    SHADER_SLOT_REFLECTION_MESH = 0x1c,  // "reflection": "reflection_mesh"
-    SHADER_SLOT_ALPHA_ONLY = 0x1d,       // "ui"/"font": "alpha_only"
-    SHADER_SLOT_SSR_FORWARD = 0x1e,      // "reflection": "ssr_raytrace_forward"
-    SHADER_SLOT_SSR_FORWARD_SINGLE_DEPTH = 0x1f,  // the same, with option single_depth
-    SHADER_SLOT_REFLECTION = 0x20,       // own, or "change_layer": "reflection" for "base" "base"
-    SHADER_SLOT_GLOW_MASK = 0x21,        // "filter": "glow_mask_<archive>_<model>", "glow_mask_<archive>", "glow_mask"
-    SHADER_SLOT_PLANAR_SHADOW_RECEIVE = 0x22,  // "shadow": "planar_shadow_receive"
-    SHADER_SLOT_CHARGE = 0x23,           // "base_ex": "charge", for "base" "base"
-};
-
 /**
  * The bounding box of shape `index` of `shapes`: the submesh boxes merged for a rigid shape, the box around
  * the bounding sphere otherwise.
@@ -165,6 +125,7 @@ struct ModelMaterial {
         DRAW_TYPE_DEFAULT = -1,
         DRAW_TYPE_OPAQUE = 0,
         DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT = 2,  // DefaultObj::setDepthWriteTranslucentOpacity
+        // The others as in element::BlendType.
     };
     /** m_DefaultDrawType values, from the "blend" render info (an int render info gives the value itself). */
     enum Blend : u32 {
@@ -417,7 +378,7 @@ struct CalcViewArg {
     CalcViewArg(const CalcViewArg&) = default;
     CalcViewArg(CalcViewArg&&) = default;
     CalcViewArg& operator=(const CalcViewArg&) = default;
-    // FAKE: noinline (the original keeps the 652-byte move assignment out of line in TracingPaperObj).
+    // FAKE: noinline: the original calls it.
     __attribute__((noinline)) CalcViewArg& operator=(CalcViewArg&&) = default;
 
     /** Grows the bounds by `box` and keeps the box in the list unless the list is off. */
@@ -455,7 +416,7 @@ struct CalcViewArg {
     s32 m_Count = 0;                     // 0xc0: Unknown: only moved with the rest
     bool m_SkipsBoxList = false;  // 0xc4: the boxes are not kept
     // The caster bounds leave out the models that are opaque (DefaultObj::isOpaque).
-    bool m_SkipsOpaque = false;  // 0xc5
+    bool m_SkipsScenery = false;  // 0xc5
 
     /** Empties the bounds and every list. */
     void reset() {
@@ -500,26 +461,30 @@ public:
     nn::util::MatrixRowMajor4x3fType getShapeMatrix(s32 shapeIndex) const override;
     const char* getShapeBoneName(s32 shapeIndex) const override;
     float32x4_t getShapeBoundingSphere(s32 shapeIndex) const override;
-    bool isOpaque() const override;
-    u32 getDrawFlags() const override;
+    bool isScenery() const override;
+    u32 getTriangleCount() const override;
     s32 getShapeCount() const override;
     void* getResFile() const override;
     void* getG3dModel() override;
-    /** RenderObj's calc and draw (slots 18-19 here, 3 and 7 of the RenderObj vtable). */
+    /**
+     * Updates the model for the frame: its animations (unless they already ran), then its lights, bounds and
+     * level of detail.
+     */
     void calc() override;
     void draw(CommandBuffer& buffer) override;  // (empty)
-    /** Slot 20 (false here). */
+    /** Whether the model is a batched one (BatchObj) that draws many instances. */
     virtual bool isBatched() const { return false; }
     /**
-     * The per-shape steps of drawShapes and drawElement, each given the collect type and the shape (slots
-     * 21-23; drawShapes passes collect type 9).
+     * The steps of drawing one shape, each given what it was collected for (`type`; drawShapes gives
+     * COLLECT_TYPE_DEFAULT) and the shape: its vertex data and matrices, its material's constants, and its
+     * textures.
      */
     virtual void setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex);
     virtual void bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex);
     virtual void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex);
     /**
-     * Slot 24: binds the shape's constants and draws its mesh at the level of detail; `useLod` lets a
-     * LodChangeComponent pick the submeshes.
+     * Binds the shape's constants and draws its mesh at the level of detail; with `useLod` only the submeshes
+     * in view are drawn when the manager asks for that.
      */
     virtual void drawShape(CommandBuffer& buffer, ModelShaderType shaderType, CollectType type, s32 shapeIndex,
                            bool useLod);
@@ -527,7 +492,7 @@ public:
     /** Replaces the texture called `base` with the one called `sub`. */
     void replaceTexture(const char* base, const char* sub);
 
-    /** Material parameters of the material called `name` (chr::SetEmission, SetOpacity, ...). */
+    /** Sets how strongly the material called `name` glows (0 to 10). */
     void setEmission(const char* name, f32 emission);
     void setEmissionAllMaterial(f32 emission);
     void setOpacity(const char* name, f32 opacity);
@@ -572,36 +537,52 @@ public:
     /** Calls `func` with the name and settings of each light. */
     void forEachLight(const std::function<void(const std::string&, LightInfo&)>& func);
 
-    /** Points the lights at the light animation's bones and values; a step of calcAnim. */
+    /** Gives each light of the model the settings its namesake has in the light animation that plays. */
     void updateLightAnim();
-    /** calcModelWorld's shape-constant loop (GrassModel calls it). */
+    /**
+     * Writes the constants of the shapes that have changed to their buffers (a step of calcModelWorld;
+     * gfx::grass::GrassModel calls it alone).
+     */
     void writeShapeParams();
-    /** Updates the locators, the transform and the skeleton (chr attach code). */
+    /**
+     * Moves the bones that have locators, works out the model's matrices and moves the locators that follow a
+     * bone.
+     */
     void calcLocators();
     /** Places the model at `mtx`. */
-    // FAKE: noinline: the original calls it out of line from Chr::updateAttached/FollowChain/Tail::update.
+    // FAKE: noinline: the original calls it where the compiler would inline it.
     __attribute__((noinline)) void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
-    // FAKE: setMatrix's body again, for wld::base::Model::calc: the original inlines setMatrix there only
-    // after the link (its matrix address is then hoisted to the loop's own preheader), while the noinline
-    // above keeps the Chr callers on the call.
+    // The same as setMatrix, for wld::base::Model::calc.
+    // FAKE: a second copy without noinline, because the original inlines the function there.
     void setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx);
-    /** Gives the model its PeraShadowComponent, made if needed; `disable` clears its flag at 0x50. */
-    void enablePeraShadow(bool disable);
+    /**
+     * Has the model cast a paper shadow (PeraShadowComponent, made if needed): always (kind 0) with
+     * `castsAlways`, else only in the limit break mode (kind 1).
+     */
+    void enablePeraShadow(bool castsAlways);
     /** Starts fade `type` (1 in, 2 out) on the model's ModelFadeComponent. */
     void startFade(s32 type);
     /**
      * Sets texture file `slot` (0 or 1) and binds its textures to the materials' samplers of the same name.
      */
     void setTextureFile(s32 slot, nn::gfx::ResTextureFile* file);
-    /** The texture called `name` in texture file 0, else 1 (written in part). */
+    /** The texture called `name` in the last of the texture files that has one, or an empty reference. */
     nn::g3d::TextureRef findTexture(const char* name);
-    /** Makes the point and spot lights of `setting` (written in part). */
+    /** Makes the point and spot lights of the light file `setting` and starts its light animations. */
     void createLights(const LightSetting& setting);
     /** Whether a stencil shadow is cast and one of them is on a visible bone. */
     bool hasVisibleStencilShadow() const;
     /** Whether the model has a PeraShadowComponent that casts. */
     bool castsPeraShadow() const;
 
+    /** m_FadeType values: what the model's ModelFadeComponent does. */
+    enum FadeType : s32 {
+        FADE_NONE = 0,
+        FADE_IN = 1,
+        FADE_OUT = 2,
+        FADE_LOCKED = 3,            // no fade starts (chr::LockModelFade)
+        FADE_ORIGINAL_OPACITY = 4,  // chr::EnableModelFade_OriginalOpacity
+    };
     /** m_DisplayType values the character natives set. */
     enum DisplayType : s32 {
         DISPLAY_TYPE_DEFAULT = 0,
@@ -634,7 +615,7 @@ public:
         RENDER_PASS_AFTER_PP_LATE = 0x200,
     };
 
-    /** Moves the model to `pos`; a model whose transform changed has its locators recomputed. */
+    /** Moves the model to `pos` and, when that changed its transform, has its locators recomputed. */
     void setTranslate(const nn::util::Vector3fType& pos) {
         m_Translate->set(pos);
         if (!m_LocatorChanged && m_Srt->m_IsDirty) {
@@ -642,7 +623,7 @@ public:
         }
     }
 
-    /** The animation part of calc; ui::Layer runs it when it adds a locator. */
+    /** Steps the model's animations and works out its skeleton; ui::Layer calls it when it adds a locator. */
     void calcAnim();
     /** The locator on bone `boneIndex`, made if there is none yet; its holders count goes up. */
     lct::Locator* addLocator(s32 boneIndex);
@@ -653,14 +634,20 @@ private:
      * material, textures and components, then drawShape (the function collect's draw lambdas call).
      */
     void drawElement(CommandBuffer& buffer, ModelShaderType shaderType, CollectType type, s32 shapeIndex);
-    /** The shader type shape `shapeIndex` is drawn with for `type` and `collect`. */
+    /**
+     * The model shader that shape `shapeIndex` is drawn with when it is collected for `collect` and drawn
+     * with `type`: MODEL_SHADER_AUTO lets the model choose, MODEL_SHADER_BASE gives its default shader.
+     */
     ModelShaderType resolveShaderType(ModelShaderType type, CollectType collect, s32 shapeIndex);
 
     /** The material called `name`, or null. */
     nn::g3d::MaterialObj* findMaterial(const char* name);
 
 protected:
-    /** The parts of calc and of calcWorld; PeraChara's calc runs calcAttachments. */
+    /**
+     * Moves the model's lights with their bones, works out the model's bounds and chooses its level of detail
+     * (a step of calc).
+     */
     void calcAttachments();
 
 private:
@@ -669,8 +656,7 @@ private:
 
     /**
      * The constructor's setup steps: the draw settings and shaders of each material of `res`, and the
-     * components the shapes' render categories and the materials' user data ask for. Both are written in
-     * part.
+     * components the shapes' render categories and the materials' user data ask for.
      */
     void _createMaterials(nn::g3d::ResModel* res);
     void _createComponents();
@@ -681,9 +667,8 @@ private:
     void _createUiGrayScale();
     void _createAuroraCoating(s32 shapeIndex);
     /**
-     * The constructor's other setup steps, in the order it runs them.
-     *
-     * The g3d model object and the memory pools of its buffers.
+     * Makes the g3d model object and the memory pools of its buffers (the first of the constructor's other
+     * steps, in the order it runs them).
      */
     void _initializeModel();
     /** A gfx::Shape for every shape of the resource. */
@@ -753,7 +738,6 @@ public:
     OwnedPtr<ModelAnimSet> m_AnimSet;  // 0x7a0: owned (deleted by the destructor)
     OwnedPtr<LightAnimSet> m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
     OwnedPtr<lct::Manager> m_Locators;  // 0x7b0
-    // The extra samplers of each material, by sampler index (bindTextures).
     // Per material, its "ExtraSampler" samplers by sampler index (empty without the user data).
     std::vector<std::unordered_map<s32, std::shared_ptr<ExtraSampler>>> m_ExtraSamplers;  // 0x7b8
     MaterialList m_Materials;  // 0x7d0: one per g3d material (_createMaterials fills it)
@@ -766,9 +750,9 @@ public:
     s32 m_CalcBufferIndex;  // 0x840: the g3d buffer calcModelWorld writes (0 and 1 in turn)
     bool m_SkipsAnim;  // 0x844: calc skips the animations once (cleared by calc)
     u8 pad_845[0x848 - 0x845];
-    u32 m_DrawFlags;  // 0x848
+    u32 m_TriangleCount;  // 0x848: of all shapes at the highest level of detail
     s32 m_LodLevel;        // 0x84c: the submesh level drawn (clamped per shape)
-    s32 m_ShadowLodLevel;  // 0x850: the same for shader type 0x12
+    s32 m_ShadowLodLevel;  // 0x850: the same for MODEL_SHADER_DEPTH_EQUAL
     s32 m_LodRequest;  // 0x854: the level of detail by distance (wld::fld::mobj::Mobj::updateVisibility)
     s32 m_MaxLodCount;  // 0x858: the most levels of detail of a shape (m_LodLevel is kept below it)
     u8 pad_85c[0x860 - 0x85c];
@@ -793,14 +777,16 @@ public:
     // calc calls updateLightAnim every frame while it is set and a light animation plays. Nothing in
     // the game sets it, so it is always false.
     bool m_UpdatesLightAnim;  // 0x8f8
-    bool m_IsOpaque;  // 0x8f9
+    bool m_IsScenery;  // 0x8f9: a map or a battle stage; keeps the static shadows of its "StaticShadow" shapes
     u8 pad_8fa[0x900 - 0x8fa];
     ModelShaderType m_DefaultShaderType;  // 0x900: resolveShaderType's for type 0
-    void* m_ChangeLayerBase;  // 0x908: ui::model::SetBaseToChangeLayer clears it
+    // The model shader (a ModelShaderType) of a model shown as a layer; MODEL_SHADER_AUTO chooses it by the
+    // render pass. ui::model::SetBaseToChangeLayer clears it to MODEL_SHADER_BASE.
+    void* m_ChangeLayerBase;  // 0x908
     // 0 for no fade, 2 for a gamma-corrected one (gfx::CalcModelAlpha).
-    s32 m_FadeType;  // 0x910: startFade's (3 blocks it)
+    s32 m_FadeType;  // 0x910: a FADE_*
     s32 m_PrevFadeType;  // 0x914
-    bool m_UsesAltShadowShader;  // 0x918: shader type 0xb is drawn as 0xc
+    bool m_UsesAltShadowShader;  // 0x918: MODEL_SHADER_MODEL_FADE is drawn as MODEL_SHADER_MODEL_FADE_GI
     // Tested by collect with the pass's own condition; true from the constructor.
     bool m_CollectEnabled;  // 0x919
     // calcView places the stencil shadows by their bone's bind scale and world position only.
@@ -845,7 +831,7 @@ static_assert(offsetof(models::DefaultObj, m_ViewBounds) == 0x8c0, "DefaultObj l
 static_assert(offsetof(models::DefaultObj, m_CollectEnabled) == 0x919, "DefaultObj layout");
 static_assert(offsetof(models::DefaultObj, m_StencilShadowUpright) == 0x91a, "DefaultObj layout");
 static_assert(offsetof(models::CalcViewArg, m_BoxShapes) == 0x60, "CalcViewArg layout");
-static_assert(offsetof(models::CalcViewArg, m_SkipsOpaque) == 0xc5, "CalcViewArg layout");
+static_assert(offsetof(models::CalcViewArg, m_SkipsScenery) == 0xc5, "CalcViewArg layout");
 static_assert(offsetof(models::StencilShadow, m_BoneIndex) == 0x08, "StencilShadow layout");
 static_assert(offsetof(models::DefaultObj, m_ShapeLocatorsEnabled) == 0x928, "DefaultObj layout");
 static_assert(offsetof(models::DefaultObj, m_MenuDrawMode) == 0x930, "DefaultObj layout");

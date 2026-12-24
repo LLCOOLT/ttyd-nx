@@ -2,8 +2,7 @@
 
 // snd::fnd::RuntimeTypeInfo: the sound library's own type identity, as in NintendoWare: each class
 // that takes part keeps one static RuntimeTypeInfo that points to its base class's, and returns it
-// from a virtual GetRuntimeTypeInfo. The statics live in inline functions, so they are made on
-// first use (with a guard) and shared by every unit.
+// from a virtual GetRuntimeTypeInfo. The statics live in inline functions, so they are made on first use.
 
 #include "types.h"
 

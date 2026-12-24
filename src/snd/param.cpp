@@ -113,6 +113,7 @@ void Param::SetPauseVolume(f32 vol, f32 fade) { m_PauseVolume.Set(vol, fade); }
 
 void Param::SetDelay(f32 time) { m_Delay = ToFrames(time); }
 
+/** Pick the random variations between `min` and `max`. */
 void Param::SetRandomVolume(f32 min, f32 max) { m_RandomVolume = RandomIfRange(min, max); }
 
 void Param::SetRandomPan(f32 min, f32 max) { m_RandomPan = RandomIfRange(min, max); }
@@ -123,6 +124,7 @@ void Param::SetRandomPitch(f32 min, f32 max) { m_RandomPitch = RandomIfRange(min
 
 void Param::SetRandomDelay(f32 min, f32 max) { m_RandomDelay = RandomIfRange(min, max); }
 
+/** Start the swings (Swing); a `timeMin` of 0 stops them. */
 void Param::SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_VolumeSwing, &Param::m_VolumeSwingParam, min, max, timeMin, timeMax);
 }
@@ -167,12 +169,17 @@ void Param::SetSendAuxBEx(f32 send, f32 fade) { m_SendAuxBEx.Set(send, fade); }
 /** Moves how much of the sound goes to effect bus C. */
 void Param::SetSendAuxC(f32 send, f32 fade) { m_SendAuxC.Set(send, fade); }
 
+/** Two values that move over time and that nothing reads, and the environment volume. */
 void Param::SetOffsetA(f32 value, f32 fade) { m_OffsetA.Set(value, fade); }
 
 void Param::SetOffsetB(f32 value, f32 fade) { m_OffsetB.Set(value, fade); }
 
 void Param::SetEnvVolume(f32 vol, f32 fade) { m_EnvVolume.Set(vol, fade); }
 
+/**
+ * The values sent to the back end: the product of the volume stages plus the swing, the pan,
+ * the surround pan and the pitch with their swings, the filters and the sends.
+ */
 f32 Param::CalcVolume() const {
     return m_BaseVolume * m_VolumeRate * m_Volume.GetValue() * m_VolumeEx.GetValue() * m_VolumeExEx.GetValue() *
                m_ElementVolume.GetValue() * m_UserVolume.GetValue() * m_FadeVolume.GetValue() * m_DataVolume *
@@ -181,12 +188,14 @@ f32 Param::CalcVolume() const {
            m_VolumeSwing.GetValue();
 }
 
+/** Where the envelope is. */
 bool Param::IsEnvelopeRelease() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_RELEASE; }
 
 bool Param::IsEnvelopeStopped() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_STOPPED; }
 
 bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_DONE; }
 
+/** Counts the start delay down by `time` milliseconds. */
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
     // FAKE: empty asms, only for the choice of registers.
@@ -201,6 +210,7 @@ void Param::UpdateDelay(f32 time) {
     }
 }
 
+/** Moves every value by `frames`. */
 void Param::Update(f32 frames) {
     m_Volume.Update(frames);
     m_VolumeEx.Update(frames);
@@ -244,6 +254,7 @@ void Param::Update(f32 frames) {
     m_Envelope.Update(frames);
 }
 
+/** Counts the start delay down, then moves the values: by nothing while the delay runs. */
 void Param::UpdateAfterDelay(f32 time) {
     f32 frames = ToFrames(time);
     // FAKE: an empty asm reads `frames` here, so that it stays live up to this point.
@@ -256,6 +267,7 @@ void Param::UpdateAfterDelay(f32 time) {
     }
 }
 
+/** Moves the volume alone by `time` milliseconds. */
 void Param::UpdateVolume(f32 time) {
     f32 frames = ToFrames(time);
     m_Volume.Update(frames);

@@ -120,19 +120,28 @@ public:
     void draw(CommandBuffer& buffer) override;
     void prepareDraw() override;
 
-    /** The "offscreen_scene" parameters, then applies them. */
+    /** Exchanges the "offscreen_scene" parameters with `archive` and draws with them from now on. */
     void exchangeParams(ParamArchive& archive) override;
     s32 _pickupCore(const element::Manager* manager) override;
 
     /** Builds the stencil states. */
     void _setup();
-    /** Draws the alpha of the post-draw elements (shader 13) over the scene. */
+    /**
+     * Replaces the alpha of both captures of "CaptureImage" with that of the elements of
+     * RENDER_CATEGORY_OTHERS_NO_DRAW.
+     */
     void overWriteAlpha(CommandBuffer& buffer);
-    /** Draws the stencil mask of the elements of shader 0x25. */
+    /**
+     * Draws the elements of RENDER_CATEGORY_AFTER_UI of m_MaskScenes[0] (`first`) or m_MaskScenes[1] into the
+     * stencil, with m_MaskWrite or, when `second` is set, the caller's state.
+     */
     void writeStencilMask(CommandBuffer& buffer, bool first, bool second);
     /** Copies the capture parameters of the first model listed in the capture files into `out`. */
     bool findModelCaptureParams(CaptureParams* out);
-    /** Loads the capture files `name` and "common". */
+    /**
+     * Loads the capture parameters `name` (slot 0) and "common" (slot 1) of the models, in place of the
+     * loaded ones.
+     */
     void loadCaptureParams(const std::string& name);
     /** Binds the two captures of "CaptureImage" to texture slots 8 and 7. */
     void drawCaptureImage(CommandBuffer& buffer);

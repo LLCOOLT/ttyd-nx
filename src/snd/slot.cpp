@@ -72,10 +72,12 @@ Slot::~Slot() {
     }
 }
 
+/** Gives the slot back to the manager; nothing to do once a frame. */
 void Slot::Release() { m_Owner->ReleaseSlot(this); }
 
 void Slot::Update() {}
 
+/** Moves the slot's values and the action set volumes by `frames`. */
 void Slot::UpdateParam(f32 frames) {
     m_Mutex.Lock();
     Param::UpdateAfterDelay(frames);
@@ -85,6 +87,7 @@ void Slot::UpdateParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
+/** Runs each voice's frame (Obj::Update). */
 void Slot::UpdateVoices() {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -117,6 +120,7 @@ void Slot::UpdateVibVoices() {
     m_Mutex.Unlock();
 }
 
+/** Releases the voices that have stopped. */
 void Slot::ReleaseStoppedVoices() {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -139,6 +143,7 @@ void Slot::ReleaseStoppedVoices() {
     GetManager()->m_Mutex.Unlock();
 }
 
+/** Moves each voice's values by `frames` (Voice::IsPlayable). */
 void Slot::UpdateVoiceParam(f32 frames) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -171,6 +176,7 @@ void Slot::UpdateVibVoiceParam(f32 frames) {
     m_Mutex.Unlock();
 }
 
+/** Asks the back end to update the plain voices. */
 void Slot::RequestUpdateVoices() {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -181,6 +187,7 @@ void Slot::RequestUpdateVoices() {
     m_Mutex.Unlock();
 }
 
+/** Adds a voice to the slot and takes one out, giving it back to the manager's pool. */
 void Slot::AddVoice(Voice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -413,8 +420,8 @@ inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warnin
     return 0;
 }
 
-// FAKE: always_inline: the original inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*).
-// The checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
+/** The checks of IsPlayable for a plain or a sequence voice, with the warnings of its kind. */
+// FAKE: always_inline: the game has copies in IsPlayable(Voice*) and IsPlayable(SeqVoice*).
 __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, const s32& index, f32& decimationVolume,
                                                       const char* decimationWarning, const char* firstWarning,
                                                       const char* stopWarning, const char* lowStopWarning,
@@ -481,6 +488,10 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
 
 }  // namespace
 
+/**
+ * Whether `voice` may play: checks its data's decimation and limit and the slot's voice limit,
+ * stopping the voice of the lowest priority to make room.
+ */
 bool Slot::IsPlayable(Voice* voice) {
     m_Mutex.Lock();
     bool playable = CheckVoice(this, voice, voice->m_Info->m_GroupIndex, voice->m_Info->m_DecimationVolume,
@@ -598,6 +609,7 @@ done:
     return playable;
 }
 
+/** The voice called `name` (that `actor` plays). */
 Voice* Slot::FindVoice(const char* name, Actor* actor) {
     Voice* found = nullptr;
     m_Mutex.Lock();
@@ -650,6 +662,7 @@ done:
     return found;
 }
 
+/** Stops (over `fade`) or kills the voices (of `actor`). */
 void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -732,6 +745,7 @@ void Slot::KillAll() {
     m_Mutex.Unlock();
 }
 
+/** Mute, pause and silence the slot's voices over `fade` milliseconds. */
 void Slot::Mute(f32 fade, bool force) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -829,6 +843,7 @@ void Slot::Silent(f32 rate, f32 fade) {
     m_Mutex.Unlock();
 }
 
+/** Whether a voice of `actor` plays; how many voices play the data called `name`. */
 bool Slot::IsActiveFrom(Actor* actor) {
     bool active = false;
     m_Mutex.Lock();
@@ -883,6 +898,10 @@ s32 Slot::CountVoice(const char* name) {
     return count;
 }
 
+/**
+ * The values sent to the back end: the slot's own, plus its parent's and its action sets' (the
+ * Param vtable reaches them through thunks).
+ */
 f32 Slot::CalcVolume() const {
     f32 volume = Param::CalcVolume() * m_Data.m_Volume;
     if (Slot* parent = m_Parent.Get<Slot>()) {
@@ -1001,6 +1020,7 @@ f32 Slot::CalcSendAuxC() const {
     return send;
 }
 
+/** Whether this slot or a parent uses the filter. */
 bool Slot::IsFilterActive() const {
     bool active = m_Data.m_UseFilter > 0;
     if (Slot* parent = m_Parent.Get<Slot>()) {

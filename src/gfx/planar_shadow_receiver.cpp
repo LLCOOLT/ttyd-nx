@@ -1,5 +1,5 @@
-// gfx::PlanarShadowReceiver: the shadows on flat ground. The functions stand in the order in which the game's
-// lambda types are numbered.
+// gfx::PlanarShadowReceiver: the shadows on flat ground. Keep the functions in this order: the names of the
+// file's lambdas are numbered by it.
 
 #include "gfx/planar_shadow_receiver.h"
 
@@ -20,7 +20,7 @@ static_assert(offsetof(PlanarShadowReceiver, m_Sampler) == 0x6c8, "");
 static_assert(offsetof(PlanarShadowReceiver, m_Elements) == 0x748, "");
 static_assert(offsetof(PlanarShadowReceiver, m_ReceivesShadowOnBackground) == 0x760, "");
 
-/** Draws the receivers (name from its lambda). */
+/** Draws the shadows of the casters and lays them over the receivers. */
 void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
     if ((m_HideFlags & RenderObj::HIDE_BY_PARAMS) != 0) {
         return;
@@ -30,7 +30,7 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         return;
     }
     s32 count = m_Elements->pickup(
-        [](const element::Element* e) { return (e->m_ShaderType & ~1) == 0x30; },
+        [](const element::Element* e) { return (e->m_RenderCategory & ~1) == 0x30; },
         [](const element::Element* a, const element::Element* b) { return a->m_SortOrder < b->m_SortOrder; });
     if (count <= 0) {
         return;
@@ -55,15 +55,14 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
     }
 
-    // The casters (0x30) into the target, then each receiver (0x31) after a caster into the frame
-    // buffer, reading the target.
-    // The receiver (0x31) is drawn into the frame buffer, reading the target; the caster (0x30) into the target.
+    // Each caster is drawn into the target, then the receiver behind it into the frame buffer,
+    // reading the target.
     auto drawReceiver = [&](const element::Element* e) {
         buffer.current().SetBlendState(&m_ReceiverBlend);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
         m_FrameBuffer->setRenderTargets(buffer);
         m_Manager->setSceneViewport(buffer);
-        e->m_Draw(buffer, static_cast<ModelShaderType>(0x22));
+        e->m_Draw(buffer, MODEL_SHADER_PLANAR_SHADOW_RECEIVE);
     };
     auto drawCaster = [&](const element::Element* e) {
         buffer.current().SetBlendState(&m_CasterBlend);
@@ -71,17 +70,17 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         const nn::gfx::ColorTargetView* target = &m_Target->m_Targets[0];
         buffer.current().SetRenderTargets(1, &target, nullptr);
         m_Manager->setScreenViewport(buffer);
-        e->m_Draw(buffer, static_cast<ModelShaderType>(0x25));
+        e->m_Draw(buffer, MODEL_SHADER_AUTO);
     };
     s32 casters = 0;
     for (const element::Element* e : m_Elements->m_Picked) {
-        s32 type = e->m_ShaderType;
-        if (type == 0x30) {
+        s32 type = e->m_RenderCategory;
+        if (type == RENDER_CATEGORY_PLANAR_SHADOW) {
             casters++;
         }
-        if (type == 0x31 && casters != 0) {
+        if (type == RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER && casters != 0) {
             drawReceiver(e);
-        } else if (type == 0x30) {
+        } else if (type == RENDER_CATEGORY_PLANAR_SHADOW) {
             drawCaster(e);
         } else {
             continue;
@@ -117,7 +116,7 @@ PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     m_Shader->selectProgram();
 
     element::Manager::InitArg arg;
-    arg.m_Flag = false;
+    arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
     arg.m_Name = nullptr;
@@ -144,17 +143,17 @@ PlanarShadowReceiver::~PlanarShadowReceiver() {
     m_Finalizer.finalize();
 }
 
-/** Collects the scene's models into m_Elements as collect type 0x17. */
+/** Collects the scene's models into m_Elements for COLLECT_TYPE_PLANAR_SHADOW. */
 void PlanarShadowReceiver::calc() {
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
-    util::Collect(scene->m_Models, m_Elements.get(), static_cast<CollectType>(0x17), true);
+    util::Collect(scene->m_Models, m_Elements.get(), COLLECT_TYPE_PLANAR_SHADOW, true);
 }
 
 /** Nothing: drawEx draws the receivers. */
 void PlanarShadowReceiver::draw(CommandBuffer& buffer) {}
 
-/** Handles event 0 only. */
+/** Does nothing; true for event 0 (the screen size changed). */
 bool PlanarShadowReceiver::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
@@ -165,7 +164,7 @@ bool PlanarShadowReceiver::destroy() {
     return false;
 }
 
-/** The parameters, under the object's name. */
+/** Exchanges the parameters with `archive`, under the object's name. */
 void PlanarShadowReceiver::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix(m_Name);
     archive.exchange("useReceiveShadowToBackGround", &m_ReceivesShadowOnBackground, false);

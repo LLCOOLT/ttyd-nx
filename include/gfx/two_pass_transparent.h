@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::TwoPassTransparent (RTTI names): draws the scene's elements of shader type 0x17 (the two-pass
-// transparent models) farthest first, in two passes: their depth alone, then their colour where the depth is
-// equal. Member names are invented.
+// gfx::TwoPassTransparent: draws the scene's elements of RENDER_CATEGORY_TWO_PASS_TRANSPARENT
+// (the two-pass transparent models) farthest first, in two passes: their depth alone, then their colour where
+// the depth is equal. Member names are invented.
 
 #include "gfx/render_obj.h"
 #include "gfx/uniform_buffer.h"
@@ -17,8 +17,6 @@ class SceneObj;
 
 class TwoPassTransparent : public RenderObj {
 public:
-    // The shader type of the elements drawn.
-    static const s32 SHADER_TYPE = 0x17;
 
     explicit TwoPassTransparent(Manager& manager);
     ~TwoPassTransparent() override;

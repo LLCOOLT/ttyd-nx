@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::SsrFaceComponent (RTTI name): the shapes of a model whose material asks for the screen-space
+// gfx::SsrFaceComponent: the shapes of a model whose material asks for the screen-space
 // reflection ("apply_reflection_face", "apply_ssr_texture" in its user data). Member names are invented.
 
 #include <vector>
@@ -14,7 +14,7 @@ class ReflectionObj;
 
 class SsrFaceComponent : public ModelComponent {
 public:
-    // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x1f;
     /** One shape's settings (8 bytes). */
     struct Shape {

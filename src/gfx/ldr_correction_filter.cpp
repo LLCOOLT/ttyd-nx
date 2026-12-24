@@ -1,4 +1,6 @@
-// gfx::LdrCorrectionFilter.
+// gfx::LdrCorrectionFilter: the low dynamic range correction of the screen, a "filter"/"correct" pass over
+// the "pre_hud" colour buffer whose strength steps with a level, and a "filter"/"gradation" preview; each is
+// drawn in a rectangle given in 1920x1080 units.
 
 #include "gfx/ldr_correction_filter.h"
 
@@ -41,10 +43,8 @@ struct LdrCorrectionEvent {
 
 }  // namespace
 
-/**
- * Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the screen. Not
- * in the anonymous namespace: ArgumentPromotion would load pos and size at the call sites.
- */
+/** Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the screen. */
+// FAKE: it stands outside the unnamed namespace, which decides how `pos` and `size` are passed.
 inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math::Vec2& pos, const math::Vec2& size) {
     f32 fx = pos.x / 1920.0f;
     f32 fy = pos.y / 1080.0f;

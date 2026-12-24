@@ -99,7 +99,6 @@ static void SetSystemFlag_Event(bool on) {
     as::Context::current()->done();
 }
 
-
 /** Sets or clears system flags. */
 static void SetSystemFlag(u32 flag, bool on) {
     sys::SetSystemFlag(flag, on);

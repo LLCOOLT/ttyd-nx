@@ -52,9 +52,12 @@ enum ShapeGroup {
     SHAPE_GROUP_AREA = 1 << 9,
     SHAPE_GROUP_EX_PARTY = 1 << 10,
     SHAPE_GROUP_MOBJ = 1 << 11,
-    SHAPE_GROUP_NPC_ATTACK = 1 << 14,
-    SHAPE_GROUP_NPC_HAMMER_HIT = 1 << 15,
+    SHAPE_GROUP_HAMMER_RANGE = 1 << 12,   // the hammer's impact and shake range
+    SHAPE_GROUP_HAMMER_DAMAGE = 1 << 13,  // the hammer's "hammer_damage"
+    SHAPE_GROUP_NPC_HAMMER_HIT = 1 << 14,  // an NPC's "hammerhit", the part a hammer can hit
+    SHAPE_GROUP_NPC_BODY = 1 << 15,        // the body of an NPC that has a "hammerhit"
     SHAPE_GROUP_ATTACK = 1 << 16,       // Bowser's breath, the partners' shell, wind and blast
+    SHAPE_GROUP_HIPATTACK_RANGE = 1 << 17,  // the ground pound's impact and shake range
     SHAPE_GROUP_PARTY_HAMMER_HIT = 1 << 18,  // a partner's "thin_hammerhit"
 };
 
@@ -96,13 +99,13 @@ struct ShapeKindOf<shape::Ellipse> {
 struct ShapeObj {
     ShapeObj()
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_HitPos(),
-          m_HitDistance(__builtin_inff()) {}
+          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(),
+          m_BoundsRadius(__builtin_inff()) {}
     /** An entry of the group `group` that collides with the groups of `mask`. */
     ShapeObj(u32 group, u32 mask)
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_HitPos(),
-          m_HitDistance(__builtin_inff()) {}
+          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(),
+          m_BoundsRadius(__builtin_inff()) {}
     ~ShapeObj();  // src/collision/hit/shape_visit.cpp
 
     /** Destroys the shape held. */
@@ -193,8 +196,9 @@ struct ShapeObj {
     u32 m_BlockedMask;    // 0xa0
     u32 m_BlocksMask;     // 0xa4 (chr::EnableStopHammer, npc::SetHitShapeNoPushForPlayer)
     u8 pad_a8[0xb0 - 0xa8];
-    math::Vec3 m_HitPos;  // 0xb0
-    f32 m_HitDistance;    // 0xc0: infinity until hit
+    // The bounding sphere of the shape in the object's space (ObjRoot::updateBounds); infinite before.
+    math::Vec3 m_BoundsCenter;  // 0xb0
+    f32 m_BoundsRadius;         // 0xc0
 };
 static_assert(sizeof(ShapeObj) == 0xd0, "ShapeObj layout");
 

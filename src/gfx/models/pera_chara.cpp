@@ -1,4 +1,4 @@
-// gfx::models::PeraChara.
+// gfx::models::PeraChara: a paper character's model. It is drawn batched and binds textures of its own.
 
 #include "gfx/models/pera_chara.h"
 
@@ -75,7 +75,7 @@ void PeraChara::calc() {
             bits |= m_YFlipBits[bit] << bit;
         }
         *yflip = static_cast<f32>(bits);
-        // A model with the component of kind 0x34 never shows bit 4.
+        // A model with a gfx::TessellationComponent never shows bit 4.
         auto it = m_Components.find(COMPONENT_KIND_HIDES_YFLIP_BIT4);
         if (it != m_Components.end() && it->second != nullptr) {
             *yflip = static_cast<f32>(static_cast<u32>(*yflip) & ~(1u << 4));
@@ -117,7 +117,7 @@ void PeraChara::calc() {
 
     // Every shape's effect parameters are the model's position.
     float32x4_t position = m_Srt->m_WorldMatrix._m.val[3];
-    // FAKE: keeps the original's ldr q + lane moves.
+    // FAKE: FAKE_KEEP_VECTOR has no effect; it keeps the four numbers together.
     FAKE_KEEP_VECTOR(position);
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
         setShapeEffectParams(i, vgetq_lane_f32(position, 0), vgetq_lane_f32(position, 1), vgetq_lane_f32(position, 2));
@@ -163,7 +163,6 @@ static nn::gfx::DescriptorSlot DefaultTextureSlot(const TextureLibrary* library)
 void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
-    // The material is read from its element at each use.
     const auto& material = m_Materials.begin()[materialIndex];
     Shader* shader = material->m_Shaders[0].get();
     const nn::g3d::ResShadingModel* shadingModel = shader->m_ShadingModel;
@@ -183,8 +182,7 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: the original keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
-        // arguments let SimplifyCFG drop that path here (as VatComponent::bindTextures).
+        // FAKE: FAKE_VALUE has no effect; it keeps the case of a missing sampler name.
         FAKE_VALUE(name);
         nn::g3d::TextureRef texture = materialObj->GetTexture(slot);
         nn::gfx::DescriptorSlot textureSlot = texture.descriptorSlot;
@@ -210,7 +208,6 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
                     std::strcat(backName, "_Back");
                     nn::g3d::TextureRef backRef = findTexture(backName);
                     if (backRef.pTextureView != nullptr && backRef.descriptorSlot.IsValid()) {
-                        // The buffer's index is read before the slot is stored, its address formed after it.
                         s32 current = buffer.m_Current;
                         nn::gfx::DescriptorSlot backSlot = backRef.descriptorSlot;
                         buffer.m_Buffers[current].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, backSlot,
@@ -230,8 +227,7 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
         }
     }
 
-    // FAKE: the flag is written again in both arms: the original keeps the null test of the first condition
-    // apart and carries its result into the second one, where a plain `env != nullptr` is shared.
+    // FAKE: the flag is written again in both arms, which keeps the two tests of `env` apart.
     bool hasEnv = env != nullptr;
     if (m_YFlipBits[2]) {
         if (env != nullptr) {

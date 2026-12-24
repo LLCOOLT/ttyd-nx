@@ -28,7 +28,6 @@
 #include "wld/manager.h"
 #include "wld/res/res.h"
 
-
 /**
  * The script type housedoor::HouseDoorData: a record of the field's house door table
  * (wld::fld::data::s_data, 0x60 bytes each); the script reaches its fields by offset.
@@ -519,7 +518,6 @@ void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
         }
     }
 }
-
 
 static as::RegisterObjectType s_Type_HouseDoorData("housedoor", "HouseDoorData", 0x0, 0x40001);
 static as::RegisterObjectBehaviour s_HouseDoorData_FindHouseDoorData("housedoor", "HouseDoorData", asFUNCTION(FindHouseDoorData), "HouseDoorData@ f(string house_id)", asBEHAVE_FACTORY, asCALL_CDECL);

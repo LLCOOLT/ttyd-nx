@@ -1,4 +1,5 @@
-// gfx::AnisoCoatingComponent.
+// gfx::AnisoCoatingComponent: writes per-material settings of the anisotropic coating to the shapes' effect
+// and clip parameters.
 
 #include "gfx/aniso_coating_component.h"
 
@@ -7,7 +8,7 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header, so that it is only inlined at the link.
 AnisoCoatingComponent::AnisoCoatingComponent() = default;
 
 AnisoCoatingComponent::~AnisoCoatingComponent() {}

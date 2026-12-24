@@ -78,8 +78,7 @@ public:
 
 private:
     // The Find<I> of the first slot whose type is `type`, picked by a fold over the slots.
-    // FAKE: the slot's Find is called without its (unused) type argument through a pointer of
-    // another type: main's call leaves x1 unset (the callee address goes in x1).
+    // FAKE: the slot's Find is called without its type argument, which it does not read: the game leaves it unset.
     using FindFn = void* (DynamicTupleCore::*)();
     using ConstFindFn = const void* (DynamicTupleCore::*)() const;
     using FindTypeFn = void* (DynamicTupleCore::*)(const std::type_info&);

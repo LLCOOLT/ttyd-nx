@@ -14,26 +14,16 @@
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
-// FAKE: the library's swap, forced inline for the Hit sorts. With __sort4 below always_inline, it is
-// inlined into __insertion_sort_incomplete by the mandatory inliner, before the two-element case's swap;
-// its temporaries then come after that swap's in the entry block, so the swap temporary that store
-// forwarding empties takes the lower stack slot. Main has the used slot at sp, which is the order the
-// regular inliner gives (the case-two swap first, then __sort4).
+// FAKE: the library's swap, always inlined for the sort of the hits; it only changes places on the stack.
 __attribute__((always_inline)) inline void swap(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
     CFaceHitQuery::Hit t(std::move(a));
     a = std::move(b);
     b = std::move(t);
 }
 
-/** Sorts four hits by time: the library's __sort4. */
-// FAKE: always_inline on a copy of the library's __sort4: main inlines the four-element step of HitCapsule's
-// sort into the sort, its five-element step and its insertion step; ours finds it too costly (cost 610
-// against 394), so this copy of the library's __sort4 is forced inline.
-// FAKE: explicit specialization of __insertion_sort_incomplete for CFaceHitQuery::Hit* with case 4 using a
-// whole-vector w-lane clear in the final swap(*__x1, *__x2). Without this, InstCombine looks through set_z's
-// stored shuffle form when GVN forwards *__x2 into *__x1, leaving shufflevector(%118, %119, <0,1,6,3>) and
-// extra mov v.s[2] instructions (1036 vs 1012 B). Kept separate from __sort4 so __sort5 and __sort are
-// unaffected.
+/** swap for the last exchange of the insertion step below, clearing the w lanes as whole vectors. */
+// FAKE: written out, together with __sort4_ins and __insertion_sort_incomplete below, copies of the library's sort
+// of four hits and of its insertion step: the library's own versions are inlined in other places.
 static __attribute__((always_inline)) inline void hit_swap_x12(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
     CFaceHitQuery::Hit t(std::move(a));
     memcpy(&a, &b, 8);
@@ -43,7 +33,7 @@ static __attribute__((always_inline)) inline void hit_swap_x12(CFaceHitQuery::Hi
     b = std::move(t);
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 static __attribute__((always_inline)) inline unsigned __sort4_ins(
     CFaceHitQuery::Hit* __x1, CFaceHitQuery::Hit* __x2, CFaceHitQuery::Hit* __x3, CFaceHitQuery::Hit* __x4,
     std::__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>& __c) {
@@ -111,7 +101,7 @@ inline bool __insertion_sort_incomplete<__less<CFaceHitQuery::Hit, CFaceHitQuery
 _LIBCPP_END_NAMESPACE_STD
 
 namespace std {
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 template <>
 __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>&, CFaceHitQuery::Hit*>(
     CFaceHitQuery::Hit* __x1, CFaceHitQuery::Hit* __x2, CFaceHitQuery::Hit* __x3, CFaceHitQuery::Hit* __x4,
@@ -133,11 +123,8 @@ __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit
 }
 }  // namespace std
 
-/**
- * The unit normal of the triangle a, b, c (returned in memory). The declaration in
- * global/c_collision_scene.h with an out pointer is an older guess at the signature.
- */
-// FAKE: main calls it out of line from HitSegmentMeshes, its only caller; plain inlining folds it in.
+/** The unit normal of the triangle a, b, c. */
+// FAKE: noinline: HitSegmentMeshes calls it.
 __attribute__((noinline)) math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
 inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
@@ -179,6 +166,7 @@ static inline math::Mtx43 MakeRotation(const nn::util::Vector3fType& value) {
     return rotateX * rotateY * rotateZ;
 }
 
+/** Writes the four rows of a matrix. */
 static inline void StoreRows(nn::util::Vector3fType* out, const float32x4x4_t& rows) {
     out[0]._v = rows.val[0];
     out[1]._v = rows.val[1];
@@ -204,8 +192,7 @@ static inline void ReadRows(CCollisionReader* reader, nn::util::Vector3fType* ou
 }
 
 /** The little endian word `b`, made as CMeshWiiU::Load reads its version. */
-// FAKE: the annotations keep main's or-tree, ((b3 << 24 | b2 << 16) | b1 << 8) | b0 (lsl, bfi, bfi, orr);
-// Reassociate sorts it by load order otherwise.
+// FAKE: the annotations keep the order in which the bytes are put together.
 static inline u32 MakeWord(const u8 (&b)[4]) {
     u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
     return __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
@@ -217,10 +204,12 @@ static inline T* AllocArray(u32 count) {
     return static_cast<T*>(mem::g_Manager->Alloc(count * sizeof(T), 0x10, 0));
 }
 
+/** Makes room for the planes of a hull. */
 static inline void AllocatePlanes(ConvexHull& hull) {
     hull.m_Planes = new math::Vec3[hull.m_PlaneCount];
 }
 
+/** Makes room for the points of a hull, one for each plane. */
 static inline void AllocatePoints(ConvexHull& hull) {
     hull.m_Points = new math::Vec3[hull.m_PlaneCount];
 }
@@ -363,6 +352,10 @@ void CBShapeDataWiiU::Load(void* stream) {
     }
 }
 
+/**
+ * Switches the collision of the part, mesh or bounding shape `name` of `scene` off (or on), and with
+ * `withGroup` that of every member of its collision group.
+ */
 void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disable, bool withGroup) {
     u16* group;
     s32 index = scene->m_Parts.Find(name);
@@ -535,6 +528,10 @@ std::string CCollisionScene::GetShapeName(const ShapeRef& ref) const {
     return name;
 }
 
+/**
+ * Writes the switched-on bounding shapes of `scene` that hold `pos` to `hits` and returns their number;
+ * `max` when there are more than `max`.
+ */
 u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, u32 max) {
     const CBShapeData& data = scene->m_ShapeData;
     u32 found = 0;
@@ -547,7 +544,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         }
         const CBShapeData::Aabb* aabb = shape.m_Aabb;
         float32x4_t p = pos._v;
-        // FAKE: keeps main's one `ldr q` of the point and its lane moves.
+        // FAKE: keeps the point in one vector load.
         FAKE_KEEP_VECTOR(p);
         f32 x = aabb->m_Center.x;
         f32 y = aabb->m_Center.y;
@@ -578,7 +575,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         float32x4x4_t axes;
         nn::util::neon::MatrixTranspose4x3(&axes, obb->m_Axes[0]._v, obb->m_Axes[1]._v, obb->m_Axes[2]._v);
         float32x4_t local = nn::util::neon::VectorTransform(offset, axes);
-        // FAKE: main loads the half size after the transform, not paired with the axes.
+        // FAKE: an empty asm, so that the half size is loaded after the transform.
         FAKE_BARRIER_VOLATILE();
         float32x4_t half = obb->m_HalfSize._v;
         f32 z = vgetq_lane_f32(local, 2);
@@ -647,10 +644,12 @@ bool IsNotFloorFace(const math::Vec3& normal) {
     return collision::dbg::g_DebugFlag.m_FloorNormalY >= y;
 }
 
+/** True for a face that points up. */
 bool IsUpwardFace(const math::Vec3& normal) {
     return normal.get_y() > 0.0f;
 }
 
+/** True for a face that is no wall. */
 bool IsNotWallFace(const math::Vec3& normal) {
     f32 y = normal.get_y();
     f32 limit = collision::dbg::g_DebugFlag.m_FloorNormalY;
@@ -663,6 +662,7 @@ static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_y((pos.get_y() < min->get_y() ? pos : *min).get_y());
     min->set_z((pos.get_z() < min->get_z() ? pos : *min).get_z());
 }
+/** Raises the corner `max` of a box to hold `pos`. */
 static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
     max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
     max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
@@ -685,7 +685,8 @@ static inline u32 FindPart(const CCollisionSceneWiiU& scene, u32 count, u32 face
     return count - 1;
 }
 
-// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
+/** The nearest face of the scene's meshes that the segment start-end hits; true when there is one. */
+// FAKE: noescape: the function does not keep `result`, which the compiler can't see from here.
 bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                       __attribute__((noescape)) CFaceHitQuery* result, void* work,
                       const CCollisionScene* scene, bool twoSided, u64 exclude, u64 mask,
@@ -739,7 +740,7 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                 meshes = sceneW->m_FaceLists->GetEntries(walk.m_Min, walk.m_Max);
                 all = meshes.empty();
             }
-            // FAKE: the size by its unsigned byte count: main shifts it with lsr as a 64-bit value.
+            // FAKE: the size is worked out from the number of bytes, unsigned.
             u64 meshBytes = reinterpret_cast<const u8*>(meshes.data() + meshes.size()) -
                             reinterpret_cast<const u8*>(meshes.data());
             u32 count = static_cast<u32>(all ? sceneW->GetMeshCount() : meshBytes / sizeof(u32));
@@ -810,15 +811,14 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     }
                     localMin.set_z((localStart.get_z() > localEnd.get_z() ? localEnd : localMin).get_z());
                     localMax.set_z((localEnd.get_z() > localStart.get_z() ? localEnd : localMax).get_z());
-                    // FAKE: branch weight: it decides the order of the blocks.
+                    // FAKE: a branch weight that only decides the order of the code.
                     if (__builtin_expect_with_probability(localMax.get_z() < mesh->m_Min.get_z() ||
                                                               localMin.get_z() > mesh->m_Max.get_z(), 1, 0.75)) {
                         continue;
                     }
                     math::Vec3 localDelta = localStart - localEnd;
                     bool hasFilter = filter != nullptr;
-                    // FAKE: the comparison is always true; it keeps the flag's widening inside the loop, as
-                    // the other annotations keep main's and, ubfx and orr.
+                    // FAKE: the comparison is always true; it and the other annotations keep the test of the flags in the loop.
                     bool both = twoSided & (__builtin_annotation(index, "fake") == index);
                     u32 side = static_cast<u32>(both);
                     u32 bit = static_cast<u32>(__builtin_annotation(meshAttr << 58, "fake") >> 63);
@@ -1057,9 +1057,9 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
     return hit & 1;
 }
 
-/** The body of IntersectSegmentTriangle, for the sites where main inlines it. */
-// FAKE: main inlines IntersectSegmentTriangle into HitSegmentMeshes' first test and into
-// the test of a face list but calls it out of line for HitSegmentMeshes' back-face test.
+/** The body of IntersectSegmentTriangle. */
+// FAKE: always_inline, for the two tests where the game has a copy; for the back faces HitSegmentMeshes calls
+// IntersectSegmentTriangle.
 inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
     const math::Vec3& c, f32* t) {
@@ -1089,7 +1089,8 @@ inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     return true;
 }
 
-// FAKE: noinline, so that it stays a call, as in main.
+/** The segment start + t * delta against the triangle a, b, c; `t` gets the fraction. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta,
                                                         const math::Vec3& a, const math::Vec3& b,
                                                         const math::Vec3& c, f32* t) {
@@ -1122,16 +1123,18 @@ __attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start,
 /** The normal of a degenerate triangle. */
 static const math::Vec3 s_DefaultNormal(0.0f, 1.0f, 0.0f);
 
+/** The unit normal of the triangle a, b, c. */
 math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c) {
     math::Vec3 normal = (b - a).Cross(c - a);
     if (!normal.Normalize()) {
         normal = s_DefaultNormal;
     }
-    // FAKE: main clears w after the select (set_z does); a Vec3 built from x, y and z shuffles.
+    // FAKE: clears the w lane once more.
     normal.set_z(normal.get_z());
     return normal;
 }
 
+/** The nearest face of `faces` that the segment hits. */
 bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                         const CFaceList* faces, bool twoSided, u64 exclude, FaceFilter filter, u64 mask) {
     math::Vec3 delta = end - start;
@@ -1147,8 +1150,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         const CFaceHitQuery::Face& face = faces->m_Faces[static_cast<s32>(i)];
         math::Vec3 normal(face.m_Normal._v);
         // A normal x of 2 marks a face that was taken out.
-        // FAKE: the weight, a little above the default 0.625, lets `exclude` keep its register across the
-        // filter call.
+        // FAKE: the branch weight only chooses registers.
         if (__builtin_expect_with_probability(normal.get_x() == 2.0f, 0, 0.65)) {
             continue;
         }
@@ -1165,8 +1167,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
                 continue;
             }
         }
-        // FAKE: the byte offset keeps the argument's address apart from the one the normal was
-        // loaded from; main computes it again next to the call.
+        // FAKE: the address of the normal is worked out a second time for the call.
         if (face.m_Info.m_Mesh == -1 && filter != nullptr &&
             filter(*reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(&face) +
                                                         offsetof(CFaceHitQuery::Face, m_Normal)))) {
@@ -1199,7 +1200,8 @@ bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util
                         const nn::util::Vector3fType& b, const nn::util::Vector3fType& c,
                         const nn::util::Vector3fType& normal, f32* t, bool twoSided);
 
-// FAKE: noinline keeps 10 cross-TU call sites out-of-line as in orig
+/** The nearest face that the segment hits among those of `faces` listed in `indices` (ended by -1). */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                      CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
@@ -1301,7 +1303,7 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
         c._v = vsetq_lane_f32(0.0f, nn::util::neon::VectorTransformNormal(c._v, inverse), 3);
         normal._v = vsetq_lane_f32(0.0f, nn::util::neon::VectorTransformNormal(normal._v, inverse), 3);
 
-        // FAKE: HitCapsuleTriangle through a forwarder the link inlines.
+        // FAKE: HitCapsuleTriangle through a function in another file, so that it is inlined only at the link.
         if (TestCapsuleTriangle(radius, height, &result, &velocity, &a, &b, &c, &normal, &up)) {
             Hit hit;
             hit.m_Face = i;
@@ -1348,11 +1350,8 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
 // The empty string the name lookups return for data without names.
 static const char s_NoName[] = "";
 
-// FAKE: FindMeshGroup64 keeps the mesh-group loop index in i64 and the extra-mesh lookup masks `(mesh -
-// m_Model.m_MeshCount) & 0xffffffffULL` instead of calling FindMeshGroup + GetMesh (which narrows the
-// subtraction to i32 in InstCombine); this lets LSR share `neg x12, x9` with the i64 loop exit test and
-// choose the i64 `{0, +, -1}` IV (`mov x11, xzr; neg x12, x9; sub x11, x11, #1; cmp x12, x11; neg x12, x11;
-// tbnz w12, #0x1f`) as in main.
+/** FindMeshGroup with 64-bit counting: the first mesh in collision group `group`, or -1. */
+// FAKE: the wider counters and the mask only change how the loop counts.
 static inline s64 FindMeshGroup64(const CCollisionScene* scene, u16 group) {
     for (u64 i = 0; i < scene->m_Model.m_MeshCount; i++) {
         if (scene->m_Model.m_Meshes[i].m_Group == group) {
@@ -1429,6 +1428,7 @@ const char* CCollisionScene::GetGroupName(const GroupNode& node, bool withParts)
     return data.m_NamePool + data.m_NameOffsets[(u32)index];
 }
 
+/** True when the group `name` is `group` or lies inside it in the scene's group table. */
 bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSceneWiiU* scene) {
     if (group == nullptr || name == nullptr) {
         return false;
@@ -1502,6 +1502,10 @@ static inline bool IsInSpan(f32 v, f32 center, f32 size) {
     return center - size <= v && v <= center + size;
 }
 
+/**
+ * The leaf of the tree below `node` that holds the point, looking at two axes for the planes 0 (x, z), 1
+ * (x, y) and 2 (y, z), and at all three otherwise.
+ */
 void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** leaf) {
     if (*leaf != nullptr) {
         return;

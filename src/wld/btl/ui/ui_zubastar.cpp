@@ -1,4 +1,4 @@
-// The display of Supernova (unit wld/btl/ui/ui_zubastar).
+// The display of Supernova.
 
 #include "wld/btl/ui/ui_zubastar.h"
 
@@ -106,7 +106,7 @@ void UIZubastar::updatePress() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     m_PressTimer = std::max(m_PressTimer - step, 0.0f);
     if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
-        // FAKE: volatile store keeps main's conditional store (no fcsel) and the two update arms apart
+        // FAKE: a volatile store keeps the two update arms apart, as in the original.
         *const_cast<volatile f32*>(&m_PressTimer) = 12.0f;
     }
 }
@@ -197,10 +197,7 @@ inline math::Vec3 GetScreenPos(const math::Vec3& world) {
 
 }  // namespace
 
-/**
- * The press glow, the gauge and its sound (inlined into draw; a helper so that the sound calls' temporaries
- * share stack slots, as in the original).
- */
+/** The press glow, the gauge and its sound. */
 void UIZubastar::drawGauge() {
     ACWork* ac = g_BattleWork->m_AC;
     if (m_PressTimer > 0.0f) {
@@ -315,7 +312,7 @@ void UIZubastar::start() {
         m_Gauge->setAnimeFrame(0.0f, 3 + i);
         m_Gauge->setAnimeSpeed(0.0f, 3 + i);
     }
-    m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+    m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     m_Gauge->show();
     m_Gauge->setFollow("Lct_Key", m_Button, false);
     m_Gauge->setFollow("Lct_Mash", m_Mash, false);

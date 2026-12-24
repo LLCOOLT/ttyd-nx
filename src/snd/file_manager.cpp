@@ -14,15 +14,21 @@ FileManager::~FileManager() {
     Finalize();
 }
 
+/** Makes the file manager. */
 FileManager* FileManager::Create(Manager* owner) {
     s_Instance = new (Alloc(sizeof(FileManager), ALLOC_ALIGNMENT)) FileManager(owner);
     return s_Instance;
 }
 
+/** Nothing to set up or take down. */
 void FileManager::Initialize() {}
 
 void FileManager::Finalize() {}
 
+/**
+ * Opens `path` as a plain file or an ELF file, with the read flags `flags` (the data's
+ * alignment).
+ */
 Handle FileManager::OpenFile(const char* path, s32 flags) {
     target::File* file = g_Proxy->CreateFile(m_Owner, path, flags);
     m_Files.PushBack(file);
@@ -36,6 +42,7 @@ Handle FileManager::OpenElfFile(const char* path, s32 flags) {
     return Handle(file);
 }
 
+/** Closes a file it opened, by handle or itself. */
 void FileManager::CloseFile(Handle& handle) {
     target::File* file = static_cast<target::File*>(handle.GetPtr());
     if (file == nullptr) {

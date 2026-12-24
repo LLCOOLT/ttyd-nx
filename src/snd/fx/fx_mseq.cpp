@@ -12,6 +12,7 @@ FxMSEQ::FxMSEQ(Manager* owner, const char* name, s32 type, s32 option) : FxBase(
 
 void FxMSEQ::Release() { FxBase::Release(); }
 
+/** Sets band i from band i of `data`: a peaking equaliser, or off if its type is none. */
 void FxMSEQ::SetData(const data::FinalMixData* data) {
     for (s32 i = 0; i < 4; i++) {
         if (data->bands[i].type != coef::FILTER_TYPE_NONE) {
@@ -119,6 +120,7 @@ FxMSEQ::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Sets the sample rate of every band and switches the bands off. */
 void FxMSEQ::BiQuad4::SetSampleRate(uint16_t rate) {
     for (int i = 0; i < FILTER_COUNT; i++) {
         for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
@@ -135,8 +137,10 @@ FxMSEQ::BiQuad4::~BiQuad4() {
     }
 }
 
+/** Switches band `index` off. */
 void FxMSEQ::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
 
+/** Makes band `index` a peaking equaliser. */
 void FxMSEQ::SetPeakingEQ(int index, uint16_t frequency, float q, float gain) {
     m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_PEAKING_EQ);
     snd::coef::PeakingEQ* filter = static_cast<snd::coef::PeakingEQ*>(m_Filters->m_Coefs[index]->GetFilter());

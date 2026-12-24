@@ -1,4 +1,4 @@
-// The battle unit data file enemy/pakkun_flower: fixed data for the battle data module.
+// The battle unit data file enemy/pakkun_flower (Piranha Plant): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,8 +27,9 @@ data::BATTLEDATA pakkun_flower_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_pakkun_flower("ENEMY_PAKKUN_FLOWER_BASIC_PARAM", 0, "ENEMY_PAKKUN_FLOWER_REGIST_STATUS", 1,
-                                     "pakkunFlower_parts", "pakkunFlower_init_event", pakkun_flower_data_table);
+data::UNITFIXDATA unit_pakkun_flower("ENEMY_PAKKUN_FLOWER_BASIC_PARAM", UNITATTR_NULL,
+                                     "ENEMY_PAKKUN_FLOWER_REGIST_STATUS", 1, "pakkunFlower_parts",
+                                     "pakkunFlower_init_event", pakkun_flower_data_table);
 
 }  // namespace enemy
 }  // namespace unit

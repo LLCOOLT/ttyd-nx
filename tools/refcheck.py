@@ -5,6 +5,7 @@
   python tools/refcheck.py -f <name|addr>   # every reference of one function, with main's address
   python tools/refcheck.py --json           # the same report as JSON (with -f: that function's)
   python tools/refcheck.py --all            # do not shorten the lists
+  python tools/refcheck.py --gate           # compare the report with data/known_reference_issues.csv (tools/gate.sh)
 
 tools/check.py passes a function as "unverified" when it cannot prove a reference: a variable in .bss,
 a table with pointers, a callee whose name no row of data/functions.csv has. The instructions are then the
@@ -31,10 +32,17 @@ Summary line:
   REFCHECK (rows <n>/<O rows>, no body <n>, symbols <n> in <n> rows, addresses <n>, callees <n> in <n> rows,
             jump tables <n>, data <n>, type names <n>)
 The exit status is 0 whatever is found; it is 2 when the build or the original is missing.
+
+--gate allows only what data/known_reference_issues.csv lists. It prints what is new and what is listed but no
+longer found, then one line, and the exit status is 1 unless that line starts with REFERENCES OK:
+  REFERENCES OK (compared <n> of <O rows> functions, open issues <n>)
+The columns of that file are Address (the function with the reference, or the table), Kind, Symbol (our name),
+Main (what main has there: an address, or the name of an import) and Reason. Lines are only taken out.
 """
 import argparse
 import bisect
 import collections
+import csv
 import json
 import os
 import re
@@ -51,6 +59,8 @@ OBJECT, FUNC, SECTION, TLS = 1, 2, 3, 6
 PROMOTED = re.compile(r"\.llvm\.\d+$")
 NUMBERED = re.compile(r"\.\d+$")
 RTTI = ("_ZTV", "_ZTI", "_ZTS")
+KNOWN = os.path.join(check.ROOT, "data", "known_reference_issues.csv")
+KNOWN_HEADER = ["Address", "Kind", "Symbol", "Main", "Reason"]
 
 
 def plain(name):
@@ -150,7 +160,7 @@ class Obj:
             self.syms.append(Sym(nm, info & 15, info >> 4, shn, val, size))
         self.relas = collections.defaultdict(list)          # section -> [(offset, type, symbol, addend)]
         for s in self.sections:
-            if s[1] == SHT_RELA:
+            if s[1] == SHT_RELA and self.sections[s[7]][2] & 2:         # not those of the debug information
                 self.relas[s[7]].extend((o, i & 0xFFFFFFFF, i >> 32, a) for o, i, a in
                                         struct.iter_unpack("<QQq", blob[s[4]:s[4] + s[5]]))
         for v in self.relas.values():
@@ -353,6 +363,7 @@ class RefCheck:
             if n:
                 self.by_name[n].add(a)
         self.defs = {}                                      # key -> Definition
+        self.others = collections.defaultdict(list)         # key -> definitions in other files that differ from it
         self.built = collections.Counter()                  # function name -> definitions in our objects
         self.objects = {}
         self.found = collections.defaultdict(list)          # O row -> [(object, symbol)] with its instructions
@@ -375,8 +386,11 @@ class RefCheck:
                     self.read_function(obj, k, s)
                 elif s.type == OBJECT:
                     key = obj.key_of(k)
+                    d = definition(obj, s.shndx, s.value, s.size)
                     if key not in self.defs or not s.bind:
-                        self.defs[key] = definition(obj, s.shndx, s.value, s.size)
+                        self.defs[key] = d
+                    elif d != self.defs[key] and d not in self.others[key]:
+                        self.others[key].append(d)
             for i, s in enumerate(obj.sections):            # tables without a symbol (.Lswitch.table.*)
                 if s[1] == 1 and s[2] & 2 and not s[2] & 4 and s[5] and i not in obj.data_in:
                     name = obj.section_name(i)
@@ -487,8 +501,17 @@ class RefCheck:
 
     def same(self, key, addr, places):
         """Compare our definition of a symbol with main at an address: (True | False | None, reason).
-        None: equal as far as it can be told, but a pointer in it leads to something without a known place."""
-        d = self.defs[key]
+        None: equal as far as it can be told, but a pointer in it leads to something without a known place.
+        A shared inline symbol can differ between files (the library is built without type information): the
+        linker keeps one definition, so one that agrees is enough."""
+        first = self.same_as(self.defs[key], addr, places)
+        for d in self.others.get(key, ()) if first[0] is False else ():
+            res = self.same_as(d, addr, places)
+            if res[0] is not False:
+                return res
+        return first
+
+    def same_as(self, d, addr, places):
         theirs = self.orig.read(addr, d.size)
         if theirs is None:
             return False, "runs outside main's sections"
@@ -555,6 +578,9 @@ class RefCheck:
         rep = {"rows": len(self.refs), "o_rows": sum(1 for q, _, _ in self.rows.values() if q == "O"),
                "missing": [hexa(a) for a, (q, _, _) in sorted(self.rows.items()) if q == "O" and a not in self.found],
                "no_body": [self.no_body(a) for a in sorted(self.lent)],
+               "names": {hexa(a): n for a, (q, _, n) in self.rows.items() if q == "O" and a not in self.found},
+               "same_name": {self.rows[a][2]: [hexa(b) for b in sorted(self.by_name[self.rows[a][2]])]
+                             for a in self.lent},
                "symbols": [], "copies": [], "addresses": [], "lambda_numbers": [],
                "callees": [], "unproven_callees": [], "jump_tables": [], "constants": [], "data": [], "type_names": []}
         reached = collections.defaultdict(set)              # address -> keys, to name the other side
@@ -703,6 +729,10 @@ class RefCheck:
             same, why = self.same(key, addr, places)
             if same is False:
                 name = show_key(key)
+                if name.startswith("_ZTS") and self.rtti_agrees(name, addr):    # only a lambda's number differs
+                    rep["lambda_numbers"].append({"symbol": name, "address": hexa(addr), "rows": [],
+                                                  "main_says": self.orig.rtti_name(name, addr)})
+                    continue
                 rep["type_names" if name.startswith(("_ZTI", "_ZTS")) else "data"].append(
                     {"symbol": name, "object": "" if key[0] == "G" else key[1], "address": hexa(addr),
                      "size": self.defs[key].size, "difference": why, "placed_by": by[key]})
@@ -731,6 +761,82 @@ def summary(rep):
             f"symbols {len(rep['symbols'])} in {len(sym_rows)} rows, "
             f"addresses {len(rep['addresses'])}, callees {len(rep['callees'])} in {len(call_rows)} rows, "
             f"jump tables {len(rep['jump_tables'])}, data {len(rep['data'])}, type names {len(rep['type_names'])})")
+
+
+def open_issues(rep):
+    """Everything the report counts as an error, one entry per wrong place: {(address, kind, symbol, main): note}.
+
+    An entry must not change with the rest of the build, so it names no object file and no row that was
+    chosen among equal ones. For a symbol with several addresses these are the rows of all but the largest side."""
+    out = {}
+
+    def add(address, kind, symbol, main, note=""):
+        out.setdefault((address, kind, symbol, main), note)
+
+    for s in rep["symbols"]:
+        most = s["places"][0]
+        for p in s["places"][1:]:
+            for r in p["rows"]:
+                add(r["address"], "symbol", s["symbol"], p["address"],
+                    f"{r['name']}; {most['address']} in {len(most['rows'])} other rows")
+    for a in rep["addresses"]:
+        for r in a["rows"]:
+            add(r["address"], "address", a["symbol"], a["address"], f"{r['name']}; main says {a['main_says']}")
+    for c in rep["callees"]:
+        for r in c["rows"]:
+            add(r["address"], "callee", c["callee"], c["main_address"] or c["main"], f"{r['name']}; main calls {c['main']}")
+    for j in rep["jump_tables"] + rep["constants"]:
+        add(j["address"], j["kind"], j["name"], j["main_address"], f"at {j['at']}")
+    for kind, group in (("data", "data"), ("type", "type_names")):
+        for d in rep[group]:
+            # The address main has in place of our pointer, else the first place that differs.
+            at = re.match(r"\+(0x[0-9a-f]+): ", d["difference"])
+            theirs = re.search(r" in ours, (0x71[0-9a-f]{8})\b.* in main$", d["difference"])
+            first = int(d["address"], 16) + (int(at[1], 16) if at else 0)
+            add(d["address"], kind, d["symbol"], theirs[1] if theirs else hexa(first - BASE), d["difference"])
+    for a in rep["missing"]:
+        add(a, "no body", rep["names"][a], "", "no function of our build has these instructions")
+    for r in rep["no_body"]:                                # which of the rows it is can change: name the first
+        rows = rep["same_name"][r["name"]]
+        add(rows[0], "no body", r["name"], "", f"{len(rows)} rows have this name, our build has fewer that match")
+    return out
+
+
+def read_known():
+    """The listed issues: ({(address, kind, symbol, main): reason}, what is wrong with the file)."""
+    with open(KNOWN, encoding="utf-8", newline="") as f:
+        rows = list(csv.reader(f))
+    if not rows or rows[0] != KNOWN_HEADER:
+        return {}, [f"line 1 is not {','.join(KNOWN_HEADER)}"]
+    known, bad = {}, []
+    for i, r in enumerate(rows[1:], 2):
+        if len(r) != len(KNOWN_HEADER) or not r[4].strip():
+            bad.append(f"line {i} does not have five filled columns")
+        elif tuple(r[:4]) in known:
+            bad.append(f"line {i} repeats an entry")
+        else:
+            known[tuple(r[:4])] = r[4]
+    return known, bad
+
+
+def gate(rep):
+    """Compare the report with the list of known issues; True when they are the same."""
+    found, (known, bad) = open_issues(rep), read_known()
+    new, gone = sorted(set(found) - set(known)), sorted(set(known) - set(found))
+    for x in bad:
+        print(f"  data/known_reference_issues.csv: {x}")
+    for title, items, notes in (("not on the list", new, found), ("listed but no longer found, delete the line", gone, known)):
+        for x in items[:50]:
+            print(f"  {title}: {' '.join(filter(None, x))} ({notes[x]})")
+        if len(items) > 50:
+            print(f"  ... and {len(items) - 50} more")
+    counts = f"compared {rep['rows']} of {rep['o_rows']} functions, open issues {len(found)}"
+    if new or gone or bad:
+        print(f"REFERENCES FAIL ({counts}: {len(new)} not in data/known_reference_issues.csv, "
+              f"{len(gone)} listed there but gone{', the file is malformed' if bad else ''})")
+        return False
+    print(f"REFERENCES OK ({counts})")
+    return True
 
 
 def print_report(rep, limit):
@@ -844,6 +950,7 @@ def main():
     ap.add_argument("-f", "--function", help="mangled name or 0x71... address of one O row")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--all", action="store_true", help="print every row of a list")
+    ap.add_argument("--gate", action="store_true", help="fail unless data/known_reference_issues.csv lists all that is found")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not os.path.exists(check.MAIN_ELF) or not check.object_paths():
@@ -851,6 +958,8 @@ def main():
         sys.exit(2)
     rc = RefCheck()
     rep = rc.run()
+    if a.gate:
+        sys.exit(0 if gate(rep) else 1)
     if a.function:
         res = one_function(rc, rep, a.function)
         if a.json:

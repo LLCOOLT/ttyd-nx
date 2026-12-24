@@ -1,4 +1,4 @@
-// The battle unit data file enemy/yami_kuribo: fixed data for the battle data module.
+// The battle unit data file enemy/yami_kuribo (Gloomba): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +14,9 @@ data::BATTLEDATA yami_kuriboo_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_yami_kuriboo("ENEMY_YAMI_KURIBOO_BASIC_PARAM", 0x40000, "ENEMY_YAMI_KURIBOO_REGIST_STATUS", 1,
-                                    "parts_yami_kuribo", "yamiKuribo_init_event", yami_kuriboo_data_table);
+data::UNITFIXDATA unit_yami_kuriboo("ENEMY_YAMI_KURIBOO_BASIC_PARAM", UNITATTR_Leader,
+                                    "ENEMY_YAMI_KURIBOO_REGIST_STATUS", 1, "parts_yami_kuribo",
+                                    "yamiKuribo_init_event", yami_kuriboo_data_table);
 
 }  // namespace enemy
 }  // namespace unit

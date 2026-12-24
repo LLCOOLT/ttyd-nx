@@ -617,7 +617,8 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     if (!front) {
                         angle += 180.0f;
                     }
-                    // FAKE: nodebug, which changes the choice of registers.
+                    // FAKE: leaves the debug information of this variable out, which changes how the compiler
+                    // orders the sums.
                     __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
                     f32 offsetX = 0.0f;

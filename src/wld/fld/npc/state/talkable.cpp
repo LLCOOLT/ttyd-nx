@@ -24,7 +24,7 @@ void Talkable::enter(Npc* npc) {
     if (npc->m_PauseMainByTalkable) {
         npc->stopActionsForTalk();
     } else {
-        npc->m_ActionScripts.stop(npc->m_ActionStopMode);
+        npc->m_ActionScripts.stop(npc->m_ActionRunCtrl);
     }
     npc->m_StatusFlags |= chr::STATUS_TALKABLE;
     m_Locked = true;
@@ -92,7 +92,7 @@ void Talkable::update(Npc* npc) {
  * Whether the NPC can still be talked to: its access offers a talk, or the player touches it
  * (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
  */
-// FAKE: always_inline; main inlines both uses.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
     if (access != nullptr) {

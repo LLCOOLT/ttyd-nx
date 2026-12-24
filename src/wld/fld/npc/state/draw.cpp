@@ -14,7 +14,7 @@ void Draw::postCollision(Npc* npc) {}
 /** Runs the script for a battle that ended in a draw. */
 void Draw::enter(Npc* npc) {
     npc->m_StatusFlags &= ~chr::STATUS_EXIT;
-    npc->runAction(ACTION_TYPE_DRAW, npc->m_ActionStopMode);
+    npc->runAction(ACTION_TYPE_DRAW, npc->m_ActionRunCtrl);
 }
 
 /** Back to normal once the script is over. */

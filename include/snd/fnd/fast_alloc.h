@@ -87,7 +87,7 @@ public:
         }
 
         /** Takes a free slot; aborts when none is left. */
-        // FAKE: noinline: the original keeps List::Take out of line for its two callers in snd/manager.cpp.
+        // FAKE: noinline: snd/manager.cpp calls it.
         template <typename U = T>
         __attribute__((noinline)) U* Take() {
             nn::os::LockMutex(&m_Mutex);
@@ -217,11 +217,9 @@ public:
     }
 
     /**
-     * Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when the
-     * pool is full. Out of line for some types (snd::Env::Element, the voice buffers), inlined for the others. The compiler's instances are plain members for no arguments
-     * and for two ints (the NX sound objects), a forwarding template otherwise (evt::ActionSet and
-     * evt::Script). (An explicit instantiation of the whole pool also instantiates these two: a
-     * type they cannot build gets a null result instead of an error.)
+     * Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when the pool is full. The game
+     * has plain members for no arguments and for two ints (the sound objects of the back end), a forwarding template
+     * otherwise (evt::ActionSet and evt::Script). A type that these two cannot build gets a null result.
      */
     T* Alloc() {
         T* obj = TakeSlot();
@@ -282,8 +280,7 @@ public:
         return new (item) T(args...);
     }
 
-    // FAKE: Create forced inline, for snd::Manager::PlayVoiceData, where
-    // the original inlines the voice pools' instances that it keeps out of line elsewhere.
+    // FAKE: Create, always inlined, for snd::Manager::PlayVoiceData, where the game has copies of it.
     template <typename... Args>
     __attribute__((always_inline)) T* CreateInline(Args... args) {
         nn::os::LockMutex(&m_List.m_Mutex);
@@ -320,7 +317,7 @@ public:
     }
 
     /** The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks. */
-    // FAKE: always_inline, so that it is inlined at every use, as in the original.
+    // FAKE: always_inline: the game has a copy at every use.
     __attribute__((always_inline)) T* TakeSlot() {
         nn::os::LockMutex(&m_List.m_Mutex);
         if (!HasFree()) {

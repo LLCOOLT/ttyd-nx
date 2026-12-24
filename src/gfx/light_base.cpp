@@ -22,7 +22,7 @@ LightBase::~LightBase() {
     m_Data.reset();
 }
 
-/** The light still exists (the script's isValid). */
+/** Whether the light still exists (the script's isValid). */
 bool LightBase::isValid() const {
     std::shared_ptr<LightData> data = m_Data.lock();
     return data != nullptr;
@@ -247,9 +247,9 @@ bool LightInfo::isNamed(const as::basic_string& name) const {
     return name == m_Name;
 }
 
-// FAKE: GetLightOuterRadius and GetLightInnerRadius are invented helpers of SceneObjAfterPP::calc, in this file so
-// that they are inlined at the link only. A lamp's outer radius; one that follows its bone's scale is kept
-// within a range.
+// A lamp's outer radius; one that follows its bone's scale is kept within a range.
+// FAKE: an invented function, as the next one: they are in this file so that they are only inlined into
+// SceneObjAfterPP::calc at the link.
 f32 GetLightOuterRadius(const LightInfo& light) {
     if (!light.m_RadiusScale) {
         return light.m_OuterRadius;

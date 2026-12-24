@@ -23,8 +23,7 @@ namespace fld {
 namespace cases {
 
 /** A copy of a shape of the map's data. */
-// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
-// which the implicit copy does not do.
+// FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -135,7 +134,7 @@ bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
 /** Runs the case and forgets the side Mario was on. */
 void Check_CrossObjCenterX::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Side = 0;
-    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    // FAKE: the argument is not set, as in the original: ObjCheck::run does not read it.
     chr::Chr* unspecified;
     ObjCheck::run(obj, unspecified);
 }

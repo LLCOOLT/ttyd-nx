@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::UniformBuffer (RTTI name, from the Finalizer's lambdas): a double-buffered nn::gfx buffer. Member
+// gfx::UniformBuffer (from the Finalizer's lambdas): a double-buffered nn::gfx buffer. Member
 // names are invented.
 
 #include <cstring>

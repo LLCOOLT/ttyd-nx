@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::LightBase (RTTI name) and the lights deriving from it (AmbientLight, DirectionalLight, PointLight,
+// gfx::LightBase and the lights deriving from it (AmbientLight, DirectionalLight, PointLight,
 // SpotLight), with the helpers of their unit. A light object is a handle: it keeps a weak reference to the
 // light's data, which the light group owns, and a pointer to that data for the setters. Only what other code
 // calls is declared so far.
@@ -229,7 +229,7 @@ public:
     ~DirectionalLight() override;
 };
 
-/** The ambient light of a scene (RTTI name). */
+/** The ambient light of a scene. */
 class AmbientLight : public LightBase {
 public:
     static const s32 TYPE = LightData::TYPE_AMBIENT;

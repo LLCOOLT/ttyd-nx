@@ -14,6 +14,7 @@ Bus::Bus(Manager* owner) : m_Owner(owner) {}
 
 Bus::~Bus() {}
 
+/** Makes the bus set-up and keeps it in s_Instance. */
 Bus* Bus::Create(Manager* owner) {
     Bus* bus = new (snd::Alloc(sizeof(Bus), ALLOC_ALIGNMENT)) Bus(owner);
     s_Instance = bus;
@@ -75,6 +76,10 @@ void Bus::Change(s32 mode, const data::BusData* data) {
     }
 }
 
+/**
+ * Switches to the set-up `id` or `data`: removes the effects of the current data of `mode` and
+ * makes the new data's effects on their buses.
+ */
 void Bus::Change(s32 mode, const char* id) { Change(mode, data::GetAuxBusData(id)); }
 
 }  // namespace snd

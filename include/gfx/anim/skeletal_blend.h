@@ -14,8 +14,8 @@ namespace anim {
 class SkeletalBlend {
 public:
     /**
-     * Sets the blender up over the skeleton of `animSet`'s model: a result buffer of 0x50 bytes a bone from
-     * heap 3, cleared.
+     * Sets the blender up over the skeleton of `animSet`'s model, with a cleared result buffer of 0x50 bytes
+     * a bone from heap 3.
      */
     explicit SkeletalBlend(ModelAnimSet* animSet);
     /** Frees the blender's work buffer, allocated from heap 3. */

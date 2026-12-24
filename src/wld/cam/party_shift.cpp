@@ -1,4 +1,4 @@
-// wld::cam::PartyShift: the shift of the field camera's view that follows the party.
+// wld::cam::PartyShift: the shift of the field camera's view while Flurrie blows.
 
 #include "wld/cam/manager.h"
 
@@ -27,12 +27,11 @@ void PartyShift::reset() {
     m_Paused = false;
 }
 
-
 /**
- * The shift that follows the party: like Shift::update, but the shift moves its value towards its speed (the
- * damped maximum, scaled by `rate`) and is returned as a share of `rate`. The damping decays by m_DampRate a
- * frame, over step * 1.7 frames, and starts again from m_DampStart while the following partner blows her
- * gust; then the drive is her facing. `maxSpeed` is not read.
+ * Like Shift::update, but the farthest shift is m_Damp (times `rate`) instead of `maxSpeed`, which is not
+ * read. m_Damp is m_DampStart while Flurrie follows Mario and blows her gust, and the view shifts to the side
+ * she faces. Afterwards it shrinks by m_DampRate a frame, so the view comes back. Time runs 1.7 times as fast
+ * as for the other shifts.
  */
 f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) {
     (void)maxSpeed;

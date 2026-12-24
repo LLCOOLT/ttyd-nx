@@ -2,10 +2,8 @@
 
 #include <string>
 
-// gfx::Camera (RTTI: gfx::cam::Viewproj at 0, gfx::DelayDelete at 0x218), the renderer's camera
-// (0x370 bytes). Its controller (no RTTI, 0x48 bytes) holds the camera state that drives it: the field
-// camera's wld::cam::Manager for the 3D cameras. The controller's class and member names are invented; only
-// the members the cam script natives use are spelled out.
+// gfx::Camera, the renderer's camera. Its controller holds the camera state that drives it: the field
+// camera's wld::cam::Manager for the 3D cameras. The controller's class and member names are invented.
 
 #include "gfx/cam/viewproj.h"
 #include "gfx/render_obj.h"
@@ -16,19 +14,19 @@
 namespace gfx {
 
 namespace cam {
-class CameraState;  // RTTI name; the base of wld::cam::Manager
+class CameraState;  // the base of wld::cam::Manager
 }  // namespace cam
 
 class Camera;
 class Manager;
 class MemoryPoolSet;
 
-/** The object at Camera::m_Controller (0x48 bytes). */
+/** Drives a camera: moves it to the state it follows, or by the player's input for the free camera. */
 class CameraController {
 public:
     /**
-     * What the camera state hands the controller while it is driven by hand (the free camera; 0x100 bytes,
-     * only the members the controller reads are spelled out).
+     * What the camera state hands the controller while it is driven by hand (the free camera). Only the
+     * members the controller reads have names.
      */
     struct Input {
         enum Flags {
@@ -166,7 +164,7 @@ public:
                       offsetof(Blend, m_Fovy) == 0x1a0 && offsetof(Blend, m_Far) == 0x1e0 && sizeof(Blend) == 0x200,
                   "Blend layout");
 
-    /** Made by the Camera constructor. */
+    /** Makes the controller of `camera`. */
     explicit CameraController(Camera* camera) : m_Camera(camera) {
         m_Blend = new Blend(&m_MoveSpeed, &m_TurnSpeed, &m_ZoomSpeed);
     }
@@ -217,10 +215,7 @@ public:
         MemoryPoolSet* m_Memory;  // 0x38: the pools of the camera's constants, else the manager's memory
     };
 
-    /**
-     * What the camera's uniform buffer holds (0x1f0 bytes; slot 2 of the scenes' shaders). The layout is read
-     * off calc's stores;
-     */
+    /** What the camera's uniform buffer holds (slot 2 of the scenes' shaders). */
     struct Uniform {
         // Stored transposed (MatrixStore of the row-major matrices).
         nn::util::FloatColumnMajor4x3 m_View;       // 0x000

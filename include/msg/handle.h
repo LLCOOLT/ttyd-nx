@@ -42,10 +42,8 @@ public:
     T* get() const { return static_cast<T*>(static_cast<msg::HandlePtr*>(util::HandleBase::get())); }
 
     // operator-> again, for script::WaitMessage's read of the choice.
-    // FAKE: the slot's object is read as a
-    // 64-bit word, so GVN does not carry the object from the earlier operator-> into the merge of
-    // WaitMessage's two end tests; main reads it again there from the slot, with the serial number and the
-    // handle's serial carried over.
+    // FAKE: the slot's object is read as a 64-bit word, so that it is read again here, as in the original,
+    // although the earlier operator-> has it already.
     T* getSetWord() const {
         u32 index = this->m_Index;
         util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];
@@ -58,7 +56,7 @@ public:
 #endif
     }
 
-    // The same without the tests of an empty handle, for a handle known to be set.
+    // The object, or null when it is gone, for a handle known to be set (an empty one is not tested for).
     T* operator->() const {
         u32 index = this->m_Index;
         util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];

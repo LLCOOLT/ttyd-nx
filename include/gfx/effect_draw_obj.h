@@ -1,11 +1,12 @@
 #pragma once
 
-// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow (RTTI names): the render objects the effects (nn::vfx) are
+// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow: the render objects the effects (nn::vfx) are
 // drawn by.
 
 #include <stddef.h>
 #include <memory>
 
+#include "gfx/render_category.h"
 #include "gfx/render_obj.h"
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -18,14 +19,29 @@ class Camera;
 class FrameBuffer;
 class SceneObj;
 
-/**
- * What an EffectDrawObj masks the effects with: the model shader type of the elements it draws into the
- * stencil (0 for none). No values are named yet.
- */
-enum SpecialMaskFlag : s32;
-
 class EffectDrawObj : public RenderObj, private UtilMixin {
 public:
+    /**
+     * The draw paths of the effects, one bit each (1 << path). They are named after the render objects
+     * wld::GfxObj makes to draw them. Unknown: what tells the paths 0x1 and 0x400 from DRAW_PATH_FORWARD and
+     * 0x4 from DRAW_PATH_DEFERRED, with which they are drawn.
+     */
+    enum DrawPathFlag : u32 {
+        DRAW_PATH_FORWARD = 0x8,                   // "eftForwardDefault"
+        DRAW_PATH_DEFERRED = 0x40,                 // "eftDeferred"
+        DRAW_PATH_MASK_DEFERRED = 0x80,            // "eftMaskDeferred"
+        DRAW_PATH_FORWARD_PRE_MODEL = 0x100,       // "eftForwardPreModel"
+        DRAW_PATH_SILHOUETTE = 0x800,              // "eftSilhouetteEffect"
+        DRAW_PATH_FORWARD_2ND = 0x1000,            // "eftForwardDefault2nd"
+        DRAW_PATH_FORWARD_PRE_REFLECTION = 0x8000,  // "eftForwardPreReflection"
+        DRAW_PATH_MASK_FORWARD = 0x10000,          // "eftMaskForward"
+        // The paths an object asks the renderer to prepare for (event 12) before it draws.
+        DRAW_PATHS_IN_SCENE = DRAW_PATH_FORWARD | DRAW_PATH_FORWARD_PRE_MODEL | DRAW_PATH_SILHOUETTE |
+                              DRAW_PATH_FORWARD_2ND,
+        // The paths whose emitters are sorted by depth.
+        DRAW_PATHS_SORTED = 0x1 | DRAW_PATHS_IN_SCENE | DRAW_PATH_MASK_FORWARD,
+    };
+
     /** An object drawing the effects of the draw paths in `drawFlags`. */
     EffectDrawObj(Manager& manager, u32 drawFlags);
     ~EffectDrawObj() override;
@@ -34,17 +50,17 @@ public:
     void calc() override;  // (empty)
     void draw(CommandBuffer& buffer) override;
     void drawHidden(CommandBuffer& buffer) override;
-    /** Handles event 0 only. */
+    /** Does nothing; true for event 0 (the screen size changed). */
     bool onEvent(s32 event, const void* arg) override;
 
-    /** Builds the mask states for the elements of shader type `flag`. */
+    /** Builds the mask states for the elements of render category `flag`. */
     void setupMeshMask(SpecialMaskFlag flag);
     /** Builds the depth-stencil states the effects are drawn with. */
     void _createDepthStencilStates();
 
     /**
-     * The vfx render-state callbacks wld::GfxObj registers for the objects' draw paths, given the object as
-     * user data: the depth-stencil state, both, and the blend state alone.
+     * Sets the depth-stencil state for nn::vfx. wld::GfxObj registers these three functions for the objects'
+     * draw paths, with the object as their user data.
      */
     static void SetDepthStencilStateCallback(nn::vfx::RenderStateSetArg& arg);
     static void SetRenderStateCallback(nn::vfx::RenderStateSetArg& arg);

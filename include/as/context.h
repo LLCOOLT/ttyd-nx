@@ -112,8 +112,7 @@ public:
     void wait() { m_ScriptContext->SetCustomInt(NATIVE_WAIT); }
 
     enum Flag {
-        // Two bits that hold a running context (they come from createContext's flags; what
-        // sets them is not known yet).
+        // Two bits that hold a running context. Unknown: which of createContext's callers pass them.
         FLAG_HOLD = 0x3,
         FLAG_SUSPENDED = 0x4,  // never runs while set
         FLAG_STEP = 0x8,       // runs only once FLAG_STEP_ONCE is set, which the run clears
@@ -229,26 +228,20 @@ bool IsRunningContext(const Context* context);
 
 /** Defined here: it reads the context's AngelScript context. */
 inline void Manager::pushContext(Context* context) {
-    // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
+    // FAKE: the index is taken as unsigned (see getCurrentContext).
     u32 thread = g_ProxyAS->GetThreadIndex();
     g_Manager->m_ContextDepths[thread]++;
     if (context == nullptr) {
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
-        // FAKE: stored as a void*, a store of another type than the other arm's, so the two
-        // stores of the current context are not merged into one after the arms (main keeps
-        // one in each arm: createContext, executeContext).
+        // FAKE: stored as a void*, another type than in the other arm, so that the two stores stay apart.
         *reinterpret_cast<void**>(&g_Manager->m_CurrentContexts[thread]) = nullptr;
     } else {
-        // FAKE: the member and the slot are named before the value is read. The context's
-        // AngelScript context is then loaded after the slot address, as in main (stopContext),
-        // and the two arms do not start with the same instruction, so the slot address is
-        // not computed above the null test (createContext).
+        // FAKE: the member and the slot are named before the value is read, here and below, which fixes the order
+        // of the loads.
         asIScriptContext** source = &context->m_ScriptContext;
         asIScriptContext*& slot =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
         slot = *source;
-        // Named before the read (C++17 evaluates RHS first), so g_Manager dies on `dst`
-        // before the slot value is loaded into x9 (executeContext, createContext).
         asIScriptContext** src =
             &g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
         asIScriptContext** dst = &g_Manager->m_CurrentContexts[thread];

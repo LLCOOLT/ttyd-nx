@@ -1,4 +1,4 @@
-// The battle unit data file party/nokotarou: fixed data for the battle data module.
+// The battle unit data file party/nokotarou (Koops): fixed data for the battle data module.
 
 #include "wld/btl/command.h"
 #include "wld/btl/unit/party/party.h"
@@ -10,7 +10,7 @@ namespace unit {
 namespace party {
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_NORMAL_ATTACK",
     "PARTY_WEAPON_PNK_SYUBIBIN_KOURA",
@@ -18,10 +18,7 @@ __attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_LV3_TSURANUKI",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`. A weapon whose menu icon is `icon` rather than the weapon's own.
- */
+/** AddPartyWeapon, but with the menu icon `icon` instead of the weapon's own. */
 static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, const char* icon) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -32,11 +29,8 @@ static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, cons
     (*num)++;
 }
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -73,8 +67,9 @@ data::BATTLEDATA nokotarou_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_nokotarou("PARTY_NOKOTAROU_BASIC_PARAM", 0x2000000, "PARTY_NOKOTAROU_REGIST_STATUS", 1,
-                                 "unitpartsdata_Party_Nokotarou", "partyNokotarou_init_event", nokotarou_data_table);
+data::UNITFIXDATA unit_nokotarou("PARTY_NOKOTAROU_BASIC_PARAM", UNITATTR_HPGaugeOff, "PARTY_NOKOTAROU_REGIST_STATUS",
+                                 1, "unitpartsdata_Party_Nokotarou", "partyNokotarou_init_event",
+                                 nokotarou_data_table);
 
 }  // namespace party
 }  // namespace unit

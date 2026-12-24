@@ -399,7 +399,7 @@ static void LoadGroupResources(const ResourceGroup* group) {
 void LoadData() {
     // The data modules and the common battle resources, loaded through one path buffer.
     {
-        res::PushCategory(3);
+        res::PushCategory(res::RES_CATEGORY_COMMON_DATA);
         char path[0x100];
         sprintf(path, "%s/unit/data_BattleUnit_enemy.elf", "contents:/data/battle");
         g_UnitEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
@@ -449,7 +449,7 @@ void LoadData() {
         strcpy(path, "contents:/data/battle/data_BlendMM.elf");
         s_BlendMMDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
 
-        res::PushCategory(3);
+        res::PushCategory(res::RES_CATEGORY_COMMON_DATA);
         const ResourceGroup* groups =
             static_cast<const ResourceGroup*>(g_ResourceDataRes.getAs<res::ResElf>()->m_File->getSymbol(
                 "wld::btl::data::s_resourceData"));
@@ -527,7 +527,7 @@ void LoadData() {
     AddMainUnitData();
     SetupAudienceKindParams(false);
 
-    res::PushCategory(4);
+    res::PushCategory(res::RES_CATEGORY_COMMON_SCRIPT);
     if (as::g_Manager->m_ThreadBuild) {
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
@@ -976,7 +976,7 @@ static void LoadDisposModules(const char* area) {
 }
 
 void LoadMapDispos(const char* area) {
-    res::PushCategory(5);
+    res::PushCategory(res::RES_CATEGORY_MAP);
     if (area != nullptr) {
         LoadDisposModules(area);
     }
@@ -985,7 +985,7 @@ void LoadMapDispos(const char* area) {
 
 /** Loads the battle placements of `area` and the common ones ahead of time. */
 void PreloadDispos(const char* area) {
-    res::PushCategory(10);
+    res::PushCategory(res::RES_CATEGORY_MAP_CACHE);
     if (area != nullptr) {
         char path[0x100];
         sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
@@ -1014,11 +1014,11 @@ static const YoshiColorModels s_YoshiColorModels[] = {
 };
 
 /**
- * Loads the resources of the group `group` (the first group when none is called that) into category 8, then
+ * Loads the resources of the group `group` (the first group when none is called that) as common resources, then
  * the models of the pouch's Yoshi colour.
  */
 void LoadResources(const char* group) {
-    res::PushCategory(8);
+    res::PushCategory(res::RES_CATEGORY_COMMON);
     const ResourceGroup* groups = static_cast<const ResourceGroup*>(
         g_ResourceDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_resourceData"));
     const ResourceGroup* found = groups;
@@ -1159,7 +1159,7 @@ void LoadDispos(const char* area) {
         return;
     }
     g_DisposArea = area;
-    res::PushCategory(5);
+    res::PushCategory(res::RES_CATEGORY_MAP);
     LoadDisposModules(area);
     res::g_ResManager->popCategory();
 }

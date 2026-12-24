@@ -46,7 +46,7 @@ struct Category {
     ~Category();
 
     /** Destroys every effect and emitter of the category. */
-    // FAKE: noinline: ResourceManager::loadStartup calls it out of line.
+    // FAKE: noinline, so that it stays a call.
     __attribute__((noinline)) void clear();
     /**
      * Resumes a suspended category, destroying the emitters created since, or destroys everything in an
@@ -189,8 +189,8 @@ void SetUpLightCallbacks(nn::vfx::System& system);
 void RequestResources(const char* label);
 
 /**
- * What the script's natives call on a handle's effect: the frame of the animation `index` of its model
- * emitters, whether that animation ended, detaching it from what it follows and its sound signal.
+ * Shows frame `frame` of animation `index` on the effect's models. This function and the next ones are what
+ * the script's functions call on a handle's effect.
  */
 void SetAnimeFrame(const Handle& handle, f32 frame, s32 index);
 bool IsAnimeEnd(const Handle& handle, s32 index);

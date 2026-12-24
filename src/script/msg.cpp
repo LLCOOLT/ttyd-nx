@@ -181,8 +181,7 @@ void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     if (!toge) {
         handle->m_Toge.m_Visible = false;
     }
-    // FAKE: an empty asm before the m_OpenRequest store; without it the registers of the speaker
-    // lookup differ from main (PrintStart).
+    // FAKE: no code; keeps the lookup of the speaker apart from the store of m_OpenRequest.
     FAKE_BARRIER();
     handle->m_OpenRequest = true;
     if (chr.get() != nullptr) {
@@ -209,9 +208,8 @@ s32 PrintWait() {
     msg::Message* window = handle.get();
     if (end) {
         // Message::close() written out.
-        // FAKE: a new value for the window after the first store, so CodeGenPrepare does not rebase
-        // the m_CloseRequest store on m_OpenRequest's address and the m_State load stays after that
-        // store, as in main.
+        // FAKE: the window's address is hidden after the first store, so that the read of m_State stays after
+        // that store.
         window->m_OpenRequest = false;
         FAKE_VALUE(window);
         if (window->m_State >= msg::Message::STATE_READY) {
@@ -229,8 +227,8 @@ s32 PrintWait() {
     // Closed: take the choice, unlink the window and delete it.
     msg::Message* closed = handle.operator->();
     msg::Manager* manager = closed->m_Manager;
-    // FAKE: a use of the manager here keeps its load ahead of the IsLinked test, so the two tests fold
-    // into cmp + ccmp as in main.
+    // FAKE: no code; the manager is used here, so that it is read before the IsLinked test and the two tests
+    // become one.
     FAKE_USE_VOLATILE(manager);
     s32 result = closed->m_SelectResult;
     if (closed->IsLinked()) {
@@ -1116,7 +1114,7 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
     if (msec == 0.0f) {
         // An idle window also ends the wait.
         if (handle->m_State == msg::Message::STATE_IDLE || handle->isTextEnd()) {
-            // FAKE: getSetWord: main reads the object from the slot again here.
+            // FAKE: getSetWord keeps the compiler from using the window it has already looked up.
             s32 result = handle.getSetWord()->m_SelectResult;
             as::Context::current()->done();
             return result;
@@ -1339,8 +1337,8 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
             explain->m_Ending = false;
             explain->m_Shown = true;
         }
-        // FAKE: an empty barrier at the end of the explanation block; without it the register
-        // allocator swaps the explanation/item pointer and `quick` (x21/x22).
+        // FAKE: no code at the end of the explanation's block; it decides where the item and `quick` are
+        // kept.
         FAKE_BARRIER();
     }
     ui::hud::Manager* hud = ui::g_Manager;
@@ -1434,7 +1432,7 @@ const char* GetItemJingle(const as::string& itemId) {
             break;
         }
         if (itemId == "ITEM_USE_STARPIECE") {
-            FAKE_BARRIER(); // FAKE: stops EarlyIfConverter from turning STARPIECE into csel, matching main's 960 B and single x19 save
+            FAKE_BARRIER();  // FAKE: no code; keeps a branch for the star piece.
             return "FF_StarBit_Get";
         }
     }

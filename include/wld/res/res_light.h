@@ -11,17 +11,15 @@
 namespace wld {
 namespace res {
 
+/** The light settings of a map or map object. */
 class ResLight : public Res {
 public:
     ResLight() : m_File(nullptr) {}
     ~ResLight() override;
 
     const ResType* getType() const override;
-    // FAKE: noinline (main calls it from Manager::load<ResLight>): otherwise ThinLTO imports the
-    // small body into the units that load lights, fs::Manager::open<LightResFile> is exported with
-    // it and stays a call here.
+    // FAKE: noinline: the game calls the two, where the compiler would copy them into the callers.
     __attribute__((noinline)) void load(const char* path) override;
-    // FAKE: noinline (main calls it from Manager::loadNow<ResLight>; see load).
     __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;
     bool isLoaded() const override;

@@ -1,4 +1,5 @@
-// The battle unit data file boss/magnum_battender: fixed data for the battle data module.
+// The battle unit data file boss/magnum_battender (Magnus von Grapple and his fists): fixed data for the
+// battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -34,13 +35,13 @@ data::BATTLEDATA magnum_battender_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_magnum_battender("ENEMY_MAGNUM_BATTENDER_BASIC_PARAM", 0, "ENEMY_MAGNUM_BATTENDER_REGIST_STATUS",
-                                        2, "bossMagnumBattender_parts", "bossMagnumBattender_init_event",
-                                        magnum_battender_data_table);
+data::UNITFIXDATA unit_magnum_battender("ENEMY_MAGNUM_BATTENDER_BASIC_PARAM", UNITATTR_NULL,
+                                        "ENEMY_MAGNUM_BATTENDER_REGIST_STATUS", 2, "bossMagnumBattender_parts",
+                                        "bossMagnumBattender_init_event", magnum_battender_data_table);
 
-data::UNITFIXDATA unit_rocket_punch("ENEMY_ROCKET_PUNCH_BASIC_PARAM", 0x4, "ENEMY_ROCKET_PUNCH_REGIST_STATUS", 1,
-                                    "bossMagnumBattender_parts_r", "bossMagnumBattender_init_event_r",
-                                    rocket_punch_data_table);
+data::UNITFIXDATA unit_rocket_punch("ENEMY_ROCKET_PUNCH_BASIC_PARAM", UNITATTR_Fly,
+                                    "ENEMY_ROCKET_PUNCH_REGIST_STATUS", 1, "bossMagnumBattender_parts_r",
+                                    "bossMagnumBattender_init_event_r", rocket_punch_data_table);
 
 }  // namespace boss
 }  // namespace unit

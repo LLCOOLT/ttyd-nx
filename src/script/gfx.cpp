@@ -359,7 +359,6 @@ static void setLightConeAngle(gfx::SpotLight handle, f32 innerConeAngle, f32 out
     as::Context::current()->done();
 }
 
-
 /** Sets whether the lights called `name` throw shadows. */
 static void SetLightCastShadow(const as::string& name, bool flag) {
     for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {

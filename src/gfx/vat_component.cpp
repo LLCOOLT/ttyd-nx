@@ -1,4 +1,5 @@
-// gfx::VatComponent.
+// gfx::VatComponent: plays an animation stored in textures (a vertex animation texture, VAT) on one shape of
+// a model.
 
 #include "fake.h"
 #include "gfx/vat_component.h"
@@ -60,8 +61,7 @@ void VatComponent::calc() {
         bool atStart = frame <= 0.0f;
         bool atEnd = frame >= last;
         s32 ended = speed < 0.0f ? atStart : atEnd;
-        // FAKE: the original tests the selected flag with `cmp w8, #1`, which a bool test folds to `tbnz` (as
-        // VAT_WaitAnimeEnd).
+        // FAKE: FAKE_VALUE has no effect; it decides how the flag is tested.
         FAKE_VALUE(ended);
         if (ended == 1) {
             m_Frame = end;
@@ -91,12 +91,11 @@ void VatComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShader
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: the original keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
-        // arguments let SimplifyCFG drop that path here (as snd::FileStreamManager::AddFile).
+        // FAKE: FAKE_VALUE has no effect; it keeps the case of a missing sampler name.
         FAKE_VALUE(name);
         nn::gfx::DescriptorSlot texture = materialObj->GetTexture(slot).descriptorSlot;
         if (std::strcmp(name, "_vp0") == 0 || std::strcmp(name, "_vr0") == 0) {
-            // FAKE: a copy at the call, which keeps the slot in a register over the compares.
+            // FAKE: the texture's slot is copied at the call.
             util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(texture), m_Sampler.m_Slot, program,
                                        i);
         }

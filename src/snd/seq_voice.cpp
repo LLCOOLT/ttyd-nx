@@ -39,7 +39,6 @@ inline s32 RandomIndex(s32 max) {
 
 }  // namespace
 
-// Param::IsEnvelopeEnd, inline in snd/param.h, is emitted here.
 
 // Where a Voice's HandlePtr base sits in it.
 const uintptr_t VOICE_HANDLE_OFFSET = 0x890;
@@ -59,8 +58,7 @@ void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
         break;
     case data::SeqVoiceBuffer::TYPE_CYCLE:
         if (HandlePtr* ptr = m_Children->m_Cycle.GetPtr()) {
-            // FAKE: the cast written as address arithmetic: the original keeps the cycle arm's own
-            // subtraction (an inbounds cast is sunk into the call block the arms share).
+            // FAKE: the cast is written as arithmetic on the address, which keeps the two branches apart.
             cycleFunc(reinterpret_cast<Voice*>(reinterpret_cast<uintptr_t>(ptr) - VOICE_HANDLE_OFFSET));
         }
         break;
@@ -155,6 +153,7 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
     m_OwnsActor = true;
 }
 
+/** Sets the parameters of the data and starts the children's storage. */
 void SeqVoice::Initialize(const PlayParam& param) {
     m_Sound = target::g_Target->CreateSoundHandle();
     m_Sound->m_Voice = this;
@@ -253,6 +252,10 @@ void SeqVoice::Initialize(const PlayParam& param) {
     m_State = STATE_WAIT;
 }
 
+/**
+ * Copies `data` and its elements, merging `sub` into the sequence's own buffer and the
+ * sequence's set fields into each element.
+ */
 void data::SeqVoiceBuffer::Set(const SeqVoiceData* data, const VoiceBuffer* sub) {
     if (data->name == nullptr) {
         m_Name[0] = '\0';
@@ -354,6 +357,10 @@ SeqVoice::~SeqVoice() {
     }
 }
 
+/**
+ * Stops over `time` milliseconds or the way `fade` does: through the voice's release if its
+ * data has one, else by stopping the children.
+ */
 void SeqVoice::StopWithTime(f32 time, bool force) {
     if (m_Stopped || IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone()) {
         return;
@@ -582,6 +589,7 @@ bool SeqVoice::UpdateVoice(bool force) {
     return true;
 }
 
+/** Ends the voice and kills the children. */
 void SeqVoice::KillVoice() {
     if (m_Stopped) {
         return;
@@ -597,6 +605,7 @@ void SeqVoice::KillVoice() {
     ForEachChild([](Voice* child) { child->Kill(); });
 }
 
+/** Whether the listener is beyond the data's range, which stops the voice. */
 bool SeqVoice::IsOutOfRange() {
     f32 range = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
     if (range > 0.0f) {
@@ -629,6 +638,7 @@ bool SeqVoice::IsOutOfRange() {
         Kill();                                                                      \
     } while (0)
 
+/** Plays an element picked at random, not the one that played last when there are more than two. */
 void SeqVoice::UpdateRandom() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -657,6 +667,7 @@ void SeqVoice::UpdateRandom() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays the elements in a shuffled order, one each time the sequence is played. */
 void SeqVoice::UpdateShuffle() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -697,6 +708,7 @@ void SeqVoice::UpdateShuffle() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays the elements in order, one each time the sequence is played. */
 void SeqVoice::UpdateCycle() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -721,13 +733,14 @@ void SeqVoice::UpdateCycle() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays all elements together; a looping one starts again once it is over. */
 void SeqVoice::UpdateParallel() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
             return;
         }
-        // FAKE: the children started inside an immediately called lambda (a helper boundary: the game
-        // started them in an inline helper, so this block is inlined as a function of its own).
+        // FAKE: the children are started inside a function called on the spot. Guess: the game has an inline function
+        // here.
         [&] {
             if (!IsEnvelopeEnd()) {
                 m_MaxDistance = 0.0f;
@@ -795,6 +808,7 @@ void SeqVoice::UpdateParallel() {
     }
 }
 
+/** Plays the first element that does not play already, or the last. */
 void SeqVoice::UpdateSelect() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -806,7 +820,7 @@ void SeqVoice::UpdateSelect() {
                 data::SeqVoiceInfo* info = m_Info;
                 u8 element = info->m_Order[i];
                 data::VoiceBuffer* data = &buffer->m_Elements[element];
-                // The first element whose condition holds, or the last.
+                // The first element that does not play already, or the last.
                 if (!m_Owner->CountVoice(data->m_LabelName) || i == m_Info->m_Count - 1) {
                     m_Children->m_Select = PlayChild(data, &info->m_Elements[element], &m_MaxDistance, false);
                     break;
@@ -823,6 +837,7 @@ void SeqVoice::UpdateSelect() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays the elements one after the other. */
 void SeqVoice::UpdateSequence() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -851,6 +866,7 @@ void SeqVoice::UpdateSequence() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays all elements together and fades between two of them by the listener's distance. */
 void SeqVoice::UpdateDistance() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -940,6 +956,7 @@ void SeqVoice::UpdateDistance() {
     SEQ_VOICE_END_SINGLE();
 }
 
+/** Plays the first element with the volume, pitch and filters of the elements blended by the listener's distance. */
 void SeqVoice::UpdateBlend() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -1055,6 +1072,7 @@ void SeqVoice::UpdateLayer() {
     }
 }
 
+/** Plays each element when its event flag gets the value the data names. */
 void SeqVoice::UpdateEvent() {
     if (m_State != STATE_PLAY) {
         if (m_State != STATE_START) {
@@ -1438,6 +1456,7 @@ bool SeqVoice::IsMuted() const { return m_Muted; }
 
 bool SeqVoice::IsPaused() const { return m_Paused; }
 
+/** How many children play under `label`. */
 u32 SeqVoice::CountLabel(const char* label) {
     u32 count = 0;
 
@@ -1504,8 +1523,13 @@ u32 SeqVoice::CountLabel(const char* label) {
     return count;
 }
 
+/** CalcVolume(nullptr). */
 f32 SeqVoice::CalcVolume() const { return const_cast<SeqVoice*>(this)->CalcVolume(nullptr); }
 
+/**
+ * The volume with the slot's, the actor's, the sequence's and the linked voice's, skipping
+ * `skip`, and without the output mode, link and signal factors for a vibration.
+ */
 f32 SeqVoice::CalcVolume(Slot* skip) {
     m_Mutex.Lock();
     f32 volume = 0.0f;
@@ -1584,6 +1608,7 @@ f32 SeqVoice::CalcVibrationVolume(Slot* skip) {
     return volume;
 }
 
+/** The pan and the pitch with the parents'. */
 f32 SeqVoice::CalcTotalPan() {
     m_Mutex.Lock();
     f32 pan = Param::CalcPan();
@@ -1631,6 +1656,7 @@ void SeqVoice::SetHold(bool hold) {
     ForEachChild([hold](Voice* child) { child->SetHold(hold); });
 }
 
+/** Sets the volume of layer `index`; only for a layered sequence. */
 void SeqVoice::SetChildVolume(f32 vol, f32 fade, u32 index) {
     if (m_Buffer->m_Type != data::SeqVoiceBuffer::TYPE_LAYER) {
         return;
@@ -1646,6 +1672,7 @@ void SeqVoice::SetChildVolume(f32 vol, f32 fade, u32 index) {
     }
 }
 
+/** The volume of layer `index`; 0 for a sequence that is not layered. */
 f32 SeqVoice::GetChildVolume(u32 index) {
     if (m_Buffer->m_Type != data::SeqVoiceBuffer::TYPE_LAYER) {
         return 0.0f;
@@ -1662,6 +1689,7 @@ f32 SeqVoice::GetChildVolume(u32 index) {
     return 0.0f;
 }
 
+/** A handle to layer `index`; empty for a sequence that is not layered. */
 Handle SeqVoice::GetChildHandle(u32 index) {
     if (m_Buffer->m_Type == data::SeqVoiceBuffer::TYPE_LAYER && m_Info->m_Count > 0 &&
         index <= static_cast<u32>(m_Info->m_Count - 1)) {
@@ -1754,20 +1782,20 @@ f32 SeqVoice::GetPlayTime(s32 offset) {
     return 0.0f;
 }
 
-/** Whether every element that plays at the same time has started. */
-bool SeqVoice::IsPlayStarted() {
+/** Whether all elements of a layered or parallel sequence have looped; true for the other types. */
+bool SeqVoice::HasLooped() {
     s32 type = m_Buffer->m_Type;
     if (type == data::SeqVoiceBuffer::TYPE_LAYER) {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             Voice* child = GetChild(m_Children->m_Layer[i]);
-            if (child != nullptr && !child->IsPlayStarted()) {
+            if (child != nullptr && !child->HasLooped()) {
                 return false;
             }
         }
     } else if (type == data::SeqVoiceBuffer::TYPE_PARALLEL) {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             Voice* child = GetChild(m_Children->m_Parallel[i]);
-            if (child != nullptr && !child->IsPlayStarted()) {
+            if (child != nullptr && !child->HasLooped()) {
                 return false;
             }
         }
@@ -1775,7 +1803,7 @@ bool SeqVoice::IsPlayStarted() {
     return true;
 }
 
-/** Reads anew whether the elements that play at the same time still play. */
+/** Has the elements of a layered or parallel sequence forget that they have looped. */
 void SeqVoice::UpdatePlayState() {
     s32 type = m_Buffer->m_Type;
     if (type == data::SeqVoiceBuffer::TYPE_LAYER) {
@@ -1793,8 +1821,9 @@ void SeqVoice::UpdatePlayState() {
     }
 }
 
+/** How loud the loudest element plays now. */
 f32 SeqVoice::GetCurrentVolume() const {
-    // The longest stop time of the children.
+    // The loudest element's.
     f32 time = 0.0f;
     switch (m_Buffer->m_Type) {
     case data::SeqVoiceBuffer::TYPE_RANDOM:
@@ -1875,9 +1904,11 @@ s32 SeqVoice::GetDataNumber() const { return m_Info->m_Index; }
 
 s32 SeqVoice::GetDataGroupIndex() const { return m_Info->m_GroupIndex; }
 
-// FAKE: the store is made in an inline function, so the bool parameter's zext happens at the call.
+/** Sets whether the voice is only prepared. */
+// FAKE: an invented function, which only fixes the order of two instructions.
 static inline void SetPrepare(PlayParam& param, bool layer) { param.m_Prepare = layer; }
 
+/** Plays the element `data` as a child; `length` gets its length. */
 VoiceHandle SeqVoice::PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInfo::Element* element, f32* length,
                                 bool layer) {
     *length = 0.0f;
@@ -1921,6 +1952,7 @@ inline void CopyName(char* dst, const char* src) {
 
 }  // namespace
 
+/** Copies the set fields of `sub`. */
 void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     CopyName(m_Name, sub->m_Name);
     m_Hash = sub->m_Hash;
@@ -2027,7 +2059,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_Envelope[i] = sub->m_Envelope[i];
         }
     }
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         if (sub->m_RandomVolume[i] > UNSET_VALUE) {
@@ -2041,7 +2073,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_RandomPitch[i] = sub->m_RandomPitch[i];
         }
     }
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         if (sub->m_RandomPan[i] > UNSET_VALUE) {
@@ -2055,7 +2087,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_RandomSpan[i] = sub->m_RandomSpan[i];
         }
     }
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         if (sub->m_RandomDelay[i] > UNSET_VALUE) {
@@ -2069,7 +2101,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_VolumeSwing[i] = sub->m_VolumeSwing[i];
         }
     }
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (sub->m_PitchSwing[i] > UNSET_VALUE) {
@@ -2163,7 +2195,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     if (sub->m_EventFlagMode >= -9999) {
         m_EventFlagMode = sub->m_EventFlagMode;
     }
-    // The options one by one: a loop, even fully unrolled, gives option 1 its own constant.
+    // The options one by one: a loop would load the default of the second one again.
     if (sub->m_Options[0] >= -9999) {
         m_Options[0] = sub->m_Options[0];
     }
@@ -2226,6 +2258,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     }
 }
 
+/** Copies `data`. */
 void data::SlotBuffer::Set(const SlotData* data) {
     CopyName(m_Name, data->name);
     CopyName(m_ParentName, data->parentName);
@@ -2240,6 +2273,7 @@ void data::SlotBuffer::Set(const SlotData* data) {
     }
 }
 
+/** Starts the slot's signals. */
 void Slot::Initialize() {
     auto createTriggerSet = [this](s32 i) {
         const char* name = m_Data.m_EventSetNames[i];

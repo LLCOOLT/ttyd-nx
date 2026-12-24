@@ -1,4 +1,4 @@
-// The battle unit data file boss/zonbaba: fixed data for the battle data module.
+// The battle unit data file boss/zonbaba (Bonetail): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -17,7 +17,7 @@ data::BATTLEDATA zonbaba_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_zonbaba("ENEMY_ZONBABA_BASIC_PARAM", 0x200000, "ENEMY_ZONBABA_REGIST_STATUS", 2,
+data::UNITFIXDATA unit_zonbaba("ENEMY_ZONBABA_BASIC_PARAM", UNITATTR_NoSpin, "ENEMY_ZONBABA_REGIST_STATUS", 2,
                                "bossZonbaba_parts", "bossZonbaba_init_event", zonbaba_data_table);
 
 }  // namespace boss

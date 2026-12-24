@@ -1,4 +1,5 @@
-// gfx::ModelTranslucentComponent and gfx::ModelTranslucentCtrl.
+// gfx::ModelTranslucentComponent and what its copies share, gfx::ModelTranslucentCtrl: a model drawn as a
+// whole into a picture of its own and laid over the scene translucently.
 
 #include "gfx/model_translucent_renderer.h"
 
@@ -40,7 +41,7 @@ struct AlphaParams {
     f32 pad_08[2];
 };
 
-/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
+/** The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -52,7 +53,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the multiplications.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -176,7 +177,7 @@ void ModelTranslucentCtrl::addAlphaModifier(const std::function<void(f32*)>& mod
     m_AlphaModifiers.emplace_back(modifier);
 }
 
-/** The same, sharing `source`'s settings when there is one. */
+/** Binds the component to `model`, sharing `source`'s settings when there is one. */
 void ModelTranslucentComponent::attach(models::DefaultObj* model, const ModelTranslucentComponent* source,
                                        const ModelTranslucentCtrl::InitArg&) {
     if (m_Model != nullptr) {
@@ -262,9 +263,8 @@ void ModelTranslucentComponent::calc() {
                 // eye.
                 math::Vec3 min;
                 math::Vec3 max;
-                // A copy: both corners are loaded before the loop.
                 const nn::g3d::Aabb box = bounds.m_ShapeBox;
-// Kept (possibly original): the loop is unrolled as in the original.
+// Kept (possibly original): the pragma unrolls the loop.
 #pragma unroll
                 for (s32 i = 0; i < 8; i++) {
                     const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
@@ -292,7 +292,7 @@ void ModelTranslucentComponent::calc() {
         }
     }
     {
-        auto it = model->m_Components.find(0x34);
+        auto it = model->m_Components.find(static_cast<u16>(TessellationComponent::KIND));
         if (it != model->m_Components.end() && it->second != nullptr) {
             TessellationComponent* tess = static_cast<TessellationComponent*>(it->second);
             if (tess->m_Enabled &&
@@ -303,8 +303,8 @@ void ModelTranslucentComponent::calc() {
     }
 
     f32 alpha = 1.0f;
-    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK: the original sets the default and loads the flag in
-    // a block of its own, scheduled apart from the world matrix's loads.
+    // FAKE: none of the three has an effect; they keep the default and the flag's test apart from the code
+    // around them.
     FAKE_VALUE_FP(alpha);
     s32 isOpaque = ctrl->m_IsOpaque;
     FAKE_VALUE(isOpaque);
@@ -335,7 +335,7 @@ void ModelTranslucentComponent::calc() {
     ctrl->m_Uniforms[1].unmap();
 }
 
-/** Binds the opacity buffer for the shader variants 0xb and 0xc. */
+/** Binds the opacity buffer for the draws of a fading model (MODEL_SHADER_MODEL_FADE and _GI). */
 void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
     if (!isTranslucent()) {

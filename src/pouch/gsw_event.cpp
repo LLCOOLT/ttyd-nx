@@ -6,9 +6,7 @@
 
 namespace pouch {
 
-// FAKE: main inlines PouchData's constructor (defined in pouch.cpp) into this unit's static initializer,
-// but ThinLTO will not import it (over the import limit). This inline copy of pouch.cpp's definition
-// (same body) lets the compiler inline it here; the out-of-line copy still comes from pouch.cpp.
+// FAKE: an inline copy of the constructor in pouch.cpp, for g_PushedPouch below.
 inline PouchData::PouchData() : followingParty(0), exParty(0), followerPartyId(0) {
     statusBlinkTime = 60;
 }

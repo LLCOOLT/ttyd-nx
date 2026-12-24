@@ -121,6 +121,7 @@ const u32 WIN_ENTRY_CLOSING = 0x4;
 
 // ShopWork::m_Flags
 const u16 SHOP_FLAG_DISPLAY = 0x1;
+const u16 SHOP_FLAG_SUB_EVENT = 0x2;  // m_SubEvt runs (name invented)
 const u16 SHOP_FLAG_SELECT_MSG = 0x4000;
 
 // ShopWork::m_GoodsFlags: the goods is not on sale (taken, sold out, or a key item the pouch has),
@@ -150,7 +151,7 @@ struct ShopWork {
     u8 pad_b0[0xc4 - 0xb0];
     s32 m_Windows[3];
     u8 pad_d0[0x144 - 0xd0];
-    s32 m_Unknown144;
+    s32 m_StandingGoods;  // the goods Mario stands at, -1: none, -2: the sold-out sign
     as::string m_BuyItem;
     // The price units are shown (read as a byte, not a bool: name_disp_all selects it unconverted).
     u8 m_PriceVisible;

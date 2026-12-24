@@ -1,4 +1,4 @@
-// The battle UI's empty object (unit wld/btl/ui/ui_none).
+// The battle UI's empty object.
 
 #include "wld/btl/ui/ui_none.h"
 

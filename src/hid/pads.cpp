@@ -34,7 +34,7 @@ void DebugPad::read(u32* hold, f32 (*sticks)[4]) {
 }
 
 /** Sets up the controllers the game allows and their rumble. */
-// FAKE: noinline: main calls it out of line from Manager::Manager.
+// FAKE: noinline: the original calls it as a function from Manager::Manager.
 __attribute__((noinline)) JoyPad::JoyPad() : m_JoyVibration(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);

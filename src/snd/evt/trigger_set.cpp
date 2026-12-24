@@ -16,6 +16,7 @@ TriggerSet::~TriggerSet() {
     }
 }
 
+/** Nothing to do for a set. */
 void TriggerSet::Collect() {}
 
 void TriggerSet::Update(f32 frames) {}
@@ -23,6 +24,7 @@ void TriggerSet::Update(f32 frames) {}
 /** Hands the set back to its manager. */
 void TriggerSet::Release() { m_Manager->ReleaseTriggerSet(this); }
 
+/** Makes the data's triggers and hands each a handle to the set. */
 void TriggerSet::SetData(const data::TriggerSetData* data) {
     m_Data = data;
     for (s32 i = 0; i < data::TriggerSetData::TRIGGER_COUNT; i++) {
@@ -41,6 +43,7 @@ void TriggerSet::SetData(const data::TriggerSetData* data) {
     }
 }
 
+/** Passed on to every trigger of the set. */
 void TriggerSet::SetId(s32 id) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -220,6 +223,7 @@ inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
 
 }  // namespace
 
+/** The distance on the ground plane, in space, and between two vectors. */
 f32 Distance(f32 x0, f32 z0, f32 x1, f32 z1) {
     f32 dx = x1 - x0;
     f32 dz = z1 - z0;
@@ -233,8 +237,10 @@ f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
     return sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
+/** The distance between two points (also declared in snd/fnd/math.h with Angle and AddPolar). */
 f32 Distance(const Vec3& a, const Vec3& b) { return Distance(a.x, a.y, a.z, b.x, b.y, b.z); }
 
+/** `angle` brought into [0, 360). */
 f32 NormalizeAngle(f32 angle) {
     if (angle < 0.0f) {
         do {
@@ -248,10 +254,12 @@ f32 NormalizeAngle(f32 angle) {
     return angle;
 }
 
+/** The angle from the first point to the second. */
 f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
 
 f32 Angle(const Vec3& a, const Vec3& b) { return Angle(a.x, a.z, b.x, b.z); }
 
+/** Moves (x, z) `distance` along `angle`; rotates (x, z) by `angle`. */
 void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);
     f32 sin = nn::util::SinEst(rad);

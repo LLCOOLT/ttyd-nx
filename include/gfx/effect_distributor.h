@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::EffectDistributor (RTTI names): moves the effect emitters of the distributable kind into the draw view
+// gfx::EffectDistributor: moves the effect emitters of the distributable kind into the draw view
 // before the models while the renderer asks for it ("distributeEffectFixPreModel") or an event does, and back
 // afterwards. Member names are invented.
 
@@ -21,7 +21,7 @@ public:
     static const s32 DRAW_VIEW_DISTRIBUTED = 3;
     static const s32 DRAW_VIEW_FIXED = 8;
 
-    /** Inlined into wld::GfxObj::initialize ("EffectDistributor"). */
+    /** Made by wld::GfxObj::initialize ("EffectDistributor"). */
     explicit EffectDistributor(Manager& manager)
         : RenderObj(manager), pad_598(), m_DistributeRequested(true), m_RestorePending(true),
           m_IsDistributing(true), m_ForcesPreModel(false) {}
@@ -32,7 +32,7 @@ public:
     /** Sets the draw view of every distributable emitter of every effect, newest category first. */
     void calc() override;
     void draw(CommandBuffer& buffer) override;  // nothing
-    /** EVENT_DISTRIBUTE sets m_DistributeRequested. */
+    /** Event EVENT_DISTRIBUTE asks for one distribution. */
     bool onEvent(s32 event, const void* arg) override;
 
     u8 pad_598[0x5a8 - 0x598];

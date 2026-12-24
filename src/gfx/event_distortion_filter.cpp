@@ -1,4 +1,4 @@
-// gfx::EventDistortionFilter.
+// gfx::EventDistortionFilter: a screen distortion around a point that the events place.
 
 #include "gfx/event_distortion_filter.h"
 
@@ -93,7 +93,7 @@ EventDistortionFilter::~EventDistortionFilter() {
 /** Projects m_Center onto the screen and writes the constants. */
 void EventDistortionFilter::calc() {
     ScreenSpaceObj::calc();
-    // Switches to the other buffer before projecting (map() below has no flip of its own).
+    // Switches to the other buffer before projecting.
     m_Constants.m_Current ^= 1;
     nn::util::Vector3f screen;
     math::Vec3 world = math::Vec3(m_Center._v) + math::Vec3(0.0f, 2.0f, 0.0f);
@@ -197,7 +197,10 @@ bool EventDistortionFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-/** The "distortionFilter" parameters; they are exchanged when the filter is visible or kept for an event. */
+/**
+ * Exchanges the "distortionFilter" parameters with `archive`, when the filter is visible or kept for an
+ * event.
+ */
 void EventDistortionFilter::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_IgnoresRadius = false;

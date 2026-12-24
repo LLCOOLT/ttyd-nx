@@ -1,4 +1,5 @@
-// The battle unit data file enemy/lecture_christine: fixed data for the battle data module.
+// The battle unit data file enemy/lecture_christine (Goombella in Professor Frankly's lesson): fixed data
+// for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +17,7 @@ data::BATTLEDATA lecture_christine_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_lecture_christine("ENEMY_LECTURE_CHRISTINE_BASIC_PARAM", 0x2000000,
+data::UNITFIXDATA unit_lecture_christine("ENEMY_LECTURE_CHRISTINE_BASIC_PARAM", UNITATTR_HPGaugeOff,
                                          "ENEMY_LECTURE_CHRISTINE_REGIST_STATUS", 1, "lectureChristine_parts",
                                          "lectureChristine_init_event", lecture_christine_data_table);
 

@@ -13,7 +13,7 @@ namespace wld {
 namespace btl {
 namespace item {
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline ItemHandle::ItemHandle(Item* object) : Handle<Item>(object) {}
@@ -55,7 +55,7 @@ void Manager::updateBefore() {
     for (chr::Chr& chr : m_ChrList) {
         chr.updateBefore();
     }
-    // Lets go of the items being removed (slot 2 hands them to their owner).
+    // The items being removed go back to their manager.
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
         chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# The gate: build what has changed, then check every O/m/M function against the original.
+# The gate: build what has changed, check every O/m/M function against the original (tools/check.py), and check
+# that the matched functions name the right variables, tables and callees (tools/refcheck.py).
 # Prints exactly one result line. Compare that line, never the exit status of a pipe.
 #   GATE OK (O <n>, m <n>, M <n>)
+# The line before it sums up the references. An error there that data/known_reference_issues.csv does not list,
+# or a listed one that is gone, gives GATE FAIL (references ...) as the last line.
 # It checks main 1.0.1. `tools/gate.sh --version 1.0.0` builds and checks 1.0.0 instead (docs/VERSIONS.md;
 # its line reads `GATE[1.0.0] ...`); the next plain gate.sh switches the tree back to 1.0.1.
 set -u
@@ -32,7 +35,23 @@ if ! out=$("$NINJA" ${NINJA_JOBS:+-j "$NINJA_JOBS"} 2>&1); then
   exit 1
 fi
 if [ "$VERSION" = 1.0.1 ]; then
-  "$PY" -I tools/check.py --gate
+  # Side by side, because each of them reads all objects.
+  refs=$(mktemp)
+  trap 'rm -f "$refs"' EXIT
+  "$PY" -I tools/refcheck.py --gate > "$refs" 2>&1 &
+  job=$!
+  out=$("$PY" -I tools/check.py --gate 2>&1)
+  line=$(tail -1 <<<"$out")
+  case "$line" in "GATE OK"*) ;; *) kill "$job" 2>/dev/null; wait "$job" 2>/dev/null; echo "$out"; exit 1 ;; esac
+  wait "$job"
+  status=$?
+  unverified=$(sed -n 's/^O rows with unverified references: //p' <<<"$out" | tr -d '\r')
+  sed "\$s/)\r*\$/; $unverified functions have references that tools\/check.py cannot verify)/" "$refs"
+  if [ "$status" != 0 ] || ! grep -q '^REFERENCES OK' "$refs"; then
+    echo "GATE FAIL (references: see the lines above and data/known_reference_issues.csv)"
+    exit 1
+  fi
+  echo "$line"
 else
   "$PY" -I tools/check.py --gate | sed "s/^GATE /GATE[$VERSION] /"
   echo "(data/functions_100.csv against orig/v${VERSION//./}/main.elf; plain tools/gate.sh returns this tree to 1.0.1)"

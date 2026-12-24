@@ -46,6 +46,7 @@ LightResFile::~LightResFile() {
     }
 }
 
+/** The index of the scene animation whose name has the CRC-32 `hash`, or -1. */
 // FAKE: noinline: main calls it out of line from the housedoor natives (not imported by ThinLTO there);
 // LightAnimSet::play, in this file, has the lookup inline.
 __attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
@@ -117,8 +118,7 @@ void LightResFile::_setupTask() {
                     if (count >= 13) {
                         info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
-                    // FAKE: the odds only steer the register allocator; the compiler's own guess for this
-                    // test is 0.375.
+                    // FAKE: the odds only choose registers.
                 } else if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "spot") == 0, 1,
                                                              0.365)) {
                     const f32* p = params->GetFloat();

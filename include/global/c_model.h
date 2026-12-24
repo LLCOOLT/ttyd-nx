@@ -38,10 +38,7 @@ public:
 };
 static_assert(sizeof(CModel) == 0x60, "CModel layout");
 
-/**
- * Deletes the meshes. Inline: CModelWiiU's deleting destructor inlines it at compile time, so the
- * vector's first `end = begin` store dies before the delete.
- */
+/** Deletes the meshes. */
 inline CModel::~CModel() {
     if (m_Meshes != nullptr) {
         delete[] m_Meshes;

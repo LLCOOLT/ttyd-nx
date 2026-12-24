@@ -67,14 +67,13 @@ enum TitleStep : s32 {
 
 /** Whether the script context of `thread` still runs. */
 static bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
-    // after the slot tests, as main.
+    // FAKE: the thread is read as an as::ContextHandle, which has its layout.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// FAKE: a helper of ours for the bgm script's test: inlined, its handle is the frame's first 24-byte slot
-// (fp-0x18), which the ScriptHandle argument and the run contexts below then share as in main.
+/** Whether the context called `name` runs. */
+// FAKE: an invented function, only for the place of its handle on the stack.
 static inline bool IsContextRunning(const char* name) {
     as::ContextHandle context = as::g_Manager->findContext(name);
     return context.get() != nullptr && context->m_State == as::Context::STATE_RUNNING;
@@ -88,9 +87,8 @@ bool B_Title::exec() {
         return true;
     case TITLE_STEP_LOAD: {
         g_Wld->startGame();
-        // The title event's script, loaded in category 8 with both script flags. The handle is a discarded
-        // temporary (no lifetime markers: it keeps a slot of its own, sp+0x18).
-        wld::res::PushCategory(8);
+        // The title event's script, which stays with the common resources.
+        wld::res::PushCategory(wld::res::RES_CATEGORY_COMMON);
         wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
                                                                       false, true);
         wld::res::g_ResManager->popCategory();
@@ -117,7 +115,7 @@ bool B_Title::exec() {
         return true;
     }
     case TITLE_STEP_WAIT_RES:
-        for (wld::res::Res& res : wld::res::g_ResManager->m_Lists[6]) {
+        for (wld::res::Res& res : wld::res::g_ResManager->m_Lists[wld::res::RES_CATEGORY_MAP_SCRIPT]) {
             if (!res.isLoaded()) {
                 return true;
             }

@@ -13,6 +13,7 @@
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/npc/npc.h"
@@ -22,7 +23,7 @@
 namespace jin_07 {
 
 // The state of the event.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its
 // own file.
 extern __attribute__((visibility("hidden"))) s32 g_OutBoxNum;
 extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;
@@ -96,7 +97,7 @@ static void OkureMoveInit(const math::Vec3& start, const math::Vec3& goal) {
 }
 
 /** Sets the position of the Boo that comes late. */
-// FAKE: invented helper: the store through a reference-taking helper gives main's schedule.
+// FAKE: a helper that takes references, which gives the three stores the game's order.
 static void SetOkurePosition(wld::fld::npc::Npc*& npc, const f32& x, const f32& y, const f32& z) {
     npc->m_Position = math::Vec3(x, y, z);
 }
@@ -141,7 +142,7 @@ void jin_07::initTeresa() {
     s32 num = work.num;
     g_Teresas = static_cast<Teresa*>(g_ScriptAllocator.Allocate(200 * sizeof(Teresa), 0x20));
     for (s32 i = 0; i < num; i++, npc++) {
-        npc->flags = 2;
+        npc->flags = EXTPOSE_FLAG_Pera;
         npc->dir = 270.0f;
         npc->mtx = math::Mtx43::Identity();
         g_Teresas[i].m_Start = math::Vec3(-24.0f, 0.0f, 2.5f);
@@ -184,7 +185,7 @@ void jin_07::updateTeresa() {
             npc->texId = 0;
             teresa->m_Delay -= pouch::g_PouchData->fieldTimeStep;
             if (teresa->m_Delay <= 0.0f) {
-                npc->flags |= 1;
+                npc->flags |= EXTPOSE_FLAG_DispOn;
                 g_OutBoxNum++;
                 teresa->m_State++;
             }

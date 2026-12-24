@@ -15,15 +15,20 @@ namespace btl {
 namespace item {
 namespace state {
 
+/** The steps of the state. */
+enum InitStep {
+    INIT_STEP_LOAD = 0,  // waits for the item's time and its model, then sets the model up
+    INIT_STEP_SHOW = 1,  // shows the item with its effect
+};
+
 Init::Init(const char* name, s32 id) : ItemState(name, id) {}
 
 void Init::enter(Item* item) {
-    m_Step = 0;
+    m_Step = INIT_STEP_LOAD;
 }
 
-// FAKE: the handle copied with its object read first and the fields stored in assign()'s order (index,
-// serial, type, object); a plain assignment orders the merged values the other way round.
 /** dst = h. */
+// FAKE: copies field by field, because the original reads and stores them in another order than an assignment.
 static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::HandleBase& h) {
     util::HandlePtr* object = h.m_Object;
     u32 index = h.m_Index;
@@ -36,7 +41,7 @@ static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::Hand
 }
 
 void Init::update(Item* item) {
-    if (m_Step == 0) {
+    if (m_Step == INIT_STEP_LOAD) {
         // The item waits its entry frames, then its model, and is set up within the battle's
         // model budget of the frame (as the units' models' Init state).
         if (item->m_EntryFrame > 0.0f) {
@@ -47,19 +52,19 @@ void Init::update(Item* item) {
             return;
         }
         BattleWork* battle = g_BattleWork;
-        if (battle->m_ModelSetupCount >= 100) {
+        if (battle->m_ModelSetupCount >= unit::MODEL_SETUP_MAX) {
             return;
         }
         nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
-        if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= 10000000) {
+        if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= unit::MODEL_SETUP_TIME) {
             return;
         }
         battle->m_ModelSetupCount++;
         item->setupModel();
-        m_Step = 1;
+        m_Step = INIT_STEP_SHOW;
         return;
     }
-    if (m_Step != 1) {
+    if (m_Step != INIT_STEP_SHOW) {
         return;
     }
     item->show();

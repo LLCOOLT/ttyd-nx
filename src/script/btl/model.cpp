@@ -38,9 +38,6 @@ void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keep
 // The type of DivePosition from which the model stops at the floor (the rest is IntplSub's mode).
 static const s32 DIVE_TYPE_FLOOR = 100;
 
-// The special mask bit of the glow filter (ApplyGlowFilter).
-static const u32 SPECIAL_MASK_GLOW = 0x4000;
-
 /** The height of the floor under the depth `z`: the audience's area behind the stage, else zero. */
 static inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
@@ -301,7 +298,7 @@ static void SetModelMajinaiMode(ModelHandle handle) {
 static void ApplyGlowFilter(ModelHandle handle, const as::string& node_name, bool apply) {
     if (Model* model = handle.get()) {
         DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj();
-        gfx::util::SetSpecialMaskBit(obj, std::string(node_name.c_str()), SPECIAL_MASK_GLOW, apply,
+        gfx::util::SetSpecialMaskBit(obj, std::string(node_name.c_str()), gfx::Shape::SPECIAL_MASK_GLOW, apply,
                                      std::function<bool(gfx::Shape*)>());
     }
     as::Context::current()->done();
@@ -709,7 +706,8 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                     if (!front) {
                         angle += 180.0f;
                     }
-                    // FAKE: nodebug, which changes the choice of registers.
+                    // FAKE: leaves the debug information of this variable out, which changes how the compiler
+                    // orders the sums.
                     __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
                     f32 offsetX = 0.0f;

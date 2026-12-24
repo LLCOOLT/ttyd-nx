@@ -17,6 +17,7 @@ const f32 DATA_FRAME_MSEC = 1000.0f / 60.0f;
 
 }  // namespace
 
+/** Moves to `target` over `time`. */
 void Fade::CtrlTypeTime::Set(f32 target, f32 time) {
     m_Start = m_Value;
     m_Target = target;
@@ -56,6 +57,7 @@ void Fade::Update(f32 frames) {
     }
 }
 
+/** The current value, 0 without a controller. */
 f32 Fade::GetValue() const {
     if (m_Ctrl != nullptr) {
         return m_Ctrl->GetValue();
@@ -129,6 +131,7 @@ void Fade::CtrlTypeTime::Start(f32 target) {
     }
 }
 
+/** Restarts from `start` to `target` over `frames`. */
 void Fade::CtrlTypeTime::Reset(f32 start, f32 target, f32 frames) {
     m_Value = start;
     m_Start = start;
@@ -141,6 +144,7 @@ Fade::Fade(const char* name) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), 
 
 Fade::Fade(const Fade& fade) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Assign(fade); }
 
+/** Builds the controller of the fade data called `name`. */
 void Fade::Load(const char* name) {
     const data::FadeData* data = data::GetFadeData(name);
     if (data == nullptr) {
@@ -170,6 +174,10 @@ void Fade::Load(const char* name) {
     }
 }
 
+/**
+ * Takes `fade`'s kind of controller and its settings. The plain assignment copies the members
+ * as they are.
+ */
 void Fade::Assign(const Fade& fade) {
     if (m_Ctrl == nullptr) {
         switch (fade.m_Type) {
@@ -215,6 +223,7 @@ void Fade::Assign(const Fade& fade) {
     }
 }
 
+/** Moves from the current value to `target` the way `fade` does. */
 void Fade::Set(f32 target, const Fade& fade) {
     if (m_Ctrl != nullptr) {
         f32 value = m_Ctrl->GetValue();
@@ -318,6 +327,7 @@ void Fade::CtrlTypeAHDSR::Start(f32 target) {
     m_State = STATE_START;
 }
 
+/** Sets the envelope in milliseconds and the release time alone. */
 void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {
     m_Value = 1.0f;
     m_AttackElapsed = 0.0f;
@@ -337,11 +347,15 @@ void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 
 
 void Fade::CtrlTypeAHDSR::SetRelease(f32 release) { m_Release = ToFrames(release); }
 
+/**
+ * Takes the release time and curve of `fade`'s time controller: always if `force`, else
+ * when it is longer than the envelope's.
+ */
 void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
     CtrlTypeTime* time = fade.GetCtrl<CtrlTypeTime>(TYPE_TIME);
     if (time != nullptr) {
         f32 release = time->m_Duration;
-        // FAKE: branch weight: the original lays the release update out after the return.
+        // FAKE: a branch weight that only decides the order of the code.
         if (__builtin_expect_with_probability(force || release > m_Release, 0, 0.6)) {
             m_Release = release;
             m_ReleaseCurve = time->m_CurrentCurve;

@@ -55,6 +55,10 @@ static inline FxBase* GetTargetOf(Handle& handle) {
     return static_cast<FxBase*>(handle.Get<fx::FxBase>()->GetTarget());
 }
 
+/**
+ * Also put the effect's user effect on the bridge's, or take it off; only user effects can be on
+ * a bridge.
+ */
 bool FxMultiBridgeNX::Add(Handle handle) {
     if (handle.isValid() && GetTargetOf(handle)->m_Effect.get() == nullptr && fx::FxMultiBridge::Add(handle)) {
         return GetEffect()->Add(GetTargetOf(handle)->m_Aux.get());

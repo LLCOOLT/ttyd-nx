@@ -1,4 +1,4 @@
-// The battle unit data file enemy/basabasa_green: fixed data for the battle data module.
+// The battle unit data file enemy/basabasa_green (Swampire): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,7 +27,8 @@ data::BATTLEDATA basabasa_green_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_basabasa_green("ENEMY_BASABASA_GREEN_BASIC_PARAM", 0x4040002,
+data::UNITFIXDATA unit_basabasa_green("ENEMY_BASABASA_GREEN_BASIC_PARAM",
+                                      UNITATTR_Ceil | UNITATTR_Leader | UNITATTR_LookCamera,
                                       "ENEMY_BASABASA_GREEN_REGIST_STATUS", 1, "basabasaGreen_parts",
                                       "basabasaGreen_init_event", basabasa_green_data_table);
 

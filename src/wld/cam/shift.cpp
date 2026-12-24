@@ -1,5 +1,5 @@
-// wld::cam::Shift: the horizontal and vertical shifts of the field camera's view (the GC
-// decomp's cam_shift.c).
+// wld::cam::Shift: the horizontal and vertical shifts of the field camera's view (cam_shift.c in the
+// GameCube game).
 
 #include "wld/cam/manager.h"
 

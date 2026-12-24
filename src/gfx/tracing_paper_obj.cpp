@@ -1,5 +1,5 @@
-// gfx::TracingPaperObj: shapes seen as shadows behind paper. The functions stand in the order in which the
-// game's lambda types are numbered.
+// gfx::TracingPaperObj: shapes seen as shadows behind paper. Keep the functions in this order: the names of
+// the file's lambdas are numbered by it.
 
 #include "gfx/tracing_paper_obj.h"
 
@@ -63,7 +63,7 @@ static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
 void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
     s32 count = m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_CollectType != element::COLLECT_COMBINE_ALBEDO &&
-        e->m_ShaderType == 0x22; },
+        e->m_RenderCategory == RENDER_CATEGORY_TRACING_PAPER; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count == 0) {
         return;
@@ -90,7 +90,7 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
                 if (e->m_CollectType == element::COLLECT_COMBINE_ALBEDO) {
                     return false;
                 }
-                bool isPaper = e->m_ShaderType == 0x22;
+                bool isPaper = e->m_RenderCategory == RENDER_CATEGORY_TRACING_PAPER;
                 s32 group = e->m_Owner.get<Shape>()->m_TracingPaperGroup;
                 if (!isPaper) {
                     return false;
@@ -130,7 +130,7 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
                 }
                 Shape* shape = e->m_Owner.get<Shape>();
                 s32 group = shape->m_TracingPaperGroup;
-                return e->m_ShaderType == 0x22 && group == -1;
+                return e->m_RenderCategory == RENDER_CATEGORY_TRACING_PAPER && group == -1;
             },
             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
         if (first) {
@@ -153,9 +153,9 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
         return;
     }
     if (m_IsDirty) {
-        m_Manager->m_UpdateFlags &= ~0x40ull;
+        m_Manager->m_UpdateFlags &= ~UPDATE_CULLS_MODELS;
     }
-    util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(9), true);
+    util::Collect(m_Models, m_ElementManager.get(), COLLECT_TYPE_DEFAULT, true);
     m_Layer = 0;
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     if (m_UsesGroups) {
@@ -164,7 +164,7 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
         _simpleDraw(buffer);
     }
     if (m_IsDirty) {
-        m_Manager->m_UpdateFlags |= 0x40;
+        m_Manager->m_UpdateFlags |= UPDATE_CULLS_MODELS;
         m_IsDirty = false;
         m_IsSimple = !m_HasGroups;
         m_IsMixed = m_HasGroups && m_HasUngrouped;
@@ -179,7 +179,7 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
 TracingPaperObj::TracingPaperObj(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(0)) {
     element::Manager::InitArg arg;
-    arg.m_Flag = false;
+    arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
     arg.m_Capacity = 0x400;
@@ -222,9 +222,7 @@ void TracingPaperObj::_initializeState() {
         m_Sampler.initialize(setup);
         m_Finalizer += &m_Sampler;
     }
-    // FAKE: the lighting blend and depth-stencil states are reached through an opaque copy of `this`, so
-    // their addresses are taken again here from `this` instead of kept from the member initialisers. The
-    // second barrier only orders two instructions of the next statement.
+    // FAKE: FAKE_VALUE has no effect; the states' addresses are computed again after it.
     TracingPaperObj* self = this;
     FAKE_VALUE(self);
     FAKE_VALUE(self);
@@ -274,7 +272,7 @@ bool TracingPaperObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
-/** The "layerLighting" parameters. */
+/** Exchanges the "layerLighting" parameters with `archive`. */
 void TracingPaperObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("layerLighting");
     if (exchangeVisible(archive)) {
@@ -294,8 +292,7 @@ void TracingPaperObj::exchangeParams(ParamArchive& archive) {
         archive.exchange("backLightAttenFactor2", &back.m_AttenFactor[1], back.m_AttenFactor[1]);
         archive.exchange("backLightAttenFactor3", &back.m_AttenFactor[2], back.m_AttenFactor[2]);
         archive.exchange("backLightEnable", &back.m_Enable, back.m_Enable);
-        // FAKE: the lights are counted apart from the name index. With one counter the loop's exit test and
-        // the light's address compile differently from the original.
+        // FAKE: the lights are counted apart from the index in the names.
         size_t lightIndex = 0;
         for (s32 i = 0; i < ADD_LIGHT_COUNT; i++) {
             Light& light = m_Lights[LIGHT_COUNT + lightIndex];
@@ -337,7 +334,7 @@ void TracingPaperObj::_drawLayer(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_LayerBlend);
     buffer.current().SetDepthStencilState(&m_LayerDepthStencil);
     _setShader(m_LayerShader);
-    m_ElementManager->drawPicked(buffer, 5, 0x25);
+    m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     for (ModelObj* model : m_Models) {
         TracingPaperComponent* component = FindComponent<TracingPaperComponent>(model);
         if (component != nullptr) {
@@ -363,7 +360,7 @@ void TracingPaperObj::_drawLighting(CommandBuffer& buffer, s32 layer) {
     s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address = constants.gpuAddress();
     buffer.m_Buffers[current].SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
-    m_ElementManager->drawPicked(buffer, 1, 0x25);
+    m_ElementManager->drawPicked(buffer, element::KEEP_BLEND, MODEL_SHADER_AUTO);
 }
 
 /** Gives the tracing paper component of every model the shader. */

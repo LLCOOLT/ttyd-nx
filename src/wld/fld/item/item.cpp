@@ -65,9 +65,13 @@ namespace item {
 
 namespace {
 
+// What an item's shape collides with.
+const u32 ITEM_COLLIDE_MASK = collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_HAMMER |
+                              collision::hit::SHAPE_GROUP_HAMMER_RANGE;
+
 /** The field's clock runs (the frame is not paused). */
 inline bool IsFieldTimeRunning() {
-    return sys::time::g_TimeManager->m_Timers[2].m_Rate > 0.0f;
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate > 0.0f;
 }
 
 /** The way the model of `chr` turns (chr::PeraType_*). */
@@ -75,14 +79,14 @@ inline s32 GetPeraType(const chr::Chr* chr) {
     return chr->m_Direction.m_PeraType;
 }
 
-/** The type of the items of kind `kind` (the index of Manager::getAction), 0 for no kind. */
+/** GetItemType for the kind `kind`. */
 inline s32 GetKindType(s32 kind) {
     switch (kind) {
     case ITEM_KIND_KEY_NORMAL:
     case ITEM_KIND_KEY_KEY:
     case ITEM_KIND_KEY_STAGE:
     case ITEM_KIND_KEY_STARSTONE:
-        return 4;
+        return ITEM_TYPE_KEY_ITEM;
     case ITEM_KIND_USE_NORMAL:
     case ITEM_KIND_USE_ATTACK:
     case ITEM_KIND_USE_DEFENCE:
@@ -90,22 +94,22 @@ inline s32 GetKindType(s32 kind) {
     case ITEM_KIND_USE_RECOVERY:
     case ITEM_KIND_USE_OTHER:
     case ITEM_KIND_USE_COOK:
-        return 3;
+        return ITEM_TYPE_POUCH;
     case ITEM_KIND_TRASH:
-        return 6;
+        return ITEM_TYPE_TRASH;
     case ITEM_KIND_BADGE_JUMP:
     case ITEM_KIND_BADGE_HAMMER:
     case ITEM_KIND_BADGE_COMMAND:
     case ITEM_KIND_BADGE_PARAM:
     case ITEM_KIND_BADGE_STATUS:
     case ITEM_KIND_BADGE_OTHER:
-        return 5;
+        return ITEM_TYPE_BADGE;
     case ITEM_KIND_IMMEDIATELY:
-        return 1;
-    case 20:
-        return 2;
+        return ITEM_TYPE_IMMEDIATELY;
+    case ITEM_KIND_ICON:
+        return ITEM_TYPE_ICON;
     default:
-        return 0;
+        return ITEM_TYPE_NONE;
     }
 }
 
@@ -205,8 +209,7 @@ inline as::string ContextName(const char* name, const char* suffix) {
 }
 
 /** The loaded script called `name`, or an empty handle. */
-// FAKE: the body of as::Manager::findScript, which main inlines into Item::setup; the manager's own
-// is kept out of line for its other callers.
+// FAKE: the body of as::Manager::findScript, written out for Item::setup.
 inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();
@@ -251,11 +254,11 @@ Item::Item(Manager* manager)
       m_EntrySpeed(0.0f),
       m_FallStartY(0.0f),
       m_JumpGravity(1.0f),
-      m_Type(2),
+      m_Type(ITEM_TYPE_ICON),
       m_TypeHandler(nullptr),
-      m_EntryKind(0),
-      m_VanishState(0),
-      m_GetEventType(0),
+      m_FromType(FROM_TYPE_DEFAULT),
+      m_VanishType(VANISH_TYPE_NONE),
+      m_GetEventType(GET_EVENT_NONE),
       m_GetItem(false),
       reserved_fbd(false),
       m_Undisplayed(false),
@@ -270,7 +273,7 @@ Item::Item(Manager* manager)
 }
 
 Item::~Item() {
-    if (!m_GetItem && m_EntryKind == 3 &&
+    if (!m_GetItem && m_FromType == FROM_TYPE_ENEMY &&
         static_cast<u32>(m_Data->kind - ITEM_KIND_BADGE_JUMP) < 6) {
         badgeshop::ThrowIncByName(m_Data->id);
     }
@@ -380,10 +383,16 @@ void EnterStayEffect(Item* item, const char* name) {
 
 void Item::setup(const SetupParam* param) {
     m_AttributeFlags |= 0x40;
-    m_ReactionFlags |= 0x123ec3f;
+    m_ReactionFlags |=
+        collision::hit::HIT_PLACE_FLAG_FOOT | collision::hit::HIT_PLACE_FLAG_HEAD | collision::hit::HIT_PLACE_FLAG_FRONT |
+        collision::hit::HIT_PLACE_FLAG_BACK | collision::hit::HIT_PLACE_FLAG_STAMP | collision::hit::HIT_PLACE_FLAG_KNOCKUP |
+        collision::hit::HIT_PLACE_FLAG_BUTTON | collision::hit::HIT_PLACE_FLAG_BUTTON_FRONT |
+        collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE |
+        collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE | collision::hit::HIT_PLACE_FLAG_HIPATTACK |
+        collision::hit::HIT_PLACE_FLAG_JABARAJUMP_HEAD | 0x30;  // two places without a HIT_PLACE_* name
     std::strcpy(m_Name, param->name);
     setPos(param->pos.get_x(), param->pos.get_y(), param->pos.get_z());
-    m_Direction.setPeraType(3);
+    m_Direction.setPeraType(chr::PeraType_NoFlip);
     m_MoveSpeed = param->moveSpeed;
     m_JumpGravity = param->speed;
     // FAKE: memcpy: the float is copied as a word.
@@ -401,7 +410,7 @@ void Item::setup(const SetupParam* param) {
     m_HitObjMode = 3;
     m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_HAMMER | chr::CHECK_FLG_HAMMER_IMPACT_RANGE |
         chr::CHECK_FLG_HAMMER_SHAKE_RANGE;
-    m_SystemFlag = 0x10;
+    m_SystemFlag = sys::SYSTEM_FLAG_MENU;
     m_CorrectOverlapPlayer = true;
 
     m_Data = GetData(param->itemId);
@@ -489,7 +498,7 @@ void Item::setup(const SetupParam* param) {
 
     m_FollowFlags |= 2;
     if (m_Data->kind == ITEM_KIND_IMMEDIATELY) {
-        m_GetEventType = 0;
+        m_GetEventType = GET_EVENT_NONE;
         if (model != nullptr) {
             model->m_CastStencilShadow = false;
             model->m_CastShadow = false;
@@ -497,7 +506,7 @@ void Item::setup(const SetupParam* param) {
         m_HitShape->m_Enabled = false;
         setCheckToHitMap(false);
     } else {
-        m_GetEventType = 1;
+        m_GetEventType = GET_EVENT_RUN;
     }
 
     m_Type = GetKindType(m_Data->kind);
@@ -505,14 +514,14 @@ void Item::setup(const SetupParam* param) {
     f32 dir = param->dir;
     m_Dir = dir;
     m_FirstDir = dir;
-    m_EntryKind = param->entryKind;
-    m_VanishState = IsKeptKind(m_Data->kind) ? 0 : param->vanishState;
+    m_FromType = param->fromType;
+    m_VanishType = IsKeptKind(m_Data->kind) ? VANISH_TYPE_NONE : param->vanishType;
     m_GetItem = false;
     reserved_fbd = false;
     const char* getEvent = m_Data->getEvent;
     m_GetEventName.assign(getEvent != nullptr ? getEvent : "");
     if (getEvent != nullptr) {
-        m_GetEventType = 1;
+        m_GetEventType = GET_EVENT_RUN;
     }
     m_Dispos = param->dispos;
 
@@ -527,10 +536,10 @@ void Item::setup(const SetupParam* param) {
         m_StatusFlags &= ~chr::STATUS_NO_TOUCH;
     } else {
         m_TypeHandler->onEntry(this);
-        if (m_GetEventName.empty() && m_Data->getEvent == nullptr && GetCollectState(m_Data) == 1) {
-            m_GetEventType = 0;
+        if (m_GetEventName.empty() && m_Data->getEvent == nullptr && GetItemType(m_Data) == ITEM_TYPE_IMMEDIATELY) {
+            m_GetEventType = GET_EVENT_NONE;
         } else {
-            m_GetEventType = 1;
+            m_GetEventType = GET_EVENT_RUN;
         }
     }
 
@@ -538,8 +547,8 @@ void Item::setup(const SetupParam* param) {
         m_ItemFlags |= ITEM_FLG_NO_RELATE_EFFECT;
     }
 
-    m_HitShapeKind = 3;
-    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitShapeKind = collision::hit::SHAPE_KIND_AABB;
+    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[collision::hit::SHAPE_KIND_AABB]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -547,17 +556,17 @@ void Item::setup(const SetupParam* param) {
         collision::object::ObjRoot* hitShape = m_HitShape;
         for (auto& entry : hitShape->m_Shapes) {
             collision::hit::ShapeObj* part = entry.get();
-            part->SetGroupMarked(0x10);
+            part->SetGroupMarked(collision::hit::SHAPE_GROUP_ITEM);
         }
-        hitShape->m_Group = 0x10;
+        hitShape->m_Group = collision::hit::SHAPE_GROUP_ITEM;
     }
     {
         collision::object::ObjRoot* hitShape = m_HitShape;
         for (auto& entry : hitShape->m_Shapes) {
             collision::hit::ShapeObj* part = entry.get();
-            part->SetCollideMask(0x1021);
+            part->SetCollideMask(ITEM_COLLIDE_MASK);
         }
-        hitShape->m_CollideMask = 0x1021;
+        hitShape->m_CollideMask = ITEM_COLLIDE_MASK;
     }
 
     m_Weight = static_cast<f32>(modelData->m_Weight);
@@ -576,7 +585,7 @@ void Item::setup(const SetupParam* param) {
                                 modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
     m_HitObject = GetHitObject(
-        (m_HitShapeKind != -1) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
+        (m_HitShapeKind != collision::hit::SHAPE_KIND_NONE) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                                : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -623,7 +632,7 @@ void Item::setup(const SetupParam* param) {
 
     if (m_Dispos != nullptr) {
         const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
-        if (GetPeraType(this) == 0) {
+        if (GetPeraType(this) == chr::PeraType_Nothing) {
             m_Rot.set_x(disp->rotX);
             m_Rot.set_y(disp->dir);
             m_Rot.set_z(disp->rotZ);
@@ -736,7 +745,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
         m_GetItem = m_TypeHandler->canGet(m_Data, this);
     }
     if (useEffect && (m_ItemFlags & ITEM_FLG_EFFECT)) {
-        playGetEffect(m_GetEventType != 0 && m_Type - 1u < 2, true);
+        playGetEffect(m_GetEventType != GET_EVENT_NONE && m_Type - 1u < 2, true);
     }
     if (useSe && (m_ItemFlags & ITEM_FLG_DISP_UI)) {
         if (m_GetItem) {
@@ -896,7 +905,7 @@ void Item::setEscapeJump() {
     m_Dir = 180.0f - angle;
 }
 
-// FAKE: noinline: main keeps it out of line from EscapeBound::postCollision.
+// FAKE: noinline keeps the call in EscapeBound::postCollision, as in the game.
 __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
     math::Vec3 marioPos = mario->m_Position;

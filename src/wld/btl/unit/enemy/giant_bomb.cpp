@@ -1,4 +1,4 @@
-// The battle unit data file enemy/giant_bomb: fixed data for the battle data module.
+// The battle unit data file enemy/giant_bomb (Bob-ulk): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +15,7 @@ data::BATTLEDATA giant_bomb_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_giant_bomb("ENEMY_GIANT_BOMB_BASIC_PARAM", 0, "ENEMY_GIANT_BOMB_REGIST_STATUS", 2,
+data::UNITFIXDATA unit_giant_bomb("ENEMY_GIANT_BOMB_BASIC_PARAM", UNITATTR_NULL, "ENEMY_GIANT_BOMB_REGIST_STATUS", 2,
                                   "giantBomb_parts", "giantBomb_init_event", giant_bomb_data_table);
 
 }  // namespace enemy

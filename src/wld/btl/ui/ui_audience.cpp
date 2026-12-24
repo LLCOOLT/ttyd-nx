@@ -1,8 +1,9 @@
-// The audience window of the command menu (unit wld/btl/ui/ui_audience).
+// The audience window of the command menu.
 
 #include <algorithm>
 
 #include "pouch/pouch.h"
+#include "math/interp.h"
 #include "script/game.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
@@ -62,7 +63,8 @@ void UIAudience::update() {
         }
     }
     // The window slides in from the left with the window time.
-    m_Offset = math::Vec3(IntplValue(-500.0f, -280.0f, 4, static_cast<s32>(m_WindowTime), 15, false), -160.0f,
+    m_Offset = math::Vec3(IntplValue(-500.0f, -280.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(m_WindowTime), 15,
+                                     false), -160.0f,
                           0.0f);
 }
 
@@ -91,9 +93,9 @@ void UIAudience::draw() {
         }
     }
     static_cast<UILayer*>(m_Glow)->setText("Battle_Audience", static_cast<s32>(m_ShownNum), m_NumText, 0x100,
-                                           "Txt_Num_Audience", 0x20002, 1.0f);
+                                           "Txt_Num_Audience", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
     static_cast<UILayer*>(m_Glow)->setText("Battle_Audience", static_cast<s32>(m_ShownNum), m_NumThickText, 0x100,
-                                           "Txt_Num_Audience_Thickness", 0x20002, 1.0f);
+                                           "Txt_Num_Audience_Thickness", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
     m_Glow->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Glow->show();
 }

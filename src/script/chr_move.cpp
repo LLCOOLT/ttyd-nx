@@ -26,7 +26,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 // Milliseconds per frame at 60 frames a second.
@@ -48,8 +48,8 @@ enum MovePosMode {
 // target (works 3 to 5, relative to `target` when it names a character) and the interpolation
 // (work 6: a math::MOVE_TYPE_* or the curve; work 7: the power).
 
-// On the first call: the target, from x, y and z or the end of `rnsPos`.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** On the first call: the target, from x, y and z or the end of `rnsPos`. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, const ChrHandle& handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
                                     f32 y, f32 z) {
     if (rnsPos != nullptr) {
@@ -67,10 +67,9 @@ __attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, con
     }
 }
 
-// On the first call: the duration and the start; false for a move of no time, which is done at once.
-// FAKE: always_inline: with plain inline clang delays it ("increases the cost of inlining") and
-// keeps an out-of-line as::Variable::setInt here, which makes the copy next to the variable
-// registrations lose dso_local; their initialiser then takes its address through the GOT.
+/** On the first call: the duration and the start; false for a move of no time, which is done at once. */
+// FAKE: always_inline: without it a copy of as::Variable::setInt stays in this file, and the variable
+// registrations below reach it another way.
 __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, s32 duration) {
     if (duration == 0) {
         return false;
@@ -83,8 +82,8 @@ __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, s32 
     return true;
 }
 
-// The target kept, relative to `target` when it names a character.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The target kept, relative to `target` when it names a character. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
     math::Vec3 pos(as::Context::current()->m_NativeWorks[3].getFloat(),
                    as::Context::current()->m_NativeWorks[4].getFloat(),
@@ -96,16 +95,18 @@ __attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHand
 }
 
 /** Where the running move began. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
     return math::Vec3(as::Context::current()->m_NativeWorks[0].getFloat(),
                       as::Context::current()->m_NativeWorks[1].getFloat(),
                       as::Context::current()->m_NativeWorks[2].getFloat());
 }
 
-// Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes
-// of `mode`, then waits for the next frame.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes of `mode`,
+ * then waits for the next frame.
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
                                 const math::Vec3& target, f32 rate) {
     switch (mode) {
@@ -142,8 +143,8 @@ __attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* ch
     as::Context::current()->wait();
 }
 
-// Puts the character on the target on the axes of `mode`; the move is done.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Puts the character on the target on the axes of `mode`; the move is done. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
     switch (mode) {
     case MOVE_POS_XYZ:
@@ -167,8 +168,8 @@ __attribute__((always_inline)) static inline void FinishMovePos(s32 mode, Chr* c
     as::Context::current()->done();
 }
 
-// The milliseconds the move has run, kept for the next call; the first call starts at 0.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The milliseconds the move has run, kept for the next call; the first call starts at 0. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline f32 LinearRate(f32 start, f32 end, s32 totalInt, f32 time, f32 total) {
     if (totalInt == 0) {
         return end;
@@ -186,10 +187,10 @@ HIDDEN f32 GetFieldDeltaMsec();
 }  // namespace sys
 
 /** The time the running move has taken, with this frame. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline s32 StepMovePosTime() {
-    // FAKE: defined in sys/time/manager.cpp so ThinLTO inlines `fmul` after -O3 IR sinking,
-    // keeping `fmul` above Context::current()'s null checks without disabling ldrb jump tables.
+    // FAKE: the frame time is read through a function of sys/time/manager.cpp that is inlined only at the
+    // link.
     f32 dt = sys::time::GetFieldDeltaMsec();
     return static_cast<s32>(dt) + as::Context::current()->m_NativeWork.getInt();
 }
@@ -588,7 +589,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                 landing = result.m_Hit.m_Pos - offset;
                 landed = true;
             } else {
-                // FAKE: one more block for the register allocator, which spills `landing` where main does.
+                // FAKE: no code; one more block, which changes when `landing` is kept on the stack.
                 FAKE_NEW_BLOCK();
                 segment.m_Start = chrPos + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 segment.m_End = next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
@@ -653,9 +654,8 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
 }
 
 /** Runs the jump all JumpTo natives share. */
-// FAKE: the JumpTo natives pass their handle through this copy (by value) to Jump_core_new;
-// calling the core directly schedules the handle copy differently in the natives with more
-// arguments of their own.
+// FAKE: the JumpTo natives pass their handle through this copy to Jump_core_new; called directly, the core
+// gets its handle in another order in the natives with more arguments.
 static void JumpCore(ChrHandle handle, f32 msec, f32 height, const math::Vec3& pos, s32 type, bool freeFall,
                      bool safetyAbyss, f32 speed, bool safetyYDistAbyss, f32 abyssYDist, f32 abyssY,
                      u64 ignoreFlag) {
@@ -732,8 +732,8 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
     WalkMain(handle, target, rnsPos, dir, height, 0.0f, dist, alwaysWalk, walkAnime, runAnime);
 }
 
-// The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`.
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`. */
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                          bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
     math::Vec3 target = pos;
@@ -815,9 +815,8 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
         as::Context::current()->m_NativeWorks[4].setFloat(targetY);
         f32 targetZ = pos.get_z();
         as::Context::current()->m_NativeWorks[5].setFloat(targetZ);
-        // FAKE: shared tail Variable*: keeps the final `setFloat` cleanup merged across `rnsPos ==
-        // nullptr` (`m_NativeWorks[0]`) and `rnsPos != nullptr` (`m_NativeWork`), matching main's
-        // 10 `FreeString`/`Release` calls instead of duplicating it to 11.
+        // FAKE: one pointer for the two variables that hold the direction, so that both ways share the
+        // clearing at the end.
         as::Variable* dirWork;
         f32 dirVal;
         if (rnsPos != nullptr) {
@@ -885,7 +884,7 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
     f32 targetY = as::Context::current()->m_NativeWorks[4].getFloat();
     f32 targetZ = as::Context::current()->m_NativeWorks[5].getFloat();
     f32 speed = as::Context::current()->m_NativeWorks[2].getFloat();
-    // FAKE: main looks the running context up here and drops it.
+    // FAKE: the game looks the running context up here and drops it.
     as::Context::current();
 
     f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -1013,8 +1012,8 @@ enum TrailWork {
 };
 
 /** The length of `v`, in every lane. */
-// FAKE: Vec3::Length before its lane is read, so that TrailCore reads the lanes after its height branch
-// (one slot less for the character in each arm: main's registers for the character and `height`).
+// FAKE: Vec3::Length without the last read of a component, so that TrailCore reads it only after its test of
+// the height.
 static inline float32x4_t LengthLanes(const math::Vec3& v) {
     float32x2_t dot = nn::util::neon::VectorDot(v._v, v._v);
     return vsqrtq_f32(vcombine_f32(dot, dot));
@@ -1029,7 +1028,8 @@ static inline float32x4_t LengthLanes(const math::Vec3& v) {
 HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, bool alwaysWalk,
                       const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
                       f32 trailR) {
-    // FAKE: the lookup out of line until the link: main keeps its null path before the copy of the position.
+    // FAKE: the lookup is a call until the link, which keeps the way for a missing character before the copy
+    // of the position.
     Chr* chr = static_cast<Chr*>(util::GetHandleObject(handle));
     math::Vec3 cur = chr->m_Position;
     math::Vec3 diff = pos - cur;
@@ -1040,7 +1040,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
         flat = diff.XZ();
     }
     f32 dist = flat.Length();
-    // FAKE: main looks the running context up here and drops it.
+    // FAKE: the game looks the running context up here and drops it.
     as::Context::current();
     f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     if (speed <= 0.0f) {
@@ -1165,12 +1165,8 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
         path.build();
         return;
     }
-    // FAKE: local UninitVec3 + UninitVec3Alloc + FAKE_BARRIER:
-    // - UninitVec3 has an empty default constructor so std::vector skips memset-zeroing.
-    // - UninitVec3Alloc::allocate calls mem::g_Manager->Alloc directly (non-builtin) so
-    //   path.clearNodes() reloads m_Nodes after allocation.
-    // - FAKE_BARRIER() keeps MachineScheduler from hoisting mem::g_Manager's GOT load
-    //   ahead of the sunk chr->m_Position load.
+    // FAKE: a vector type and an allocator of this file, so that the new nodes are not cleared first. The
+    // barrier keeps the allocator's address from being read earlier.
     struct UninitVec3 {
         nn::util::Vector3f pos;
         UninitVec3() {}
@@ -1504,7 +1500,7 @@ static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrH
     const as::string* p = &runAnime;
     return TrailToTarget(handle, work, target, false,
                          ({
-                             // FAKE: keeps `always_walk` and the name's address live here, for main's registers.
+                             // FAKE: no code; uses both values here, so that they are kept until this point.
                              FAKE_VALUE2(always_walk, p);
                              always_walk;
                          }),
@@ -1529,7 +1525,7 @@ static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_spee
     const as::string* p = &runAnime;
     return TrailToTarget(handle, work, target, true,
                          ({
-                             // FAKE: keeps `always_walk` and the name's address live here, for main's registers.
+                             // FAKE: no code; uses both values here, so that they are kept until this point.
                              FAKE_VALUE2(always_walk, p);
                              always_walk;
                          }),
@@ -2333,7 +2329,7 @@ static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rns
 class VerticalJumpParam : public as::Context::WorkMemoryBase {
 /** An empty jump. */
 public:
-    // FAKE: noinline: main calls it out of line, and clang would inline it.
+    // FAKE: noinline: the game calls it out of line, and clang would inline it.
     __attribute__((noinline)) VerticalJumpParam() {}
     // Declared, so that the abort handler's parameters are copied into the std::function, not moved.
     ~VerticalJumpParam() {}
@@ -2394,7 +2390,7 @@ public:
 static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 
 /** Fills in the settings of a jump that goes straight up or down. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                             s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2435,9 +2431,8 @@ static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
 }
 
 /** Whether two positions differ. */
-// FAKE: the same test with every component compared before the results are combined, for the two end
-// nodes picked between locals. With NotEqual main's node = &fallStart / &riseEnd blocks go to the end
-// of the function.
+// FAKE: every component is compared before the results are combined, for the two end nodes picked between
+// locals; NotEqual moves the choice of the node to the end of the function.
 static inline bool NotEqualAll(const math::Vec3& a, const math::Vec3& b) {
     const bool x = a.get_x() != b.get_x();
     const bool y = a.get_y() != b.get_y();
@@ -2555,7 +2550,7 @@ static inline void AddPathNodes(VerticalJumpParam& param) {
 /** Runs the jump that `param` describes, one step per call. */
 static inline math::Vec3 GetPosition(const Chr* chr);
 
-// FAKE: invented, in as/context_work.cpp.
+// FAKE: a helper of this project; the game's own name is not known. It is defined in src/as/context_work.cpp.
 namespace as {
 void SetAbortHandler(Context* context, const std::function<void()>& handler);
 }
@@ -2728,7 +2723,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
  * On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at a speed, 1
  * over a time in milliseconds) with the curves and limits given.
  */
-// FAKE: always_inline: main has it inlined, and clang would keep a call.
+// FAKE: always_inline: the game has it inlined, and clang would keep a call.
 static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHandle& handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                               f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                               s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2826,12 +2821,11 @@ static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
  * the interpolation of the move. Called once a frame until it is there; the first call keeps the direction
  * in the native work.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
                     f32 slide, s32 type, bool syncAnime) {
     Chr* chr = handle.get();
-    // FAKE: `syncAnime` stays live, or the link-time optimiser drops the argument the callers
-    // pass (the original never reads it either, but keeps it).
+    // FAKE: keeps the compiler from dropping the argument; the game never reads it either.
     FAKE_USE_VOLATILE(syncAnime);
     wld::chr::Flight& fly = chr->m_Flight;
     if (as::Context::running()->isFirstCall()) {

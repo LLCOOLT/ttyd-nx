@@ -37,6 +37,7 @@ Trigger::~Trigger() {
     nn::os::FinalizeMutex(&m_Mutex);
 }
 
+/** Fires once if the data asks for it on release. */
 void Trigger::FireOnRelease() {
     if (m_Data->fireOnRelease == 0 || m_ReleaseFired) {
         return;
@@ -51,6 +52,7 @@ void Trigger::FireOnRelease() {
     }
 }
 
+/** Drops the attached actions that no longer exist. */
 void Trigger::CleanActions() {
     if (m_Released) {
         return;
@@ -81,7 +83,7 @@ void Trigger::CleanActions() {
  * Runs the trigger's actions as its data asks: once when the condition becomes true (`fired` remembers it), or every
  * time.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the game has a copy at every use.
 static inline __attribute__((always_inline)) void FireConditionInline(Trigger* self, bool& fired) {
     if (self->m_Data->fireOnce != 0) {
         if (!fired) {
@@ -94,7 +96,7 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
 }
 
 /** The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1). */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the game has a copy at every use.
 static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inner, f32 range) {
     f32 over = distance - inner;
     f32 span = range - inner;
@@ -112,7 +114,7 @@ static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inne
 }
 
 /** The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request). */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the game has a copy at every use.
 static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
     if (distance <= inner) {
         self->m_Volume = 1.0f;
@@ -127,6 +129,7 @@ static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 d
     }
 }
 
+/** Tests the conditions; `frames` is the time since the last update. */
 void Trigger::Update(f32 frames) {
     if (m_Released || m_Data == nullptr || m_Actions == nullptr) {
         return;
@@ -296,7 +299,8 @@ void Trigger::Update(f32 frames) {
     m_LastFlagValue = flag->m_Value;
 }
 
-// FAKE: noinline, so that it stays a call, as in the original.
+/** Runs the attached actions that answer to the trigger's id at the trigger's volume. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) void Trigger::Fire() {
     m_Fired = true;
     for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
@@ -338,6 +342,7 @@ void Trigger::SetVoice(const Handle& voice) { m_Voice = voice; }
 /** Sets the sequence voice that goes with the trigger. */
 void Trigger::SetSlot(const Handle& slot) { m_Slot = slot; }
 
+/** Takes the action if its id is one of the data's actions. */
 void Trigger::AttachAction(Handle& handle) {
     Action* action = handle.Get<Action>();
     if (action == nullptr) {

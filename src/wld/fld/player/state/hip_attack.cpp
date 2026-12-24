@@ -159,14 +159,16 @@ void HipAttack::update(Player* player) {
             shake.center = math::Vec3Static::Zero();
             shake.radius = 5.0f;
             shake.height = 3.0f;
-            ActivateHammerShape(player, "hipattack_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
+            ActivateHammerShape(player, "hipattack_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER,
+                                collision::hit::SHAPE_GROUP_HIPATTACK_RANGE);
         }
         {
             collision::shape::AACylinder impact;
             impact.center = math::Vec3Static::Zero();
             impact.radius = 2.0f;
             impact.height = 2.0f;
-            ActivateHammerShape(player, "hipattack_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
+            ActivateHammerShape(player, "hipattack_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER,
+                                collision::hit::SHAPE_GROUP_HIPATTACK_RANGE);
         }
         player->m_Flags->action |= ACTION_HIP_ATTACK;
         m_Time = 0;
@@ -263,8 +265,8 @@ void HipAttack::postCollision(Player* player) {
         m_NoSave = true;
         player->updateDispModel(false);
         // The slippery grounds keep the slide of the last frames.
-        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
-        bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
+        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
+        bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
         bool slide = ice || flags.m_SlideAlways;
         bool keep = slide && !flags.m_NoSlide;

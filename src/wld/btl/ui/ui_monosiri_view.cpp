@@ -1,4 +1,4 @@
-// The enemy's picture and notes that Tattle shows (unit wld/btl/ui/ui_monosiri_view).
+// The enemy's picture and notes that Tattle shows.
 
 #include "wld/btl/ui/ui_monosiri_view.h"
 
@@ -84,8 +84,7 @@ static const char* GetPlace(const char* kind) {
     if (index != 0) {
         return ::ui::hud::g_MonosiriPlaces[index].label;
     }
-    // FAKE: main tests the entry again after the place index; without the opaque value the null path is
-    // jump-threaded through a second GetMonosiriPlaceIndex call.
+    // FAKE: hides the entry: the original tests it again after the place index.
     FAKE_VALUE(entry);
     if (entry != nullptr && entry->place != nullptr) {
         return entry->place;
@@ -99,40 +98,40 @@ static const char* GetPlace(const char* kind) {
 void UIMonosiriView::draw() {
     if (m_State == MONOSIRI_VIEW_STATE_SHOWN) {
         const ::ui::hud::MonosiriData* monosiri = ::ui::hud::GetMonosiriData(m_Data->m_Name);
-        m_Memo->setText(monosiri->name, "Txt_EnemyName", 0x20004, 1.0f);
-        m_Memo->setText(monosiri->name, "Txt_EnemyName_Sdw", 0x20004, 1.0f);
+        m_Memo->setText(monosiri->name, "Txt_EnemyName", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
+        m_Memo->setText(monosiri->name, "Txt_EnemyName_Sdw", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
 
         m_Memo->setText(GetPlaceFormat(m_Data->m_Name), GetPlace(m_Data->m_Name), m_PlaceText, 0x100,
-                        "Txt_EnemyPlace_Num", 0x20004, 1.0f);
+                        "Txt_EnemyPlace_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
 
         if (monosiri->attack == MONOSIRI_VALUE_UNKNOWN) {
-            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Attack_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Attack_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else if (monosiri->attack == MONOSIRI_VALUE_NONE) {
-            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Attack_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Attack_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else {
-            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->attack, m_PowerText, 0x100,
-                            "Txt_Attack_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->attack, m_PowerText, 0x100, "Txt_Attack_Num",
+                            TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         }
         if (monosiri->defense == MONOSIRI_VALUE_UNKNOWN) {
-            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Defense_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_Defense_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else if (monosiri->defense == MONOSIRI_VALUE_NONE) {
-            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Defense_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_Defense_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else {
-            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->defense, m_PowerText, 0x100,
-                            "Txt_Defense_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy05", monosiri->defense, m_PowerText, 0x100, "Txt_Defense_Num",
+                            TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         }
         if (m_Data->m_MaxHp == MONOSIRI_VALUE_UNKNOWN) {
-            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_HP_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy16", "Txt_HP_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else if (m_Data->m_MaxHp == MONOSIRI_VALUE_NONE) {
-            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_HP_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy17", "Txt_HP_Num", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         } else {
-            m_Memo->setText("MainMenuLog_List_Enemy05", m_Data->m_MaxHp, m_HpText, 0x100,
-                            "Txt_HP_Num", 0x20004, 1.0f);
+            m_Memo->setText("MainMenuLog_List_Enemy05", m_Data->m_MaxHp, m_HpText, 0x100, "Txt_HP_Num",
+                            TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         }
-        m_Memo->setText("MainMenuLog_List_Enemy10", "Txt_HP", 0x20001, 1.0f);
-        m_Memo->setText("MainMenuLog_List_Enemy11", "Txt_Attack", 0x20001, 1.0f);
-        m_Memo->setText("MainMenuLog_List_Enemy12", "Txt_Defense", 0x20001, 1.0f);
-        m_Memo->setText("MainMenuLog_List_Enemy13", "Txt_EnemyPlace", 0x20001, 1.0f);
+        m_Memo->setText("MainMenuLog_List_Enemy10", "Txt_HP", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
+        m_Memo->setText("MainMenuLog_List_Enemy11", "Txt_Attack", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
+        m_Memo->setText("MainMenuLog_List_Enemy12", "Txt_Defense", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
+        m_Memo->setText("MainMenuLog_List_Enemy13", "Txt_EnemyPlace", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
 
         if (monosiri->picture >= 0) {
             // The thumbnail is the texture named by the picture number in the UI's second file.

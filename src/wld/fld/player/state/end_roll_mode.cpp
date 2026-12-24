@@ -28,7 +28,7 @@ void EndRollMode::postCollision(Player* player) {}
 namespace {
 
 /** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -87,7 +87,7 @@ void EndRollMode::enter(Player* player) {
     bool left = player->getStateManager()->m_Roll.isLeft(player);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     f32 side = left ? 270.0f : 90.0f;
-    player->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | 0x100);
+    player->m_StatusFlags &= ~STATUS_IN_AIR_MASK;
     player->m_Dir = side + camera;
     player->m_ModelDir = side + camera;
     player->m_Direction.m_CorrectAngle = 0.0f;

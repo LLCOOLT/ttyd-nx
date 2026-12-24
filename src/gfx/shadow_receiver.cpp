@@ -1,4 +1,5 @@
-// gfx::ShadowReceiver.
+// gfx::ShadowReceiver: applies the shadows to the scene with the "receive_shadow"/"receive_shadows" shader,
+// one variation per combination of its eleven options.
 
 #include "gfx/shadow_receiver.h"
 #include "fake.h"
@@ -21,10 +22,7 @@
 
 namespace gfx {
 
-/**
- * Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test the word,
- * which the back end narrows to a byte load and a shift).
- */
+/** Element::FILTER_FLAG_NO_SUN_SHADOW as a u32. */
 static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
 static_assert(offsetof(ShadowReceiver, m_Shaders) == 0x640, "");
@@ -74,7 +72,7 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
     m_Finalizer += &m_Constants;
-    // FAKE: an empty lambda that only takes the first number of the game's lambda types here.
+    // FAKE: a function object that keeps the numbering of the file's lambdas.
     []() {}();
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
@@ -383,7 +381,7 @@ void ShadowReceiver::draw(CommandBuffer& buffer) {
     drawEx(buffer, -1, false);
 }
 
-/** The same as a worker task's drawing. Always returns true. */
+/** Draws the same as a task on a worker thread. Always returns true. */
 bool ShadowReceiver::drawMain(CommandBuffer& buffer, int taskIndex) {
     drawEx(buffer, taskIndex, false);
     return true;
@@ -395,7 +393,7 @@ void ShadowReceiver::drawPost(CommandBuffer& buffer) {}
 /** Nothing to collect. */
 void ShadowReceiver::prepareDraw() {}
 
-/** Inlined into drawEx. */
+/** Marks the elements that take no sun shadow in the stencil; whether there were any. */
 bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskIndex, bool afterReflection) const {
     element::List list;
     s32 count = m_Scene->m_ElementManager->pickupUnsorted(&list, [afterReflection](const element::Element* e) {
@@ -425,7 +423,7 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
         buffer.current().SetDepthStencilState(&m_MaskWriteState);
         buffer.current().SetBlendState(&m_Blend);
         m_Manager->m_Renderer->clearDrawCache();
-        list.draw(buffer, taskIndex, 5, 1);
+        list.draw(buffer, taskIndex, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
     }
     return drawn;
 }
@@ -519,8 +517,8 @@ inline void LoadPass(const ShadowReceiver& receiver, CommandBuffer& buffer, s32 
 }  // namespace
 
 /**
- * Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false, the
- * after-reflection copy -1 and true.
+ * Draws the shadows onto the scene, or onto what is behind a reflection when `afterReflection`. `taskIndex`
+ * is the worker task that draws, -1 without one.
  */
 void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
     Renderer* renderer = m_Manager->m_Renderer;
@@ -722,7 +720,7 @@ bool ShadowReceiver::onEvent(s32 event, const void* arg) {
     return event == 10;
 }
 
-/** The "receiveShadow" parameters. Three of them are the renderer's. */
+/** Exchanges the "receiveShadow" parameters with `archive`. Three of them are the renderer's. */
 void ShadowReceiver::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_ReversesPeraCharaNormalOffset = false;

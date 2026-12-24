@@ -20,7 +20,7 @@ void ExitByDashAttack::enter(Npc* npc) {
     npc->setCheckToHitMap(false);
     npc->m_StatusFlags |= chr::STATUS_NO_TOUCH;
     npc->m_Dispos.setDefeat(true);
-    npc->runAction(ACTION_TYPE_EXIT_BY_DASH_ATTACK, ACTION_STOP_DEFAULT);
+    npc->runAction(ACTION_TYPE_EXIT_BY_DASH_ATTACK, ACTION_RUN_CTRL_DEFAULT);
 }
 
 /** After the script the NPC is removed, or goes back to normal if it can't be defeated. */

@@ -48,7 +48,7 @@ const AlignmentRule s_AlignmentRules[] = {
 
 }  // namespace
 
-// FAKE: no_destroy: main registers no destructor for it (no exit-time code).
+// FAKE: no_destroy: nothing destroys it at the end of the program.
 [[clang::no_destroy]] Memory g_Memory;
 
 /** nn::fs's own work memory comes from the default heap. */
@@ -232,7 +232,7 @@ void MakeZstPath(char* out, const char* path) {
 
 /** Whether `<path>.zst` exists on disk, for CacheFile's loading task. */
 bool CacheExistsZst(const char* path) {
-    // FAKE: u64 out-param: main's slot for the entry type is 8 bytes.
+    // FAKE: the entry type gets 8 bytes on the stack.
     u64 typeStorage;
     nn::fs::DirectoryEntryType& type = *reinterpret_cast<nn::fs::DirectoryEntryType*>(&typeStorage);
     char zstPath[FilePath::LENGTH];
@@ -323,7 +323,10 @@ public:
     File* m_File;  // 0x20
 };
 
-/** Releases the children of `proc`, takes it off its run list and out of the tree, and deletes it. */
+/**
+ * Drops a file whose last reference is gone: at once, after the frame when the GPU may still use its data, or
+ * once it is loaded when it is still loading.
+ */
 void Manager::release(File* file) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
     if (file->m_RefCount >= 2) {
@@ -412,7 +415,7 @@ static void SortUnique(std::vector<std::string>& paths) {
     std::sort(paths.begin(), paths.end());
     std::string* last = std::unique(paths.data(), paths.data() + paths.size());
     std::vector<std::string>::iterator first = paths.begin() + (last - paths.data());
-    // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs).
+    // FAKE: computes the number of entries to erase before erase tests whether there are any.
     ptrdiff_t n = paths.end() - first;
     FAKE_ASSUME_NONNEG(n);
     paths.erase(first, paths.end());
@@ -645,7 +648,7 @@ static inline void RemoveDuplicates(std::vector<std::string>& list) {
     // On pointers, as in SortUnique.
     std::string* last = std::unique(&*list.begin(), &*list.end());
     std::vector<std::string>::iterator first = list.begin() + (last - &*list.begin());
-    // FAKE: keeps end - first computed before erase's first != last test, as in SortUnique.
+    // FAKE: computes the number of entries to erase before erase tests whether there are any.
     ptrdiff_t n = list.end() - first;
     FAKE_ASSUME_NONNEG(n);
     list.erase(first, list.end());
@@ -669,8 +672,7 @@ void Manager::autoPreLoad() {
     s64 index = 0;
     for (u32 i = 0; i < static_cast<u32>(links->m_Count); i = static_cast<u32>(index) + 1) {
         const wld::fld::maplink::LinkData* entries = links->m_Links;
-        // FAKE: the index is opaque here: main loads m_Links again in every pass and extends the
-        // 32-bit counter in the loop's first block.
+        // FAKE: hides the index from the optimiser, so that m_Links is loaded again in every pass.
         index = static_cast<s32>(i);
         FAKE_VALUE_VOLATILE(index);
         if (entries == nullptr) {

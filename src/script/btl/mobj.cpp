@@ -49,7 +49,7 @@ static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
 
 /**
  * Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1). (Not static, like
- * GetBlendMMRate: with internal linkage the step's fields are read before the call.)
+ * GetBlendMMRate: as a static function its fields are read before the call.)
  */
 template <bool fromRes>
 inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
@@ -113,7 +113,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         frame = 0.0f;
         noAnime = false;
         waited = 0.0f;
-        // FAKE: a probability of 0.38, just above the default 0.375, keeps this done() apart.
+        // FAKE: the hint, a little stronger than the compiler's own estimate, keeps this done() apart from
+        // the one at the end.
         if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
             as::Context::current()->done();
             return;
@@ -250,7 +251,7 @@ static as::string GetModelID(const MobjHandle& handle) {
     as::Context::current()->done();
     const char* id = "";
     if (mobj == nullptr) {
-        // FAKE: keeps the null object's "" in a block of its own; no code.
+        // FAKE: no code; keeps the empty name of a missing object in a branch of its own.
         FAKE_VALUE(id);
     } else if (mobj->m_ModelData != nullptr) {
         id = mobj->m_ModelData->id;

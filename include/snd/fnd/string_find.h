@@ -91,10 +91,8 @@ public:
 
     // Finds `name` (its first `length` characters if `length` is not 0) among `count` sorted
     // entries; `hash` is its CRC-32. Returns the entry, or null.
-    // FAKE: noescape stands for the nocapture that link-time optimisation inferred in the game,
-    // where the battle tables' searches are defined in another unit than the btl natives. The
-    // unit that defines them (src/wld/btl/data/data.cpp) sets SND_FND_STRING_FIND_HASH_ESCAPES:
-    // there the hash escapes, and the calls after a search are not tail calls.
+    // FAKE: noescape: the search does not keep the hash's address, which the compiler can't see from other files.
+    // src/wld/btl/data/data.cpp, which has the battle tables' searches, turns it off.
     static SearchData** Search(SearchData** sorted, u32 count, const u32& hash SND_FND_STRING_FIND_HASH_NOESCAPE,
                                const char* name, u32 length) {
         // The search key is an entry holding the hash.
@@ -137,8 +135,7 @@ public:
         delete[] m_Sorted;
     }
 
-    // FAKE: always_inline: InitializeVoiceData (its one caller) has the comparator's
-    // slot behind the hash slots of its two inlined Get calls, i.e. the sort was inlined first.
+    // FAKE: always_inline, for InitializeVoiceData: it only changes places on the stack.
     __attribute__((always_inline)) void Sort() { Sort(m_Sorted, m_Count); }
 
     // Sorts the first `count` entries of an index.
@@ -173,7 +170,7 @@ public:
     }
 
     // Adds `data` as `name` unless an entry already has the name.
-    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: the original inlines it into the Add* wrappers
+    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: always_inline: the game has a copy in each Add* function.
         if (Get(name) != nullptr) {
             return;
         }
@@ -189,8 +186,7 @@ public:
 }  // namespace fnd
 }  // namespace snd
 
-// FAKE: the int table's vtable and destructors are defined in src/wld/btl/data/data.cpp (where the original
-// has them, reached directly there); the other units reach them through the GOT.
+// FAKE: the int table's virtual functions are defined in src/wld/btl/data/data.cpp, where the game has them.
 #ifndef SND_STRING_FIND_DEFINE_INT
 extern template class snd::fnd::StringFind<s32>;
 extern template class snd::fnd::StringFindSearchData<s32>;

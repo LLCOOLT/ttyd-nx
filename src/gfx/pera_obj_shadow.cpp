@@ -1,4 +1,6 @@
-// gfx::PeraObjShadow.
+// gfx::PeraObjShadow: the shadows of the paper characters. For each caster calc works out a light camera that
+// just holds the character, and _drawCore draws the character into a small map from there, blurs the map and
+// darkens the pixels of the scene that lie behind it.
 
 #include "gfx/pera_obj_shadow.h"
 
@@ -31,10 +33,7 @@
 
 namespace gfx {
 
-/**
- * Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test the word,
- * which the back end narrows to a byte load and a shift).
- */
+/** Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (Shape::SPECIAL_MASK_DISABLE_SUN_SHADOW). */
 static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
 PeraObjShadow::PeraObjShadow(Manager& manager)
@@ -65,7 +64,7 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     }
 
     element::Manager::InitArg elemArg;
-    elemArg.m_Flag = false;
+    elemArg.m_IsParallel = false;
     elemArg.m_FrontFace = 0;
     elemArg.m_DisablesDepthClip = true;
     elemArg.m_Capacity = 0x400;
@@ -238,8 +237,8 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     m_Channels[1].m_IgnoreMinimumVariance = false;
 }
 
-/** The buffers with the mesh's device, then the layout's vertex state and its memory. */
-// FAKE: always_inline: the original inlines it into the out-of-line reset; without it a call stays.
+/** Releases the buffers, the vertex state and its memory. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
     nn::gfx::VertexState* state = &m_Layout.m_State;
     nn::gfx::Device* device = m_Device;
@@ -333,12 +332,8 @@ void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias) {
     }
 }
 
-/**
- * nn::util::neon::MatrixInverse4x3 in another order: the determinant and its reciprocal first, then each
- * cofactor row with its swizzles.
- */
-// FAKE: rankLast puts the annotation below on the last factor too, which turns the operands round for the
-// second inverse.
+/** The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in another order. */
+// FAKE: `rankLast` only turns round the operands of one multiplication, for the second inverse.
 template <bool rankLast>
 inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
@@ -351,14 +346,13 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
+    // FAKE: as above.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), rankLast ? vreinterpretq_f32_u64(r2Ranked) : r2_yzxw);
@@ -411,7 +405,7 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 }
 
 /** nn::util::neon::MatrixInverse4x4 with the four rows scaled before the test of the determinant. */
-// FAKE: row0Last: calc scales the first row last in its first inverse and first in its second.
+// FAKE: `row0Last` only decides whether the first row is scaled last, as in calc's first inverse.
 template <bool row0Last>
 inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32x4x4_t& matrix) {
     using namespace nn::util::neon;
@@ -427,7 +421,7 @@ inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    // The swizzles are table lookups (tbl), as in the game.
+    // The rows are turned round with table lookups, as in the game.
     const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
     const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
@@ -436,10 +430,7 @@ inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32
     auto shuf2211 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleZZ, detail::SwizzleYY); };
     auto shuf3332 = [&](float32x4_t v) { return VectorSwizzle(v, detail::SwizzleWW, SwizzleWZ); };
 
-    // Columns 0 to 3 in order (c3's 2211 before its 1000): the tbl lookups are calls to Reassociate,
-    // which ranks them by position, so this order gives every product the game's operand order and
-    // leaves rcp*cof0, rcp*cof1 but cof2*rcp, cof3*rcp. cof0 and cof1 follow the p23 products, before
-    // the p01 ones (the game's schedule; UnprojectCorners, Viewproj::calcWorldPos).
+    // Columns 0 to 3 in order: this order gives every product the game's operand order.
     float32x4_t c0_1000 = shuf1000(c0);
     float32x4_t c0_2211 = shuf2211(c0);
     float32x4_t c0_3332 = shuf3332(c0);
@@ -471,7 +462,7 @@ inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
-    // High half first: the game adds the upper pair to the lower.
+    // The upper pair is added to the lower one.
     float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
     float32x2_t detPair = vpadd_f32(sum, sum);
     float det = vget_lane_f32(detPair, 0);
@@ -544,7 +535,7 @@ inline EyeAndDir GetEyeAndDir(const cam::View* view) {
 
 const s32 PeraObjShadow::TEXTURE_SIZES[PeraObjShadow::TEXTURE_SIZE_COUNT] = {128, 64, 256, 512};
 
-/** An object found by name whose type is not told (never defined). */
+// FAKE: a type without a definition: an object found by name and cast later.
 struct FoundObj;
 
 /**
@@ -577,7 +568,7 @@ void PeraObjShadow::calc() {
         // A model of the mass-instanced kind (ExtObj, like the Moamoa crowd) gathers its bounds
         // through the caster's bounds instead of its shapes.
         bool isMassInstanced = std::string(entry->m_Name).find("ExtObj") != std::string::npos;
-        // The NPC kind (and any kind but 0 and 2) casts only in limit break mode.
+        // Kind 1, the NPCs, casts only in the limit break mode.
         s32 kind = component->kind();
         s32 channel = component->m_Channel;
         bool castsAfterReflection = component->m_CastsAfterReflection;
@@ -732,8 +723,7 @@ void PeraObjShadow::calc() {
             m_SlotConstants[caster.m_Slot]->update(world, worldInverse);
         }
 
-        // FAKE: FAKE_VALUE on a pointer of an unknown type, as in Renderer::applyRenderParams: the members
-        // are then reached through a cast, which CodeGenPrepare does not split into a base past 0xfff.
+        // FAKE: FAKE_VALUE has no effect; with the cast it decides how the members' addresses are formed.
         FoundObj* found =
             reinterpret_cast<FoundObj*>(m_Manager->m_Renderer->find<ShadowReceiver>("ShadowReceiver"));
         FAKE_VALUE(found);
@@ -895,7 +885,7 @@ void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afte
         buffer.current().SetDepthStencilState(&m_ReceiverDs);
         buffer.current().SetBlendState(&m_Blend);
         m_Manager->m_Renderer->clearDrawCache();
-        m_CasterScene->m_ElementManager->drawPicked(buffer, 5, 1);
+        m_CasterScene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
     }
 }
 
@@ -958,7 +948,11 @@ void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth,
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-/** Draws the shadows, before or after the reflection; always returns true (name from its lambdas). */
+/**
+ * Draws the shadows of the casters that come before the reflection, or those after it. For each: a stencil
+ * mask of the pixels its shadow can reach, the caster's map, the blur of the map, and the darkening of the
+ * scene. Always returns true.
+ */
 bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
     s32 activeCount = m_CasterCounts[afterReflection];
     if (activeCount > 0) {
@@ -1066,7 +1060,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                     m_Manager->setViewport(buffer, width, height);
                 }
                 m_Levels[mapLevel].m_BlurBuffer->setRenderTargets(buffer);
-                picked.draw(buffer, drawTask, 0, 0x25);
+                picked.draw(buffer, drawTask, 0, MODEL_SHADER_AUTO);
             }
 
             // 3. The blur of the map (copy, two Gaussian phases, copy back). The sampler is chosen again at
@@ -1081,7 +1075,6 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                     m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
                         buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
-                        // Shader::load with the program read before the command buffer.
                         m_Shaders[4]->m_Program->Load(&buf.current());
                         buf.current().SetDepthStencilState(&m_ClearDs);
                     });
@@ -1140,10 +1133,8 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                     m_Levels[mapLevel].m_BlurBuffer->m_Colors[0].get(),
                     m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
-                        // The captured value read before the command buffer's element address.
                         f32 value = lit;
                         buf.current().ClearColor(view, value, value, value, value, nullptr);
-                        // Shader::load with the program read before the command buffer.
                         m_Shaders[4]->m_Program->Load(&buf.current());
                     });
             }
@@ -1158,7 +1149,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
     return true;
 }
 
-/** (the identity fill; its lambda is $_2) */
+/** Makes the volume's constant buffers, filled with identity matrices. */
 Volume::Volume(Manager& manager) {
     std::function<void(Data*)> setup = MakeFunction<void(Data*)>([](Data* data) {
         nn::util::MatrixStore(&data->m_World, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -1179,17 +1170,15 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
 }
 
 /** State `index` of the pair of depth-stencil states at `offset` of `object`. */
-// FAKE: the depth-stencil states reached by byte offset: with their members' names GVN shares the addresses
-// the member constructors formed (kept in the frame over the whole constructor); the original forms each
-// again at its call.
+// FAKE: the states are reached by their byte offsets, so that their addresses are computed again at each
+// call.
 static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<nn::gfx::DepthStencilState*>(reinterpret_cast<uintptr_t>(object) +
                                                            (offset + index * sizeof(nn::gfx::DepthStencilState)));
 }
 
 /** The finalizer at `offset` of `object`. */
-// FAKE: the same for the finalizer, with `index` (0 or 1, so the masked term is 0) in the address: the
-// original forms it after the first state is built, a plain address is moved out of the loop over the pairs.
+// FAKE: the same; `index` (0 or 1) adds nothing to the address.
 static inline Finalizer* GetFinalizer(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<Finalizer*>(reinterpret_cast<uintptr_t>(object) + (offset + (index & 2)));
 }
@@ -1207,7 +1196,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         u8 shadowBit = 1;
         u8 maskBit = 0x40;
         u8 reflectionBit = AFTER_REFLECTION_BIT[i];
-        // (the volume's cube: written where it is in front of the depth)
+        // The volume's cube: written where it is in front of the depth.
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_VolumeMaskDs), i),
             [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
@@ -1311,13 +1300,13 @@ void PeraObjShadow::prepareDraw() {
         m_Manager->m_Renderer->m_Views[21] = caster.m_View;
         models.clear();
         models.emplace_back(caster.m_Model);
-        util::Collect(models, m_ElementManager.get(), static_cast<CollectType>(0x15), false);
+        util::Collect(models, m_ElementManager.get(), COLLECT_TYPE_PERA_SHADOW, false);
     }
 }
 
 /**
- * Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages (slot 10,
- * called by the "AR_PeraObjShadow" transfer object).
+ * Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages (the
+ * "AR_PeraObjShadow" transfer object calls it too).
  */
 void PeraObjShadow::drawPost(CommandBuffer& buffer) {
     {
@@ -1333,7 +1322,7 @@ void PeraObjShadow::drawPost(CommandBuffer& buffer) {
     }
 }
 
-/** The "pera_shadow" parameters. */
+/** Exchanges the "pera_shadow" parameters with `archive`. */
 void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("pera_shadow");
     bool visible = !isHiddenByParams();
@@ -1357,7 +1346,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
         archive.exchange(("blurMinRate" + suffix).c_str(), &channel.m_BlurMinRate, channel.m_BlurMinRate);
         archive.exchange(("blurMaxRate" + suffix).c_str(), &channel.m_BlurMaxRate, channel.m_BlurMaxRate);
         archive.exchange(("usePeraShadowDarkness" + suffix).c_str(), &channel.m_UsesDarkness, channel.m_UsesDarkness);
-        // FAKE: the call written twice, which keeps the body ahead of the code after it.
+        // FAKE: the call is written twice, which decides the order of the code.
         if (!archive.m_IsReading) {
             if (channel.m_UsesDarkness) {
                 archive.exchange(("peraShadowDarkness" + suffix).c_str(), &channel.m_Darkness, channel.m_Darkness);
@@ -1379,7 +1368,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     }
     if (archive.m_IsReading) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc, false);
-        // FAKE: keeps the reading arm's call apart from the writing arm's (the original does not join them).
+        // FAKE: FAKE_BARRIER has no effect; it keeps the two calls apart.
         FAKE_BARRIER();
     } else if (m_DisableScaleOffsetVolumeForNpc) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc,

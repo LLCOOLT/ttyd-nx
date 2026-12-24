@@ -2,9 +2,8 @@
 
 #include "util/handle.h"
 
-// FAKE: GetHandleObject only reads, so it is declared pure here, and this unit's NpcHandle copies go through
-// it and the out-of-line setLink (npc.h). Both are inlined only at the link: m_BattleEntries' growth in
-// Manager::entryBattle then has main's shape.
+// FAKE: this file's NpcHandle copies go through GetHandleObject (declared pure: it only reads) and setLink as
+// functions of their own (npc.h), for the growth of m_BattleEntries in Manager::entryBattle.
 namespace util {
 __attribute__((pure)) HandlePtr* GetHandleObject(const HandleBase& handle);
 }  // namespace util
@@ -76,7 +75,7 @@ void Manager::remove(chr::Chr* chr) {
     m_Pool.Free(npc);
 }
 
-// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+// FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_NpcStateNames[] = {
     "DisposPrepare", "Prepare", "EntryWait", "Entry", "Normal", "Block", "Reaction",
     "FindPlayer", "LostPlayer", "Return", "Encount", "Escaped", "Exit",
@@ -224,12 +223,12 @@ NpcHandle Manager::entry(const EntryData* data) {
             if (!npc->m_Dispos.invisible) {
                 npc->show();
             }
-            if (npc->m_StateMachine->m_Current != nullptr && npc->m_StateMachine->m_Current->m_Id != 0) {
+            if (npc->m_StateMachine->m_Current != nullptr && npc->m_StateMachine->m_Current->m_Id != NPC_STATE_DISPOS_PREPARE) {
                 npc->m_PrevStateId = npc->m_StateMachine->m_Current->m_Id;
             }
             npc->m_StateMachine->change(NPC_STATE_DISPOS_PREPARE);
         }
-        // FAKE: main keeps util::Handle<Npc>'s vtable store on this path only.
+        // FAKE: this return makes its handle in two steps, the other one below does not.
         return NpcHandle(npc, util::Handle<Npc>::DeferredTag());
     }
     npc = new (m_Pool.Alloc()) Npc(this);
@@ -238,10 +237,10 @@ NpcHandle Manager::entry(const EntryData* data) {
     return NpcHandle(npc);
 }
 
-void Manager::entryBattle(Npc* npc, s32 encountType, s32 attackMode, s32 mode) {
+void Manager::entryBattle(Npc* npc, s32 encountType, s32 attackMode, s32 attackFlag) {
     m_BattleEncountType = encountType;
     m_BattleAttackMode = attackMode;
-    m_BattleAttackFlag = mode;
+    m_BattleAttackFlag = attackFlag;
     npc->m_BattleStarted = false;
     m_BattleEntries.push_back(NpcHandle(npc));
 }
@@ -275,14 +274,18 @@ void Manager::onBattleEnd() {
     }
 }
 
+// A result of setBattleResult that btl::BATTLERESULT_* does not have: the enemy goes to its Draw state. Nothing in the
+// field passes it.
+const s32 BATTLE_RESULT_DRAW = 6;
+
 void Manager::setBattleResult(s32 result) {
     for (std::vector<NpcHandle>::iterator it = m_BattleEntries.begin(), end = m_BattleEntries.end(); it != end; ++it) {
         Npc* npc = it->get();
         if (npc == nullptr) {
             continue;
         }
-        if (result == 1) {
-            if ((m_BattleAttackFlag & 2) == 0) {
+        if (result == btl::BATTLERESULT_WIN) {
+            if ((m_BattleAttackFlag & btl::ENCOUNTFLAG_NO_DEAD) == 0) {
                 npc->changeStateExit(EXIT_REASON_BATTLE);
                 std::list<Npc*> npcs = getNpcList();
                 for (Npc*& other : npcs) {
@@ -291,8 +294,8 @@ void Manager::setBattleResult(s32 result) {
                     }
                 }
             }
-        } else if (result == 4) {
-            if ((m_BattleAttackFlag & 2) == 0) {
+        } else if (result == btl::BATTLERESULT_ESCAPE) {
+            if ((m_BattleAttackFlag & btl::ENCOUNTFLAG_NO_DEAD) == 0) {
                 npc->changeState(NPC_STATE_ESCAPED, false);
                 std::list<Npc*> npcs = getNpcList();
                 for (Npc*& other : npcs) {
@@ -301,7 +304,7 @@ void Manager::setBattleResult(s32 result) {
                     }
                 }
             }
-        } else if (result == 6) {
+        } else if (result == BATTLE_RESULT_DRAW) {
             npc->changeState(NPC_STATE_DRAW, false);
         }
     }
@@ -409,7 +412,8 @@ bool IsBlocked(const Npc* npc, const player::Player* player) {
         const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
             [player](const collision::hit::HitInfo& info) {
                 bool owned = GetShapeOwner(info.m_Other) == player;
-                bool inGroup = ((1u << (info.m_Place & 0x1f)) & 0xc) != 0;
+                bool inGroup = ((1u << (info.m_Place & 0x1f)) &
+                                (collision::hit::HIT_PLACE_FLAG_FRONT | collision::hit::HIT_PLACE_FLAG_BACK)) != 0;
                 return owned && inGroup;
             });
         if (hit != nullptr) {
@@ -444,11 +448,11 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
 
 bool IsTalkOffered(const Npc* npc) {
     const chr::Access* access = npc->m_Access;
-    return access != nullptr && access->offered && access->offeredSeen && access->balloonSubType == 2;
+    return access != nullptr && access->offered && access->offeredSeen && access->balloonSubType == ACCESS_TYPE_TALK;
 }
 
 /** The player's "." part (its body), or a default shape when it has none. */
-// FAKE: always_inline: main reads the body part at each test.
+// FAKE: always_inline, so that the part is looked up again at each test.
 __attribute__((always_inline)) static inline const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
     collision::hit::ShapeObj* part = player->m_HitShape->m_Shapes.GetShape(".");
     if (part == nullptr) {
@@ -543,10 +547,9 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         seg.m_Start = m_Position + offset;
         seg.m_End = m_Position - offset;
         CollisionResult res;
-        if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
-            // FAKE: `this` passed through FAKE_VALUE: main loads m_FloorOffset as a scalar (ldr
-            // s0); with `this`'s dereferenceable size known, VectorCombine widens the splat's load
-            // to 8 bytes (ldr d0).
+        if (g_CollisionScene->checkSegment(&res, seg, nullptr, COL_FLAG_IGNORE_NPC_MASK)) {
+            // FAKE: hides that `self` is this NPC; knowing how large that is, the compiler reads m_FloorOffset together
+            // with what follows it.
             Npc* self = this;
             FAKE_VALUE(self);
             self->m_Position = res.m_Hit.m_Pos + math::Vec3Static::UnitY() * self->m_FloorOffset;

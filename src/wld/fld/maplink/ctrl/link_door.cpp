@@ -18,8 +18,8 @@ namespace ctrl {
 // The hit place of a character that the case of a door answers to.
 static const s32 DOOR_HIT_TYPE = 0xd;
 
-// FAKE: a second, kept user of GetDefaultExitFunc's switch table, so the link leaves it 8-byte pointers as in
-// main (RelLookupTableConverter only converts a table with one user).
+// FAKE: a second user of the table of GetDefaultExitFunc, so that it stays one of pointers; with one user the
+// compiler would store it as offsets.
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
 /** Enters the case that opens the door when it is pushed. */
@@ -36,8 +36,8 @@ void LinkDoor::entry(LinkNode* link) {
     data.m_Func = link->getExitFunc();
     data.m_Type = DOOR_HIT_TYPE;
     as::ScriptHandle script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
-    // FAKE: a dead store of the cached pointer before the assignment. It keeps the block after getScript() too big
-    // for the first JumpThreading, so the inlined operator='s lookup is not folded by GVN, as in main.
+    // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
+    // assignment.
     data.m_Script.m_Ptr = script.m_Ptr;
     data.m_Script = script;
     data.m_Callback = ExitByCase;

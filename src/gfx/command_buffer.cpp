@@ -1,4 +1,5 @@
-// gfx::CommandBuffer.
+// gfx::CommandBuffer: the pair of nn::gfx command buffers a render object records into, one for each of two
+// frames.
 
 #include "gfx/command_buffer.h"
 

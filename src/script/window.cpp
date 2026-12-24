@@ -520,7 +520,7 @@ static void SelectIndex_Close() {
     context->done();
 }
 
-/** Makes the item list of the Bunny Teresa's badge exchange. */
+/** Makes the item list of the bunny Boo's badge exchange. */
 static void TeresaBadgeItemListInit() {
     badgeshop::TeresaBadgeItemListInit();
     as::Context::current()->done();

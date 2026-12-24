@@ -26,7 +26,7 @@ EndSlitMode::~EndSlitMode() {}
 namespace {
 
 /** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -72,7 +72,7 @@ void EndSlitMode::enter(Player* player) {
     player->playSE("SE_MAR_Thin_Return", 1.0f, 0.0f);
     f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
     snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
-    player->m_StatusFlags &= ~0x186u;
+    player->m_StatusFlags &= ~STATUS_IN_AIR_MASK;
     player->m_Flags->action |= ACTION_MODE_CHANGE;
 }
 

@@ -1,4 +1,4 @@
-// The battle unit data file enemy/churantalar: fixed data for the battle data module.
+// The battle unit data file enemy/churantalar (Arantula): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -20,8 +20,8 @@ data::BATTLEDATA churantalar_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_churantalar("ENEMY_CHURANTALAR_BASIC_PARAM", 0x4, "ENEMY_CHURANTALAR_REGIST_STATUS", 8,
-                                   "churantalar_parts", "churantalar_init_event", churantalar_data_table);
+data::UNITFIXDATA unit_churantalar("ENEMY_CHURANTALAR_BASIC_PARAM", UNITATTR_Fly, "ENEMY_CHURANTALAR_REGIST_STATUS",
+                                   8, "churantalar_parts", "churantalar_init_event", churantalar_data_table);
 
 }  // namespace enemy
 }  // namespace unit

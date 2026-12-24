@@ -30,7 +30,7 @@ public:
 };
 
 // Hidden: defined by the unit that sets it up (not written yet), reached directly.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) CollectedManager* g_CollectedManager;
 
 // The lookups behind the natives (not decompiled yet).

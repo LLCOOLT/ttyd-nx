@@ -1,6 +1,5 @@
-// A unit between gfx::OceanClipComponent and gfx::DarknessFilter of which only a table of the darkness
-// filter's event parameter names remains: nothing reads it, so only its static initializer and
-// destructor are left.
+// Only a table of the darkness filter's event parameter names: nothing reads it. The game has it between
+// gfx::OceanClipComponent and gfx::DarknessFilter.
 
 #include <string>
 

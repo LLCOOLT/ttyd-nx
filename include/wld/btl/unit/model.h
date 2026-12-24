@@ -78,7 +78,7 @@ public:
      */
     void disableShadow();
     void enableShadow();
-    /** As the map objects'. */
+    /** Puts the model's fade back to the materials' own opacity (as mobj::Mobj's). */
     void setModelFadeModeToOriginalOpacity();
 
     BattleWork* m_BattleWork;  // 0xf20: the manager's
@@ -134,7 +134,7 @@ static_assert(offsetof(Model, m_MoveMode) == 0x1030, "Model layout");
 /** The battle's unit models (BattleWork::m_UnitModelManager). */
 class ModelManager : public chr::Manager {
 public:
-    /** `group` is the battle work (BattleWork::init). */
+    /** Made by BattleWork::init. */
     explicit ModelManager(BattleWork* work);
     ~ModelManager() override;
 
@@ -145,7 +145,7 @@ public:
 
     /** The set-up model called `name` that is not being removed, or null. */
     Model* find(const char* name);
-    // Creates the model `name` ("unitmodel<n>" for null) of the battle model `file`.
+    /** Makes the model `name` ("unitmodel<n>" for null) of the battle model `file`. */
     class ModelHandle entry(const char* name, const char* file);
 
     // The battle the models belong to.
@@ -159,7 +159,7 @@ static_assert(sizeof(ModelManager) == 0x60, "ModelManager layout");
 static_assert(offsetof(ModelManager, m_BattleWork) == 0x28, "ModelManager layout");
 static_assert(offsetof(ModelManager, m_EntryCount) == 0x58, "ModelManager layout");
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
 
 /** The record of the battle model `id` in "wld::fld::data::s_modelBattle". */
@@ -170,11 +170,10 @@ class ModelHandle : public Handle<Model> {
 public:
     ModelHandle() {}
     explicit ModelHandle(Model* model) : Handle<Model>(model) {}
-    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
+    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the files that only use handles do not each have a copy.
     virtual ~ModelHandle();
     /** The script's ModelHandle::opAssign (member-wise). */
-    // Kept (possibly original): only declared, with hidden visibility, until it is written (the registration takes its address
-    // with adrp/add).
+    // Kept (possibly original): hidden visibility: the original reaches it directly, as from its own file.
     __attribute__((visibility("hidden"))) ModelHandle& operator=(const ModelHandle& other);
 };
 
@@ -183,5 +182,5 @@ public:
 }  // namespace wld
 
 // Instantiated in src/wld/btl/unit/model.cpp.
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;

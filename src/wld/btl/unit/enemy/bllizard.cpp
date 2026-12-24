@@ -1,4 +1,4 @@
-// The battle unit data file enemy/bllizard: fixed data for the battle data module.
+// The battle unit data file enemy/bllizard (Ice Puff): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,8 +16,8 @@ data::BATTLEDATA bllizard_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_bllizard("ENEMY_BLLIZARD_BASIC_PARAM", 0x4, "ENEMY_BLLIZARD_REGIST_STATUS", 1, "bllizard_parts",
-                                "bllizard_init_event", bllizard_data_table);
+data::UNITFIXDATA unit_bllizard("ENEMY_BLLIZARD_BASIC_PARAM", UNITATTR_Fly, "ENEMY_BLLIZARD_REGIST_STATUS", 1,
+                                "bllizard_parts", "bllizard_init_event", bllizard_data_table);
 
 }  // namespace enemy
 }  // namespace unit

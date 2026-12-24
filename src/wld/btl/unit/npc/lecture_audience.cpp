@@ -1,4 +1,5 @@
-// The battle unit data file npc/lecture_audience: fixed data for the battle data module.
+// The battle unit data file npc/lecture_audience (the audience in Professor Frankly's lesson): fixed data
+// for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -12,7 +13,8 @@ data::BATTLEDATA lecture_audience_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_lecture_audience("NPC_LECTURE_AUDIENCE_BASIC_PARAM", 0x52000000,
+data::UNITFIXDATA unit_lecture_audience("NPC_LECTURE_AUDIENCE_BASIC_PARAM",
+                                        UNITATTR_HPGaugeOff | UNITATTR_Noncombatant | UNITATTR_HPInfinity,
                                         "NPC_LECTURE_AUDIENCE_REGIST_STATUS", 1, "lectureAudience_parts",
                                         "lectureAudience_init_event", lecture_audience_data_table);
 

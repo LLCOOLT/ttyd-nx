@@ -21,9 +21,8 @@ public:
     // Starts with no button held and nothing to forward to.
     BasePad() : m_Hold(0), m_Repeat(), m_Trigger(0), m_Release(0), m_HoldFrames(), m_RepeatFrames(), m_Sticks(), m_Source(nullptr) {}
 
-    // FAKE: noescape: BasicAA then knows that the call's vtable loads cannot touch `hold`, and the post-RA
-    // scheduler
-    // puts update's `add x1` before the `str wzr`, as main does.
+    // FAKE: noescape tells the compiler that a pad only fills `hold` and doesn't keep its address; the original
+    // stores around the call in the order this gives.
     virtual void read(u32* hold __attribute__((noescape)), f32 (*sticks)[4]) = 0;
 
     // Reads the buttons and works out which were pressed, released and repeated since the last call.

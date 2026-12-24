@@ -32,7 +32,7 @@
 #include "wld/res/res.h"
 
 namespace sys {
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 }  // namespace sys
 
@@ -71,12 +71,7 @@ inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
 
 }  // namespace
 
-/**
- * Puts the animation on channel `channel` of `model` at its end frame, cut to a whole frame (src/ui/ui.cpp).
- * In another file so that playPartAnim's body before the link stays under ThinLTO's import limit (100
- * instructions): the HUD units import it and know it only reads `part`, as main's callers do (they keep a
- * std::string's flag and pointer across the call).
- */
+/** Puts the animation on channel `channel` of `model` at its end frame, cut to a whole frame (src/ui/ui.cpp). */
 void SetPartAnimToEnd(BindModel* model, s32 channel);
 /**
  * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link
@@ -195,7 +190,7 @@ void Layer::playAnim(const char* name, s32 channel, bool force, bool sync, bool 
     }
 }
 
-/** The same on the model on locator `part`. */
+/** Plays animation `name` on channel `channel` of the model on locator `part`, as playAnim does on the layout. */
 void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool force, bool sync, bool stop) {
     BindModel* model = findPartModel(part);
     if (model == nullptr) {
@@ -222,7 +217,7 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
 }
 
 /** Hides the layout: hide(), as a call. */
-// FAKE: out of line in this unit, inlined into the callers at the link; see layer.h.
+// FAKE: hide as a function; see layer.h.
 void Layer::hideOutOfLine() { hide(); }
 
 /** Whether the layout is built and shown, as isShown. */
@@ -267,9 +262,8 @@ const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct
             gfx::lct::LocatorList::iterator it = std::find_if(
                 locators->m_Locators.begin(), locators->m_Locators.end(),
                 [index](const gfx::lct::Locator& loc) { return loc.m_BoneIndex == index; });
-            // FAKE: __builtin_expect_with_probability(..., 0, 0.75) makes addLocator cold (< 2% of
-            // entry) so it stays out of line as in main (while findLocator/showLocator/hideLocator
-            // still inline it), and FAKE_VALUE(locator) keeps the null check after addLocator.
+            // FAKE: the weight marks a missing locator as rare, so that adding one stays a call; FAKE_VALUE keeps
+            // the null check after it. Both as in the original.
             if (__builtin_expect_with_probability(it == locators->m_Locators.end(), 0, 0.75)) {
                 locator = model->m_Obj->addLocator(index);
                 FAKE_VALUE(locator);
@@ -425,7 +419,7 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 }
 
 /** Expands `msgLabel` with `values` and prints it on the text locator `node` of `model`. */
-// FAKE: always_inline: main inlines SetExpandedText and SetExpandedTextAt into every setText/setPartText
+// FAKE: always_inline: the original inlines SetExpandedText and SetExpandedTextAt into every setText/setPartText
 // overload.
 __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
@@ -438,15 +432,15 @@ __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, Sce
 }
 
 /** Prints message `msgLabel` with `values` on node `node` of `model`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values) {
     char16_t text[TEXT_SIZE];
     SetExpandedText(model, root, node, msgLabel, values, text);
 }
 
-/** The same on the layout's own model: the model and its root are read after the expansion. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Prints `msgLabel` with `values` on node `node` of the layout, whose model is read after the expansion. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedText(Layer* layer, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
@@ -462,8 +456,8 @@ inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
     return part != nullptr ? layer->getPartModel(part) : layer->m_Model;
 }
 
-/** The same on the model on locator `part` (or the layout's own). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Prints `msgLabel` with `values` on node `node` of the model on locator `part` (null: the layout's own). */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedTextPart(Layer* layer, const char* part, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
@@ -483,8 +477,8 @@ __attribute__((always_inline)) inline void SetExpandedTextPart(Layer* layer, con
     writer->EndPrint();
 }
 
-/** The same, printed from (x, y), on the layout's own model. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Prints `msgLabel` with `values` from (`x`, `y`) on node `node` of the layout. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
@@ -495,8 +489,8 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const
     writer->EndPrint();
 }
 
-/** The same, printed from (x, y), on the model on locator `part` (or the layout's own). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Prints `msgLabel` with `values` from (`x`, `y`) on node `node` of the model on locator `part` (or the layout). */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedTextPartAt(Layer* layer, const char* part, const char* node,
                                   const char* msgLabel, const msg::pm2::InsertValues& values, f32 x, f32 y,
                                   char16_t* text) {
@@ -517,8 +511,8 @@ __attribute__((always_inline)) inline void SetExpandedTextPartAt(Layer* layer, c
     writer->EndPrint();
 }
 
-/** The same, printed from (x, y). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Prints `msgLabel` with `values` from (`x`, `y`) on node `node` of `model`. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y) {
     char16_t text[TEXT_SIZE];
@@ -534,7 +528,7 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, S
 
 namespace {
 /** Makes value `i` the text `text`, if there is one. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& values, s32 i, const char* text) {
     if (text != nullptr) {
         values.values[i] = msg::Message::Value(text);
@@ -546,8 +540,8 @@ __attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& valu
 UI* Layer::findUI(const char* part, const char* name) {
     BindModel* model;
     if (part == nullptr) {
-        // Kept (possibly original): __builtin_expect: raises findUI(model, name)'s loops above the return block, so MachineSink
-        // gives each loop's null exit its own block and ui stays in the returned register, as in main.
+        // Kept (possibly original): __builtin_expect: a missing model is rare; the original lays the search loops out
+        // that way.
         if (__builtin_expect(m_Model == nullptr, 0) || m_Root == nullptr) {
             return nullptr;
         }
@@ -661,7 +655,7 @@ void Layer::queueAnim(const char* name, s32 channel) {
 }
 
 /** Draws the layer only between its nodes `top` and `bottom`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bottom) {
     if (m_ScissorTop == nullptr) {
         gfx::models::ScissorObj::InitArg arg;
@@ -691,13 +685,12 @@ __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bo
 }
 
 /** Writes the message `msgLabel` to the text node `node`. */
-// FAKE: noinline keeps it from being imported into the callers' units (main's callers reload a std::string
-// node's flag byte after the call: winSettingVibeOpen).
+// FAKE: noinline: the original calls it as a function, and the callers count on nothing it could change.
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
     writer->resetCursor();
-    msg::CalcLabelWidth(writer, msgLabel);
+    msg::PrintLabel(writer, msgLabel);
     writer->EndPrint();
 }
 
@@ -739,12 +732,12 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
     writer->StartPrint();
     writer->resetCursor();
-    msg::CalcLabelWidth(writer, msgLabel);
+    msg::PrintLabel(writer, msgLabel);
     writer->EndPrint();
 }
 
 /** Writes the message `msgLabel` with the given values put in to the text node `node`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel, s32 value0, s32 value1, s32 value2, s32 value3,
                     s32 value4) {
     msg::pm2::InsertValues values;
@@ -757,7 +750,7 @@ __attribute__((noinline)) void Layer::setText(const char* node, const char* msgL
     SetExpandedText(this, node, msgLabel, values, text);
 }
 
-/** The same with up to four numbers. */
+/** Prints `msgLabel` with up to four numbers on node `node` of the model on locator `part` (or the layout). */
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value0, s32 value1,
                         s32 value2, s32 value3) {
     msg::pm2::InsertValues values;
@@ -769,8 +762,8 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
-/** The same with one number. */
-void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value) {
+/** Prints page `page` of message `msgLabel` on node `node` of the model on locator `part` (or the layout). */
+void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 page) {
     msg::pm2::InsertValues values;
     char16_t text[1024];
     s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
@@ -786,7 +779,7 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
     writer->resetCursor();
     writer->StartPrint();
-    msg::CalcPageWidth(writer, msg::AsU16(text), length, value);
+    msg::CalcPageWidth(writer, msg::AsU16(text), length, page);
     writer->EndPrint();
 }
 
@@ -795,7 +788,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
     writer->setOrigin(x, y);
-    msg::CalcLabelWidth(writer, msgLabel);
+    msg::PrintLabel(writer, msgLabel);
     if (msgLabel2 != nullptr) {
         f32 y2 = writer->GetCursorY();
         writer->SetCursorX(x);
@@ -804,7 +797,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
         y2 += lineFeed * writer->GetScaleY() + writer->GetLineSpace();
         writer->SetCursorY(y2);
         writer->m_OriginY = y2;
-        msg::CalcLabelWidth(writer, msgLabel2);
+        msg::PrintLabel(writer, msgLabel2);
     }
     writer->EndPrint();
 }
@@ -821,7 +814,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
     SetExpandedTextAt(this, node, msgLabel, values, x, y, text);
 }
 
-/** The same on a node of the model on locator `part` (null: the layout's own model). */
+/** Prints `msgLabel` with up to four texts from (`x`, `y`) on node `node` of the model on locator `part`. */
 void Layer::setText(const char* part, const char* node, const char* msgLabel, f32 x, f32 y, const char* text0,
                     const char* text1, const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
@@ -864,8 +857,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
             gfx::models::DefaultObj* obj = model->m_Obj;
             UI* found = m_Root->m_UIs;
             if (obj == nullptr) {
-                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the function
-                // and searches with `ui` in the returned register.
+                // FAKE: the weight marks a miss as rare: the original has this loop at the end of the function.
                 if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
                     return nullptr;
                 }
@@ -884,7 +876,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
             return nullptr;
         }();
     }
-    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in main.
+    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in the original.
     FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
@@ -892,7 +884,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
     msg::TextWriter* writer = GetWriter(ui);
     writer->StartPrint();
     writer->resetCursor();
-    msg::CalcLabelWidth(writer, msgLabel.c_str());
+    msg::PrintLabel(writer, msgLabel.c_str());
     writer->EndPrint();
 }
 
@@ -1039,7 +1031,7 @@ void Layer::load() {
 }
 
 /** Whether the layer's files are loaded. Opens the files of its parts once its own file is there. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) bool Layer::isLoaded() {
     if (m_Files.empty()) {
         return false;
@@ -1119,7 +1111,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     }
     f32 lineFeed = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
     f32 scaleY = writer->GetScaleY();
-    // FAKE: keeps the order of the product, as main has it.
+    // FAKE: keeps the order of the product, as in the original.
     FAKE_VALUE_FP(scaleY);
     f32 lineHeight = lineFeed * scaleY;
     writer->SetLineSpace(baseline - lineHeight);
@@ -1129,7 +1121,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
     if (label == nullptr) {
         return;
     }
-    // FAKE: hides the writer, so that its font base is formed only here, as in main.
+    // FAKE: hides the writer, so that its font base is taken only here, as in the original.
     FAKE_VALUE(writer);
     writer->StartPrint();
     writer->SetTextColor(msg::g_Manager->getTextColor(label));
@@ -1138,7 +1130,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
         auto* w = reinterpret_cast<msg::TextWriter*>(__builtin_annotation(reinterpret_cast<uintptr_t>(writer), "fake"));
         w->SetTextColor(msg::GetColorByLabel(part->m_Color));
     }
-    msg::CalcLabelWidth(writer, label);
+    msg::PrintLabel(writer, label);
     writer->EndPrint();
 }
 
@@ -1209,7 +1201,7 @@ static std::unique_ptr<BindModel> NewBindModel(Layer* layer, gfx::models::Defaul
     std::unique_ptr<BindModel> model(bind);
 
     if (layer->m_ExtraSetup) {
-        // FAKE: extend `layer` live range into the branch so it beats `bind` (equal 3728 slots) for x19.
+        // FAKE: an empty use of `layer` decides which of `layer` and `bind` gets the first register.
         FAKE_USE_VOLATILE(layer);
         gfx::models::DefaultObj* modelObj = bind->m_Obj;
         auto it = modelObj->m_Components.find(gfx::VirtualRenderComponent::KIND);
@@ -1311,8 +1303,7 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
 
 /**
  * The SDK's MatrixSetScaleRotateXyz: the rotation (radians about x, then y, then z) with its rows times the
- * scale, as update has it inlined twice. The statement order is main's: it decides the schedule and the
- * registers of the whole block.
+ * scale. The statements are in the original's order.
  */
 inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radian) {
     float32x4_t s, c;
@@ -1495,8 +1486,7 @@ void Layer::update() {
         } else if (y + h >= 1080.0f) {
             h = 1080.0f - y;
         }
-        // FAKE: each destination is taken before its value: clang computes an assignment's right side first,
-        // main converts after reloading the object.
+        // FAKE: each destination is taken before its value, which an assignment would work out first.
         s32& scissorX = m_ScissorTop->m_Scissor[0];
         scissorX = static_cast<s32>(x);
         s32& scissorW = m_ScissorTop->m_Scissor[2];
@@ -1537,10 +1527,8 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
         const char* p = part.c_str();
         const char* n = name.c_str();
         // findUI(part, name) written out, with findPartModel inlined.
-        // FAKE: branch weights, here and in the tests below: with every null test and the end of the part
-        // models unlikely,
-        // the search loops are hot enough that `ui` stays in the returned register and the `part` string's
-        // flag is spilled where it is computed, as in main.
+        // FAKE: branch weights, here and in the tests below: a null and the end of the part models are rare, which
+        // makes the search loops the hot code, as in the original.
         ui = [&]() -> UI* {
             BindModel* model = nullptr;
             if (p == nullptr) {
@@ -1589,7 +1577,7 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
             return nullptr;
         }();
     }
-    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in main.
+    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in the original.
     FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
@@ -1624,10 +1612,8 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
         const char* p = part.c_str();
         const char* n = name.c_str();
         // findUI(part, name) written out, with findPartModel inlined.
-        // FAKE: branch weights, here and in the tests below: with every null test and the end of the part
-        // models unlikely,
-        // the search loops are hot enough that `ui` stays in the returned register and the `part` string's
-        // flag is spilled where it is computed, as in main.
+        // FAKE: branch weights, here and in the tests below: a null and the end of the part models are rare, which
+        // makes the search loops the hot code, as in the original.
         ui = [&]() -> UI* {
             BindModel* model = nullptr;
             if (p == nullptr) {
@@ -1676,7 +1662,7 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
             return nullptr;
         }();
     }
-    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in main.
+    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in the original.
     FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
@@ -1690,11 +1676,11 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
     size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
     // The width is measured for nothing: neither result is used.
     msg::CalcLinesWidth(writer, msg::AsU16(text), length, option0, option1);
-    msg::CalcLabelWidth(writer, style.c_str());
+    msg::PrintLabel(writer, style.c_str());
     writer->EndPrint();
 }
 
-/** The same with one number inserted. */
+/** Prints message `msgLabel` with one number on the node `node`, given as "node" or "part/node". */
 void Layer::setText(const std::string& node, const std::string& msgLabel, s32 value) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -1725,8 +1711,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
             gfx::models::DefaultObj* obj = model->m_Obj;
             UI* found = m_Root->m_UIs;
             if (obj == nullptr) {
-                // FAKE: __builtin_expect_with_probability: main places this loop at the end of the function
-                // and searches with `ui` in the returned register.
+                // FAKE: the weight marks a miss as rare: the original has this loop at the end of the function.
                 if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
                     return nullptr;
                 }
@@ -1745,7 +1730,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
             return nullptr;
         }();
     }
-    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in main.
+    // FAKE: FAKE_VALUE: both arms' results go through this one null test, as in the original.
     FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
@@ -1763,7 +1748,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
 }
 
 /** Lets the layer, or the part at `node`, always face the camera. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void Layer::setBillboard(const char* node) {
     BindModel* model;
     if (node == nullptr) {
@@ -1794,9 +1779,7 @@ BindModel::~BindModel() {
 
 namespace {
 
-// FAKE: main keeps the queue's push_back out of line for queueAnim; libc++ marks push_back
-// exclude_from_explicit_instantiation, so a used member pointer emits it here. Without it queueAnim inlines
-// push_back (760 bytes vs 184).
+// FAKE: a used member pointer, so that push_back exists as a function: the original's queueAnim calls it.
 __attribute__((used)) void (std::vector<ui::Layer::AnimRequest>::*const s_KeepAnimQueuePushBack)(
     ui::Layer::AnimRequest&&) = &std::vector<ui::Layer::AnimRequest>::push_back;
 

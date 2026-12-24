@@ -36,7 +36,6 @@
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
 
-
 // PrintValues, PrintCallbackFunc, WindowParam and the cores (PrintCore, AddCore, AddInsertCore,
 // SelectCore) are declared in msg/pm2.h; the message windows in ui/hud/message_window.h.
 
@@ -53,7 +52,7 @@ std::string g_Voice = "";
 // The sound a selection window plays when it closes (SettingSelectCloseSE).
 std::string g_SelectCloseSE = "";
 // Message indices the field's update walks.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) std::vector<s32> g_MessageIndices;
 
 /** Closes every message window of the battle. */
@@ -71,10 +70,8 @@ void CloseBattleMessages() {
 }  // namespace pm2
 }  // namespace msg
 
-// FAKE: used member pointer: main does not promote push_back's `const s32&` to a value (its battle
-// Print natives load the window after the `end == cap` test), but clang 13's -O3 ArgumentPromotion
-// does so for the per-unit (internal) libc++ push_back as long as every use is a direct call. This
-// non-call use stops it; it also emits an out-of-line copy main does not have.
+// FAKE: a pointer to push_back that nothing uses. It keeps the compiler from passing the index by value, and
+// leaves a copy of the function that the game does not have.
 __attribute__((used)) static void (std::vector<s32>::*const s_KeepMessageIndexPushBack)(const s32&) =
     &std::vector<s32>::push_back;
 
@@ -100,7 +97,7 @@ KEEP_STORES static u32 s_TogeFlags;
 // Where the next message window goes (IndexSet*: one of the fixed positions).
 KEEP_STORES static s32 s_Index;
 // The coins and Monte (star points) a selection window shows by each choice. Separate variables, as
-// the original stores each on its own.
+// the game stores each on its own.
 KEEP_STORES static s32 s_SelectCoin0, s_SelectCoin1, s_SelectCoin2, s_SelectCoin3, s_SelectCoin4,
     s_SelectCoin5, s_SelectCoin6, s_SelectCoin7;
 KEEP_STORES static s32 s_SelectMonte0, s_SelectMonte1, s_SelectMonte2, s_SelectMonte3, s_SelectMonte4,
@@ -244,8 +241,7 @@ static void Print(const as::string& msg) {
         msg::pm2::g_Voice = "";
         s_Index = 0;
         s_VoicePan = 0.0f;
-        // FAKE: FAKE_VALUE: main keeps `index` in a register across the call and spills a pointer
-        // instead; this changes the register allocator's choice to match.
+        // FAKE: no code; keeps `index` at hand across the call.
         FAKE_VALUE(index);
     }
     bool first = as::Context::running()->isFirstCall();
@@ -279,7 +275,7 @@ static void MsgCallback(s32 type) {
  * Fills the first `num` insert values from the natives' arguments: a string inserts the text with that
  * label, the other types their value as an s32.
  */
-// FAKE: always_inline: main has this helper inlined in its callers.
+// FAKE: always_inline: the game has this helper inlined in its callers.
 static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& insertFirst,
                                    const as::Variable& insertSecond, const as::Variable& insertThird, const as::Variable& insertFourth) {
     for (s32 i = 0; i < num; i++) {
@@ -324,18 +320,18 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
 }
 
 /** The address of a copy of `tail`. */
-// FAKE: by-value copy: main passes PrintCore a copy of *pos in a stack slot of its own. Vec3 has a
-// user copy constructor, so the argument is a caller-owned temporary that lives to the end of the
-// full expression (Itanium ABI) and clang 13 gives it no lifetime markers; a local copy shares its
-// slot with Message::Value's buffer (frame 0x500 against 0x510).
+// FAKE: the game passes a copy of *pos in a place of its own on the stack. As a parameter passed by value the
+// copy gets one; a local variable would share it.
 static inline const math::Vec3* TailCopy(math::Vec3 tail) {
     return &tail;
 }
 
-// The body of the *Insert Print natives: on the first call the message takes the insert values
-// from the arguments, then it opens and the native waits until it closes.
-// FAKE: noinline: main calls it out of line from PrintInsert, PrintNpcInsert and PrintCallbackInsert.
-// `pan` is the last parameter: PrintCallbackInsert reads s_VoicePan only after it copies the voice string.
+/**
+ * The body of the *Insert Print natives: on the first call the message takes the insert values from the
+ * arguments, then it opens and the native waits until it closes.
+ */
+// FAKE: noinline: the game calls it out of line from its three natives. `pan` is the last parameter, because
+// PrintCallbackInsert reads s_VoicePan only after it copies the voice's name.
 __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::string& msg, u32* toge,
                                                      const math::Vec3* pos, msg::pm2::PrintCallbackFunc callback,
                                                      const char* speaker, wld::chr::ChrHandle chr, s32 num,
@@ -363,7 +359,7 @@ __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::strin
  * the Toge*, Index* and voice natives made (and `callbackFunc`, when given, as the script function it
  * calls), then it opens and the native waits until it closes.
  */
-// FAKE: always_inline: main has this helper inlined in all callers.
+// FAKE: always_inline: the game has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintField(const as::string& msg, const as::string* callbackFunc,
                                                              bool speakerFromChr, const wld::chr::ChrHandle& chr,
                                                              const as::string* talk, const as::string* stay) {
@@ -581,8 +577,7 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
     f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
-    // FAKE: asm value pin: main forms &npc->m_Name early and spills it, keeping the npc pointer free;
-    // unpinned, the address is sunk to the PrintInsertCore call and npc is spilled.
+    // FAKE: no code; the name's address is worked out here and kept, not the NPC.
     const char* name = npc->m_Name;
     FAKE_VALUE(name);
     std::string voice(msg::pm2::g_Voice.c_str());
@@ -628,7 +623,7 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable insertFi
  * Gives a selection window the settings the SettingSelect* natives made: the coins and star points each
  * time, the cursor, cancel and close sound on the first call.
  */
-// FAKE: always_inline: main has this helper inlined in all Select* callers.
+// FAKE: always_inline: the game has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
     param.monte[0] = s_SelectMonte0;
@@ -831,7 +826,7 @@ static bool IsClose(const as::string& msg) {
  * The body of the Print natives of a partner: as PrintField, but the tail settings stay in place for the
  * next message.
  */
-// FAKE: always_inline: main has this helper inlined in all callers.
+// FAKE: always_inline: the game has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintPartner(const as::string& msg, const as::string* callbackFunc,
                                                                bool exParty, const as::string* talk,
                                                                const as::string* stay) {
@@ -910,7 +905,7 @@ static inline __attribute__((always_inline)) void PrintPartner(const as::string&
 }
 
 /** Has the partner say `msg`, with the motions `talk` and `stay`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, false, &talk, &stay);
 }
@@ -1311,8 +1306,7 @@ static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
         }
     }
     UNITPARTS* parts = unit->getParts(id);
-    // FAKE: asm barrier: keep Clang 13 from assuming `parts` is non-null from `->changeTalkPose()`,
-    // which strips the null exits and peels `getParts`.
+    // FAKE: no code; keeps the tests for missing `parts`, which the call below would otherwise make unneeded.
     FAKE_VALUE(parts);
     return parts;
 }
@@ -1333,8 +1327,8 @@ static inline const char* BattleSpeaker(s32 index) {
  * The message index work of the plain PrintBattle: `indexVar` becomes an integer (as refInt), and the
  * speaker index and the window's work are taken again just before its type is set.
  */
-// FAKE: Variable::refInt written out around an asm barrier: main takes the window's address and the
-// sxtw of `idx` between the clear and the store of the type.
+// FAKE: Variable::refInt written out around an empty statement, so that the window's address and the index
+// are ready between the clearing and the store of the type.
 static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
     indexVar.clear();
     idx = index;
@@ -1345,8 +1339,7 @@ static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVa
 }
 
 /** The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat). */
-// FAKE: as RefBattleIndex: main takes the sxtw of `idx` and the window's address between the clear and
-// the store of the type.
+// FAKE: as RefBattleIndex, with refFloat.
 static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
     frameVar.clear();
     idx = index;
@@ -1361,7 +1354,7 @@ static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVa
  * Index* and voice natives, then it opens as unit `index`'s and its window is added to g_MessageIndices,
  * waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
  */
-// FAKE: always_inline: main has this helper inlined in all battle Print callers.
+// FAKE: always_inline: the game has this helper inlined in all battle Print callers.
 template <bool AutoBlend, bool IsParty, bool HasWaitFrame>
 static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, const char* label, bool isFirst,
                                                                   f32 waitFrame) {
@@ -1374,9 +1367,8 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32& toge0 = togeVar.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
-    // FAKE: asm barrier: PrintBattleParty takes `idx` (the sxtw) between the context fetch for `z`
-    // and its refFloat, as in main (the barrier on the s32 index, then the sxtw), so idx spills
-    // instead of the g_Manager GOT being rematerialised.
+    // FAKE: no code; PrintBattleParty makes its index a 64-bit one here, between the context for `z` and its
+    // refFloat.
     as::Context* zContext = as::Context::current();
     s32 partyIndex = index;
     if (IsParty) {
@@ -1388,9 +1380,8 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32& otherIndex = (IsParty || AutoBlend || Plain) ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
     // AutoBlend's natives fetch the context for the message index here, but take the index after `idx`.
     as::Context* msgContext = AutoBlend ? as::Context::current() : nullptr;
-    // FAKE: asm barrier: for !HasWaitFrame, keep Clang 13's CodeGenPrepare from sinking `sxtw`
-    // (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site (the plain
-    // PrintBattle has its barrier in RefBattleIndex).
+    // FAKE: no code; without a waiting time the index is made a 64-bit one here and not just before
+    // PrintCore.
     s64 idx = IsParty ? partyIdx : index;
     if (AutoBlend) {
         FAKE_VALUE(idx);

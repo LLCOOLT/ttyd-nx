@@ -1,4 +1,4 @@
-// ui::hud::TouRanking, the ranking window of the Glitz Pit (unit ui/hud/tou_ranking).
+// ui::hud::TouRanking, the ranking window of the Glitz Pit.
 
 #include "ui/hud/items.h"
 
@@ -30,7 +30,7 @@ namespace hud {
 namespace {
 
 /** Stops the rank icon (channel 1) of `unit`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
     if (!unit.m_Parts.empty()) {
         if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
@@ -40,7 +40,7 @@ inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
 }
 
 /** Puts the rank icon (channel 1) of `unit` on `frame`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void SetRankIconFrame(Layer& unit, f32 frame) {
     if (!unit.m_Parts.empty()) {
         if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
@@ -165,7 +165,7 @@ const char* RankingTypeAnim(s32 row) {
 namespace {
 
 /** The keys of `mask` held in `pad`. */
-// FAKE: main tests the masked keys with `and; cbz` and `and; cmp`, not `tst`.
+// FAKE: the masked keys go through a value of their own before the test, as in the original.
 inline u32 MaskPad(u32 pad, u32 mask) {
     u32 keys = pad & mask;
     FAKE_VALUE(keys);
@@ -173,7 +173,7 @@ inline u32 MaskPad(u32 pad, u32 mask) {
 }
 
 /** Shows every part of `layer` (Layer::show inlined). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
@@ -187,7 +187,7 @@ inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
 }
 
 /** Hides every part of `layer` (Layer::hide inlined). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
@@ -201,7 +201,7 @@ inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
 }
 
 /** The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer& layer, const char* part) {
     gfx::lct::Locator* locator = layer.findLocator(part);
     if (locator == nullptr) {
@@ -215,7 +215,7 @@ inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer
 /** Has every row's layout set up once it has loaded. */
 void TouRanking::buildModel() {
     const char* name = m_Type != 0 ? "Btn_Select_Arena" : "Unit_Select_Arena";
-    // FAKE: a count of its own, held opaque: main counts down before it moves to the next row.
+    // FAKE: a count of its own, hidden from the compiler: the original counts down before it moves to the next row.
     s64 n = ROW_COUNT;
     for (s32 i = 0; n != 0; --n, i++) {
         FAKE_VALUE(n);

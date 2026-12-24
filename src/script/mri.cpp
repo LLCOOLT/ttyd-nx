@@ -1,4 +1,4 @@
-// The script namespace `mri`: the Great Tree's jabbi lines and the punis' victory.
+// The script namespace `mri`: the Great Tree's Jabbi lines and the Punies' victory.
 
 #include "as/context.h"
 #include "as/register.h"
@@ -9,7 +9,7 @@
 
 using mri::Puni;
 
-/** The state function of a jabbi in a line: keep close to the one in front. */
+/** The state function of a Jabbi in a line: keep close to the one in front. */
 static void FollowLeader(Puni* puni) {
     math::Vec3 diff;
     diff = puni->m_Leader->m_Pos - puni->m_Pos;
@@ -28,10 +28,10 @@ static void FollowLeader(Puni* puni) {
     }
 }
 
-/** The move function of a jabbi in a line. */
+/** The move function of a Jabbi in a line. */
 static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
 
-/** The state function of a puni that jumps for joy (PuniWinAttack). */
+/** The state function of a Puni that jumps for joy (PuniWinAttack). */
 static void WinJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         u64 now = pouch::g_PouchData->fieldTime;
@@ -59,12 +59,12 @@ static void WinJump(Puni* puni) {
         return;
     }
     puni->m_SubMode = 0;
-    puni->m_Mode = 0x1c;
-    puni->m_Anim = 3;
+    puni->m_Mode = mri::PUNI_MODE_POINT;
+    puni->m_Anim = mri::POSE_WLK2_NUM;
     puni->m_Pos.set_y(puni->m_JumpBaseY);
 }
 
-/** Hides every jabbi that is out. */
+/** Hides every Jabbi that is out. */
 static void TogeEnterInit() {
     s64 i;
     size_t offset = sizeof(Puni) * mri::TEKI_NUM;
@@ -73,8 +73,8 @@ static void TogeEnterInit() {
         Puni& toge = mri::PuniAt(offset);
         if (toge.m_Flags & mri::PUNI_FLAG_Active) {
             toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            toge.m_Mode = 0x21;
-            toge.m_Anim = 0;
+            toge.m_Mode = mri::PUNI_MODE_CUSTOM;
+            toge.m_Anim = mri::POSE_NOM_NUM;
             toge.m_Flags &= ~mri::PUNI_FLAG_Option;
         }
         offset += sizeof(Puni);
@@ -83,7 +83,7 @@ static void TogeEnterInit() {
     as::Context::current()->done();
 }
 
-/** Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`. */
+/** Lines the Jabbies child_start to child_end up behind the Jabbi `parent`, at `pos`. */
 static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s32 child_end) {
     math::Vec3 at = pos;
     s16 parentIndex = parent;
@@ -97,7 +97,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_MoveFunc = nullptr;
     leader.m_Pos = at;
     leader.m_Side = leader.m_Number;
-    leader.m_Anim = 2;
+    leader.m_Anim = mri::POSE_WLK_NUM;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
     if (ok) {
         // FAKE: the annotation hides `static_cast<s32>(parentIndex)` from the optimiser.
@@ -108,7 +108,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
         Puni& child = mri::g_Punis[i];
         child.m_StateFunc = FollowLeader;
         child.m_MoveFunc = TurnInLine;
-        child.m_Anim = 2;
+        child.m_Anim = mri::POSE_WLK_NUM;
         child.m_Pos = at;
         child.m_Flags |= mri::PUNI_FLAG_Parent;
         s16 order = 10000;
@@ -137,13 +137,13 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
 /** Breaks up the line of `parent` and its children. */
 static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
     Puni& leader = mri::g_Punis[parent];
-    leader.m_Anim = 0;
+    leader.m_Anim = mri::POSE_NOM_NUM;
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
     leader.m_Flags &= ~mri::PUNI_FLAG_Parent;
     for (s32 i = child_start; i <= child_end; i++) {
         Puni& child = mri::g_Punis[i];
-        child.m_Anim = 0;
+        child.m_Anim = mri::POSE_NOM_NUM;
         child.m_StateFunc = nullptr;
         child.m_MoveFunc = nullptr;
         child.m_Flags &= ~mri::PUNI_FLAG_Parent;
@@ -151,7 +151,7 @@ static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
     as::Context::current()->done();
 }
 
-/** Heals the punis; those still standing take the victory pose. */
+/** Heals the Punies; those still standing take the victory pose. */
 static void PuniWinInit() {
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     s64 i = 0;
@@ -159,9 +159,9 @@ static void PuniWinInit() {
         Puni& puni = mri::PuniAt(offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             if (puni.m_Hp > 0) {
-                puni.m_Mode = 7;
+                puni.m_Mode = mri::PUNI_MODE_ATTACK;
                 puni.m_SubMode = 2;
-                puni.m_Anim = 1;
+                puni.m_Anim = mri::POSE_NOM2_NUM;
             }
             puni.m_Hp = puni.m_MaxHp;
             puni.m_Roll = 0.0f;
@@ -175,7 +175,7 @@ static void PuniWinInit() {
     as::Context::current()->done();
 }
 
-/** The punis rush from `start` to `end`; the jumpers jump. */
+/** The Punies rush from `start` to `end`; the jumpers jump. */
 static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_WinState = 2;
@@ -190,15 +190,15 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
         Puni& puni = mri::PuniAt(offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             mri::ResetPuni(&puni);
-            puni.m_Anim = 3;
+            puni.m_Anim = mri::POSE_WLK2_NUM;
             puni.m_SubMode = 0;
             if (puni.m_Flags & mri::PUNI_FLAG_Dead) {
                 puni.m_Flags &= ~mri::PUNI_FLAG_Dead;
-                puni.m_Mode = 0x21;
+                puni.m_Mode = mri::PUNI_MODE_CUSTOM;
                 puni.m_StateFunc = WinJump;
                 puni.m_MoveFunc = mri::MovePuniDefault;
             } else {
-                puni.m_Mode = 0x1c;
+                puni.m_Mode = mri::PUNI_MODE_POINT;
             }
         }
         offset += sizeof(Puni);
@@ -207,9 +207,9 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     as::Context::current()->done();
 }
 
-/** The punis gather around `start` and set off for `end`. */
+/** The Punies gather around `start` and set off for `end`. */
 static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
-    mri::g_PuniSystem->m_Attack = 0;
+    mri::g_PuniSystem->m_Attack = mri::PUNI_MODEALL_NORMAL;
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     s64 i = 0;
     while (i < mri::MIKATA_KAZU) {
@@ -231,8 +231,8 @@ static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
             puni.m_MoveStart.set_x(x + end.get_x());
             puni.m_MoveStart.set_y(end.get_y());
             f32 endZ = end.get_z();
-            puni.m_Anim = 0;
-            puni.m_Mode = 0x22;
+            puni.m_Anim = mri::POSE_NOM_NUM;
+            puni.m_Mode = mri::PUNI_MODE_FREE;
             puni.m_SubMode = 0;
             puni.m_MoveStart.set_z(z + endZ);
         }

@@ -1,4 +1,5 @@
-// gfx::CaptureFloor.
+// gfx::CaptureFloor: pictures of the turning floors of a train map, taken from above, which the floors show
+// while they turn: four pairs of 128x128 textures. The textures are named after their formats.
 
 #include "gfx/capture_floor.h"
 
@@ -73,7 +74,7 @@ CaptureFloor::~CaptureFloor() {
 /** The time-of-day nodes of the train's map models, by GSW_RSH_TIME_ZONE. */
 static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
 
-/** Hides the train map's nodes `zone` does not show. */
+/** Hides the node `node` of the train's map models. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void HideTrainNode(const std::string& node) {
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -230,7 +231,6 @@ static void ShowTrain00() {
         ChangeTrainAnime("C1_noon");
         pouch::GswEvent event;
         if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
-            // CompareNo doesn't use its object, so none is set.
             const pouch::GswEvent* gsw;
             if (static_cast<u32>(gsw->CompareNo(as::string("STG6_46").c_str())) <= 1) {
                 ChangeTrainAnime("C5_moamoa");
@@ -307,8 +307,7 @@ void CaptureFloor::calc() {
         if (camera->current()->m_UseRoad) {
             camera->current()->m_UseRoad = false;
         }
-        // FAKE: the state is read through a volatile pointer: the original loads it again after the test
-        // above, where GVN would reuse the test's.
+        // FAKE: the state is read through a volatile pointer, so that it is read again after the test above.
         wld::cam::MainCamera* state =
             const_cast<wld::cam::MainCamera* volatile*>(camera->m_States)[camera->m_Level];
         state->m_View->m_Eye._v = eye;
@@ -387,8 +386,8 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
 }
 
 /**
- * One map object of the map's placement data ("wld::fld::data::s_disposMobj", 0x158 bytes; only what
- * findFloorMobjs reads is mapped).
+ * One map object of the map's placement data ("wld::fld::data::s_disposMobj"); only what findFloorMobjs reads
+ * has a name.
  */
 struct DisposMobj {
     u8 pad_0[0x8];
@@ -613,9 +612,7 @@ void CaptureFloor::initializeTextures() {
             for (s32 sampler = 0; sampler < samplerCount; sampler++) {
                 const nn::g3d::ResMaterial* res = material->GetResource();
                 const char* samplerName = res->GetSamplerDic() != nullptr ? res->GetSamplerName(sampler) : nullptr;
-                // FAKE: the original keeps the null name of a missing sampler dictionary into strcmp; the
-                // libcall's nonnull arguments let SimplifyCFG drop that path here (as
-                // gfx::VatComponent::beginShape).
+                // FAKE: FAKE_VALUE has no effect; it keeps the case of a missing sampler name.
                 FAKE_VALUE(samplerName);
                 if (std::strcmp(samplerName, "_a0") == 0) {
                     BindTexture(material, sampler, m_Textures[TEXTURE_COLOR][floor]);

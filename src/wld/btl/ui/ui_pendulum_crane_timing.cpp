@@ -1,4 +1,4 @@
-// The display of the timed press on a swinging gauge (unit wld/btl/ui/ui_pendulum_crane_timing).
+// The display of the timed press on a swinging gauge.
 
 #include "wld/btl/ui/ui_pendulum_crane_timing.h"
 

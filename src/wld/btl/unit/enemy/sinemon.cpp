@@ -1,4 +1,4 @@
-// The battle unit data file enemy/sinemon: fixed data for the battle data module.
+// The battle unit data file enemy/sinemon (Moon Cleft): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +16,7 @@ data::BATTLEDATA sinemon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_sinemon("ENEMY_SINEMON_BASIC_PARAM", 0x40000, "ENEMY_SINEMON_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_sinemon("ENEMY_SINEMON_BASIC_PARAM", UNITATTR_Leader, "ENEMY_SINEMON_REGIST_STATUS", 1,
                                "btl_sinemon_parts", "btl_sinemon_init_event", sinemon_data_table);
 
 }  // namespace enemy

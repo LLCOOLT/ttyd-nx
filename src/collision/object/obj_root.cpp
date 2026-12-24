@@ -9,7 +9,7 @@
 namespace collision {
 namespace object {
 
-/** The entry the searches return when there is no shape of the name: m_Active is false. */
+/** Makes the entry the searches return when there is no shape of the name: m_Active is false. */
 static hit::ShapeObj MakeEmptyShape() {
     hit::ShapeObj empty;
     empty.m_Active = false;
@@ -33,6 +33,7 @@ static Iterator FindByName(Iterator begin, Iterator end, std::string_view name) 
     return end;
 }
 
+/** The shape called `name`, or an empty entry whose m_Active is false. */
 hit::ShapeObj* ObjRoot::FindShape(std::string_view name) {
     auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
     if (it != m_Shapes.end() && *it != nullptr) {
@@ -41,6 +42,7 @@ hit::ShapeObj* ObjRoot::FindShape(std::string_view name) {
     return &EmptyShape();
 }
 
+/** The shape called `name`, or an empty entry whose m_Active is false. */
 const hit::ShapeObj* ObjRoot::FindShape(std::string_view name) const {
     auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
     if (it != m_Shapes.end() && *it != nullptr) {
@@ -66,8 +68,8 @@ void ObjRoot::updateBounds() {
             hit::ShapeObj* context = shape;
             COLLISION_VISIT_SHAPE(hit::CalcShapeBounds, shape->m_ShapeKind, body, &context);
         } else {
-            shape->m_HitPos = owner->m_BoundsCenter;
-            shape->m_HitDistance = owner->m_BoundsRadius;
+            shape->m_BoundsCenter = owner->m_BoundsCenter;
+            shape->m_BoundsRadius = owner->m_BoundsRadius;
         }
     }
     if (m_Dirty) {
@@ -92,9 +94,9 @@ void ObjRoot::updateBounds() {
             if (!shape->m_Enabled || !shape->m_Active) {
                 continue;
             }
-            math::Vec3 d = shape->m_HitPos - m_BoundsCenter;
+            math::Vec3 d = shape->m_BoundsCenter - m_BoundsCenter;
             f32 radius = m_BoundsRadius;
-            f32 other = shape->m_HitDistance;
+            f32 other = shape->m_BoundsRadius;
             if (radius != 0.0f && other != 0.0f) {
                 f32 gap = radius - other;
                 f32 gapSquared = gap * gap;
@@ -116,8 +118,8 @@ void ObjRoot::updateBounds() {
             }
             // One sphere holds the other (or one is empty): keep the larger.
             if (radius < other) {
-                m_BoundsCenter = shape->m_HitPos;
-                m_BoundsRadius = shape->m_HitDistance;
+                m_BoundsCenter = shape->m_BoundsCenter;
+                m_BoundsRadius = shape->m_BoundsRadius;
             }
         }
         m_Changed = false;
@@ -127,16 +129,18 @@ void ObjRoot::updateBounds() {
                                  math::Vec3(m_Matrix._m.val[1]).LengthSquared(),
                                  math::Vec3(m_Matrix._m.val[2]).LengthSquared()});
     f32 scale = std::sqrt(scaleSquared);
-    m_PrevBoundsCenter = m_Matrix.Transform(m_BoundsCenter);
-    m_PrevBoundsRadius = m_BoundsRadius * scale;
+    m_WorldBoundsCenter = m_Matrix.Transform(m_BoundsCenter);
+    m_WorldBoundsRadius = m_BoundsRadius * scale;
 }
 
+/** Appends `shape` and returns it. */
 hit::ShapeObj* ShapeList::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
     m_Items.push_back(std::move(shape));
     return m_Items.back().get();
 }
 
-// FAKE: noinline: main calls it out of line from its cross-TU callers.
+/** The shape called `name`, or null. */
+// FAKE: noinline: the game calls it from other files.
 __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
     if (it == m_Items.end()) {
@@ -145,6 +149,7 @@ __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view na
     return it->get();
 }
 
+/** Deletes the shape called `name`; false when there is none. */
 bool ShapeList::RemoveShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
     if (it == m_Items.end()) {

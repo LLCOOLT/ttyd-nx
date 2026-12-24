@@ -1,4 +1,4 @@
-// The battle unit data file enemy/patamet: fixed data for the battle data module.
+// The battle unit data file enemy/patamet (Parabuzzy): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,8 @@ data::BATTLEDATA patamet_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_patamet("ENEMY_PATAMET_BASIC_PARAM", 0x4, "ENEMY_MET_REGIST_STATUS", 1, "btl_patamet_parts",
-                               "btl_patamet_init_event", patamet_data_table);
+data::UNITFIXDATA unit_patamet("ENEMY_PATAMET_BASIC_PARAM", UNITATTR_Fly, "ENEMY_MET_REGIST_STATUS", 1,
+                               "btl_patamet_parts", "btl_patamet_init_event", patamet_data_table);
 
 }  // namespace enemy
 }  // namespace unit

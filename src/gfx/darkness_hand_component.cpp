@@ -1,4 +1,5 @@
-// gfx::DarknessHandComponent.
+// gfx::DarknessHandComponent: draws a model's shapes with the "darkness_hand" shader of the "forward" archive
+// (chr::SetupDarknessEvent).
 
 #include "gfx/darkness_hand_component.h"
 

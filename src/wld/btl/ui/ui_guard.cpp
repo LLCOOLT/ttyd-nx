@@ -1,5 +1,5 @@
-// The guard and counter button display (unit wld/btl/ui/ui_guard), and the frame of the command menu's tattle
-// list, which main places after it.
+// The guard and counter button display, and the frame of the command menu's tattle list, whose code follows it in
+// the original.
 
 #include "wld/btl/ui/ui_guard.h"
 
@@ -83,12 +83,12 @@ void UIGuard::update() {
             m_GlowTimer -= pouch::g_PouchData->fieldTimeStep;
         }
         switch (ac->m_ResultACDefence) {
-        case 4:
+        case ac::DFACRESULT_SUCCESS:
             if (ac->m_GuardLectureMode || ac->m_GuardButtonMode) {
                 m_GlowTimer = 20.0f;
             }
             break;
-        case 5:
+        case ac::DFACRESULT_COUNTER:
             if (ac->m_CounterLectureMode || ac->m_CounterButtonMode) {
                 m_GlowTimer = 20.0f;
             }
@@ -222,10 +222,10 @@ const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 /** The disabled button under the cursor of an open list plays its push. */
 inline void PushDisabledButtons(ui::UICommandList* list) {
     switch (list->m_State) {
-    case 0:
-    case 6:
-    case 7:
-        return;  // off, closing or closed
+    case ui::COMMAND_LIST_STATE_NONE:
+    case ui::COMMAND_LIST_STATE_OUT:
+    case ui::COMMAND_LIST_STATE_END:
+        return;
     }
     ui::UICommandListEntries* entries = list->m_Entries;
     for (s64 i = 0; i < entries->m_Num && i < 7; i++) {

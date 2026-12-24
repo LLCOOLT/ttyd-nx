@@ -33,8 +33,7 @@ void Wait::update(Item* item) {
     u32 hit = item->m_HitPlaceFlags;
     u32 reaction = item->m_ReactionFlags;
     item->m_Vanish.update(item);
-    // FAKE: branch weights: main lays the blocked return out as the fall-through and treats the
-    // fall below as cold (Item::changeState tail-called, not inlined).
+    // FAKE: a branch hint: the blocked touch is the common case and the fall below the rare one.
     if (__builtin_expect_with_probability((hit & reaction & ITEM_TOUCH_BLOCK_MASK) != 0, 1, 0.8)) {
         return;
     }

@@ -784,7 +784,7 @@ void GfxObj::initialize() {
     SetFrameBuffer(sceneEarlyForward, gfx::g_Manager->m_FrameBuffer);
     m_SceneEarlyForward->m_CollectMask = 2;
     m_SceneEarlyForward->m_DrawsScene = false;
-    m_SceneEarlyForward->m_PicksLateElements = true;
+    m_SceneEarlyForward->m_PicksEarlyPass = true;
     gfx::SceneObjForwardDefault* fldForwardDefault = AddRenderObj<gfx::SceneObjForwardDefault>("fldForwardDefault", 0x88);
     m_FldForwardDefault = fldForwardDefault;
     fldForwardDefault->m_ModelScene = m_Scenes[0].m_SceneObj;
@@ -920,7 +920,7 @@ void GfxObj::initialize() {
     gfx::EffectDrawObj* eftMaskDeferred = AddRenderObj<gfx::EffectDrawObj>("eftMaskDeferred", 0x2f, 0x80u);
     m_EftMaskDeferred = eftMaskDeferred;
     SetFrameBuffer(eftMaskDeferred, gfx::g_Manager->m_GBuffer);
-    m_EftMaskDeferred->setupMeshMask(static_cast<gfx::SpecialMaskFlag>(0x10));
+    m_EftMaskDeferred->setupMeshMask(gfx::RENDER_CATEGORY_EFFECT_MASK);
     m_EftFakeShadow = AddRenderObj<gfx::EffectDrawObjFakeShadow>("eftFakeShadow", 0x2f);
     gfx::EffectDrawObj* eftSilhouetteEffect = AddRenderObj<gfx::EffectDrawObj>("eftSilhouetteEffect", 0x80, 0x800u);
     m_EftSilhouetteEffect = eftSilhouetteEffect;
@@ -934,7 +934,7 @@ void GfxObj::initialize() {
     gfx::EffectDrawObj* eftMaskForward = AddRenderObj<gfx::EffectDrawObj>("eftMaskForward", 0x80, 0x10000u);
     m_EftMaskForward = eftMaskForward;
     SetFrameBuffer(eftMaskForward, gfx::g_Manager->m_FrameBuffer);
-    m_EftMaskForward->setupMeshMask(static_cast<gfx::SpecialMaskFlag>(0x10));
+    m_EftMaskForward->setupMeshMask(gfx::RENDER_CATEGORY_EFFECT_MASK);
     gfx::EffectDrawObj* eftForwardPreModel = AddRenderObj<gfx::EffectDrawObj>("eftForwardPreModel", 0x80, 0x100u);
     m_EftForwardPreModel = eftForwardPreModel;
     SetFrameBuffer(eftForwardPreModel, gfx::g_Manager->m_FrameBuffer);
@@ -1004,8 +1004,8 @@ void GfxObj::initialize() {
     m_SilhouetteResolver = resolver;
     resolver->setHiddenByScript(true);
     m_PlayerSilhouette = AddRenderObj<gfx::filters::Silhouette>(
-        "PlayerSilhouette", 0xc0, static_cast<gfx::CollectType>(0xd), static_cast<gfx::SpecialMaskFlag>(8),
-        static_cast<gfx::SpecialMaskFlag>(0), 0x40, true);
+        "PlayerSilhouette", 0xc0, gfx::COLLECT_TYPE_SILHOUETTE, gfx::RENDER_CATEGORY_PLAYER_SILHOUETTE,
+        gfx::RENDER_CATEGORY_DEFAULT, 0x40, true);
     // Draws the deferred effects before the player's silhouette, from the effect object's camera.
     SetFunctionFrom([this](gfx::CommandBuffer& cmd) {
         if (m_EftDeferred->isHidden()) {
@@ -1056,13 +1056,13 @@ void GfxObj::initialize() {
     });
     SetLinkedObj(m_PlayerSilhouette, m_SilhouetteResolver);
     gfx::filters::Silhouette* eventSilhouette = AddRenderObj<gfx::filters::Silhouette>(
-        "EventSilhouette", 0xc0, static_cast<gfx::CollectType>(0xe), static_cast<gfx::SpecialMaskFlag>(9),
-        static_cast<gfx::SpecialMaskFlag>(0xa), 0, false);
+        "EventSilhouette", 0xc0, gfx::COLLECT_TYPE_EVENT_SILHOUETTE, gfx::RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE,
+        gfx::RENDER_CATEGORY_EVENT_SILHOUETTE_TARGET, 0, false);
     m_EventSilhouette = eventSilhouette;
     eventSilhouette->m_LinkedObj = m_SilhouetteResolver;
     gfx::filters::Silhouette* eventSilhouette2 = AddRenderObj<gfx::filters::Silhouette>(
-        "EventSilhouette2", 0xc0, static_cast<gfx::CollectType>(0xe), static_cast<gfx::SpecialMaskFlag>(0xb),
-        static_cast<gfx::SpecialMaskFlag>(0xc), 0, false);
+        "EventSilhouette2", 0xc0, gfx::COLLECT_TYPE_EVENT_SILHOUETTE, gfx::RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE2,
+        gfx::RENDER_CATEGORY_EVENT_SILHOUETTE_TARGET2, 0, false);
     m_EventSilhouette2 = eventSilhouette2;
     eventSilhouette2->m_IsVisible = false;
     eventSilhouette2->setHiddenByScript(true);
@@ -1332,19 +1332,20 @@ void GfxObj::initialize() {
     HideByParams(monitor);
 
     // The planar shadows of the field's 2D layer, drawn by its element manager's hook before the
-    // elements of shader 0x31 that sort first.
+    // planar shadow receivers that sort first.
     gfx::PlanarShadowReceiver* planarShadow =
         AddRenderObj<gfx::PlanarShadowReceiver>("PlanarShadowReceiver_2d", 0xef);
     m_PlanarShadowReceiver2d = planarShadow;
     planarShadow->m_Scene = m_Scenes[0].m_SceneObj2d;
     planarShadow->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer).get();
-    SetFunction(
-        m_Scenes[0].m_SceneObj2d->m_ElementManager->m_DrawHook,
-        [this](gfx::CommandBuffer& cmd, const gfx::element::Element* element, gfx::SubRenderPass pass) {
-            if (pass != gfx::SUB_RENDER_PASS_DEPTH && element->m_ShaderType == 0x31 && element->m_SortOrder == 0) {
-                m_PlanarShadowReceiver2d->drawEx(cmd);
-            }
-        });
+    SetFunction(m_Scenes[0].m_SceneObj2d->m_ElementManager->m_DrawHook,
+                [this](gfx::CommandBuffer& cmd, const gfx::element::Element* element, gfx::SubRenderPass pass) {
+                    if (pass != gfx::SUB_RENDER_PASS_DEPTH &&
+                        element->m_RenderCategory == gfx::RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER &&
+                        element->m_SortOrder == 0) {
+                        m_PlanarShadowReceiver2d->drawEx(cmd);
+                    }
+                });
     dofBuffer.reset();
 
     m_FinalObj = gfx::g_Manager->m_Renderer->find<gfx::FinalObj>("Final");

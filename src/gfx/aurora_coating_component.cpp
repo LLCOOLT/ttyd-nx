@@ -1,4 +1,5 @@
-// gfx::AuroraCoatingComponent.
+// gfx::AuroraCoatingComponent: draws chosen shapes of a model with the "aurora_coating" shading model of the
+// "aurora_sheet" archive and writes its settings to their effect and clip parameters.
 
 #include "gfx/aurora_coating_component.h"
 
@@ -58,7 +59,7 @@ void AuroraCoatingComponent::calc() {
 
 /** Loads m_Shader for the shapes of m_Shapes drawn with variant 0. */
 void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (m_Shapes[shapeIndex] && shaderType == 0) {
+    if (m_Shapes[shapeIndex] && shaderType == MODEL_SHADER_BASE) {
         m_Shader->m_Program->Load(&buffer.current());
     }
 }
@@ -96,7 +97,7 @@ void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeInde
     m_Shader->selectProgram();
 }
 
-/** The scope's property and name from the startup data; the archive reads or writes it. */
+/** Reads or writes `scope` with its name through an archive over its property set of the startup data. */
 template <typename Scope>
 static inline void FindEffect(Scope& scope, const char* id, size_t length, bool immediate) {
     std::string& name = scope.name;

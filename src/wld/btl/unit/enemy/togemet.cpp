@@ -1,4 +1,4 @@
-// The battle unit data file enemy/togemet: fixed data for the battle data module.
+// The battle unit data file enemy/togemet (Spike Top): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -35,8 +35,8 @@ data::BATTLEDATA togemet_data_table_ceil[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_togemet("ENEMY_TOGEMET_BASIC_PARAM", 0, "ENEMY_TOGEMET_REGIST_STATUS", 1, "btl_togemet_parts",
-                               "btl_togemet_init_event", togemet_data_table);
+data::UNITFIXDATA unit_togemet("ENEMY_TOGEMET_BASIC_PARAM", UNITATTR_NULL, "ENEMY_TOGEMET_REGIST_STATUS", 1,
+                               "btl_togemet_parts", "btl_togemet_init_event", togemet_data_table);
 
 }  // namespace enemy
 }  // namespace unit

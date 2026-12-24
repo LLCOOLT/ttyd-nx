@@ -213,13 +213,13 @@ void SrtBind::apply() {
     if (!m_IsBound) {
         return;
     }
-    // FAKE: the whole byte m_BindFlags is in, not the 3-bit field: the original masks it at each use.
+    // FAKE: the whole byte that holds m_BindFlags, not the 3-bit field.
     u8 flags = *(reinterpret_cast<const u8*>(&m_IsBound) - 1);
     *m_OwnerDirty = true;
     if ((m_BindFlags & 7) == 0) {
         return;
     }
-    // FAKE: alignas(8) on two of the rows puts the four where the original has them on the stack.
+    // FAKE: alignas(8) decides where the four rows lie on the stack.
     alignas(8) nn::util::Float3 boneX;
     nn::util::Float3 boneY;
     alignas(8) nn::util::Float3 boneZ;
@@ -240,16 +240,14 @@ void SrtBind::apply() {
     nn::util::Float3 y;
     nn::util::Float3 z;
     nn::util::Float3 w;
-    // FAKE: the annotation (no code) keeps the test on the inverted flags, as the original's mvn + tst;
-    // otherwise it becomes a compare of the switch's value with 7.
+    // FAKE: the test is written on the inverted flags; __builtin_annotation has no effect.
     s32 missing = __builtin_annotation(~static_cast<s32>(flags), "fake");
     if ((missing & 7) != 0) {
         switch (static_cast<u64>(flags) & 7) {
         case 0:
             return;
         case 1: {  // translation
-            // FAKE: w's y comes from the row's vector here and from the stored row in case 5: the original
-            // moves the pair to a general register once more in this case.
+            // FAKE: w's y comes from the row's vector here and from the stored row in case 5.
             u64 xy = GetXy(row3);
             x.x = 1.0f;
             y.x = 0.0f;
@@ -314,7 +312,7 @@ void SrtBind::apply() {
         case 5: {  // scale and translation
             AxisScales scales;
             scales.x = InverseLength(boneX.x, boneY.x, boneZ.x);
-            // FAKE: read between the lengths, where the original has the shift.
+            // FAKE: read here, between the lengths.
             u32 wy = static_cast<u32>(LoadXy(boneW) >> 32);
             scales.y = InverseLength(boneX.y, boneY.y, boneZ.y);
             scales.z = InverseLength(boneX.z, boneY.z, boneZ.z);
@@ -352,10 +350,8 @@ void SrtBind::apply() {
     m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, bind);
 }
 
-// FAKE: the bodies of ~ChrHandle (src/wld/chr/chr_handle.cpp) and ~SrtOrderModelObjBind (src/gfx/srt.cpp)
-// under their own symbols, only for inlining (gnu_inline: never emitted here). With them the deleting
-// destructor drops both vptr stores before the builtin delete. Inline destructors in the classes would also
-// move the vtables into this file.
+// FAKE: the destructors of ChrHandle (src/wld/chr/chr_handle.cpp) and SrtOrderModelObjBind (src/gfx/srt.cpp)
+// again, under their own symbols and only for inlining (gnu_inline: no code comes from here).
 extern "C" const void* const SrtOrderModelObjBind_Vtable[]
     __asm__("_ZTVN3gfx20SrtOrderModelObjBindE");
 extern "C" void SrtOrderModelObjBind_Destruct(const void** self) noexcept

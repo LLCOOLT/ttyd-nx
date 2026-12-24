@@ -1,4 +1,4 @@
-// The battle unit data file enemy/ice_pakkun: fixed data for the battle data module.
+// The battle unit data file enemy/ice_pakkun (Frost Piranha): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,7 +27,7 @@ data::BATTLEDATA ice_pakkun_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_ice_pakkun("ENEMY_ICE_PAKKUN_BASIC_PARAM", 0, "ENEMY_ICE_PAKKUN_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_ice_pakkun("ENEMY_ICE_PAKKUN_BASIC_PARAM", UNITATTR_NULL, "ENEMY_ICE_PAKKUN_REGIST_STATUS", 1,
                                   "icePakkun_parts", "icePakkun_init_event", ice_pakkun_data_table);
 
 }  // namespace enemy

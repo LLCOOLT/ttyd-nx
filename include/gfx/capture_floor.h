@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::CaptureFloor (RTTI name): captures the floor into four pairs of 128x128 textures. The members are
+// gfx::CaptureFloor: captures the floor into four pairs of 128x128 textures. The members are
 // named after the texture formats.
 
 #include "gfx/render_obj.h"

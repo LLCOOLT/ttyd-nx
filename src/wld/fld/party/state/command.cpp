@@ -41,8 +41,7 @@ namespace {
 
 /** The last partner of the party manager's list (a copy of the list is made), or null. */
 inline Party* LastParty() {
-    // FAKE: union with std::list<void*> forces a bitcast around getPartyList()'s sret, triggering
-    // SROA's foldGEPPhi (`str [x9, #8]!`) and keeping the empty-list back() load (`[sp, #0x18]`).
+    // FAKE: the list sits in a union with one of another type, so that its last entry is read again.
     union ListStorage {
         std::list<void*> raw;
         std::list<Party*> list;
@@ -55,6 +54,14 @@ inline Party* LastParty() {
     return last;
 }
 
+// Set in the partner's m_HitCheckFlags for as long as its ability is used; nothing tests it (name invented).
+const u32 CHECK_FLAG_ABILITY = 0x800000;
+// The partners whose ability takes them away from Mario, as bits: the one behind follows Mario meanwhile.
+const u32 ABILITY_AWAY_PARTIES =
+    1u << pouch::PARTY_NOKOTARO | 1u << pouch::PARTY_BARREL | 1u << pouch::PARTY_CHUCHULINA;
+// The attribute of the ground that ends the ability (name invented).
+const u64 ATTRIBUTE_ABILITY_END = 1ull << 53;
+
 }  // namespace
 
 Command::Command(const char* name, s32 id) : State(name, id) {}
@@ -64,8 +71,7 @@ void Command::enter(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     as::Context* hello = mario->m_PartyEvent.get();
     if (hello != nullptr && hello->m_State == as::Context::STATE_RUNNING) {
-        // FAKE: stops EarlyCSE/GVN from hoisting &m_PartyEvent before the serial/state checks
-        // (keeps m_Serial loaded from x0 and &m_PartyEvent computed inside).
+        // FAKE: keeps the event's address from being formed before the tests of the handle.
         player::Player* m = mario;
         FAKE_VALUE(m);
         const as::ContextHandle& event = m->m_PartyEvent;
@@ -82,11 +88,11 @@ void Command::enter(Party* party) {
     }
     party->m_StayTime = 0;
     party->m_StatusFlags |= chr::STATUS_GROUND;
-    party->m_HitCheckFlags |= 0x800000;
+    party->m_HitCheckFlags |= CHECK_FLAG_ABILITY;
     party->callParty();
     Party* last = LastParty();
     u32 type = static_cast<u32>(party->m_PartyMemberType);
-    if (last != nullptr && last != party && type < 8 && ((1u << type) & 0x8c) != 0) {
+    if (last != nullptr && last != party && type < pouch::PARTY_COUNT && ((1u << type) & ABILITY_AWAY_PARTIES) != 0) {
         last->m_Target.isSecond = true;
         last->m_Target.first = nullptr;
         last->m_Target.second = player::g_Manager->find("mario");
@@ -100,8 +106,11 @@ void Command::enter(Party* party) {
     }
 }
 
-// The walls a partner is pushed out of (the paper-plane partner also hits the 0x8000000 layer).
-#define WALL_MASK(party) ((party)->m_PartyMemberType == pouch::PARTY_NOKOTARO ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
+// The attributes of the faces that do not count as walls when a partner that uses its ability is pushed out of
+// them; Koops's shell passes some more.
+const u64 ABILITY_WALL_MASK = COL_FLAG_IGNORE_PARTY_MASK | COL_FLAG_IGNORE_OUTLINE | 0x12ULL;
+const u64 KOURA_WALL_MASK = ABILITY_WALL_MASK | ATTRIBUTE_KOURA_THROUGH;
+#define WALL_MASK(party) ((party)->m_PartyMemberType == pouch::PARTY_NOKOTARO ? KOURA_WALL_MASK : ABILITY_WALL_MASK)
 
 /** The first effect of that name, in any category, or null. */
 static inline eft::Effect* FindWindbreathEffect() {
@@ -117,8 +126,8 @@ static inline eft::Effect* FindWindbreathEffect() {
     return nullptr;
 }
 
-// FAKE: `party->m_Position` with its address computed from an integer, so that it is not merged with the
-// address of the position's loads (main computes `add x1, x20, #0x30` beside each setPos call).
+// FAKE: `party->m_Position` with its address worked out as a number, so that it is formed again beside each
+// setPos call.
 #define POSITION_BESIDE_CALL(party) \
     (*reinterpret_cast<const math::Vec3*>(reinterpret_cast<uintptr_t>(party) + offsetof(chr::Chr, m_Position)))
 
@@ -322,11 +331,11 @@ void Command::postCollision(Party* party) {
     m_HitShapeActive = party->m_HitShape->isEnabled();
 }
 
-/** The other partner targets this one again, unless the system's flag 2 is set. */
+/** The other partner targets this one again, unless the map is being left. */
 void Command::exit(Party* party) {
-    party->m_HitCheckFlags &= ~0x800000u;
+    party->m_HitCheckFlags &= ~CHECK_FLAG_ABILITY;
     Party* last = LastParty();
-    if (last != nullptr && last != party && (sys::GetActiveSystemFlags() & 2) == 0) {
+    if (last != nullptr && last != party && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
         last->m_Target.isSecond = false;
         last->m_Target.first = party;
         last->m_Target.second = nullptr;
@@ -335,7 +344,7 @@ void Command::exit(Party* party) {
 
 /** Back to standing once the ability's scripts are over; some grounds cancel it. */
 void Command::update(Party* party) {
-    if (party->m_HitFootFlag & (1ull << 53)) {
+    if (party->m_HitFootFlag & ATTRIBUTE_ABILITY_END) {
         party->forceCancelAction();
     }
     bool running = player::Player::isRunning(party->m_Command);

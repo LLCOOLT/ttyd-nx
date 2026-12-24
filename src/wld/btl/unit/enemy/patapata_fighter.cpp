@@ -1,4 +1,4 @@
-// The battle unit data file enemy/patapata_fighter: fixed data for the battle data module.
+// The battle unit data file enemy/patapata_fighter (KP Paratroopa): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -23,7 +23,7 @@ data::BATTLEDATA patapata_fighter_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_patapata_fighter("ENEMY_PATAPATA_FIGHTER_BASIC_PARAM", 0x40004,
+data::UNITFIXDATA unit_patapata_fighter("ENEMY_PATAPATA_FIGHTER_BASIC_PARAM", UNITATTR_Fly | UNITATTR_Leader,
                                         "ENEMY_PATAPATA_FIGHTER_REGIST_STATUS", 1, "patapataFighter_parts",
                                         "patapataFighter_init_event", patapata_fighter_data_table);
 

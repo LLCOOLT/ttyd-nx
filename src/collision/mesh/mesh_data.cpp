@@ -30,6 +30,7 @@ MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
 
 MeshData::~MeshData() {}
 
+/** A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file is empty. */
 std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const fs::File& tree, const char* name) {
     if (mesh.getSize() != 0) {
         std::shared_ptr<MeshData> data = std::make_shared<MeshData>(mesh, tree);
@@ -45,7 +46,10 @@ std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const fs::File&
     return nullptr;
 }
 
-/** The mesh of one file, named `name` (or after `mesh` when `name` is null); null when empty (Mobj::init). */
+/**
+ * The mesh of the one file `mesh`, named `name` (or after `mesh` when `name` is null); null when the file
+ * is empty (Mobj::init).
+ */
 std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const char* name) {
     if (mesh.getSize() != 0) {
         std::shared_ptr<MeshData> data = std::make_shared<MeshData>(mesh);
@@ -69,7 +73,6 @@ struct ShapeObj;
 }  // namespace hit
 }  // namespace collision
 
-// Kept (possibly original): main keeps a vector-base destructor in this unit taken only as the
-// destructor of PlaneMode's s_Touched/s_TouchedPrev in a static registration record that our
-// toolchain does not emit; the element type is a guess.
+// Kept (possibly original): the game has a vector's destructor in this file that only a record of statics uses.
+// Guess: the element type.
 template class std::__vector_base<collision::hit::ShapeObj*, std::allocator<collision::hit::ShapeObj*> >;

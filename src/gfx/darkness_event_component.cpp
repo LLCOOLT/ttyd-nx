@@ -1,4 +1,5 @@
-// gfx::DarknessEventComponent.
+// gfx::DarknessEventComponent: marks the shapes of a model for gfx::DarknessFilter. The enumerators are named
+// after the chr script functions that set them.
 
 #include "gfx/darkness_event_component.h"
 

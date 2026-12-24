@@ -12,7 +12,9 @@
 #include "collision/hit/relay_point.h"
 #include "math/angle.h"
 #include "wld/chr/style_mode.h"
+#include "wld/fld/cases/check_hit.h"
 #include "wld/fld/col/manager.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
@@ -26,8 +28,8 @@ namespace cases {
 /** By the pipe's kind; an up pipe only reads its contact. */
 bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = chr::DynamicCast<player::Player>(chr);
-    // FAKE: an empty barrier; without it the null `chr` path (main reads the null player's
-    // flags) is dropped as undefined.
+    // FAKE: keeps the path of a character that is no player, which reads through a null pointer; the compiler would
+    // drop it.
     FAKE_BARRIER_VOLATILE();
     if ((player->m_Flags->event & (player::EVENT_FIELD_STOP | player::EVENT_ITEMGET | player::EVENT_EXIT | player::EVENT_ENTER)) != 0) {
         return false;
@@ -48,19 +50,19 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
 }
 
 /**
- * The partner's access contact (group 13) takes the pipe; else the access over the pipe is
- * offered while the player stands on it (group 0), and the pipe is kept as the player's.
+ * A pipe to stand on: pressing the button takes it. Until then its "enter" balloon is offered while the player stands
+ * on it, and taken back when he leaves.
  */
 bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     player::PlayerParam* param = player::g_Manager->m_Param.get();
     std::string_view name(obj->m_Name);
     bool current = param->m_DokanCaseName == name;
     const char* locate = obj->m_Locate;
-    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, locate);
-    if (point != nullptr && (point->m_Flags & 0x22) != 0) {
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(collision::hit::HIT_PLACE_BUTTON, chr, locate);
+    if (point != nullptr && (point->m_Flags & CONTACT_BEGAN) != 0) {
         return true;
     }
-    point = collision::hit::GetRelayTable().find(0, chr, locate);
+    point = collision::hit::GetRelayTable().find(collision::hit::HIT_PLACE_FOOT, chr, locate);
     if (point == nullptr) {
         player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         if (current) {
@@ -76,13 +78,13 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
         if ((flags & collision::hit::RELAY_FLAG_STAY) != 0 && !current) {
             std::string_view name(obj->m_Name);
             std::string_view locate(obj->m_Locate);
-            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, 8, &obj->m_Pos, nullptr, std::string_view(""));
+            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, ACTION_BALLOON_TYPE_IN, &obj->m_Pos, nullptr, std::string_view(""));
         }
     } else {
         if (current) {
             param->m_DokanCaseName.assign("");
         }
-        if ((flags & collision::hit::RELAY_FLAG_LEAVE) != 0 || !player::g_Manager->m_Param->canAccess(8)) {
+        if ((flags & collision::hit::RELAY_FLAG_LEAVE) != 0 || !player::g_Manager->m_Param->canAccess(ACTION_BALLOON_TYPE_IN)) {
             player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         }
     }
@@ -97,22 +99,21 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     player::Player* player = static_cast<player::Player*>(chr);
     s32 peraType = player->m_Pera->m_Type;
-    if (peraType == 4) {
+    if (peraType == chr::PERA_ROLL) {
         return false;
     }
     u32 hitFlags = point->m_Flags;
     player::State* state = player->m_StateManager->m_Current;
-    if (state != nullptr && (static_cast<u32>(state->m_Id) & ~1u) == 0x1c) {
+    if (state != nullptr && (static_cast<u32>(state->m_Id) & ~1u) == player::STATE_ROLL_MODE_START) {
         return false;
     }
-    if (peraType == 3) {
+    if (peraType == chr::PERA_SLIT) {
         return false;
     }
     if (state != nullptr) {
-        // FAKE: an empty barrier; main reloads the state id here and tests 0x1a on its own
-        // (without it the two masked tests merge into one `sub #0x1a; cmp #4` range check).
+        // FAKE: keeps this test apart from the one of the roll mode's states; the two would become one range test.
         FAKE_BARRIER_VOLATILE();
-        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
+        if ((static_cast<u32>(state->m_Id) & ~1u) == player::STATE_SLIT_MODE_START) {
             return false;
         }
     }

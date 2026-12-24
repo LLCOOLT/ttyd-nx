@@ -1,6 +1,4 @@
-// ui::hud::Model, the HUD layouts the ui::model natives drive (RTTI ui::hud::Model). Its members are a unit
-// of their own in main, before the natives (after the previous unit's throw stubs, and the natives call them
-// out of line).
+// ui::hud::Model, the HUD layouts that the scripts' ui::model natives drive.
 
 #include <algorithm>
 #include <cstring>
@@ -190,7 +188,7 @@ void Model::setTextCursor(const char* node, f32 x, f32 y) {
 /** Aligns text node `node` to the left. */
 void Model::setTextDrawFlagLeft(const char* node) {
     // nn::font's vertical-middle flag with the lines left-aligned.
-    GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->SetDrawFlag(0x100);
+    GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->SetDrawFlag(msg::DRAW_FLAG_ORIGIN_MIDDLE);
 }
 
 /** Sets the height of a line of text node `node`. */
@@ -220,7 +218,7 @@ void Model::setText(const char* node, const char* msgLabel) {
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-/** The same with one number inserted. */
+/** Prints message `msgLabel` with one number put in on text node `node`. */
 void Model::setText(const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value);
@@ -229,7 +227,7 @@ void Model::setText(const char* node, const char* msgLabel, s32 value) {
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-/** The same with two numbers. */
+/** Prints message `msgLabel` with two numbers put in on text node `node`. */
 void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
@@ -239,7 +237,7 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-/** The same with three numbers. */
+/** Prints message `msgLabel` with three numbers put in on text node `node`. */
 void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 value2, s32 value3) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
@@ -250,12 +248,12 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
-/** The same with a text and a number. */
+/** Prints message `msgLabel` with a text and a number put in on text node `node`. */
 void Model::setText(const char* node, const char* msgLabel, const char* value1, s32 value2) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value1);
-    // FAKE: the move assignment of a Value written out byte by byte: main clears the slot's string as the older
-    // libc++ does (its flag, then 23 bytes), and the type's address lives on past the delete.
+    // FAKE: the move assignment of a Value written out byte by byte: the original clears the slot's string as an
+    // older version of the library does.
     bool hasHeap = (reinterpret_cast<u8*>(&values.values[1])[0x10] & 1) != 0;
     const std::type_info* ti = &typeid(s32);
     values.values[1].type = ti;
@@ -344,8 +342,7 @@ void Model::setupCoin(s32 num) {
     for (s32 i = 0; i < COIN_DIGIT_COUNT - digits; i++) {
         setCoinDigit(i, -1);
     }
-    // FAKE: the digit loop comes after the hiding loop, so its early return is the
-    // block right after the bound check (cmp #5; b.ge in main).
+    // FAKE: the digit loop comes after the hiding loop, so that its early return follows the bound check.
     s32 next;
     s32 digit = COIN_DIGIT_COUNT - digits;
     if (coins != 0) {

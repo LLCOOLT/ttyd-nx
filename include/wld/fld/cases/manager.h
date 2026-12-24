@@ -52,9 +52,9 @@ public:
     /** Makes the `num` cases, all of them unused (the field's setup, with 0x100). */
     void initialize(u32 num);
     /**
-     * Checks every case in use against `player`, and runs the one met with the lowest count (the nearest of
-     * those with FLAG_NEAREST at a draw) or all of them when none has FLAG_HAS_OPTION; while a case's
-     * function runs, waits for its end.
+     * Checks every case in use against `player`, and runs the ones met: when some have FLG_LOCK only the one of
+     * them with the lowest priority (at a draw the nearest, with FLG_PLAYER_NEAR), else all of them. While the
+     * function of a locking case runs, waits for its end.
      */
     void checkPlayer(player::Player* player);
 

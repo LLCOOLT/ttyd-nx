@@ -153,11 +153,13 @@ ScriptFuncBase::Result ScriptFuncWait::Execute(bool first) {
     return m_Time > 0.0f ? RESULT_WAIT : RESULT_NEXT;
 }
 
+/** Takes the count argument and reads it once. */
 void ScriptFuncLoop::SetCount(s32 arg) {
     m_Arg = arg;
     m_Count = m_Script->GetVar(arg);
 }
 
+/** The two operands. */
 void ScriptFuncIf::SetLhs(s32 lhs) { m_Lhs = lhs; }
 
 void ScriptFuncIf::SetRhs(s32 rhs) { m_Rhs = rhs; }
@@ -174,6 +176,7 @@ ScriptFuncBase::Result ScriptFuncLoop::Execute(bool first) {
     return RESULT_JUMP;
 }
 
+/** Takes the operator from its script spelling ("==", "!=", ">=", "<=", ">", "<"). */
 void ScriptFuncIf::SetOp(const char* op) {
     if (strcmp(op, "==") == 0) {
         m_Op = OP_EQ;

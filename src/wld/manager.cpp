@@ -99,11 +99,11 @@ void Manager::initialize() {
 
 void Manager::loadData() {
     if (m_DataLoaded) {
-        res::g_ResManager->unloadCategory(9, false);
+        res::g_ResManager->unloadCategory(res::RES_CATEGORY_WORLD_DATA, false);
         m_DataLoaded = false;
     }
     m_ResManager->m_CategoryStack.push_front(m_ResManager->m_Category);
-    m_ResManager->m_Category = 9;
+    m_ResManager->m_Category = res::RES_CATEGORY_WORLD_DATA;
     m_MapIdData = m_ResManager->loadNow<res::ResElf>("contents:/data/map/MapId.elf");
     m_NpcData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_npc.elf");
     m_PartyData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_party.elf");
@@ -207,7 +207,7 @@ void Manager::startStaffCredit() {
         return;
     }
     startCamera();
-    res::PushCategory(3);
+    res::PushCategory(res::RES_CATEGORY_COMMON_DATA);
     char path[256];
     std::strcpy(path, "contents:/data/battle/data_Resource.elf");
     btl::data::g_ResourceDataRes = res::g_ResManager->loadNow<res::ResElf>(path);

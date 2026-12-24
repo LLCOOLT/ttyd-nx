@@ -107,10 +107,8 @@ private:
  * The handle types of the script (snd::VoiceHandle, SlotHandle, ActorHandle, EventHandle): one
  * class each, as their script constructors and assignments are separate functions.
  */
-// FAKE: their script `opEquals` is the same code as the field handles'
-// opEquals, which reads the handle as a util::HandleBase. The operators are declared hidden, and
-// data/lto_symbols.txt gives them stand-ins, so that the snd registration takes their addresses
-// with adrp/add as from the file that defines them.
+// FAKE: the script's comparison of these handles is the field handles' function, since the code is the same; the
+// operators here stand for it (data/lto_symbols.txt).
 class VoiceHandle : public Handle {
 public:
     __attribute__((visibility("hidden"))) bool operator==(const VoiceHandle& handle) const;

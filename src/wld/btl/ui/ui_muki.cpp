@@ -1,4 +1,4 @@
-// The display of Power Lift (unit wld/btl/ui/ui_muki).
+// The display of Power Lift.
 
 #include "wld/btl/ui/ui_muki.h"
 
@@ -133,10 +133,7 @@ void UIMuki::setup() {
     }
 }
 
-/**
- * Plays a sound effect. Main's call comes from an inlined function: the inliner gives the fade temporary
- * lifetime markers, so it shares its stack slot with the locator temporary.
- */
+/** Plays a sound effect. A function of its own: its Fade then shares a place on the stack, as in the original. */
 inline void PlaySe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -157,11 +154,11 @@ void UIMuki::draw() {
         f32 defense = m_Base->getAnimeFrame(3);
         if (attack <= 0.0f || m_Base->getAnimeEndFrame(0) <= attack) {
             m_Base->setText("AC_SpSkill4_Num_Attack", static_cast<s32>(ac->m_MukiPow), m_AttackText, 0x100,
-                            "Txt_Num_Attack", 0x20004, 1.0f);
+                            "Txt_Num_Attack", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         }
         if (defense <= 0.0f || m_Base->getAnimeEndFrame(3) <= defense) {
             m_Base->setText("AC_SpSkill4_Num_Defense", static_cast<s32>(ac->m_MukiDef), m_DefenseText, 0x100,
-                            "Txt_Num_Defense", 0x20004, 1.0f);
+                            "Txt_Num_Defense", TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
         }
         // The gauges (attack on channels 0 and 4, defence on 3 and 5) run up to the quarter of the value and
         // count up once full.
@@ -208,24 +205,24 @@ void UIMuki::draw() {
         if (m_State == MUKI_STATE_SHOWN) {
             for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
                 SacMukiPanel& panel = ac->m_MukiPanels[i];
-                // Bound before the state check: main keeps the panel's address from that check for this read.
+                // Taken before the state check, as in the original.
                 UILayer*& layer = m_Panels[panel.m_DispPanel];
-                if (static_cast<u32>(panel.m_State - 1) >= 9) {
+                if (static_cast<u32>(panel.m_State - SAC_MUKI_PANEL_IN_START) >= SAC_MUKI_PANEL_FADE) {
                     continue;
                 }
                 // The panel's leaving or coming animation starts once, at the speed of its parameter.
                 const char* frames = nullptr;
                 switch (panel.m_State) {
-                case 1:
-                case 2:
+                case SAC_MUKI_PANEL_IN_START:
+                case SAC_MUKI_PANEL_IN:
                     if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_In") != 0) {
                         PlaySe("SE_BTL_CMN_Sp_Mukimuki_Flip");
                         layer->changeAnime("AC_SpSkill4_TargetStar_In", 1, 1, 0.0f);
                         frames = "SAC_MUKI_PANEL_APPEAR_FRAME";
                     }
                     break;
-                case 3:
-                case 4:
+                case SAC_MUKI_PANEL_OUT_START:
+                case SAC_MUKI_PANEL_OUT:
                     if (std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Hit") != 0 &&
                         std::strcmp(layer->getAnimeName(1), "AC_SpSkill4_TargetStar_Out") != 0) {
                         layer->changeAnime("AC_SpSkill4_TargetStar_Out", 1, 1, 0.0f);
@@ -234,32 +231,31 @@ void UIMuki::draw() {
                     break;
                 }
                 if (frames != nullptr) {
-                    // Main reads the panel's layer after looking the parameter up.
+                    // The panel's layer is read after the parameter is looked up.
                     f32 speed = 30.0f / sac::GetParam(frames);
                     layer->setAnimeSpeed(speed, 1);
                 }
                 // The icon of the panel's kind, at its point.
                 switch (panel.m_Kind) {
-                case 0:
+                case SAC_MUKI_KIND_POWER:
                     layer->setAnimeFrame(0.0f, 0);
                     break;
-                case 1:
+                case SAC_MUKI_KIND_DEFENSE:
                     layer->setAnimeFrame(1.0f, 0);
                     break;
-                case 2:
+                case SAC_MUKI_KIND_POISON:
                     layer->setAnimeFrame(2.0f, 0);
                     break;
                 default:
                     goto show;
                 }
-                // One copy after the frame switch (main sinks it); the left side is evaluated first.
+                // One copy after the frame switch; written as a call, so that the left side comes first.
                 layer->m_Position.operator=(m_TargetPoints[panel.m_Point]);
             show:
                 layer->show();
             }
-            if (static_cast<u32>(ac->m_MukiCursorStep - 2) < 5) {
-                // Main reads the cursor before the sum (the right side of = is emitted first), so the read
-                // is shared with the hide below.
+            if (static_cast<u32>(ac->m_MukiCursorStep - SAC_MUKI_CURSOR_READY) < 5) {
+                // The cursor is read before the sum and used again for the hide below.
                 UILayer* cursor = m_Cursor;
                 cursor->m_Position = ac->m_MukiCursor.m_Pos + math::Vec3(0.0f, 0.0f, 5.0f);
                 m_Cursor->show();
@@ -269,11 +265,12 @@ void UIMuki::draw() {
                 } else {
                     m_Cursor->changeAnime("AC_SpSkill4_Cursor_Default", 2, 0, 0.0f);
                 }
-                if (ac->m_MukiCursorStep == 5 && ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel != nullptr) {
+                if (ac->m_MukiCursorStep == SAC_MUKI_CURSOR_PRESS &&
+                    ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel != nullptr) {
                     m_Panels[ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel->m_DispPanel]->changeAnime(
                         "AC_SpSkill4_TargetStar_Hit", 1, 0, 0.0f);
                 }
-                if (static_cast<u32>(ac->m_MukiCursorStep - 5) <= 1) {
+                if (static_cast<u32>(ac->m_MukiCursorStep - SAC_MUKI_CURSOR_PRESS) <= 1) {
                     if (ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel == nullptr) {
                         // A press on nothing.
                         m_Cursor->changeAnime("AC_SpSkill4_Cursor_Glow_Off", 6, 0, 0.0f);

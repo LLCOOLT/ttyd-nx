@@ -41,8 +41,7 @@ static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 i
 }
 
 /** Clears an entry's crush state: m_Crushed, the padding after it and m_Time. */
-// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`.
-// The original clears the padding between the two as well.
+// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`, as the game also clears the padding.
 static inline void ClearCrushState(Gobj::Entry& entry) {
     memset(&entry.m_Crushed, 0, 8);
 }
@@ -102,11 +101,12 @@ Gobj::~Gobj() {
     }
 }
 
+/** Updated each frame while on, and cleared when the map is released. */
 void Gobj::Update() {
     for (std::vector<Entry*>::iterator it = m_Crushed.begin(); it != m_Crushed.end();) {
         Entry* entry = *it;
         if (entry->m_Time > 0.0f) {
-            entry->m_Time -= sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            entry->m_Time -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
             ++it;
             continue;
         }
@@ -120,7 +120,7 @@ void Gobj::Update() {
         }
         // Grown back.
         entry->m_Crushed = false;
-        // FAKE: branch weight: it decides the order of the blocks.
+        // FAKE: a branch weight that only decides the order of the code.
         if (__builtin_expect_with_probability(IsFieldQuiet(), 1, 0.45)) {
             math::Vec3 pos = (*it)->m_Position;
             if ((*it)->m_Kind == KIND_GRASS) {
@@ -135,6 +135,7 @@ void Gobj::Update() {
     }
 }
 
+/** Called when a map is entered. */
 void Gobj::Prepare() {
     Clear();
     // The loop below counts the rows.
@@ -227,6 +228,10 @@ void Gobj::Clear() {
     m_Columns = 0;
 }
 
+/**
+ * Plays the crush sound of the instance `instance` of `model` and starts its regrowth (the
+ * hammer).
+ */
 void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     if (model->m_Owner->m_Groups[model->m_GroupIndex].m_Data == nullptr || !IsFieldQuiet()) {
         return;
@@ -267,6 +272,7 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     } while (next != reinterpret_cast<u8*>(&*cell->m_Entries.end()));
 }
 
+/** Plays the touch sound of the object `walker` walks into at `pos`. */
 void Gobj::Touch(Walker& walker, const math::Vec3& pos) {
     if (walker.m_Reset) {
         walker.m_Position = pos;

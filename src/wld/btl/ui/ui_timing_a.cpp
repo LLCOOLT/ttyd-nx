@@ -1,4 +1,4 @@
-// The timed button press display (unit wld/btl/ui/ui_timing_a).
+// The timed button press display.
 
 #include "wld/btl/ui/ui_timing_a.h"
 
@@ -11,15 +11,13 @@
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/btl/unit/lecture/constants.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
 namespace wld {
 namespace btl {
 namespace ui {
-
-/** The BattleWork::m_BattleFlags bit of the action-command master's practice (no script name). */
-static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 /** Where the button sits relative to the target (UITIMINGA_OFFSET_POS_X, _Y of the battle data). */
 static f32 s_OffsetPosX = -150.0f;
@@ -168,7 +166,7 @@ void UITimingA::start() {
         m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
         m_Button->setAnimeFrame(0.0f, 0);
         m_Button->setAnimeSpeed(0.0f, 0);
-        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_BattleWork->m_ACMasterMode == 0x20) {
+        if ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) && g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
             m_Button->setAnimeFrame(1.0f, 0);
         }
         m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
@@ -233,7 +231,7 @@ s32 BattleAcrobatMain() {
     f32 frame = static_cast<f32>(static_cast<s32>(ac->m_AcrobatFrame));
     if (static_cast<f32>(ac->m_AcrobatStart) + -4.0f <= frame && frame <= static_cast<f32>(ac->m_AcrobatEnd) + -4.0f &&
         ((work->m_BadgeEquippedFlags & BATTLE_BADGE_TIMING_OSHIEERU) ||
-         (work->m_BattleFlags & ui::BATTLEFLAG_AC_MASTER))) {
+         (work->m_BattleFlags & BATTLE_FLAG_AC_MASTER))) {
         math::Vec3 pos = unit->m_Position;
         f32 y = pos.get_y() + static_cast<f32>(unit->m_Height + 5);
         f32 x = pos.get_x() + 15.0f;

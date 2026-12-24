@@ -1,9 +1,11 @@
-// The battle unit data file boss/black_peach: fixed data for the battle data module, and the
-// Shadow Queen's swarm of small hands (the GameCube release's hand_wp and its natives): one pose
-// of the large crowd (wld::fld::nannpc) per hand, moved by the steps below.
+// The battle unit data file boss/black_peach (the Shadow Queen, first in Princess Peach's body): fixed data for the
+// battle data module, and her swarm of small hands. Each hand is one pose of the large crowd (wld::fld::nannpc).
+// The natives that move the swarm work over several frames: each returns 1 at its end and 0 before, and keeps its
+// state in QueenHandWork::state.
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 #include "math/matrix.h"
@@ -21,11 +23,16 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/unit_fix_data.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/nannpc/constants.h"
 
 namespace wld {
 namespace btl {
 namespace unit {
 namespace boss {
+
+using fld::nannpc::EXTPOSE_FLAG_DispOn;
+using fld::nannpc::EXTPOSE_FLAG_Pera;
+using fld::nannpc::EXTPOSE_FLAG_ShadowOff;
 
 /**
  * One animation of the swarm: a run of the crowd's entries with the same character and
@@ -56,6 +63,18 @@ struct QueenHand {
     f32 jumpY;             // 0x34
 };
 
+// QueenHandWork::state, while a native runs. RiseStep, SinkStep and most others end after the first move.
+const s32 QUEEN_HAND_STATE_START = 0;
+const s32 QUEEN_HAND_STATE_MOVE = 1;
+const s32 QUEEN_HAND_STATE_MOVED = 2;
+const s32 QUEEN_HAND_STATE_SINK = 3;  // after a grasp: a wait, then down again
+const s32 QUEEN_HAND_STATE_SUNK = 4;
+const s32 QUEEN_HAND_STATE_ABORT = 99;  // nothing sets it
+
+// QueenHand::animIdx: the entries that shadow_queen_1000 fills the crowd with.
+const s32 QUEEN_HAND_ANIM_WAIT = 0;
+const s32 QUEEN_HAND_ANIM_STUN = 1;
+
 /** The swarm's work (0x9b8 bytes, allocated by QueenHandInit). */
 struct QueenHandWork {
     QueenHand* hands;         // 0x000
@@ -66,13 +85,13 @@ struct QueenHandWork {
     u8 pad_9a4[0x9a8 - 0x9a4];
     s32 animNum;  // 0x9a8
     f32 timer;    // 0x9ac
-    s32 state;    // 0x9b0: the step's state; 99 ends it at once
+    s32 state;    // 0x9b0: QUEEN_HAND_STATE_*
     u8 pad_9b4[0x9b8 - 0x9b4];
 };
 
-// The swarm. Not static: the code reloads it after stores through other pointers (QueenHpDrain2Evt's count),
-// which it does not for a file-local whose address never escapes.
-// Kept (possibly original): hidden, so the script natives that inline its users still reach it with adrp.
+// The swarm.
+// Kept (possibly original): not static but hidden: the original reads it again after other stores, and script natives
+// reach it directly.
 __attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 
 /** The crowd entries the swarm is set up from, filled by shadow_queen_1000. */
@@ -89,7 +108,7 @@ static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
  * `dx` * column, `z0` + `dz` * row), each a little lower, faster, turned and smaller than the
  * others.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that every native has its own copy, as in the original.
 __attribute__((always_inline)) static inline void ScatterHands(f32 dx, f32 x0, f32 dz, f32 z0) {
     if (s_QueenHand->num <= 0) {
         return;
@@ -97,7 +116,7 @@ __attribute__((always_inline)) static inline void ScatterHands(f32 dx, f32 x0, f
     QueenHand* hand = s_QueenHand->hands;
     fld::nannpc::MassNpc* pose = GetHandPoses();
     for (s32 i = 0; i < s_QueenHand->num; i++, hand++, pose++) {
-        pose->flags = (pose->flags & ~3u) | 1;
+        pose->flags = (pose->flags & ~(u32)(EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera)) | EXTPOSE_FLAG_DispOn;
         pose->mtx = math::Mtx43::Identity();
         hand->ofs = math::Randi(19);
         hand->speed = math::Randi(199) / 100.0f + 1.0f;
@@ -130,28 +149,28 @@ static inline void HideHands(QueenHandWork* work) {
     }
     fld::nannpc::MassNpc* pose = GetHandPoses();
     for (s32 i = 0; i < work->num; i++, pose++) {
-        pose->flags &= ~1u;
+        pose->flags &= ~(u32)EXTPOSE_FLAG_DispOn;
     }
 }
 
 /**
  * A step that raises the swarm out of the floor from `from` to `to`, scattered as ScatterHands
- * says; 1 once it is up.
+ * says.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that every native has its own copy, as in the original.
 __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 from, f32 to, f32 dx, f32 x0,
                                                           f32 dz, f32 z0) {
     QueenHandWork* work = s_QueenHand;
     if (isFirstCall) {
-        work->state = 0;
+        work->state = QUEEN_HAND_STATE_START;
     }
     switch (work->state) {
-    case 0:
+    case QUEEN_HAND_STATE_START:
         work->y = from;
         ScatterHands(dx, x0, dz, z0);
         work = s_QueenHand;
         work->state++;
-    case 1: {
+    case QUEEN_HAND_STATE_MOVE: {
         if (work->y >= to) {
             work->state++;
             break;
@@ -161,32 +180,32 @@ __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 
         FollowHeight(work);
         break;
     }
-    case 2:
-    case 99:
+    case QUEEN_HAND_STATE_MOVED:
+    case QUEEN_HAND_STATE_ABORT:
         return 1;
     }
     return 0;
 }
 
-/** A step that sinks the swarm from `from` to `to` and then hides it; 1 once it is down. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** A step that sinks the swarm from `from` to `to` and then hides it. */
+// FAKE: always_inline, so that every native has its own copy, as in the original.
 __attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 from, f32 to) {
     QueenHandWork* work = s_QueenHand;
     s32 state;
     if (isFirstCall) {
-        // FAKE: the original keeps this store although case 0 overwrites it; through an opaque copy of the
-        // pointer DSE cannot prove the two stores hit the same field.
+        // FAKE: hides the pointer from the optimiser, which would drop the next store because START sets the
+        // state again.
         FAKE_VALUE(work);
-        work->state = 0;
-        state = 0;
+        work->state = QUEEN_HAND_STATE_START;
+        state = QUEEN_HAND_STATE_START;
     } else {
         state = work->state;
     }
     switch (state) {
-    case 0:
+    case QUEEN_HAND_STATE_START:
         work->y = from;
         work->state = state + 1;
-    case 1: {
+    case QUEEN_HAND_STATE_MOVE: {
         if (work->y <= to) {
             work->state++;
             break;
@@ -196,8 +215,8 @@ __attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 
         FollowHeight(work);
         break;
     }
-    case 2:
-    case 99:
+    case QUEEN_HAND_STATE_MOVED:
+    case QUEEN_HAND_STATE_ABORT:
         HideHands(work);
         return 1;
     }
@@ -249,13 +268,13 @@ void QueenHandInit() {
     if (s_QueenHand->num <= 0) {
         return;
     }
-    // As QueenHandMain.
+    // Every hand shows the first animation, mirrored at random.
     fld::nannpc::MassNpc* pose = GetHandPoses();
     QueenHand* hand = s_QueenHand->hands;
     for (s32 j = 0; j < s_QueenHand->num; j++, hand++, pose++) {
-        pose->flags |= 6;
+        pose->flags |= EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
         pose->mtx = math::Mtx43::Identity();
-        hand->animIdx = 0;
+        hand->animIdx = QUEEN_HAND_ANIM_WAIT;
         hand->lastAnimIdx = -1;
         hand->time = pouch::g_PouchData->fieldTime;
         hand->flip = math::Randi(0);
@@ -302,27 +321,27 @@ void QueenHandMain() {
             s32 turn;
             s32 power;
             g_BattleWork->m_Units[static_cast<u32>(id)]->getStatus(STATUS_STAN, &turn, &power);
-            hand->animIdx = turn != 0;
+            hand->animIdx = turn != 0;  // QUEEN_HAND_ANIM_STUN
         }
     }
 }
 
 /**
  * The swarm in the possessed Peach's grasp: the hands rise from the floor on Mario's side, wait 30 frames and
- * sink again. Returns 1 at the end.
+ * sink again.
  */
 s32 PeachHand1000DarkDrag1Evt(bool isFirstCall) {
     QueenHandWork* work = s_QueenHand;
     if (isFirstCall) {
-        work->state = 0;
+        work->state = QUEEN_HAND_STATE_START;
     }
     switch (work->state) {
-    case 0:
+    case QUEEN_HAND_STATE_START:
         work->y = -80.0f;
         ScatterHands(20.0f, -200.0f, -15.0f, 30.0f);
         work = s_QueenHand;
         work->state++;
-    case 1:
+    case QUEEN_HAND_STATE_MOVE:
         if (work->y >= 0.0f) {
             work->state++;
             break;
@@ -333,11 +352,11 @@ s32 PeachHand1000DarkDrag1Evt(bool isFirstCall) {
         }
         FollowHeight(work);
         break;
-    case 2:
+    case QUEEN_HAND_STATE_MOVED:
         work->timer = 30.0f;
-        work->state = 3;
+        work->state = QUEEN_HAND_STATE_SINK;
         break;
-    case 3:
+    case QUEEN_HAND_STATE_SINK:
         if (work->timer > 0.0f) {
             work->timer -= GetTimeStep();
             if (work->timer < 0.0f) {
@@ -346,27 +365,27 @@ s32 PeachHand1000DarkDrag1Evt(bool isFirstCall) {
             break;
         }
         if (work->y <= -80.0f) {
-            work->state = 4;
+            work->state = QUEEN_HAND_STATE_SUNK;
             break;
         }
         work->y = std::max(work->y - GetTimeStep(), -80.0f);
         FollowHeight(work);
         break;
-    case 4:
-    case 99:
+    case QUEEN_HAND_STATE_SUNK:
+    case QUEEN_HAND_STATE_ABORT:
         return 1;
     }
     return 0;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Empties the audience, a member at a time (the Shadow Queen devours it). */
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) void QueenKankyakuDeleteEvt() {
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         AudienceWork* audience = g_BattleWork->m_Audience;
         if (audience->getFreeMember(i) != -1) {
             audience->removeMember(i);
-            // addTargetNum(0, -1): one extra member less, the counts kept in their bounds.
+            // One extra member less to come, the counts kept in their bounds.
             AudienceWork* now = g_BattleWork->m_Audience;
             now->m_TargetExtraNum += -1.0f;
             if (now->m_TargetNum < 0.0f) {
@@ -394,23 +413,27 @@ void QueenHandSmallSetOffset(f32 x, f32 y, f32 z) {
     }
 }
 
-/** The start of the HP drain: the hands sink into the floor. Returns 1 at the end. */
+/** The start of the HP drain: the hands sink into the floor. */
 s32 QueenHpDrain1Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
 
+/**
+ * During the HP drain: the hands rise on the right, up to a little below the floor. `count`, the native's own counter,
+ * is cleared on the first call and raised when they start.
+ */
 s32 QueenHpDrain2Evt(bool isFirstCall, s32* count) {
     if (isFirstCall) {
-        s_QueenHand->state = 0;
+        s_QueenHand->state = QUEEN_HAND_STATE_START;
         *count = 0;
     }
     QueenHandWork* work = s_QueenHand;
     switch (work->state) {
-    case 0:
+    case QUEEN_HAND_STATE_START:
         (*count)++;
         work->y = -110.0f;
         ScatterHands(40.0f, -200.0f, -15.0f, 270.0f);
         work = s_QueenHand;
         work->state++;
-    case 1:
+    case QUEEN_HAND_STATE_MOVE:
         if (work->y >= -30.0f) {
             work->state++;
             break;
@@ -418,45 +441,44 @@ s32 QueenHpDrain2Evt(bool isFirstCall, s32* count) {
         work->y = std::min(work->y + GetTimeStep(), -30.0f);
         FollowHeight(work);
         break;
-    case 2:
-    case 99:
+    case QUEEN_HAND_STATE_MOVED:
+    case QUEEN_HAND_STATE_ABORT:
         return 1;
     }
     return 0;
 }
 
-/** During the HP drain: the hands sink out of sight from a little below the floor. Returns 1 at the end. */
+/** During the HP drain: the hands sink out of sight from a little below the floor. */
 s32 QueenHpDrain3Evt(bool isFirstCall) { return SinkStep(isFirstCall, -30.0f, -110.0f); }
 
-/** The end of the HP drain: the hands rise out of the floor again. Returns 1 at the end. */
+/** The end of the HP drain: the hands rise out of the floor again. */
 s32 QueenHpDrain5Evt(bool isFirstCall) { return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f); }
 
-/** The hands' entrance: they rise out of the floor. Returns 1 at the end. */
+/** The hands' entrance: they rise out of the floor. */
 s32 QueenHandSmallEntryEvt(bool isFirstCall) {
     return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
 }
 
-/** The hands' defeat: they sink into the floor. Returns 1 at the end. */
+/** The hands' defeat: they sink into the floor. */
 s32 QueenHandSmallDeadEvt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
 
-/** The hands wake from being stunned: all of them hop once on the spot. Returns 1 at the end. */
+/** The hands wake from being stunned: all of them hop once on the spot. */
 s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
     QueenHandWork* work = s_QueenHand;
     if (isFirstCall) {
-        work->state = 0;
+        work->state = QUEEN_HAND_STATE_START;
     }
     switch (work->state) {
-    case 0: {
-        // Every hand hops, standing still.
-        if (work->num > 0) {
+    case QUEEN_HAND_STATE_START: {
+                if (work->num > 0) {
             fld::nannpc::MassNpc* pose = GetHandPoses();
             QueenHand* hand = work->hands;
             s32 i = 0;
             do {
-                pose->flags = (pose->flags & ~3u) | 1;
+                pose->flags = (pose->flags & ~(u32)(EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera)) | EXTPOSE_FLAG_DispOn;
                 hand->jumpSpeed = 2.0f;
                 hand->jumpY = 0.0f;
-                hand->animIdx = 1;
+                hand->animIdx = QUEEN_HAND_ANIM_STUN;
                 i++;
                 pose++;
                 hand++;
@@ -465,7 +487,7 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
         work->state++;
         work = s_QueenHand;
     }
-    case 1: {
+    case QUEEN_HAND_STATE_MOVE: {
         // The hop, at most a frame at a time, until every hand is down again.
         f32 rest = GetTimeStep();
         if (rest > 0.0f) {
@@ -501,10 +523,10 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
         work->state++;
         return 0;
     }
-    case 2: {
+    case QUEEN_HAND_STATE_MOVED: {
         QueenHand* hand = work->hands;
         for (s32 i = 0; i < work->num; i++, hand++) {
-            hand->animIdx = 0;
+            hand->animIdx = QUEEN_HAND_ANIM_WAIT;
         }
         return 1;
     }
@@ -512,33 +534,31 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
     return 0;
 }
 
-/** The end of the hands' grasp: they rise in their own place again. Returns 1 at the end. */
+/** The end of the hands' grasp: they rise in their own place again. */
 s32 QueenHandSmallDrag3Evt(bool isFirstCall) {
     return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
 }
 
 /**
- * The start of the hands' grasp, before QueenHandSmallDrag1Evt: they sink into the floor. Returns 1 at the
- * end.
+ * The start of the hands' grasp, before QueenHandSmallDrag1Evt: they sink into the floor.
  */
 s32 QueenHandSmallDrag2Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
 
 /**
- * The hands' grasp: they rise from the floor on Mario's side, wait 60 frames and sink again. Returns 1 at the
- * end.
+ * The hands' grasp: they rise from the floor on Mario's side, wait 60 frames and sink again.
  */
 s32 QueenHandSmallDrag1Evt(bool isFirstCall) {
     QueenHandWork* work = s_QueenHand;
     if (isFirstCall) {
-        work->state = 0;
+        work->state = QUEEN_HAND_STATE_START;
     }
     switch (work->state) {
-    case 0:
+    case QUEEN_HAND_STATE_START:
         work->y = -80.0f;
         ScatterHands(20.0f, -200.0f, -13.0f, 30.0f);
         work = s_QueenHand;
         work->state++;
-    case 1:
+    case QUEEN_HAND_STATE_MOVE:
         if (work->y >= 0.0f) {
             work->state++;
             break;
@@ -549,30 +569,30 @@ s32 QueenHandSmallDrag1Evt(bool isFirstCall) {
         }
         FollowHeight(work);
         break;
-    case 2:
+    case QUEEN_HAND_STATE_MOVED:
         work->timer = 60.0f;
-        work->state = 3;
+        work->state = QUEEN_HAND_STATE_SINK;
         break;
-    case 3:
+    case QUEEN_HAND_STATE_SINK:
         if (work->timer > 0.0f) {
             work->timer = std::max(work->timer - GetTimeStep(), 0.0f);
             break;
         }
         if (work->y <= -80.0f) {
-            work->state = 4;
+            work->state = QUEEN_HAND_STATE_SUNK;
             break;
         }
         work->y = std::max(work->y - GetTimeStep(), -80.0f);
         FollowHeight(work);
         break;
-    case 4:
-    case 99:
+    case QUEEN_HAND_STATE_SUNK:
+    case QUEEN_HAND_STATE_ABORT:
         return 1;
     }
     return 0;
 }
 
-/** The floats of a hand from its phase on, as the rush below steps through them. */
+/** A hand seen from its phase on (QueenHand::phase, speed, pos.x, pos.y), as the rush below steps through them. */
 struct HandPhaseView {
     f32 phase;
     f32 pad;
@@ -582,28 +602,27 @@ struct HandPhaseView {
 };
 
 /**
- * The thousand hands' rush: for 200 frames the swarm sweeps to the left, one column after another. Returns 1
- * at the end.
+ * The thousand hands' rush: for 200 frames the swarm sweeps to the left, one column after another.
  */
 s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
     QueenHandWork* work = s_QueenHand;
     s32* statePtr;
     if (isFirstCall) {
-        work->state = 0;
-        // FAKE: the annotation hides `0x9b0ULL` from the optimiser.
-        u64 ofs = __builtin_annotation(0x9b0ULL, "fake1");
+        work->state = QUEEN_HAND_STATE_START;
+        // FAKE: hides the offset of the state from the optimiser, here and below: the original reads and writes the
+        // state through its address.
+        u64 ofs = __builtin_annotation(static_cast<unsigned long long>(offsetof(QueenHandWork, state)), "fake1");
         statePtr = reinterpret_cast<s32*>(reinterpret_cast<u8*>(work) + ofs);
     } else {
-        // FAKE: hides the value from the optimizer.
-        u64 ofs = __builtin_annotation(0x9b0ULL, "fake2");
+        u64 ofs = __builtin_annotation(static_cast<unsigned long long>(offsetof(QueenHandWork, state)), "fake2");
         statePtr = reinterpret_cast<s32*>(reinterpret_cast<u8*>(work) + ofs);
     }
-    s32 nextState = 2;
+    s32 nextState = QUEEN_HAND_STATE_MOVED;
     switch (work->state) {
-    case 0: {
+    case QUEEN_HAND_STATE_START: {
         work->y = 0.0f;
         work->timer = 0.0f;
-        s32 st = 0;
+        s32 st = QUEEN_HAND_STATE_START;
         if (work->num > 0) {
             QueenHand* hand = work->hands;
             for (s32 i = 0; i < work->num; i++, hand++) {
@@ -614,8 +633,8 @@ s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
         *statePtr = st + 1;
         nextState = st + 2;
     }
-    case 1: {
-        // For 200 frames the hands sweep left, swaying, the columns one after another.
+    case QUEEN_HAND_STATE_MOVE: {
+        // For 200 frames the hands sweep left, swaying; the columns start one after another.
         if (work->timer > 200.0f) {
             *statePtr = nextState;
             break;
@@ -633,21 +652,21 @@ s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
                         p->phase -= 2160.0f;
                     }
                 }
-                // FAKE: the annotation hides `p + 1` from the optimiser.
+                // FAKE: hides the next pointer from the optimiser, which would count with it instead of `i`.
                 p = reinterpret_cast<HandPhaseView*>(__builtin_annotation(reinterpret_cast<u64>(p + 1), "fake"));
                 i++;
             }
         }
         break;
     }
-    case 2:
-    case 99:
+    case QUEEN_HAND_STATE_MOVED:
+    case QUEEN_HAND_STATE_ABORT:
         return 1;
     }
     return 0;
 }
 
-/** The end of the thousand hands' rush: the swarm rises in its old place. Returns 1 at the end. */
+/** The end of the thousand hands' rush: the swarm rises in its old place. */
 s32 QueenHandSmall1000hand2Evt(bool isFirstCall) {
     return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
 }
@@ -707,35 +726,41 @@ data::BATTLEDATA black_peach_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_shadow_hand_small("ENEMY_SHADOW_HAND_SMALL_BASIC_PARAM", 0x80,
+data::UNITFIXDATA unit_shadow_hand_small("ENEMY_SHADOW_HAND_SMALL_BASIC_PARAM", UNITATTR_NoDekaSpin,
                                          "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
                                          "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_big2("ENEMY_SHADOW_HAND_BIG2_BASIC_PARAM", 0x2000080,
+data::UNITFIXDATA unit_shadow_hand_big2("ENEMY_SHADOW_HAND_BIG2_BASIC_PARAM",
+                                        UNITATTR_NoDekaSpin | UNITATTR_HPGaugeOff,
                                         "ENEMY_SHADOW_HAND_BIG2_REGIST_STATUS", 1, "bossQueenHand2_parts",
                                         "bossQueenHand2_init_event", shadow_hand_big2_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_big1("ENEMY_SHADOW_HAND_BIG1_BASIC_PARAM", 0x2000080,
+data::UNITFIXDATA unit_shadow_hand_big1("ENEMY_SHADOW_HAND_BIG1_BASIC_PARAM",
+                                        UNITATTR_NoDekaSpin | UNITATTR_HPGaugeOff,
                                         "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
                                         "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_queen("ENEMY_SHADOW_QUEEN_BASIC_PARAM", 0x80, "ENEMY_SHADOW_QUEEN_REGIST_STATUS", 5,
-                                    "bossShadowQueen_parts", "bossShadowQueen_init_event", shadow_queen_data_table);
+data::UNITFIXDATA unit_shadow_queen("ENEMY_SHADOW_QUEEN_BASIC_PARAM", UNITATTR_NoDekaSpin,
+                                    "ENEMY_SHADOW_QUEEN_REGIST_STATUS", 5, "bossShadowQueen_parts",
+                                    "bossShadowQueen_init_event", shadow_queen_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_small_muteki("ENEMY_SHADOW_HAND_SMALL_MUTEKI_BASIC_PARAM", 0x80,
-                                                "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1, "bossQueenHandSmall_parts",
-                                                "bossQueenHandSmall_init_event", shadow_hand_small_muteki_data_table);
+data::UNITFIXDATA unit_shadow_hand_small_muteki("ENEMY_SHADOW_HAND_SMALL_MUTEKI_BASIC_PARAM", UNITATTR_NoDekaSpin,
+                                                "ENEMY_SHADOW_HAND_SMALL_REGIST_STATUS", 1,
+                                                "bossQueenHandSmall_parts", "bossQueenHandSmall_init_event",
+                                                shadow_hand_small_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_big2_muteki("ENEMY_SHADOW_HAND_BIG2_MUTEKI_BASIC_PARAM", 0x2000080,
+data::UNITFIXDATA unit_shadow_hand_big2_muteki("ENEMY_SHADOW_HAND_BIG2_MUTEKI_BASIC_PARAM",
+                                               UNITATTR_NoDekaSpin | UNITATTR_HPGaugeOff,
                                                "ENEMY_SHADOW_HAND_BIG2_REGIST_STATUS", 1, "bossQueenHand2_parts",
                                                "bossQueenHand2_init_event", shadow_hand_big2_muteki_data_table);
 
-data::UNITFIXDATA unit_shadow_hand_big1_muteki("ENEMY_SHADOW_HAND_BIG1_MUTEKI_BASIC_PARAM", 0x2000080,
+data::UNITFIXDATA unit_shadow_hand_big1_muteki("ENEMY_SHADOW_HAND_BIG1_MUTEKI_BASIC_PARAM",
+                                               UNITATTR_NoDekaSpin | UNITATTR_HPGaugeOff,
                                                "ENEMY_SHADOW_HAND_BIG1_REGIST_STATUS", 1, "bossQueenHand1_parts",
                                                "bossQueenHand1_init_event", shadow_hand_big1_muteki_data_table);
 
-data::UNITFIXDATA unit_black_peach("ENEMY_BLACK_PEACH_BASIC_PARAM", 0, "ENEMY_BLACK_PEACH_REGIST_STATUS", 7,
-                                   "bossBlackPeach_parts", "bossBlackPeach_init_event", black_peach_data_table);
+data::UNITFIXDATA unit_black_peach("ENEMY_BLACK_PEACH_BASIC_PARAM", UNITATTR_NULL, "ENEMY_BLACK_PEACH_REGIST_STATUS",
+                                   7, "bossBlackPeach_parts", "bossBlackPeach_init_event", black_peach_data_table);
 
 }  // namespace boss
 }  // namespace unit

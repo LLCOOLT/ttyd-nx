@@ -1,4 +1,5 @@
-// The battle unit data file enemy/super_mahorn: fixed data for the battle data module.
+// The battle unit data file enemy/super_mahorn (Dark Wizzerd and its double): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -38,12 +39,14 @@ data::BATTLEDATA super_mahorn_bunsin_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_super_mahorn("ENEMY_SUPER_MAHORN_BASIC_PARAM", 0x4, "ENEMY_SUPER_MAHORN_REGIST_STATUS", 6,
-                                    "superMahorn_parts", "superMahorn_init_event", super_mahorn_data_table);
+data::UNITFIXDATA unit_super_mahorn("ENEMY_SUPER_MAHORN_BASIC_PARAM", UNITATTR_Fly,
+                                    "ENEMY_SUPER_MAHORN_REGIST_STATUS", 6, "superMahorn_parts",
+                                    "superMahorn_init_event", super_mahorn_data_table);
 
-data::UNITFIXDATA unit_super_mahorn_bunsin("ENEMY_SUPER_MAHORN_BUNSIN_BASIC_PARAM", 0x400004,
-                                           "ENEMY_SUPER_MAHORN_REGIST_STATUS", 6, "superMahornBunsin_parts",
-                                           "mahorn_init_bunsin_event_core", super_mahorn_bunsin_data_table);
+data::UNITFIXDATA unit_super_mahorn_bunsin("ENEMY_SUPER_MAHORN_BUNSIN_BASIC_PARAM",
+                                           UNITATTR_Fly | UNITATTR_NoDispDamage, "ENEMY_SUPER_MAHORN_REGIST_STATUS",
+                                           6, "superMahornBunsin_parts", "mahorn_init_bunsin_event_core",
+                                           super_mahorn_bunsin_data_table);
 
 }  // namespace enemy
 }  // namespace unit

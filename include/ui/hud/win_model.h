@@ -1,9 +1,7 @@
 #pragma once
 
-// The layouts of the pause menu (built by winModelInit and winOpen in src/ui/hud/win_main.cpp). Member names follow the
-// layout each member loads. Which members are arrays
-// shows in the destructor (one base register per array) and in the unit's initialiser, which keeps a loop
-// only for the hundred item units.
+// The layouts of the pause menu, built by winModelInit and winOpen (src/ui/hud/win_main.cpp). The members are named
+// after the layouts they load.
 
 #include "eft/effect.h"
 #include "types.h"
@@ -51,7 +49,7 @@ const s32 WIN_PARTY_CHR_COUNT = 7;
 const s32 WIN_STONE_COUNT = 7;
 
 /** The party menu's locators for the partners, by party id ("None" for id 0). */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
 
 /**
@@ -107,8 +105,7 @@ struct WinModel {
     Layer m_PartyChrs[1 + WIN_PARTY_CHR_COUNT];
     Layer m_LevelUpMarioChr;                           // 0x16430: Menu_Chr_Mario(_Dot)
     Layer m_Stones[WIN_STONE_COUNT];                   // 0x16590: Menu_Model_Stone
-    // Two resources the menu holds. They are separate members: main addresses each from its
-    // own base.
+    // Two resources that the menu holds.
     wld::res::ResHandle m_Res0;                        // 0x16f30
     wld::res::ResHandle m_Res1;                        // 0x16f50
     WinSlot m_Slots[7];                                // 0x16f70
@@ -148,9 +145,12 @@ void winMemoStarPieceSelect(WinWork* wp, s32 index);
 void winMemoShineSelect(WinWork* wp, s32 index);
 
 /** Records where the crystal star page's centre locator is, while the page is shown. */
-void winLogStarStoneCenterUpdate(WinWork* wp);  // wp is not read (main passes it)
-/** Records `pos` as that centre unless it is the same or not a number; one off the screen is clamped. */
-void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos);
+void winLogStarStoneCursorUpdate(WinWork* wp);  // wp is not read
+/**
+ * Points the menu's cursor finger at `pos`, unless it points there already or `pos` is not a number; one far
+ * off the screen is clamped.
+ */
+void winCursorPosSet(WinWork* wp, const nn::util::Vector3f& pos);
 /**
  * Scrolls the mail list a quarter of the way towards row `row` and places the mail units; when the first row
  * shown changes, refreshes the list and selects `cursor`.
@@ -192,7 +192,7 @@ void winLogWindowSlideOut();
 /** Lets go of what the emitters of `effect` follow (src/ui/hud/win_effect.cpp). */
 void winEffectUnbind(eft::Effect* effect);
 /** Hides the log's pages and kills the star stones' effects. */
-void winLogPagesHide(WinWork* wp);  // wp unused (main passes it)
+void winLogPagesHide(WinWork* wp);  // wp is not read
 /** Shows the log's enemy list in its window. */
 void winLogEnemyListOpen(WinWork* wp);
 /** Opens the log's crystal star page with the stars found sparkling. */
@@ -242,16 +242,16 @@ s32 winMemoDetailMain(WinWork* wp);
 /** The memo page set up: its texts, lists and scroll bars. */
 void winMemoSetup(WinWork* wp);
 void winMemoOpen(WinWork* wp);
-/**
- * The log's art gallery (the same file; names invented): the units of a row shown, a chapter's list opened,
- * the chapter cursor moved, the chapter choice, the page opened, the picture under the cursor marked seen and
- * the list's main.
- */
+/** Shows the art gallery's pictures from the row before `row` of the open chapter, four to a row. */
 void winArtUnitsSet(WinWork* wp, s32 row);
+/** Opens the list of the chosen chapter's pictures and loads the chapter's art file. */
 void winArtListOpen(WinWork* wp);
-s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool all);
+/** Moves the cursor of a gallery's chapter buttons; with `trigger` it wraps around and sounds when it can't move. */
+s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger);
+/** A frame of the art gallery's choice of a chapter, of the wait for its art file and of its list of pictures. */
 s32 winArtChapterMain(WinWork* wp);
 s32 winArtGalleryOpen(WinWork* wp);
+/** Marks the picture under the cursor as seen. */
 void winArtSeenSet(WinWork* wp);
 s32 winArtListMain(WinWork* wp);
 /**
@@ -260,7 +260,7 @@ s32 winArtListMain(WinWork* wp);
  */
 s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap);
 /**
- * Whether tune `sound` cannot be played: an arranged list's tune held by both lists, or one whose flag is not
+ * Whether tune `sound` cannot be played: a tune of both lists while the nostalgic one is shown, or one whose flag is not
  * set yet.
  */
 bool winSoundIsLocked(WinWork* wp, const wld::fld::data::UIGallerySoundData* sound);
@@ -281,7 +281,7 @@ void winSoundNewClear(WinWork* wp);
  * the log closes.
  */
 void winLogMonosiriExit(WinWork* wp);
-void winArtViewExit(WinWork* wp);  // wp unused (main passes it)
+void winArtViewExit(WinWork* wp);  // wp is not read
 /** Whether the log's recipe page can be opened. */
 bool winLogFoodEnabled(WinWork* wp);
 /**
@@ -294,7 +294,7 @@ void winItemWindowClose(WinWork* wp, bool now);
 /** Stops the log's sounds, the first one last. */
 void winLogVoicesStop(WinWork* wp);
 /** Closes the log's window, fades the menu's effects and stops the log's sounds. */
-void winLogWindowOut(WinWork* wp);  // wp is not read (main passes it)
+void winLogWindowOut(WinWork* wp);  // wp is not read
 
 /** Clears the menu's work for a new map. */
 void winReInit(WinWork* wp);
@@ -316,16 +316,16 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
                      const char* text);
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1);
-/** The same on a layer that may not be built yet (0 then); inlined at every use in main. */
+/** winCalcTextWidth with two values, 0 while the layer is not built. */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text);
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    s32 value0, s32 value1);
-/** Layer::playAnim and playPartAnim on the layout of menu `menu`; inlined at every use in main. */
+/** Layer::playAnim and playPartAnim on the layout of menu `menu`. */
 void winMenuPlayAnim(WinWork* wp, s32 menu, const char* anim, s32 channel, bool force, bool sync, bool stop);
 void winMenuPlayPartAnim(WinWork* wp, s32 menu, const char* part, const char* anim, s32 channel, bool force,
                          bool sync, bool stop);
-/** The weapon called `name`, null when there is none; inlined at every use in main. */
+/** The weapon called `name`, null when there is none. */
 const wld::btl::data::WEAPON* winGetWeapon(const char* name);
 /** The crystal stars' names, and the star page's name of star `stone` from its first or second message. */
 extern const char* const g_WinStoneNames[WIN_STONE_COUNT];

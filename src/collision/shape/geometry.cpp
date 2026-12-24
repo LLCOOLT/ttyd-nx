@@ -12,8 +12,7 @@
 namespace collision {
 namespace shape {
 
-// FAKE: start-up's unit emits the shapes' std::type_info first in main, so the hit-test table reaches
-// them through the GOT. This list gives them a definition outside that table.
+// FAKE: a second list of the types, so that the hit test table reaches them through pointers as the game's does.
 extern const std::type_info* const g_ShapeTypes[] = {
     &typeid(Point), &typeid(Segment), &typeid(Sphere), &typeid(AABB),
     &typeid(AACylinder), &typeid(YAOBB), &typeid(OBB), &typeid(Ellipse),
@@ -248,6 +247,10 @@ static inline math::Vec3 CylinderTop(const math::Vec3& center, f32 height) {
     return top;
 }
 
+/**
+ * The geometry the hit tests are built on. A box is given by its half extents, its centre and its matrix, of
+ * which the rotation part is used.
+ */
 bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, const math::Vec3& extent, const math::Vec3& center,
                    const math::Mtx43& matrix) {
     math::Vec3 localStart = start - center;
@@ -263,6 +266,7 @@ bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, const math::V
     return HitSegmentCenteredBox(mid, half, extent, 1.0e-4f);
 }
 
+/** Whether the segment start-end comes within `radius` of `center`. */
 bool HitSegmentSphere(const math::Vec3& start, const math::Vec3& end, const math::Vec3& center, const f32& radius) {
     if (start.get_x() < center.get_x() - radius && end.get_x() < center.get_x() - radius) {
         return false;
@@ -301,6 +305,7 @@ bool HitSegmentSphere(const math::Vec3& start, const math::Vec3& end, const math
     return distanceSquared <= radius * radius;
 }
 
+/** Whether the segment start-end meets the upright cylinder. */
 bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const math::Vec3& center, f32 radius,
                         f32 height) {
     math::Vec3 d = CylinderTop(center, height) - center;
@@ -362,6 +367,7 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
     return 0.0f <= t && t <= 1.0f;
 }
 
+/** Whether the upright cylinder meets the box without rotation. */
 bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                      const math::Vec3& extent) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
@@ -417,6 +423,7 @@ bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const mat
     return !(std::fabs(halfHeight + cy - boxCenter.get_y()) > halfHeight + extent.get_y());
 }
 
+/** How far the upright cylinder must move to leave the box without rotation; false when they do not meet. */
 bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const math::Vec3& boxCenter,
                           const math::Vec3& extent, math::Vec3& push) {
     math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
@@ -486,6 +493,7 @@ bool CalcPushCylinderAABB(const math::Vec3& center, f32 radius, f32 height, cons
     return true;
 }
 
+/** Whether the upright cylinder meets the box turned about y. */
 bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                       const math::Vec3& extent) {
     f32 radiusSq = radius * radius;
@@ -554,6 +562,7 @@ bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const ma
     return !(std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) >= halfHeight + boxHalfHeight);
 }
 
+/** How far the upright cylinder must move to leave the box turned about y; false when they do not meet. */
 bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                            const math::Vec3& extent, math::Vec3& push) {
     math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
@@ -745,6 +754,7 @@ static inline math::Vec3 TransposedAxis(const math::Mtx43& transpose, s32 axis) 
     return math::Vec3(nn::util::neon::VectorSetLanes(transpose._m.val[0][axis], transpose._m.val[1][axis], transpose._m.val[2][axis]));
 }
 
+/** Whether two turned boxes meet. */
 bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math::Mtx43& matrixA,
                const math::Vec3& extentB, const math::Vec3& centerB, const math::Mtx43& matrixB) {
     // Separating axes: the first box's three axes, the second's three and the nine cross products, with the
@@ -857,7 +867,8 @@ bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math:
     return true;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Whether the sphere meets the box without rotation. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32& radius, const math::Vec3& boxCenter, math::Vec3 extent) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
@@ -887,7 +898,8 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     return diff.LengthSquared() < radius * radius;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Whether the sphere meets the turned box. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
                   const math::Mtx43& matrix) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
@@ -920,6 +932,7 @@ __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32&
     return diff.LengthSquared() < radius * radius;
 }
 
+/** Whether two upright cylinders meet. */
 bool HitCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 heightA, const math::Vec3& centerB, f32 radiusB,
                          f32 heightB) {
     f32 s;
@@ -934,6 +947,7 @@ bool HitCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 heightA, co
     return distanceSquared < reach * reach;
 }
 
+/** How far the first upright cylinder must move to leave the second; false when they do not meet. */
 bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 heightA, const math::Vec3& centerB,
                               f32 radiusB, f32 heightB, math::Vec3& push) {
     f32 s;

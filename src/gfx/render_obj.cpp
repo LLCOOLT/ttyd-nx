@@ -1,4 +1,5 @@
-// gfx::RenderObj: its update and draw tasks.
+// gfx::RenderObj, the base of everything the renderer updates and draws: its update and draw tasks. Its
+// drawing goes into a command buffer of its own.
 
 #include "gfx/render_obj.h"
 

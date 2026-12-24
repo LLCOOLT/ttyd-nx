@@ -84,6 +84,7 @@ void StartInfoNX::SetPriority(s32 priority) { m_Priority = priority; }
 void StartInfoNX::SetActorPlayerId(s32 id) { m_ActorPlayerId = id; }
 s32 StartInfoNX::GetActorPlayerId() { return m_ActorPlayerId; }
 
+/** The id of the item called `name`; kept unchanged if there is none. */
 void StartInfoNX::SetSoundId(const char* name) {
     s32 id = BaseNX::GetInstance()->GetItemId(name);
     if (id != -1) {
@@ -94,10 +95,12 @@ void StartInfoNX::SetSoundId(const char* name) {
 // The back end, set by BaseNX::Create.
 static BaseNX* s_Instance;
 
+/** The back end. */
 BaseNX* BaseNX::GetInstance() { return s_Instance; }
 
 s32 StartInfoNX::GetSoundId() { return m_SoundId; }
 
+/** Plays the sound for the back end's listener `index`. */
 void StartInfoNX::SetListener(s32 index) {
     m_Listener = &BaseNX::GetInstance()->m_Listeners[index];
 }
@@ -112,8 +115,6 @@ void StartInfoNX::ResetFade() {
 
 SoundVoice::~SoundVoice() { Release(); }
 
-// SoundVoice::SetChannelPan is the inline default in the header; the parameters hook's destructors
-// come from its inline destructor.
 
 SoundVoiceNX::~SoundVoiceNX() { Release(); }
 
@@ -180,6 +181,7 @@ void SoundVoiceNX::SetChannelPan(s32 channel, f32 pan) {
     }
 }
 
+/** Sets the voice's mix volumes from m_Pan. */
 void SoundVoiceNX::UpdateMixVolume() {
     AudioBus* bus = AudioSystem::GetInstance()->GetBus(0);
     switch (m_ChannelCount) {
@@ -289,15 +291,19 @@ bool SoundVoiceNX::IsPlaying() {
     return playing;
 }
 
-bool SoundHandleNX::IsDurationKnown() { return m_DurationKnown; }
+/** Whether the play position has gone back since the sound started, that is the sound has looped. */
+bool SoundHandleNX::HasLooped() { return m_HasLooped; }
 
-void SoundHandleNX::ResetDuration() {
-    m_DurationKnown = false;
-    m_Duration = 0.0f;
+/** Forgets that the sound has looped. */
+void SoundHandleNX::ResetLooped() {
+    m_HasLooped = false;
+    m_LastPosition = 0.0f;
 }
 
+/** The milliseconds played so far (slot 18). */
 f32 SoundHandleNX::GetPlayTime() { return m_PlayTime; }
 
+/** Slots 128-142: set, get and address of each of the five switches. */
 void BaseNX::SetSwitch0(bool on) { m_Switches[0] = on; }
 bool BaseNX::GetSwitch0() { return m_Switches[0]; }
 bool* BaseNX::GetSwitch0Address() { return &m_Switches[0]; }
@@ -342,7 +348,8 @@ void* ReplaceBuffer(fnd::UniquePtr<u8>& buffer, size_t size, s32 alignment) {
     return buffer.get();
 }
 
-// FAKE: a volatile read of a flag, for the readers that the original branches to.
+/** The flag `flag`. */
+// FAKE: a volatile read, so that the flag is tested with a branch.
 inline u8 ReadFlag(const u8& flag) { return *const_cast<const volatile u8*>(&flag); }
 
 // The text buffer AddArchive builds the archive's path in.
@@ -453,6 +460,7 @@ void BaseNX::InitializeSubMix(s32 index, s32 busCount, s32 channelCount,
                                   receiver->GetChannelCount(), m_SubMixBuffers[index].get(), size);
 }
 
+/** Sets up the toolkit's sound system and the sub mixes. */
 void BaseNX::InitializeSoundSystem() {
     nn::atk::SoundSystem::SoundSystemParam param;
     if (g_Proxy->IsAuxBusEnabled()) {
@@ -579,6 +587,10 @@ static size_t InterleaveChannels(s16* out, const s16* sink, s32 size, s32 outCha
     return dataSize;
 }
 
+/**
+ * The toolkit's sound frame callback while the back end drives the audio output itself: moves
+ * the rendered samples from the circular buffer sink to the audio output.
+ */
 void BaseNX::OnSoundFrame(uintptr_t arg) {
     BaseNX* base = s_Instance;
     if (base->m_AudioOutStopping) {
@@ -652,6 +664,10 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
     base->m_SinkBufferUsed = 0;
 }
 
+/**
+ * The bodies of the load thread ("SND_Load") and the update thread ("SND_Update"); `arg` is the
+ * back end.
+ */
 void BaseNX::RunLoadThread(void* arg) {
     BaseNX* base = static_cast<BaseNX*>(arg);
     Group* group = base->m_Manager->m_Group;
@@ -749,6 +765,7 @@ BaseNX::~BaseNX() {
     m_SoundVoices.Finalize();
 }
 
+/** Makes the back end for `owner` and takes it down. */
 BaseNX* BaseNX::Create(Manager* owner) {
     s_Instance = new (snd::Alloc(sizeof(BaseNX), 0x20)) BaseNX(owner);
     return s_Instance;
@@ -760,6 +777,11 @@ void BaseNX::Destroy() {
     s_Instance = nullptr;
 }
 
+/**
+ * Slots 2-5: opens the audio output and sets up the sound system, the sound heap and the two
+ * audio memory pools; starts the audio output and the load and update threads; stops the
+ * threads; takes the rest down again.
+ */
 void BaseNX::Initialize() {
     if (m_Initialized) {
         return;
@@ -808,6 +830,7 @@ void BaseNX::Initialize() {
     m_Initialized = true;
 }
 
+/** Reports a wave file a player heap could not load. */
 void BaseNX::OnPlayerHeapLoadFailed(s32 error, u32* id) {
     // Errors 1001 and 1002: a wave file could not be loaded.
     if (static_cast<u32>(error - 1001) < 2) {
@@ -954,6 +977,7 @@ void BaseNX::Finalize() {
     m_Initialized = false;
 }
 
+/** Slot 6: the frame's work for the archives' players when the update thread does not do it. */
 void BaseNX::Update() {
     if (!m_Initialized) {
         return;
@@ -1086,6 +1110,10 @@ const void* BaseNX::FindDataList(const char* name, const void* archive, const vo
     return nullptr;
 }
 
+/**
+ * Sets up an archive's player, data manager and 3D managers on `soundArchive`, and with the
+ * first archive the toolkit pools and the output volumes.
+ */
 void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive) {
     size_t size = archive->m_DataManager.GetRequiredMemSize(soundArchive);
     void* buffer = ReplaceBuffer(archive->m_DataManagerBuffer, size, 8);
@@ -1178,6 +1206,7 @@ void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive)
 
 }
 
+/** Puts a parameters hook on the archive or add-on archive it names, and takes it off. */
 void BaseNX::AttachParametersHook(SoundArchiveParametersHook* hook) {
     nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
     FindSoundArchive(m_Archives[hook->m_Archive], hook->m_AddonName)->m_ParametersHook = hook;
@@ -2445,6 +2474,11 @@ s32 BaseNX::GetReleasedMemoryPoolCount() {
     return count;
 }
 
+/**
+ * Slots 143-148: whether the archive `archive` is open, whether `name` is the second archive
+ * and not the first, the number of archives added, an archive's name, and an add-on archive's
+ * state and name.
+ */
 bool BaseNX::IsArchiveOpen(s32 archive) { return m_Archives[archive].m_IsOpen; }
 
 /** Whether `name` is the second archive. */
@@ -2500,6 +2534,7 @@ u32 SoundArchiveParametersHook::GetUserParam(const char* label) { return 0; }
 void SoundArchiveParametersHook::SetUserParam(const char* label, u32 param) {}
 s32 SoundArchiveParametersHook::GetPanMode(const char* label) { return 0; }
 
+/** The 3D parameters the hook holds, if any. */
 bool SoundArchiveParametersHook::ReadSound3DInfo(const char* label, void* info) {
     const nn::atk::SoundArchive::Sound3DInfo* sound3DInfo = m_Sound3DInfo;
     if (sound3DInfo != nullptr) {
@@ -2514,10 +2549,14 @@ u8 SoundArchiveParametersHook::GetRemoteFilter(const char* label) { return 0; }
 s32 SoundArchiveParametersHook::GetDecodeMode(const char* label) { return 0; }
 bool SoundArchiveParametersHook::GetLoopFlag(const char* label) { return false; }
 u32 SoundArchiveParametersHook::GetStartOffset(const char* label, u32 offset) { return offset; }
-// FAKE: declared with the symbol name of the original as an asm label.
+// FAKE: declared under the name the program has for it, but with another result type (see its definition).
 s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle)
     __asm__("_ZN3snd6target11StartInfoNX20GetUserParamCallbackEPiPv");
 
+/**
+ * Hands the back end the voice's user parameter through StartInfoNX_GetUserParamCallback, and the cached
+ * stream of a voice's sound.
+ */
 void StartInfoNX::SetUserCallback(void* handle) {
     BaseNX* base = BaseNX::GetInstance();
     Voice* voice = static_cast<Voice*>(handle);
@@ -2529,8 +2568,7 @@ void StartInfoNX::SetUserCallback(void* handle) {
 }
 
 /** Gives the sound library the user parameter that waits for the voice. 0 when none waits. */
-// FAKE: returns an `s32` for a `bool`, which keeps the two returns apart (same symbol through the asm
-// label).
+// FAKE: returns an `s32` in place of a `bool`, which keeps the two returns apart.
 s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle) {
     Voice* voice = static_cast<Voice*>(handle);
     s32 pending = voice->m_PendingUserParam;
@@ -2556,12 +2594,20 @@ void StartInfoNX::SetSoundInfo(void* handle) {
     }
 }
 
+/**
+ * Reads the parameters of sound `id` of archive `archive` (or its add-on archive `addon`) into
+ * m_Params.
+ */
 void StartInfoNX::SetSoundName(s32 id, s32 archive, const char* addon, bool prepare) {
     FindSoundArchive(BaseNX::GetInstance()->m_Archives[archive], addon)
         ->ReadStreamSoundInfo(reinterpret_cast<nn::atk::SoundArchive::StreamSoundInfo*>(&m_Params), id);
     m_Params.m_ReadMode = prepare ? 2 : 1;
 }
 
+/**
+ * For a stream whose sound user parameter names a localized path ("stream/<a>_<b>..."), builds
+ * that path under the sound and stream directories into m_StreamPathBuffer.
+ */
 void StartInfoNX::SetParams(void* params) {
     Voice* voice = static_cast<Voice*>(params);
     SoundHandle* sound = voice->m_Sound;
@@ -2799,8 +2845,8 @@ void SoundHandleNX::StartTimer() {
 }
 
 void SoundHandleNX::Update() {
-    // Takes the length of the sound once its position goes back (it looped or ended).
-    if (!m_DurationKnown) {
+    // The sound has looped once its position goes back.
+    if (!m_HasLooped) {
         nn::atk::SoundThreadLock lock;
         nn::atk::SoundInfo info;
         nn::atk::detail::StreamSoundRef stream(&m_Handle);
@@ -2810,10 +2856,10 @@ void SoundHandleNX::Update() {
                               ? stream.m_Sound->GetPlaySamplePosition(true)
                               : -1;
                 f32 position = static_cast<f32>(pos);
-                if (m_Duration > position) {
-                    m_DurationKnown = true;
+                if (m_LastPosition > position) {
+                    m_HasLooped = true;
                 }
-                m_Duration = position;
+                m_LastPosition = position;
             }
         } else {
             nn::atk::detail::WaveSoundRef wave(&m_Handle);
@@ -2821,10 +2867,10 @@ void SoundHandleNX::Update() {
                 s64 pos =
                     wave.m_Sound != nullptr ? wave.m_Sound->GetPlaySamplePosition(true) : -1;
                 f32 position = static_cast<f32>(pos);
-                if (m_Duration > position) {
-                    m_DurationKnown = true;
+                if (m_LastPosition > position) {
+                    m_HasLooped = true;
                 }
-                m_Duration = position;
+                m_LastPosition = position;
             }
         }
     }
@@ -2936,7 +2982,7 @@ Sound3DActorNX::Sound3DActorNX(s32 archive, s32 index) : m_Index(index), m_Archi
     BaseNX::Archive& record = base->m_Archives[m_Archive];
     nn::atk::SoundArchivePlayer* player = &record.m_Player;
     nn::atk::Sound3DManager* manager = &record.m_Sound3DManagers[m_Index];
-    // FAKE: the original computes both addresses before the allocation call (ours after it); no code.
+    // FAKE: takes both addresses before the call that allocates.
     FAKE_VALUE2(player, manager);
     m_Actor.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DActor), 0x20)) nn::atk::Sound3DActor(player, manager));
 }
@@ -3043,6 +3089,7 @@ Sound3DEngineNX::Sound3DEngineNX(void* owner, s32 index, s32 archive)
     m_Engine = nullptr;
 }
 
+/** Memory for wave data, aligned to 0x1000, and giving it back. */
 void* SoundVoiceNX::AllocBuffer(u32 size) {
     return BaseNX::GetInstance()->AllocFxBuffer(size, 0x1000);
 }

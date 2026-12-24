@@ -26,11 +26,9 @@
 #include "wld/fld/player/manager.h"
 #include "wld/manager.h"
 
-// Kept (possibly original): the hit record pool's Initialize is inlined into every user here, but main also keeps it
-// out of line; an explicit instantiation emits it.
+// Kept (possibly original): explicit instantiations of the record pool: the game has its functions in this file,
+// although every use here is inlined.
 template void util::FastAllocBase<collision::hit::HitInfoUnit, 0, u8>::Pool::Initialize(u8 capacity, u32 alignment);
-// Kept (possibly original): main's unit has the record pool's vtable and deleting destructor next to its
-// Initialize; ShapeObjManager::createObj (another unit) reaches them through the GOT.
 template class util::FastAllocMini<collision::hit::HitInfoUnit, 0>;
 
 namespace collision {
@@ -50,6 +48,7 @@ static inline HitInfoUnit* NewUnit(util::FastAllocMini<HitInfoUnit, 0>& alloc, H
     return new (alloc.Alloc()) HitInfoUnit(contact);
 }
 
+/** Adds `info`, or marks the record of the same contact as entered again. */
 void HitInfoList::entry(const HitContact& info) {
     std::vector<HitInfoUnit*>::iterator it =
         std::find_if(m_Units.begin(), m_Units.end(), [&](const HitInfoUnit* unit) { return unit->IsSame(info); });
@@ -71,14 +70,14 @@ void HitInfoList::entry(const HitContact& info) {
 /** The state a record moves to when it was not entered again (from HIT_STATE_ENTER, STAY, LEAVE). */
 static const s32 sNextStateUnhit[] = {HIT_STATE_LEAVE, HIT_STATE_LEAVE, HIT_STATE_DEAD};
 
+/** Moves every record on to its next state and removes the dead ones. */
 void HitInfoList::update() {
     for (std::vector<HitInfoUnit*>::iterator it = m_Units.begin(), end = m_Units.end(); it != end; ++it) {
         HitInfoUnit* unit = *it;
         if (!unit->m_Updated) {
             s32 idx = unit->m_State - HIT_STATE_ENTER;
             if (static_cast<u32>(idx) <= 2) {
-                // FAKE: empty asm barrier; the game indexes with the sign-extended s32 (sxtw), which
-                // the range test would otherwise let the optimiser turn into a zero extension.
+                // FAKE: hides that `idx` is not negative, so that it is used as a signed index.
                 FAKE_VALUE(idx);
                 unit->m_State = sNextStateUnhit[idx];
             }
@@ -109,12 +108,14 @@ void HitInfoList::update() {
     }
 }
 
+/** The first record `pred` accepts, or null. */
 const HitInfo* HitInfoList::find(std::function<bool(const HitInfo&)> pred) const {
     std::vector<HitInfoUnit*>::const_iterator it =
         std::find_if(m_Units.begin(), m_Units.end(), [pred](const HitInfoUnit* unit) { return pred(*unit); });
     return it != m_Units.end() ? *it : nullptr;
 }
 
+/** The records in use. */
 const std::vector<HitInfoUnit*>& HitInfoList::getUnits() const { return m_Units; }
 
 }  // namespace hit

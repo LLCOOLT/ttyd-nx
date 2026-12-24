@@ -1,11 +1,11 @@
-// The battle unit data file enemy/chorobon_gundan: fixed data for the battle data module, and the
-// Fuzzy Horde's thousand Fuzzies, drawn as the large crowd's poses (fld::nannpc::SetupWithCount,
-// started by the native chorogun_entry). The names follow the GameCube release's
-// unit_chorobon_gundan.c.
+// The battle unit data file enemy/chorobon_gundan (the Fuzzy Horde): fixed data for the battle data module, and the
+// horde's thousand Fuzzies, drawn as the large crowd's poses (fld::nannpc::SetupWithCount, started by the native
+// chorogun_entry). The names follow the GameCube game's unit_chorobon_gundan.c.
 
 #include <cmath>
 #include <random>
 
+#include "math/interp.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
@@ -17,6 +17,7 @@
 #include "wld/btl/unit/enemy/enemy.h"
 #include "wld/btl/unit/unit_fix_data.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/nannpc/constants.h"
 
 namespace wld {
 namespace btl {
@@ -33,11 +34,12 @@ data::BATTLEDATA chorobonGundan_data_table[] = {
 data::UNITPARTSFIXDATA chorobonGundan_parts[] = {
     {1, "btl_un_chorobon_gundan", "c_chorobon", math::Vec3(0.0f, 0.0f, 0.0f),
      math::Vec3(0.0f, 25.0f, 0.0f), math::Vec3(0.0f, 30.0f, 0.0f), 0, 0, 20, 30, 255,
-     "ENEMY_CHOROBON_GUNDAN_DEFENCE", "ENEMY_CHOROBON_GUNDAN_DEFENCE_ATTR", 0x3000001, 0,
+     "ENEMY_CHOROBON_GUNDAN_DEFENCE", "ENEMY_CHOROBON_GUNDAN_DEFENCE_ATTR",
+     PARTSATTR_Body | PARTSATTR_DispOff | PARTSATTR_ShadowOff, 0,
      "chorobonGundan_pose_table"},
 };
 
-data::UNITFIXDATA unit_chorobon_gundan("ENEMY_CHOROBON_GUNDAN_BASIC_PARAM", 0x240000,
+data::UNITFIXDATA unit_chorobon_gundan("ENEMY_CHOROBON_GUNDAN_BASIC_PARAM", UNITATTR_Leader | UNITATTR_NoSpin,
                                        "ENEMY_CHOROBON_GUNDAN_REGIST_STATUS", 1, "chorobonGundan_parts",
                                        "chorobonGundan_init_event", chorobonGundan_data_table);
 
@@ -62,7 +64,7 @@ static inline f32 RandF(f32 range) {
 /** The Fuzzy Horde's unit (the GameCube release's chorogun_get_ptr), or null. */
 static inline BTLUNIT* GetChorogunUnit(bool clobber = false) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: FAKE_CLOBBER: block GVN load PRE of g_BattleWork in ChorogunEscape.
+        // FAKE: an empty asm, so that the loop reads g_BattleWork again for each unit.
         if (clobber) {
             FAKE_CLOBBER();
         }
@@ -83,13 +85,13 @@ void ChorogunExtInit() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     chorogun = static_cast<Chorogun*>(g_BattleAllocator.Allocate(sizeof(Chorogun) * CHOROGUN_NUM, 0x20));
     for (s32 i = 0; i < fld::nannpc::GetMassWorkOutOfLine().num; i++, pose++) {
-        pose->flags = 1;
+        pose->flags = fld::nannpc::EXTPOSE_FLAG_DispOn;
         pose->mtx = math::Mtx43::Identity();
         pose->dir = 90.0f;
         pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         Chorogun& c = chorogun[i];
         c.m_Flags = 0;
-        c.m_State = 0;
+        c.m_State = CHOROGUN_STATE_NONE;
         c.m_Vel = math::Vec3(0.0f, 0.0f, 0.0f);
         if (i == 0) {
             c.m_Timer = 22.0f;
@@ -102,7 +104,7 @@ void ChorogunExtInit() {
         f32 z = (i / 50) * 5.0f - 50.0f + (RandF(5.0f) - 2.5f);
         chorogun[i].m_Pos.set_z(z);
     }
-    for (s32 i = 0; i < 500; i++) {
+    for (s32 i = 0; i < CHOROGUN_NUM / 2; i++) {
         s32 a = IRand(fld::nannpc::GetMassWork().num);
         s32 b = IRand(fld::nannpc::GetMassWork().num);
         math::Vec3 pos = chorogun[a].m_Pos;
@@ -114,9 +116,7 @@ void ChorogunExtInit() {
 /**
  * The horde's frame, in steps of at most one frame of the field clock (the GameCube release's
  * chorogun_ext_main): each Fuzzy moves its pose by its velocity (with the horde's display offset; the poses
- * are in display units, g_DispScale to a battle unit), then follows its state: falling out of the sky into
- * formation (1, 2, 10, 20, 21), marching on the target and back (30, 31, 40, 50), the dive (45) and its
- * bounces (46-49), running off the stage (60, 61) and hidden (99).
+ * are in display units, g_DispScale to a battle unit), then follows its state (CHOROGUN_STATE_*).
  */
 void ChorogunExtMain() {
     BTLUNIT* unit = GetChorogunUnit(true);
@@ -150,8 +150,8 @@ void ChorogunExtMain() {
             }
             f32 vx = ox + c.m_Vel.get_x();
             f32 px = pose->pos.get_x();
-            // FAKE: twenty unused copies of `px`: no code, but their debug records put more than 30
-            // instructions between the pose's load and its store, so the store stays a whole vector.
+            // FAKE: twenty unused copies of `px`. They make no code, but without their debug information the
+            // compiler stores only the changed part of the vector below.
             [[maybe_unused]] f32 k0 = px, k1 = px, k2 = px, k3 = px, k4 = px, k5 = px, k6 = px, k7 = px,
                                  k8 = px, k9 = px, k10 = px, k11 = px, k12 = px, k13 = px, k14 = px,
                                  k15 = px, k16 = px, k17 = px, k18 = px, k19 = px;
@@ -170,23 +170,23 @@ void ChorogunExtMain() {
                     c.m_Speed = 3.0f;
                     c.m_Timer = 0.0f;
                     c.m_Vel = math::Vec3(0.0f, 0.0f, 0.0f);
-                    c.m_State = 2;
+                    c.m_State = CHOROGUN_STATE_APPEAR_FALL;
                 }
                 break;
-            case 2:
+            case CHOROGUN_STATE_APPEAR_FALL:
                 if (pose->pos.get_y() <= 0.0f) {
-                    c.m_State = 10;
+                    c.m_State = CHOROGUN_STATE_APPEAR_HOP;
                 } else {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.25f);
                 }
                 break;
-            case 10:
+            case CHOROGUN_STATE_APPEAR_HOP:
                 if (pose->pos.get_y() <= 0.0f) {
                     f32 dx = c.m_Pos.get_x() - pose->pos.get_x() / ui::g_DispScale;
                     f32 dz = c.m_Pos.get_z() - pose->pos.get_z() / ui::g_DispScale;
                     f32 d = std::sqrt(dx * dx + dz * dz);
                     if (d <= 100.0f) {
-                        c.m_State = 20;
+                        c.m_State = CHOROGUN_STATE_SETTLE;
                         break;
                     }
                     c.m_Vel = math::Vec3(c.m_Speed * (dx / d), c.m_Speed, c.m_Speed * (dz / d));
@@ -195,19 +195,20 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 20:
+            case CHOROGUN_STATE_SETTLE:
                 pose->pos.set_y(0.0f);
                 c.m_Vel = math::Vec3(0.0f, c.m_Speed, 0.0f);
                 c.m_State = CHOROGUN_STATE_SETTLED;
                 break;
             case CHOROGUN_STATE_SETTLED:
-                // The Fuzzy hops about its place, which follows the horde's home as the horde
-                // shrinks (the place eased to the home by the Fuzzies gone, of 1000).
+                // The more Fuzzies are gone, the closer the places move to the horde's home.
                 if (unit != nullptr) {
-                    f32 px = IntplValue(c.m_Pos.get_x(), unit->m_HomePosition.get_x(), 0, gone, CHOROGUN_NUM, false);
+                    f32 px = IntplValue(c.m_Pos.get_x(), unit->m_HomePosition.get_x(), math::MOVE_TYPE_LINEAR, gone,
+                                        CHOROGUN_NUM, false);
                     math::Vec3 upos = unit->m_Position;
                     math::Vec3 home = unit->m_HomePosition;
-                    f32 pz = IntplValue(c.m_Pos.get_z(), home.get_z(), 0, gone, CHOROGUN_NUM, false);
+                    f32 pz = IntplValue(c.m_Pos.get_z(), home.get_z(), math::MOVE_TYPE_LINEAR, gone, CHOROGUN_NUM,
+                                        false);
                     f32 py = pose->pos.get_y();
                     f32 uy = unit->m_Position.get_y();
                     if (py / ui::g_DispScale <= uy) {
@@ -225,7 +226,7 @@ void ChorogunExtMain() {
                 }
                 break;
             case CHOROGUN_STATE_APPROACH: {
-                c.m_State = 31;
+                c.m_State = CHOROGUN_STATE_APPROACH_HOP;
                 c.m_Timer = 0.0f;
                 math::Vec3 tpos = g_BattleWork->m_Units[static_cast<u32>(chorogun_targetId)]->m_Position;
                 f32 tz = tpos.get_z();
@@ -234,7 +235,7 @@ void ChorogunExtMain() {
                 c.m_Reached = false;
             }
                 // fall through
-            case 31:
+            case CHOROGUN_STATE_APPROACH_HOP:
                 if (pose->pos.get_y() <= 0.0f) {
                     f32 dx = c.m_Target.get_x() - pose->pos.get_x() / ui::g_DispScale;
                     f32 dz = c.m_Target.get_z() - pose->pos.get_z() / ui::g_DispScale;
@@ -269,7 +270,7 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 break;
-            case 45:
+            case CHOROGUN_STATE_DIVE:
                 c.m_Timer -= step;
                 if (c.m_Timer <= 0.0f) {
                     c.m_Timer = 0.0f;
@@ -279,14 +280,14 @@ void ChorogunExtMain() {
                 }
                 break;
             case CHOROGUN_STATE_BOUND:
-                c.m_State = 47;
+                c.m_State = CHOROGUN_STATE_BOUND_FLY;
                 c.m_Timer = 0.0f;
                 c.m_Vel.set_y(6.0f);
                 if (pose->pos.get_y() <= 0.0f) {
                     pose->pos.set_y(0.1f);
                 }
                 // fall through
-            case 47:
+            case CHOROGUN_STATE_BOUND_FLY:
                 if (pose->pos.get_y() <= 0.0f) {
                     c.m_State = CHOROGUN_STATE_APPROACHED;
                     pose->pos.set_y(0.0f);
@@ -317,7 +318,7 @@ void ChorogunExtMain() {
                 }
                 break;
             case CHOROGUN_STATE_RETURN:
-                c.m_State = 20;
+                c.m_State = CHOROGUN_STATE_SETTLE;
                 break;
             case CHOROGUN_STATE_RETURN_FLY:
                 if (pose->pos.get_y() <= 0.0f) {
@@ -332,9 +333,9 @@ void ChorogunExtMain() {
                 }
                 break;
             case CHOROGUN_STATE_ESCAPE:
-                c.m_State = 61;
+                c.m_State = CHOROGUN_STATE_ESCAPE_HOP;
                 break;
-            case 61:
+            case CHOROGUN_STATE_ESCAPE_HOP:
                 if (pose->pos.get_y() <= 0.0f) {
                     pose->pos.set_y(0.0f);
                     c.m_Vel.set_x(5.0f);
@@ -344,10 +345,10 @@ void ChorogunExtMain() {
                     c.m_Vel.set_y(c.m_Vel.get_y() - step * 0.5f);
                 }
                 if (pose->pos.get_x() / ui::g_DispScale >= 250.0f) {
-                    c.m_State = 99;
+                    c.m_State = CHOROGUN_STATE_HIDDEN;
                 }
                 break;
-            case 99:
+            case CHOROGUN_STATE_HIDDEN:
                 pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
                 break;
             }
@@ -355,7 +356,7 @@ void ChorogunExtMain() {
     }
 }
 
-/** The Fuzzy horde's unit, or null if it is not in the battle. */
+/** The same as GetChorogunUnit, for ChorogunDiveTarget, which does not use the result. */
 static inline BTLUNIT* GetChorogunUnitDive() {
     u32 i = 0;
     for (;;) {
@@ -365,7 +366,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
         }
         // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
         FAKE_CLOBBER();
-        // FAKE: hides the value from the optimizer.
+        // FAKE: hides the index from the optimiser, so that the loop stays as it is.
         u32 idx = __builtin_annotation(i, "fake");
         BTLUNIT* unit = g_BattleWork->m_Units[idx];
         if (unit != nullptr && unit->m_KindBase.size() == 0x1e) {
@@ -374,7 +375,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
             }
         }
         i++;
-        // FAKE: the annotation hides `i` from the optimiser.
+        // FAKE: as above.
         u32 next = __builtin_annotation(i, "fake");
         if (next != UNIT_MAX) {
             continue;
@@ -400,7 +401,7 @@ s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     f32 t = frame;
     s32 sel = list[n != 0 ? IRand(n) : 0];
     Chorogun& c = chorogun[sel];
-    c.m_State = 45;
+    c.m_State = CHOROGUN_STATE_DIVE;
     c.m_Timer = t;
     u32 tid = static_cast<u32>(chorogun_targetId);
     BattleWork* bw = g_BattleWork;
@@ -423,10 +424,13 @@ s32 ChorogunDiveTarget(bool isFirstCall, s32 frame) {
     return sel;
 }
 
+// How many Fuzzies leave the horde at once.
+const s32 CHOROGUN_ESCAPE_MAX = 50;
+
 /**
  * Up to 50 of the living Fuzzies leave the horde and run off the stage: the first 50 found, and past them the
  * ones within 50 of the horde's home, sorted by the distance with the GameCube release's sort (whose inner
- * loop starts at 1).
+ * loop starts at 1, so the result is not quite sorted).
  */
 void ChorogunEscape() {
     f32 dist[CHOROGUN_NUM];
@@ -442,7 +446,7 @@ void ChorogunEscape() {
         f32 dx = unit->m_HomePosition.get_x() - pose->pos.get_x() / ui::g_DispScale;
         f32 dz = unit->m_HomePosition.get_z() - pose->pos.get_z() / ui::g_DispScale;
         f32 d = dx * dx + dz * dz;
-        if (n >= 50) {
+        if (n >= CHOROGUN_ESCAPE_MAX) {
             if (d <= 2500.0f) {
                 dist[n] = d;
                 idx[n] = i;
@@ -466,7 +470,7 @@ void ChorogunEscape() {
             }
         }
     }
-    s32 m = n >= 50 ? 50 : n;
+    s32 m = n >= CHOROGUN_ESCAPE_MAX ? CHOROGUN_ESCAPE_MAX : n;
     for (s32 i = 0; i < m; i++) {
         Chorogun& c = cs[idx[i]];
         c.m_Flags &= ~CHOROGUN_FLAG_ALIVE;

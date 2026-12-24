@@ -23,6 +23,7 @@ Archive::~Archive() {
     }
 }
 
+/** Makes the instance in the sound library's memory. */
 Archive* Archive::Create(Manager* manager) {
     Archive* archive = new (snd::Alloc(sizeof(Archive), ALLOC_ALIGNMENT)) Archive(manager);
     s_Instance = archive;
@@ -48,6 +49,7 @@ Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
     return nullptr;
 }
 
+/** Closes every archive. */
 void Archive::Finalize() {
     for (s32 index = 0; index < GROUP_COUNT; index++) {
         Group& group = m_Groups[index];
@@ -92,6 +94,7 @@ void Archive::Finalize() {
     }
 }
 
+/** Hands the loaded additional archives to the back end. */
 void Archive::Update() {
     UpdateGroup(m_Groups[0]);
     UpdateGroup(m_Groups[1]);
@@ -117,6 +120,7 @@ void Archive::UpdateGroup(Group& group) {
     }
 }
 
+/** Opens the sound archive at `path` as `name` ("noname" for null) in a free group. */
 void Archive::Open(const char* name, const char* path, bool add) {
     s32 index;
     if (m_Groups[0].GetMain().m_State == Entry::STATE_NONE) {

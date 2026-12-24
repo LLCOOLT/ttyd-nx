@@ -24,13 +24,20 @@ class Trace {
 public:
     class TracePoint : public nn::util::IntrusiveListBaseNode<TracePoint> {
     public:
-        TracePoint() : mode(0) {}
+        // What the character was doing at the point (mode).
+        enum Mode {
+            MODE_DRAWN = 0,  // on the ground
+            MODE_JUMP = 1,   // the partner jumps to the point as well
+            MODE_FALL = 2,
+        };
+
+        TracePoint() : mode(MODE_DRAWN) {}
         virtual ~TracePoint() {}
 
         u8 pad_18[0x20 - 0x18];
         math::Vec3 pos;  // 0x20
         // 0 when the target was drawn there, 1 when not drawn, 2 when culled.
-        s32 mode;        // 0x30
+        s32 mode;        // 0x30: MODE_*
     };
     typedef nn::util::IntrusiveList<TracePoint, nn::util::IntrusiveListBaseNodeTraits<TracePoint>> PointList;
     static const s32 POINT_COUNT = 64;

@@ -1,5 +1,5 @@
-// gfx::ModelTranslucentRenderer: the models that are translucent as a whole. The functions stand in the order
-// in which the game's lambda types are numbered.
+// gfx::ModelTranslucentRenderer: the models that are translucent as a whole. Keep the functions in this
+// order: the names of the file's lambdas are numbered by it.
 
 #include "gfx/model_translucent_renderer.h"
 
@@ -83,7 +83,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
         m_Renderer->clearDrawCache();
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthTestWrite);
-        elements->drawPicked(buffer, 5, 0xc);
+        elements->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_MODEL_FADE_GI);
 
         // Resolved into the model's own texture.
         component->bindUniforms(buffer);
@@ -117,8 +117,8 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
 }
 
 /**
- * Lambda numbers: draw's element filter is $_0, the constructor's sampler setup $_1 and its depth states
- * $_2-$_4.
+ * Makes the colour and depth targets, the resolve shader, its sampler and constants, and the depth-stencil
+ * states.
  */
 ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
@@ -178,7 +178,6 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
     util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
 }
 
-/** The finalizer's own destructor finalizes what the constructor handed it. */
 ModelTranslucentRenderer::~ModelTranslucentRenderer() {}
 
 /** Takes no events. */

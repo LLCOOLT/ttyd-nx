@@ -50,7 +50,7 @@ void AirUp::enter(Player* player) {
 void AirUp::update(Player* player) {
     player->getStateManager()->updateHeight();
     if (!player->isJumpStandData() &&
-        !(hid::g_Manager->m_PadHold & KEY_JUMP) && !player->m_Jump.started) {
+        !(hid::g_Manager->m_PadHold & hid::PAD_A) && !player->m_Jump.started) {
         f32 boundAdd = player->m_Jump.data->boundAdd;
         player->m_Jump.started = true;
         player->m_Jump.params[0] = std::max(boundAdd + player->m_Jump.params[0], 0.0f);
@@ -78,7 +78,7 @@ void AirUp::update(Player* player) {
     u32 disabled = player->m_Key.disabled;
     if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Key.keys.trigger & KEY_HIP_ATTACK) && !(disabled & KEY_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
 }
@@ -157,7 +157,7 @@ void AirUp::postCollision(Player* player) {
         const collision::result::ResultMeshHit* mesh =
             point9->m_Info->GetResult<collision::result::ResultMeshHit>();
         const collision::result::ResultMeshHit* wallMesh;
-        if (mesh != nullptr && (mesh->flags & (1ull << 52)) != 0) {
+        if (mesh != nullptr && (mesh->flags & ATTRIBUTE_JABARA_GRAB_SOLID) != 0) {
             const collision::result::ResultMeshHit* barMesh =
                 point9->m_Info->GetResult<collision::result::ResultMeshHit>();
             grabPos = barMesh != nullptr ? barMesh->pos : math::Vec3(0.0f, 0.0f, 0.0f);
@@ -197,14 +197,14 @@ void AirUp::postCollision(Player* player) {
         math::Vec3 bottom = player->m_Position;
         math::Vec3 top = player->m_Position + math::Vec3(0.0f, height, 0.0f);
         CollisionResult result;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled in the game.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 17; i++) {
             // FAKE: the table holds the SDK's vectors, so that it is a constant.
             const math::Vec3& offset = *reinterpret_cast<const math::Vec3*>(&s_Offsets[i]);
             CollisionSegment segment(bottom + offset, top + offset);
             if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
-                if ((result.m_Hit.m_Attribute & (1ull << 52)) != 0) {
+                if ((result.m_Hit.m_Attribute & ATTRIBUTE_JABARA_GRAB_SOLID) != 0) {
                     grabPos = result.m_Hit.m_Pos;
                     hitGrab = true;
                     break;

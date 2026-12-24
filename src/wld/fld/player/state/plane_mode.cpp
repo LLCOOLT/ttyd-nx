@@ -30,7 +30,7 @@ namespace player {
 namespace state {
 
 // The collide mask of the plane's ground tests (the player's own; script/player.cpp).
-static const u64 PLANE_GROUND_COLLISION_MASK = 0x0210b6e080110b1d;
+static const u64 PLANE_GROUND_COLLISION_MASK = COL_FLAG_IGNORE_PLAYER_MASK;
 
 /** The collision object starts again: no push, nothing resolved (as the jump states do). */
 static void ResetHitObj(chr::HitObj* hit) {
@@ -92,7 +92,7 @@ void PlaneMode::enter(Player* player) {
     player->m_Jump.step = 0;
     ResetHitObj(player->m_HitObj);
     player->m_HitObj->m_Airborne = false;
-    player->m_StatusFlags = (player->m_StatusFlags & 0xfffffe78) | chr::STATUS_JUMP;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(STATUS_IN_AIR_MASK | chr::STATUS_GROUND)) | chr::STATUS_JUMP;
 
     // The plane's hit is half the size of the style's.
     PlayerStyle* style = player->m_Style.get();
@@ -357,7 +357,7 @@ void PlaneMode::update(Player* player) {
             segment.m_End = pos10 / 10.0f + math::Vec3(0.0f, -8.0f, 0.0f);
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
                 result.m_Hit.m_Attribute == 0x2000000000000000ull) {
-                FAKE_BARRIER(); // FAKE: keep ground as a 3-way branch instead of cset
+                FAKE_BARRIER(); // FAKE: keeps the cases of `ground` apart
                 ground = true;
             }
         }
@@ -736,7 +736,7 @@ void PlaneMode::update(Player* player) {
         }
         u32 mask = player->m_Key.modeMask | player->m_LectureMask;
         if ((!player->m_MinigameMode || !(player->m_Position.get_x() < 5.0f)) &&
-            (mask & 0x80000) == 0 &&
+            (mask & KEY_MODE_END) == 0 &&
             (hid::g_Manager->m_PadTrigger & (hid::PAD_B | hid::PAD_Y)) != 0) {
             m_EndReason = 1;
             m_Step = 8;

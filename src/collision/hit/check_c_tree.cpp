@@ -35,8 +35,7 @@
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Point>;
 
 
-// Kept (possibly original): the same for the mesh hits' tuples (every member of the instance has an out-of-line copy in
-// main).
+// Kept (possibly original): the same for the mesh hits' tuples: the game has a copy of every member.
 template class util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit, collision::result::ResultHitPlace>;
 template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
                                                     collision::result::ResultHitPlace>::Find<0>(const std::type_info&);
@@ -51,6 +50,7 @@ namespace collision {
 
 namespace hit {
 
+/** The name of the mesh part hit, or "". */
 const std::string& HitInfo::getMeshName() const {
     const result::ResultMeshHit* mesh = GetResult<result::ResultMeshHit>();
     const std::string* name = &mesh->node;
@@ -69,6 +69,7 @@ const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const {
     return static_cast<const ResultAreaHit*>(m_Result->Get(typeid(ResultAreaHit)));
 }
 
+/** ResultAreaHit::m_Type, or HIT_TYPE_MESH / HIT_TYPE_SHAPE. */
 s32 HitInfo::getType() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
@@ -77,6 +78,10 @@ s32 HitInfo::getType() const {
     return GetResult<result::ResultMeshHit>() != nullptr ? HIT_TYPE_MESH : HIT_TYPE_SHAPE;
 }
 
+/**
+ * The name of the area, of the own shape when it is an area (SHAPE_GROUP_AREA), or of the other shape's object; ""
+ * when there is none.
+ */
 const std::string& HitContact::getName() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
@@ -117,6 +122,10 @@ static bool HoldsMeshData(object::ObjRoot* obj, const std::shared_ptr<mesh::Mesh
 
 CheckCTree::CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_MeshData(meshData) {}
 
+/**
+ * Adds a ResultPair of `chr`'s shape "." and `mesh`'s shape "mesh" with a ResultMeshHit named `name` and
+ * the place `place` to `results`.
+ */
 void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,
                               u64 attribute, u32 word, const nn::util::Float3& pos, const nn::util::Float3& normal,
                               std::vector<result::ResultPair>& results) {
@@ -139,6 +148,7 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
     results.push_back(pair);
 }
 
+/** Enters the mesh hit of every contact, with the place `place` gives it. */
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList& contacts,
                                        std::function<HitPlace(const walker::HitContactData&)> place,
                                        std::vector<result::ResultPair>& results) const {
@@ -146,8 +156,8 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
     for (const walker::HitContactData* it = contacts.begin(); it != contacts.end(); ++it) {
         const walker::HitContactData& contact = *it;
         HitPlace hitPlace = place(contact);
-        // FAKE: stands in for the fourth lambda main numbers before the single-contact overload's $_4
-        // (the lookups below take three); what it is in the original is unknown.
+        // FAKE: a lambda where a call would do: the numbers in the names of this file's lambdas show that the game
+        // has one more here. Unknown: what it was.
         auto enter = [&](object::ObjRoot* obj, const char* name) {
             entryMeshHit(chr, obj, name, hitPlace, contact.m_Attribute, contact.m_PartWord, contact.m_Pos,
                          contact.m_Normal, results);
@@ -191,6 +201,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
     }
 }
 
+/** Files the mesh hit of one contact under `place`. */
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitContactData& contact, HitPlace place,
                                        std::vector<result::ResultPair>& results) const {
     HitContactList contacts;
@@ -199,6 +210,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitCont
     searchAndEntryMeshHit(chr, contacts, [place](const walker::HitContactData&) { return place; }, results);
 }
 
+/** Looks for the water surface under `chr` and fills its surface fields. */
 void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     wld::chr::HitObj* hitObj = chr->m_HitObj;
@@ -218,9 +230,10 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     math::Vec3 start = pos.get_y() < chr->m_SetPos.get_y() ? hitObj->pos : chr->m_SetPos;
     SegmentHit hit;
     if (chr->isCheckMapWaterSurface()) {
-        u64 exclude = chr->getCollisionMask() & ~0x0020000080000000ULL;
-        HitSegmentMeshes(&end, &start, reinterpret_cast<CFaceHitQuery*>(&hit), m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, exclude,
-                         0x0020000080000000ULL, nullptr, nullptr);
+        const u64 surfaces = COL_FLAG_ABYSS | COL_FLAG_IGNORE_WATERSURFACE;
+        u64 exclude = chr->getCollisionMask() & ~surfaces;
+        HitSegmentMeshes(&end, &start, reinterpret_cast<CFaceHitQuery*>(&hit), m_MeshData->m_Tree.get(),
+                         m_MeshData->m_Scene.get(), false, exclude, surfaces, nullptr, nullptr);
         u16 meshIndex = hit.m_Mesh;
         if (static_cast<s16>(meshIndex) >= -1) {
             f32 surfaceY = hit.m_Pos.get_y();
@@ -228,9 +241,8 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
             if (meshIndex != 0xffff) {
                 CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(meshIndex);
                 if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
-                    // FAKE: always true (a mesh index is far below 0x7fff). The assume makes the index's use
-                    // below the newest one again after the link's IPSCCP, which gives main's madd here for
-                    // the first GetMesh and umaddl for this one.
+                    // FAKE: always true (a mesh index is far below 0x7fff); decides which of the two GetMesh
+                    // calls widens the index.
                     __builtin_assume(static_cast<s16>(meshIndex) < 0x7fff);
                     math::Mtx43 mtx = m_MeshData->m_Scene->GetMesh(meshIndex)->m_Matrix;
                     move = mtx.Transform(motion->get_axis_w());
@@ -263,7 +275,7 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
                 if (material == MATERIAL_WATERDEEP && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
                     player->startWaterFall();
                 }
-                if ((hit.m_Attribute & (1ULL << 53)) != 0) {
+                if ((hit.m_Attribute & COL_FLAG_ABYSS) != 0) {
                     player->startAbyssFall();
                 }
                 if (material == MATERIAL_LAVA) {
@@ -311,6 +323,7 @@ static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->groundContact.reset();
 }
 
+/** The map hits of `chr`. */
 void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     u64 exclude = chr->getCollisionMask();
@@ -354,7 +367,8 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         s32 bestIdx = 0;
         f32 bestDist = FLT_MAX;
         f32 dist;
-        // FAKE: the search loop with its test at the bottom.
+        // The nearest contact in height.
+        // FAKE: a loop written with gotos, its test at the bottom.
         goto test;
     body:
         if (!hitObj->contacts[static_cast<s32>(i)].hit) {

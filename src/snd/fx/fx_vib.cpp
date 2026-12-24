@@ -93,7 +93,11 @@ static const float LEVEL_LOG_FULL = 4.516f;
         lastY2 = y2;                                                                                  \
     } while (0)
 
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+/**
+ * Runs `first` (plus `second` when given) through filter `index` with channel `channel`'s
+ * history and moves `level` halfway to the result's level (0 - 1).
+ */
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
                                                              const int32_t* second, int count, float& level) {
     if (second != nullptr) {
@@ -161,6 +165,7 @@ FxVib::BiQuad4::~BiQuad4() {
     }
 }
 
+/** Sets the frequency and Q of filter `index` (0 low, 1 high). */
 void FxVib::SetFilterParam(int index, uint16_t frequency, float q) {
     snd::coef::Bpf* filter = static_cast<snd::coef::Bpf*>(m_Filters->m_Coefs[index]->GetFilter());
     filter->m_Frequency = frequency;

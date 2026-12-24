@@ -8,12 +8,11 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
-// FAKE: the natives' ids do not escape SetAnimeTable, as in main.
+// FAKE: declares SetAnimeTable with a promise that it does not keep the address of the id it gets.
 #define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "wld/fld/nannpc.h"
 
 using wld::fld::nannpc::NanNpc;
-
 
 // The script's default index (the first crowd NPC).
 static const s32 INDEX_DEFAULT = -250000000;

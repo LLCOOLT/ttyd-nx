@@ -1,5 +1,5 @@
 // The flight modes of the punis: the jump as they start to run away (PUNI_MODE_AWAY_JUMP), the run
-// from a target of the puni system (PUNI_MODE_AWAY), and the hop and jumps of the Switch version
+// from a target of the Puni system (PUNI_MODE_AWAY), and the hop and jumps of the Switch version
 // (PUNI_MODE_HOP, PUNI_MODE_JUMP, PUNI_MODE_HIGH_JUMP) that end back in a line.
 
 #include <cmath>
@@ -51,7 +51,7 @@ static inline void StartJump(Puni* puni, f32 height, s32 anim) {
     puni->m_Anim = anim;
 }
 
-/** One frame of the jump of fright before a puni runs away. */
+/** One frame of the jump of fright before a Puni runs away. */
 void puniModeAwayjump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, PUNI_AWAY_JUMP_HIGH, POSE_RUN2_NUM);
@@ -100,7 +100,7 @@ static inline bool CheckFloorBelow(Puni* puni) {
     return g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
 }
 
-/** One frame of running from an enemy; at an edge the puni falls. */
+/** One frame of running from an enemy; at an edge the Puni falls. */
 void puniModeAway(Puni* puni) {
     if (puni->m_AwayTarget == -1) {
         // Nothing to run from: back to the line.

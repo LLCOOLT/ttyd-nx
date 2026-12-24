@@ -12,6 +12,10 @@ const f32 HALF_PI = 1.570796f;
 
 }  // namespace
 
+/**
+ * The interpolation between two values: `curve` picks linear, the polynomial eases and the sine
+ * eases; `time` runs from 0 to `duration`.
+ */
 f32 Interpolate(u32 curve, f32 from, f32 to, f32 time, f32 duration) {
     if (duration == 0.0f || duration <= time) {
         return to;

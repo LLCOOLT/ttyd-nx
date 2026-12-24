@@ -17,7 +17,7 @@
 
 namespace msg {
 class Message;
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class Handle<Message>;
 }  // namespace msg
 
@@ -57,7 +57,7 @@ public:
     s32 m_State = 0;
     s32 m_Timer = 0;  // frames a held caption stays
     u8 pad_1dc[0x1e0 - 0x1dc];
-    // Separate members, not an array: the constructor's zeroing stores schedule as main's only so.
+    // Two members, not an array: the original clears them one by one.
     std::string m_MsgLabel;        // 0x1e0: the label of the message open shows
     std::string m_StayMsgLabel;    // 0x1f8: the label of the message that stays
     std::string m_CourseMsgLabel;  // 0x210: the message last set with `overwrite`
@@ -75,7 +75,7 @@ struct CaptionPlace {
 };
 const s32 CAPTION_PLACE_COUNT = 294;
 /** The captions of the maps. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) const CaptionPlace g_CaptionPlaces[CAPTION_PLACE_COUNT];
 
 /** The banner of a chapter's title (RTTI ui::hud::Telop). */
@@ -191,10 +191,7 @@ struct UseItemParty {
 static_assert(sizeof(UseItemParty) == 0x20, "UseItemParty layout");
 static_assert(offsetof(UseItemParty, name) == 0x8, "UseItemParty layout");
 
-/**
- * UseItem's partners, in the order of their slots after the one following Mario. Defined outside
- * ui/hud/use_item: UseItem::update reaches it through the GOT and loads its entries.
- */
+/** UseItem's partners, in the order of their slots after the one following Mario. */
 extern UseItemParty g_UseItemParties[7];
 
 /** The item-use window. */
@@ -485,9 +482,8 @@ public:
     Layer m_Layer;  // 0x70: Info_PartyChange
     Layer m_Fade;   // 0x1d0: Fade
     // The wheel's turn: the frame and length of the move, where it started and where it goes,
-    // the angle now (degrees), and the interpolation (intplGetValue).
-    // One block with its own initialisers: the constructor stores the interpolation through the
-    // block's address (add 0x330, then +0x14), as main does.
+    // the angle now (degrees), and the interpolation (intplGetValue). A struct in the original too: the
+    // constructor addresses it as one block.
     struct {
         f32 m_TurnFrame = 0.0f;   // 0x330
         f32 m_TurnFrames = 0.0f;  // 0x334
@@ -594,7 +590,7 @@ public:
     s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
     u8 pad_218c[0x2190 - 0x218c];
     Selector* m_Selector = nullptr;  // 0x2190
-    // FAKE: Unowned: main's destructor doesn't destroy the handle.
+    // FAKE: Unowned: the original's destructor doesn't destroy the handle.
     util::Unowned<msg::Handle<msg::Message> > m_Message;  // 0x2198
     u8 pad_21b8[0x21c0 - 0x21b8];
 };

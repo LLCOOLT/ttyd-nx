@@ -1,4 +1,4 @@
-// gfx::StarEffectComponent.
+// gfx::StarEffectComponent: the star shine of a model's materials.
 
 #include "gfx/model_component.h"
 
@@ -15,8 +15,8 @@ namespace gfx {
 StarEffectComponent::~StarEffectComponent() {}
 
 /**
- * Advances the effect and writes its cosine pulse to the first clip parameter of every shape; at the end
- * stops. Member names are invented.
+ * Advances the effect and writes its cosine pulse to the first clip parameter of every shape; stops it at the
+ * end.
  */
 void StarEffectComponent::calc() {
     if (m_State == STATE_NONE) {

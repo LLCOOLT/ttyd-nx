@@ -52,7 +52,7 @@ void Initialize();
 void StatusReset();
 /** Sends the status bar out for a change of map. */
 void StatusMapChange();
-/** g_CounterEntries is set up (see script/game.h). */
+/** Whether g_CounterEntries is set up (see script/game.h). */
 extern bool g_CounterReady;
 
 /** Sets the flag that records the AC master's pictures were seen. */
@@ -143,10 +143,7 @@ struct WinMailEntry {
 };
 static_assert(sizeof(WinMailEntry) == 0x20, "WinMailEntry layout");
 
-/**
- * The mail list: a vector (the unit's initialiser and WinWork's destructor treat it as one). The conversion
- * lets code written against the first element's pointer read it.
- */
+/** The mail list, with a conversion to its first letter. */
 struct WinMailList : std::vector<WinMailEntry> {
     operator WinMailEntry*() { return data(); }
 };
@@ -166,7 +163,7 @@ static_assert(offsetof(WinBadgeEntry, id) == 0x8, "WinBadgeEntry layout");
  */
 struct WinGalleryList {
     s32 cursor;    // the picture or tune under the cursor
-    s32 selected;  // 0x4: the unit or button playing its selected animation
+    s32 selected;  // 0x4: the button playing its selected animation
     s32 top;       // 0x8: the first row shown
     s32 row;       // 0xc: the row the list scrolls to
     f32 scroll;    // 0x10
@@ -193,13 +190,13 @@ const s32 WIN_SOUND_PLAY_SHUFFLE = 1;
 const s32 WIN_SOUND_PLAY_ALL = 2;
 const s32 WIN_SOUND_PLAY_REPEAT = 3;
 
-/** The state of the HUD's window (status bar) opening (winOpen, winMarioMain). */
+/** The pause menu's work (WindowWork on the GameCube): its keys, tabs and sheets, and each menu's cursors and lists. */
 struct WinWork {
-    u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN, WIN_LECTURE_KEY_OFF
+    u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN and the others below the class
     u16 pad_2;
     u32 hold;     // 0x4
-    // The buttons pressed this frame and repeating (the party menu's main reads them; the bits
-    // of 0x18 are the stick's).
+    // The buttons (WIN_KEY_*) held, pressed this frame and repeating, then the same three for the stick, with the
+    // direction buttons counted as its directions.
     u32 trigger;        // 0x8
     u32 triggerRepeat;  // 0xc
     u32 stickHold;      // 0x10
@@ -236,10 +233,10 @@ struct WinWork {
     std::string menuText;  // 0x1a8: the text last set, so that the same text is not set again
     s32 menuTextLine;   // 0x1c0: the first line shown of that text
     s32 menuTextLines;  // 0x1c4: its line count plus one
-    f32 mailSaveCursorX;  // 0x1c8: cursor place saved while closing an open mail
-    f32 mailSaveCursorY;  // 0x1cc
-    f32 logWindowOffset;  // 0x1d0: 160 once the log's window is closed (winLogWindowOut)
-    // Where the menu's cursor finger points (-1000, 0 when it is off the screen).
+    f32 cursorPosX;  // 0x1c8: where the cursor finger is drawn (winRootMain moves it to cursorX, cursorY)
+    f32 cursorPosY;  // 0x1cc
+    f32 cursorPosZ;  // 0x1d0: its depth, 160 over the menus and more over their windows
+    // Where the menu's cursor finger is to point (-1000, 0 when it is off the screen).
     f32 cursorX;  // 0x1d4
     f32 cursorY;  // 0x1d8
     s32 marioCursor;  // 0x1dc: the Mario menu's cursor place (WIN_MARIO_CURSOR_*)
@@ -255,13 +252,12 @@ struct WinWork {
     s32 sortKind;  // 0x200: the kind of list sorted (g_WinSortData)
     bool sortUsed[8];  // 0x204: by kind, a sort has run since the menu opened
     s32 sortTypes[8];  // 0x20c: by kind, the last sort: its button times two, plus one when descending
-    s32 reserved_22c;  // 0x22c: only cleared (winReInit), never read
-    // The Mario menu's work: the first and third are cleared when the menu opens and when a
-    // special move's window opens, the state is WIN_MARIO_STATE_*, and the count is how many
-    // special moves it shows (winRootMain sets it from the partners that have joined).
-    s32 marioWork0;       // 0x230
+    s32 reserved_22c;  // 0x22c: only cleared (winReInit)
+    // The Mario menu's work: its state is WIN_MARIO_STATE_*, and the count is how many special moves it shows
+    // (winRootMain sets it from the partners that have joined).
+    s32 reserved_230;       // 0x230
     s32 marioState;       // 0x234
-    s32 marioSkillWork;   // 0x238
+    s32 reserved_238;   // 0x238
     s32 marioSkillCount;  // 0x23c
     // The controller demo's three moves (UpdateControllerDemos): the step of each and the
     // frames it has waited.
@@ -279,7 +275,7 @@ struct WinWork {
     s32 partyCount;    // 0x280
     f32 partyAngle;    // 0x284: the wheel's turn, and where it is turning to (degrees)
     f32 partyAngleTo;  // 0x288
-    s32 partyWork[4];  // 0x28c: only cleared (winReInit); no reader found yet
+    s32 reserved_28c[4];  // 0x28c: only cleared (winReInit)
     s32 partyFront;    // 0x29c: the place on the wheel at the front
     f32 partyTimer;    // 0x2a0: frames left before the chosen partner takes over
     s32 partyState;    // 0x2a4
@@ -323,8 +319,8 @@ struct WinWork {
     f32 badgeScrollTo[2];  // 0x484: where each list is scrolling to
     WinBadgeEntry badgeEntries[200];  // 0x48c: the badge menu's list
     s32 badgeEntryCount;              // 0xdec
-    s32 logState;  // 0xdf0: the log's state; 2 and 10 show the tattle log's enemy list
-    s32 logMenu;   // 0xdf4: the log's open list (WIN_LOG_*)
+    s32 logState;  // 0xdf0: WIN_LOG_STATE_*
+    s32 logMenu;   // 0xdf4: the state to go back to from the sort window
     s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
     s32 logTextCount;  // 0xdfc: the log's buttons made (winLogListMake)
     WinLogText logTexts[8];  // 0xe00
@@ -366,7 +362,7 @@ struct WinWork {
     s32 logEnemyCursor;        // 0x1490
     s32 logEnemyTop;           // 0x1494
     std::vector<const MonosiriData*> logEnemies;  // 0x1498: the tattle log's enemies
-    s32 memoState;  // 0x14b0: 1 while a list of the memo has the cursor
+    s32 memoState;  // 0x14b0: WIN_MEMO_STATE_*
     // The memo's page (0 the request tips, 1 the next goal, 2 the star pieces, 3 the shine
     // sprites), and the scroll of its text: where it is, where it goes and how far each of the
     // two texts can go.
@@ -397,8 +393,7 @@ struct WinWork {
     std::string logMessage2;
     std::string logMessage3;
     snd::Handle logVoice;     // 0x1590
-    // The art and sound galleries: the open page's state (0 choosing a chapter; the art gallery's
-    // 2 the list, 3 a picture shown, 4 its zoom moving; the sound gallery's 1 the list), the
+    // The art and sound galleries: the open page's state (WIN_ART_STATE_* or WIN_SOUND_STATE_*), the
     // entries of the open chapter, and the art gallery's chapter.
     s32 galleryState;  // 0x15a0
     s32 galleryCount;  // 0x15a4
@@ -415,7 +410,7 @@ struct WinWork {
     const wld::fld::data::UIGalleryArtData* artView;  // 0x16c0
     s32 soundChapter;    // 0x16c8: the sound gallery's open chapter
     WinGalleryList soundLists[10];  // 0x16cc: by chapter
-    bool soundArranged;  // 0x17bc: the sound gallery lists the arranged tunes
+    bool soundNostalgic;  // 0x17bc: the sound gallery lists the nostalgic tunes
     bool soundPaused;    // 0x17bd: the player's tune is paused
     u8 pad_17be[0x17c0 - 0x17be];
     s32 soundPlayMode;   // 0x17c0: WIN_SOUND_PLAY_*
@@ -425,14 +420,14 @@ struct WinWork {
     f32 soundTitleScroll;  // 0x17e8: how far the playing tune's title has scrolled by
     s32 settingCursor;  // 0x17ec: the settings menu's button (WIN_SETTING_*)
     s32 settingState;   // 0x17f0: the button's window open, WIN_SETTING_* + 1; 0 for none
-    s32 settingAnswer;  // 0x17f4: the title-back question's answer (cleared as it opens)
+    s32 settingTitleBackStep;  // 0x17f4: how far the title-back question has come (winSettingTitleBackMain)
     Selector* settingSelector;  // 0x17f8
     msg::Handle<msg::Message> message;  // 0x1800
     // The vibration and brightness as their windows opened: the settings are saved when they
     // change (0x1820, 0x1824).
     s32 settingVibeOpen;
     s32 settingBrightOpen;
-    s32 settingWork;  // 0x1828: only cleared (winReInit); no reader found yet
+    s32 reserved_1828;  // 0x1828: only cleared (winReInit)
     s32 useWindows[2];  // 0x182c: the item-use windows (g_CounterEntries), GC useWin
     f32 itemRowHeight;  // 0x1834: how far the item lists scroll for one row
     // [1] is the page on screen, -1 for none (winMenuOut hides it and clears both).
@@ -443,12 +438,13 @@ static_assert(offsetof(WinWork, logMenu) == 0xdf4, "WinWork layout");
 static_assert(sizeof(WinWork) == 0x1840, "WinWork layout");
 static_assert(offsetof(WinWork, logFoodCount) == 0x1270, "WinWork layout");
 
-const u16 WIN_OPEN_DISABLED = 0x1;
-const u16 WIN_HIDDEN = 0x1000;
-/** Set with WIN_HIDDEN while gor_02's lecture runs (lectureOn); lectureSetKeyOffFlag sets it. */
-const u16 WIN_LECTURE_KEY_OFF = 0x800;
-const u16 WIN_CLOSING = 0x8000;  // set by winMenuOut
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The pause menu's flags (WinWork::flags). */
+const u16 WIN_OPEN_DISABLED = 0x1;      // the menu can't be opened
+const u16 WIN_LECTURE_KEY_OFF = 0x800;  // the lecture in gor_02 takes the menu's keys (lectureSetKeyOffFlag)
+const u16 WIN_HIDDEN = 0x1000;          // the lecture runs (lectureOn)
+const u16 WIN_DIRECT_OPEN = 0x4000;     // the menu opened on a page, not on the tabs (GC: DIRECT_OPEN)
+const u16 WIN_CURSOR_HIDDEN = 0x8000;   // the cursor finger is not shown
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) WinWork g_WinWork;
 
 /** The status bar's blinking parts (StatusWork::blink): which parts blink, and for how many frames. */

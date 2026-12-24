@@ -73,9 +73,8 @@ gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx
  * is still building.
  */
 inline bool EndThreadBuild() {
-    // Kept (possibly original): __builtin_expect: main lays the skip step out cold (it calls
-    // fade::Manager::clear and runOrNext out of line there) and places the shared "to the title" tail after
-    // it; unhinted both fades inline and the blocks are ordered differently.
+    // Kept (possibly original): __builtin_expect: the skip step then calls the fade functions and the other steps
+    // have copies of them.
     if (__builtin_expect(as::g_Manager->m_ThreadBuild, 1)) {
         if (__builtin_expect(as::g_Manager->m_Building, 1)) {
             return false;
@@ -87,10 +86,10 @@ inline bool EndThreadBuild() {
 
 /** The frame step and the clock of the game timer. */
 inline f32 FrameRate() {
-    return sys::time::g_TimeManager->m_Timers[1].m_Rate;
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
 }
 inline s64 TotalTicks() {
-    return sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_TotalTicks;
 }
 
 }  // namespace

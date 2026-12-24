@@ -111,7 +111,6 @@ static gfx::cam::View* GetView() {
     return manager != nullptr ? manager->current()->m_View : camera->m_View;
 }
 
-
 /** Shakes the camera for a number of frames. */
 static void StartShake_Step(f32 w, f32 h, f32 steps, u32 channel) {
     gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
@@ -122,7 +121,6 @@ static void StartShake_Step(f32 w, f32 h, f32 steps, u32 channel) {
     shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
     as::Context::current()->done();
 }
-
 
 /** Shakes the camera for a number of milliseconds. */
 static void StartShake_Msec(f32 w, f32 h, f32 msec, u32 channel) {
@@ -136,20 +134,17 @@ static void StartShake_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     as::Context::current()->done();
 }
 
-
 /** Lets the shake move the camera. */
 static void SetShakeModeDefault() {
     GetCamera()->m_Shake->m_Mode = gfx::cam::Shake::MODE_DEFAULT;
     as::Context::current()->done();
 }
 
-
 /** Lets the shake blur the picture. */
 static void SetShakeModeBlur() {
     GetCamera()->m_Shake->m_Mode = gfx::cam::Shake::MODE_BLUR;
     as::Context::current()->done();
 }
-
 
 /** Shakes the camera as in the wind, for a number of frames. */
 static void StartShakeTypeWind_Step(f32 w, f32 h, f32 steps, u32 channel) {
@@ -161,7 +156,6 @@ static void StartShakeTypeWind_Step(f32 w, f32 h, f32 steps, u32 channel) {
     shake.m_Type = gfx::cam::Shake::TYPE_WIND;
     as::Context::current()->done();
 }
-
 
 /** Shakes the camera as in the wind, for a number of milliseconds. */
 static void StartShakeTypeWind_Msec(f32 w, f32 h, f32 msec, u32 channel) {
@@ -175,13 +169,11 @@ static void StartShakeTypeWind_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     as::Context::current()->done();
 }
 
-
 /** Stops the shake of a channel. */
 static void StopShake(u32 channel) {
     GetCamera()->m_Shake->m_Channels[channel].m_Count = -1.0f;
     as::Context::current()->done();
 }
-
 
 /** Sets the character whose place mixes the picture's settings. */
 static void SetCharacterBlendPhase(ChrHandle handle) {
@@ -190,13 +182,11 @@ static void SetCharacterBlendPhase(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-
 /** How many camera states lie on the first one. */
 static s32 GetStateLevel() {
     as::Context::current()->done();
     return GetManager()->m_Level;
 }
-
 
 /** Names the camera state in use, for RevertState. */
 static void SetStateName(as::string name) {
@@ -211,13 +201,11 @@ static void SetStateName(as::string name) {
     as::Context::current()->done();
 }
 
-
 /** The name of the camera state in use. */
 static as::string GetStateName() {
     as::Context::current()->done();
     return as::string(GetManager()->current()->m_Name);
 }
-
 
 /** Lets the camera follow the map's camera roads, or not. */
 static void UseRoad(bool use) {
@@ -231,7 +219,6 @@ static void UseRoad(bool use) {
     as::Context::current()->done();
 }
 
-
 /** Sets the character the camera follows. */
 static void SetRoadTargetChr(ChrHandle chr) {
     wld::chr::Chr* c = chr.get();
@@ -243,7 +230,6 @@ static void SetRoadTargetChr(ChrHandle chr) {
     as::Context::current()->done();
 }
 
-
 /** The character the camera follows. */
 static ChrHandle GetRoadTargetChr() {
     MainCamera* state = GetManager()->current();
@@ -254,7 +240,6 @@ static ChrHandle GetRoadTargetChr() {
     return chr;
 }
 
-
 /** Lets the camera follow a fixed place. */
 static void SetRoadTargetPos(math::Vec3& pos) {
     MainCamera* state = GetManager()->current();
@@ -262,7 +247,6 @@ static void SetRoadTargetPos(math::Vec3& pos) {
     state->m_StaticTarget.m_Pos = pos;
     as::Context::current()->done();
 }
-
 
 /** The place the camera follows. */
 static math::Vec3 GetRoadTargetPos() {
@@ -272,7 +256,6 @@ static math::Vec3 GetRoadTargetPos() {
     Target* fallback = &state->m_StaticTarget;
     return target != nullptr ? target->getPos() : fallback->getPos();
 }
-
 
 /** Puts the camera at once where the road wants it. */
 static void RoadReset(bool callResetCameraTarget) {
@@ -284,7 +267,6 @@ static void RoadReset(bool callResetCameraTarget) {
     }
     as::Context::current()->done();
 }
-
 
 /** The same; `recoverPlaySearch` looks for the road again. */
 static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
@@ -301,7 +283,6 @@ static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
     as::Context::current()->done();
 }
 
-
 /** Puts the camera's target at once where the character is. */
 static void ResetCameraTarget(ChrHandle chr_handle) {
     wld::chr::Chr* chr = wld::GetSerialFirst(chr_handle);
@@ -310,7 +291,6 @@ static void ResetCameraTarget(ChrHandle chr_handle) {
     }
     as::Context::current()->done();
 }
-
 
 /** The name of the camera road in use, or "". */
 static as::string GetCurrentRoadCurveName() {
@@ -323,7 +303,6 @@ static as::string GetCurrentRoadCurveName() {
     return as::string(name);
 }
 
-
 /** The name of the road the camera leaves, or "". */
 static as::string GetCurrentCompStartRoadCurveName() {
     as::Context::current()->done();
@@ -334,7 +313,6 @@ static as::string GetCurrentCompStartRoadCurveName() {
     }
     return as::string(name);
 }
-
 
 /** The name of the road the camera changes to, or "". */
 static as::string GetCurrentCompEndRoadCurveName() {
@@ -347,7 +325,6 @@ static as::string GetCurrentCompEndRoadCurveName() {
     return as::string(name);
 }
 
-
 /** How far the change between two roads is, -1 without one. */
 static f32 GetCurrentCompRate() {
     as::Context::current()->done();
@@ -358,13 +335,11 @@ static f32 GetCurrentCompRate() {
     return play->m_BlendT;
 }
 
-
 /** Ends the change between two roads at once. */
 static void SetIgnoreCompOnce() {
     GetManager()->current()->m_Road->m_Play->m_FinishBlend = true;
     as::Context::current()->done();
 }
-
 
 /** Whether the scripts' sideways shift is on. */
 static bool IsUseShiftTranslateX() {
@@ -372,13 +347,11 @@ static bool IsUseShiftTranslateX() {
     return GetManager()->current()->m_ShiftTranslateX.m_Use;
 }
 
-
 /** Turns the scripts' sideways shift on or off. */
 static void SetUseShiftTranslateX(bool v) {
     GetManager()->current()->m_ShiftTranslateX.m_Use = v;
     as::Context::current()->done();
 }
-
 
 /** Whether the sideways shift goes back to the middle by itself. */
 static bool IsAutoCenteringShiftTranslateX() {
@@ -386,13 +359,11 @@ static bool IsAutoCenteringShiftTranslateX() {
     return GetManager()->current()->m_ShiftTranslateX.m_AutoCentering;
 }
 
-
 /** Sets whether the sideways shift goes back to the middle by itself. */
 static void SetAutoCenteringShiftTranslateX(bool v) {
     GetManager()->current()->m_ShiftTranslateX.m_AutoCentering = v;
     as::Context::current()->done();
 }
-
 
 /** Ends the sideways shift. */
 static void ResetShiftTranslateX() {
@@ -402,7 +373,6 @@ static void ResetShiftTranslateX() {
     as::Context::current()->done();
 }
 
-
 /** BUG: gives the greatest acceleration of the sideways shift, not its reserve count. */
 static f32 GetShiftXReserveCount() {
     as::Context::current()->done();
@@ -410,13 +380,11 @@ static f32 GetShiftXReserveCount() {
     return GetManager()->current()->m_ShiftXMaxAccel;
 }
 
-
 /** The greatest speed of the sideways shift. */
 static f32 GetShiftXMaxSpeed() {
     as::Context::current()->done();
     return GetManager()->current()->m_ShiftXMaxSpeed;
 }
-
 
 /** The greatest acceleration of the sideways shift. */
 static f32 GetShiftXMaxAccel() {
@@ -424,13 +392,11 @@ static f32 GetShiftXMaxAccel() {
     return GetManager()->current()->m_ShiftXMaxAccel;
 }
 
-
 /** Sets the reserve count of the sideways shift. */
 static void SetShiftXReserveCount(f32 v) {
     GetManager()->current()->m_ShiftXReserveCount = v;
     as::Context::current()->done();
 }
-
 
 /** Sets the greatest speed of the sideways shift. */
 static void SetShiftXMaxSpeed(f32 v) {
@@ -438,13 +404,11 @@ static void SetShiftXMaxSpeed(f32 v) {
     as::Context::current()->done();
 }
 
-
 /** Sets the greatest acceleration of the sideways shift. */
 static void SetShiftXMaxAccel(f32 v) {
     GetManager()->current()->m_ShiftXMaxAccel = v;
     as::Context::current()->done();
 }
-
 
 /** Turns the camera's own sideways shift on or off. */
 static void SetUseShiftX(bool v) {
@@ -452,13 +416,11 @@ static void SetUseShiftX(bool v) {
     as::Context::current()->done();
 }
 
-
 /** Whether the camera's own sideways shift is on. */
 static bool IsUseShiftX() {
     as::Context::current()->done();
     return !GetManager()->current()->m_DisableShiftX;
 }
-
 
 /** Whether the scripts' shift up and down is on. */
 static bool IsUseShiftTranslateY() {
@@ -466,13 +428,11 @@ static bool IsUseShiftTranslateY() {
     return GetManager()->current()->m_ShiftTranslateY.m_Use;
 }
 
-
 /** Turns the scripts' shift up and down on or off. */
 static void SetUseShiftTranslateY(bool v) {
     GetManager()->current()->m_ShiftTranslateY.m_Use = v;
     as::Context::current()->done();
 }
-
 
 /** Whether the shift up and down goes back to the middle by itself. */
 static bool IsAutoCenteringShiftTranslateY() {
@@ -480,13 +440,11 @@ static bool IsAutoCenteringShiftTranslateY() {
     return GetManager()->current()->m_ShiftTranslateY.m_AutoCentering;
 }
 
-
 /** Sets whether the shift up and down goes back to the middle by itself. */
 static void SetAutoCenteringShiftTranslateY(bool v) {
     GetManager()->current()->m_ShiftTranslateY.m_AutoCentering = v;
     as::Context::current()->done();
 }
-
 
 /** Ends the shift up and down. */
 static void ResetShiftTranslateY() {
@@ -496,20 +454,17 @@ static void ResetShiftTranslateY() {
     as::Context::current()->done();
 }
 
-
 /** How strong the shift up and down is. */
 static f32 GetShiftYRate() {
     as::Context::current()->done();
     return GetManager()->current()->m_ShiftYRate;
 }
 
-
 /** How much the distance counts in the shift up and down. */
 static f32 GetShiftYRateZScale() {
     as::Context::current()->done();
     return GetManager()->current()->m_ShiftYRateZScale;
 }
-
 
 /** BUG: gives the greatest acceleration of the shift up and down, not its reserve count. */
 static f32 GetShiftYReserveCount() {
@@ -518,13 +473,11 @@ static f32 GetShiftYReserveCount() {
     return GetManager()->current()->m_ShiftYMaxAccel;
 }
 
-
 /** The greatest speed of the shift up and down. */
 static f32 GetShiftYMaxSpeed() {
     as::Context::current()->done();
     return GetManager()->current()->m_ShiftYMaxSpeed;
 }
-
 
 /** The greatest acceleration of the shift up and down. */
 static f32 GetShiftYMaxAccel() {
@@ -532,13 +485,11 @@ static f32 GetShiftYMaxAccel() {
     return GetManager()->current()->m_ShiftYMaxAccel;
 }
 
-
 /** Sets how strong the shift up and down is. */
 static void SetShiftYRate(f32 v) {
     GetManager()->current()->m_ShiftYRate = v;
     as::Context::current()->done();
 }
-
 
 /** Sets how much the distance counts in the shift up and down. */
 static void SetShiftYRateZScale(f32 v) {
@@ -546,13 +497,11 @@ static void SetShiftYRateZScale(f32 v) {
     as::Context::current()->done();
 }
 
-
 /** Sets the reserve count of the shift up and down. */
 static void SetShiftYReserveCount(f32 v) {
     GetManager()->current()->m_ShiftYReserveCount = v;
     as::Context::current()->done();
 }
-
 
 /** Sets the greatest speed of the shift up and down. */
 static void SetShiftYMaxSpeed(f32 v) {
@@ -560,13 +509,11 @@ static void SetShiftYMaxSpeed(f32 v) {
     as::Context::current()->done();
 }
 
-
 /** Sets the greatest acceleration of the shift up and down. */
 static void SetShiftYMaxAccel(f32 v) {
     GetManager()->current()->m_ShiftYMaxAccel = v;
     as::Context::current()->done();
 }
-
 
 /** Turns the camera's own shift up and down on or off. */
 static void SetUseShiftY(bool v) {
@@ -574,13 +521,11 @@ static void SetUseShiftY(bool v) {
     as::Context::current()->done();
 }
 
-
 /** Whether the camera's own shift up and down is on. */
 static bool IsUseShiftY() {
     as::Context::current()->done();
     return !GetManager()->current()->m_DisableShiftY;
 }
-
 
 /** How far the camera is shifted sideways, by the partner and by the scripts. */
 static f32 GetShiftPartyTranslateX() {
@@ -593,13 +538,11 @@ static f32 GetShiftPartyTranslateX() {
     return x + translate.getValue();
 }
 
-
 /** Sets how near the first camera state still draws. */
 static void SetRoadProjectionNearForBg(f32 v) {
     GetManager()->m_States[0]->m_RoadProjectionNear = v;
     as::Context::current()->done();
 }
-
 
 /** Sets how near things are still drawn on the camera road back to 1. */
 static void ResetRoadProjectionNear() {
@@ -728,6 +671,7 @@ static void RecastAt(const math::Vec3& target_pos) {
     gfx::cam::View* view = GetManager()->current()->m_View;
     SetEventParamRecastAt(math::Vec3(view->m_Eye), math::Vec3(view->m_At), target_pos);
 }
+
 /** Looks at `at`, moving the eye `zoom` percent of the way towards it. */
 static void SetEventAtParam(const math::Vec3& at, f32 zoom) {
     math::Vec3 target(at);
@@ -750,7 +694,6 @@ static void SetListenerSmoothMove(bool v) {
     as::Context::current()->done();
 }
 
-
 /** Sounds are heard from the usual place. */
 static void SetListenerMode_Default() {
     Listener& listener = GetManager()->current()->m_Listener;
@@ -763,7 +706,6 @@ static void SetListenerMode_Default() {
     as::Context::current()->done();
 }
 
-
 /** The place sounds are heard from follows the height. */
 static void SetListenerMode_HomingY() {
     Listener& listener = GetManager()->current()->m_Listener;
@@ -774,7 +716,6 @@ static void SetListenerMode_HomingY() {
     listener.m_SmoothMove = false;
     as::Context::current()->done();
 }
-
 
 /** The place sounds are heard from is scaled. */
 static void SetListenerMode_Scale(f32 scale) {
@@ -787,7 +728,6 @@ static void SetListenerMode_Scale(f32 scale) {
     as::Context::current()->done();
 }
 
-
 /** The place sounds are heard from stays near a point of the ground. */
 static void SetListenerMode_NearXZ(f32 x, f32 z) {
     Listener& listener = GetManager()->current()->m_Listener;
@@ -799,7 +739,6 @@ static void SetListenerMode_NearXZ(f32 x, f32 z) {
     as::Context::current()->done();
 }
 
-
 /** Sounds are heard from a fixed place. */
 static void SetListenerMode_FixXYZ(f32 x, f32 y, f32 z) {
     Listener& listener = GetManager()->current()->m_Listener;
@@ -810,7 +749,6 @@ static void SetListenerMode_FixXYZ(f32 x, f32 y, f32 z) {
     listener.m_SmoothMove = false;
     as::Context::current()->done();
 }
-
 
 /** Sets whether the usual place always follows the player. */
 static void SetModeDefaultAlwaysHomingPlayer(bool v) {
@@ -855,13 +793,11 @@ static void EnableListener() {
     as::Context::current()->done();
 }
 
-
 /** Where sounds are heard from. */
 static math::Vec3 GetListenerPos() {
     as::Context::current()->done();
     return GetManager()->m_ListenerPos;
 }
-
 
 /** Lets a camera animation move the camera, or not. */
 static void UseAnim(bool use) {
@@ -914,13 +850,11 @@ static math::Vec3 GetViewEye() {
     return math::Vec3(GetView()->m_Eye);
 }
 
-
 /** The view: the place looked at. */
 static math::Vec3 GetViewAt() {
     as::Context::current()->done();
     return math::Vec3(GetView()->m_At);
 }
-
 
 /** The view: the direction up. */
 static math::Vec3 GetViewUp() {
@@ -928,13 +862,11 @@ static math::Vec3 GetViewUp() {
     return math::Vec3(GetView()->m_Up);
 }
 
-
 /** The view: the twist, in degrees. */
 static f32 GetViewTwistDeg() {
     as::Context::current()->done();
     return GetViewproj()->m_View->m_TwistDeg;
 }
-
 
 /** The view: the twist, in radians. */
 static f32 GetViewTwistRad() {
@@ -942,13 +874,11 @@ static f32 GetViewTwistRad() {
     return GetViewproj()->m_View->m_TwistRad;
 }
 
-
 /** The view: the angles, in degrees. */
 static math::Vec3 GetRotDeg() {
     as::Context::current()->done();
     return math::Vec3(GetView()->m_RotDeg);
 }
-
 
 /** The view: the angles, in radians. */
 static math::Vec3 GetRotRad() {
@@ -956,13 +886,11 @@ static math::Vec3 GetRotRad() {
     return math::Vec3(GetView()->m_RotRad);
 }
 
-
 /** The view: the angles around the place looked at, in degrees. */
 static math::Vec3 GetViewTargetRotDeg() {
     as::Context::current()->done();
     return math::Vec3(GetView()->m_TargetRotDeg);
 }
-
 
 /** The view: the angles around the place looked at, in radians. */
 static math::Vec3 GetViewTargetRotRad() {
@@ -970,13 +898,11 @@ static math::Vec3 GetViewTargetRotRad() {
     return math::Vec3(GetView()->m_TargetRotRad);
 }
 
-
 /** The view: the distance to the place looked at. */
 static f32 GetViewTargetDistance() {
     as::Context::current()->done();
     return GetViewproj()->m_View->m_TargetDistance;
 }
-
 
 /** The view: the extra offset of the place. */
 static math::Vec3 GetViewExtPosOffset() {
@@ -984,20 +910,17 @@ static math::Vec3 GetViewExtPosOffset() {
     return GetView()->m_ExtPosOffset;
 }
 
-
 /** The view: the extra scale of the distance. */
 static f32 GetViewExtTargetDistanceScale() {
     as::Context::current()->done();
     return GetViewproj()->m_View->m_ExtTargetDistanceScale;
 }
 
-
 /** The view: the extra angles around the place looked at, in degrees. */
 static math::Vec3 GetViewExtTargetRotDegOffset() {
     as::Context::current()->done();
     return GetView()->m_ExtTargetRotDegOffset;
 }
-
 
 /** Sets the view by the eye, the direction up and the place looked at. */
 static void SetViewLookAt(math::Vec3 eye, math::Vec3 up, math::Vec3 at) {
@@ -1008,7 +931,6 @@ static void SetViewLookAt(math::Vec3 eye, math::Vec3 up, math::Vec3 at) {
     view->calcLookAt();
     as::Context::current()->done();
 }
-
 
 /** Sets the view by the eye, the place looked at and the twist, in degrees. */
 static void SetViewAimDeg(math::Vec3 eye, math::Vec3 at, f32 twistDeg) {
@@ -1021,7 +943,6 @@ static void SetViewAimDeg(math::Vec3 eye, math::Vec3 at, f32 twistDeg) {
     as::Context::current()->done();
 }
 
-
 /** The same in radians. */
 static void SetViewAimRad(math::Vec3 eye, math::Vec3 at, f32 twistRad) {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1033,7 +954,6 @@ static void SetViewAimRad(math::Vec3 eye, math::Vec3 at, f32 twistRad) {
     as::Context::current()->done();
 }
 
-
 /** Sets the view by the eye and its angles, in degrees. */
 static void SetViewRotCamDeg(math::Vec3 eye, math::Vec3 rotDeg) {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1044,7 +964,6 @@ static void SetViewRotCamDeg(math::Vec3 eye, math::Vec3 rotDeg) {
     as::Context::current()->done();
 }
 
-
 /** The same in radians. */
 static void SetViewRotCamRad(math::Vec3 eye, math::Vec3 rotRad) {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1054,7 +973,6 @@ static void SetViewRotCamRad(math::Vec3 eye, math::Vec3 rotRad) {
     view->calcRotCam();
     as::Context::current()->done();
 }
-
 
 /** Sets the view by the place looked at, the angles around it and the distance, in degrees. */
 static void SetViewTargetDeg(math::Vec3 at, math::Vec3 targetRotDeg, f32 targetDistance) {
@@ -1067,7 +985,6 @@ static void SetViewTargetDeg(math::Vec3 at, math::Vec3 targetRotDeg, f32 targetD
     as::Context::current()->done();
 }
 
-
 /** The same in radians. */
 static void SetViewTargetRad(math::Vec3 at, math::Vec3 targetRotRad, f32 targetDistance) {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1079,13 +996,11 @@ static void SetViewTargetRad(math::Vec3 at, math::Vec3 targetRotRad, f32 targetD
     as::Context::current()->done();
 }
 
-
 /** Sets the eye of the view. */
 static void SetViewEye(math::Vec3 eye) {
     GetManager()->current()->m_View->m_Eye = eye;
     as::Context::current()->done();
 }
-
 
 /** Sets the place looked at of the view. */
 static void SetViewAt(math::Vec3 at) {
@@ -1093,13 +1008,11 @@ static void SetViewAt(math::Vec3 at) {
     as::Context::current()->done();
 }
 
-
 /** Sets the direction up of the view. */
 static void SetViewUp(math::Vec3 up) {
     GetManager()->current()->m_View->m_Up = up;
     as::Context::current()->done();
 }
-
 
 /** Sets the view: the twist, in degrees. */
 static void SetViewTwistDeg(f32 deg) {
@@ -1107,13 +1020,11 @@ static void SetViewTwistDeg(f32 deg) {
     as::Context::current()->done();
 }
 
-
 /** Sets the view: the twist, in radians. */
 static void SetViewTwistRad(f32 rad) {
     GetManager()->current()->m_View->m_TwistRad = rad;
     as::Context::current()->done();
 }
-
 
 /** Sets the view: the angles, in degrees. */
 static void SetViewRotDeg(math::Vec3 deg) {
@@ -1121,13 +1032,11 @@ static void SetViewRotDeg(math::Vec3 deg) {
     as::Context::current()->done();
 }
 
-
 /** Sets the view: the angles, in radians. */
 static void SetViewRotRad(math::Vec3 rad) {
     GetManager()->current()->m_View->m_RotRad = rad;
     as::Context::current()->done();
 }
-
 
 /** Sets the view: the angles around the place looked at, in degrees. */
 static void SetViewTargetRotDeg(math::Vec3 deg) {
@@ -1135,20 +1044,17 @@ static void SetViewTargetRotDeg(math::Vec3 deg) {
     as::Context::current()->done();
 }
 
-
 /** Sets the view: the angles around the place looked at, in radians. */
 static void SetViewTargetRotRad(math::Vec3 rad) {
     GetManager()->current()->m_View->m_TargetRotRad = rad;
     as::Context::current()->done();
 }
 
-
 /** Sets the distance to the place looked at of the view. */
 static void SetViewTargetDistance(f32 distance) {
     GetManager()->current()->m_View->m_TargetDistance = distance;
     as::Context::current()->done();
 }
-
 
 /** Sets the extra offset of the place of the view. */
 static void SetViewExtPosOffset(math::Vec3 offset) {
@@ -1157,13 +1063,11 @@ static void SetViewExtPosOffset(math::Vec3 offset) {
     as::Context::current()->done();
 }
 
-
 /** Sets the extra scale of the distance of the view. */
 static void SetViewExtTargetDistanceScale(f32 scale) {
     GetManager()->current()->m_View->m_ExtTargetDistanceScale = scale;
     as::Context::current()->done();
 }
-
 
 /** Sets the view: the extra angles around the place looked at, in degrees. */
 static void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg) {
@@ -1172,13 +1076,11 @@ static void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg) {
     as::Context::current()->done();
 }
 
-
 /** Works out the rest of the view from the eye, the direction up and the place looked at. */
 static void CalcViewLookAt() {
     GetManager()->current()->m_View->calcLookAt();
     as::Context::current()->done();
 }
-
 
 /** Works out the rest of the view from the eye, the place looked at and the twist in degrees. */
 static void CalcViewAimDeg() {
@@ -1188,7 +1090,6 @@ static void CalcViewAimDeg() {
     as::Context::current()->done();
 }
 
-
 /** The same from the twist in radians. */
 static void CalcViewAimRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1196,7 +1097,6 @@ static void CalcViewAimRad() {
     view->calcAim();
     as::Context::current()->done();
 }
-
 
 /** Works out the rest of the view from the eye and its angles in degrees. */
 static void CalcViewRotCamDeg() {
@@ -1206,7 +1106,6 @@ static void CalcViewRotCamDeg() {
     as::Context::current()->done();
 }
 
-
 /** The same from the angles in radians. */
 static void CalcViewRotCamRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1214,7 +1113,6 @@ static void CalcViewRotCamRad() {
     view->calcRotCam();
     as::Context::current()->done();
 }
-
 
 /** Works out the rest of the view from the place looked at, the distance and the angles in degrees. */
 static void CalcViewTargetDeg() {
@@ -1224,7 +1122,6 @@ static void CalcViewTargetDeg() {
     as::Context::current()->done();
 }
 
-
 /** The same from the angles in radians. */
 static void CalcViewTargetRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
@@ -1233,13 +1130,11 @@ static void CalcViewTargetRad() {
     as::Context::current()->done();
 }
 
-
 /** The projection: the angle of view, in degrees. */
 static f32 GetProjectionFovyDeg() {
     as::Context::current()->done();
     return GetManager()->current()->m_Projection->m_FovyDeg;
 }
-
 
 /** The projection: the angle of view, in radians. */
 static f32 GetProjectionFovyRad() {
@@ -1247,13 +1142,11 @@ static f32 GetProjectionFovyRad() {
     return GetManager()->current()->m_Projection->m_FovyRad;
 }
 
-
 /** The projection: how near things are still drawn. */
 static f32 GetProjectionNear() {
     as::Context::current()->done();
     return GetManager()->current()->m_Projection->m_Near;
 }
-
 
 /** The projection: how far things are still drawn. */
 static f32 GetProjectionFar() {
@@ -1261,13 +1154,11 @@ static f32 GetProjectionFar() {
     return GetManager()->current()->m_Projection->m_Far;
 }
 
-
 /** The projection: the x around which the picture is enlarged. */
 static f32 GetProjectionZoomCenterX() {
     as::Context::current()->done();
     return GetManager()->current()->m_Projection->m_ZoomCenterX;
 }
-
 
 /** The projection: the y around which the picture is enlarged. */
 static f32 GetProjectionZoomCenterY() {
@@ -1275,20 +1166,17 @@ static f32 GetProjectionZoomCenterY() {
     return GetManager()->current()->m_Projection->m_ZoomCenterY;
 }
 
-
 /** The projection: how much the picture is enlarged. */
 static f32 GetProjectionZoomScale() {
     as::Context::current()->done();
     return GetManager()->current()->m_Projection->m_ZoomScale;
 }
 
-
 /** The projection: how solid the enlarged picture is. */
 static f32 GetProjectionZoomAlpha() {
     as::Context::current()->done();
     return GetManager()->current()->m_Projection->m_ZoomAlpha;
 }
-
 
 /** Sets the projection: the angle of view, in degrees. */
 static void SetProjectionFovyDeg(f32 deg) {
@@ -1299,7 +1187,6 @@ static void SetProjectionFovyDeg(f32 deg) {
     as::Context::current()->done();
 }
 
-
 /** Sets the projection: the angle of view, in radians. */
 static void SetProjectionFovyRad(f32 rad) {
     GetManager()->current()->m_Projection->m_FovyRad = rad;
@@ -1309,20 +1196,17 @@ static void SetProjectionFovyRad(f32 rad) {
     as::Context::current()->done();
 }
 
-
 /** Sets how near things are still drawn of the projection. */
 static void SetProjectionNear(f32 v) {
     GetManager()->current()->m_Projection->m_Near = v;
     as::Context::current()->done();
 }
 
-
 /** Sets how far things are still drawn of the projection. */
 static void SetProjectionFar(f32 v) {
     GetManager()->current()->m_Projection->m_Far = v;
     as::Context::current()->done();
 }
-
 
 /** Enlarges the picture around a point of the screen. */
 static void SetProjectionZoom(f32 centerX, f32 centerY, f32 scale, f32 alpha, bool clipping) {
@@ -1335,20 +1219,17 @@ static void SetProjectionZoom(f32 centerX, f32 centerY, f32 scale, f32 alpha, bo
     as::Context::current()->done();
 }
 
-
 /** Ends the enlargement of the picture. */
 static void ClearProjectionZoom() {
     GetManager()->current()->m_Projection->clearZoom();
     as::Context::current()->done();
 }
 
-
 /** Lets the camera show no perspective. */
 static void SetProjectionTypeToOrtho() {
     GetManager()->current()->m_Projection->setTypeToOrtho(true);
     as::Context::current()->done();
 }
-
 
 /** Sets how much a camera without perspective shows, by the height. */
 static void SetProjectionOrthoParamByHeight(f32 h) {
@@ -1361,7 +1242,6 @@ static void SetProjectionOrthoParamByHeight(f32 h) {
     as::Context::current()->done();
 }
 
-
 /** Lets the camera show perspective. */
 static void SetProjectionTypeToPersepective() {
     gfx::cam::Projection* projection = GetManager()->current()->m_Projection;
@@ -1370,7 +1250,6 @@ static void SetProjectionTypeToPersepective() {
     as::Context::current()->done();
 }
 
-
 /**
  * Puts a new camera state on the one in use and moves to it by the kind of move `moveType`, in milliseconds.
  */
@@ -1378,7 +1257,6 @@ static void PushState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
     GetManager()->pushState(MsecToFrames(changeMsec), moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it by the kind of move `moveType`, the turn by one
@@ -1389,13 +1267,11 @@ static void PushState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 mo
     as::Context::current()->done();
 }
 
-
 /** Puts a new camera state on the one in use and moves to it with the timing of a spline, in milliseconds. */
 static void PushState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns) {
     GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a spline, the turn by one of
@@ -1406,7 +1282,6 @@ static void PushState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns, m
     as::Context::current()->done();
 }
 
-
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a list of curves, in
  * milliseconds.
@@ -1415,7 +1290,6 @@ static void PushState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
     GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a list of curves, the turn by
@@ -1426,13 +1300,11 @@ static void PushState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScriptAr
     as::Context::current()->done();
 }
 
-
 /** Puts a new camera state on the one in use and moves to it with the timing of a curve, in milliseconds. */
 static void PushState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) {
     GetManager()->pushState(MsecToFrames(changeMsec), 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a curve, the turn by one of
@@ -1443,13 +1315,11 @@ static void PushState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, ma
     as::Context::current()->done();
 }
 
-
 /** Puts a new camera state on the one in use and moves to it by the kind of move `moveType`, in frames. */
 static void PushState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
     GetManager()->pushState(changeStep, moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it by the kind of move `moveType`, the turn by one
@@ -1460,13 +1330,11 @@ static void PushState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 mo
     as::Context::current()->done();
 }
 
-
 /** Puts a new camera state on the one in use and moves to it with the timing of a spline, in frames. */
 static void PushState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns) {
     GetManager()->pushState(changeStep, 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a spline, the turn by one of
@@ -1477,7 +1345,6 @@ static void PushState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns, m
     as::Context::current()->done();
 }
 
-
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a list of curves, in frames.
  */
@@ -1485,7 +1352,6 @@ static void PushState_Step(f32 changeStep, CScriptArray& bezier_array) {
     GetManager()->pushState(changeStep, 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a list of curves, the turn by
@@ -1496,13 +1362,11 @@ static void PushState_Step(f32 changeStep, CScriptArray& bezier_array, CScriptAr
     as::Context::current()->done();
 }
 
-
 /** Puts a new camera state on the one in use and moves to it with the timing of a curve, in frames. */
 static void PushState_Step(f32 changeStep, math::bezier::EasingParam& bezier) {
     GetManager()->pushState(changeStep, 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /**
  * Puts a new camera state on the one in use and moves to it with the timing of a curve, the turn by one of
@@ -1513,13 +1377,11 @@ static void PushState_Step(f32 changeStep, math::bezier::EasingParam& bezier, ma
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below by the kind of move `moveType`, in milliseconds. */
 static void PopState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
     GetManager()->popState(MsecToFrames(changeMsec), moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below by the kind of move `moveType`, the turn by one of its own, in
@@ -1530,13 +1392,11 @@ static void PopState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 mov
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a spline, in milliseconds. */
 static void PopState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns) {
     GetManager()->popState(MsecToFrames(changeMsec), 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below with the timing of a spline, the turn by one of its own, in
@@ -1547,13 +1407,11 @@ static void PopState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns, ma
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a list of curves, in milliseconds. */
 static void PopState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
     GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below with the timing of a list of curves, the turn by one of its own, in
@@ -1564,13 +1422,11 @@ static void PopState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScriptArr
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a curve, in milliseconds. */
 static void PopState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) {
     GetManager()->popState(MsecToFrames(changeMsec), 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below with the timing of a curve, the turn by one of its own, in
@@ -1581,13 +1437,11 @@ static void PopState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, mat
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below by the kind of move `moveType`, in frames. */
 static void PopState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
     GetManager()->popState(changeStep, moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below by the kind of move `moveType`, the turn by one of its own, in
@@ -1598,13 +1452,11 @@ static void PopState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 mov
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a spline, in frames. */
 static void PopState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns) {
     GetManager()->popState(changeStep, 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below with the timing of a spline, the turn by one of its own, in frames.
@@ -1614,13 +1466,11 @@ static void PopState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns, ma
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a list of curves, in frames. */
 static void PopState_Step(f32 changeStep, CScriptArray& bezier_array) {
     GetManager()->popState(changeStep, 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state below with the timing of a list of curves, the turn by one of its own, in
@@ -1631,13 +1481,11 @@ static void PopState_Step(f32 changeStep, CScriptArray& bezier_array, CScriptArr
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state below with the timing of a curve, in frames. */
 static void PopState_Step(f32 changeStep, math::bezier::EasingParam& bezier) {
     GetManager()->popState(changeStep, 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /** Moves back to the camera state below with the timing of a curve, the turn by one of its own, in frames. */
 static void PopState_Step(f32 changeStep, math::bezier::EasingParam& bezier, math::bezier::EasingParam& bezierRot) {
@@ -1645,13 +1493,11 @@ static void PopState_Step(f32 changeStep, math::bezier::EasingParam& bezier, mat
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` by the kind of move `moveType`, in milliseconds. */
 static void RevertState_Msec(s32 stateLevel, f32 changeMsec, u32 moveType, f32 moveTypePow) {
     GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` by the kind of move `moveType`, the turn by one of its own,
@@ -1662,13 +1508,11 @@ static void RevertState_Msec(s32 stateLevel, f32 changeMsec, u32 moveType, u32 m
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a spline, in milliseconds. */
 static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::RoundedNonuniformSpline& rns) {
     GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a spline, the turn by one of its own, in
@@ -1679,13 +1523,11 @@ static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::RoundedNonuni
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a list of curves, in milliseconds. */
 static void RevertState_Msec(s32 stateLevel, f32 changeMsec, CScriptArray& bezier_array) {
     GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a list of curves, the turn by one of its
@@ -1696,13 +1538,11 @@ static void RevertState_Msec(s32 stateLevel, f32 changeMsec, CScriptArray& bezie
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a curve, in milliseconds. */
 static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::bezier::EasingParam& bezier) {
     GetManager()->revertState(stateLevel, MsecToFrames(changeMsec), 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a curve, the turn by one of its own, in
@@ -1713,13 +1553,11 @@ static void RevertState_Msec(s32 stateLevel, f32 changeMsec, math::bezier::Easin
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` by the kind of move `moveType`, in frames. */
 static void RevertState_Step(s32 stateLevel, f32 changeStep, u32 moveType, f32 moveTypePow) {
     GetManager()->revertState(stateLevel, changeStep, moveTypePow, moveType);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` by the kind of move `moveType`, the turn by one of its own,
@@ -1730,13 +1568,11 @@ static void RevertState_Step(s32 stateLevel, f32 changeStep, u32 moveType, u32 m
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a spline, in frames. */
 static void RevertState_Step(s32 stateLevel, f32 changeStep, math::RoundedNonuniformSpline& rns) {
     GetManager()->revertState(stateLevel, changeStep, 0.0f, rns);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a spline, the turn by one of its own, in
@@ -1747,13 +1583,11 @@ static void RevertState_Step(s32 stateLevel, f32 changeStep, math::RoundedNonuni
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a list of curves, in frames. */
 static void RevertState_Step(s32 stateLevel, f32 changeStep, CScriptArray& bezier_array) {
     GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier_array);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a list of curves, the turn by one of its
@@ -1764,13 +1598,11 @@ static void RevertState_Step(s32 stateLevel, f32 changeStep, CScriptArray& bezie
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state at `stateLevel` with the timing of a curve, in frames. */
 static void RevertState_Step(s32 stateLevel, f32 changeStep, math::bezier::EasingParam& bezier) {
     GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier);
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state at `stateLevel` with the timing of a curve, the turn by one of its own, in
@@ -1780,7 +1612,6 @@ static void RevertState_Step(s32 stateLevel, f32 changeStep, math::bezier::Easin
     GetManager()->revertState(stateLevel, changeStep, 0.0f, bezier, bezierRot);
     as::Context::current()->done();
 }
-
 
 /** Moves back to the camera state called `stateName` by the kind of move `moveType`, in milliseconds. */
 static void RevertState_Msec(as::string stateName, f32 changeMsec, u32 moveType, f32 moveTypePow) {
@@ -1795,7 +1626,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, u32 moveType,
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` by the kind of move `moveType`, the turn by one of its
@@ -1815,7 +1645,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, u32 moveType,
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a spline, in milliseconds. */
 static void RevertState_Msec(as::string stateName, f32 changeMsec, math::RoundedNonuniformSpline& rns) {
     Manager* manager = GetManager();
@@ -1829,7 +1658,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, math::Rounded
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a spline, the turn by one of its own,
@@ -1848,7 +1676,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, math::Rounded
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a list of curves, in milliseconds. */
 static void RevertState_Msec(as::string stateName, f32 changeMsec, CScriptArray& bezier_array) {
     Manager* manager = GetManager();
@@ -1862,7 +1689,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, CScriptArray&
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a list of curves, the turn by one of
@@ -1881,7 +1707,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, CScriptArray&
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a curve, in milliseconds. */
 static void RevertState_Msec(as::string stateName, f32 changeMsec, math::bezier::EasingParam& bezier) {
     Manager* manager = GetManager();
@@ -1895,7 +1720,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, math::bezier:
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a curve, the turn by one of its own,
@@ -1914,7 +1738,6 @@ static void RevertState_Msec(as::string stateName, f32 changeMsec, math::bezier:
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` by the kind of move `moveType`, in frames. */
 static void RevertState_Step(as::string stateName, f32 changeStep, u32 moveType, f32 moveTypePow) {
     Manager* manager = GetManager();
@@ -1927,7 +1750,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, u32 moveType,
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` by the kind of move `moveType`, the turn by one of its
@@ -1946,7 +1768,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, u32 moveType,
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a spline, in frames. */
 static void RevertState_Step(as::string stateName, f32 changeStep, math::RoundedNonuniformSpline& rns) {
     Manager* manager = GetManager();
@@ -1959,7 +1780,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, math::Rounded
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a spline, the turn by one of its own,
@@ -1978,7 +1798,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, math::Rounded
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a list of curves, in frames. */
 static void RevertState_Step(as::string stateName, f32 changeStep, CScriptArray& bezier_array) {
     Manager* manager = GetManager();
@@ -1991,7 +1810,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, CScriptArray&
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a list of curves, the turn by one of
@@ -2009,7 +1827,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, CScriptArray&
     as::Context::current()->done();
 }
 
-
 /** Moves back to the camera state called `stateName` with the timing of a curve, in frames. */
 static void RevertState_Step(as::string stateName, f32 changeStep, math::bezier::EasingParam& bezier) {
     Manager* manager = GetManager();
@@ -2022,7 +1839,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, math::bezier:
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Moves back to the camera state called `stateName` with the timing of a curve, the turn by one of its own,
@@ -2040,7 +1856,6 @@ static void RevertState_Step(as::string stateName, f32 changeStep, math::bezier:
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves by the kind of move `moveType`, in
  * milliseconds.
@@ -2054,7 +1869,6 @@ static void PeriodState_Msec(f32 changeMsec, u32 moveType, f32 moveTypePow) {
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves by the kind of move `moveType`, the
@@ -2070,7 +1884,6 @@ static void PeriodState_Msec(f32 changeMsec, u32 moveType, u32 moveTypeRot, f32 
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a spline, in
  * milliseconds.
@@ -2084,7 +1897,6 @@ static void PeriodState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns)
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a spline, the
@@ -2100,7 +1912,6 @@ static void PeriodState_Msec(f32 changeMsec, math::RoundedNonuniformSpline& rns,
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a list of curves,
  * in milliseconds.
@@ -2114,7 +1925,6 @@ static void PeriodState_Msec(f32 changeMsec, CScriptArray& bezier_array) {
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a list of curves,
@@ -2130,7 +1940,6 @@ static void PeriodState_Msec(f32 changeMsec, CScriptArray& bezier_array, CScript
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a curve, in
  * milliseconds.
@@ -2144,7 +1953,6 @@ static void PeriodState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier) 
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a curve, the turn
@@ -2160,7 +1968,6 @@ static void PeriodState_Msec(f32 changeMsec, math::bezier::EasingParam& bezier, 
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves by the kind of move `moveType`, in
  * frames.
@@ -2174,7 +1981,6 @@ static void PeriodState_Step(f32 changeStep, u32 moveType, f32 moveTypePow) {
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves by the kind of move `moveType`, the
@@ -2190,7 +1996,6 @@ static void PeriodState_Step(f32 changeStep, u32 moveType, u32 moveTypeRot, f32 
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a spline, in
  * frames.
@@ -2204,7 +2009,6 @@ static void PeriodState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns)
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a spline, the
@@ -2220,7 +2024,6 @@ static void PeriodState_Step(f32 changeStep, math::RoundedNonuniformSpline& rns,
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a list of curves,
  * in frames.
@@ -2234,7 +2037,6 @@ static void PeriodState_Step(f32 changeStep, CScriptArray& bezier_array) {
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a list of curves,
@@ -2250,7 +2052,6 @@ static void PeriodState_Step(f32 changeStep, CScriptArray& bezier_array, CScript
     as::Context::current()->done();
 }
 
-
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a curve, in
  * frames.
@@ -2264,7 +2065,6 @@ static void PeriodState_Step(f32 changeStep, math::bezier::EasingParam& bezier) 
     manager->endChange(count < length, frames);
     as::Context::current()->done();
 }
-
 
 /**
  * Sets anew how long the move between two states still takes, and moves with the timing of a curve, the turn
@@ -2280,13 +2080,11 @@ static void PeriodState_Step(f32 changeStep, math::bezier::EasingParam& bezier, 
     as::Context::current()->done();
 }
 
-
 /** Whether the camera moves from one state to another. */
 static bool IsChangeState() {
     as::Context::current()->done();
     return GetManager()->isChanging();
 }
-
 
 /** Waits until the camera has reached its state. */
 static void WaitChangeState() {
@@ -2373,8 +2171,8 @@ static void WaitChangeMove() {
         if (ok) {
             if (stillFrames >= CHANGE_MOVE_STILL_FRAMES) {
                 as::Context* context = as::Context::current();
-                // FAKE: no code; keeps the thread proxy's address live to here, which gives it
-                // main's register.
+                // FAKE: no code; counts as a use of the script proxy here, which keeps its address ready
+                // until this point.
                 FAKE_USE_VOLATILE(&as::g_ProxyAS);
                 context->done();
                 return;
@@ -2399,7 +2197,6 @@ static void ForceUpdatePera() {
     as::Context::current()->done();
 }
 
-
 /** The direction in which the shown camera looks, in degrees. */
 static f32 GetResultDir() {
     as::Context::current()->done();
@@ -2411,6 +2208,7 @@ static math::Vec3 GetResultDirRight() {
     as::Context::current()->done();
     return GetDirRight();
 }
+
 /** The camera's forward direction on the ground. */
 static math::Vec3 GetResultDirFoward() {
     as::Context::current()->done();
@@ -2421,7 +2219,7 @@ static math::Vec3 GetResultDirFoward() {
 }
 
 // The table the octant arctangent below scales by.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 /**
@@ -2509,8 +2307,8 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
     s32 index = static_cast<s32>(octant);
     f32 width = (index & 1) ? diagonal : 1.0f - diagonal;
     width *= 45.0f;
-    // FAKE: a second truncation of `octant` (kept apart from `index`'s) so the start of the
-    // octant is computed with fcvtzs/scvtf in s registers and its 45 shared with the divide.
+    // FAKE: no code; the octant is rounded a second time, apart from `index`, so that its start angle is
+    // worked out as in the game.
     FAKE_VALUE_FP(octant);
     f32 base = static_cast<s32>(octant) * 45.0f;
     // Past the middle of a diagonal (or straight) section, the next direction.
@@ -2528,7 +2326,6 @@ static f32 GetResultRoll() {
     return GetCamera()->m_View->m_RotDeg._v[0];
 }
 
-
 /** The shown view: the eye. */
 static math::Vec3 GetResultViewEye() {
     as::Context::current()->done();
@@ -2537,13 +2334,11 @@ static math::Vec3 GetResultViewEye() {
     return math::Vec3(GetCamera()->m_View->m_Eye);
 }
 
-
 /** The shown view: the place looked at. */
 static math::Vec3 GetResultViewAt() {
     as::Context::current()->done();
     return math::Vec3(GetCamera()->m_View->m_At);
 }
-
 
 /** The shown view: the direction up. */
 static math::Vec3 GetResultViewUp() {
@@ -2551,13 +2346,11 @@ static math::Vec3 GetResultViewUp() {
     return math::Vec3(GetCamera()->m_View->m_Up);
 }
 
-
 /** The shown view: the twist, in degrees. */
 static f32 GetResultViewTwistDeg() {
     as::Context::current()->done();
     return GetCamera()->m_View->m_TwistDeg;
 }
-
 
 /** The shown view: the twist, in radians. */
 static f32 GetResultViewTwistRad() {
@@ -2565,20 +2358,17 @@ static f32 GetResultViewTwistRad() {
     return GetCamera()->m_View->m_TwistRad;
 }
 
-
 /** The shown view: the angles, in degrees. */
 static math::Vec3 GetResultViewRotDeg() {
     as::Context::current()->done();
     return math::Vec3(GetCamera()->m_View->m_RotDeg);
 }
 
-
 /** The shown view: the angles, in radians. */
 static math::Vec3 GetResultViewRotRad() {
     as::Context::current()->done();
     return math::Vec3(GetCamera()->m_View->m_RotRad);
 }
-
 
 /** The shown view: the angles around the place looked at, in degrees. */
 static math::Vec3 GetResultViewTargetRotDeg() {
@@ -2588,13 +2378,11 @@ static math::Vec3 GetResultViewTargetRotDeg() {
     return math::Vec3(GetCamera()->m_View->m_TargetRotDeg);
 }
 
-
 /** The shown view: the angles around the place looked at, in radians. */
 static math::Vec3 GetResultViewTargetRotRad() {
     as::Context::current()->done();
     return math::Vec3(GetCamera()->m_View->m_TargetRotRad);
 }
-
 
 /** The shown view: the distance to the place looked at. */
 static f32 GetResultViewTargetDistance() {
@@ -2602,13 +2390,11 @@ static f32 GetResultViewTargetDistance() {
     return GetCamera()->m_View->m_TargetDistance;
 }
 
-
 /** The shown view: the extra offset of the place. */
 static math::Vec3 GetResultViewExtPosOffset(math::Vec3 offset) {
     as::Context::current()->done();
     return GetCamera()->m_View->m_ExtPosOffset;
 }
-
 
 /** The shown view: the extra scale of the distance. */
 static f32 GetResultViewExtTargetDistanceScale(f32 scale) {
@@ -2616,13 +2402,11 @@ static f32 GetResultViewExtTargetDistanceScale(f32 scale) {
     return GetCamera()->m_View->m_ExtTargetDistanceScale;
 }
 
-
 /** The shown view: the extra angles around the place looked at, in degrees. */
 static math::Vec3 GetResultViewExtTargetRotDegOffset() {
     as::Context::current()->done();
     return GetCamera()->m_View->m_ExtTargetRotDegOffset;
 }
-
 
 /** The shown projection: the angle of view, in degrees. */
 static f32 GetResultProjectionFovyDeg() {
@@ -2630,13 +2414,11 @@ static f32 GetResultProjectionFovyDeg() {
     return GetCamera()->m_Projection->m_FovyDeg;
 }
 
-
 /** The shown projection: the angle of view, in radians. */
 static f32 GetResultProjectionFovyRad() {
     as::Context::current()->done();
     return GetCamera()->m_Projection->m_FovyRad;
 }
-
 
 /** The shown projection: how near things are still drawn. */
 static f32 GetResultProjectionNear() {
@@ -2644,37 +2426,31 @@ static f32 GetResultProjectionNear() {
     return GetCamera()->m_Projection->m_Near;
 }
 
-
 /** The shown projection: how far things are still drawn. */
 static f32 GetResultProjectionFar() {
     as::Context::current()->done();
     return GetCamera()->m_Projection->m_Far;
 }
 
-
 /** Where a place shows on the screen; `result`, when given, tells whether it does. */
 static math::Vec3 GetScreenPos(const math::Vec3& world, bool* result) {
     return ScreenPos(world, result);
 }
-
 
 /** Where a place shows on the screen. */
 static math::Vec3 GetScreenPos(const math::Vec3& world) {
     return ScreenPos(world, nullptr);
 }
 
-
 /** Where a place shows on the screen without the camera's effects; `result` tells whether it does. */
 static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool* result) {
     return ScreenPosNoEft(world, result);
 }
 
-
 /** Where a place shows on the screen without the camera's effects. */
 static math::Vec3 GetScreenPosNoEft(const math::Vec3& world) {
     return ScreenPosNoEft(world, nullptr);
 }
-
 
 /** Whether a place is on the screen. */
 static bool IsScreenPos(const math::Vec3& world) {
@@ -2689,7 +2465,6 @@ static bool IsScreenPos(const math::Vec3& world) {
     as::Context::current()->done();
     return result;
 }
-
 
 /** Whether a place is on the screen without the camera's effects. */
 static bool IsScreenPosNoEft(const math::Vec3& world) {
@@ -2710,9 +2485,8 @@ static bool IsScreenPosNoEft(const math::Vec3& world) {
  * `scale` times as large, fills half the screen's height (the offset is scaled by its hit size and the 16:9
  * screen).
  */
-// FAKE: `always_inline` helper holding unnamed `(height / scale) * 0.5f` suppresses its DBG_VALUE
-// across SinCos (so A57FPLoadBalancing merges all FP chains); `s0` and `x2` arguments preserve `s * x2`
-// operand order; non-anonymous scope prevents ArgumentPromotion from hoisting `chr->m_HitWidth` and `offset`.
+// FAKE: three details that only steer the compiler: a helper that is always inlined, a half height that has
+// no name, and arguments that the sums take in a fixed order.
 struct ScreenToWorldHelper {
     f32 m_HalfHeight;
 
@@ -2742,12 +2516,12 @@ struct ScreenToWorldHelper {
         f32 offsetX2 = offsetX + offsetX;
         c = sign * c;
         f32 tan = s / c;
-        FAKE_VALUE_FP(tan);  // FAKE: pin tan before screen load
-        FAKE_BARRIER();      // FAKE: keep `screen` load after `tan`
+        FAKE_VALUE_FP(tan);  // FAKE: no code; `tan` is ready before `screen` is read.
+        FAKE_BARRIER();      // FAKE: no code; `screen` is read after `tan` is ready.
         f32 sx = screen.get_x();
         f32 sy = screen.get_y();
-        FAKE_BARRIER();      // FAKE: keep Pre-RA schedule before `point`
-        // FAKE: raise Reassociate rank of `offsetY2` above `sy` (`sy + offsetY2`), x3 preserves mod-3 Cortex-A57 uop slot at `@19c`
+        FAKE_BARRIER();      // FAKE: no code; the sums above are done before `point` is made.
+        // FAKE: no code; the sum takes `offsetY2` as its second term, as the game does.
         FAKE_VALUE_FP(offsetY2);
         FAKE_VALUE_FP(offsetY2);
         FAKE_VALUE_FP(offsetY2);
@@ -2780,20 +2554,17 @@ static void MainProcess() {
     as::Context::current()->done();
 }
 
-
 /** Stops the shift of the camera towards the partner. */
 static void PausePartyShift() {
     GetManager()->current()->m_PartyShift.m_Paused = true;
     as::Context::current()->done();
 }
 
-
 /** Lets the camera shift towards the partner again. */
 static void ResumePartyShift() {
     GetManager()->current()->m_PartyShift.m_Paused = false;
     as::Context::current()->done();
 }
-
 
 static as::RegisterGlobalProperty s_VECTOR_LOOK_NONE("cam", "const as_s32 VECTOR_LOOK_NONE", &VECTOR_LOOK_NONE);
 static as::RegisterGlobalProperty s_VECTOR_LOOK_BACK("cam", "const as_s32 VECTOR_LOOK_BACK", &VECTOR_LOOK_BACK);
@@ -3058,8 +2829,8 @@ static as::RegisterGlobalProperty s_M_FULL_RENDER_HEIGHT("cam", "int M_FULL_REND
 static as::RegisterGlobalProperty s_M_UI_RENDER_WIDTH("cam", "int M_UI_RENDER_WIDTH", &M_UI_RENDER_WIDTH);
 static as::RegisterGlobalProperty s_M_UI_RENDER_HEIGHT("cam", "int M_UI_RENDER_HEIGHT", &M_UI_RENDER_HEIGHT);
 
-// FAKE: the cases natives (src/script/cases.cpp) reach the vtable of their trigger parameters
-// through the GOT, as from a vtable another unit also emits; this use stands in for that other unit.
+// FAKE: the game reaches the vtable of the cases natives' trigger parameters (src/script/cases.cpp) as one that
+// several files hold; this use stands for the other file.
 #include "script/game.h"
 __attribute__((used)) static void UseHitObjTriggerParam(wld::fld::cases::any_unique& any) {
     any.m_Ptr = new wld::fld::cases::any_unique::any_ptr<wld::fld::cases::Check_HitObjTrigger::Param>(nullptr);

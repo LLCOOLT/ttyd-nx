@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ShadingCombineAlbedoScene (RTTI names): draws the shading pass of a gfx::CombineAlbedoScene as a
+// gfx::ShadingCombineAlbedoScene: draws the shading pass of a gfx::CombineAlbedoScene as a
 // render object of its own. Member names are invented.
 
 #include <stddef.h>

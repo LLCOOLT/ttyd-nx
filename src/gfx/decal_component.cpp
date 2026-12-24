@@ -33,7 +33,7 @@ static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBon
 }
 
 /** An integer user data of the bone, 0 without one. */
-// FAKE: always_inline, so that all six calls are inlined.
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) s32 FindFlag(const nn::g3d::ResBone* bone, const char* name) {
     const nn::g3d::ResUserData* data = FindBoneUserData(bone, name);
     if (data == nullptr) {
@@ -139,8 +139,7 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         }
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
-    // Kept (possibly original): the branch hint only orders the blocks: the original lays out the blocks of reserve() before the
-    // read of "Decal_DrawPass".
+    // Kept (possibly original): the branch hint only decides the order of the code.
     if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
         s32 count = shields->GetCount();
         decal.m_Shields.reserve(count);
@@ -227,17 +226,15 @@ void DecalComponent::setApplyRateWithTag(s32 index, std::string tag, std::functi
 void DecalComponent::changePass(std::string_view pass) {
     s32 value = Decal::PASS_DEFAULT;
     // "通常" (normal) is the default pass, as is every name that is not known.
-    // FAKE: the lengths are tested first and the results annotated, so that the compare with that name is
-    // kept.
+    // FAKE: the lengths are tested first and the results go through __builtin_annotation, which has no
+    // effect; this keeps the comparison with that name, whose result changes nothing.
     size_t len = pass.size();
-    // FAKE: the annotation hides `len` from the optimiser.
     size_t cmpLen = __builtin_annotation(len, "fake");
     switch (len) {
         case 0:
             break;
         case 6:
             if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
-                // FAKE: the annotation hides `Decal::PASS_DEFAULT` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;
@@ -245,7 +242,6 @@ void DecalComponent::changePass(std::string_view pass) {
             break;
         case 10:
             if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
-                // FAKE: the annotation hides `Decal::PASS_AFTER_GRASS` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;
@@ -253,14 +249,12 @@ void DecalComponent::changePass(std::string_view pass) {
             break;
         case 14:
             if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
-                // FAKE: the annotation hides `Decal::PASS_POST_REFLECTION` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;
             }
             break;
         default:
-            // FAKE: the annotation hides `Decal::PASS_DEFAULT` from the optimiser.
             value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
             break;
     }

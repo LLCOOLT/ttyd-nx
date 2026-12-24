@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::DepthWriteTranslucentComponent: draws a translucent model with depth writes (RTTI name). It owns three
-// depth-stencil states. Member names are invented.
+// gfx::DepthWriteTranslucentComponent: draws a translucent model with depth writes. Member names are
+// invented.
 
 #include "gfx/model_component.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -17,15 +17,14 @@ public:
     ~DepthWriteTranslucentComponent() override;
     void calc() override;
     /**
-     * Shader type 9 (translucent): the depth-tested states for the shapes marked
-     * SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT; 0x18: depth writes into the frame buffer's depth target alone,
-     * then its colour targets back (variant 0 only).
+     * In the scenes' own pass, the shapes marked SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT are tested against the
+     * depth they have written; in the pass before it (COLLECT_TYPE_DEPTH_WRITE_TRANSLUCENT) the shape writes
+     * its depth alone, into the frame buffer's depth target.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    // The model the component belongs to (set by the model); slot 4 reaches its shapes
-    // through it.
+    // The model the component belongs to.
     models::DefaultObj* m_Model = nullptr;  // 0x08
     // Less-equal with depth writes, less-equal without, and less without (beginShape and
     // endShape bind them).

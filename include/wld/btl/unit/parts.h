@@ -13,6 +13,7 @@
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/disp/constants.h"
+#include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/model.h"
 
 namespace wld {
@@ -29,6 +30,18 @@ enum {
     DEFENCE_EXP,
     DEFENCE_THUNDER,
     DEFENCE_MAX,
+};
+
+/**
+ * What a hit of an element does to a part (UNITPARTS::m_DefenceAttr; GameCube TTYD's DEFENSE_ATTR_*, applied by
+ * BattleCalculateDamage).
+ */
+enum {
+    DEFENCE_ATTR_NONE,
+    DEFENCE_ATTR_WEAK,               // ADD_DAMAGE_VALUE_WEAK more damage
+    DEFENCE_ATTR_IMMUNE,             // no damage
+    DEFENCE_ATTR_ABSORB,             // the defence is ignored and the damage heals
+    DEFENCE_ATTR_IMMUNE_EXCEPT_GULP, // no damage, but for a hit with BTL_CODE_FLAG_IRON_BREAK (the Iron Clefts)
 };
 
 // The type tag of a UnitWork value.
@@ -125,14 +138,17 @@ struct UnitWork {
 
 class BTLUNIT;
 
+// UnitPartsDisp::m_BlurFlags: only every other frame of the blur is drawn (GameCube TTYD's PART_BLUR_SKIP_FRAME).
+const u32 PARTS_BLUR_FLAG_SKIP_FRAME = 1;
+// UnitPartsDisp::BlurEntry::flags: the entry is drawn. Name invented.
+const u32 BLUR_ENTRY_DRAWN = 1;
 
 /**
  * The motion blur state of a UNITPARTS (at +0x4e0): the part's destructor calls its destructor, which frees
  * the blur entries' strings.
  */
 struct UnitPartsDisp {
-    // Bit 0: a frame whose previous blur entry is drawn is not drawn (PartsBlurControl; GameCube
-    // TTYD's PART_BLUR_SKIP_FRAME).
+    // PARTS_BLUR_FLAG_*
     u32 m_BlurFlags;  // 0x0 (UNITPARTS+0x4e0)
     // The two colours of the part's motion blur, red, green, blue and alpha each
     // (btl::unit::SetPartsBlur).
@@ -140,7 +156,7 @@ struct UnitPartsDisp {
     u8 pad_c[0x10 - 0xc];
     /** One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes). */
     struct BlurEntry {
-        u32 flags;  // bit 0: drawn
+        u32 flags;          // BLUR_ENTRY_DRAWN
         math::Mtx43 mtx;    // 0x10: the part's matrix that frame
         f32 alpha;          // 0x50: cleared by PartsBlurControl
         nn::util::Color4u8 color;  // 0x54: UNITPARTS::m_DrawColor that frame
@@ -153,7 +169,7 @@ struct UnitPartsDisp {
         std::string anime2;  // 0xa8: the previous motion
         f32 frame;           // 0xc0: the animation's frame
     };
-    BlurEntry m_BlurWork[5];  // 0x10
+    BlurEntry m_BlurWork[PARTS_BLUR_MAX];  // 0x10
 };
 static_assert(sizeof(UnitPartsDisp::BlurEntry) == 0xd0, "BlurEntry layout");
 static_assert(sizeof(UnitPartsDisp) == 0x420, "UnitPartsDisp layout");
@@ -189,8 +205,15 @@ const u32 ANIME_FLAGS_POSE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_DAMAGE
 const u32 ANIME_FLAGS_TABLE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_PERA_DIRECT | disp::BTL_ANMFLG_BURNED |
     disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND;
 
+// UNITPARTS::m_DispMode: how the part's model is drawn (SetPartsDispMode; btl::unit::AnimeChangePoseDirect). Names
+// invented.
+const s32 PARTS_DISP_MODE_DIRECT = 0;  // by a paper animation of its own (disp::BTL_ANMFLG_PERA_DIRECT)
+const s32 PARTS_DISP_MODE_NORMAL = 1;
+const s32 PARTS_DISP_MODE_DODGE = 4;   // STATUS_DODGE
+const s32 PARTS_DISP_MODE_TRANS = 7;   // see-through: STATUS_TRANS, or an alpha of the script's
+
 // A bit of UNITPARTS::m_Attribute beside the script's PARTSATTR_*: the part a unit's positioned sounds play from when
-// its body has no model (BTLUNIT::playSe). Name invented.
+// its body has no model (BTLUNIT::playSePos). Name invented.
 const s32 PARTSATTR_SOUND_SOURCE = 1 << 3;
 
 /** A part of a battle unit. */
@@ -208,13 +231,14 @@ public:
 
     /** The sound to play when the part lands, for the ground below it ("" for none). */
     const char* getLandSound();
-    /** The sound signal of the part's character: stop it, start it, name what is added to its sounds. */
+    /** Stops the sounds of the part's animation, fading out for `fade`. */
     void stopSoundSignal(f32 fade);
     /**
      * Plays the sound `name` from the part with the unit's sound signal name (the size suffix).
      * btl::PlaySE uses playSePos below.
      */
-    snd::VoiceHandle playSe(const char* name, f32 fade, f32 volume, f32 pitch);
+    snd::VoiceHandle playSe(const char* name, f32 delay, f32 volume, f32 pitch);
+    /** Gives the names of the animation's sounds an ending ("_Big"), and takes it away. */
     void setSoundSignalAddName(const char* name);
     void clearSoundSignalAddName();
     /** True once the part's model is set up (btl::unit::WaitSetupReady, CheckSetupModel). */
@@ -233,7 +257,10 @@ public:
      */
     snd::VoiceHandle playSePos(const char* name, f32 delay, f32 volume, f32 pitch);
     snd::VoiceHandle playSeVecPos(const char* name, f32 delay, f32 volume, f32 pitch);
-    /** The animation of the part's character (btl::unit::Anime*). */
+    /**
+     * The animation of the part's model: takes the motion group `group`, plays the pose `pose` on channel `ch`,
+     * ends the pose on channel `ch`.
+     */
     void changeGroup(const char* group);
     void changePoseCh(s32 ch, const char* pose, bool force);
     void deletePoseCh(s32 ch);
@@ -242,18 +269,17 @@ public:
     /**
      * Starts the talk pose `pose` (msg::Message::startTalk passes false and true). Unless `immediate`, the
      * first change only queues the pose in the unit's automatic blend (BTLUNIT::m_AnimeAutoBlendPoseName);
-     * `loop` sets bit 3 of the anime flags. (The parameters were declared (pose, s32 ch, bool loop) before: no
-     * channel is read.)
+     * `loop` sets disp::BTL_ANMFLG_DAMAGE.
      */
     void changeTalkPose(const char* pose, bool loop, bool immediate);
     /**
-     * Starts the pose of type `type` (see FindPose); damage poses set bit 3 of the anime flags and
-     * the fire damage poses bit 4.
+     * Starts the pose of type `type` (see FindPose); the fire damage poses also blacken the part
+     * (BTL_ANMFLG_BURNED).
      */
     void changePoseType(s32 type);
     /**
-     * The same for a type the part is known to have a pose for, keeping the motion's frame and
-     * speed (anime flag bit 9); the second also sets bit 11.
+     * The same for a type the part is known to have a pose for, started again even when it plays already; the second
+     * without the sounds of the animation (ANIME_FLAG_NO_SOUND_SIGNAL).
      */
     void changePoseTypeForce(s32 type);
     void changePoseTypeForceHold(s32 type);
@@ -351,7 +377,7 @@ public:
     u32 m_Attribute;
     // PARTSATTRCOUNTER_*
     u32 m_CounterAttribute;
-    // Indexed by DEFENCE_*.
+    // Indexed by DEFENCE_*; m_DefenceAttr holds DEFENCE_ATTR_*.
     s32 m_Defence[DEFENCE_MAX];
     s32 m_DefenceAttr[DEFENCE_MAX];
     // The part's poses by POSETYPE_*, ended by an entry past POSETYPE_DEFAULT.
@@ -366,15 +392,14 @@ public:
     f32 m_MotionFrame;
     f32 m_PoseBlend;
     s32 reserved_4d0;
-    // How the part's model is drawn: 1 normally, 7 see-through (STATUS_TRANS, drawn at half
-    // alpha), 4 and 0 in other states (the part's update; btl::unit::AnimeChangePoseDirect).
+    // PARTS_DISP_MODE_*
     s32 m_DispMode;  // 0x4d4
     u8 pad_4d8[0x4dc - 0x4d8];
     nn::util::Color4u8 m_DrawColor;  // 0x4dc: the part's colour, kept in the blur history
     // The motion blur (0x4e0; its destructor runs out of line, before the handle's).
     UnitPartsDisp m_Disp;  // 0x4e0
     // The models the blur entries are drawn with (DispEntAnime; one per entry).
-    ModelHandle m_BlurModels[5];  // 0x900
+    ModelHandle m_BlurModels[PARTS_BLUR_MAX];  // 0x900
     // The part's model; empty while the part has none.
     ModelHandle m_Model;
     f32 m_DamageFlashTimer;  // 0x9c0
@@ -421,15 +446,15 @@ void ClearFollowTarget(UNITPARTS* parts);
  * Makes the part's character follow the character of `target`, on its locator `locator`
  * (btl::unit::SetFollow).
  */
-void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool keepRelative);
+void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit);
 /**
  * Makes the models of the unit's parts from their fixed data and their pose tables, with five shadowless
  * copies of each for the motion blur (after GameCube TTYD's btlDispEntAnime; BattleUnitEntry, ReplaceParts).
  */
 void DispEntAnime(BTLUNIT* unit);
 /**
- * The status whose pose the unit plays: 0x1b for an inactive unit, else the first of statuses 0x1b, 2, 9, 1,
- * 4, 5 and 3 it has, else 0x21 (GameCube TTYD's _GetStatusPoseType).
+ * The status whose pose the unit plays: STATUS_DEAD for a corpse, else the first it has of STATUS_DEAD, STAN, FREEZE,
+ * SLEEP, POISON, CONFUSION and GURUGURU, else STATUS_NORMAL (GameCube TTYD's _GetStatusPoseType).
  */
 s32 GetStatusPoseType(BTLUNIT* unit);
 /** Shows the item the unit can use over it, as an item of the item manager (GameCube TTYD's btlUnitItemDisp). */

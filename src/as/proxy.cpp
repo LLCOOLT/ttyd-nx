@@ -14,10 +14,12 @@
 
 namespace as {
 
+/** Takes the script engine's lock. */
 void ProxyAS::Lock() {
     m_Manager->m_ProxyMutex.Lock();
 }
 
+/** Gives the script engine's lock back. */
 void ProxyAS::Unlock() {
     m_Manager->m_ProxyMutex.Unlock();
 }
@@ -30,8 +32,9 @@ void* ProxyAS::GetCurrentContextData() {
     return m_Manager->getRunningContext()->m_ScriptContext;
 }
 
+/** Stops the base timer. */
 void ProxyAS::SetFlags() {
-    sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[1];
+    sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
     timer.m_IsPaused = false;
     timer.m_IsStopped = true;
 }
@@ -40,29 +43,34 @@ ProxyAS::~ProxyAS() {
     nn::os::FreeTlsSlot(m_ThreadIndexSlot);
 }
 
+/** The current system tick. */
 long ProxyAS::GetTick() {
     return nn::os::GetSystemTick().m_Value;
 }
 
+/** The milliseconds in `tick` system ticks. */
 int ProxyAS::GetMilliSeconds(long tick) {
     nn::os::Tick value = {tick};
     return nn::os::ConvertToTimeSpan(value).m_NanoSeconds / 1000000;
 }
 
+/** The microseconds in `tick` system ticks. */
 int ProxyAS::GetMicroSeconds(long tick) {
     nn::os::Tick value = {tick};
     return nn::os::ConvertToTimeSpan(value).m_NanoSeconds / 1000;
 }
 
+/** Lets the calling thread sleep. */
 void ProxyAS::Sleep(int milliSeconds) {
     nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(milliSeconds));
 }
 
+/** The number of the calling thread, which picks its current script context. */
 int ProxyAS::GetThreadIndex() {
     return nn::os::GetTlsValue(m_ThreadIndexSlot);
 }
 
-/** Reports nothing in the release build. */
+/** Prints nothing in this build. */
 void ProxyAS::Printf(const char* format, ...) {
     va_list args;
     va_start(args, format);

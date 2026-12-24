@@ -24,6 +24,7 @@ Event::~Event() {
     }
 }
 
+/** Polls the running script; stops for good when it ends unless the event repeats. */
 void Event::Update() {
     if (m_Finished) {
         return;
@@ -41,6 +42,7 @@ void Event::Update() {
     }
 }
 
+/** Hands the event back to the manager. */
 void Event::Release() { m_Manager->DestroyEvent(this); }
 
 /** The condition for the data's kind, watching the data's flag for the flag kinds. */
@@ -84,6 +86,7 @@ static IEvent* CreateCondition(const Event* event, const data::EventData* data) 
     return condition;
 }
 
+/** Makes the event's script (a copy of the one parsed for the data's name) and its condition. */
 void Event::SetData(const data::EventData* data) {
     m_Data = data;
 
@@ -108,6 +111,7 @@ void Event::SetData(const data::EventData* data) {
     m_Condition = condition_handle;
 }
 
+/** Passes the voice, the mixer slot and the actor on to the script. */
 void Event::SetVoice(const Handle& voice) {
     if (m_Script != nullptr) {
         m_Script->SetVoice(voice);
@@ -126,6 +130,7 @@ void Event::SetActor(const Handle& actor) {
     }
 }
 
+/** Starts the script when the condition holds and the event is idle. */
 void Event::CheckStart() {
     IEvent* condition = static_cast<IEvent*>(m_Condition.GetPtr());
     if (condition == nullptr || m_Finished || m_Running || !condition->Check()) {

@@ -236,7 +236,7 @@ Manager::Manager() {
     m_Config = new data::Config();
 }
 
-/** Resumes every live fiber in turn and deletes the ones that have finished. */
+/** The manager's frame task; it does nothing. */
 void Manager::main() {}
 
 }  // namespace save

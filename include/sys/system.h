@@ -19,8 +19,7 @@ const u32 SYSTEM_FLAG_BTL = 0x100000;
 const u32 SYSTEM_FLAG_BTL_UNIT = 0x200000;
 
 // The frame counter that `sys::GetCounter` returns.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own
-// file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) u32 g_Counter;
 // Flags that are set but have no effect, and the set flags. `sys::CheckSystemFlag(f)` is `g_SystemFlags
 // & f & ~g_SystemFlagsIgnored`.

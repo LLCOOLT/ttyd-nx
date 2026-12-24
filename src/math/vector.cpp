@@ -87,6 +87,7 @@ inline f32 NotNan(f32 value) { return std::isnan(value) ? 0.0f : value; }
 }  // namespace
 
 f32 Vec3Static::Dot(const Vec3& a, const Vec3& b) { return a.Dot(b); }
+/** The distance between two points (also declared in snd/fnd/math.h with Angle and AddPolar). */
 f32 Vec3Static::Distance(const Vec3& a, const Vec3& b) { return NotNan((a - b).Length()); }
 f32 Vec3Static::DistanceSquared(const Vec3& a, const Vec3& b) { return NotNan((a - b).LengthSquared()); }
 

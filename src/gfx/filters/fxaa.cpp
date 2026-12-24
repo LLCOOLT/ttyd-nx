@@ -1,4 +1,5 @@
-// gfx::filters::Fxaa, the anti-aliasing pass (see include/gfx/script_targets.h).
+// gfx::filters::Fxaa: the anti-aliasing pass, which smooths the edges of the finished picture (declared in
+// include/gfx/script_targets.h).
 
 #include "gfx/manager.h"
 #include "gfx/script_targets.h"
@@ -95,10 +96,7 @@ void Fxaa::draw(CommandBuffer& buffer) {
         buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(FxaaParams));
         buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(FxaaParams));
     }
-    // The pass reads the colour it renders into: the scene frame buffer's first colour slot
-    // (the buffer is read and written in place; it holds the sRGB-encoded 1920x1080 frame).
-    // The first read spells out FrameBuffer::getColorSlot(0) (its colour buffer's slot) where the
-    // second calls it: the call is threaded over the temporary's release, the open body is not.
+    // The pass reads the colour it renders into: the first colour buffer of the shared frame buffer.
     nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
     source = std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->getColorSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);

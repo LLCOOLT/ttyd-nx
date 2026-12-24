@@ -146,7 +146,7 @@ public:
     bool m_Flag = true;    // 0xbe0: setMessage's `flag` (true until set)
     u8 pad_be1[0xbe4 - 0xbe1];
     // The fade of the notice's opacity: from `from` to `to` over `frames` along curve `type` (a
-    // math::MOVE_TYPE_*), `value` now; the constructor fills it in one block (main's single base).
+    // math::MOVE_TYPE_*), `value` now.
     struct Fade {
         f32 frame = 0.0f;
         f32 frames = 0.0f;

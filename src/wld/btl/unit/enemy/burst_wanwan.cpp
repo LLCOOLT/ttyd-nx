@@ -1,4 +1,4 @@
-// The battle unit data file enemy/burst_wanwan: fixed data for the battle data module.
+// The battle unit data file enemy/burst_wanwan (Red Chomp): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -33,8 +33,9 @@ data::BATTLEDATA burst_wanwan_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_burst_wanwan("ENEMY_BURST_WANWAN_BASIC_PARAM", 0, "ENEMY_BURST_WANWAN_REGIST_STATUS", 9,
-                                    "burstWanwan_parts", "burstWanwan_init_event", burst_wanwan_data_table);
+data::UNITFIXDATA unit_burst_wanwan("ENEMY_BURST_WANWAN_BASIC_PARAM", UNITATTR_NULL,
+                                    "ENEMY_BURST_WANWAN_REGIST_STATUS", 9, "burstWanwan_parts",
+                                    "burstWanwan_init_event", burst_wanwan_data_table);
 
 }  // namespace enemy
 }  // namespace unit

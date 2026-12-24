@@ -13,7 +13,7 @@ namespace wld {
 namespace btl {
 namespace mobj {
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}

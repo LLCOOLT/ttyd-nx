@@ -76,7 +76,7 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
 }  // namespace
 
 /** A locator of the bone `boneIndex` for the interface node `node`. */
-// FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
+// FAKE: noinline: the original calls it as a function from SceneNode::addUIs.
 __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
       m_Callbacks(),
@@ -98,22 +98,21 @@ __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s3
 UI::~UI() {}
 
 /** Makes the text of the shape on this bone, with the font size `fontSize`. */
-// FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
+// FAKE: noinline: the original calls it as a function from SceneNode::addUIs.
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::Shape* shape = nullptr;
     if (m_ShapeIndex >= 0) {
-        // The index converted first: the arm then starts with it, not the m_Owner read, and
-        // m_Owner stays read in both arms (SimplifyCFG hoists a shared first instruction).
+        // The index first: it is read before m_Owner in the original.
         size_t index = m_ShapeIndex;
         shape = m_Owner->m_Shapes[index];
     }
     gfx::models::DefaultObj* owner = m_Owner;
-    // FAKE: placement new in the memory manager's storage: main reloads the pane's handle fields after the
+    // FAKE: placement new in the memory manager's storage: the original reads the pane's handle again after the
     // stores into m_TextPane.
     gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
         gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
-    // FAKE: empty barrier: keeps the shape in x22 and the font size in x21 as main allocates them.
+    // FAKE: hides the shape from the compiler, which decides the registers of the shape and the font size.
     FAKE_VALUE_VOLATILE(shape);
     m_TextPane.assign(pane);
 }
@@ -211,7 +210,7 @@ SceneNode* Manager::addNode(const char* name, u8 priority) {
     return node;
 }
 
-/** Adds the node "root" to a new list (main has it inlined in StartGame: ui::Manager's constructor there). */
+/** Adds the node "root" to a new list. */
 void InitSceneNodes(Manager* nodes) {
     nodes->addNode("root");
 }
@@ -231,10 +230,7 @@ void Manager::removeNode(SceneNode* node) {
     delete node;
 }
 
-/**
- * ui::Layer::playPartAnim's `sync` step (declared in src/ui/layer.cpp). No copy in main: it is inlined at
- * link time into playPartAnim, its only caller.
- */
+/** ui::Layer::playPartAnim's `sync` step: the animation on channel `channel` at its end frame, cut to a whole one. */
 void SetPartAnimToEnd(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -242,12 +238,7 @@ void SetPartAnimToEnd(BindModel* model, s32 channel) {
     }
 }
 
-/**
- * ui::Layer::getPartAnimName's name step (declared in src/ui/layer.cpp). No copy in main: it
- * is inlined at link time. Its "" is this unit's string, so main's getPartAnimName holds two "" globals (one
- * per unit; the linker merges them): MachineCSE does not reuse the null-model arm's "" address for this
- * select.
- */
+/** ui::Layer::getPartAnimName's name step: the name of the animation on channel `channel` of `model`, or "". */
 const char* GetPartAnimNameOf(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr ? anim->m_Name : "";

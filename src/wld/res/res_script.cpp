@@ -16,7 +16,7 @@ namespace res {
 
 ResScript::~ResScript() { ResScript::unload(); }
 
-// FAKE: noinline: main keeps ResScript::load and loadNow out of line from Manager::load<ResScript>.
+// FAKE: noinline on both: the game calls them, where the compiler would copy them into the callers.
 __attribute__((noinline)) void ResScript::load(const char* path) { load(path, false, false); }
 
 __attribute__((noinline)) void ResScript::loadNow(const char* path) {
@@ -64,14 +64,14 @@ void Manager::loadCommon() {
         return;
     }
     btl::data::LoadData();
-    pushCategory(8);
+    pushCategory(RES_CATEGORY_COMMON);
     btl::data::LoadResources("FieldCommon");
     g_ResManager->load<ResScript>("contents:/script/wld/fld/evt/evt_title.bin", false, true);
     popCategory();
     m_CommonLoaded = true;
 }
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, where the game has the code.
 template ResScript* ResHandle::getAs<ResScript>() const;
 
 }  // namespace res

@@ -98,7 +98,7 @@ public:
     /** Adds one element that draws the model. */
     bool collect(element::Manager& manager, CollectType type) const override;
     /** Drawn with blending. */
-    u32 getDrawFlags() const override { return 2; }
+    u32 getTriangleCount() const override { return 2; }
     void calc() override {}
     /** Draws the vertices with the topology and line width set. */
     void draw(CommandBuffer& buffer) override;
@@ -142,7 +142,7 @@ public:
     ~PrimMaskObj() override;
     /** Writes the owner's mask triangles to the vertex buffer. */
     void calcWorld() override;
-    /** Adds one stencil element of shader type 13 for collect type 9. */
+    /** Adds one stencil element of RENDER_CATEGORY_OTHERS_NO_DRAW for the scenes' own pass. */
     bool collect(element::Manager& manager, CollectType type) const override;
     void calc() override {}
     void draw(CommandBuffer& buffer) override;

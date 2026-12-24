@@ -1,5 +1,5 @@
-// The Bound state of a battle item (wld::btl::item::state::Bound): the coin bounds away from
-// where it came out, bounces until it settles, and is then got.
+// The Bound state of a battle item (wld::btl::item::state::Bound): the item is thrown off, bounces
+// until it settles, and is then got.
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +22,9 @@ namespace btl {
 namespace item {
 namespace state {
 
+// The frames an item that was got waits before it is removed.
+static const s32 BOUND_GET_FRAMES = 4;
+
 Bound::Bound(const char* name, s32 id) : ItemState(name, id) {}
 
 /** Throws the item off with its entry speed and height. It bounces for at most 60 frames. */
@@ -33,7 +36,7 @@ void Bound::enter(Item* item) {
 }
 
 void Bound::update(Item* item) {
-    // m_MoveMode counts the frames since the item was got; it hides after the fourth.
+    // m_MoveMode counts the frames since the item was got.
     if (item->m_MoveMode == 0) {
         chr::Bound& bound = item->getBound();
         math::Vec3& position = item->m_Position;
@@ -42,7 +45,7 @@ void Bound::update(Item* item) {
         if (!(frames > 0.0f)) {
             speed = bound.speed;
         } else {
-            // The bound of chr::Bound::update, a frame at a time.
+            // As chr::Bound::update, a frame at a time.
             math::Vec3 pos = position;
             f32 speedY = bound.speedY;
             do {
@@ -94,8 +97,8 @@ void Bound::update(Item* item) {
             } while (frames > 0.0f);
             frames = item->m_Owner->m_Clock->m_Frames;
         }
-        // FAKE: the bound again through the address of the whole buffer (not getBound's first word), so
-        // GVN does not merge it with the loop's: the original forms it in this block.
+        // FAKE: the bound through another expression than getBound, so that its address is worked out again here, as in
+        // the original.
         chr::Bound& end = *reinterpret_cast<chr::Bound*>(&item->m_BoundBuffer);
         end.time -= frames;
         if (((end.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f) &&
@@ -124,7 +127,7 @@ void Bound::update(Item* item) {
             return;
         }
     } else {
-        if (item->m_MoveMode < 4) {
+        if (item->m_MoveMode < BOUND_GET_FRAMES) {
             item->m_MoveMode++;
             return;
         }

@@ -42,6 +42,7 @@ FileStreamManager::FileStreamManager(Manager* manager)
 
 FileStreamManager::~FileStreamManager() {}
 
+/** Makes the instance in the sound library's memory. */
 FileStreamManager* FileStreamManager::Create(Manager* manager) {
     FileStreamManager* instance =
         new (snd::Alloc(sizeof(FileStreamManager), ALLOC_ALIGNMENT)) FileStreamManager(manager);
@@ -49,6 +50,7 @@ FileStreamManager* FileStreamManager::Create(Manager* manager) {
     return instance;
 }
 
+/** Starts loading the counted files and releases the others. */
 void FileStreamManager::Update() {
     m_Mutex.Lock();
     m_StreamCount = 0;
@@ -101,6 +103,10 @@ void FileStreamManager::Update() {
     m_Mutex.Unlock();
 }
 
+/**
+ * Opens a stream on the file of the item `name`. The flag is unused (Voice::UpdateVoice passes
+ * true).
+ */
 FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name, bool) {
     m_Mutex.Lock();
     Stream* stream = nullptr;
@@ -119,6 +125,7 @@ FileStreamManager::Stream* FileStreamManager::OpenStream(const char* name, bool)
     return stream;
 }
 
+/** Counts the file `name` once more, adding it if new. */
 FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
     for (s32 i = 0; i < FILE_COUNT; i++) {
         File& file = m_Files[i];
@@ -134,8 +141,8 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
             break;
         }
     }
-    // FAKE: clang drops the path where no name is found, because it takes strcpy's arguments for
-    // not null; this keeps it.
+    // FAKE: hides `file` from the optimiser, which would drop the case that every file is in use (strcpy then copies
+    // to a null pointer).
     FAKE_VALUE(file);
     strcpy(file->m_Name, name);
     file->m_RefCount = 1;
@@ -143,6 +150,7 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
     return file;
 }
 
+/** Whether the stream's file has loaded. */
 bool FileStreamManager::IsStreamReady(Stream* stream) {
     m_Mutex.Lock();
     File* file = stream->m_File;
@@ -155,6 +163,7 @@ bool FileStreamManager::IsStreamReady(Stream* stream) {
     return false;
 }
 
+/** Adds the file of the list `name` to cache group `group`, and the wrappers for each group. */
 void FileStreamManager::CacheLoad(u32 group, const char* name) {
     s32 archive;
     void* data;
@@ -186,6 +195,7 @@ void FileStreamManager::CacheLoadField(const char* name) { CacheLoad(CACHE_FIELD
 
 void FileStreamManager::CacheLoadBattle(const char* name) { CacheLoad(CACHE_BATTLE, name); }
 
+/** Uncounts every file of a cache group. */
 void FileStreamManager::CacheUnloadFull(u32 group) {
     File** cache = m_Cache[group];
     for (s32 i = 0; i < CACHE_SIZE; i++) {
@@ -202,6 +212,7 @@ void FileStreamManager::CacheUnloadFieldFull() { CacheUnloadFull(CACHE_FIELD); }
 
 void FileStreamManager::CacheUnloadBattleFull() { CacheUnloadFull(CACHE_BATTLE); }
 
+/** Whether every cached file has loaded. */
 bool FileStreamManager::IsReadyCache() {
     for (s32 group = 0; group < CACHE_GROUP_COUNT; group++) {
         for (s32 i = 0; i < CACHE_SIZE; i++) {

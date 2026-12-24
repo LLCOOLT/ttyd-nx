@@ -11,13 +11,12 @@ namespace eft {
 class Handle {
 public:
     /**
-     * The script's constructor. Declaring it makes the class non-POD for layout, so copies by assignment move
-     * only the 0x14 bytes of members (the script's opAssign).
+     * The script's constructor. (A class with a constructor is copied without its tail padding: the script's
+     * opAssign moves only the 0x14 bytes of members.)
      */
     Handle() : m_Effect(nullptr), m_Id(0) {}
     Handle(Effect* effect, s32 id) : m_Effect(effect), m_Id(id) {}
-    // FAKE: leaves the members as they are: eft::EffectTarget's handle is assigned before anything reads it,
-    // and the original has no store clearing it first.
+    // FAKE: leaves the members as they are: eft::EffectTarget's handle is assigned before anything reads it.
     struct NoInit {};
     explicit Handle(NoInit) {}
 
@@ -25,8 +24,7 @@ public:
     /** The script's opEquals: the same effect object, whatever the ids. */
     bool operator==(const Handle& h) const { return m_Effect == h.m_Effect; }
 
-    // FAKE: the same 0x14-byte copy as `*this = h`, written as a 16-byte and a 4-byte piece: a single copy
-    // right after the call that returned `h` comes out tail first; the original copies it from the start.
+    // FAKE: the same as `*this = h`, copied in two pieces, which keeps the order of the two copies.
     void assignInPieces(const Handle& h) {
         __builtin_memcpy(this, &h, 0x10);
         __builtin_memcpy(reinterpret_cast<u8*>(this) + 0x10, reinterpret_cast<const u8*>(&h) + 0x10, 4);

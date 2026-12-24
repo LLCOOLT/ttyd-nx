@@ -10,7 +10,6 @@
 #include "pouch/pouch.h"
 #include <cstring>
 
-
 namespace dou_10 {
 
 /**
@@ -28,13 +27,12 @@ struct EntryMgr {
     Entry* m_Entries;
 };
 
-// Kept (possibly original): hidden visibility, the original reaches it directly.
+// Kept (possibly original): hidden visibility: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) EntryMgr* g_EntryMgr;
 
 }  // namespace dou_10
 
 using dou_10::Entry;
-
 
 /** The most waves that can run at once. */
 static s32 get_MAX_WAVE_NUM() {
@@ -129,7 +127,6 @@ static void evt_sub_entrymgr_getreg(s32 data, f32& r0, f32& r1, f32& r2) {
     r2 = entry->m_Reg[2];
     as::Context::current()->done();
 }
-
 
 /** The sway of the running on the waves: a sine of the frame count, two degrees a frame, from -10 to 0. */
 static f32 nami_running_yure_func() {

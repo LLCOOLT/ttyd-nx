@@ -22,6 +22,7 @@
 #include "wld/res/res_texture.h"
 #include "snd/sound_signal.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/command.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/state.h"
 #include "sys/time/manager.h"
@@ -72,8 +73,8 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in main. */
-// Kept (possibly original): instantiated in another file, as in main.
+/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in the original. */
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -267,7 +268,7 @@ Manager::Manager() : m_UIs(UI_COUNT), m_Created(false) {
         memset(work.m_ExpandBuffer, 0, sizeof(work.m_ExpandBuffer));
     }
     m_EntryStep = -1;
-    m_EntryState = 0;
+    m_EntryState = ENTRY_STATE_ENTER;
 }
 
 /**
@@ -350,7 +351,7 @@ void Manager::clearWork() {
         memset(work.m_Text, 0, sizeof(work.m_Text) + sizeof(f32) * 3);
     }
     m_EntryStep = -1;
-    m_EntryState = 0;
+    m_EntryState = ENTRY_STATE_ENTER;
 }
 
 /** The objects update enters one after another at the start of the battle. */
@@ -359,8 +360,6 @@ static const u32 s_EntryOrder[13] = {
     UI_INDEX_ENEMY_HP, UI_INDEX_ENEMY_NAME, UI_INDEX_KEY_ASSIGN, UI_INDEX_RING_COMMAND, UI_INDEX_COMMAND_LIST,
     UI_INDEX_AUDIENCE_ATTACK, UI_INDEX_STATUS_ICON, UI_INDEX_UP_DOWN,
 };
-/** The battle's set-up step (BattleWork::m_SeqInit) in which the entries run. */
-static const s32 SEQ_INIT_UI_ENTRY = 0x1000005;
 
 /** One frame of the battle's displays: updates each one, and enters them one by one as the battle starts. */
 void Manager::update() {
@@ -369,13 +368,13 @@ void Manager::update() {
             (*it)->update();
         }
     }
-    if (g_PouchData->inBattle && g_BattleWork->m_SeqInit == SEQ_INIT_UI_ENTRY && m_EntryStep >= 0) {
-        if (m_EntryState == 0) {
+    if (g_PouchData->inBattle && g_BattleWork->m_SeqInit == BTLSEQ_INIT_END && m_EntryStep >= 0) {
+        if (m_EntryState == ENTRY_STATE_ENTER) {
             m_UIs[s_EntryOrder[m_EntryStep]]->entry();
             m_EntryState++;
-        } else if (m_EntryState == 1) {
+        } else if (m_EntryState == ENTRY_STATE_WAIT) {
             if (m_UIs[s_EntryOrder[m_EntryStep]]->isReady()) {
-                m_EntryState = 0;
+                m_EntryState = ENTRY_STATE_ENTER;
                 m_EntryStep = m_EntryStep > 11 ? -1 : m_EntryStep + 1;
             }
         }
@@ -394,7 +393,7 @@ void Manager::entry() {
     DynamicCast<UIDamage>(m_UIs[UI_INDEX_DAMAGE].get())->entry();
     DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get())->entry();
     m_EntryStep = 0;
-    m_EntryState = 0;
+    m_EntryState = ENTRY_STATE_ENTER;
 }
 
 /** Releases every object. */
@@ -458,7 +457,7 @@ bool Manager::isReady() {
 }
 
 /** An interface part of the battle, not yet in the manager's list, at its normal size. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) UIBase::UIBase(Manager* manager)
     : HandlePtr(HANDLE_TYPE_WORLD),
       m_Manager(manager),
@@ -495,7 +494,7 @@ UIBase::~UIBase() {
 }
 
 /** Takes `child` out of the list of children. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void UIBase::removeChild(UIBase* child) {
     m_Children.remove(child);
 }
@@ -674,7 +673,7 @@ void UIModel::release() {
 /** Moves, then blends the animations of slots 0 and 1. */
 void UIModel::update() {
     UIBase::update();
-    if (m_LoadState == 1) {
+    if (m_LoadState == MODEL_LOAD_BUSY) {
         createModel();
     }
     if (m_BlendFrames > 0.0f) {
@@ -764,8 +763,7 @@ void UIModel::draw() {
                 m_Clipped = true;
             }
         }
-        // Shown only when neither clipped nor hidden; every other path, the early !isShow one too, shares the
-        // one `false` store (main's phi of 0, 0, 0, 1 with the m_Hidden branch kept).
+        // Shown only when neither clipped nor hidden; every other path, the early !isShow one too, says no.
         if (!m_Clipped && !m_Hidden) {
             model->m_Visible = true;
             return;
@@ -809,19 +807,19 @@ void UIModel::createModel() {
     char* name = m_Name;
     {
         // FAKE: `m_Model = gfx::Handle<base::Model>(model)` with the serial, index and type copied as
-        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle): main sets
+        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle): the original sets
         // the null handle's serial before its object.
         gfx::Handle<base::Model> handle(model);
         std::memcpy(&m_Model.m_Serial, &handle.m_Serial,
                     offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
         m_Model.m_Object = handle.m_Object;
     }
-    // addObj's option passed as an 8-byte aligned local (main stores the 2 at x29+0x18 early).
+    // addObj's option, in a variable aligned to 8 bytes, as in the original.
     alignas(8) s32 option = 2;
     s32 hasTexture = 0;
     if (m_TextureRes.get() != nullptr) {
         hasTexture = 1;
-        // FAKE: main sets the flag with a branch, ours would select it with cset.
+        // FAKE: hides the flag, which the original sets with a branch.
         FAKE_VALUE(hasTexture);
     }
     m_Model.get()->addObj(name, m_ModelRes.getAs<res::ResModel>(), hasTexture, option);
@@ -856,7 +854,7 @@ void UIModel::createModel() {
     }
     disableSoundSignal();
     m_Ready = true;
-    m_LoadState = 2;
+    m_LoadState = MODEL_LOAD_DONE;
 }
 
 /** One of the world's ten camera and scene pairs: m_Scenes read as 0x20-byte pairs. */
@@ -875,21 +873,21 @@ static inline CameraScene* GetCameraScenes() {
 void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
     strcpy(m_Name, name != nullptr ? name : layout);
     m_SceneIndex = 8;
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, layout);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
     res::g_ResManager->popCategory();
     m_Scene = GetCameraScenes()[static_cast<u32>(m_SceneIndex)].m_Scene;
     m_Is2D = true;
-    m_LoadState = 1;
+    m_LoadState = MODEL_LOAD_BUSY;
 }
 
 /** Loads the model into the scene in front of everything, where the fades are. */
 void UIModel::loadFront(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
     m_SceneIndex = 3;
-    res::PushCategory(5);
+    res::PushCategory(res::RES_CATEGORY_MAP);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
@@ -897,7 +895,7 @@ void UIModel::loadFront(const char* name, const char* folder, const char* model)
     // In front of everything: the fade scene.
     m_Scene = fade::g_Manager->m_Scene;
     m_Is2D = true;
-    m_LoadState = 1;
+    m_LoadState = MODEL_LOAD_BUSY;
 }
 
 /**
@@ -907,7 +905,7 @@ void UIModel::loadFront(const char* name, const char* folder, const char* model)
 void UIModel::load(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
     m_SceneIndex = 5;
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
@@ -917,7 +915,7 @@ void UIModel::load(const char* name, const char* folder, const char* model) {
     }
     res::g_ResManager->popCategory();
     m_Scene = GetCameraScenes()[static_cast<u32>(m_SceneIndex)].m_Scene;
-    m_LoadState = 1;
+    m_LoadState = MODEL_LOAD_BUSY;
 }
 
 /** Plays animation `anime` on channel `ch`. */
@@ -950,8 +948,8 @@ bool UIModel::isAnimeLooped(s32 ch) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
         if (anim != nullptr) {
             f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
-            // FAKE: value barriers on anim: main reloads m_FrameCtrl for the end frame and for isEnd (no GVN
-            // merge), so isEnd's null test stays.
+            // FAKE: hides anim twice: the original reads m_FrameCtrl again for the end frame and for isEnd, with
+            // its null test.
             FAKE_VALUE(anim);
             f32 end = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
             if (frame >= end) {
@@ -1128,7 +1126,7 @@ void UIModel::setLocatorScale(const char* name, const math::Vec3& scale) {
     }
 }
 
-/** The same with the three factors apart. */
+/** Sets the scale that locator `name` gives its bone, by axis. */
 void UIModel::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
@@ -1156,7 +1154,7 @@ void UIModel::setLocatorTranslate(const char* name, const math::Vec3& translate)
     }
 }
 
-/** The same with the three coordinates apart. */
+/** Moves locator `name` to the place (`x`, `y`, `z`) relative to its bone. */
 void UIModel::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
@@ -1185,7 +1183,7 @@ void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
     }
 }
 
-/** The same with the three angles apart. */
+/** Turns locator `name` to the angles `x`, `y` and `z`. */
 void UIModel::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
@@ -1229,7 +1227,7 @@ void UIModel::setShaderParam(f32 value, const char* param) {
     }
 }
 
-/** The same for a vector. */
+/** Sets shader parameter `param`, a vector, of every material. */
 void UIModel::setShaderParam(const char* param, const math::Vec3& value) {
     if (!m_ModelCreated) {
         return;
@@ -1313,7 +1311,7 @@ void UIModel::setBoundingTypeDefault() {
 void UIModel::setOpaque() {
     if (m_ModelCreated) {
         gfx::models::DefaultObj* obj = m_Model->getObj();
-        obj->m_IsOpaque = true;
+        obj->m_IsScenery = true;
         s32 count = obj->m_G3dModel.GetShapeCount();
         for (s32 i = 0; i < count; i++) {
             obj->m_Shapes[i]->m_StaticShadow = false;
@@ -1439,7 +1437,7 @@ base::Model* UIModel::getModel() {
     return static_cast<base::Model*>(m_Model.get());
 }
 
-/** Inlined everywhere; the callers inline it from this unit, not from UILayer's own. */
+/** A layout with nothing loaded. Defined here and not in UILayer's own file, as in the original. */
 UILayer::UILayer(Manager* manager)
     : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
 

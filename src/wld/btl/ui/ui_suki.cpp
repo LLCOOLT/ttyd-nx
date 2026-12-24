@@ -1,4 +1,4 @@
-// The display of Showstopper (layouts AC_SpSkill7) (unit wld/btl/ui/ui_suki).
+// The display of Showstopper (layouts AC_SpSkill7).
 
 #include "wld/btl/ui/ui_suki.h"
 
@@ -119,10 +119,11 @@ void UISuki::draw() {
     if (m_State == SUKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         s32 step = ac->m_Suki.m_Step;
-        if (static_cast<u32>(step - 1) < 6 && ac->m_Suki.m_StarStone.m_Step == 4) {
+        if (static_cast<u32>(step - SAC_SUKI_STEP_START) < SAC_SUKI_STEP_ROW_DONE &&
+            ac->m_Suki.m_StarStone.m_Step == SAC_STAR_STONE_AWAY) {
             UISukiPlate& plate = m_Plates[m_Plate];
-            if (step == 2) {
-                if (m_DispStep != 2) {
+            if (step == SAC_SUKI_STEP_ROW_IN) {
+                if (m_DispStep != SAC_SUKI_STEP_ROW_IN) {
                     m_DispStep = 2;
                     s32 round = ac->m_Suki.m_Result;
                     if (round == 0) {
@@ -165,15 +166,15 @@ void UISuki::draw() {
                     m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
                     m_Base->deleteAnime(1);
                 }
-            } else if (step == 5) {
-                m_DispStep = 5;
+            } else if (step == SAC_SUKI_STEP_INPUT) {
+                m_DispStep = SAC_SUKI_STEP_INPUT;
             }
         }
-        if (static_cast<u32>(ac->m_Suki.m_Step - 1) < 6) {
+        if (static_cast<u32>(ac->m_Suki.m_Step - SAC_SUKI_STEP_START) < SAC_SUKI_STEP_ROW_DONE) {
             for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
                 UISukiKey& key = m_Keys[m_Plate * SUKI_PLATE_LOCATOR_COUNT + i];
                 SacSukiWork::Key& input = ac->m_Suki.m_Keys[i];
-                if (input.m_State == 1 || input.m_State == 2) {
+                if (input.m_State == SAC_SUKI_KEY_PICK || input.m_State == SAC_SUKI_KEY_SHOWN) {
                     m_Plates[m_Plate].m_Layer->setFollow(s_KeyLocators[i], key.m_Button, false);
                     key.m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
                     switch (input.m_Key) {
@@ -203,14 +204,14 @@ void UISuki::draw() {
                     key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
                     key.m_Check->hide();
                 } else if (i < ac->m_Suki.m_Input) {
-                    if (m_DispStep == 5 && !key.m_Check->isShow()) {
+                    if (m_DispStep == SAC_SUKI_STEP_INPUT && !key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     key.m_Button->changeAnime("AC_Parts_Key_Pressed", 2, 0, 0.0f);
                     key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                     key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
                     key.m_Check->show();
-                } else if (static_cast<u32>(ac->m_Suki.m_Step - 3) <= 1) {
+                } else if (static_cast<u32>(ac->m_Suki.m_Step - SAC_SUKI_STEP_FAILED) <= 1) {
                     // The button the round failed on.
                     if (!key.m_Check->isShow()) {
                         snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);

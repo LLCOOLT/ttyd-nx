@@ -1,4 +1,5 @@
-// The battle unit data file boss/magnum_battender_mkii: fixed data for the battle data module.
+// The battle unit data file boss/magnum_battender_mkii (Magnus von Grapple 2.0 and his fists): fixed data
+// for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -34,14 +35,15 @@ data::BATTLEDATA magnum_battender_mkii_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_magnum_battender_mkii("ENEMY_MAGNUM_BATTENDER_MKII_BASIC_PARAM", 0,
+data::UNITFIXDATA unit_magnum_battender_mkii("ENEMY_MAGNUM_BATTENDER_MKII_BASIC_PARAM", UNITATTR_NULL,
                                              "ENEMY_MAGNUM_BATTENDER_MKII_REGIST_STATUS", 3,
                                              "bossMagnumBattenderMkii_parts", "bossMagnumBattenderMkii_init_event",
                                              magnum_battender_mkii_data_table);
 
-data::UNITFIXDATA unit_rocket_punch_mkii("ENEMY_ROCKET_PUNCH_MKII_BASIC_PARAM", 0x4,
-                                         "ENEMY_ROCKET_PUNCH_MKII_REGIST_STATUS", 1, "bossMagnumBattenderMkii_parts_r",
-                                         "bossMagnumBattenderMkii_init_event_r", rocket_punch_mkii_data_table);
+data::UNITFIXDATA unit_rocket_punch_mkii("ENEMY_ROCKET_PUNCH_MKII_BASIC_PARAM", UNITATTR_Fly,
+                                         "ENEMY_ROCKET_PUNCH_MKII_REGIST_STATUS", 1,
+                                         "bossMagnumBattenderMkii_parts_r", "bossMagnumBattenderMkii_init_event_r",
+                                         rocket_punch_mkii_data_table);
 
 }  // namespace boss
 }  // namespace unit

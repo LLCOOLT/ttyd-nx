@@ -1,4 +1,4 @@
-// The battle unit data file enemy/yami_togedaruma: fixed data for the battle data module.
+// The battle unit data file enemy/yami_togedaruma (Dark Bristle): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -18,8 +18,9 @@ data::BATTLEDATA yamitogedaruma_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_yamitogedaruma("ENEMY_YAMITOGEDARUMA_BASIC_PARAM", 0, "ENEMY_YAMITOGEDARUMA_REGIST_STATUS", 1,
-                                      "yamiTogedaruma_parts", "yamiTogedaruma_init_event", yamitogedaruma_data_table);
+data::UNITFIXDATA unit_yamitogedaruma("ENEMY_YAMITOGEDARUMA_BASIC_PARAM", UNITATTR_NULL,
+                                      "ENEMY_YAMITOGEDARUMA_REGIST_STATUS", 1, "yamiTogedaruma_parts",
+                                      "yamiTogedaruma_init_event", yamitogedaruma_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::MaskedModelRenderer (RTTI names): draws the scene's elements of shader type 0x10 into a stencil mask,
-// then those of shader type 0x27 where the mask is set, each farthest first.
+// gfx::MaskedModelRenderer: draws the scene's elements of RENDER_CATEGORY_EFFECT_MASK into a
+// stencil mask, then those of RENDER_CATEGORY_MASKED_MODEL where the mask is set, each farthest first.
 
 #include "gfx/render_obj.h"
 #include "gfx/util_mixin.h"

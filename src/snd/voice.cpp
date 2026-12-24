@@ -76,12 +76,14 @@ void Voice::Release() { m_Slot.Get<Slot>()->RemoveVoice(this); }
 
 void Voice::Update() { UpdateVoice(false); }
 
+/** Releases the voice once it has stopped. */
 void Voice::ReleaseIfStopped() {
     if (m_Stopped) {
         Release();
     }
 }
 
+/** Moves the parameters by `frames`, and stops once it played for the data's m_MaxTime. */
 void Voice::UpdateParam(f32 frames) {
     if (m_Stopped || m_State == VOICE_STATE_CREATED || m_WaitStart || !m_Prepared) {
         return;
@@ -103,6 +105,10 @@ void Voice::UpdateParam(f32 frames) {
     m_ActionVolume.Update(frames);
 }
 
+/**
+ * Stops through the envelope's release over `time` ms; once the release is shorter than the
+ * data's, only if `force`. Before it plays, stops at once.
+ */
 void Voice::StopRelease(f32 time, bool force) {
     if (m_State <= VOICE_STATE_PREPARED) {
         if (m_Stopped) {
@@ -132,6 +138,7 @@ void Voice::StopRelease(f32 time, bool force) {
     }
 }
 
+/** Asks the back end to update the voice. */
 void Voice::RequestUpdate() {
     if (m_Stopped) {
         return;
@@ -141,6 +148,7 @@ void Voice::RequestUpdate() {
     }
 }
 
+/** The voice's work for one frame; false once it has stopped. */
 bool Voice::UpdateVoice(bool start) {
     if (m_Owner == nullptr || m_Stopped) {
         return false;
@@ -312,6 +320,7 @@ started:
     return true;
 }
 
+/** Stops at once, the same over a fade. */
 void Voice::StopNow() {
     if (m_Stopped) {
         return;
@@ -331,6 +340,7 @@ bool Voice::IsFixedPosition() {
 
 bool Voice::IsAutoStop() { return m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP); }
 
+/** Stops it once the listener is out of the data's range; true if it did. */
 bool Voice::AutoStopOutOfRange() {
     Actor* actor = m_Actor.Get<Actor>();
     if (actor != nullptr) {
@@ -350,6 +360,7 @@ bool Voice::AutoStopOutOfRange() {
     return false;
 }
 
+/** Fills in the start info and starts the back end's sound. */
 void Voice::StartSound() {
     if (m_Data->m_NoSound == 0) {
         m_StartInfo->SetPriority(0);
@@ -439,6 +450,7 @@ void Voice::StartSound() {
     m_Preparing = true;
 }
 
+/** Whether a prepared voice has loaded. */
 bool Voice::IsPrepared() {
     if (m_Caching) {
         return false;
@@ -457,10 +469,12 @@ bool Voice::IsPrepared() {
     return true;
 }
 
+/** Whether it was prepared and is held, that is its data still loading, holds it and starts it. */
 bool Voice::IsWaitStart() { return m_WaitStart; }
 
 bool Voice::IsNoPlayList() { return m_Data->IsOption(data::VoiceBuffer::OPTION_NO_PLAY_LIST); }
 
+/** Sends the levels to the back end's sound. */
 void Voice::ApplyLevels() {
     if (m_Caching) {
         return;
@@ -484,6 +498,7 @@ void Voice::ApplyLevels() {
     }
 }
 
+/** Whether its volume falls with the distance, and applies it. */
 bool Voice::IsPositionVolume() { return m_Data->m_PositionVolume != 1.0f; }
 
 void Voice::UpdatePositionVolume(Actor* actor) {
@@ -509,24 +524,28 @@ void Voice::UpdatePositionVolume(Actor* actor) {
     SetUserVolume(floor + (1.0f - floor) * (left / range), 0.0f);
 }
 
+/** Marks it stopped and forgets its parents. */
 void Voice::SetStopped() {
     m_Parent.clear();
     m_Link.clear();
     m_Stopped = true;
 }
 
+/** Whether it has stopped. */
 bool Voice::IsStopped() { return m_Stopped; }
 
 void Voice::WaitStart() { m_WaitStart = true; }
 
 void Voice::Start() { m_WaitStart = false; }
 
+/** Whether it plays (has started), or plays to the end. */
 bool Voice::IsPlaying() { return GetDelay() > 0.0f || m_State == VOICE_STATE_PREPARED; }
 
 bool Voice::IsStopping() {
     return static_cast<u32>(m_State - VOICE_STATE_PLAYING) <= VOICE_STATE_STOPPED - VOICE_STATE_PLAYING;
 }
 
+/** Stops over `fade`; `force` makes the fade's time the release time even if it is shorter. */
 void Voice::StopFrom(Fade fade, Actor* actor, bool force) {
     if (m_Actor.Get<Actor>() != actor) {
         return;
@@ -549,6 +568,7 @@ void Voice::StopFade(const Fade& fade, bool force) {
 
 void Voice::Stop(Fade fade, bool force) { StopFade(fade, force); }
 
+/** Stops at once. */
 void Voice::KillFrom(Actor* actor) {
     if (m_Actor.Get<Actor>() == actor) {
         StopNow();
@@ -557,6 +577,10 @@ void Voice::KillFrom(Actor* actor) {
 
 void Voice::Kill() { StopNow(); }
 
+/**
+ * Mute, pause and the second pause (the one the music's Pause2 uses), each over `fade`
+ * milliseconds.
+ */
 void Voice::MuteFrom(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
         Mute(fade, false);
@@ -664,6 +688,10 @@ void Voice::ResumePause2(f32 fade) {
     m_Sound->Pause(false, fade / g_Proxy->GetFrameMilliSeconds());
 }
 
+/**
+ * Param's silence, mute and pause volumes, unless the voice is stopping or its envelope is
+ * releasing.
+ */
 void Voice::ApplySilent(f32 rate, Fade fade) {
     if (!m_Stopped && !IsEnvelopeRelease() && !IsEnvelopeStopped() && !IsEnvelopeDone()) {
         Silent(rate, Fade(fade));
@@ -711,6 +739,10 @@ bool Voice::IsMuted() const { return m_Muted; }
 
 bool Voice::IsPaused() const { return m_Paused; }
 
+/**
+ * The volume of the voice's child `index` (a layer of a sequence voice; a plain voice is its
+ * own child 0), and a handle to it (slots 32-34).
+ */
 void Voice::SetChildVolume(f32 vol, f32 fade, u32 index) {
     if (index != 0) {
         return;
@@ -735,6 +767,7 @@ Handle Voice::GetChildHandle(u32 index) {
     return Handle(this);
 }
 
+/** The distance at which the voice falls silent (CalcMaxDistance). */
 f32 Voice::CalcDistance() { return CalcMaxDistance(); }
 
 /** Whether the voice still waits for its stream cache, or prepares without one. */
@@ -744,6 +777,7 @@ static bool IsCachingOrPreparing(Voice* voice) {
     return (voice->m_StreamCache != nullptr && caching) || (!caching && preparing);
 }
 
+/** The play position, in milliseconds (`offset` is passed on to the sound's GetPlayPosition). */
 f32 Voice::GetPlayTime(s32 offset) {
     if (m_Stopped) {
         return 0.0f;
@@ -762,7 +796,8 @@ f32 Voice::GetPlayTime(s32 offset) {
 
 // The three below wait as GetPlayTime does before they ask the sound.
 
-bool Voice::IsPlayStarted() {
+/** Whether the sound has looped since it started. */
+bool Voice::HasLooped() {
     if (m_Stopped) {
         return false;
     }
@@ -775,9 +810,10 @@ bool Voice::IsPlayStarted() {
     if (m_Sound == nullptr || !m_Sound->IsAttached()) {
         return false;
     }
-    return m_Sound->IsDurationKnown();
+    return m_Sound->HasLooped();
 }
 
+/** Forgets that the sound has looped. */
 void Voice::UpdatePlayState() {
     if (m_Stopped) {
         return;
@@ -789,11 +825,12 @@ void Voice::UpdatePlayState() {
         return;
     }
     if (m_Sound != nullptr && m_Sound->IsAttached()) {
-        m_Sound->ResetDuration();
+        m_Sound->ResetLooped();
     }
 }
 
-bool Voice::IsPlayFinished() {
+/** Whether the sound's data loops. */
+bool Voice::IsLoop() {
     if (m_Stopped) {
         return false;
     }
@@ -809,6 +846,10 @@ bool Voice::IsPlayFinished() {
     return m_Sound->IsLoop();
 }
 
+/**
+ * The values sent to the back end: the voice's own, its data's, its slots', its actor's and
+ * its parents'.
+ */
 f32 Voice::CalcVolume() const {
     if (m_WaitStart) {
         return 0.0f;
@@ -871,6 +912,7 @@ f32 Voice::CalcVolume() const {
     return result;
 }
 
+/** Whether its slot halves its volume. */
 bool Voice::IsHalfParentVolume() const {
     return m_Data->IsOption(data::VoiceBuffer::OPTION_HALF_PARENT_VOLUME);
 }
@@ -1125,6 +1167,7 @@ f32 Voice::CalcSubMixSendB() const {
     return send;
 }
 
+/** The back end's switches, also on for a parent. */
 bool Voice::IsSwitch0() {
     if (Voice* parent = m_Parent.Get<Voice>()) {
         if (parent->IsSwitch0()) {
@@ -1195,6 +1238,7 @@ bool Voice::IsSwitch4() {
     return m_Switches[4].m_On;
 }
 
+/** The largest of Param's levels. */
 f32 Voice::CalcLevel() {
     f32 level = fmaxf(m_Levels[0], 0.0f);
     for (s32 i = 1; i < LEVEL_COUNT; i++) {
@@ -1205,6 +1249,7 @@ f32 Voice::CalcLevel() {
     return level;
 }
 
+/** The output scales the back end applies, times the parents'. */
 f32 Voice::CalcOutputVolume0() {
     f32 volume = m_Data->m_OutputVolume[0];
     if (Voice* parent = m_Parent.Get<Voice>()) {
@@ -1254,18 +1299,25 @@ f32 Voice::CalcOutputScale() {
 
 s32 Voice::GetBiquadType() { return m_Data->m_BiquadType; }
 
+/**
+ * The data's options (data::VoiceBuffer::Option): read and set; whether it reads the back end's
+ * switches.
+ */
 bool Voice::IsOption(u32 index) { return m_Data->IsOption(index); }
 
 void Voice::SetOption(u32 index, s32 value) { m_Data->m_Options[index] = value; }
 
 bool Voice::IsUseSwitch() { return m_Data->m_UseSwitch > 0; }
 
+/** Whether the slot plays the voice. */
 bool Voice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
 
+/** The number of its data, and of the data whose limits it shares (VoiceInfo::m_GroupIndex). */
 s32 Voice::GetDataNumber() const { return m_Info->m_Index; }
 
 s32 Voice::GetDataGroupIndex() const { return m_Info->m_GroupIndex; }
 
+/** How far from the listener it can be heard. */
 f32 Voice::GetMaxDistance() const { return m_MaxDistance; }
 
 }  // namespace snd

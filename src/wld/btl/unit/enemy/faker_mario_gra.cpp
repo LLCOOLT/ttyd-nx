@@ -1,4 +1,5 @@
-// The battle unit data file enemy/faker_mario_gra: fixed data for the battle data module.
+// The battle unit data file enemy/faker_mario_gra (Doopliss as Mario, invincible, in chapter 4): fixed
+// data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +15,9 @@ data::BATTLEDATA faker_mario_gra_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_faker_mario_gra("ENEMY_FAKER_MARIO_GRA_BASIC_PARAM", 0, "ENEMY_FAKER_MARIO_GRA_REGIST_STATUS", 1,
-                                       "fakerMarioGra_parts", "fakerMarioGra_init_event", faker_mario_gra_data_table);
+data::UNITFIXDATA unit_faker_mario_gra("ENEMY_FAKER_MARIO_GRA_BASIC_PARAM", UNITATTR_NULL,
+                                       "ENEMY_FAKER_MARIO_GRA_REGIST_STATUS", 1, "fakerMarioGra_parts",
+                                       "fakerMarioGra_init_event", faker_mario_gra_data_table);
 
 }  // namespace enemy
 }  // namespace unit

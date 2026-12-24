@@ -1,4 +1,4 @@
-// The battle unit data file enemy/basabasa_chururu: fixed data for the battle data module.
+// The battle unit data file enemy/basabasa_chururu (Swoopula): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,7 +27,8 @@ data::BATTLEDATA basabasa_chururu_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_basabasa_chururu("ENEMY_BASABASA_CHURURU_BASIC_PARAM", 0x4040002,
+data::UNITFIXDATA unit_basabasa_chururu("ENEMY_BASABASA_CHURURU_BASIC_PARAM",
+                                        UNITATTR_Ceil | UNITATTR_Leader | UNITATTR_LookCamera,
                                         "ENEMY_BASABASA_CHURURU_REGIST_STATUS", 1, "basabasaChururu_parts",
                                         "basabasaChururu_init_event", basabasa_chururu_data_table);
 

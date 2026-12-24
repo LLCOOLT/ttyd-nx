@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::MaskedOffscreenRenderer (RTTI names): marks the stencil with the models of the
-// "offScreenScene" scene, then draws the elements of shader type 0x2b of its own scene where the
-// stencil is (or, with element flag 0x40, is not) marked. Member names are invented.
+// gfx::MaskedOffscreenRenderer: marks the stencil with the models of the
+// "offScreenScene" scene, then draws the elements of RENDER_CATEGORY_MASKED_OFFSCREEN of its own scene where
+// the stencil is (or, with element flag 0x40, is not) marked. Member names are invented.
 
 #include <memory>
 
@@ -31,7 +31,7 @@ public:
     void calc() override;
     void draw(CommandBuffer& buffer) override;
 
-    SceneObj* m_Scene = nullptr;    // 0x5b0: whose elements of shader type 0x2b are drawn
+    SceneObj* m_Scene = nullptr;    // 0x5b0: whose masked elements are drawn
     Camera* m_Camera = nullptr;     // 0x5b8: whose constants those draws take
     std::unique_ptr<element::Manager> m_Elements;  // 0x5c0: the off-screen scene's models
     nn::gfx::DepthStencilState m_StencilWrite;  // 0x5c8: writes stencil 1, no depth test

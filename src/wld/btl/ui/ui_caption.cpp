@@ -1,4 +1,4 @@
-// The caption that opens a battle (unit wld/btl/ui/ui_caption).
+// The caption that opens a battle, and the maze of the Punies' maps, whose code follows it in the original.
 
 #include "wld/btl/ui/ui_caption.h"
 
@@ -68,7 +68,7 @@ void UICaption::update() {
 void UICaption::draw() {
     if (m_State == CAPTION_STATE_READY &&
         (m_Step == CAPTION_STEP_IN || m_Step == CAPTION_STEP_WAIT || m_Step == CAPTION_STEP_OUT)) {
-        m_Layer->setText(m_Text, "Txt_Firstmove", 0x10004, 1.0f);
+        m_Layer->setText(m_Text, "Txt_Firstmove", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     }
     UIBase::draw();
 }
@@ -98,7 +98,7 @@ void UICaption::startReceived() {
     m_WaitAnime = "Trans_Battle_Firstmove_Loop_Received";
 }
 
-/** Starts the caption of a first strike by Mario's side. */
+/** Brings in the caption of a first strike by Mario's side, "Battle_Trans_01". */
 void UICaption::startSuccess() {
     m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, false, 0.0f);
     m_Layer->changeAnime("Trans_Battle_Firstmove_Success", 0, false, 0.0f);
@@ -135,8 +135,8 @@ const UIType* UICaption::getType() {
 // s_Position5 for mri_09 and s_Position8 for mri_16; mri_17's are absolute.
 namespace mri {
 
-// The maze of the current map (InitPuniCallback allocates it). Defined with its readers here:
-// the puni core (script/puni/puni_core) reaches it through the GOT.
+// The maze of the current map (InitPuniCallback allocates it). Defined here, not with the Punies' code
+// (src/script/puni/puni_core.cpp), which reaches it as from another file in the original.
 PuniMaze* g_PuniMaze;
 
 /** The bounds from an origin lie one part in 2^26 beyond the edges of the cells. */
@@ -291,8 +291,8 @@ void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz) {
 }
 
 /**
- * The place on the floor (`x`, `z`) of block `bx`, `bz` of the maze the Punies walk in; -100 for a block that
- * does not exist.
+ * The place on the floor (`x`, `z`) of the middle of block `bx`, `bz` of the maze the Punies walk in; -1000 (-100
+ * in mri_17) for a block that does not exist.
  */
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
     switch (g_PuniSystem->m_MazeMode) {
@@ -545,7 +545,7 @@ void puniMapFindbuff(const math::Vec3& pos) {
             u32 w = static_cast<u32>(g_PuniMaze->m_Width);
             SpreadLevel(cells[i - w], layer, level, changed);
             u64 downIdx = static_cast<u32>(w + i);
-            // FAKE: FAKE_VALUE: keeps `ldrh` on `x18, lsl #1` instead of `w18, uxtw #1`.
+            // FAKE: hides the index from the compiler, for the original's way of addressing the table.
             FAKE_VALUE(downIdx);
             u16& down = cells[downIdx];
             u16& left = cells[i - 1];

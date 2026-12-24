@@ -20,7 +20,7 @@ namespace ui {
 
 /** The partner's unit (the first that is not a stand-in), or null. */
 static inline unit::BTLUNIT* FindGenkiParty() {
-    for (s32 i = 0; i < 64; i++) {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
             unit->m_KindId == UNITKIND_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
@@ -32,7 +32,7 @@ static inline unit::BTLUNIT* FindGenkiParty() {
 
 /** Mario's unit, or null. */
 static inline unit::BTLUNIT* FindGenkiMario() {
-    for (s32 i = 0; i < 64; i++) {
+    for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && unit->m_KindId == UNITKIND_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
@@ -52,7 +52,7 @@ void UIGenki::entry() {
     m_Base = new UILayer(m_Manager);
     addChild(m_Base);
     m_Base->load("base", "ui/battle", "AC_SpSkill1_6_Layout");
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < TARGET_MAX; i++) {
         m_Targets[i].m_Icon = new UILayer(m_Manager);
@@ -105,7 +105,7 @@ void UIGenki::update() {
     }
     if (m_State == GENKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if ((ac->m_GenkiPhase & ~1u) != 2) {
+        if ((ac->m_GenkiPhase & ~1u) != SAC_GENKI_ARROW_UP) {
             return;
         }
         f32 dt = pouch::g_PouchData->fieldTimeStep;
@@ -149,8 +149,8 @@ void UIGenki::update() {
  * with the amounts.
  */
 static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* party) {
-    if (ac->m_GenkiStep != 0) {
-        if (ac->m_GenkiStep != 3) {
+    if (ac->m_GenkiStep != SAC_GENKI_STEP_NONE) {
+        if (ac->m_GenkiStep != SAC_GENKI_STEP_END) {
             if (std::strcmp(genki->m_HealIcons[1]->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
                 genki->m_HealIcons[1]->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
             }
@@ -160,16 +160,16 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
         }
         genki->m_HealIcons[1]->show();
         genki->m_HealIcons[0]->show();
-        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp),
-                                       genki->m_FpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
-        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp),
-                                       genki->m_FpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
-        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp),
-                                       genki->m_HpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
-        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp),
-                                       genki->m_HpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
+        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp), genki->m_FpText,
+                                       0x100, "Txt_HealNum", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp), genki->m_FpText,
+                                       0x100, "Txt_HealNum_Sdw", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp), genki->m_HpText,
+                                       0x100, "Txt_HealNum", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp), genki->m_HpText,
+                                       0x100, "Txt_HealNum_Sdw", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         if (genki->m_HasParty) {
-            if (ac->m_GenkiStep != 3 &&
+            if (ac->m_GenkiStep != SAC_GENKI_STEP_END &&
                 std::strcmp(genki->m_HealIcons[2]->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
                 genki->m_HealIcons[2]->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
             }
@@ -181,6 +181,7 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
             } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
                 frame = 3.0f;
             } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
+                // Green, red, blue, orange, pink, black, white.
                 switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
                 case 0: frame = 4.0f; break;
                 case 1: frame = 9.0f; break;
@@ -201,9 +202,11 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
             genki->m_HealIcons[2]->setAnimeFrame(frame, 0);
             genki->m_HealIcons[2]->show();
             genki->m_HealIcons[2]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp),
-                                           genki->m_PhpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
+                                           genki->m_PhpText, 0x100, "Txt_HealNum", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                           1.0f);
             genki->m_HealIcons[2]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp),
-                                           genki->m_PhpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
+                                           genki->m_PhpText, 0x100, "Txt_HealNum_Sdw",
+                                           TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         }
     } else {
         genki->m_HealIcons[1]->hide();
@@ -221,22 +224,21 @@ void UIGenki::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         unit::BTLUNIT* party = FindGenkiParty();
         DrawHealIcons(this, ac, party);
-        // The icon frame carries over from the previous target when a type or Yoshi colour has none
-        // (main never initialises it).
+        // Not initialised: a type or Yoshi colour without a frame would keep the previous target's.
         u16 frame;
         for (s32 i = 0; i < TARGET_MAX; i++) {
             const SacGenkiObject& obj = ac->m_GenkiObjects[i];
             UILayer*& icon = m_Targets[i].m_Icon;
-            if (obj.m_State == 2) {
+            if (obj.m_State == SAC_GENKI_OBJECT_FALL) {
                 bool big = false;
                 switch (obj.m_Type) {
-                case 0:
-                case 1:
-                    big = obj.m_Type == 1;
+                case SAC_GENKI_KIND_MARIO_HEART:
+                case SAC_GENKI_KIND_MARIO_HEART_LARGE:
+                    big = obj.m_Type == SAC_GENKI_KIND_MARIO_HEART_LARGE;
                     frame = 0;
                     break;
-                case 2:
-                case 3:
+                case SAC_GENKI_KIND_PARTY_HEART:
+                case SAC_GENKI_KIND_PARTY_HEART_LARGE:
                     if (party->m_Kind == "UNITKIND_PARTY_CHRISTINE") {
                         frame = 1;
                     } else if (party->m_Kind == "UNITKIND_PARTY_NOKOTAROU") {
@@ -244,7 +246,8 @@ void UIGenki::draw() {
                     } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
                         frame = 3;
                     } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
-                        switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+                        // Green, red, blue, orange, pink, black, white.
+                switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
                         case 0: frame = 4; break;
                         case 1: frame = 9; break;
                         case 2: frame = 10; break;
@@ -262,14 +265,14 @@ void UIGenki::draw() {
                     } else {
                         frame = 0;
                     }
-                    big = obj.m_Type == 3;
+                    big = obj.m_Type == SAC_GENKI_KIND_PARTY_HEART_LARGE;
                     break;
-                case 4:
-                case 5:
-                    big = obj.m_Type == 5;
+                case SAC_GENKI_KIND_FLOWER:
+                case SAC_GENKI_KIND_FLOWER_LARGE:
+                    big = obj.m_Type == SAC_GENKI_KIND_FLOWER_LARGE;
                     frame = 14;
                     break;
-                case 6:
+                case SAC_GENKI_KIND_POISON:
                     frame = 15;
                     break;
                 }
@@ -279,7 +282,7 @@ void UIGenki::draw() {
                     icon->changeAnime("AC_SpSkill1_6_TargetIcon_Big", 1, 0, 0.0f);
                 }
                 icon->setAnimeFrame(static_cast<f32>(frame), 0);
-                // Scaled per component; main multiplies z with the scale first.
+                // Scaled per component, z first in the original.
                 icon->m_Position = math::Vec3(obj.m_Pos.get_x() * g_DispScale, obj.m_Pos.get_y() * g_DispScale,
                                               g_DispScale * obj.m_Pos.get_z());
                 icon->m_Scale = math::Vec3(0.025f, 0.025f, 1.0f);
@@ -288,13 +291,13 @@ void UIGenki::draw() {
                 icon->hide();
             }
         }
-        if ((ac->m_GenkiPhase & ~1u) == 2 && ac->m_GenkiMarioState != 4) {
+        if ((ac->m_GenkiPhase & ~1u) == SAC_GENKI_ARROW_UP && ac->m_GenkiMarioState != SAC_GENKI_MARIO_POISON) {
             m_Arrow->show();
             m_Arrow->setLocatorRotate("Export", 0.0f, 0.0f, ac->m_GenkiArrowAngle);
         } else {
             m_Arrow->hide();
         }
-        if ((ac->m_GenkiPhase & ~1u) == 2) {
+        if ((ac->m_GenkiPhase & ~1u) == SAC_GENKI_ARROW_UP) {
             m_Base->showLocator("Stick_Base");
             m_Stick->show();
         } else {
@@ -302,7 +305,7 @@ void UIGenki::draw() {
             m_Stick->hide();
         }
         if (ac->m_GenkiMode == 0) {
-            if (static_cast<u32>(ac->m_GenkiMarioState - 3) < 2) {
+            if (static_cast<u32>(ac->m_GenkiMarioState - SAC_GENKI_MARIO_POISON_START) < 2) {
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
             } else {
@@ -314,11 +317,11 @@ void UIGenki::draw() {
                 }
             }
         } else {
-            if (ac->m_GenkiMarioState == 2) {
+            if (ac->m_GenkiMarioState == SAC_GENKI_MARIO_AIM) {
                 m_Stick->changeAnime("AC_Parts_Stick_Left", 0, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
             }
-            if (static_cast<u32>(ac->m_GenkiMarioState - 3) < 2) {
+            if (static_cast<u32>(ac->m_GenkiMarioState - SAC_GENKI_MARIO_POISON_START) < 2) {
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
             } else {
@@ -371,9 +374,8 @@ void UIGenki::open() {
     m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
     m_Base->show();
-    // FAKE: split m_HealIcons[3] into three UILayer* fields after m_Base->show (once `this` is dead) and hide
-    // the cast so InstCombine does not fold back to a multi-index GEP into the array, which otherwise shares
-    // its 0x200 sub-expression across the `setFollow` call in the `<` branch.
+    // FAKE: m_HealIcons[3] as three separate pointers once the base is shown, hidden from the compiler: the original
+    // reads each by itself around the setFollow calls.
     struct Split {
         u8 pad_0[sizeof(UIBase)];
         UILayer* m_Base;
@@ -398,7 +400,7 @@ void UIGenki::open() {
         s->m_Base->setFollow("Lct_FP", s->m_FpIcon, false);
         s->m_Base->setFollow("Lct_HP_3", s->m_HpIcon, false);
         s->m_FpIcon->show();
-        // FAKE: keep m_HpIcon in its own register so SimplifyCFG only merges the last show call.
+        // FAKE: m_HpIcon in a variable of its own, so that only the last show call is shared.
         UILayer* icon0 = s->m_HpIcon;
         FAKE_VALUE(icon0);
         icon0->show();
@@ -451,7 +453,7 @@ void UIGenki::setup() {
         m_Arrow->createLocator("Export");
         m_Arrow->enableLocator("Export");
         m_Base->hide();
-// Kept (possibly original): the loop stays rolled, as in main.
+// Kept (possibly original): the loop stays rolled, as in the original.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < TARGET_MAX; i++) {
             m_Targets[i].m_Icon->hide();

@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hyper_patakuri: fixed data for the battle data module.
+// The battle unit data file enemy/hyper_patakuri (Hyper Paragoomba): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -22,8 +22,9 @@ data::BATTLEDATA hyper_patakuri_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hyper_patakuri("ENEMY_HYPER_PATAKURI_BASIC_PARAM", 0x40004, "ENEMY_HYPER_PATAKURI_REGIST_STATUS",
-                                      1, "hyperPatakuri_parts", "hyperPatakuri_init_event", hyper_patakuri_data_table);
+data::UNITFIXDATA unit_hyper_patakuri("ENEMY_HYPER_PATAKURI_BASIC_PARAM", UNITATTR_Fly | UNITATTR_Leader,
+                                      "ENEMY_HYPER_PATAKURI_REGIST_STATUS", 1, "hyperPatakuri_parts",
+                                      "hyperPatakuri_init_event", hyper_patakuri_data_table);
 
 }  // namespace enemy
 }  // namespace unit

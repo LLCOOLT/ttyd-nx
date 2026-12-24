@@ -1,5 +1,4 @@
-// gfx::GlowFilter: the glow of the event scripts. The constructor comes after _applyStencilMask because the
-// game's lambda types are numbered in that order.
+// gfx::GlowFilter: the glow the event scripts put on a character.
 
 #include <cmath>
 
@@ -56,10 +55,7 @@ void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 step
     buffer.m_Current ^= 1;
 }
 
-/**
- * Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye (mode 1). The
- * scenes do the same (src/gfx/scene_obj.cpp).
- */
+/** Gives `camera`'s view to `manager`: its view and projection matrices, or only its eye. */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
         manager->m_ViewMode = 0;
@@ -91,10 +87,9 @@ inline void BindTexture(CommandBuffer& buffer, s32 current, s32 index, const nn:
 }  // namespace
 
 /**
- * Draws the glowing shapes of both scenes (the elements whose shapes carry the glow bit of the special mask,
- * gfx::util::SetSpecialMaskBit 0x4000) into the mask target, each with its camera's constants: the
- * "glow_mask" pass writes white with the shape's texture alpha times its opacity and sets the stencil to 1
- * where it draws (m_StencilWrite). Inlined into draw.
+ * Draws the glowing shapes of both scenes (Shape::SPECIAL_MASK_GLOW) into the mask target, each with its
+ * camera's constants: the "glow_mask" pass writes white with the shape's texture alpha times its opacity and
+ * sets the stencil to 1 where it draws.
  */
 void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
     if (m_MasksScene) {
@@ -102,7 +97,7 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
         scene->waitUpdateTask();
         std::vector<ModelObj*> models = scene->m_Models;
         if (!models.empty()) {
-            util::Collect(models, m_Elements[0].get(), static_cast<CollectType>(9), true);
+            util::Collect(models, m_Elements[0].get(), COLLECT_TYPE_DEFAULT, true);
             s32 count = m_Elements[0]->pickup(
                 [](const element::Element* e) { return (e->m_FilterFlags & element::Element::FILTER_FLAG_GLOW) != 0; },
                 0);
@@ -122,7 +117,7 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
                     manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
                 }
                 m_Manager->m_Renderer->clearDrawCache();
-                m_Elements[0]->drawPicked(buffer, 5, 0x21);
+                m_Elements[0]->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_GLOW_MASK);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             }
         }
@@ -132,7 +127,7 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
         scene->waitUpdateTask();
         std::vector<ModelObj*> models = scene->m_Models;
         if (!models.empty()) {
-            util::Collect(models, m_Elements[1].get(), static_cast<CollectType>(10), true);
+            util::Collect(models, m_Elements[1].get(), COLLECT_TYPE_UNSORTED, true);
             s32 count = m_Elements[1]->pickup(
                 [](const element::Element* e) { return (e->m_FilterFlags & element::Element::FILTER_FLAG_GLOW) != 0; },
                 0);
@@ -147,7 +142,7 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
                 buffer.current().SetBlendState(&m_Blend);
                 buffer.current().SetDepthStencilState(&m_StencilWrite);
                 m_Manager->m_Renderer->clearDrawCache();
-                m_Elements[1]->drawPicked(buffer, 5, 0x21);
+                m_Elements[1]->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_GLOW_MASK);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             }
         }
@@ -214,7 +209,7 @@ GlowFilter::GlowFilter(Manager& manager)
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
     for (s32 i = 0; i < 4; i++) {
-        // FAKE: byte addresses keep the original's per-call add (no CSE with the array constructor's begin).
+        // FAKE: the addresses are added up in bytes, so that each is computed at its call.
         util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
             reinterpret_cast<uintptr_t>(this) + offsetof(GlowFilter, m_BlurTargets) + i * sizeof(util::TextureSet));
         blur->initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
@@ -266,7 +261,7 @@ GlowFilter::GlowFilter(Manager& manager)
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
 
     element::Manager::InitArg arg;
-    arg.m_Flag = false;
+    arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
     arg.m_Capacity = 0x400;

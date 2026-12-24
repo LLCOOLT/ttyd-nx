@@ -24,7 +24,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 /** Moves the icon that shows a character can be spoken to. */
@@ -463,9 +463,8 @@ static inline void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewTyp
     u32 index = handle.m_Index;
     Chr::bikkuri(LookupChr(handle), view, frame);
     Chr* chr = LookupChr(handle);
-    // FAKE: a re-check of the index that only GVN folds. Until then the select keeps SimplifyCFG
-    // from dropping the second lookup's empty-handle edge, so the empty handle is threaded into its
-    // own block and ends after the call, as in main.
+    // FAKE: a second test of the index that is always false. It keeps the way for an empty handle apart until
+    // after the call.
     if (handle.m_Index != index) {
         chr = reinterpret_cast<Chr*>(handle.m_Object);
     }
@@ -481,9 +480,8 @@ static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType
     u32 index = handle.m_Index;
     Chr::hatena(LookupChr(handle), view, frame);
     Chr* chr = LookupChr(handle);
-    // FAKE: a re-check of the index that only GVN folds. Until then the select keeps SimplifyCFG
-    // from dropping the second lookup's empty-handle edge, so the empty handle is threaded into its
-    // own block and ends after the call, as in main.
+    // FAKE: a second test of the index that is always false. It keeps the way for an empty handle apart until
+    // after the call.
     if (handle.m_Index != index) {
         chr = reinterpret_cast<Chr*>(handle.m_Object);
     }

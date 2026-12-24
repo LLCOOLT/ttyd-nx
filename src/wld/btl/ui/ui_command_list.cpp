@@ -1,4 +1,4 @@
-// The list of commands that opens from a ring entry (unit wld/btl/ui/ui_command_list).
+// The list of commands that opens from a ring entry.
 
 #include <cstring>
 
@@ -7,6 +7,7 @@
 #include "gfx/models/scissor_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/ui_gray_scale_component.h"
+#include "math/interp.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -70,8 +71,7 @@ static inline void StartList(UICommandList* list, CommandWork* command, CommandC
 
 /**
  * The ring behind the list: shown and its buttons brought back (`back` clear), or its buttons put back at
- * once (a list that returns to the ring). Main looks the ring up in each branch, the first through the
- * caller's `wp` (UICommandList::open keeps both calls).
+ * once (a list that returns to the ring). Each branch looks the ring up itself, as in the original.
  */
 static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
     if (!back) {
@@ -196,7 +196,7 @@ const UIType* UICommandList::getType() {
 
 /** Loads the list's window, finger cursor, scroll arrows and buttons. */
 void UICommandList::entry() {
-    m_State = 0;
+    m_State = COMMAND_LIST_STATE_NONE;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_Buttons[i].m_NameSet = false;
         m_Buttons[i].m_PointSet = false;
@@ -301,8 +301,8 @@ void UICommandList::update() {
 }
 
 /** The component that draws `model` in grey, or null. */
-// FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
-// keeps getCurrentObj's empty test and passes a null model into the component search.
+// The gray scale component of a button's model.
+// FAKE: a function of its own keeps getCurrentObj's empty test apart from the search, as in the original.
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
@@ -310,8 +310,7 @@ static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) 
 /** Draws the open list: its buttons with icon, name and cost, the cursor and the scroll arrows. */
 void UICommandList::draw() {
     CommandCursor* cursor;
-    // FAKE: m_Kind's address, set in each case (main reads the kind in the loop through a merge of the cases'
-    // pointers).
+    // FAKE: m_Kind's address, set in each case: the original reads the kind in the loop through it.
     s32* kind;
     switch (m_State) {
     case COMMAND_LIST_KIND_WEAPON:
@@ -424,11 +423,11 @@ void UICommandList::draw() {
             if (!btn.m_NameSet) {
                 btn.m_NameSet = true;
                 btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[0], 0x100, "Txt_Skill",
-                                      0x20001, 1.0f);
+                                      TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
                 btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[1], 0x100,
-                                      "Txt_Skill_Shadow", 0x20001, 1.0f);
+                                      "Txt_Skill_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
                 btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[2], 0x100,
-                                      "Txt_Skill_Disable", 0x20001, 1.0f);
+                                      "Txt_Skill_Disable", TEXT_FLAG_BLACK | TEXT_FLAG_LEFT, 1.0f);
             }
             if (*kind == COMMAND_LIST_KIND_CHANGE_PARTY) {
                 btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
@@ -437,9 +436,9 @@ void UICommandList::draw() {
                 if (!btn.m_PointSet) {
                     btn.m_PointSet = true;
                     btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[3], 0x100,
-                                          "Txt_Point_HP", 0x20002, 1.0f);
+                                          "Txt_Point_HP", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                     btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[4], 0x100,
-                                          "Txt_Point_HP_Shadow", 0x20002, 1.0f);
+                                          "Txt_Point_HP_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                 }
             } else if (btn.m_Count >= 1) {
                 btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
@@ -449,18 +448,22 @@ void UICommandList::draw() {
                     if (!btn.m_PointSet) {
                         btn.m_PointSet = true;
                         const char* label = "Battle_Btn_Sub_Point02_Null";
-                        btn.m_Layout->setText(label, "Txt_Point", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
+                        btn.m_Layout->setText(label, "Txt_Point", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, "Txt_Point_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, "Txt_Point_Disable", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, "Txt_Point_Select", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                     }
                 } else if (!btn.m_PointSet) {
                     btn.m_PointSet = true;
                     const char* label = "Battle_Btn_Sub_Point02";
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[3], 0x100, "Txt_Point", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[3], 0x100, "Txt_Point",
+                                          TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[4], 0x100, "Txt_Point_Shadow",
+                                          TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[6], 0x100, "Txt_Point_Disable",
+                                          TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[5], 0x100, "Txt_Point_Select",
+                                          TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                 }
             } else {
                 s32 cost = btn.m_Cost;
@@ -472,18 +475,22 @@ void UICommandList::draw() {
                         if (!btn.m_PointSet) {
                             btn.m_PointSet = true;
                             const char* label = "Battle_Btn_Sub_Point01_Null";
-                            btn.m_Layout->setText(label, "Txt_Point", 0x20002, 1.0f);
-                            btn.m_Layout->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
-                            btn.m_Layout->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
-                            btn.m_Layout->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Disable", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Select", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         }
                     } else if (!btn.m_PointSet) {
                         btn.m_PointSet = true;
                         const char* label = "Battle_Btn_Sub_Point01";
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[3], 0x100, "Txt_Point", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[3], 0x100, "Txt_Point",
+                                              TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[4], 0x100, "Txt_Point_Shadow",
+                                              TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[6], 0x100, "Txt_Point_Disable",
+                                              TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[5], 0x100, "Txt_Point_Select",
+                                              TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                     }
                 } else {
                     btn.m_Layout->setAnimeFrame(3.0f, 0);
@@ -557,11 +564,11 @@ void UICommandList::draw() {
             g_ACHelpDisp.m_Message = m_Help;
             s32 acHelpState;
             if (m_State == COMMAND_LIST_KIND_CHANGE_PARTY) {
-                acHelpState = 5;
+                acHelpState = ACHELP_STATE_LIST_PARTY;
             } else if (g_BattleWork->m_Command->m_ActKind == command::ACTCLASS_SUPER_ACTION) {
-                acHelpState = 6;
+                acHelpState = ACHELP_STATE_LIST_SPECIAL;
             } else {
-                acHelpState = 4;
+                acHelpState = ACHELP_STATE_LIST;
             }
             if (g_ACHelpDisp.m_State != acHelpState) {
                 g_ACHelpDisp.m_State = acHelpState;
@@ -605,7 +612,7 @@ void UICommandList::hide() {
  * Opens the list with the attacks `weapons`. The lowest bit of `mode` and bit 2 are for the ring the list
  * came from.
  */
-// FAKE: noinline: main calls it out of line from CommandWork::openWeaponList.
+// FAKE: noinline: the original calls it as a function from CommandWork::openWeaponList.
 __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -643,7 +650,7 @@ void UICommandList::openChangeParty(s32 back) {
     updateChangeParty();
 }
 
-/** The same, always with the list's opening animation. */
+/** Opens the list that changes the partner, always with the list's opening animation. */
 void UICommandList::openChangePartyKeep(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -718,7 +725,7 @@ void UICommandList::updateWeapon() {
     data::WEAPON* selected = m_Weapons[cursor->m_Index].m_Weapon;
     updateScroll();
     bool changed = false;
-    // Kept (possibly original): the loop stays rolled, as in main.
+    // Kept (possibly original): the loop stays rolled, as in the original.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -750,7 +757,7 @@ void UICommandList::updateWeapon() {
     if (changed) {
         // The buttons' enables changed: take every entry again, with fresh texts.
         updateScroll();
-        // Kept (possibly original): the loop stays rolled, as in main.
+        // Kept (possibly original): the loop stays rolled, as in the original.
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
@@ -768,8 +775,7 @@ void UICommandList::updateWeapon() {
             button.m_PointSet = false;
         }
     }
-    // The help: the item's for an item's weapon, else the weapon's (main reads the item's label without a
-    // null test).
+    // The help: the item's for an item's weapon, else the weapon's (the item's label is read without a null test).
     m_Help = nullptr;
     const fld::item::ItemData* item;
     if (selected == nullptr) {
@@ -786,12 +792,12 @@ void UICommandList::updateWeapon() {
     m_Help = item->contentsLabel;
 }
 
-/** The same for the operation menu's list. */
+/** Fills the buttons with the entries of the operation menu around the scroll position. */
 void UICommandList::updateOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
-    // Kept (possibly original): the loop stays rolled, as in main.
+    // Kept (possibly original): the loop stays rolled, as in the original.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -823,13 +829,13 @@ void UICommandList::updateOperation() {
     m_Help = command->m_Operations[cursor->m_Index].m_Help;
 }
 
-/** The same for the list of partners. */
+/** Fills the buttons with the partners around the scroll position. */
 void UICommandList::updateChangeParty() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
     bool changed = false;
-    // Kept (possibly original): the loop stays rolled, as in main.
+    // Kept (possibly original): the loop stays rolled, as in the original.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -859,7 +865,7 @@ void UICommandList::updateChangeParty() {
     }
     if (changed) {
         updateScroll();
-        // Kept (possibly original): the loop stays rolled, as in main.
+        // Kept (possibly original): the loop stays rolled, as in the original.
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
@@ -882,12 +888,12 @@ void UICommandList::updateChangeParty() {
     m_Help = command->m_ChangeParty[cursor->m_Index].m_Help;
 }
 
-/** The same for the list of items to use together. */
+/** Fills the buttons with the items to use together around the scroll position. */
 void UICommandList::updateMultiItem() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
-    // Kept (possibly original): the loop stays rolled, as in main.
+    // Kept (possibly original): the loop stays rolled, as in the original.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -930,7 +936,7 @@ void UICommandList::updateMultiItem() {
     }
 }
 
-/** The same for the tattle command's list. */
+/** Fills the buttons with the entries of the Tattle list around the scroll position. */
 void UICommandList::updateMonosiri() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
@@ -977,8 +983,8 @@ void UICommandList::end(s32 mode) {
     for (s32 i = 0; i < entries->m_Num && i < 7; i++) {
         if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
             UIModel* layout = m_Buttons[i].m_Layout;
-            // FAKE: the annotations hide the flag's bit until instruction selection, so the branch keeps the push
-            // arm as its true successor (its literal is hoisted first, as in main).
+            // FAKE: the annotations hide the flag's test from the compiler, so that the push arm stays the first
+            // one, as in the original.
             if (__builtin_annotation(__builtin_annotation(mode, "mode") & 1, "push") == 1) {
                 layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
             } else {
@@ -992,9 +998,8 @@ void UICommandList::end(s32 mode) {
             }
         }
     }
-    // FAKE: clears m_ButtonFlags. The addresses are formed from a struct member (m_Position, 0x210), which keeps
-    // each store addressed off `this`; the assumes (always true) keep MemCpyOpt from joining the stores
-    // into one memset.
+    // FAKE: clears m_ButtonFlags. The addresses start from a member before it and the assumes (always true) stand
+    // between the stores, so that they are not joined into one memset.
     typedef u64 __attribute__((aligned(4))) u64_a4;
     math::Vec3* p = &m_Buttons[0].m_Position;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&p[(0x67ac - 0x210) / 16]) + 12) = 0;
@@ -1094,7 +1099,8 @@ void UICommandList::updateScroll() {
         s32 ringNum = ring->m_Cursor->m_Num;
         s32 gone = 0;
         for (s32 i = 0; i < ringNum; i++) {
-            if (ring->m_ButtonState[i] == 11 || ring->m_ButtonState[i] == 1) {
+            if (ring->m_ButtonState[i] == RING_BUTTON_CLOSE_GONE ||
+                ring->m_ButtonState[i] == RING_BUTTON_CLOSE_MOVED) {
                 gone++;
             }
         }
@@ -1108,10 +1114,10 @@ void UICommandList::updateScroll() {
         command->m_RingTurning = true;
         m_Scroll = (f32)cursor->m_Top;
         break;
-    case 10:
-    case 11:
-    case 12:
-    case 13:
+    case COMMAND_LIST_SCROLL_DOWN:
+    case COMMAND_LIST_SCROLL_UP:
+    case COMMAND_LIST_SCROLL_TOP:
+    case COMMAND_LIST_SCROLL_BOTTOM:
         if (AllButtonsIn(this, COMMAND_LIST_BUTTON_SHOWN)) {
             m_ScrollState = COMMAND_LIST_SCROLL_SETTLED;
             m_Scroll = (f32)cursor->m_Top;
@@ -1130,7 +1136,7 @@ void UICommandList::updateScroll() {
     if (num >= 6) {
         if (cursor->m_Num >= 7 && cursor->m_Num - 6 == top && cursor->m_Top == 0 && cursor->m_Index != 1) {
             // From the bottom round to the top.
-            m_ScrollState = 12;
+            m_ScrollState = COMMAND_LIST_SCROLL_TOP;
             m_ScrollFrame = 0;
             m_ScrollFrom = (f32)(cursor->m_Num - 6);
             buttonState = COMMAND_LIST_BUTTON_SCROLL_TOP;
@@ -1140,7 +1146,7 @@ void UICommandList::updateScroll() {
         }
         if (cursor->m_Num >= 7 && top == 0 && cursor->m_Top == cursor->m_Num - 6 && cursor->m_Index != 5) {
             // From the top round to the bottom.
-            m_ScrollState = 13;
+            m_ScrollState = COMMAND_LIST_SCROLL_BOTTOM;
             m_ScrollFrame = 0;
             m_ScrollFrom = 0.0f;
             buttonState = COMMAND_LIST_BUTTON_SCROLL_BOTTOM;
@@ -1150,14 +1156,14 @@ void UICommandList::updateScroll() {
         }
     }
     if (cursor->m_Top == top + 1) {
-        m_ScrollState = 10;
+        m_ScrollState = COMMAND_LIST_SCROLL_DOWN;
         m_ScrollFrame = 0;
         m_ScrollFrom = (f32)top;
         buttonState = COMMAND_LIST_BUTTON_SCROLL_DOWN;
         to = (f32)(top + 1);
         turning = true;
     } else if (cursor->m_Top == top - 1) {
-        m_ScrollState = 11;
+        m_ScrollState = COMMAND_LIST_SCROLL_UP;
         m_ScrollFrame = 0;
         m_ScrollFrom = (f32)top;
         buttonState = COMMAND_LIST_BUTTON_SCROLL_UP;
@@ -1194,7 +1200,7 @@ void UICommandList::updateButtons() {
             m_ButtonFlags[i] &= ~COMMAND_LIST_BUTTON_FLAG_DRAW;
             m_ButtonAlpha[i] = 0xff;
             if (0.0f <= m_ButtonTimer[i] && i != 6) {
-                IntplValue(90.0f, 0.0f, 0, (s32)m_ButtonTimer[i], GetStepFrames(), false);
+                IntplValue(90.0f, 0.0f, math::MOVE_TYPE_LINEAR, (s32)m_ButtonTimer[i], GetStepFrames(), false);
                 m_ButtonFlags[i] |= COMMAND_LIST_BUTTON_FLAG_DRAW;
                 button.m_Layout->changeAnime("Btn_Sub_In", 2, 0, 0.0f);
                 if (button.m_Enable) {
@@ -1251,7 +1257,8 @@ void UICommandList::updateButtons() {
             }
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             m_ButtonFlags[i] |= COMMAND_LIST_BUTTON_FLAG_DRAW;
-            m_Scroll = IntplValue(m_ScrollFrom, m_ScrollTo, 4, (s32)m_ButtonTimer[i], frames, false);
+            m_Scroll = IntplValue(m_ScrollFrom, m_ScrollTo, math::MOVE_TYPE_DECEL, (s32)m_ButtonTimer[i], frames,
+                                  false);
             if (!button.m_Enable) {
                 button.m_Layout->changeAnime("Btn_Sub_Disable", 1, 0, 0.0f);
             } else {

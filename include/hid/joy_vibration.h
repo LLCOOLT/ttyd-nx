@@ -67,7 +67,7 @@ public:
     // gains) and applies it to both motors.
     void setStrength(s32 level);
     // setStrength(index - 2) of the vibration `vibration` refers to.
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    // FAKE: always_inline, so that it is inlined at every use, as in the original.
     static __attribute__((always_inline)) void setStrengthIndex(JoyVibration* const& vibration, s32 index);
 
     nn::hid::NpadIdType m_NpadId;                  // 0x000: -1 until setNpad

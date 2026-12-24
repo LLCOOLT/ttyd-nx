@@ -4,6 +4,7 @@
 
 namespace util {
 
+/** Appends the non-empty pieces of `str` between the `separator` characters to `out`. */
 // FAKE: noinline: ThinLTO would import it into its callers, which then know it does not capture `out`;
 // main's callers reload the vector after their next call (winGetLocatorPos, loadMapSlot).
 __attribute__((noinline)) void Split(std::vector<std::string>& out, const std::string& str, char separator) {

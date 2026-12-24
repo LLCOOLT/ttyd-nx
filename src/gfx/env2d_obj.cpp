@@ -1,4 +1,5 @@
-// gfx::Env2dObj.
+// gfx::Env2dObj: the environment constants of the 2D layers, three sets in the layout of gfx::EnvObj's, each
+// with its IBL textures.
 
 #include "gfx/env2d_obj.h"
 
@@ -86,7 +87,6 @@ void Env2dObj::calc() {
 
 /** Writes environment `index` into its constants, over a copy of m_Base's when there is one. */
 void Env2dObj::apply(s32 index, const Env& env) {
-    // The tables are indexed with the index zero-extended (as unsigned).
     u32 envIndex = index;
     UniformBuffer& uniform = m_Uniforms[envIndex];
     uniform.m_Current ^= 1;
@@ -137,12 +137,12 @@ void Env2dObj::apply(s32 index, const Env& env) {
     nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
     capturePoint._v[3] = -1.0f;
     nn::util::VectorStore(&constants->m_CapturePoint, capturePoint);
-    // As unmap(), with the buffer picked before the size is read.
+    // The same as unmap().
     nn::gfx::Buffer& uniformBuffer = uniform.m_Buffers[uniform.m_Current].m_Buffer;
     uniformBuffer.FlushMappedRange(0, uniform.m_Size);
     uniformBuffer.Unmap();
     if (m_Base != nullptr) {
-        // As unmap(), with the current index read before the size.
+        // The same as unmap().
         UniformBuffer& baseUniform = m_Base->m_Uniform;
         s32 current = baseUniform.m_Current;
         size_t size = baseUniform.m_Size;
@@ -213,7 +213,6 @@ static inline void ReplaceFirst(std::string& text, const char* fromName, const c
  * with "Diffuse-CC" for "Specular-CC" (as EnvObj::setIblTexture).
  */
 void Env2dObj::setIblTexture(Env& env, s32 index) {
-    // The tables are indexed with the index zero-extended (as unsigned).
     u32 slotIndex = index;
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     std::string& texture = env.m_IblNames[slotIndex];
@@ -242,7 +241,6 @@ void Env2dObj::setIblTexture(Env& env, s32 index) {
 /** Events 2 and 8 look the IBL textures up again, 9 clears their names. */
 bool Env2dObj::onEvent(s32 event, const void* arg) {
     if (event == 2 || event == 8) {
-        // Looks the textures up again under their names.
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[0].m_IblNames[i] = m_Envs[0].m_IblNames[i].c_str();
             setIblTexture(m_Envs[0], i);

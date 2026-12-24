@@ -82,7 +82,7 @@ static_assert(sizeof(Manager) == 0x88, "Manager layout");
 static_assert(offsetof(Manager, m_PartyAlloc) == 0x28, "Manager layout");
 static_assert(offsetof(Manager, m_CloudWindPowerMax) == 0x80, "Manager layout");
 
-// The partner manager, while a field is loaded. Hidden: main reaches it directly from the natives.
+// The partner manager, while a field is loaded.
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 

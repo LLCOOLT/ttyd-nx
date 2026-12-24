@@ -64,7 +64,7 @@ void JabaraGrab::update(Player* player) {
     if (stop->isStop() || stop->request) {
         return;
     }
-    if (!((player->m_Key.modeMask | player->m_LectureMask) & 0x80000) &&
+    if (!((player->m_Key.modeMask | player->m_LectureMask) & KEY_MODE_END) &&
         (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);

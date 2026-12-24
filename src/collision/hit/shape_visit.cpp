@@ -11,6 +11,7 @@
 namespace collision {
 namespace hit {
 
+/** Destroys the shape held. */
 void ShapeObj::ClearShape() {
     if (m_ShapeFuncs != nullptr) {
         m_ShapeFuncs->Destruct(m_Shape);
@@ -21,101 +22,133 @@ void ShapeObj::ClearShape() {
 
 ShapeObj::~ShapeObj() { ClearShape(); }
 
-/** ShapeObj's bounding sphere, which the instance of CalcShapeBounds fills. */
+/** The entry whose bounding sphere an instance of CalcShapeBounds sets, from its context. */
 static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj**>(context); }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(SMesh& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
     const math::Vec3& center = shape.m_Center;
-    obj.m_HitPos.set_x(center.get_x());
-    obj.m_HitPos.set_y(center.get_y());
-    obj.m_HitPos.set_z(center.get_z());
-    obj.m_HitDistance = shape.m_Radius;
+    obj.m_BoundsCenter.set_x(center.get_x());
+    obj.m_BoundsCenter.set_y(center.get_y());
+    obj.m_BoundsCenter.set_z(center.get_z());
+    obj.m_BoundsRadius = shape.m_Radius;
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::Segment& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
     math::Vec3 half = (shape.end - shape.start) / 2.0f;
-    obj.m_HitPos = shape.start + half;
-    obj.m_HitDistance = half.Length();
+    obj.m_BoundsCenter = shape.start + half;
+    obj.m_BoundsRadius = half.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::Sphere& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos.set_x(shape.center.get_x());
-    obj.m_HitPos.set_y(shape.center.get_y());
-    obj.m_HitPos.set_z(shape.center.get_z());
-    obj.m_HitDistance = shape.radius;
+    obj.m_BoundsCenter.set_x(shape.center.get_x());
+    obj.m_BoundsCenter.set_y(shape.center.get_y());
+    obj.m_BoundsCenter.set_z(shape.center.get_z());
+    obj.m_BoundsRadius = shape.radius;
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::AABB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos.set_x(shape.center.get_x());
-    obj.m_HitPos.set_y(shape.center.get_y());
-    obj.m_HitPos.set_z(shape.center.get_z());
-    obj.m_HitDistance = shape.extent.Length();
+    obj.m_BoundsCenter.set_x(shape.center.get_x());
+    obj.m_BoundsCenter.set_y(shape.center.get_y());
+    obj.m_BoundsCenter.set_z(shape.center.get_z());
+    obj.m_BoundsRadius = shape.extent.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::AACylinder& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = shape.center + math::Vec3(0.0f, shape.height * 0.5f, 0.0f);
+    obj.m_BoundsCenter = shape.center + math::Vec3(0.0f, shape.height * 0.5f, 0.0f);
     math::Vec3 extent(shape.radius, shape.height * 0.5f, 0.0f);
-    // FAKE: as Ellipse below (main: `ldp s0, s2` where VectorCombine gives `ldr d0`).
+    // FAKE: loads the radius and the height as two floats instead of one vector.
     FAKE_KEEP_VECTOR(extent._v);
-    obj.m_HitDistance = extent.Length();
+    obj.m_BoundsRadius = extent.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::YAOBB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = shape.GetCenter();
-    obj.m_HitDistance = shape.extent.Length();
+    obj.m_BoundsCenter = shape.GetCenter();
+    obj.m_BoundsRadius = shape.extent.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::OBB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = shape.GetCenter();
-    obj.m_HitDistance = shape.extent.Length();
+    obj.m_BoundsCenter = shape.GetCenter();
+    obj.m_BoundsRadius = shape.extent.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::Ellipse& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = math::Vec3(shape.matrix._m.val[3]);
+    obj.m_BoundsCenter = math::Vec3(shape.matrix._m.val[3]);
     math::Vec3 radii(shape.radiusX, shape.radiusZ, shape.height);
-    // FAKE: VectorCombine would load radiusX and radiusZ as one <2 x float> (`ldr d0`, then
-    // the lane 1 insert); main loads them as scalars.
+    // FAKE: loads the two radii as two floats instead of one vector.
     FAKE_KEEP_VECTOR(radii._v);
-    obj.m_HitDistance = radii.Length();
+    obj.m_BoundsRadius = radii.Length();
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(shape::Point& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos.set_x(shape.pos.get_x());
-    obj.m_HitPos.set_y(shape.pos.get_y());
-    obj.m_HitPos.set_z(shape.pos.get_z());
-    obj.m_HitDistance = 1.1920929e-7f;
+    obj.m_BoundsCenter.set_x(shape.pos.get_x());
+    obj.m_BoundsCenter.set_y(shape.pos.get_y());
+    obj.m_BoundsCenter.set_z(shape.pos.get_z());
+    obj.m_BoundsRadius = 1.1920929e-7f;
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(user::HammerShape&, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    obj.m_HitDistance = 6.0f;
+    obj.m_BoundsCenter = math::Vec3(0.0f, 0.0f, 0.0f);
+    obj.m_BoundsRadius = 6.0f;
 }
 
+/**
+ * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
+ */
 template <>
 void CalcShapeBounds(user::HammerKaitenShape&, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    obj.m_HitPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    obj.m_HitDistance = 6.0f;
+    obj.m_BoundsCenter = math::Vec3(0.0f, 0.0f, 0.0f);
+    obj.m_BoundsRadius = 6.0f;
 }
 
 
@@ -203,8 +236,11 @@ static inline void PlaceAtStart(T& shape, const PlaceContext& place) {
     math::Vec3& pos = *reinterpret_cast<math::Vec3*>(&shape);
     pos = OwnerFrame(place).Place(pos);
 }
+/** Places a point in the world. */
 static inline void PlaceOnOwner(shape::Point& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+/** Places the hammer in the world. */
 static inline void PlaceOnOwner(user::HammerShape& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+/** Places the spinning hammer in the world. */
 static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceContext& place) {
     PlaceAtStart(shape, place);
 }
@@ -218,6 +254,7 @@ static inline void PlaceMatrix(math::Mtx43& matrix, const PlaceContext& place) {
     frame.NormalizeAxes();
     matrix._m = nn::util::neon::MatrixMultiply4x3(matrix._m, frame.Rows());
 }
+/** Places a segment in the world and makes it longer by the margin at both ends. */
 static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place) {
     OwnerFrame frame(place);
     shape.start = frame.Place(shape.start);
@@ -226,83 +263,103 @@ static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place
     if (!dir.Normalize()) {
         dir = math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    dir *= place.scale;
+    dir *= place.margin;
     shape.start -= dir;
     shape.end += dir;
 }
+/** Places a box without rotation in the world and makes it larger by the margin. */
 static inline void PlaceOnOwner(shape::AABB& shape, const PlaceContext& place) {
     shape.center = OwnerFrame(place).Place(shape.center);
-    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
+    shape.extent += math::Vec3(place.margin, place.margin, place.margin);
 }
+/** Places a box turned about y in the world and makes it larger by the margin. */
 static inline void PlaceOnOwner(shape::YAOBB& shape, const PlaceContext& place) {
     PlaceMatrix(shape.matrix, place);
-    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
+    shape.extent += math::Vec3(place.margin, place.margin, place.margin);
 }
+/** Places a turned box in the world and makes it larger by the margin. */
 static inline void PlaceOnOwner(shape::OBB& shape, const PlaceContext& place) {
     PlaceMatrix(shape.matrix, place);
-    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
+    shape.extent += math::Vec3(place.margin, place.margin, place.margin);
 }
+/** Places an elliptic cylinder in the world and makes it wider by the margin. */
 static inline void PlaceOnOwner(shape::Ellipse& shape, const PlaceContext& place) {
     PlaceMatrix(shape.matrix, place);
-    f32 scale = place.scale;
-    shape.radiusX += scale;
-    shape.radiusZ += scale;
+    f32 margin = place.margin;
+    shape.radiusX += margin;
+    shape.radiusZ += margin;
 }
 
-/** A centre and a radius, which grows by the scale. */
+/** The shapes with a centre and a radius, which grows by the margin. */
 template <class T>
 static inline void PlaceRound(T& shape, const PlaceContext& place) {
     shape.center = OwnerFrame(place).Place(shape.center);
-    shape.radius += place.scale;
+    shape.radius += place.margin;
 }
+/** Places a sphere in the world and makes it larger by the margin. */
 static inline void PlaceOnOwner(shape::Sphere& shape, const PlaceContext& place) { PlaceRound(shape, place); }
+/** Places an upright cylinder in the world and makes it wider by the margin. */
 static inline void PlaceOnOwner(shape::AACylinder& shape, const PlaceContext& place) { PlaceRound(shape, place); }
 
+/**
+ * Places the copy of a shape in the world by its owner's matrix (`context` is a PlaceContext). HitShapeObj
+ * uses the two ShapeObj forms for its two sides, ShapeObj::isHitting the two Part forms.
+ */
 template <class T>
 void PlaceShapeObjA(T& shape, void* context) {
     PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
 }
+/** The same as PlaceShapeObjA for HitShapeObj's second side. */
 template <class T>
 void PlaceShapeObjB(T& shape, void* context) {
     PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
 }
+/** The same as PlaceShapeObjA for the first side of ShapeObj::isHitting. */
 template <class T>
 void PlacePartA(T& shape, void* context) {
     PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
 }
+/** The same as PlaceShapeObjA for the second side of ShapeObj::isHitting. */
 template <class T>
 void PlacePartB(T& shape, void* context) {
     PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
 }
 
-/** What kind of shape the step files an entry under: the map, the shapes, the hammers. */
+/** The ShapeCategory the step files a shape of type T under. */
 template <class T>
 struct ShapeCategoryOf {
-    static const u8 value = 2;
+    static const u8 value = SHAPE_CATEGORY_SHAPE;
 };
 template <>
 struct ShapeCategoryOf<SMesh> {
-    static const u8 value = 1;
+    static const u8 value = SHAPE_CATEGORY_MESH;
 };
 template <>
 struct ShapeCategoryOf<user::HammerShape> {
-    static const u8 value = 3;
+    static const u8 value = SHAPE_CATEGORY_HAMMER;
 };
 template <>
 struct ShapeCategoryOf<user::HammerKaitenShape> {
-    static const u8 value = 3;
+    static const u8 value = SHAPE_CATEGORY_HAMMER;
 };
 
+/**
+ * Writes the ShapeCategory of the shape to a u8 (`context` is a u8**).
+ */
 template <class T>
 void GetShapeCategory(T&, void* context) {
     **static_cast<u8**>(context) = ShapeCategoryOf<T>::value;
 }
 
+/** The std::type_info of the kind. */
 template <class T>
 const std::type_info* GetShapeType() {
     return &typeid(T);
 }
 
+/**
+ * Tests the shape against every other plain shape of the step (`context` is a ShapePairContext).
+ */
 template <class T>
 void CheckShapePairs(T&, void* context) {
     ShapePairContext* pairs = static_cast<ShapePairContext*>(context);
@@ -390,9 +447,8 @@ PLACED(PART_B);
 INSTANCES(MESH_B);
 INSTANCES(MESH_D);
 
-/** Tests every shape of `step` against the ones after it (CollisionStep::run, both passes). */
-// FAKE: defined in this file so that run has two loops less before the link, which lets its loop over the
-// players be unswitched on the debug flag.
+/** Tests every plain shape of `step` against all the others (CollisionStep::run, both passes). */
+// FAKE: defined in another file than CollisionStep::run, so that it is inlined there only at the link.
 void VisitShapePairs(CollisionStep* step, u32 flags) {
     for (ShapeObj* shape : step->m_Shapes) {
         void* object = shape->m_Shape;

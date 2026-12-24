@@ -31,6 +31,7 @@
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
@@ -52,11 +53,12 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace math {
-// FAKE: OUT_OF_LINE_ACCESSOR: src/math/math.cpp; updateCrowd's arms stay apart until the link.
+// FAKE: OUT_OF_LINE_ACCESSOR: a call into src/math/math.cpp until the link, which keeps the two branches of
+// updateCrowd apart.
 void SetXAtLink(math::Vec3& vec, f32 x);
 void ClearBitsAtLink(u16& flags, u32 bits);
 void SetBitsAtLink(u16& flags, u32 bits);
@@ -64,7 +66,7 @@ void SetBitsAtLink(u16& flags, u32 bits);
 
 namespace rsh_06 {
 
-/** A part of Moamoa (0x90 bytes): one moamoa of the swarm, or a passenger once it is shown as its kind. */
+/** A part of Smorg (0x90 bytes): one little Smorg of the swarm, or a passenger once it is shown as its kind. */
 struct MoamoaPart {
     u16 m_Flags;  // MOAMOA_PART_FLAG_*
     s16 m_State;  // its step; MoamoaBlow sets 0x49
@@ -153,7 +155,7 @@ struct MoamoaBone {
     s16 m_To;
 };
 
-/** Moamoa (the boss; 0xf90 bytes). Only what the natives use is mapped. */
+/** Smorg (the boss; 0xf90 bytes). Unknown: the members without a name; no native uses them. */
 struct Moamoa {
     u16 m_Flags;  // MOAMOAWORK_FLAG_* (SetMoamoaFlag)
     u8 pad_2[0x4 - 0x2];
@@ -203,8 +205,7 @@ HIDDEN void updateCrowd();
 }  // namespace rsh_06
 
 /** The loop of Mario pushing into the crowd. */
-// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it first, as main
-// does.
+// FAKE: built by the constructor from a pointer, so that the file's initialiser stores it first, as in the game.
 static snd::Handle s_PushSe(static_cast<const snd::HandlePtr*>(nullptr));
 
 /** The crowd. */
@@ -278,13 +279,13 @@ static wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-/** Puts the swarm of 800 moamoas on the map. */
+/** Puts the swarm of 800 little Smorgs on the map. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(800, s_CrowdEntries, rsh_06::prepareCrowd, rsh_06::updateCrowd, nullptr);
     as::Context::current()->done();
 }
 
-/** Sets or clears the flags `flag` of Moamoa. */
+/** Sets or clears the flags `flag` of Smorg. */
 static void SetMoamoaFlag(bool f, u32 flag) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     if (f) {
@@ -295,7 +296,7 @@ static void SetMoamoaFlag(bool f, u32 flag) {
     as::Context::current()->done();
 }
 
-/** Blows every part of Moamoa away. */
+/** Blows every part of Smorg away. */
 static void MoamoaBlow() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
@@ -306,7 +307,7 @@ static void MoamoaBlow() {
     as::Context::current()->done();
 }
 
-/** Where Moamoa stamps. */
+/** Where Smorg stamps. */
 static math::Vec3 MoamoaGetStampPos() {
     as::Context::current()->done();
     return rsh_06::g_Moamoa->m_StampPos;
@@ -316,6 +317,9 @@ const s32 MOAMOAWORK_FLAG_Active = 1;
 const s32 MOAMOAWORK_FLAG_Offscreen = 2;
 const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;
 const s32 MOAMOAWORK_FLAG_Fusion = 8;
+
+// Smorg's flag while Vivian's action or its end runs, or Mario hides with her. Not one of the scripts' names.
+const s32 MOAMOAWORK_FLAG_PartyBusy = 0x10;
 
 /**
  * A position the natives place things from (the map's base point): the knocked parts land at its height, and
@@ -341,7 +345,7 @@ namespace {
 
 /**
  * What a part looks like once MOAMOA_PART_FLAG_KIND is set: the character and its animation, by
- * MoamoaPart::m_Kind: the moamoa, then the passengers it swallowed.
+ * MoamoaPart::m_Kind: the little Smorg, then the passengers it swallowed.
  */
 struct MoamoaKind {
     const char* chr;
@@ -404,13 +408,13 @@ static inline void SetPartAnim(rsh_06::Moamoa* moamoa, rsh_06::MoamoaPart* part,
     }
 }
 
-/** Changes the model and motion of one of Moamoa's parts. */
+/** Changes the model and motion of one of Smorg's parts. */
 static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const char* anim) {
     SetPartAnim(rsh_06::g_Moamoa, part, chr, anim);
 }
 
-// The animation `anim` ("N_WaitA1", "N_WaitC1"), as its kind's once MOAMOA_PART_FLAG_KIND is set.
-// FAKE: always_inline: main inlines every use in updateCrowd.
+/** The animation `anim` ("N_WaitA1", "N_WaitC1"), as its kind's once MOAMOA_PART_FLAG_KIND is set. */
+// FAKE: always_inline: the game inlines every use in updateCrowd.
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::MoamoaPart* part, const char* anim) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     const char* chr = "モアモア";
@@ -422,16 +426,17 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::Moamoa
     SetPartAnim(moamoa, part, chr, anim);
 }
 
-// Turns every part's crowd NPC -45 degrees about y, holds the parts in the boss and sets them
-// fused with their waiting animation.
-// FAKE: always_inline: main inlines it into both natives before their done() call is marked a tail
-// call (the rotation matrix escapes), so done()'s handler release is a plain call. It takes the
-// caller's moamoa: main reuses the parts pointer of the caller's wait loop.
+/**
+ * Turns every part's crowd NPC -45 degrees about y, holds the parts in the boss and sets them fused with
+ * their waiting animation.
+ */
+// FAKE: always_inline: the game has it in both natives. It takes the caller's boss, because the parts pointer of
+// the caller's wait loop is used again.
 __attribute__((always_inline)) static inline void FuseParts(rsh_06::Moamoa* moamoa) {
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++, part++) {
-        npc->flags |= 4;
+        npc->flags |= EXTPOSE_FLAG_ShadowOff;
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_HOLD;
         math::Mtx43 rot;
         rot.SetRotateAxis('y', -45.0f);
@@ -504,8 +509,8 @@ static void MoamoaFusionSkip() {
 }
 
 /**
- * Shows the parts as their kinds (`onoff`): with `mode` 0 only the moamoa kind is switched on (the
- * passengers keep their flag), otherwise every part; off turns every part back into a waiting moamoa.
+ * Shows the parts as their kinds (`onoff`): with `mode` 0 only the little Smorg kind is switched on (the
+ * passengers keep their flag), otherwise every part; off turns every part back into a waiting little Smorg.
  */
 static void SetMoamoaKind(bool onoff, u32 mode) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
@@ -586,7 +591,7 @@ void rsh_06::prepareCrowd() {
         part->m_StateTimer = 0.0f;
         part->m_AnimChanged = true;
         part->m_WallY = 0.0f;
-        npc->flags |= 7;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
         npc->setRotate = true;
         npc->mtx = math::Mtx43::Identity();
         npc->pos.set_x(RandRange(130.0f, 250.0f));
@@ -597,7 +602,7 @@ void rsh_06::prepareCrowd() {
             SetPartKindAnim(part, "N_WaitA1");
         } else if (i < 700) {
             part->m_Flags |= MOAMOA_PART_FLAG_WALL;
-            npc->flags |= 4;
+            npc->flags |= EXTPOSE_FLAG_ShadowOff;
             f32 wallX;
             if (i < 560) {
                 u8 k = i - 94;
@@ -735,7 +740,7 @@ static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
 /** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
-    return context != nullptr && context->m_State == 1;
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
 /** Whether the shapes of `root` are switched on. */
@@ -787,14 +792,14 @@ static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::f
     part->m_ReturnState = next;
     npc->dir = dir + 180.0f;
     part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_JUMP;
-    npc->flags = (npc->flags & ~4u) | 0x10;
+    npc->flags = (npc->flags & ~EXTPOSE_FLAG_ShadowOff) | EXTPOSE_FLAG_ShadowFix;
     if (fuse) {
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSED;
-        npc->flags |= 5;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_ShadowOff;
     }
 }
 
-/** Lets one moamoa jump to `goal`, where the part goes on with state `next`. */
+/** Lets one little Smorg jump to `goal`, where the part goes on with state `next`. */
 static inline void StartJump(const math::Vec3& goal, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
                              rsh_06::MoamoaPart* part, u16 next, bool fuse = false) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -818,10 +823,10 @@ static inline void StartJump(const math::Vec3& goal, f32 speed, f32 gravity, wld
     part->m_ReturnState = next;
     npc->dir = dir + 180.0f;
     part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_JUMP;
-    npc->flags = (npc->flags & ~4u) | 0x10;
+    npc->flags = (npc->flags & ~EXTPOSE_FLAG_ShadowOff) | EXTPOSE_FLAG_ShadowFix;
     if (fuse) {
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSED;
-        npc->flags |= 5;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_ShadowOff;
     }
 }
 
@@ -839,7 +844,7 @@ static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
     math::Vec3 end = start + math::Vec3(0.0f, -1000000.0f, 0.0f);
     CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
                              math::Vec3(nn::util::neon::VectorZeroW(end._v)));
-    // FAKE: main clears w of the end point twice.
+    // FAKE: the game clears w of the end point twice.
     segment.m_End.set_z(segment.m_End.get_z());
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
@@ -854,7 +859,7 @@ static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
  * `next` once landed. The place is first put onto the floor below.
  */
 // FAKE: not static: only the link inlines it, as the order in which updateCrowd's loop constants are
-// read in main shows.
+// read in the game shows.
 HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
                                   rsh_06::MoamoaPart* part, u16 next) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -884,7 +889,7 @@ HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld
     part->m_ReturnState = next;
     npc->dir = dir + 180.0f;
     part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_JUMP;
-    npc->flags = (npc->flags & ~4u) | 0x10;
+    npc->flags = (npc->flags & ~EXTPOSE_FLAG_ShadowOff) | EXTPOSE_FLAG_ShadowFix;
 }
 
 /** Knocks `part` away from where `npc` is. */
@@ -1030,7 +1035,7 @@ static inline PartHit CheckHits(rsh_06::MoamoaPart* part, wld::fld::nannpc::Mass
 
 /** Hides `part` for a while 45 beyond where it was hit. */
 static inline void HidePart(rsh_06::MoamoaPart* part, wld::fld::nannpc::MassNpc* npc) {
-    npc->flags &= ~1u;
+    npc->flags &= ~EXTPOSE_FLAG_DispOn;
     npc->pos.set_x(part->m_HitPos.get_x() + 45.0f);
     npc->pos.set_y(7.54f);
     npc->pos.set_z(part->m_HitPos.get_z());
@@ -1051,7 +1056,7 @@ static inline bool IsZero(f32 value) {
 static inline bool PushMario(wld::fld::player::Player* mario, const math::Vec3& marioPos, f32& push, s32 stomped) {
     mario->m_MovePowerForPaperModeGame = false;
     mario->m_MovePower = math::Vec3(0.0f, 0.0f, 0.0f);
-    if ((rsh_06::g_Moamoa->m_Flags & 0x18) != 0) {
+    if ((rsh_06::g_Moamoa->m_Flags & (MOAMOAWORK_FLAG_Fusion | MOAMOAWORK_FLAG_PartyBusy)) != 0) {
         return false;
     }
     f32 byX = intplGetValue(math::MOVE_TYPE_LINEAR, 0.25f, 1.0f, marioPos.get_x(), 30.0f);
@@ -1078,7 +1083,8 @@ static inline bool PushMario(wld::fld::player::Player* mario, const math::Vec3& 
         mario->m_StickMoveScale = 1.0f;
         f32 power = (1.0f - scale) * -0.25f;
         math::Vec3 back(0.0f, 0.0f, 0.0f);
-        // FAKE: keeps the inserts of y, z and w apart; twice here for the place of the fcmp below.
+        // FAKE: no code; keeps the setting of y, z and the fourth component apart. Twice, for the place of
+        // the comparison below.
         FAKE_VALUE_FP(back._v);
         FAKE_VALUE_FP(back._v);
         back.set_x(power);
@@ -1173,7 +1179,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
             npc->pos.set_y(part->m_JumpGoal.get_y());
             npc->pos.set_z(part->m_JumpGoal.get_z());
             part->m_Flags &= ~MOAMOA_PART_FLAG_JUMP;
-            npc->flags &= ~0x10u;
+            npc->flags &= ~EXTPOSE_FLAG_ShadowFix;
             part->m_StateTimer = 0.0f;
             part->m_State++;
         }
@@ -1186,7 +1192,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
             if (part->m_State == MOAMOA_PART_STATE_HIDDEN) {
                 HidePart(part, npc);
             } else if (part->m_State == MOAMOA_PART_STATE_FUSED) {
-                npc->flags |= 2;
+                npc->flags |= EXTPOSE_FLAG_Pera;
                 npc->dir = 90.0f;
             }
         }
@@ -1279,7 +1285,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
         npc->mtx = math::Mtx43::Identity();
         f32 cameraX = vgetq_lane_f32(camera->m_View->m_At._v, 0);
         if (cameraX - npc->pos.get_x() > 25.0f || npc->pos.get_x() - cameraX > 25.0f) {
-            npc->flags |= 1;
+            npc->flags |= EXTPOSE_FLAG_DispOn;
             npc->scale = math::Vec3(1.0f, 1.0f, 1.0f);
             part->m_Flags = 0;
             part->m_State = MOAMOA_PART_STATE_IDLE;
@@ -1331,7 +1337,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
     }
     case MOAMOA_PART_STATE_REMOVED:
         part->m_Flags |= MOAMOA_PART_FLAG_GONE;
-        npc->flags = (npc->flags & ~1u) | 4;
+        npc->flags = (npc->flags & ~EXTPOSE_FLAG_DispOn) | EXTPOSE_FLAG_ShadowOff;
         break;
     case MOAMOA_PART_STATE_BLOWN: {
         f32 dir = RandRange(225.0f, 315.0f);
@@ -1370,7 +1376,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
         math::Mtx43 rot;
         rot.SetRotateAxis('y', 12.0f);
         npc->mtx = rot * npc->mtx;
-        npc->flags &= ~2u;
+        npc->flags &= ~EXTPOSE_FLAG_Pera;
         if (npc->pos.get_x() < s_BasePos.get_x() - 100.0f) {
             part->m_State = MOAMOA_PART_STATE_REMOVED;
         }
@@ -1395,14 +1401,14 @@ void rsh_06::updateCrowd() {
             // Either of the partner's two contexts is running.
             bool running = IsRunning(party->m_Command);
             if (as::Context* context = party->m_CancelAction.get()) {
-                running = context->m_State == 1 || running;
+                running = context->m_State == as::Context::STATE_RUNNING || running;
             }
             if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action &
                  (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running) {
-                // FAKE: calls until the link: main keeps the two arms.
-                math::SetBitsAtLink(g_Moamoa->m_Flags, 0x10);
+                // FAKE: calls until the link: the game keeps the two arms.
+                math::SetBitsAtLink(g_Moamoa->m_Flags, MOAMOAWORK_FLAG_PartyBusy);
             } else {
-                math::ClearBitsAtLink(g_Moamoa->m_Flags, 0x10);
+                math::ClearBitsAtLink(g_Moamoa->m_Flags, MOAMOAWORK_FLAG_PartyBusy);
             }
         }
         Moamoa* moamoa = g_Moamoa;
@@ -1466,7 +1472,8 @@ void rsh_06::updateCrowd() {
         }
 
         // Mario's and the partner's hits; after a hit the rest of the parts wait a frame.
-        if ((moamoa->m_Flags & 1) != 0 && (moamoa->m_Flags & 4) == 0 && !stop) {
+        if ((moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (moamoa->m_Flags & MOAMOAWORK_FLAG_NoHitCheck) == 0 &&
+            !stop) {
             if ((part->m_Flags & MOAMOA_PART_FLAG_NO_HIT) != 0) {
                 stop = false;
                 if ((part->m_Flags & MOAMOA_PART_FLAG_STOMPED) != 0 && static_cast<s16>(part->m_State) < MOAMOA_PART_STATE_HIDDEN) {
@@ -1525,7 +1532,7 @@ void rsh_06::updateCrowd() {
             }
         }
         // The parts near Mario hop beside him while he stands, walks or runs.
-        if ((g_Moamoa->m_Flags & 1) != 0 && (part->m_Flags & (MOAMOA_PART_FLAG_NO_HIT | 1)) == 0) {
+        if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (part->m_Flags & (MOAMOA_PART_FLAG_NO_HIT | 1)) == 0) {
             std::string anime = mario->m_ModelLoads.m_AnimeNames[0].c_str();
             if (anime == "静止" || anime == "歩き" || anime == "走り" ||
                 (mario->isState(wld::fld::player::STATE_KAITEN_HAMMER_START) &&
@@ -1568,7 +1575,7 @@ void rsh_06::updateCrowd() {
                 x -= 45.0f;
                 if ((part->m_Flags & MOAMOA_PART_FLAG_WALL) == 0) {
                     if (x > 3.9f) {
-                        // FAKE: a call until the link: main reads the flags again below.
+                        // FAKE: a call until the link: the game reads the flags again below.
                         math::SetXAtLink(npc->pos, x);
                     }
                 } else if (x > 2.0f) {
@@ -1598,7 +1605,7 @@ void rsh_06::updateCrowd() {
                 }
                 npc->pos.set_z(std::fmin(std::fmax(npc->pos.get_z(), -2.5f), 7.5f));
             } else if (npc->pos.get_x() < 2.0f) {
-                // FAKE: a call until the link: main reads the position again above.
+                // FAKE: a call until the link: the game reads the position again above.
                 math::SetXAtLink(npc->pos, RandRange(2.0f, 2.5f));
             }
         }
@@ -1673,18 +1680,19 @@ void rsh_06::updateCrowd() {
     }
     // The pad shakes every other frame the crowd pushes Mario.
     if (touching && g_Moamoa->m_TouchFrames++ > 0) {
-        if ((g_Moamoa->m_Flags & 0x10) == 0) {
+        if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_PartyBusy) == 0) {
             snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(marioPos.get_x(), marioY, marioZ), snd::Fade(0.0f), 0.0f, 1.0f);
         }
         g_Moamoa->m_TouchFrames = 0;
     }
 }
 
-// Where `part` sits between its two bones of the base NPC: from the second bone's position to
-// the first's by its place among the parts of its bone pair. The bones' world positions are
-// those of the locators of the base model's current object (made on demand, their reference
-// count raised); zero without a model.
-// FAKE: noinline: main calls it out of line from updateCrowd.
+/**
+ * Where `part` sits between its two bones of the base NPC: from the second bone's position to the first's by
+ * its place among the parts of its bone pair. The bones' world positions are those of the locators of the
+ * base model's current object (made on demand, their reference count raised); zero without a model.
+ */
+// FAKE: noinline: the game calls it out of line from updateCrowd.
 __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part, math::Vec3* pos) {
     wld::fld::npc::Npc* base = GetBaseNpc();
     gfx::models::DefaultObj* obj = base->m_ModelLoads.m_Model->getCurrentObj();

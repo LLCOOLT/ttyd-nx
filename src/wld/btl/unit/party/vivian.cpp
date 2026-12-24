@@ -1,4 +1,4 @@
-// The battle unit data file party/vivian: fixed data for the battle data module.
+// The battle unit data file party/vivian (Vivian): fixed data for the battle data module.
 
 #include "as/context.h"
 #include "wld/btl/battle.h"
@@ -33,7 +33,7 @@ void VivianHideStart() {
 }
 
 /** The partner's moves. */
-// FAKE: `used`, so that the optimiser keeps it as it is.
+// FAKE: `used`: without it the optimiser takes the table apart.
 __attribute__((used)) const char* partyVivian_weapons[] = {
     "PARTY_WEAPON_PTR_NORMAL",
     "PARTY_WEAPON_PTR_LV1",
@@ -41,11 +41,8 @@ __attribute__((used)) const char* partyVivian_weapons[] = {
     "PARTY_WEAPON_PTR_LV3",
 };
 
-/**
- * Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting them in
- * `*num`.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** Fills the command menu's list with the moves of the partner's rank, from entry `*num` on; counts them in `*num`. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyVivianMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyVivian_weapons);
 }
@@ -76,8 +73,9 @@ data::BATTLEDATA vivian_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_vivian("PARTY_VIVIAN_BASIC_PARAM", 0x2000004, "PARTY_VIVIAN_REGIST_STATUS", 2,
-                              "unitpartsdata_Party_Vivian", "partyVivian_init_event", vivian_data_table);
+data::UNITFIXDATA unit_vivian("PARTY_VIVIAN_BASIC_PARAM", UNITATTR_Fly | UNITATTR_HPGaugeOff,
+                              "PARTY_VIVIAN_REGIST_STATUS", 2, "unitpartsdata_Party_Vivian", "partyVivian_init_event",
+                              vivian_data_table);
 
 }  // namespace party
 }  // namespace unit

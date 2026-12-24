@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::AuroraSheetComponent (RTTI name): sets the constants of the shapes of a model whose material uses the
+// gfx::AuroraSheetComponent: sets the constants of the shapes of a model whose material uses the
 // "aurora_sheet" shader archive. The model's component factory makes it. Member names are invented.
 
 #include <string>

@@ -19,16 +19,16 @@ namespace fld {
 namespace item {
 
 // The bit of Chr::m_StatusFlags that keeps Mario from touching the item.
-const u32 ITEM_STATUS_NO_TOUCH = 0x10000;
+const u32 ITEM_STATUS_NO_TOUCH = chr::STATUS_NO_TOUCH;
 // The material of the floor under the item that makes it fall into water.
-const u32 ITEM_WATER_FALL_MATERIAL = 99;
+const u32 ITEM_WATER_FALL_MATERIAL = collision::hit::MATERIAL_WATERDEEP;
 // The bits of Chr::m_HitPlaceFlags and m_ReactionFlags that block a touch.
 const u32 ITEM_TOUCH_BLOCK_MASK =
     collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE | collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE;
 
 /** The field's clock runs (the frame is not paused). */
 inline bool IsFieldClockRunning() {
-    return sys::time::g_TimeManager->m_Timers[2].m_Rate > 0.0f;
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate > 0.0f;
 }
 
 /**
@@ -38,7 +38,7 @@ inline bool IsFieldClockRunning() {
 inline void StartVanish(Item* item) {
     Item::Vanish& vanish = item->m_Vanish;
     vanish.timer.elapsed = 0;
-    vanish.active = item->m_VanishState == 1;
+    vanish.active = item->m_VanishType == VANISH_TYPE_TIME;
     if (vanish.active) {
         f32 frames = item->m_VanishFrames;
         f32 limit = frames > 0.0f ? frames : 340.0f;
@@ -66,7 +66,7 @@ inline bool IsTouchedByMarioUnblocked(Item* item) {
         return false;
     }
     // In the plane mode Mario takes only the items used at once, unless the item takes any state.
-    if ((item->m_ItemFlags & ITEM_FLG_FORCE_TOUCH_GET) == 0 && item->m_GetEventType != 0) {
+    if ((item->m_ItemFlags & ITEM_FLG_FORCE_TOUCH_GET) == 0 && item->m_GetEventType != GET_EVENT_NONE) {
         player::Player* mario = player::g_Manager->find("mario");
         if (mario != nullptr) {
             if (!mario->canAct()) {
@@ -93,7 +93,7 @@ inline bool IsTouchedByMario(Item* item) {
  * window is not opening.
  */
 inline bool CanGetNow(Item* item) {
-    if (item->m_GetEventType != 0 && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) != 0) {
+    if (item->m_GetEventType != GET_EVENT_NONE && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) != 0) {
         return false;
     }
     if (pouch::g_PouchData->hp < 1) {

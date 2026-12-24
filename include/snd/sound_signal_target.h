@@ -3,9 +3,8 @@
 // The interfaces through which the sound library asks the outside world about sound signals
 // (class names from RTTI; the effect, fade and menu code implement them): the object a signal
 // follows (SoundSignalTarget), an effect emitter it follows (SoundSignalEffectEmitter), the effect
-// a signal starts (EffectTarget) and the factory of those effects (IEffectSignal). The slot names
-// follow what the overrides do (docs/NAME_PROVENANCE.md). The defaults are inline, so the first
-// user's copy serves every class that keeps them.
+// a signal starts (EffectTarget) and the factory of those effects (IEffectSignal). The function names
+// follow what the overrides do (docs/NAME_PROVENANCE.md).
 
 #include "snd/fnd/vec3.h"
 #include "snd/handle_ptr.h"

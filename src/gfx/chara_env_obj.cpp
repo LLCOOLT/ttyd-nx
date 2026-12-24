@@ -1,4 +1,5 @@
-// gfx::CharaEnvObj.
+// gfx::CharaEnvObj: looks up the character effect textures ("Cmn_CharacterRainbow", "Cmn_MAR_gold") each
+// frame and keeps the two samplers they are read with. It draws nothing itself.
 
 #include "gfx/chara_env_obj.h"
 

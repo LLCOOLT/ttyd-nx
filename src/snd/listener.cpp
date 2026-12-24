@@ -11,9 +11,7 @@ namespace snd {
 // Where a disabled listener is.
 static const f32 DISABLED_HEIGHT = -100000.0f;
 
-// FAKE: m_Surround is copied from a temporary: its lifetime markers sit between the
-// m_Target store and m_Surround's zeroing, so the two zero runs stay apart and the late stores keep
-// &m_Surround as their base.
+// FAKE: m_Surround is copied from a temporary, which only keeps its clears apart from those before it.
 Listener::Listener(Manager* owner, const char* name, s32 index, s32 type)
     : Obj(owner, name), m_Node(), m_Target(nullptr),
       m_Surround(static_cast<const data::SurroundData&>(data::SurroundData())), m_Front(0.0f, 0.0f, -1.0f), m_TargetPos(),
@@ -38,12 +36,14 @@ Listener::~Listener() {
     m_Target = nullptr;
 }
 
+/** Gives it back to the manager; nothing to do each frame. */
 void Listener::Release() {
     m_Owner->ReleaseListener(this);
 }
 
 void Listener::Update() {}
 
+/** Moves the parameters on by `frames`, or takes those of the listener it follows. */
 void Listener::UpdateParam(f32 frames) {
     Listener* follow = m_Follow.Get<Listener>();
     if (follow == nullptr) {
@@ -63,6 +63,7 @@ void Listener::UpdateParam(f32 frames) {
     m_Surround = follow->m_Surround;
 }
 
+/** Sends the surround data to the back end if it changed, and the position. */
 void Listener::Apply() {
     if (m_SurroundChanged) {
         m_SurroundChanged = false;
@@ -77,6 +78,7 @@ void Listener::Apply() {
     m_Target->UpdateMatrix(this);
 }
 
+/** The back end's distances and the surround scales. */
 f32 Listener::GetInteriorSize() const {
     return m_Target->GetInteriorSize();
 }
@@ -93,6 +95,7 @@ f32 Listener::GetHeightScale() const {
     return m_Surround.heightScale;
 }
 
+/** Hears again, or stops hearing. */
 void Listener::Enable() {
     m_Disabled = false;
 }
@@ -101,6 +104,7 @@ void Listener::Disable() {
     m_Disabled = true;
 }
 
+/** The position; a disabled listener is far below everything. */
 void Listener::GetPos(f32& x, f32& y, f32& z) const {
     if (m_Disabled) {
         x = 0.0f;
@@ -138,6 +142,7 @@ void Listener::SetPos(const fnd::Vec3& pos) {
     m_Interpolate = false;
 }
 
+/** The direction it faces. */
 void Listener::SetFront(f32 x, f32 y, f32 z) {
     m_Front.x = x;
     m_Front.y = y;
@@ -145,6 +150,7 @@ void Listener::SetFront(f32 x, f32 y, f32 z) {
     m_Angle = fnd::Angle(0.0f, 0.0f, x, z);
 }
 
+/** Sets the surround data, or the surround data called `name`. */
 void Listener::SetSurround(const data::SurroundData* data) {
     m_Surround = *data;
     m_SurroundChanged = true;

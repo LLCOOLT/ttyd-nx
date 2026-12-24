@@ -4,17 +4,18 @@
 
 #include "wld/chr/handle.h"
 #include "wld/fld/cases/check_hit.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/player/player.h"
 
 namespace wld {
 namespace fld {
 namespace cases {
 
-/** The door shows the access balloon 5. */
+/** The door gets the "open" balloon. */
 void Check_Door::onEntry(Obj* obj) {
     chr::ChrHandle handle = chr::GetFieldHandle(obj->m_Locate, chr::ChrHandle());
     if (chr::Chr* door = handle.get()) {
-        door->setAccessBalloonType(5, 0);
+        door->setAccessBalloonType(ACTION_BALLOON_TYPE_OPEN, 0);
     }
 }
 

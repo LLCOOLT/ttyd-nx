@@ -1,4 +1,5 @@
-// The battle unit data file enemy/gullible_nokotarou: fixed data for the battle data module.
+// The battle unit data file enemy/gullible_nokotarou (Koops on the side of the fake Mario): fixed data for
+// the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +16,7 @@ data::BATTLEDATA gullible_nokotarou_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gullible_nokotarou("ENEMY_GULLIBLE_NOKOTAROU_BASIC_PARAM", 0x10000000,
+data::UNITFIXDATA unit_gullible_nokotarou("ENEMY_GULLIBLE_NOKOTAROU_BASIC_PARAM", UNITATTR_Noncombatant,
                                           "ENEMY_GULLIBLE_NOKOTAROU_REGIST_STATUS", 1, "gullibleNokotarou_parts",
                                           "gullibleNokotarou_init_event", gullible_nokotarou_data_table);
 

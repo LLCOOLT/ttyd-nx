@@ -99,7 +99,7 @@ struct Rule {
     const char* msg[3][2];
 };
 
-/** The rules. Neither static nor const: the original searches the table at run time. */
+/** The rules. Neither static nor const: the game searches the table at run time. */
 Rule s_Rules[19] = {
     {18, 3, 3, {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
     {18, 5, 5, {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
@@ -124,8 +124,8 @@ Rule s_Rules[19] = {
 
 /** The fighter table for the story so far. */
 static inline const FighterData* GetFighters() {
-    // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's
-    // CompareEvent): an object that is never set gives that.
+    // FAKE: CompareNo never reads its object and main passes none, as in CompareEvent of ui/hud/win_main.cpp;
+    // an object that is never set gives that.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
         return s_Fighters;
@@ -161,7 +161,8 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
 /** The name of fighter `index` of the ranking's list, or "". */
 const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
     s32 n = 0;
-    // FAKE: a 64-bit counter and a 32-bit index for the found entry (as in GetListFighterSelectMsg).
+    // FAKE: a 64-bit counter, and a 32-bit index for the entry that was found (as in
+    // GetListFighterSelectMsg).
     for (s64 i = 0; i < g_Ranking.count; i++) {
         if (IsListed(g_Ranking.fighters[i], exhibition)) {
             if (n == index) {
@@ -176,9 +177,8 @@ const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
 /** The message for choosing fighter `index` of the ranking's list, or "". */
 const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
     s32 n = 0;
-    // FAKE: a 64-bit counter and a 32-bit index for the found entry. Main zero-extends the index
-    // after the table lookup (its own extension); with one s32 counter the return reuses the
-    // loop's extension, which is computed before the lookup's calls.
+    // FAKE: a 64-bit counter, and a 32-bit index for the entry that was found; with one counter the index
+    // would be widened before the lookup.
     for (s64 i = 0; i < g_Ranking.count; i++) {
         if (IsListed(g_Ranking.fighters[i], exhibition)) {
             if (n == index) {
@@ -246,7 +246,10 @@ s32 tou_main::GetListFighterNo(s32 index) {
     return -1;
 }
 
-/** How far the story of the arena is, 0 to 4. */
+/**
+ * How far the story of the arena is. 0: before the event STG3_04, 1: from it on, 2: from STG3_32 on,
+ * 3: Mario has been back in Rogueport, 4: he may fight again.
+ */
 u32 tou_main::GetArenaPhase() {
     if (pouch::g_Switch->getGswf("GSWF_TOU_05_RE_REENTRY")) {
         return 4;
@@ -264,9 +267,8 @@ u32 tou_main::GetArenaPhase() {
 }
 
 /** Marks the points as set up and who joins the ranking at this point of the story. */
-// FAKE: inline helper: inlined, its blocks follow the arena phase test in order, so the early-phase
-// joins fall through after `cmp #2; b.hi` as in main; written in rankingInit they come after the
-// loop's exit block and the branch is reversed (`cmp #3; b.hs`).
+// FAKE: a helper of its own: inlined, its blocks follow the tests in order; written in rankingInit they come
+// after the end of the loop.
 static inline void JoinLaterFighters() {
     pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
 
@@ -607,8 +609,8 @@ static void evt_rankingReset() {
     as::Context::current()->done();
 }
 
-// The battle group of the fighter `index` (its btlID), searched without an end check.
-// FAKE: always_inline: main has the search inside each caller.
+/** The battle group of the fighter `index` (its btlID), searched without an end check. */
+// FAKE: always_inline: the game has the search inside each caller.
 __attribute__((always_inline)) static inline const wld::btl::data::BattleGroupData* FindFighterGroup(s32 index) {
     const char* btlID = GetFighters()[index].btlID;
     fs::ElfFile* file = wld::btl::data::g_DisposRes.get() != nullptr
@@ -758,7 +760,7 @@ struct RuleWeights {
     const char* league;
     s32 weights[19];
 };
-/** Neither static nor const: the original reads the weights in the draw's loop. */
+/** Neither static nor const: the game reads the weights in the draw's loop. */
 RuleWeights s_RuleWeights[43] = {
     {"ゴールド・ホーク", "一部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10}},
     {"トゲノコエース", "一部リーグ", {0, 0, 10, 0, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 0, 0, 10, 0}},
@@ -811,9 +813,8 @@ static const s32 RULE_EXHIBITION = 18;
 static const s32 RULE_HISTORY_NUM = 20;
 
 /** The sum of a team's 19 rule weights. */
-// FAKE: not a function of main (no symbol in either; always inlined into evt_tou_get_rule_info). A
-// function of its own so that its loop is unrolled before it is inlined: the caller's Reassociate
-// then rewrites the whole chain (main's `add total, total, weight`).
+// FAKE: a function of its own, so that its loop is written out before it is inlined; the sum is then added up
+// in the game's order.
 static inline s32 GetRuleWeightTotal(const s32* weights) {
     s32 total = 0;
     for (s32 i = 0; i < 19; i++) {
@@ -1103,7 +1104,7 @@ static s32 evt_tou_get_exhibition_list_size() {
     as::Context::current()->done();
     s32 size = 0;
     // FAKE: the guard keeps the list's load out of the count's block, so the two are addressed
-    // separately as in main
+    // separately as in the game
     if (tou_main::g_Ranking.count > 0) {
         const tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
         for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
@@ -1115,7 +1116,6 @@ static s32 evt_tou_get_exhibition_list_size() {
     }
     return size;
 }
-
 
 /** The script API of namespace `tou_main`. */
 static as::RegisterGlobalFunction s_rankingInit("tou_main", asFUNCTION(rankingInit), "void rankingInit()");

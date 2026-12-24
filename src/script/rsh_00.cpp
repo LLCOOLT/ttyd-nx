@@ -15,20 +15,21 @@
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "snd/handle_ptr.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/fld/nannpc.h"
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace rsh_00 {
 
-/** The moamoas' hooks of the crowd. */
+/** The little Smorgs' hooks of the crowd. */
 HIDDEN void initMoamoa();
 HIDDEN void updateMoamoa();
 
-/** A moamoa of the crowd (0x40 bytes). */
+/** A little Smorg of the crowd (0x40 bytes). */
 struct Moamoa {
     u16 m_Flags;      // MOAMOA_FLAG_*
     s16 m_Seq;        // its step, MOAMOA_SEQ_* (evt_moamoa_set_seq_all)
@@ -46,7 +47,7 @@ struct Moamoa {
 // m_Flags of a Moamoa: it has appeared, turned to -45 degrees (evt_moamoa_set_one).
 const u16 MOAMOA_FLAG_APPEARED = 1;
 
-// m_Seq of a Moamoa.
+// m_Seq of a little Smorg.
 const s16 MOAMOA_SEQ_WAIT = 0;    // hidden
 const s16 MOAMOA_SEQ_DELAY = 1;   // picks a delay
 const s16 MOAMOA_SEQ_PAUSE = 2;   // waits it out and picks a direction
@@ -64,7 +65,7 @@ struct MoamoaAnim {
     s32 m_Num;        // 0x2c: the number of entries
 };
 
-/** The moamoas; the crowd's hooks allocate them. */
+/** The little Smorgs; the crowd's hooks allocate them. */
 struct MoamoaWork {
     u8 pad_0[0x4];
     s32 m_Count;
@@ -77,7 +78,7 @@ extern __attribute__((visibility("hidden"))) MoamoaWork* g_MoamoaWork;
 
 }  // namespace rsh_00
 
-/** The moamoas of the crowd, ended by a null entry. */
+/** The little Smorgs of the crowd, ended by a null entry. */
 static wld::fld::nannpc::Entry s_Entries[] = {
     {"モアモア", "N_WaitC1", 0.0f},
     {"モアモア", "N_WaitC1", 2.0f},
@@ -102,7 +103,7 @@ static wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-/** Sets up the moamoa crowd of the map, sized after the map. */
+/** Sets up the crowd of little Smorgs of the map, sized after the map. */
 static void ExtEntry() {
     s32 num;
     const char* map = pouch::g_PouchData->mapName.c_str();
@@ -124,8 +125,8 @@ static void ExtEntry() {
 }
 
 /**
- * Makes moamoa `no` appear at `pos` (step 3), with its sound; the first time, its crowd NPC is turned to -45
- * degrees.
+ * Makes little Smorg `no` appear at `pos` (step 3), with its sound; the first time, its crowd NPC is turned to
+ * -45 degrees.
  */
 static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
     rsh_00::Moamoa* moamoas = rsh_00::g_MoamoaWork->m_Moamoas;
@@ -146,7 +147,7 @@ static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-/** Brings every moamoa at least to step `seq`. */
+/** Brings every little Smorg at least to step `seq`. */
 static void evt_moamoa_set_seq_all(s32 seq) {
     rsh_00::MoamoaWork* work = rsh_00::g_MoamoaWork;
     rsh_00::Moamoa* moamoa = work->m_Moamoas;
@@ -180,10 +181,10 @@ static inline void SetMoamoaAnim(rsh_00::Moamoa* moamoa, const char* chr, const 
     }
 }
 
-/** Hides crowd NPC `npc` under the map and sets moamoa `moamoa` waiting with its animation. */
+/** Hides crowd NPC `npc` under the map and sets little Smorg `moamoa` waiting with its animation. */
 static inline void ResetMoamoa(wld::fld::nannpc::MassNpc* npc, rsh_00::Moamoa* moamoa) {
     npc->mtx = math::Mtx43::Identity();
-    npc->flags |= 5;
+    npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_ShadowOff;
     npc->setRotate = true;
     moamoa->m_Flags = 0;
     moamoa->m_Seq = rsh_00::MOAMOA_SEQ_WAIT;
@@ -200,7 +201,7 @@ static inline void WithAnimNames(F f) {
 }
 
 /**
- * Sets up the moamoas: groups of 80 in blocks at the map's places (the first 35 of each in a 7-wide grid),
+ * Sets up the little Smorgs: groups of 80 in blocks at the map's places (the first 35 of each in a 7-wide grid),
  * and on rsh_00 the rest on the slope past x 37.5, already turned.
  */
 void rsh_00::initMoamoa() {
@@ -245,8 +246,8 @@ void rsh_00::initMoamoa() {
     MoamoaWork* work = g_MoamoaWork;
     work->m_Moamoas = static_cast<Moamoa*>(moamoas);
     for (s32 i = 0; i < work->m_Count; i++) {
-        // FAKE: main's loop stores the handle's index before its serial; Handle() stores the
-        // serial first (the FakeTag constructor and Invalidate give the same empty handle).
+        // FAKE: the handle is built with its index first and its serial number second; Handle() does it the
+        // other way round.
         snd::Handle* se = new (&work->m_Moamoas[i].m_Se) snd::Handle(snd::Handle::FakeTag());
         se->Invalidate();
     }
@@ -331,7 +332,7 @@ void rsh_00::initMoamoa() {
 }
 
 /**
- * Moves the moamoas through their steps (a delay, a pause, a pop out of their place over 40 frames), then
+ * Moves the little Smorgs through their steps (a delay, a pause, a pop out of their place over 40 frames), then
  * picks each changed animation's pose.
  */
 void rsh_00::updateMoamoa() {

@@ -10,8 +10,8 @@ namespace hid {
  * One frame of the pad: reads the buttons and sticks, and works out which buttons were pressed, let go or
  * repeat.
  */
-// FAKE: the sticks pointer is taken before the source select so that its add comes first, and hold is
-// 8-aligned so that it sits at sp+0x18 as in main.
+// FAKE: the sticks' address is taken before the source is chosen, and hold is aligned to 8 bytes: the original's
+// order and place on the stack.
 void BasePad::update() {
     auto* sticks = &m_Sticks;
     BasePad* source = m_Source != nullptr ? m_Source : this;

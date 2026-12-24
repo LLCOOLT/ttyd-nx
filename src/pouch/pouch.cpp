@@ -31,7 +31,7 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// Kept (possibly original): instantiated in src/pouch/switch.cpp, where main places them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the game has them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 
@@ -869,7 +869,7 @@ void PouchData::openMail(const std::string& id) {
     lookMail(id);
 }
 
-/** Marks mail `id` as seen and tells whether it was. */
+/** Marks mail `id` as seen. */
 void PouchData::lookMail(const std::string& id) {
     if (isMailLook(id)) {
         return;
@@ -952,7 +952,7 @@ bool PouchData::unequipBadge(const char* id) {
     return false;
 }
 
-// FAKE: keeps the out-of-line copy emitted while callers inline from pouch.h.
+// FAKE: the game also has getHammerLv as a function of its own; this use of its address makes the compiler write it.
 __attribute__((used)) static s32 (PouchData::*const sKeepGetHammerLv)() = &PouchData::getHammerLv;
 
 /**
@@ -999,7 +999,7 @@ void PouchData::revisePartyParam() {
         s32 base = s_PartyMaxHp[id][member.lv];
         member.maxHpBase = base;
         s32 newMaxHp = count * 5 + base;
-        // FAKE: keeps the sum i32 so the hp compare folds sxth.
+        // FAKE: only changes how the comparison below is worked out.
         FAKE_VALUE(newMaxHp);
         member.maxHp = newMaxHp;
         if (member.hp > static_cast<s16>(newMaxHp)) {
@@ -1039,7 +1039,8 @@ s32 GetExPartyId(const char* name) {
     return 0;
 }
 
-// FAKE: noinline keeps link-time optimisation from importing it into party::GetPartyNameLabel.
+/** The message label of partner `id`'s name (the Yoshi's from getYoshiName). */
+// FAKE: noinline: party::GetPartyNameLabel calls it.
 __attribute__((noinline)) const char* PouchData::getPartyName(s32 id) {
     if ((u32)id >= PARTY_COUNT) {
         return "不明";
@@ -1050,7 +1051,8 @@ __attribute__((noinline)) const char* PouchData::getPartyName(s32 id) {
     return s_PartyLabels[id];
 }
 
-// FAKE: noinline keeps link-time optimisation from importing it into pouch::GetYoshiName.
+/** The message label of the Yoshi's name: the one it was given when it can be shown, else the default. */
+// FAKE: noinline: pouch::GetYoshiName calls it.
 __attribute__((noinline)) const char* PouchData::getYoshiName() {
     return YoshiNameLabel(*this);
 }
@@ -1088,7 +1090,7 @@ void PouchData::setYoshiName(const char* name, bool registerFont) {
     }
 }
 
-/** Whether the W emblem is equipped, and whether both the L and W emblems are. */
+/** Whether the W Emblem is equipped. */
 bool PouchData::isWEmblemEquipped() {
     return equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0;
 }
@@ -1232,15 +1234,15 @@ PouchData& PouchData::operator=(const PouchData& other) {
     return *this;
 }
 
-// FAKE: noinline keeps link-time optimisation from inlining PouchStatus::~PouchStatus into PouchData::~PouchData.
+// FAKE: noinline: PouchData's destructor calls it.
 __attribute__((noinline)) PouchStatus::~PouchStatus() = default;
 
-// FAKE: noinline keeps link-time optimisation from inlining PouchStatus::operator= into PouchData::operator=.
+// FAKE: noinline: PouchData::operator= calls it.
 __attribute__((noinline)) PouchStatus& PouchStatus::operator=(const PouchStatus& other) = default;
 
 PouchData::YuugijouWork::~YuugijouWork() = default;
 
-// FAKE: noinline keeps link-time optimisation from inlining YuugijouWork::operator= into PouchData::operator=.
+// FAKE: noinline: PouchData::operator= calls it.
 __attribute__((noinline)) PouchData::YuugijouWork& PouchData::YuugijouWork::operator=(const YuugijouWork& other) = default;
 
 /** Clears the records. */
@@ -1309,7 +1311,7 @@ void PouchData::initWork() {
     u8* yearPtr = reinterpret_cast<u8*>(&year);
     std::memset(yearPtr, 0, 4);
     s64 smOff = offsetof(PouchData, startMode);
-    // FAKE: an empty asm hides `smOff` from the optimiser and reads `yearPtr`, which keeps it live up to here.
+    // FAKE: an empty asm that only chooses registers.
     asm("" : "+r"(smOff) : "r"(yearPtr));
     std::memset(yearPtr + 3, 0, 4);
     gobjItemCount = 0;
@@ -1323,14 +1325,14 @@ void PouchData::initWork() {
     countDown.minAngle = 0.0f;
     countDown.lastTick = 0;
     reinterpret_cast<u8*>(this)[smOff] = START_LOAD_GAME;
-    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+    // FAKE: an empty asm that keeps the code before and after it apart.
     FAKE_BARRIER();
     std::strcpy(gswEvent, "STG0_00");
 }
 
 /**
- * 1.0.1 also repairs older saves (936 bytes, was 412 in 1.0.0; data/version_diff.csv): a save in gra_02
- * without the item for rolling starts at a fixed position, and flags of the chapter 2 maps mri_08 and mri_09
+ * Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches cleared, and HP is at
+ * least 1. 1.0.1 also repairs older saves: a save in gra_02 without the item for rolling starts at a fixed position, and flags of the chapter 2 maps mri_08 and mri_09
  * are set again: the key's at STG2_18, STG2_19 and STG2_19_01, all three from STG2_20 on.
  */
 void PouchData::upgrade() {
@@ -1479,7 +1481,7 @@ bool IsGswEventReached(const as::string& name) {
 #endif
 
 /**
- * Recompute Mario's and the partners' stats from levels and badges. Resets the pouch for a new game: the
+ * Resets the pouch for a new game: the
  * switches, Mario's status and belongings, the work and the clocks, then the boots, the hammer and the
  * stats (both parameters are unused).
  */
@@ -1589,6 +1591,6 @@ void BattleSetData::clear() {
 }  // namespace btl
 }  // namespace wld
 
-// Kept (possibly original): main's PouchData::operator= calls this out of line.
+// Kept (possibly original): an explicit instantiation: PouchData::operator= calls this.
 template void std::vector<pouch::BoundingShapePositions::Entry>::assign<pouch::BoundingShapePositions::Entry*>(
     pouch::BoundingShapePositions::Entry*, pouch::BoundingShapePositions::Entry*);

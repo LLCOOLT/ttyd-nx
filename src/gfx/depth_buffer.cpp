@@ -1,4 +1,4 @@
-// gfx::DepthBuffer.
+// gfx::DepthBuffer: a depth and stencil texture that can be drawn into.
 
 #include "gfx/texture.h"
 

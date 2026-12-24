@@ -1,4 +1,4 @@
-// The battle unit data file enemy/karon: fixed data for the battle data module.
+// The battle unit data file enemy/karon (Dry Bones): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -22,8 +22,8 @@ data::BATTLEDATA karon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_karon("ENEMY_KARON_BASIC_PARAM", 0x10000, "ENEMY_KARON_REGIST_STATUS", 6, "btl_karon_parts",
-                             "btl_karon_init_event", karon_data_table);
+data::UNITFIXDATA unit_karon("ENEMY_KARON_BASIC_PARAM", UNITATTR_Undead, "ENEMY_KARON_REGIST_STATUS", 6,
+                             "btl_karon_parts", "btl_karon_init_event", karon_data_table);
 
 }  // namespace enemy
 }  // namespace unit

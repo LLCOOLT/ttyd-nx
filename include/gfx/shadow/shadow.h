@@ -35,7 +35,7 @@ static_assert(sizeof(Edge) == 0x20, "Edge layout");
 
 class Shadow : public Finalizer {
 public:
-    // FAKE: noinline: gfx::DepthShadowObj's constructor calls the copy its file emits.
+    // FAKE: noinline, so that it stays a call.
     __attribute__((noinline)) explicit Shadow(Manager* manager) : m_Manager(manager) {}
 
     /**

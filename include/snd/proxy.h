@@ -179,7 +179,7 @@ public:
     virtual void PrintError(const char* format, ...) = 0;
     /**
      * Told when a voice starts playing (64), and the occlusion of a voice (65).
-     * Unknown: ProxySnd's GetVoiceOcclusion also reads an f32 in s0, which no caller is seen to pass.
+     * Unknown: ProxySnd's GetVoiceOcclusion also reads a float argument that no caller is seen to pass.
      */
     virtual void OnVoiceStart(Voice* voice) = 0;
     virtual f32 GetVoiceOcclusion(Voice* voice) = 0;

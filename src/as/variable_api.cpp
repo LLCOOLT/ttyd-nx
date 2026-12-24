@@ -10,7 +10,7 @@
 
 namespace as {
 
-// The run control bits (as::Context::m_RunCtrl): what a context is held by.
+// The run control bits (as::Context::m_RunCtrl): what part of the game holds a context.
 static const s32 AS_RUNCTRL_LEVEL1 = 0x1;
 static const s32 AS_RUNCTRL_FIELD = 0x2;
 static const s32 AS_RUNCTRL_FIELD_ENEMY = 0x4;

@@ -51,7 +51,8 @@ void CCollisionScene::CreateFaceLists(u32 dimension) {
     }
 }
 
-// FAKE: only forwards; the link inlines it into CFaceHitQuery::HitCapsule.
+/** Calls HitCapsuleTriangle. */
+// FAKE: it stands in this file so that it is inlined into CFaceHitQuery::HitCapsule only at the link.
 bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
                          const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                          const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
@@ -59,8 +60,9 @@ bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) Capsu
     return HitCapsuleTriangle(radius, height, hit, velocity, a, b, c, normal, up);
 }
 
-// FAKE: the four lookups below are out of line here because main inlined them into
-// SetDisableMeshCollision at the link only; it has no copies of them, and their unit is a guess.
+/** The index of the shape `name` in each list (this data's shapes only), or -1. */
+// FAKE: the four lookups below stand in this file so that they are inlined into SetDisableMeshCollision only at
+// the link; the game has no copies of them.
 s32 CBShapeData::FindAabb(const char* name) const {
     for (u32 i = 0; i < m_Aabbs.m_Count; i++) {
         if (strcmp(m_NamePool + m_NameOffsets[i], name) == 0) {

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ColorMetalEffectRenderer (RTTI names): draws the scene's elements of shader type 0x1c (the
+// gfx::ColorMetalEffectRenderer: draws the scene's elements of RENDER_CATEGORY_COLOR_METAL (the
 // colour-metal coating) nearest first, with a rainbow lookup texture scrolled over 60 frames and a metallic
 // normal map. Member names are invented.
 
@@ -24,8 +24,6 @@ static_assert(offsetof(FrameRateSource, m_FrameRate) == 0x10, "FrameRateSource l
 
 class ColorMetalEffectRenderer : public RenderObj {
 public:
-    // The shader type of the elements drawn.
-    static const s32 SHADER_TYPE = 0x1c;
 
     /** The constants (0x10 bytes, slot 0xc of the pixel stage). */
     struct Constants {

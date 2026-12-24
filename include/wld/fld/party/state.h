@@ -11,7 +11,7 @@
 #include "wld/fld/party/party.h"
 
 // The base state's vtable is the manager's (src/wld/fld/party/party_state_manager.cpp).
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the game.
 extern template class wld::base::State<wld::fld::party::Party>;
 
 namespace wld {

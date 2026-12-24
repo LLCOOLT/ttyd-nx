@@ -70,6 +70,18 @@ static_assert(offsetof(UIRepeatDlyLv, m_Base) == 0x1f0, "UIRepeatDlyLv layout");
 static_assert(offsetof(UIRepeatDlyLv, m_Key2Glow) == 0x254, "UIRepeatDlyLv layout");
 static_assert(offsetof(UIRepeatDlyLv, m_State) == 0x4b0, "UIRepeatDlyLv layout");
 
+/**
+ * ACWork::m_Params[0] of the command (ac::RepeatDlyLvMain): what is mashed. 2 to 5 are B, X, Y and R, 6 and 8 the
+ * stick to the left; two keys are pressed in turn.
+ */
+const s32 REPEAT_DLY_LV_KEY_A = 1;
+const s32 REPEAT_DLY_LV_KEY_STICK_FLICK = 7;  // the stick to the left, counted as it is let go
+const s32 REPEAT_DLY_LV_KEY_A_B = 11;
+const s32 REPEAT_DLY_LV_KEY_X_Y = 12;
+const s32 REPEAT_DLY_LV_KEY_STICK_UP_DOWN = 13;
+const s32 REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT = 14;
+const s32 REPEAT_DLY_LV_KEY_L_R = 15;
+
 /** UIRepeatDlyLv::m_State: off, shown, closing. */
 const s32 REPEAT_DLY_LV_STATE_NONE = 0;
 const s32 REPEAT_DLY_LV_STATE_SHOWN = 1;

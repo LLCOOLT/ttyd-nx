@@ -1,8 +1,7 @@
 #pragma once
 
 // The road the field camera follows (wld::cam::RoadData and its curves, wld::cam::CRCurve; the class names
-// are the game's). The map loads it; the gmap natives switch its curves on and off by name. Member names are
-// invented.
+// are the game's). It comes with the map from a .cam file; scripts switch its curves on and off by name.
 
 #include <functional>
 
@@ -12,10 +11,11 @@
 namespace wld {
 namespace cam {
 
-/**
- * One curve of the road (0x10c bytes; the .cam file's "curve" records, CamCrv_*). Field names
- * are ours; the comments give what the road camera does with each.
- */
+/** The limits that hold a point on a curve (RoadHit::m_LimitFlags, RoadCamState::m_LimitFlags). */
+const u32 ROAD_LIMIT_END = 1 << 0;   // an end of the usable stretch (m_PointA, m_PointB)
+const u32 ROAD_LIMIT_SIDE = 1 << 1;  // the greatest distance to one side (m_LimitA, m_LimitB)
+
+/** One curve of the road (a "curve" record of the .cam file, CamCrv_*). */
 struct CRCurve {
     char m_Name[0x40];
     // The pivot height: the target's (+ m_Height with m_RaiseTarget), or with m_FixedHeight
@@ -28,7 +28,7 @@ struct CRCurve {
     f32 m_Height;          // 0x44
     // Scales the speed of a blend into this curve (0: 1).
     f32 m_BlendSpeed;      // 0x48
-    // Set while the camera ignores the curve (gmap::RoadCurveOff, RoadCurveOn, ...).
+    // Set while the camera ignores the curve (the script functions gmap::RoadCurveOff and RoadCurveOn).
     bool m_IsOff;  // 0x4c
     u8 pad_4d[0x50 - 0x4d];
     // The heading of the camera, degrees, against the curve's normal; m_HeadingOffset is taken
@@ -85,7 +85,7 @@ struct CRCurve {
 static_assert(sizeof(CRCurve) == 0x10c, "CRCurve");
 
 /**
- * An animation curve of the road (0x20 bytes, the file's "animCurve"): "d..." gives m_Count
+ * An animation curve of the road (the file's "animCurve"): a type "d..." gives m_Count
  * values, linear between them; "s..." m_Count value and step pairs, linear to the next value
  * where the step is 0 and held where it is not. Sampled over m_Min to m_Max.
  */
@@ -108,10 +108,10 @@ struct RoadProjection {
 };
 
 /**
- * A play model (0x70 bytes; the file's "playShape" records, PlyMdl_*): a volume of triangle
- * strips. Under the probe it can start a search for the curve (RoadReset with recoverPlaySearch),
- * and leaving one with m_HoldBlend makes the blend to the next curve run as the target walks.
- * gmap::RoadPlayModelOff/On hide and show them (g_HiddenPlayModels).
+ * A play model (a "playShape" record of the file, PlyMdl_*): a volume of triangle strips the
+ * player walks through. It is there to change curves smoothly: while the target is over one the
+ * camera keeps its curve, and leaving one with m_HoldBlend makes the blend to the next curve run
+ * only as far as the target walks. Scripts hide and show them (g_HiddenPlayModels).
  */
 struct RoadPlayModel {
     char m_Name[0x58];
@@ -134,8 +134,9 @@ struct RoadStrip {
 };
 
 /**
- * A point of a curve, a clamp outline or a floor shape. The first half of a curve's points are its positions; the second
- * half, as many, are its directions on the ground (x, z) with the curve's parameter at that point in y.
+ * A point of a curve, a clamp outline or a floor shape. The first half of a curve's points are its positions;
+ * the second half, as many, are its directions on the ground (x, z) with the curve's parameter at that point
+ * in y.
  */
 struct RoadVertex {
     f32 x;
@@ -144,8 +145,9 @@ struct RoadVertex {
 };
 
 /**
- * A floor shape of a curve (CamCol_*) or a clamp outline (CamClp_*): 0x68 bytes. A shape's strips
- * are in RoadData::m_Strips over m_Vertices; an outline's points are in m_CurvePoints.
+ * A floor shape of a curve (CamCol_*) or a clamp outline (CamClp_*). A shape's strips are in
+ * RoadData::m_Strips over m_Vertices. An outline's points are in m_CurvePoints instead:
+ * m_StripStart is the first one, m_StripCount their number.
  */
 struct RoadGroup {
     u8 pad_0[0x58];
@@ -157,7 +159,7 @@ struct RoadGroup {
 static_assert(sizeof(RoadGroup) == 0x68, "RoadGroup layout");
 static_assert(offsetof(RoadGroup, m_StripCount) == 0x64, "RoadGroup layout");
 
-/** Where a point meets a curve (the GC game's CamRoadHit; 0x24 bytes). */
+/** Where a point meets a curve (the GameCube game's CamRoadHit). */
 struct RoadHit {
     // The curve's parameter at the projected point (0 at one end, 1 at the other).
     f32 m_T;          // 0x00
@@ -168,11 +170,12 @@ struct RoadHit {
     f32 m_Pos[2];     // 0x0c
     f32 m_Normal[2];  // 0x14
     s32 m_Segment;    // 0x1c
-    // The side limits that held the point (bit 0 limit A, bit 1 limit B).
+    // The limits that held the point (ROAD_LIMIT_*).
     u32 m_LimitFlags; // 0x20
 };
 static_assert(sizeof(RoadHit) == 0x24, "RoadHit");
 
+/** The road of a map: its curves, their floor shapes and outlines, and the play models. */
 class RoadData {
 public:
     /**
@@ -184,7 +187,7 @@ public:
                       bool exclusive) const;
     /**
      * The same over the play models, by index. The name test is inverted: the models whose names differ count
-     * as the matches.
+     * as the matches (docs/KNOWN_GAME_BUGS.md).
      */
     bool forEachPlayModel(const char* name, const std::function<void(int, bool)>& func, bool startWith,
                           bool exclusive) const;
@@ -196,11 +199,11 @@ public:
     /** Sets the Y rotation offset of the matching curves. */
     void CurveSetOffsetRotateY(const char* name, f32 deg, bool startWith);
 
-    /** The hit of `pos` on `curve` and on its sub-curves. */
+    /** The projection of `pos` on `curve`, kept inside the curve's clamp outline; false when there is none. */
     bool hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hit) const;
     /**
-     * The projection of `pos` on a curve (`mode` 0) or on a clamp outline (mode 1), the GC game's
-     * collisionCurve.
+     * The projection of `pos` on a curve (`mode` 0) or on a clamp outline (mode 1); false when it lies beside
+     * every segment.
      */
     bool collisionCurve(s32 mode, const void* curve, const math::Vec3* pos, RoadHit* out) const;
 
@@ -214,8 +217,8 @@ public:
     u8 pad_ec[0xf0 - 0xec];
     const RoadProjection* m_Projection;  // 0xf0
     CRCurve* m_Curves;  // 0xf8
-    // The geometry: the groups (0x68 bytes each), the strips, the curve points, the vertices
-    // and the strip indices.
+    // The geometry: the floor shapes, the strips, the curve points, the vertices and the strip
+    // indices.
     const RoadGroup* m_Groups;   // 0x100
     const RoadStrip* m_Strips;   // 0x108
     const RoadVertex* m_CurvePoints;  // 0x110

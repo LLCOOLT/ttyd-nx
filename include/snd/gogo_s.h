@@ -106,7 +106,7 @@ static_assert(offsetof(RayVoice::Entry, m_State) == 0x110, "RayVoice::Entry layo
  */
 class CustomFF : public FF {
 public:
-    /** Out of line for the vtable's sake (see snd::Gobj), inlined by the link. */
+    /** The player with no fanfare running. */
     CustomFF();
     ~CustomFF() override;
     /** Sets the game flag `flag_name`. */

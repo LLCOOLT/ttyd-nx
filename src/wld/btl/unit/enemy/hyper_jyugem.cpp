@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hyper_jyugem: fixed data for the battle data module.
+// The battle unit data file enemy/hyper_jyugem (Dark Lakitu): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -18,8 +18,9 @@ data::BATTLEDATA hyper_jyugem_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hyper_jyugem("ENEMY_HYPER_JYUGEM_BASIC_PARAM", 0x4, "ENEMY_HYPER_JYUGEM_REGIST_STATUS", 2,
-                                    "hyperJyugem_parts", "hyperJyugem_init_event", hyper_jyugem_data_table);
+data::UNITFIXDATA unit_hyper_jyugem("ENEMY_HYPER_JYUGEM_BASIC_PARAM", UNITATTR_Fly,
+                                    "ENEMY_HYPER_JYUGEM_REGIST_STATUS", 2, "hyperJyugem_parts",
+                                    "hyperJyugem_init_event", hyper_jyugem_data_table);
 
 }  // namespace enemy
 }  // namespace unit

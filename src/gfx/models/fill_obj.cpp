@@ -1,4 +1,5 @@
-// gfx::models::FillObj.
+// gfx::models::FillObj: a model object that fills the screen with one colour, drawn with the "final"
+// archive's "fill" shader from a GPU memory of its own ("Pool_FillObj").
 
 #include "gfx/models/fill_obj.h"
 
@@ -31,13 +32,13 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
     element::ElementArg arg;
     arg.m_Name = m_Name;
     arg.m_CollectType = element::COLLECT_LAYER;
-    arg.m_SubType = 2;
+    arg.m_BlendType = element::BLEND_TYPE_TRANSLUCENT;
     arg.m_Depth = m_ElementDepth;
     manager.add(std::move(draw), arg);
     return true;
 }
 
-/** Makes the blend and depth states: mixed over the picture by its alpha. */
+/** Makes the blend and depth states: the colour is mixed over the picture by its alpha. */
 inline void FillObj::initializeStates() {
     {
         nn::gfx::BlendStateInfo info = {};

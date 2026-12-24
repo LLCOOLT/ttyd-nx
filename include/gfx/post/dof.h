@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::post::Dof, the depth of field pass, and gfx::post::EventDof, the one the events drive (RTTI names).
+// gfx::post::Dof, the depth of field pass, and gfx::post::EventDof, the one the events drive.
 // The parameters are named after the property set "dof".
 
 #include <stddef.h>
@@ -21,7 +21,7 @@ class Camera;
 namespace post {
 
 /**
- * The targets of the depth of field's blur, at the screen's size (RTTI name, from
+ * The targets of the depth of field's blur, at the screen's size (from
  * std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
  */
 struct DofBuffer {

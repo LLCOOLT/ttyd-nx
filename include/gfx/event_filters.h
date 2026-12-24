@@ -140,8 +140,8 @@ public:
     void exchangeParams(ParamArchive& archive) override;
 
     /**
-     * Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when none is
-     * picked.
+     * Marks the stencil where the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW are, with its camera;
+     * false when none is picked.
      */
     bool _drawStencil(CommandBuffer& buffer);
 

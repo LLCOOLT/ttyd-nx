@@ -1,4 +1,4 @@
-// The battle unit data file boss/kanbu3: fixed data for the battle data module.
+// The battle unit data file boss/kanbu3 (Lord Crump in chapter 5): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -44,8 +44,8 @@ data::BATTLEDATA bossKanbu3_data_table2[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_kanbu3("ENEMY_KANBU3_BASIC_PARAM", 0, "ENEMY_KANBU3_REGIST_STATUS", 1, "bossKanbu3_parts",
-                              "bossKanbu3_init_event", kanbu3_data_table);
+data::UNITFIXDATA unit_kanbu3("ENEMY_KANBU3_BASIC_PARAM", UNITATTR_NULL, "ENEMY_KANBU3_REGIST_STATUS", 1,
+                              "bossKanbu3_parts", "bossKanbu3_init_event", kanbu3_data_table);
 
 }  // namespace boss
 }  // namespace unit

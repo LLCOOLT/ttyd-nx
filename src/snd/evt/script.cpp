@@ -38,8 +38,7 @@ inline bool Fail(Script* script) {
 
 }  // namespace
 
-// FAKE: the null statement keeps clang from taking the destructor for a trivial one, which would
-// leave out the store of the vtable pointer that the original has.
+// FAKE: the empty statement, so that the compiler does not take the destructor for a trivial one.
 Script::~Script() {
     ;
 }
@@ -49,18 +48,25 @@ Script::Script(Manager* manager, const char* name)
       m_Locals(), m_PlayedVoice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
       m_FirstStep(false), m_Voice(), m_Actor(), m_Slot() {}
 
+/** Parses the script text into steps, line by line. */
 void Script::Parse(const char* text) {
     const char* cursor = text;
     while (*cursor != '\0' && ParseLine(&cursor)) {
     }
 }
 
+/**
+ * The handles an action gives the event's script (m_Voice, m_Slot, m_Actor).
+ */
 void Script::SetVoice(const Handle& voice) { m_Voice = voice; }
 
 void Script::SetSlot(const Handle& slot) { m_Slot = slot; }
 
 void Script::SetActor(const Handle& actor) { m_Actor = actor; }
 
+/**
+ * An argument as the steps store it: "#flag" (an event flag), "$n" (local n) or a number.
+ */
 s32 Script::ParseArg(const char* arg) {
     s32 value = 0;
     if (arg[0] == '$') {
@@ -88,6 +94,7 @@ s32 Script::ReadArg(const char* arg) {
     return value;
 }
 
+/** Appends a step, linking the block ends. */
 void Script::AddFunc(ScriptFuncBase* func) {
     if (m_Begin == nullptr) {
         m_Begin = func;
@@ -111,6 +118,7 @@ void Script::AddFunc(ScriptFuncBase* func) {
     }
 }
 
+/** Frees a chain of steps and the blocks inside it. */
 void Script::DestroyFuncs(ScriptFuncBase* func) {
     while (func != nullptr) {
         if (func->m_Jump != nullptr) {
@@ -123,6 +131,10 @@ void Script::DestroyFuncs(ScriptFuncBase* func) {
     }
 }
 
+/**
+ * The next word at `*cursor` (a brace is a word of its own); with `raw` set, bytes from 0x80 up
+ * are taken one by one.
+ */
 std::string Script::ReadToken(const char** cursor, bool raw) {
     if (*cursor == nullptr) {
         return "";
@@ -650,6 +662,7 @@ bool Script::ParseLine(const char** cursor) {
     return Fail(this);
 }
 
+/** Runs the steps from m_Current until one waits or the script ends. */
 void Script::Update() {
     if (!m_Running || m_Finished) {
         return;
@@ -684,12 +697,14 @@ void Script::Update() {
     m_Finished = true;
 }
 
+/** Takes the steps of `script`. */
 void Script::Assign(const Script& script) {
     m_Begin = script.m_Begin;
     m_End = script.m_End;
     m_Running = false;
 }
 
+/** Starts from the first step. */
 void Script::Start() {
     if (m_Current == nullptr) {
         m_Current = m_Begin;
@@ -700,10 +715,16 @@ void Script::Start() {
     m_Finished = false;
 }
 
+/** Whether a step is still to run. */
 bool Script::IsRunning() const { return m_Current != nullptr; }
 
+/** Local variable `index`. */
 s32 Script::GetLocal(s32 index) const { return m_Locals[index]; }
 
+/**
+ * A script argument: a literal, or -10000 - i for local variable i, or -20000 - i for event
+ * flag i of the manager. Reads the value.
+ */
 s32 Script::GetVar(s32 arg) {
     if (arg <= FLAG_BASE) {
         Handle flag = m_Manager->GetFlag(FLAG_BASE - arg);
@@ -715,6 +736,7 @@ s32 Script::GetVar(s32 arg) {
     return arg;
 }
 
+/** Writes `value`, limited to 16 bits, to the variable or flag `arg` names. */
 void Script::SetVar(s32 arg, s32 value) {
     value = std::min(std::max(value, -0x8000), 0x7fff);
     if (arg <= FLAG_BASE) {

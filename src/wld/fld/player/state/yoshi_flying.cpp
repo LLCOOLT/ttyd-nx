@@ -102,8 +102,7 @@ void YoshiFlying::update(Player* player) {
         ForEachEmitter(m_Effect.m_Effect, [side](eft::Emitter* emitter) { emitter->m_Scale->setX(side); });
     }
     PlayerStateManager* manager = player->getStateManager();
-    // FAKE: main tests the flag with `cmp w8, #1` (a bool load carries a 0..1 range and gives cbz):
-    // read into an s32 behind FAKE_VALUE, as VAT_WaitAnimeEnd.
+    // FAKE: the flag is read as a number and compared with 1.
     s32 falling = manager->m_Player->m_Jump.falling;
     FAKE_VALUE(falling);
     if (falling == 1) {
@@ -118,8 +117,8 @@ void YoshiFlying::postCollision(Player* player) {
         player->m_StateManager->change(STATE_STAY);
         player->updateDispModel(false);
         // The slippery grounds keep the slide of the last frames.
-        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
-        bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
+        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
+        bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
         bool slide = ice || flags.m_SlideAlways;
         bool keep = slide && !flags.m_NoSlide;

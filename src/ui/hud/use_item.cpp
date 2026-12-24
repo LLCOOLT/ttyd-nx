@@ -1,4 +1,4 @@
-// ui::hud::UseItem, the window that asks whether to use an item (unit ui/hud/use_item).
+// ui::hud::UseItem, the window that asks whether to use an item.
 
 #include "ui/hud/items.h"
 
@@ -174,18 +174,15 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
 std::string SlotLocator(s32 slot);
 
 
-/** wld::fld::data::GetItemData, which main inlines here. */
-// FAKE: always_inline; plain inline keeps it out of line.
+/** wld::fld::data::GetItemData. */
+// FAKE: always_inline: the original has it inlined here.
 __attribute__((always_inline)) static inline const wld::fld::item::ItemData* UseItemData(s32 index) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return table != nullptr ? &table[index] : nullptr;
 }
 
-/**
- * Non-static helpers: ThinLTO internalizes and inlines them after per-unit TailCallElim runs, keeping the
- * closing m_Cursor.update a tail call.
- */
+/** The steps of UseItem::update. Not static, so that update still ends in a jump to m_Cursor.update. */
 void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
     auto& cursor = self->m_CursorRow;
     auto& timer = self->m_Timer;
@@ -290,7 +287,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
         self->m_Busy = 0;
         self->m_Result = 2;
     } else {
-        // FAKE: main has the address of g_PouchData in a register from here on.
+        // FAKE: an empty use: the original keeps the address of g_PouchData in a register from here on.
         FAKE_USE_VOLATILE(&pouch::g_PouchData);
         if (trigger & hid::PAD_A) {
             snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
@@ -396,8 +393,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
             self->playSlotAnim(cursor, "Push", 0, false);
         } else {
             u32 repeat = pad->m_PadRepeat;
-            // FAKE: main reads the repeated keys before it sets the mask up, and masks with `and` and `cbz`:
-            // FAKE_VALUE keeps the masked values in registers (also below).
+            // FAKE: FAKE_VALUE hides the masks: the original reads the keys before it sets the masks up (also below).
             u32 upMask = 0x88000;
             FAKE_VALUE2(upMask, repeat);
             u32 repUp = repeat & upMask;
@@ -598,11 +594,8 @@ void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) 
     m_Layer.playPartAnim(lct.c_str(), name.c_str(), channel, force, false, false);
 }
 
-/**
- * The locator of the window's slot `slot`: Mario's, or partner `slot`'s. Not static: main returns the string
- * through x8 with the slot in w0 (a static one becomes fastcc, sret pointer in x0).
- */
-// FAKE: noinline.
+/** The locator of the window's slot `slot`: Mario's, or partner `slot`'s. */
+// FAKE: noinline, and not static: the original calls it as a function.
 __attribute__((noinline)) std::string SlotLocator(s32 slot) {
     if (slot == 0) {
         return "Lct_MAR";

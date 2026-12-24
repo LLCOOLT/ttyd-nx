@@ -58,20 +58,20 @@ static inline bool IsInAreaOut(const Check_HitObjAreaOut::Param* param, const ma
     return false;
 }
 
-/** The case's type. */
+/** The hit place the case was entered with. */
 static inline s32 GetCaseType(const Obj* obj) {
     return obj->m_CaseType;
 }
 
 static inline bool IsChrInAreaOut(const Obj* obj, const Check_HitObjAreaOut::Param* param,
                                   chr::Chr* chr) {
-    s32 type = obj->m_CaseType == -1 ? 2 : GetCaseType(obj);
+    s32 type = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? collision::hit::HIT_PLACE_FRONT : GetCaseType(obj);
     math::Vec3 pos = GetAreaCheckPos(type, chr);
     if (IsInAreaOut(param, pos)) {
         return true;
     }
-    if (obj->m_CaseType == -1) {
-        return IsInAreaOut(param, GetAreaCheckPos(3, chr));
+    if (obj->m_CaseType == collision::hit::HIT_PLACE_NONE) {
+        return IsInAreaOut(param, GetAreaCheckPos(collision::hit::HIT_PLACE_BACK, chr));
     }
     return false;
 }

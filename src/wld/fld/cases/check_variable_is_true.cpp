@@ -102,7 +102,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
 /** Runs the case and marks it done, so that it runs once. */
 void Check_VariableIsTrue::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Done = true;
-    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    // FAKE: the argument is not set, as in the original: ObjCheck::run does not read it.
     chr::Chr* unspecified;
     ObjCheck::run(obj, unspecified);
 }

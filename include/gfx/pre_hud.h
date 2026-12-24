@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::PreHUD (RTTI name): the screen pass drawn before the HUD (its parameter set is "sharpen").
+// gfx::PreHUD: the screen pass drawn before the HUD (its parameter set is "sharpen").
 // It corrects the frame ("filter"/"correct", by sharpen variation and gamma type) and, while a
 // transition runs (event 14), blurs a copy of it ("pre_hud") step by step and draws it over the
 // screen. The parameter names come from the property set; the others are invented.

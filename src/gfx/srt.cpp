@@ -1,5 +1,5 @@
-// gfx::Srt and its orders. Each factory defines its order class locally (the RTTI names them
-// `gfx::Srt::createSrtOrder_MulScaleVec3(void*)::SrtOrderMulScaleVec3`, ...).
+// gfx::Srt, the transform of a model, and its orders: the steps the world matrix is built from. Each
+// createSrtOrder_ function defines the class of its order.
 
 #include "gfx/srt.h"
 
@@ -28,7 +28,7 @@ inline nn::util::MatrixRowMajor4x3fType MakeTranslate(float32x4_t v) {
 template <s32 Axis>
 inline void MulRotate(SrtOrder* order, f32 degree) {
     if (degree != 0.0f) {
-        // FAKE: barrier stops clang from hoisting order->m_Matrix above if (degree != 0.0f).
+        // FAKE: FAKE_BARRIER has no effect; it keeps the read of the order after the test.
         FAKE_BARRIER();
         f32 s;
         f32 c;
@@ -75,7 +75,6 @@ T* NewOrder(void* buffer, Srt* owner, Args... args) {
 
 }  // namespace
 
-/** m_KeepMatrix cleared after m_IsDirty is set. */
 Srt::Srt() {
     m_IsDirty = true;
     m_KeepMatrix = false;
@@ -88,7 +87,7 @@ Srt::Srt() {
 
 Srt::~Srt() { clearOrders(); }
 
-/** Factories: each order is appended to the list. With a buffer, the order is built in it. */
+/** Adds a step that sets the position to a vector. */
 SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
     class SrtOrderSetTranslateVec3 : public SrtOrderVec3 {
     public:
@@ -211,7 +210,7 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
                 vec = m_Vec;
                 if (vec[1] != 0.0f) {
                     MulRotate<1>(this, vec[1]);
-                    // FAKE: keep case 0's MatrixMultiply4x3 epilogue separate from case 2's before rotate_z.
+                    // FAKE: FAKE_CLOBBER has no effect; it keeps the end of this case apart from another's.
                     FAKE_CLOBBER();
                     vec = m_Vec;
                 }
@@ -327,9 +326,7 @@ bool Srt::update() {
 void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     m_IsDirty = true;
     m_IsMatrixSet = true;
-    // FAKE: the matrix copied as 8-byte words, two loads then two stores per group (high halves of rows 2/3,
-    // of rows 0/1, then the low halves of rows 0/1 and 2/3). A struct copy or memcpy is paired into ldp/stp;
-    // the original has these unpaired ldr x/str x in this order.
+    // FAKE: the matrix is copied by hand in 8-byte words, in this order.
     const u64* src = reinterpret_cast<const u64*>(&matrix);
     u64* dst = reinterpret_cast<u64*>(&m_WorldMatrix);
     u64 first;

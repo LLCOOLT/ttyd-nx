@@ -68,7 +68,8 @@ inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
     while (std::strcmp(flag, f) != 0) {
         // The entry after the last is read once, before the bound test.
         f = flags[++i];
-        // FAKE: keeps the next name a latch load, so the first stays a constant
+        // FAKE: no code; the next name is read at the end of each pass, so that the first one stays a
+        // constant.
         FAKE_VALUE(f);
         if (i >= num) {
             return -1;
@@ -87,16 +88,19 @@ inline const void* GetUiTable(const char* name) {
     }
     return nullptr;
 }
+
 /** The table of hints on where to go next. */
 inline const wld::fld::data::UIUranaisiNextData* GetNextTable() {
     return static_cast<const wld::fld::data::UIUranaisiNextData*>(
         GetUiTable("wld::fld::data::s_UIUranaisiNextData"));
 }
+
 /** The table of star piece hints. */
 inline const wld::fld::data::UICollectData* GetStarpieceTable() {
     return static_cast<const wld::fld::data::UICollectData*>(
         GetUiTable("wld::fld::data::s_UIStarpieceData"));
 }
+
 /** The table of shine sprite hints. */
 inline const wld::fld::data::UICollectData* GetShineTable() {
     return static_cast<const wld::fld::data::UICollectData*>(GetUiTable("wld::fld::data::s_UIShineData"));

@@ -336,6 +336,10 @@ bool VibVoice::AutoStopOutOfRange() {
     return false;
 }
 
+/**
+ * Finds the vibration file in the list or starts loading it, starts the player and counts its
+ * delays down.
+ */
 void VibVoice::LoadVibration() {
     if (m_Buffer->m_FileName[0] == '\0') {
         return;
@@ -624,6 +628,7 @@ s32 VibVoice::GetDataNumber() const { return m_VibInfo->m_Index; }
 
 s32 VibVoice::GetDataGroupIndex() const { return m_VibInfo->m_GroupIndex; }
 
+/** How loud the back end plays it now. */
 f32 Voice::GetCurrentVolume() const { return m_CurrentVolume; }
 
 void Voice::SetFlags(u32 flags) { m_Flags = flags; }
@@ -664,6 +669,7 @@ VoiceBase::VoiceBase(Manager* owner, const char* name, bool restart, u32 playFla
     m_HasParent = m_Parent.isValid();
 }
 
+/** Prints what a failed start of the back end returned. */
 void Voice::PrintStartError(s32 result, const char* name) {
     switch (result) {
     case 0:
@@ -709,6 +715,7 @@ static inline s32 RandomIndex(s32 max) {
     return static_cast<s32>(r);
 }
 
+/** Reads the data's sound, slots and actor and starts loading it. */
 void Voice::Initialize(const PlayParam& param) {
     // A voice that restarts has its sound's data loaded now.
     if (m_LoadData && m_SoundId != -1 && !m_Invalid && m_ArchiveData == nullptr) {
@@ -911,6 +918,7 @@ void Voice::Initialize(const PlayParam& param) {
     m_PlayCount = g_VoicePlayCount;
 }
 
+/** The distance at which its volume falls below 1%. */
 f32 Voice::CalcMaxDistance() {
     if (m_Invalid) {
         return 0.0f;
@@ -942,6 +950,7 @@ f32 Voice::CalcMaxDistance() {
     return start + distance;
 }
 
+/** Whether the data names a trigger set or an action set, and whether its Doppler effect applies. */
 bool Voice::HasTriggerSet() { return m_Data->m_TriggerSetName[0] != '\0'; }
 
 bool Voice::HasActionSet() { return m_Data->m_ActionSetName[0] != '\0'; }

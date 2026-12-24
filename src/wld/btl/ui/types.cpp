@@ -28,16 +28,16 @@
 #include "wld/btl/ui/ui_timing_a.h"
 #include "wld/btl/ui/ui_zubastar.h"
 
-/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in main. */
-// Kept (possibly original): instantiated in another file, as in main.
+/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in the original. */
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
 namespace btl {
 namespace ui {
 
-// FAKE: a second module that refers to the nodes, so that the natives and the getUI specializations
-// (ui_model.cpp) reach them through the GOT as in main.
+// FAKE: a second file that refers to the type nodes, so that the natives and the getUI specializations
+// (ui_model.cpp) reach them as from another file, as in the original.
 __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UIBase::GetStaticType,
     UIModel::GetStaticType,
@@ -89,8 +89,8 @@ __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
 };
 
 /** Nothing calls this. */
-// FAKE: a second module that constructs the model handle, so that the UI units reach its vtable through the
-// GOT as in main (the handle's vtable is emitted with the field's map objects there).
+// FAKE: a second file that constructs the model handle, so that the displays reach its vtable as from another
+// file, as in the original (there it lies with the field's map objects).
 __attribute__((used)) static void ConstructModelHandle(void* handle) {
     new (handle) gfx::Handle<base::Model>();
 }
@@ -100,8 +100,8 @@ __attribute__((used)) static void ConstructModelHandle(void* handle) {
 }  // namespace wld
 
 /** The type of a model handle. */
-// FAKE: no caller: a second copy of the function's static, so that the one in mobj.cpp is reached through the
-// GOT, as in main.
+// FAKE: no caller: a second copy of the function's static, so that the one in mobj.cpp is reached as from another
+// file, as in the original.
 __attribute__((visibility("hidden"))) const void* GetModelHandleTypeInfo() {
     return gfx::Handle<wld::base::Model>::getRuntimeTypeInfoStatic();
 }

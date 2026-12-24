@@ -1,4 +1,4 @@
-// wld::res::ResElf.
+// wld::res::ResElf, a data module.
 
 #include <string.h>
 
@@ -17,7 +17,7 @@ void ResElf::load(const char* path) {
     m_File = fs::g_Manager->open<fs::ElfFile>(path, &fs::g_Memory);
 }
 
-// FAKE: noinline: main calls it out of line from wld::fld::Manager::loadMapData.
+// FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
 __attribute__((noinline)) void ResElf::loadNow(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);

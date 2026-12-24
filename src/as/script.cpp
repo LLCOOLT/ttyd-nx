@@ -1,4 +1,4 @@
-// as::Script: the members other units call.
+// as::Script: what it releases before it is destroyed, and whether it is loaded.
 
 #include "as/script.h"
 
@@ -32,7 +32,10 @@ void Script::finalize() {
     }
 }
 
-/** Whether the script's file and the scripts it imports are loaded. */
+/**
+ * Whether the script's file and the scripts it imports are loaded. Only m_Loaded makes it true: the walk over the
+ * imports ends in false either way.
+ */
 bool Script::isLoaded() {
     if (m_Loaded) {
         return true;

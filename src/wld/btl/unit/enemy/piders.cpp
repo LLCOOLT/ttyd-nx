@@ -1,4 +1,4 @@
-// The battle unit data file enemy/piders: fixed data for the battle data module.
+// The battle unit data file enemy/piders (Pider): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -20,8 +20,8 @@ data::BATTLEDATA piders_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_piders("ENEMY_PIDERS_BASIC_PARAM", 0x4, "ENEMY_PIDERS_REGIST_STATUS", 8, "btl_piders_parts",
-                              "btl_piders_init_event", piders_data_table);
+data::UNITFIXDATA unit_piders("ENEMY_PIDERS_BASIC_PARAM", UNITATTR_Fly, "ENEMY_PIDERS_REGIST_STATUS", 8,
+                              "btl_piders_parts", "btl_piders_init_event", piders_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -1,4 +1,5 @@
-// The battle unit data file enemy/kamec_white: fixed data for the battle data module.
+// The battle unit data file enemy/kamec_white (White Magikoopa and his double): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -48,10 +49,10 @@ data::BATTLEDATA kamecWhite_data_table_sky_bunsin[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_kamec_white("ENEMY_KAMEC_WHITE_BASIC_PARAM", 0, "ENEMY_KAMEC_WHITE_REGIST_STATUS", 3,
-                                   "kamecWhite_parts", "kamecWhite_init_event", kamecWhite_data_table);
+data::UNITFIXDATA unit_kamec_white("ENEMY_KAMEC_WHITE_BASIC_PARAM", UNITATTR_NULL, "ENEMY_KAMEC_WHITE_REGIST_STATUS",
+                                   3, "kamecWhite_parts", "kamecWhite_init_event", kamecWhite_data_table);
 
-data::UNITFIXDATA unit_kamec_white_bunsin("ENEMY_KAMEC_WHITE_BUNSIN_BASIC_PARAM", 0x400000,
+data::UNITFIXDATA unit_kamec_white_bunsin("ENEMY_KAMEC_WHITE_BUNSIN_BASIC_PARAM", UNITATTR_NoDispDamage,
                                           "ENEMY_KAMEC_WHITE_REGIST_STATUS", 3, "kamecWhite_parts",
                                           "btl_kamec_bunsin_init_event", kamecWhite_data_table_bunsin);
 

@@ -1,7 +1,6 @@
-// The battle unit data file boss/batten_leader: the satellites' flights (each of up to four
-// satellites, whose unit id the leader keeps in unit work 10 + n, flies along a spline of five
-// points to the leader or away from it in 60 frames), the satellite's entry, the parts' pose
-// tables and the leader's fixed data.
+// The battle unit data file boss/batten_leader (Sir Grodus): fixed data for the battle data module, and the flights
+// of his satellites, the Grodus Xs. Each of up to four flies along a spline of five points to him or away from him
+// in 60 frames.
 
 #include "math/interp.h"
 #include "math/vector.h"
@@ -18,14 +17,24 @@ namespace btl {
 namespace unit {
 
 // The unit kind's entry (data/main_units.cpp registers it).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_batten_satellite = {
     "バツバリアン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
     math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 namespace boss {
 
-/** The parts' pose tables: a pose label and its frames, ended by 0. Unknown: nothing reads them. */
+// The unit works of the leader that hold the unit ids of his satellites (-1 for none) and their flights.
+const s32 BATTEN_LEADER_WORK_SATELLITE = 10;
+const s32 BATTEN_LEADER_WORK_MOVE = 14;
+// The part work of a satellite that holds the path it flew out on.
+const s32 BATTEN_SATELLITE_PARTS_WORK_PATH = 1;
+
+const s32 SATELLITE_MAX = 4;
+const s32 SATELLITE_PATH_POINTS = 5;
+const f32 SATELLITE_MOVE_FRAMES = 60.0f;
+
+/** Pose tables of the parts: a pose label and its frames, ended by 0. Unknown: nothing reads them. */
 UnitWork pose_table_batten_leader_00[] = {"L_1B", -2, "L_1A", 80, "L_1B", 80, 0};
 UnitWork pose_table_batten_leader_01[] = {"L_4E", 0, 0};
 UnitWork pose_table_batten_leader_02[] = {"L_1B", -3, "L_1A", 200, 0};
@@ -50,115 +59,115 @@ UnitWork pose_table_batten_leader_20[] = {"L_2B", -1, 0};
 UnitWork pose_table_batten_leader_21[] = {"L_3C", 0, "L_3B", 1000, "L_3D", 0, "L_3A", 1000, 0};
 UnitWork pose_table_batten_leader_22[] = {"L_3A", -1, 0};
 
-/** A satellite's flight (0x90 bytes), kept in the leader's unit work 14 + n while it flies. */
+/** A satellite's flight (0x90 bytes), kept in the leader's unit work BATTEN_LEADER_WORK_MOVE + n while it flies. */
 struct SatelliteMove {
     s32 num;              // 0x00: the points of the path (5)
     math::Vec3* points;   // 0x08
     f32 times[8];         // 0x10: SplineMakeTable's times
-    math::Vec3 table[5];  // 0x30: SplineMakeTable's derivatives
+    math::Vec3 table[SATELLITE_PATH_POINTS];  // 0x30: SplineMakeTable's derivatives
     f32 time;             // 0x80
     u8 pad_84[0x90 - 0x84];
 };
 
 /** The paths back to the leader, each the way back of the path out with the same index. */
-static math::Vec3 s_SatelliteInPath0[5] = {math::Vec3(38.0f, 45.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath0[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 45.0f, 25.0f),
     math::Vec3(30.4f, -0.6000023f, -5.0f),
     math::Vec3(19.0f, -15.799999f, -5.0f),
     math::Vec3(7.6f, -0.6000023f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath1[5] = {math::Vec3(38.0f, 45.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath1[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 45.0f, 25.0f),
     math::Vec3(30.4f, -0.6000023f, -5.0f),
     math::Vec3(19.0f, -15.799999f, -5.0f),
     math::Vec3(7.6f, -0.6000023f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath2[5] = {math::Vec3(-38.0f, 45.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath2[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 45.0f, 25.0f),
     math::Vec3(-30.4f, 90.600006f, -5.0f),
     math::Vec3(-19.0f, 90.600006f, -5.0f),
     math::Vec3(-7.6f, 90.600006f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath3[5] = {math::Vec3(0.0f, 83.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath3[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 83.0f, 25.0f),
     math::Vec3(0.0f, 113.4f, -5.0f),
     math::Vec3(0.0f, 121.0f, -5.0f),
     math::Vec3(0.0f, 83.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath4[5] = {math::Vec3(38.0f, 7.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath4[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 7.0f, 25.0f),
     math::Vec3(60.8f, -15.799999f, -5.0f),
     math::Vec3(45.600002f, -8.200001f, -5.0f),
     math::Vec3(30.4f, 7.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath5[5] = {math::Vec3(-38.0f, 7.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath5[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 7.0f, 25.0f),
     math::Vec3(-60.8f, -15.799999f, -5.0f),
     math::Vec3(-45.600002f, -8.200001f, -5.0f),
     math::Vec3(-30.4f, 7.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath6[5] = {math::Vec3(38.0f, 83.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath6[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 83.0f, 25.0f),
     math::Vec3(45.600002f, 98.2f, -5.0f),
     math::Vec3(60.8f, 113.4f, -5.0f),
     math::Vec3(30.4f, 83.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath7[5] = {math::Vec3(-38.0f, 83.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath7[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 83.0f, 25.0f),
     math::Vec3(-45.600002f, 98.2f, -5.0f),
     math::Vec3(-60.8f, 113.4f, -5.0f),
     math::Vec3(-30.4f, 83.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath8[5] = {math::Vec3(38.0f, 7.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath8[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 7.0f, 25.0f),
     math::Vec3(45.600002f, -8.200001f, -5.0f),
     math::Vec3(60.8f, -23.400002f, -5.0f),
     math::Vec3(30.4f, 7.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
-static math::Vec3 s_SatelliteInPath9[5] = {math::Vec3(-38.0f, 7.0f, 25.0f),
+static math::Vec3 s_SatelliteInPath9[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 7.0f, 25.0f),
     math::Vec3(-45.600002f, -8.200001f, -5.0f),
     math::Vec3(-60.8f, -23.400002f, -5.0f),
     math::Vec3(-30.4f, 7.0f, -5.0f),
     math::Vec3(0.0f, 45.0f, -5.0f)};
 
 /** The paths away from the leader: one for one satellite, two for two, three for three and four for four. */
-static math::Vec3 s_SatelliteOutPath0[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath0[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-53.2f, -8.200001f, -5.0f),
     math::Vec3(-60.8f, 45.0f, -5.0f),
     math::Vec3(45.600002f, 105.8f, -5.0f),
     math::Vec3(38.0f, 45.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath1[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath1[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(7.6f, 90.600006f, -5.0f),
     math::Vec3(19.0f, 105.8f, -5.0f),
     math::Vec3(30.4f, 90.600006f, -5.0f),
     math::Vec3(38.0f, 45.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath2[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath2[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-7.6f, -0.6000023f, -5.0f),
     math::Vec3(-19.0f, -15.799999f, -5.0f),
     math::Vec3(-30.4f, -0.6000023f, -5.0f),
     math::Vec3(-38.0f, 45.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath3[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath3[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(0.0f, 83.0f, -5.0f),
     math::Vec3(0.0f, 121.0f, -5.0f),
     math::Vec3(0.0f, 113.4f, -5.0f),
     math::Vec3(0.0f, 83.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath4[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath4[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(38.0f, 14.6f, -5.0f),
     math::Vec3(68.4f, -0.6000023f, -5.0f),
     math::Vec3(45.600002f, 7.0f, -5.0f),
     math::Vec3(38.0f, 7.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath5[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath5[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-38.0f, 14.6f, -5.0f),
     math::Vec3(-68.4f, -0.6000023f, -5.0f),
     math::Vec3(-45.600002f, 7.0f, -5.0f),
     math::Vec3(-38.0f, 7.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath6[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath6[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(38.0f, 75.4f, -5.0f),
     math::Vec3(68.4f, 90.600006f, -5.0f),
     math::Vec3(45.600002f, 83.0f, -5.0f),
     math::Vec3(38.0f, 83.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath7[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath7[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-38.0f, 75.4f, -5.0f),
     math::Vec3(-68.4f, 90.600006f, -5.0f),
     math::Vec3(-45.600002f, 83.0f, -5.0f),
     math::Vec3(-38.0f, 83.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath8[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath8[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(38.0f, 14.6f, -5.0f),
     math::Vec3(68.4f, -0.6000023f, -5.0f),
     math::Vec3(45.600002f, 7.0f, -5.0f),
     math::Vec3(38.0f, 7.0f, 25.0f)};
-static math::Vec3 s_SatelliteOutPath9[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
+static math::Vec3 s_SatelliteOutPath9[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-38.0f, 14.6f, -5.0f),
     math::Vec3(-68.4f, -0.6000023f, -5.0f),
     math::Vec3(-45.600002f, 7.0f, -5.0f),
@@ -183,21 +192,22 @@ static inline bool IsNoUnitWork(const UnitWork& work) {
 /** Starts satellite `no` of `leader` on `path`; false when the leader has no satellite `no`. */
 bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
     SatelliteMove* move = static_cast<SatelliteMove*>(g_BattleAllocator.Allocate(sizeof(SatelliteMove), 0x20));
-    if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
+    if (IsNoUnitWork(leader->m_UnitWork[no + BATTEN_LEADER_WORK_SATELLITE])) {
         return false;
     }
-    // BUG: unit work 14 + n runs past UNIT_WORK_MAX for the third and fourth satellites.
-    UnitWork& slot = leader->m_UnitWork[no + 14];
+    // BUG: BATTEN_LEADER_WORK_MOVE + n runs past UNIT_WORK_MAX for the third and fourth satellites.
+    UnitWork& slot = leader->m_UnitWork[no + BATTEN_LEADER_WORK_MOVE];
     slot.m_Type = UNITWORK_POINTER;
     slot.m_Value.pointer = move;
     move->points = path;
-    move->num = 5;
+    move->num = SATELLITE_PATH_POINTS;
     move->time = 0.0f;
-    SplineMakeTable(5, path, move->times, move->table);
-    BTLUNIT* satellite = g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[no + 10].getInt())];
+    SplineMakeTable(SATELLITE_PATH_POINTS, path, move->times, move->table);
+    BTLUNIT* satellite =
+        g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[no + BATTEN_LEADER_WORK_SATELLITE].getInt())];
     UNITPARTS* parts = satellite->getParts(1);
-    parts->m_PartsWork[1].m_Type = UNITWORK_POINTER;
-    parts->m_PartsWork[1].m_Value.pointer = path;
+    parts->m_PartsWork[BATTEN_SATELLITE_PARTS_WORK_PATH].m_Type = UNITWORK_POINTER;
+    parts->m_PartsWork[BATTEN_SATELLITE_PARTS_WORK_PATH].m_Value.pointer = path;
     return true;
 }
 
@@ -207,23 +217,23 @@ bool StartSatelliteMove(BTLUNIT* leader, s32 no, math::Vec3* path) {
  */
 bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    if (IsNoUnitWork(leader->m_UnitWork[no + 10])) {
+    if (IsNoUnitWork(leader->m_UnitWork[no + BATTEN_LEADER_WORK_SATELLITE])) {
         return false;
     }
-    UnitWork& slot = leader->m_UnitWork[no + 14];
+    UnitWork& slot = leader->m_UnitWork[no + BATTEN_LEADER_WORK_MOVE];
     SatelliteMove* move = reinterpret_cast<SatelliteMove*>(slot.getPointer());
     if (move == nullptr) {
         return false;
     }
-    if (move->time >= 60.0f) {
+    if (move->time >= SATELLITE_MOVE_FRAMES) {
         g_BattleAllocator.Free(move);
         slot.m_Type = UNITWORK_INT;
         slot.m_Value.i = 0;
         return false;
     }
-    f32 t = IntplValue(0.0f, 1.0f, 4, static_cast<s32>(move->time), 60, false);
+    f32 t = IntplValue(0.0f, 1.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(move->time), 60, false);
     SplineGetValue(&pos, t, move->num, move->points, move->times, move->table);
-    u32 id = leader->m_UnitWork[no + 10].getInt();
+    u32 id = leader->m_UnitWork[no + BATTEN_LEADER_WORK_SATELLITE].getInt();
     if (id < UNIT_MAX) {
         BTLUNIT* satellite = g_BattleWork->m_Units[id];
         if (satellite != nullptr) {
@@ -243,7 +253,7 @@ bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
     return false;
 }
 
-/** Way back matching an outward path pointer (`s_SatelliteOutPath*`), or null. */
+/** The way back for the path `outside` that a satellite flew out on, or null. */
 static math::Vec3* GetBattenInsidePath(const void* outside) {
     if (outside == s_SatelliteOutPath0) return s_SatelliteInPath0;
     if (outside == s_SatelliteOutPath1) return s_SatelliteInPath1;
@@ -274,16 +284,16 @@ s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
     (void)num;
     BTLUNIT* leader = GetUnit(unitId);
     if (isFirstCall) {
-// Kept (possibly original): the loop stays rolled, as in main.
+// Kept (possibly original): the loop stays rolled.
 #pragma clang loop unroll(disable)
-        for (s32 i = 0; i < 4; i++) {
-            if (IsNoUnitWork(leader->m_UnitWork[i + 10])) {
+        for (s32 i = 0; i < SATELLITE_MAX; i++) {
+            if (IsNoUnitWork(leader->m_UnitWork[i + BATTEN_LEADER_WORK_SATELLITE])) {
                 continue;
             }
             const void* path = reinterpret_cast<const void*>(
-                g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[i + 10].getInt())]
+                g_BattleWork->m_Units[static_cast<u32>(leader->m_UnitWork[i + BATTEN_LEADER_WORK_SATELLITE].getInt())]
                     ->getParts(1)
-                    ->m_PartsWork[1]
+                    ->m_PartsWork[BATTEN_SATELLITE_PARTS_WORK_PATH]
                     .getPointer());
             math::Vec3* inside = GetBattenInsidePath(path);
             if (inside != nullptr) {
@@ -292,9 +302,9 @@ s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
         }
     }
     u8 moving = 0;
-// Kept (possibly original): the loop stays rolled, as in main.
+// Kept (possibly original): the loop stays rolled.
 #pragma clang loop unroll(disable)
-    for (s32 i = 0; i < 4; i++) {
+    for (s32 i = 0; i < SATELLITE_MAX; i++) {
         if (UpdateSatelliteMove(leader, i)) {
             moving = 1;
         }
@@ -334,16 +344,15 @@ s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
         }
     }
     u8 moving = 0;
-// Kept (possibly original): the loop stays rolled, as in main.
+// Kept (possibly original): the loop stays rolled.
 #pragma clang loop unroll(disable)
-    for (s32 i = 0; i < 4; i++) {
+    for (s32 i = 0; i < SATELLITE_MAX; i++) {
         if (UpdateSatelliteMove(leader, i)) {
             moving = 1;
         }
     }
     return moving != 0 ? 0 : 2;
 }
-
 
 /** The unit's events by index. */
 data::BATTLEDATA batten_leader_data_table[] = {
@@ -358,9 +367,9 @@ data::BATTLEDATA batten_leader_data_table[] = {
 
 }  // namespace boss
 
-data::UNITFIXDATA unit_batten_leader("ENEMY_BATTEN_LEADER_BASIC_PARAM", 0, "ENEMY_BATTEN_LEADER_REGIST_STATUS", 7,
-                                     "bossBattenLeader_parts", "bossBattenLeader_init_event",
-                                     boss::batten_leader_data_table);
+data::UNITFIXDATA unit_batten_leader("ENEMY_BATTEN_LEADER_BASIC_PARAM", UNITATTR_NULL,
+                                     "ENEMY_BATTEN_LEADER_REGIST_STATUS", 7, "bossBattenLeader_parts",
+                                     "bossBattenLeader_init_event", boss::batten_leader_data_table);
 
 }  // namespace unit
 }  // namespace btl

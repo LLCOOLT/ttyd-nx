@@ -1,7 +1,5 @@
-// gfx::OverWriteColor: paints models over with one colour. The constructor is defined first because the
-// game's lambda types are numbered in that order.
-// FAKE: the element filters and compares are made through element::MakeFilter and MakeCompare, which number
-// their lambdas before the std::function ones; PickupHidden below only keeps two more numbers.
+// gfx::OverWriteColor: paints models over with one colour. Keep the functions in this order: the names of the
+// file's lambdas are numbered by it.
 
 #include "nn/util/util_VectorApi.h"
 #include <string>
@@ -27,7 +25,7 @@ static_assert(offsetof(OverWriteColor, m_LinearSampler) == 0x860, "");
 
 namespace {
 
-/** The arguments of a stencil-tested filter. */
+/** The arguments of a filter that is tested against the stencil. */
 ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
     ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = mode;
@@ -123,16 +121,16 @@ OverWriteColor::OverWriteColor(Manager& manager)
         &m_Finalizer);
 }
 
-/** Paints the scene over (name from its lambda's type). */
+/** Paints the elements of the pass over: with the reflections' ones when `afterReflection`. */
 void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     auto* mgr = m_Scene->m_ElementManager.get();
-    s32 collectType = afterReflection ? 0x100 : 1;
+    s32 collectType = afterReflection ? element::COLLECT_AFTER_REFLECTION : element::COLLECT_DEFAULT;
     s32 count = mgr->pickup(
         element::MakeFilter([collectType](const element::Element* e) {
             // The owner of an over-written element is its blend type.
-            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
+            return e->m_RenderCategory == RENDER_CATEGORY_OVER_WRITE_COLOR && e->m_CollectType == collectType &&
                    *static_cast<const OverWriteColorComponent::BlendType*>(e->m_Owner.m_Object) ==
-                       OverWriteColorComponent::BLEND_TYPE_SHADER_18;
+                       OverWriteColorComponent::BLEND_TYPE_FILTER;
         }),
         element::MakeCompare(
             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
@@ -153,13 +151,13 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     buffer.current().SetDepthStencilState(&m_DepthEqual);
     buffer.current().SetBlendState(&m_CoreBlend);
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x18);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_FILTER);
     nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
 }
 
-/** Inlined into draw. */
+/** Draws the "owc_mask" decals and the elements with a blend type of their own over the picture. */
 void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflection) {
-    s32 collectType = afterReflection ? 0x100 : 1;
+    s32 collectType = afterReflection ? element::COLLECT_AFTER_REFLECTION : element::COLLECT_DEFAULT;
     element::List list;
     s32 count = m_Scene->m_ElementManager->pickup(
         &list,
@@ -171,7 +169,7 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
             if (!noOwner) {
                 bool inBlend = static_cast<u32>(*blendType - 1) < 2;
                 bool inCollect = e->m_CollectType == collectType;
-                drawn = e->m_ShaderType == 0x28 && inCollect && inBlend;
+                drawn = e->m_RenderCategory == RENDER_CATEGORY_OVER_WRITE_COLOR && inCollect && inBlend;
             }
             return !noOwner && drawn;
         }),
@@ -186,18 +184,18 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     }
     if (!m_IsFillMode && m_EnablesBlendTexture) {
         DecalRenderer* decal = dynamic_cast<DecalRenderer*>(m_Manager->m_Renderer->findObj("DeferredDecal"));
-        // FAKE: the decal renderer always exists here; marks the cast result non-null so that its null test
-        // goes (the original has none) while the hide test stays after the filter's construction.
+        // FAKE: __builtin_assume makes no code; the decal renderer always exists here.
         __builtin_assume(decal != nullptr);
         // The decals whose kinds include "owc_mask".
-        decal->drawOverriddenIfShown(buffer, static_cast<DecalRenderer::DrawPass>(7), m_LdrBuffer, &m_DecalBlend, [](const DecalRenderer::LocalData& data) {
-            for (std::string kind : data.m_Kinds) {
-                if (kind == "owc_mask") {
-                    return true;
-                }
-            }
-            return false;
-        });
+        decal->drawOverriddenIfShown(buffer, DecalRenderer::DRAW_PASS_OVERRIDE, m_LdrBuffer, &m_DecalBlend,
+                                     [](const DecalRenderer::LocalData& data) {
+                                         for (std::string kind : data.m_Kinds) {
+                                             if (kind == "owc_mask") {
+                                                 return true;
+                                             }
+                                         }
+                                         return false;
+                                     });
     }
     {
         std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
@@ -224,7 +222,7 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
         nn::gfx::DescriptorSlot texture = m_LdrBuffer->getSlot();
         buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, texture, m_LinearSampler.m_Slot);
     }
-    list.draw(buffer, 0, 5, 0x19);
+    list.draw(buffer, 0, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_FILTER_BLEND_EX);
 }
 
 OverWriteColor::~OverWriteColor() {
@@ -262,12 +260,14 @@ void OverWriteColor::calc() {
     m_UniformBuffer.unmap();
 }
 
-// FAKE: the original numbers two more parse-time element lambdas ($_4-$_5, a filter and a compare) here, in a
-// function that LTO dropped; what it is is unknown. Nothing calls this.
+// FAKE: nothing calls this function; its two function objects keep the numbering of the file's lambdas.
 [[maybe_unused]] static s32 PickupHidden(element::Manager* elements, element::List* list) {
-    return elements->pickup(
-        list, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x28; }),
-        element::MakeCompare([](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
+    return elements->pickup(list, element::MakeFilter([](const element::Element* e) {
+                                return e->m_RenderCategory == RENDER_CATEGORY_OVER_WRITE_COLOR;
+                            }),
+                            element::MakeCompare([](const element::Element* a, const element::Element* b) {
+                                return a->m_Depth < b->m_Depth;
+                            }));
 }
 
 /**

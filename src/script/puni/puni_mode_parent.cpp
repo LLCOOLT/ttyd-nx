@@ -1,4 +1,4 @@
-// The follow mode of the punis (PUNI_MODE_PARENT_MAIN): a puni follows the character ahead of it
+// The follow mode of the Punies (PUNI_MODE_PARENT_MAIN): a Puni follows the character ahead of it
 // in its line, with the stand or walk motion by its speed. Out of reach of the leader too long it
 // strays; it changes to the wind, flight, gather, fall and maze search modes when they apply.
 
@@ -35,7 +35,7 @@ static inline u16 MazeCell(s32 x, s32 z) {
 
 /**
  * Whether `puni` counts as with its leader, which stops the stray time. `apart` is set when the
- * player and the puni are on different sides of the map's spot.
+ * player and the Puni are on different sides of the map's spot.
  */
 static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, bool* apart) {
     if (mario == nullptr || (mario->m_Flags->event & (wld::fld::player::EVENT_ENTER |
@@ -47,7 +47,7 @@ static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, 
     }
     f32 distance = puni->m_LeaderDistance;
     if (distance > PUNI_PARENT_HAGURE_DIST) {
-        // FAKE: the barrier keeps a branch for each of the two tests, as in main.
+        // FAKE: the barrier keeps a branch for each of the two tests, as in the game.
         if (!g_IsMri01 || ({
                 FAKE_BARRIER();
                 distance > 30.0f;
@@ -57,7 +57,7 @@ static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, 
         return true;
     }
     if (g_IsMri05) {
-        // A spot of the map at (20, 13): the puni and the player must be on the same side of it.
+        // A spot of the map at (20, 13): the Puni and the player must be on the same side of it.
         const math::Vec3& pos = mario->m_Position;
         bool marioIn = DistanceXZ(pos.get_x(), pos.get_z(), 20.0f, 13.0f) < 6.0f && std::fabs(pos.get_y()) < 1.0f;
         if (marioIn) {
@@ -72,7 +72,7 @@ static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, 
             return false;
         }
     } else if (g_IsMri12) {
-        // A spot of the map at (-14.5, -20, -6.4): the player outside it makes a puni in it stray at once.
+        // A spot of the map at (-14.5, -20, -6.4): the player outside it makes a Puni in it stray at once.
         if (DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), -14.5f, -6.4f) < 11.0f &&
             std::fabs(-20.0f - puni->m_Pos.get_y()) < 4.0f) {
             const math::Vec3& pos = mario->m_Position;
@@ -213,7 +213,7 @@ void puniModeParent(Puni* puni) {
         return;
     }
 
-    // On the maps with holes one puni a frame looks for the floor under it.
+    // On the maps with holes one Puni a frame looks for the floor under it.
     if ((g_IsMri05 || g_IsMri06) && static_cast<u32>(puni->m_Number) == g_PuniFrame % MIKATA_KAZU) {
         wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
         math::Vec3 hit;
@@ -249,7 +249,7 @@ void puniModeParent(Puni* puni) {
         puni->m_Speed = PUNI_WALK_MAX_SPEED;
         math::Vec3 velocity = puni->m_Velocity + toward * 0.1f;
         puni->m_Velocity = velocity;
-        // FAKE: main reads m_LeaderDistance again after the store.
+        // FAKE: the game reads m_LeaderDistance again after the store.
         FAKE_CLOBBER();
         if (leader->m_Number == 0 || !(puni->m_LeaderDistance < radius + reach) ||
             !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {

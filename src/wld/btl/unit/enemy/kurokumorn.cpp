@@ -1,4 +1,4 @@
-// The battle unit data file enemy/kurokumorn: fixed data for the battle data module.
+// The battle unit data file enemy/kurokumorn (Ruff Puff): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +16,7 @@ data::BATTLEDATA kurokumorn_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_kurokumorn("ENEMY_KUROKUMORN_BASIC_PARAM", 0x4, "ENEMY_KUROKUMORN_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_kurokumorn("ENEMY_KUROKUMORN_BASIC_PARAM", UNITATTR_Fly, "ENEMY_KUROKUMORN_REGIST_STATUS", 1,
                                   "kurokumorn_parts", "kurokumorn_init_event", kurokumorn_data_table);
 
 }  // namespace enemy

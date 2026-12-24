@@ -7,8 +7,7 @@
 // with asCALL_CDECL.
 //
 // The record layouts are read off that walker; the class names are invented. The list heads are defined
-// with as::Manager and reached through the GOT. The constructors link the record first and fill it in
-// afterwards: the static initialisers match only in that order (script/pouch).
+// with as::Manager. The constructors link the record first and fill it in afterwards.
 
 #include "angelscript.h"
 #include "types.h"

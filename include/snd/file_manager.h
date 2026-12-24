@@ -18,8 +18,7 @@ class File;
 
 class FileManager {
 public:
-    // FAKE: the list is made with offset 0 and its offset set in the body, so the offset store
-    // comes after the stores of the list's two reference members, as in the original.
+    // FAKE: the list's offset is set in the body, which only fixes the order of the stores.
     explicit FileManager(Manager* owner) : m_Owner(owner), m_Files() { m_Files.m_Offset = 0x10; }
     virtual ~FileManager();
 

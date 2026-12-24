@@ -30,7 +30,6 @@
 
 namespace gfx {
 
-enum SpecialMaskFlag : s32;
 enum CollectType : u64;
 class Camera;
 
@@ -305,7 +304,7 @@ public:
     void draw(CommandBuffer& buffer) override;
     /** Event 1 ends the viewport. */
     bool onEvent(s32 event, const void* arg) override;
-    /** Writes the stencil mask of the scene's elements of model shader 0xd (name from its lambda's RTTI). */
+    /** Writes the stencil mask of the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW. */
     void _writeStencilMask(CommandBuffer& buffer);
 
     /** Captures the scene at the next frame, `copyType` choosing what is copied. */
@@ -659,14 +658,14 @@ public:
     ~SceneObjForwardDefault() override;
     void draw(CommandBuffer& buffer) override;
     s32 _pickupCore(const element::Manager* manager) override;
-    /** Draws the post-draw elements (shader 13) after the scene. */
+    /** Draws the elements of RENDER_CATEGORY_OTHERS_NO_DRAW after the scene. */
     void _postDraw(CommandBuffer& buffer, int taskIndex);
 
     // In the tail padding of SceneObj.
     bool m_DrawsScene = true;  // 0x6e5: set by the constructor
     bool m_EnablesPostDraw = false;     // 0x6e6: the SetEnablePostDraw_ForwardDefault native
-    // The scene picks the elements whose flag 0x10000 equals this.
-    bool m_PicksLateElements = false;   // 0x6e7
+    // The scene draws the "EarlyPass" elements (Shape::SPECIAL_MASK_EARLY_PASS) rather than the others.
+    bool m_PicksEarlyPass = false;   // 0x6e7
     nn::gfx::DepthStencilState m_DepthStencil;  // 0x6e8
 };
 static_assert(sizeof(SceneObjForwardDefault) == 0x710, "SceneObjForwardDefault layout");

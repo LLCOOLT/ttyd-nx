@@ -9,8 +9,7 @@ namespace eft {
 namespace {
 
 /** Removes every effect and every emitter of `category`. */
-// FAKE: always_inline: ~Category and reset inline clear(), while Category::clear itself stays noinline so
-// ResourceManager::loadStartup calls it out of line.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void ClearCategory(Category& category) {
     while (!category.m_Effects.empty()) {
         g_Manager->killEffect(&category.m_Effects.front());

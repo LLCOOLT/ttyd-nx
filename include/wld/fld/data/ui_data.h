@@ -56,7 +56,7 @@ struct UIGallerySoundData {
     const char* flag;     // 0x18: the GSWF flag that opens it, or null
     const char* music;    // 0x20: the music box sound the player plays
     const char* musicLocalized;  // 0x28: the one played in a language other than Japanese, or null
-    bool arranged;        // 0x30: the arranged list holds it, not the original one
+    bool nostalgic;       // 0x30: a tune of the nostalgic list (the Nostalgic Tunes badge), not of the normal one
     bool both;            // 0x31: both lists hold it
     u8 pad_32[0x34 - 0x32];
     s32 recordType;       // 0x34: the frame of the player's record animation (channel 6)
@@ -134,9 +134,9 @@ const UIMapData* GetUIMapPlace(s32 area);
  */
 const UIGalleryArtData* GetGalleryArt(s32 chapter, s32 index);
 s32 GetGalleryArtCount(s32 chapter);
-/** The same for the tunes of the original or arranged list. */
-const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index);
-s32 GetGallerySoundCount(s32 chapter, bool arranged);
+/** The same for the tunes, of the nostalgic list (the one shown with the Nostalgic Tunes badge) or the normal one. */
+const UIGallerySoundData* GetGallerySound(s32 chapter, bool nostalgic, s32 index);
+s32 GetGallerySoundCount(s32 chapter, bool nostalgic);
 /** Clears every star piece's flag (uranaisi::TableClear). */
 void ClearStarpieceFlags();
 /** The star pieces of map group `area`, and how many of them are found. */

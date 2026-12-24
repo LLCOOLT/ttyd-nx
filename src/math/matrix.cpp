@@ -24,6 +24,7 @@ void Mtx43::Set(const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& w) {
     _m = m;
 }
 
+/** The scale `v` on the diagonal; the translation stays. */
 void Mtx43::SetScale(const Vec3& v) {
     const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
     const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
@@ -109,6 +110,7 @@ inline float32x4_t VectorShuffle(float32x4_t a, float32x4_t b, uint8x8_t low, ui
 
 }  // namespace
 
+/** The rotation part from a quaternion, or from rotation angles in radians. */
 void Mtx43::SetRotate(const Quat& v) {
     using namespace nn::util::neon;
     float32x4_t q = v._v;
@@ -168,7 +170,7 @@ void Mtx43::SetRotate(const Vec3& v) {
     _m.val[2] = row2;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     Mtx43 m;
     m._m.val[3] = nn::util::neon::VectorZero();
@@ -176,6 +178,10 @@ __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     return m;
 }
 
+/**
+ * Sets the axes of `m` to a rotation by `degree` degrees round `axis` (made a unit vector first) and its
+ * position to 0.
+ */
 void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 radian = nn::util::DegreeToRadian(degree);
     f32 s = std::sin(radian);
@@ -227,8 +233,10 @@ void Mtx43::SetRotateAxis(char axis, f32 degree) {
     }
 }
 
+/** The point `v` transformed: v.x * x + v.y * y + v.z * z + w. */
 Vec3 Mtx43::Transform(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransform(v._v, _m)); }
 
+/** The direction `v` transformed (no translation). */
 Vec3 Mtx43::TransformNormal(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformNormal(v._v, _m)); }
 
 Mtx43& Mtx43::operator=(const Mtx43& m) {
@@ -297,6 +305,7 @@ Mtx44 Mtx44::PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio,
 
 Vec4 Mtx44::Transform(const Vec4& v) const { return Vec4(nn::util::neon::Vector4Transform(v._v, _m)); }
 
+/** The point `v` transformed and divided by the resulting w. */
 Vec3 Mtx44::TransformCoord(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformCoord(v._v, _m)); }
 
 Mtx44& Mtx44::operator=(const Mtx44& m) {

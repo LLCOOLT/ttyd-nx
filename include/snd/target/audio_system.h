@@ -23,9 +23,8 @@ struct AudioBus {
 
 class AudioSystem {
 public:
-    /** The system. */
-    // FAKE: noinline so callers keep the call (SetupSubMix, BaseNX); inline in header for GOT
-    // linkage of s_Instance.
+    /** The system, made at the first call. */
+    // FAKE: noinline: the game calls it.
     __attribute__((noinline)) static inline AudioSystem* GetInstance();
 
     AudioSystem();
@@ -33,9 +32,11 @@ public:
 
     /** The mix bus `index`. */
     AudioBus* GetBus(s32 index);
-    /** A user biquad filter (types from 1), the output mode and the master volume over `fadeFrames`. */
+    /** Sets the user's biquad filter `type` (from 1). */
     void SetBiquadFilterCallback(s32 type, const void* callback);
+    /** Sets the output mode (mono, stereo, surround) of the output `device`. */
     void SetOutputMode(s32 mode, s32 device);
+    /** Moves the master volume to `volume` over `fadeFrames` frames. */
     void SetMasterVolume(f32 volume, s32 fadeFrames);
     /** The audio frame count. */
     u64 GetFrameCount() const { return m_FrameCount.load(); }
@@ -74,21 +75,23 @@ public:
     nn::atk::FinalMix m_FinalMix;    // 0x558
     nn::atk::SubMix m_SubMixes[3];   // 0x5b0
     u8 pad_8b0[0x8c0 - 0x8b0];
-    nn::os::Mutex m_Mutex_8c0;  // 0x8c0 (Unknown: what it guards)
+    // Guards the toolkit's list of sub mixes at 0x8b0 (GetBus walks it).
+    nn::os::Mutex m_SubMixListMutex;  // 0x8c0
     u8 pad_8e0[0x8e4 - 0x8e0];
     // The samples of one audio frame per channel.
     s32 m_FrameSampleCount;  // 0x8e4
     u8 pad_8e8[0x980 - 0x8e8];
     /**
      * Guards every call into the renderer (callers lock the MutexType itself; finalised by the
-     * destructor after the four below).
+     * destructor after those below).
      */
     struct OwnedMutex : nn::os::MutexType {
         ~OwnedMutex() { nn::os::FinalizeMutex(this); }
     };
     OwnedMutex m_Mutex;  // 0x980
-    // Four more locks, finalised in reverse (Unknown: what they guard).
-    nn::os::Mutex m_Mutex_9a0;  // 0x9a0
+    // Held during the frame's update of the mixes and the volume fades.
+    nn::os::Mutex m_UpdateMutex;  // 0x9a0
+    // Unknown: what these three guard; the toolkit's code around this class only makes and destroys them.
     nn::os::Mutex m_Mutex_9c0;  // 0x9c0
     nn::os::Mutex m_Mutex_9e0;  // 0x9e0
     nn::os::Mutex m_Mutex_a00;  // 0xa00
@@ -99,7 +102,7 @@ static_assert(offsetof(AudioSystem, m_FrameCount) == 0xc8, "AudioSystem::m_Frame
 static_assert(offsetof(AudioSystem, m_OutputMode) == 0xe0, "AudioSystem::m_OutputMode");
 static_assert(offsetof(AudioSystem, m_OutputEvent) == 0x90, "AudioSystem::m_OutputEvent");
 static_assert(offsetof(AudioSystem, m_FinalMix) == 0x558, "AudioSystem::m_FinalMix");
-static_assert(offsetof(AudioSystem, m_Mutex_8c0) == 0x8c0, "AudioSystem::m_Mutex_8c0");
+static_assert(offsetof(AudioSystem, m_SubMixListMutex) == 0x8c0, "AudioSystem::m_SubMixListMutex");
 static_assert(offsetof(AudioSystem, m_Mutex) == 0x980, "AudioSystem::m_Mutex");
 static_assert(offsetof(AudioSystem, m_Mutex_a00) == 0xa00, "AudioSystem::m_Mutex_a00");
 

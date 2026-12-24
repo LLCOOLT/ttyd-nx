@@ -52,6 +52,7 @@ static Quat Slerp(const Quat& a, const Quat& b, f32 t) { return Quat::Slerp(a, b
 static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     return Quat::Squad(a, b, c, d, t);
 }
+
 /** The rotation made of the three angles yaw, pitch and roll. */
 static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) { return Quat::FromYawPitchRoll(yaw, pitch, roll); }
 

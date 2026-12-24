@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hermos: fixed data for the battle data module.
+// The battle unit data file enemy/hermos (Ember): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -19,8 +19,8 @@ data::BATTLEDATA hermos_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hermos("ENEMY_HERMOS_BASIC_PARAM", 0x4, "ENEMY_HERMOS_REGIST_STATUS", 2, "hermos_parts",
-                              "hermos_init_event", hermos_data_table);
+data::UNITFIXDATA unit_hermos("ENEMY_HERMOS_BASIC_PARAM", UNITATTR_Fly, "ENEMY_HERMOS_REGIST_STATUS", 2,
+                              "hermos_parts", "hermos_init_event", hermos_data_table);
 
 }  // namespace enemy
 }  // namespace unit

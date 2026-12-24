@@ -11,8 +11,10 @@ void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
     m_LenValid = false;
 }
 
+/** A sphere at `pos` (a capsule of length 0), or the capsule from `pos1` to `pos2`. */
 void HitCapsuleShape::SetParam(Vec3 pos, f32 r) { SetParam(pos, pos, r); }
 
+/** Whether the two capsules meet. */
 bool HitCapsuleShape::Hit(HitCapsuleShape& b) { return Length(b) <= m_R + b.m_R; }
 
 /**
@@ -126,6 +128,7 @@ Vec3 HitCapsuleShape::GetVec() const { return m_Vec; }
 f32 HitCapsuleShape::GetLenSquared() const { return m_LenSquared; }
 f32 HitCapsuleShape::GetR() const { return m_R; }
 
+/** The length and direction of the axis, computed on first use. */
 f32 HitCapsuleShape::GetLen() {
     if (!m_LenValid) {
         UpdateLen();

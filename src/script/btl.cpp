@@ -58,14 +58,12 @@ static s32 GetBattleRuleKeepResult() {
     return pouch->encount.battleInfo.m_RuleKeepResult;
 }
 
-
 /** How the last battle began. */
 static s32 GetEncountType() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
     return pouch->encount.entry.type;
 }
-
 
 /** Keeps Merlee's charm from giving more coins after the next battle. */
 static void DisableMajinaiCoinUp() {
@@ -96,7 +94,6 @@ static void WaitAttackEnd() {
     }
     as::Context::current()->done();
 }
-
 
 /** Whether the attack in progress has ended. */
 static bool WaitAttackEndCheck() {
@@ -242,7 +239,6 @@ static void ResetMoveColorLvAll() {
     as::Context::current()->done();
 }
 
-
 /** Changes the partner and gives the new unit, or BTLID_INVALID. */
 static s32 ChangeParty() {
     BTLUNIT* party = g_BattleWork->changeParty();
@@ -289,7 +285,6 @@ static void _btl_escape_reset_move_color_lv_player_unit_all() {
     as::Context::current()->done();
 }
 
-
 /** Darkens Mario and the partner, for Goombella's Tattle. */
 static void _btl_monosiri_set_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
@@ -304,7 +299,6 @@ static void _btl_monosiri_set_move_color_lv_player_unit_all() {
     as::Context::current()->done();
 }
 
-
 /** Gives Mario and the partner their full brightness, after Tattle. */
 static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
@@ -318,7 +312,6 @@ static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
     }
     as::Context::current()->done();
 }
-
 
 /** Darkens whichever of Mario and the partner has acted while the other has not. */
 static void _btl_reset_move_color_lv_player_unit_all() {
@@ -356,12 +349,10 @@ static void PadAutoPlaySetButton(s32 key) {
     as::Context::current()->done();
 }
 
-
 /** Does nothing in this version. */
 static void PadAutoPlaySetStickX(s32 val) {
     as::Context::current()->done();
 }
-
 
 /** Does nothing in this version. */
 static void PadAutoPlaySetStickY(s32 val) {
@@ -398,7 +389,6 @@ static void GuardOn() {
     as::Context::current()->done();
 }
 
-
 /** Keeps the player from guarding, and clears the last guard. */
 static void GuardOff() {
     BattleWork* wp = g_BattleWork;
@@ -425,14 +415,12 @@ static bool IsACMasterMode() {
     return (flags & BATTLE_FLAG_AC_MASTER) != 0;
 }
 
-
 /** Whether this is a battle against a boss. */
 static bool IsBossBattle() {
     u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
     as::Context::current()->done();
     return (flags & BATTLESET_FLAG_BOSS) != 0;
 }
-
 
 /** Whether items are used from a place of their own in this battle. */
 static bool IsUseItemOffsetPosition() {
@@ -465,13 +453,11 @@ static s32 GetHammerLv() {
     return pouch::g_PouchData->getHammerLv();
 }
 
-
 /** The level of the boots. */
 static s32 GetBootsLv() {
     as::Context::current()->done();
     return pouch::g_PouchData->getBootsLv();
 }
-
 
 /** Whether Merlee's charm makes this attack stronger. */
 static bool MajinaiPowerupCheck() {
@@ -559,7 +545,6 @@ static void ClearPossessionItemAndStolenItem(s32 party_no) {
     as::Context::current()->done();
 }
 
-
 /** Takes away the item enemy `party_no` carries. */
 static void ClearPossessionItem(s32 party_no) {
     g_BattleWork->m_FieldBattleInfo->m_SetData->m_PossessionItem[party_no] = "ITEM_NULL";
@@ -578,13 +563,11 @@ static void OffLectureFlag(s32 flag) {
     as::Context::current()->done();
 }
 
-
 /** Whether the field's music goes on in the battle. */
 static bool IsContinueFieldBGM() {
     as::Context::current()->done();
     return g_BattleWork->m_ContinueFieldBGM;
 }
-
 
 /** Sets whether the field's music goes on in the battle. */
 static void SetContinueFieldBGM(bool v) {
@@ -806,18 +789,18 @@ static bool IsBattleNow() {
  */
 static bool IsFirstStrikeEncount(s32 encount_type) {
     switch (encount_type) {
-    case 0x1000:
-    case 0x2000:
-    case 0x4000:
-    case 0x8000:
-    case 0x20000:
-    case 0x40000:
-    case 0x80000:
-    case 0x200000:
-    case 0x400000:
-    case 0x800000:
-    case 0x1000000:
-    case 0x2000000:
+    case ENCOUNTTYPE_HAMMER_TOGE:
+    case ENCOUNTTYPE_KAITEN_HAMMER_TOGE:
+    case ENCOUNTTYPE_ULTRA_HAMMER_TOGE:
+    case ENCOUNTTYPE_BOMB_TOGE:
+    case ENCOUNTTYPE_STAMP:
+    case ENCOUNTTYPE_STAMP_TOGE:
+    case ENCOUNTTYPE_KURURIN_STAMP:
+    case ENCOUNTTYPE_HAMMER:
+    case ENCOUNTTYPE_KAITEN_HAMMER:
+    case ENCOUNTTYPE_ULTRA_HAMMER:
+    case ENCOUNTTYPE_KOURA:
+    case ENCOUNTTYPE_BOMB:
         return true;
     default:
         return false;
@@ -885,25 +868,34 @@ static void ExitCallBattle(NpcHandle handle) {
     as::Context::current()->done();
 }
 
+// PouchData::majinaiUsed of Merlee's coin charm.
+static const s32 MAJINAI_COIN_UP = 4;
+
+// The steps of the coin charm in Drop. Names invented.
+static const s32 COIN_BONUS_START = 0;
+static const s32 COIN_BONUS_GIVE = 1;
+static const s32 COIN_BONUS_WAIT = 2;
+static const s32 COIN_BONUS_OVER = 10;
+
 /**
- * The drops of the battle with `handle`'s NPC. After a won battle under the coin-up charm, the charm's event
- * runs first (m_NativeWork counts the steps, m_NativeWork2 holds the event).
+ * The drops of the battle with `handle`'s NPC. After a won battle under Merlee's coin charm, the charm's event
+ * runs first (m_NativeWork holds the COIN_BONUS_* step, m_NativeWork2 the event).
  */
 static void Drop(NpcHandle handle) {
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
     as::ContextHandle& event = context->m_NativeWork2.refHandle();
     if (!as::Context::running()->isFirstCall()) {
-        if (step == 0) {
-            // The coin bonus only for a won battle with the lucky start (4) used.
+        if (step == COIN_BONUS_START) {
+            // The coin bonus only for a won battle with Merlee's coin charm used.
             s32 result = pouch::g_PouchData->encount.battleInfo.m_Result;
             s32 used = pouch::g_PouchData->majinaiUsed;
-            bool won = result == 1;
-            bool lucky = used == 4;
-            step = lucky && won ? 1 : 10;
+            bool won = result == BATTLERESULT_WIN;
+            bool lucky = used == MAJINAI_COIN_UP;
+            step = lucky && won ? COIN_BONUS_GIVE : COIN_BONUS_OVER;
         }
-        if (step != 2) {
-            if (step == 1) {
+        if (step != COIN_BONUS_WAIT) {
+            if (step == COIN_BONUS_GIVE) {
                 pouch::g_PouchData->majinaiCount--;
                 pouch::g_PouchData->majinaiLeft = -1;
                 pouch::g_PouchData->majinaiUsed = 0;
@@ -913,21 +905,21 @@ static void Drop(NpcHandle handle) {
                 event = wld::btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp", "marioAttackEvent_MajinaiCoinUp", 0);
                 step++;
             }
-            if (step != 10) {
+            if (step != COIN_BONUS_OVER) {
                 goto wait;
             }
         } else {
             as::Context* running = event.get();
-            if (running != nullptr && running->m_State == 1) {
+            if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
                 goto wait;
             }
             pouch::g_PouchData->majinaiCount--;
             pouch::g_PouchData->majinaiLeft = -1;
             pouch::g_PouchData->majinaiUsed = 0;
-            step = 10;
+            step = COIN_BONUS_OVER;
         }
     } else {
-        step = 10;
+        step = COIN_BONUS_OVER;
     }
     g_BattleWork->drop(handle);
     as::Context::current()->done();
@@ -1175,7 +1167,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             {
                 bool nearX = IsNear(pos.get_x(), x, rx);
                 if (rz != 0.0f) {
-                    // FAKE: the rounding goes through an integer register.
+                    // FAKE: keeps the compiler from rounding without the way through a whole number.
                     s32 pz = static_cast<s32>(pos.get_z());
                     FAKE_VALUE(pz);
                     if (std::fabs(static_cast<f32>(pz) - z) < rz) {
@@ -1367,8 +1359,8 @@ static inline BTLUNIT* FindSystemUnit() {
     return nullptr;
 }
 
-// `done` tells which charm ended: 1 the attack one, 2 the defence one.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** `done` tells which charm ended: 1 the attack one, 2 the defence one. */
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const char* weapon) {
     g_BattleWork->m_MajinaiDone = done;
     BTLUNIT* system = FindSystemUnit();
@@ -1454,9 +1446,9 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     param.pos = math::Vec3(x, y, z);
     param.dir = angle;
     param.moveSpeed = 0.1f;
-    param.vanishState = 1;
-    param.dropKind = 1;
-    param.entryKind = 3;
+    param.vanishType = 1;
+    param.entryType = 1;
+    param.fromType = 3;
     wld::fld::g_Manager->m_ItemManager->entry(&param);
     dropped++;
     angle += step;
@@ -1509,8 +1501,8 @@ static snd::VoiceHandle PlaySE(s32 id, s32 parts_id, const as::string& flag) {
     unit::UNITPARTS* parts = unit != nullptr ? unit->getParts(parts_id) : nullptr;
     snd::VoiceHandle handle;
     if (parts != nullptr) {
-        // FAKE: the handle's address escapes here, so that the zero stored in its serial before the
-        // sound starts stays, as in the other PlaySE forms.
+        // FAKE: counts as a use of the handle, so that clearing its serial number before the sound starts is
+        // not dropped, as in the other PlaySE forms.
         FAKE_USE_VOLATILE(&handle);
         handle = parts->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
     }

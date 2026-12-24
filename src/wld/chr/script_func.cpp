@@ -605,7 +605,7 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
         component->m_Channel = 1;
         component->m_UsesDarknessFade = castShadow;
         component->m_Model = owner;
-        component->m_Disabled = 2;
+        component->m_Kind = 2;
         component->m_FitsCircle = false;
         component->m_CastsAfterReflection = true;
     }

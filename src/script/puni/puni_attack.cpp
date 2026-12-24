@@ -1,4 +1,4 @@
-// The attack of one puni system character on another: the hit or the counter, by the attacker's
+// The attack of one Puni system character on another: the hit or the counter, by the attacker's
 // hit rate against the target's (its escape rate while it runs away).
 
 #include "snd/snd.h"
@@ -21,8 +21,8 @@ void puniParaAttack(Puni* attacker, Puni* target) {
         range = attacker->m_Hit + target->m_Hit;
     }
     s32 roll = g_PuniSystem->Random();
-    // FAKE: value barrier and branch weight: main keeps the abs in the entry block and falls into
-    // the counter arm.
+    // FAKE: the empty statement and the hint keep the absolute value before the branch and put the
+    // counterattack first.
     FAKE_VALUE(roll);
     if (__builtin_expect_with_probability(!(target->m_Flags & PUNI_FLAG_Piyori) && roll % range >= hit, 1, 0.6)) {
         if (target->m_DamageCount == 0) {

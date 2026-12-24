@@ -30,15 +30,15 @@ inline bool IsHiddenMobj(const collision::hit::RelayPoint* point) {
 }
 
 /**
- * The next point of group `group` after `prev`, or the first when `prev` is null: findNext
+ * The next contact at the hit place `place` after `prev`, or the first when `prev` is null: findNext
  * without a path.
  */
 inline collision::hit::RelayPoint* NextOfGroup(collision::hit::RelayTable& table,
-                                               const collision::hit::RelayPoint* prev, u32 group) {
-    collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[group];
+                                               const collision::hit::RelayPoint* prev, u32 place) {
+    collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[place];
     collision::hit::RelayPoint* found = nullptr;
     for (collision::hit::RelayPoint* point = *first; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Place == group) {
+        if (point->m_Info->m_Place == place) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
@@ -48,13 +48,13 @@ inline collision::hit::RelayPoint* NextOfGroup(collision::hit::RelayTable& table
     return found;
 }
 
-/** The first point of the groups in `groupMask` that `path` names. */
-inline collision::hit::RelayPoint* FindInGroups(u32 groupMask, const char* path) {
+/** The first contact at one of the hit places in `placeMask` that `path` names. */
+inline collision::hit::RelayPoint* FindInGroups(u32 placeMask, const char* path) {
     collision::hit::RelayTable& table = collision::hit::GetRelayTable();
-    // FAKE: uninitialised. main leaves x2 unset before the call; find does not use its character.
+    // FAKE: not set, as in the original: find does not use its character.
     const chr::Chr* chr;
     for (u32 i = 0; i < collision::hit::RelayTable::PLACE_MAX; i++) {
-        if ((groupMask >> i) & 1) {
+        if ((placeMask >> i) & 1) {
             collision::hit::RelayPoint* point = table.find(i, chr, path);
             if (point != nullptr) {
                 return point;
@@ -74,14 +74,14 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
     const char* locate = obj->m_Locate;
     const char* mapSlash = strstr(locate, "map/");
     collision::hit::RelayPoint* found = nullptr;
-    u32 mask = obj->m_CaseType == -1 ? ~0u : ~(1u << (obj->m_CaseType & 0x1f));
+    u32 mask = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? ~0u : ~(1u << (obj->m_CaseType & 0x1f));
     u32 typeMask = obj->m_TypeMask;
     // The contact the case takes; found itself is captured by the visitors below.
     collision::hit::RelayPoint* hit;
     if ((mask & typeMask) != 0) {
         found = FindInGroups(typeMask, locate);
         if (found == nullptr) {
-            if (obj->m_Flags & 0x1000) {
+            if (obj->m_Flags & Obj::FLG_CONTAINS_CHILD) {
                 collision::hit::ForEachRelayPoint(typeMask, chr, [&found, locate](collision::hit::RelayPoint* point) {
                     if (point == nullptr || point->isHit(locate) || IsHiddenMobj(point)) {
                         return;
@@ -102,7 +102,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                         found = point;
                     }
                 });
-            } else if (obj->m_Flags & 0x800) {
+            } else if (obj->m_Flags & Obj::FLG_BEGIN_MATCH) {
                 collision::hit::ForEachRelayPoint(typeMask, chr, [&found, locate](collision::hit::RelayPoint* point) {
                     if (point == nullptr || IsHiddenMobj(point)) {
                         return;
@@ -119,15 +119,15 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
         const collision::hit::RelayPoint* prev;
         while (true) {
             prev = found;
-            if (obj->m_Flags & 0x1000) {
-                u32 group = obj->m_CaseType;
-                found = NextOfGroup(collision::hit::GetRelayTable(), prev, group);
-            } else if (obj->m_Flags & 0x800) {
-                u32 group = obj->m_CaseType;
-                found = NextOfGroup(collision::hit::GetRelayTable(), prev, group);
+            if (obj->m_Flags & Obj::FLG_CONTAINS_CHILD) {
+                u32 place = obj->m_CaseType;
+                found = NextOfGroup(collision::hit::GetRelayTable(), prev, place);
+            } else if (obj->m_Flags & Obj::FLG_BEGIN_MATCH) {
+                u32 place = obj->m_CaseType;
+                found = NextOfGroup(collision::hit::GetRelayTable(), prev, place);
             } else {
-                u32 group = obj->m_CaseType;
-                found = collision::hit::GetRelayTable().findNext(prev, group, chr, locate);
+                u32 place = obj->m_CaseType;
+                found = collision::hit::GetRelayTable().findNext(prev, place, chr, locate);
             }
             if (found == nullptr) {
                 return nullptr;
@@ -136,7 +136,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 continue;
             }
             if (!found->isHit(locate)) {
-                if (obj->m_Flags & 0x1000) {
+                if (obj->m_Flags & Obj::FLG_CONTAINS_CHILD) {
                     std::string path(locate);
                     std::string branch(path);
                     size_t slash = path.rfind('/');
@@ -155,7 +155,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                     if (!collision::hit::CheckBranch(ContactChr(found), branch.c_str(), node)) {
                         continue;
                     }
-                } else if (obj->m_Flags & 0x800) {
+                } else if (obj->m_Flags & Obj::FLG_BEGIN_MATCH) {
                     std::string path = found->getPath();
                     if (strncmp(path.c_str(), locate, strlen(locate)) != 0) {
                         continue;
@@ -215,14 +215,14 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     if (point != nullptr) {
         u32 flags = point->m_Flags;
         u32 stay;
-        u32 first;
-        if ((obj->m_Flags & Obj::FLAG_MESH_SIDE) != 0 && point->getObjType() != collision::hit::HITOBJTYPE_AREA &&
-            ((1u << (point->m_Info->m_Place & 0x1f)) & 0x32c30000) == 0) {
-            stay = 0x10;
-            first = 0x40;
+        u32 leave;
+        if ((obj->m_Flags & Obj::FLG_NEAREST_CHECK) != 0 && point->getObjType() != collision::hit::HITOBJTYPE_AREA &&
+            ((1u << (point->m_Info->m_Place & 0x1f)) & RANGE_HIT_PLACES) == 0) {
+            stay = collision::hit::RELAY_FLAG_FIRST_STAY;
+            leave = collision::hit::RELAY_FLAG_FIRST_LEAVE;
         } else {
             stay = collision::hit::RELAY_FLAG_STAY;
-            first = collision::hit::RELAY_FLAG_LEAVE;
+            leave = collision::hit::RELAY_FLAG_LEAVE;
         }
         player::PlayerParam* param = player::g_Manager->m_Param.get();
         bool empty = param->m_AccessName.empty();
@@ -241,7 +241,7 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
             }
             return;
         }
-        if ((first & flags) == 0 && player::g_Manager->m_Param->canAccess(balloon)) {
+        if ((leave & flags) == 0 && player::g_Manager->m_Param->canAccess(balloon)) {
             return;
         }
     }

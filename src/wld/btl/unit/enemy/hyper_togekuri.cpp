@@ -1,4 +1,4 @@
-// The battle unit data file enemy/hyper_togekuri: fixed data for the battle data module.
+// The battle unit data file enemy/hyper_togekuri (Hyper Spiky Goomba): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,9 @@ data::BATTLEDATA hyper_togekuri_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_hyper_togekuri("ENEMY_HYPER_TOGEKURI_BASIC_PARAM", 0x40000, "ENEMY_HYPER_TOGEKURI_REGIST_STATUS",
-                                      1, "hyperTogekuri_parts", "hyperTogekuri_init_event", hyper_togekuri_data_table);
+data::UNITFIXDATA unit_hyper_togekuri("ENEMY_HYPER_TOGEKURI_BASIC_PARAM", UNITATTR_Leader,
+                                      "ENEMY_HYPER_TOGEKURI_REGIST_STATUS", 1, "hyperTogekuri_parts",
+                                      "hyperTogekuri_init_event", hyper_togekuri_data_table);
 
 }  // namespace enemy
 }  // namespace unit

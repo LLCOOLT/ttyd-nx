@@ -54,16 +54,10 @@ public:
 
     virtual ~Battle();
 
-    /**
-     * Built inline by GogoS::Initialize (0x2d8 bytes); updated each frame by GogoS::Update. Out of
-     * line (battle.cpp) for the vtable's sake (see snd::Gobj), inlined by the link.
-     */
+    /** The battle music with nothing playing; Update runs it each frame. */
     Battle();
     void Update();
-    /**
-     * The parts of Update, inlined by the link: the state machine, the start of the three tracks and the
-     * cross-fades between the main and the command music.
-     */
+    /** The parts of Update: the state machine, the start of the three tracks and the cross-fades between them. */
     void UpdateState(s32 state);
     void StartTracks();
     void CrossFadeToMain();
@@ -140,14 +134,12 @@ static_assert(offsetof(Battle, m_IntroVoice) == 0x260, "Battle layout");
 static_assert(offsetof(Battle, m_RequestCommand) == 0x2ac, "Battle layout");
 static_assert(offsetof(Battle, m_SavedAmbLpf) == 0x2d4, "Battle layout");
 
-// The battle music, created with the sound manager. Defined with snd::GogoS, whose unit and the
-// natives' reach it directly.
-// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
+// The battle music, created with the sound manager.
+// Kept (possibly original): hidden visibility: other files reach it directly.
 extern __attribute__((visibility("hidden"))) Battle* g_Battle;
 
 // The battle sound data module, "data/data_sndBattle.elf" (opened by snd::SetupThread, its
-// "snd::data::s_battleDataList" read by the battle music). Main reaches it directly only from
-// snd::data::GetBattleData's unit, through the GOT everywhere else.
+// "snd::data::s_battleDataList" read by the battle music).
 extern Handle g_BattleElf;
 
 }  // namespace snd

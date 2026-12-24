@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::Manager (RTTI name), the renderer's owner of the nn::gfx device and the shared resources.
+// gfx::Manager, the renderer's owner of the nn::gfx device and the shared resources.
 
 #include <array>
 #include <cstring>
@@ -982,7 +982,7 @@ public:
     f32 m_SunShadowDepthCorrection;       // 0x24f4: "depthDiffDarknessDepthCorrection"
     // The render object every event reaches first.
     std::unique_ptr<RenderObj> m_EventTarget;  // 0x24f8
-    // The extra material constants the scenes' pixel shaders read (RTTI name, from its lambda).
+    // The extra material constants the scenes' pixel shaders read (from its lambda).
     std::unique_ptr<ExtraMaterials> m_ExtraMaterials;  // 0x2500
     u8 pad_2508[0x2510 - 0x2508];
     std::function<void()> reserved_2510;  // 0x2510
@@ -1075,6 +1075,27 @@ static_assert(offsetof(Renderer::Entry, m_Obj) == 0x30, "Renderer::Entry layout"
 struct ManagerSelf {
     explicit ManagerSelf(Manager* manager);
 };
+
+/**
+ * Switches of the graphics work (Manager::m_UpdateFlags), all on from the start. The names are invented; bit 7
+ * is never read.
+ */
+static const u64 UPDATE_AS_TASKS = 1 << 0;        // the render objects update as worker tasks
+static const u64 UPDATE_DRAWS_AS_TASKS = 1 << 1;  // the render objects record their drawing as worker tasks
+// Without UPDATE_AS_TASKS: a scene's calc and calcWorld calls run on the worker pool.
+static const u64 UPDATE_PARALLEL_CALC = 1 << 2;
+static const u64 UPDATE_PARALLEL_CALC_WORLD = 1 << 3;
+static const u64 UPDATE_PARALLEL_ELEMENTS = 1 << 4;  // a scene's elements are drawn by its element manager's threads
+static const u64 UPDATE_PARALLEL_SHADOWS = 1 << 5;   // DepthShadowObj's cascades are recorded on threads
+static const u64 UPDATE_CULLS_MODELS = 1 << 6;       // models outside the view collect no elements
+static const u64 UPDATE_LOD_BY_DISTANCE = 1 << 8;    // models pick their level of detail by the camera's distance
+static const u64 UPDATE_CULLS_SUBMESHES = 1 << 9;    // only the submeshes in view are drawn
+static const u64 UPDATE_KEEPS_UNCHANGED_BOUNDS = 1 << 10;  // a model that did not change keeps its bounds
+static const u64 UPDATE_SKIPS_HIDDEN = 1 << 11;            // hidden models get no calcWorld
+static const u64 UPDATE_DEFERS_HIDDEN = 1 << 12;     // a hidden model's skeleton waits for the chr update
+static const u64 UPDATE_CULLS_BY_DISTANCE = 1 << 13;  // BatchObj leaves out far instances and those behind
+static const u64 UPDATE_CULLS_BY_FRUSTUM = 1 << 14;   // BatchObj leaves out groups and instances out of view
+static const u64 UPDATE_ALL = 0x7fff;
 
 class Manager : private ManagerSelf {
 public:
@@ -1419,9 +1440,7 @@ public:
     // The vertical syncs each frame stays on screen (the queue's Present).
     s32 m_PresentInterval = 2;  // 0x7448
     u8 pad_744c[0x7450 - 0x744c];
-    // Switches of the scenes' update: bit 0 keeps it serial, bits 2 and 3 run the objects' calc and the
-    // models' calcWorld on the worker pool, bit 11 skips the calcWorld of hidden models.
-    u64 m_UpdateFlags = 0x7fff;  // 0x7450
+    u64 m_UpdateFlags = UPDATE_ALL;  // 0x7450: UPDATE_* switches
     // The screen is 1920x1080 rather than 1280x720 (Fxaa::calc picks its texel size by it).
     bool m_IsDocked = false;  // 0x7458
     std::shared_ptr<LightProbeManager> m_LightProbes;  // 0x7460

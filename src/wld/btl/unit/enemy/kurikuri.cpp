@@ -1,4 +1,5 @@
-// The battle unit data file enemy/kurikuri: fixed data for the battle data module.
+// The battle unit data file enemy/kurikuri (the Goomba Bros. of Glitzville): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,7 +16,7 @@ data::BATTLEDATA kurikuri_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_kurikuri("ENEMY_KURIKURI_BASIC_PARAM", 0x40000, "ENEMY_KURIBOO_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_kurikuri("ENEMY_KURIKURI_BASIC_PARAM", UNITATTR_Leader, "ENEMY_KURIBOO_REGIST_STATUS", 1,
                                 "kurikuri_parts", "kurikuri_init_event", kurikuri_data_table);
 
 }  // namespace enemy

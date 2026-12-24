@@ -77,8 +77,7 @@ public:
      * The object holding `field`: the current one for an unnamed field, else its member of that
      * name; null when there is none.
      */
-    // FAKE: always_inline. Main has this code in every load function; without the attribute the
-    // per-unit inliner leaves it a call and inlines the small rest of load into its callers.
+    // FAKE: always_inline: the game has a copy in every load function.
     template <class T>
     __attribute__((always_inline)) MpObject* find(NameValue<T>& field) {
         MpObject* object = m_Stack.top();
@@ -116,7 +115,7 @@ public:
             *str = std::string(GetString(object), GetSize(object));
         }
     }
-    // FAKE: always_inline; main inlines read into JsonReader::load<std::string>.
+    // FAKE: always_inline: the game has it inside load<std::string>.
     __attribute__((always_inline)) static void read(MpObject* object, NameValue<std::string>& field) {
         u32 size = GetSize(object);
         std::string* value = field.m_Value;
@@ -133,12 +132,8 @@ public:
     explicit JsonReader(nn::nlib::InputStream* stream);
     /** Closes the parser; the members free the stack, the document and the parser. */
     ~JsonReader() { m_Parser->Close(); }
-    /**
-     * The version the parser read the document as; 0 for a document from before the current
-     * layout, which pouch::PouchData::upgrade converts. It is the parser's error
-     * value.
-     */
-    s32 version() const { return m_Parser->m_Error; }
+    /** The parser's error value: 0 when the document parsed. */
+    s32 error() const { return m_Parser->m_Error; }
 
     std::unique_ptr<nn::nlib::msgpack::JsonStreamParser> m_Parser;  // 0x00
     nn::nlib::msgpack::MpObjectPtr m_Root;  // 0x08: the parsed document

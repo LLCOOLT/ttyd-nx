@@ -1,3 +1,5 @@
+// as::File: a script's source file, loaded through the file manager.
+
 #include "as/file.h"
 
 #include "fs/file.h"
@@ -7,7 +9,7 @@
 
 namespace as {
 
-/** A recursive mutex the unit builds at start-up; nothing in this unit takes it. */
+/** A recursive mutex that nothing takes. */
 nn::os::Mutex g_FileMutex(true);
 
 File::~File() {
@@ -15,11 +17,11 @@ File::~File() {
     m_File = nullptr;
 }
 
-/** Loads the file named m_Path, waiting for it or not. */
-void File::load() { m_File = fs::g_Manager->open<fs::File>(m_Path, &fs::g_Memory); }
+/** Starts loading the file m_Path on the loading thread; isReady tells when it is there. */
+void File::loadAsync() { m_File = fs::g_Manager->open<fs::File>(m_Path, &fs::g_Memory); }
 
-/** Loads the file. In spite of the name it waits for the data. */
-void File::loadAsync() { m_File = fs::g_Manager->openNow<fs::File>(m_Path, &fs::g_Memory); }
+/** Loads the file m_Path before it returns. */
+void File::loadNow() { m_File = fs::g_Manager->openNow<fs::File>(m_Path, &fs::g_Memory); }
 
 /** Whether the data is loaded. */
 bool File::isReady() {
@@ -29,7 +31,7 @@ bool File::isReady() {
     return false;
 }
 
-/** The file's data and size, or null and 0 if it is not loaded. */
+/** The file's data, or null if it is not loaded. */
 const u8* File::getData() {
     if (m_File != nullptr && m_File->getSize() != 0) {
         return m_File->getData();

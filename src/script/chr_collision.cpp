@@ -311,8 +311,8 @@ static bool IsTouching(collision::object::ObjRoot* shape, s32 place, Chr* target
     auto it = shape->m_HitInfos.m_Units.begin();
     auto end = shape->m_HitInfos.m_Units.end();
     if (it == end) {
-        // FAKE: self-assignment: main compares two merged values at the end, with the begin
-        // standing in for the end on the empty path.
+        // FAKE: assigned to itself: the game compares two values at the end, and the begin stands for the end
+        // when there is nothing.
         end = it;
     } else {
         do {
@@ -398,7 +398,7 @@ inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f
     result.m_Hit.m_Pos = vdupq_n_f32(0.0f);
     result.m_Hit.m_Mesh = 0xfffe;
     CollisionMap* map = world->m_Scene;
-    // FAKE: FAKE_VALUE: keeps `world->m_Scene` loaded before `m_Contact` zeroing (`stp [sp, #0xa0]`).
+    // FAKE: no code; keeps the read of the scene before the clearing of `m_Contact`.
     FAKE_VALUE(map);
     result.m_Hit.m_Contact = vdupq_n_f32(0.0f);
     const collision::hit::CheckCTree* tree = map->m_Tree.get();
@@ -417,7 +417,7 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     float32x4_t startV = vdupq_n_f32(0.0f);
     startV = vsetq_lane_f32(x, startV, 0);
     startV = vsetq_lane_f32(y + 1.0f, startV, 1);
-    // FAKE: FAKE_VALUE_FP: keeps (x, y + 1.0f, 0, 0) built before `as::Context::current()`'s `cbz`.
+    // FAKE: no code; the start point is built before the script context is looked up.
     FAKE_VALUE_FP(startV);
     as::Context* context = as::Context::current();
     startV = vsetq_lane_f32(z, startV, 2);

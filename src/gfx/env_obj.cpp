@@ -39,8 +39,8 @@ inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& textur
 }
 
 /**
- * nn::util::neon::MatrixInverse4x3 with its steps in the order apply has them (the copy in
- * wld/chr/pera_calculator.cpp).
+ * The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in the order apply has
+ * them.
  */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
@@ -53,14 +53,13 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
+    // FAKE: as above.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -140,7 +139,7 @@ inline f32 Clamp(f32 value, f32 min, f32 max) {
     return std::min(std::max(value, min), max);
 }
 
-/** Stores a member vector, read once. */
+/** Stores the first three numbers of `vector`. */
 inline void StoreVector(nn::util::Float3* out, nn::util::Vector3fType vector) {
     nn::util::VectorStore(out, vector);
 }
@@ -196,8 +195,7 @@ inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0
         } else {
             std::memset(text, 0, sizeof(text));
         }
-        // FAKE: volatile read: keeps this test apart from the one above, as the original has it on every
-        // path.
+        // FAKE: a volatile read, which keeps this test apart from the one above.
         if (*const_cast<const volatile bool*>(&archive.m_IsReading)) {
             read(true);
         }
@@ -214,8 +212,7 @@ inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
     if (!cookie.IsValid()) {
         name = "Cmn_Dummy_LightCookie";
         cookie = library->findTexture(0, name);
-        // FAKE: the annotation keeps the copy inlined on the property path apart from the table path's, as
-        // the original's register choices need; the stored value does not change.
+        // FAKE: __builtin_annotation has no effect; it keeps the two ways of setting the texture apart.
         if (fromProperty) {
             cookie.ToData()->value = __builtin_annotation(cookie.ToData()->value, "fake");
         }
@@ -225,8 +222,9 @@ inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
 }
 
 /**
- * The constants' buffers (zeroed), the sun's and the effect light's defaults handed to the renderer's lights
- * (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes and the light cookie.
+ * Makes the constants' buffers (zeroed), gives the renderer's lights the sun's and the effect light's
+ * defaults (as exchangeParams does on reading), and sets up the IBL cubes' sampler, the default cubes and the
+ * light cookie.
  */
 EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     nn::util::Vector4fType& reserved = reserved_950;
@@ -424,7 +422,7 @@ void EnvObj::apply() {
         s32 countZ;
         {
             std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-            // getLevelHeader's choice, made on the header's address.
+            // The header of the probes in use, as getLevelHeader picks it.
             const GridLightProbe::Header* const* slot = &probes->m_Header;
             size_t index = probes->m_SubProbeIndex - 1;
             if (index < probes->m_SubProbes.size()) {
@@ -491,8 +489,7 @@ void EnvObj::apply() {
                 continue;
             }
             for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
-                // FAKE: __builtin_annotation: keeps the drawn shape as the branch's first successor, which
-                // lets MachineLICM hoist the inverse's table constants out of the loop as in the original.
+                // FAKE: __builtin_annotation has no effect; it keeps the order of the code.
                 s32 isTarget = __builtin_annotation((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) != 0, "fake");
                 if (isTarget == 0 || shape.m_IsCulled) {
                     continue;
@@ -588,7 +585,7 @@ void EnvObj::apply() {
         nn::util::VectorSet(&screenSize, width, height, 1.0f / width, 1.0f / height);
         nn::util::VectorStore(&constants->m_ScreenSize, screenSize);
     }
-    // The probes are copied once more, and nothing is done with the copy.
+    // The probes are looked at once more, but nothing is done with them.
     if (IsProbeHeaderLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes))) {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
     }
@@ -636,7 +633,7 @@ void EnvObj::apply() {
     constants->m_HighLuminanceIntensity = m_HighLuminanceIntensity;
     f32 level = m_HighLuminanceIntensity != 0.0f ? m_HighLuminanceBufferLevel / 255.0f : 0.0f;
     constants->m_HighLuminanceLevel = level;
-    FAKE_BARRIER();  // FAKE: keeps jump threading from splitting off the 0 case
+    FAKE_BARRIER();  // FAKE: no effect; it keeps the tests around it apart
     constants->m_HighLuminanceInvRange = level >= 1.0f ? 1.0f : 1.0f / (1.0f - level);
     constants->m_HighLuminanceInvLevel = level != 0.0f ? 1.0f / level : 1.0f;
     constants->m_DynamicShadowForDiffIbl = m_DynamicShadowForDiffIbl;
@@ -745,8 +742,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     bool sunShadowEnable = renderer->m_EnablesDepthShadow;
     nn::util::Vector3fType clearColor = m_Manager->m_ClearColor;
     if (archive.m_IsReading) {
-        // The defaults of a set that leaves a key out. The order of the statements is inferred from the match only: it
-        // is not the order of all the keys below (that one does not match), and a few other orders give the same code.
+        // The defaults of a set that leaves a key out. Unknown: the original order of these statements.
         azimuth = 135.0f;
         altitude = 50.0f;
         sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
@@ -934,8 +930,8 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
 }
 
 /** Puts "`name`/" in front of the parameter names that follow. */
-// FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, for CaptureParamTable::load in
-// scene_obj.cpp. They are in this file to be inlined at the link only.
+// FAKE: ParamArchive::pushPrefix with plain reads, for CaptureParamTable::load in scene_obj.cpp. It is in
+// this file so that it is only inlined at the link.
 void EnterParamPrefix(ParamArchive& archive, const char* name) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         property->pushPrefix(name);
@@ -947,7 +943,7 @@ void EnterParamPrefix(ParamArchive& archive, const char* name) {
 }
 
 /** Takes the last part off the prefix of the parameter names. */
-// FAKE: always_inline: it is over the link's inline threshold.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) void LeaveParamPrefix(ParamArchive& archive) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         std::string& prefix = property->m_Prefix;

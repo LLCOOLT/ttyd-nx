@@ -70,8 +70,7 @@ Manager* g_Manager = nullptr;
 
 namespace fld {
 
-// FAKE: always_inline: the constructor is inline in wld::Manager::initialize, and its vtable is read directly
-// here, so it must stay in this unit and be imported there.
+// FAKE: always_inline: the game has the constructor inlined in wld::Manager::initialize.
 __attribute__((always_inline)) Manager::Manager()
     : m_Initialized(false),
       m_ExitRequest(false),
@@ -656,7 +655,7 @@ inline s32 GetIconLanguage() {
  * Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
  * found ones.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     switch (area) {
     case 0: return "gor";
@@ -689,7 +688,7 @@ __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     }
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapter, bool special) {
     switch (chapter) {
     case 0: return "ゴロツキタウン";
@@ -706,8 +705,8 @@ __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapt
     }
 }
 
-// FAKE: always_inline; main inlines CountCollect and IsCollectAllGot into the
-// Starpiece and Shine wrappers.
+// FAKE: always_inline: the game has CountCollect and IsCollectAllGot inlined in the star piece and shine
+// functions.
 __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s32 area, bool got) {
     std::string name = GetAreaNameString(area);
     if (name.empty()) {
@@ -727,7 +726,7 @@ __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s3
 }
 
 /** Whether every collection entry of table `tableName` in chapter `chapter` is found. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -800,7 +799,7 @@ s32 GetShopPrice(const char* shop, s32 itemIndex) {
                     return first[static_cast<u32>(i)].price;
                 }
                 i++;
-                // FAKE: the annotation hides `rem - 1` from the optimiser.
+                // FAKE: the annotation keeps `rem - 1` a value of its own.
                 rem = __builtin_annotation(rem - 1, "fake");
             } while (rem != 0);
         }
@@ -946,7 +945,7 @@ s32 GetGalleryArtCount(s32 chapter) {
     return count;
 }
 
-const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index) {
+const UIGallerySoundData* GetGallerySound(s32 chapter, bool nostalgic, s32 index) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
         return nullptr;
@@ -956,7 +955,7 @@ const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index)
         return nullptr;
     }
     for (s32 n = 0; sound->chapter != nullptr; sound++) {
-        if (name == sound->chapter && (sound->arranged == arranged || sound->both)) {
+        if (name == sound->chapter && (sound->nostalgic == nostalgic || sound->both)) {
             if (n == index) {
                 return sound;
             }
@@ -967,7 +966,7 @@ const UIGallerySoundData* GetGallerySound(s32 chapter, bool arranged, s32 index)
 }
 
 /** How many pieces the sound gallery has for the chapter, in the new arrangement or the old one. */
-s32 GetGallerySoundCount(s32 chapter, bool arranged) {
+s32 GetGallerySoundCount(s32 chapter, bool nostalgic) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
         return 0;
@@ -976,7 +975,7 @@ s32 GetGallerySoundCount(s32 chapter, bool arranged) {
     s32 count = 0;
     if (sound != nullptr) {
         for (; sound->chapter != nullptr; sound++) {
-            if (name == sound->chapter && (sound->arranged == arranged || sound->both)) {
+            if (name == sound->chapter && (sound->nostalgic == nostalgic || sound->both)) {
                 count++;
             }
         }
@@ -1006,8 +1005,8 @@ bool IsAcMasterOpen(s32 index) {
     const UIAcMasterData* data = static_cast<const UIAcMasterData*>(entry);
     if (data->event != nullptr) {
         as::string event(data->event);
-        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's
-        // CompareEvent): an object that is never set gives that.
+        // FAKE: CompareNo never reads its object, and the game passes none; so this pointer is never set (as in
+        // CompareEvent of ui/hud/win_main.cpp).
         const pouch::GswEvent* gswEvent;
         s32 order = gswEvent->CompareNo(event.c_str());
         if (order != 0 && order != 1) {

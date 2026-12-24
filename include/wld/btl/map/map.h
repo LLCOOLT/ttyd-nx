@@ -53,10 +53,10 @@ public:
 static_assert(sizeof(MapStateManager) == 0x48, "MapStateManager layout");
 static_assert(offsetof(MapStateManager, m_Map) == 0x40, "MapStateManager layout");
 
-/** The manager of the battle's maps (BattleWork + 0x12d8). */
+/** The manager of the battle's maps (BattleWork::m_MapManager). */
 class Manager : public chr::Manager {
 public:
-    /** `group` is the battle work (BattleWork::init). */
+    /** Made by BattleWork::init. */
     explicit Manager(BattleWork* work);
     ~Manager() override;
     void update() override;
@@ -77,7 +77,7 @@ static_assert(sizeof(Manager) == 0x40, "Manager layout");
 static_assert(offsetof(Manager, m_BattleWork) == 0x28, "Manager layout");
 static_assert(offsetof(Manager, m_Sub) == 0x38, "Manager layout");
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 /** A battle map. */

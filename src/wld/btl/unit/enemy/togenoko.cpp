@@ -1,4 +1,4 @@
-// The battle unit data file enemy/togenoko: fixed data for the battle data module.
+// The battle unit data file enemy/togenoko (Koopatrol): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -34,7 +34,7 @@ data::BATTLEDATA togenokoNormal_data_table_guard[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_togenoko("ENEMY_TOGENOKO_BASIC_PARAM", 0, "ENEMY_TOGENOKO_REGIST_STATUS", 1,
+data::UNITFIXDATA unit_togenoko("ENEMY_TOGENOKO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_TOGENOKO_REGIST_STATUS", 1,
                                 "btl_togenoko_parts", "btl_togenoko_init_event", togenokoNormal_data_table);
 
 }  // namespace enemy

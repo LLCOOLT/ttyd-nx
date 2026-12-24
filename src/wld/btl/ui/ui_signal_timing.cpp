@@ -1,4 +1,4 @@
-// The display of an action command that answers signal lights (unit wld/btl/ui/ui_signal_timing).
+// The display of an action command that answers signal lights.
 
 #include "wld/btl/ui/ui_signal_timing.h"
 
@@ -7,6 +7,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/unit/btlunit.h"
@@ -141,7 +142,7 @@ void UISignalTiming::draw() {
                 break;
             }
             if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
-                if (!(ac->m_Flag & 2)) {
+                if (!(ac->m_Flag & ac::ACFLAG_SIGNALTIMING_BUTTON_DISP_OKTIMINGAFTER)) {
                     for (s32 i = 0; i < count; i++) {
                         UISignalTimingKey& key = m_Keys[i];
                         switch (ac->m_SignalKeys[i]) {
@@ -167,7 +168,7 @@ void UISignalTiming::draw() {
                     }
                 }
             } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
-                if (!(ac->m_Flag & 2)) {
+                if (!(ac->m_Flag & ac::ACFLAG_SIGNALTIMING_BUTTON_DISP_OKTIMINGAFTER)) {
                     s32 window = ac->m_Params[9];
                     s32 early = window / 10000;
                     s32 late = window % 10000;
@@ -175,7 +176,7 @@ void UISignalTiming::draw() {
                         m_Keys[i].m_Button->show();
                         s32 signal = ac->m_SignalIndex;
                         s32 index = ac->m_Params[6] + i;
-                        // IsInSignalWindow written out: main compares the time against each edge here.
+                        // IsInSignalWindow written out: the time is compared with each edge here.
                         bool pressed = false;
                         if (index == signal) {
                             s32 now = static_cast<s32>(ac->m_SignalTime);
@@ -192,7 +193,7 @@ void UISignalTiming::draw() {
                         }
                     }
                 }
-            } else if (ac->m_Flag & 2) {
+            } else if (ac->m_Flag & ac::ACFLAG_SIGNALTIMING_BUTTON_DISP_OKTIMINGAFTER) {
                 s32 window = ac->m_Params[9];
                 s32 early = window / 10000;
                 s32 late = window % 10000;

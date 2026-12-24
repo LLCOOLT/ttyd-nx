@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::FrameBuffer (RTTI name, from std::shared_ptr<gfx::FrameBuffer>): up to eight color buffers and a depth
+// gfx::FrameBuffer (from std::shared_ptr<gfx::FrameBuffer>): up to eight color buffers and a depth
 // buffer, owned. Member names are invented.
 
 #include <memory>
@@ -37,7 +37,7 @@ public:
     };
 
     explicit FrameBuffer(Manager* manager) : m_Manager(manager) {}
-    // FAKE: always_inline, so that it is inlined at every use, as in the original.
+    // FAKE: always_inline, so that it is inlined at every use.
     __attribute__((always_inline)) ~FrameBuffer() = default;
 
     /** Builds the buffers `info` describes, in `memory` if given. */

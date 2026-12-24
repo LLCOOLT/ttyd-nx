@@ -59,7 +59,7 @@ void SetHitSize(Player* player, math::Vec3 size) {
 }
 
 /** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -90,11 +90,11 @@ void BeginSlitMode::enter(Player* player) {
     if (player->m_Pera != nullptr) {
         player->m_Pera->update();
     }
-    player->m_StatusFlags &= ~0x186u;
+    player->m_StatusFlags &= ~STATUS_IN_AIR_MASK;
     player->m_Flags->action |= ACTION_MODE_CHANGE;
     player->m_Direction.m_CorrectAngle = 0.0f;
     // No jump while the slit mode starts.
-    player->m_Key.modeMask |= BUTTON_JUMP;
+    player->m_Key.modeMask |= KEY_JUMP;
     m_Finished = false;
     if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeSet = false;
@@ -175,8 +175,7 @@ void BeginSlitMode::update(Player* player) {
             ctrl = GetModelFrameCtrl(player);
             if ((ctrl != nullptr ? ctrl->m_Frame : 0.0f) > g_MoveWork.slitBeginCancelFrame) {
                 if (ctrl != nullptr) {
-                    // FAKE: an empty asm with a memory clobber: main reads the frame again
-                    // after the cancel test.
+                    // FAKE: the frame is read again after the test of the cancel.
                     FAKE_CLOBBER();
                     frame = ctrl->m_Frame;
                     end = ctrl->m_EndFrame;
@@ -210,7 +209,7 @@ void BeginSlitMode::postCollision(Player* player) {
 
 /** Finished: the slit mode's hit size and motion set for good; else the slit mode undone at once. */
 void BeginSlitMode::exit(Player* player) {
-    player->m_Key.modeMask &= ~BUTTON_JUMP;
+    player->m_Key.modeMask &= ~KEY_JUMP;
     if (!m_Finished) {
         player->getStateManager()->endSlitModeImmediate();
         return;

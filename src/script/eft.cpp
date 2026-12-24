@@ -558,7 +558,7 @@ static void SetVisibleAll(const as::string& name, bool visible) {
     as::Context::current()->done();
 }
 
-/** Inline in the original: the bool is converted where it is stored, inside the loop. */
+/** Inline in the game: the bool is converted where it is stored, inside the loop. */
 static inline void SetEffectSkip(eft::Effect* effect, bool skip) {
     effect->m_IsSkip = skip;
     for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {

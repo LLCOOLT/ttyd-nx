@@ -1,4 +1,5 @@
-// gfx::ChargeComponent, and the graphics worker tasks (gfx::TaskManager, gfx::Task).
+// gfx::ChargeComponent: the rainbow texture on a character that charges. The rest of the file is
+// gfx::TaskManager and gfx::Task, the worker threads that update and draw; the game has them in this place.
 
 #include "gfx/charge_component.h"
 
@@ -15,10 +16,11 @@ ChargeComponent::ChargeComponent() : m_Model(nullptr) {}
 ChargeComponent::~ChargeComponent() {}
 
 /**
- * While on, binds the "CharaEnv" object's rainbow texture for the shapes of m_Shapes drawn with variant 0x23.
+ * While on, binds the rainbow texture of the "CharaEnv" object for the shapes of m_Shapes drawn with
+ * MODEL_SHADER_CHARGE.
  */
 void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (!m_Enable || shaderType != 0x23) {
+    if (!m_Enable || shaderType != MODEL_SHADER_CHARGE) {
         return;
     }
     // An empty list stands for every shape.

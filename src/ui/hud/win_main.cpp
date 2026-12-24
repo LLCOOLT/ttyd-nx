@@ -55,19 +55,19 @@
 #include "wld/res/res.h"
 #include "wld/system.h"
 
-// Kept (possibly original): msg/message.h (which this file needs) declares msg::Handle<Message> extern, so nothing would
-// emit its deleting destructor; main has it among this unit's code.
+// Kept (possibly original): the original has this handle's deleting destructor among this file's code, and
+// msg/message.h only declares the class as defined elsewhere.
 template class msg::Handle<msg::Message>;
 
 namespace ui {
 namespace hud {
 
-// In the order the unit's initialiser constructs them.
+// In the order in which they are constructed.
 WinWork g_WinWork;
 WinModel g_WinModel;
 
-// The HUD's 2D scene and the node the menu's layouts hang under. winModelInit and winOpen both
-// look them up; the lambda of each is its own ($_0, $_32), so the code is not a shared function.
+// The HUD's 2D scene and the node the menu's layouts hang under. winModelInit and winOpen both look them up; a
+// macro, because each has a lambda of its own in the original.
 #define WIN_FIND_SCENE(scene, root)                                                               \
     std::vector<gfx::Renderer::Entry>& scenes_ = gfx::g_Manager->m_Renderer->m_Entries;           \
     const char* sceneName_ = "fldScene2d";                                                        \
@@ -423,9 +423,9 @@ void winMailUnitsHide(WinWork* wp) {
 }
 
 /**
- * Not in main as a function: inlined into winRootMain at the link only (its index is sign-extended again
- * there), so it belongs to another unit than winRootMain. Which one is not known.
+ * Shows the cursor finger once sheet `sheet` is in place; it stays hidden on a badge menu without badges.
  */
+// It is only inlined into winRootMain at the link, so it may belong to another file than this one.
 void winSheetIn(s32 sheet) {
     if (g_WinWork.sheets[sheet].menu == WIN_MENU_BADGE) {
         s32 count = 0;
@@ -435,16 +435,16 @@ void winSheetIn(s32 sheet) {
                 count++;
             }
         }
-        // FAKE: the two assumptions (true of any flags in use) keep both values used twice, so that the
-        // choice stays a csel; it becomes a bit insert otherwise.
+        // FAKE: the two assumptions, true of all flags in use, keep the choice between two values; otherwise the
+        // compiler only replaces the one bit.
         u16 flags = g_WinWork.flags;
-        u16 hidden = flags | WIN_CLOSING;
-        u16 shown = flags & ~WIN_CLOSING;
+        u16 hidden = flags | WIN_CURSOR_HIDDEN;
+        u16 shown = flags & ~WIN_CURSOR_HIDDEN;
         __builtin_assume(static_cast<s16>(hidden) < -5);
         __builtin_assume(shown != 0x7fff);
         g_WinWork.flags = count < 1 ? hidden : shown;
     } else if (g_WinWork.itemState - 201U >= 2) {
-        g_WinWork.flags &= ~WIN_CLOSING;
+        g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
     }
 }
 
@@ -468,8 +468,7 @@ void winLugBookOpen(WinWork* wp) {
     if (!model.m_Fade.m_Parts.empty()) {
         auto begin = model.m_Fade.m_Parts.begin().base();
         auto end = model.m_Fade.m_Parts.end().base();
-        // FAKE: keep show's loop unrotated and unfolded from m_Parts.empty; volatile, or it sinks into the
-        // loop's preheader and the exit test is duplicated there.
+        // FAKE: an empty asm hides `begin`, so that show's loop is not joined with the empty test above.
         FAKE_VALUE_VOLATILE(begin);
         if (!model.m_Fade.isShown()) {
             while (begin != end) {
@@ -574,7 +573,7 @@ void winMenuOut(WinWork* wp) {
     }
     wp->shownMenus[0] = -1;
     wp->shownMenus[1] = -1;
-    g_WinWork.flags |= WIN_CLOSING;
+    g_WinWork.flags |= WIN_CURSOR_HIDDEN;
 }
 
 namespace {
@@ -677,8 +676,8 @@ void winItemWindowOpen(WinWork* wp, math::Vec3 pos) {
     }
     model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_ItemWindow.m_Model != nullptr) {
-        // FAKE: the translation is assigned as a Vector3f (a plain 16-byte copy, high half first)
-        // rather than through its float32x4_t.
+        // FAKE: the translation is assigned as a Vector3f, not through its float32x4_t: another way of copying the
+        // same 16 bytes.
         reinterpret_cast<nn::util::Vector3f&>(model.m_ItemWindow.m_Model->m_Translate) = pos;
     }
 }
@@ -719,7 +718,7 @@ void winLogVoicesStop(WinWork* wp) {
 /** Closes the log's window, fades the menu's effects and stops the log's sounds. */
 void winLogWindowOut(WinWork* wp) {
     WinModel& model = g_WinModel;
-    g_WinWork.logWindowOffset = 160.0f;
+    g_WinWork.cursorPosZ = 160.0f;
     if (!model.m_LogStarStone.m_Parts.empty()) {
         model.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -748,7 +747,7 @@ const char* const s_PartyChrNames[WIN_PARTY_CHR_COUNT] = {
     "Menu_Chr_Party_Yoshi",     "Menu_Chr_Party_Cloud",    "Menu_Chr_Party_Vivian",
     "Menu_Chr_Party_Chuchulina",
 };
-/** By party id. */
+/** The partners' models in the party menu in dot mode, by party id (0 is none). */
 const char* const s_PartyChrDotNames[1 + WIN_PARTY_CHR_COUNT] = {
     "None",
     "Menu_Chr_Party_Christine_Dot", "Menu_Chr_Party_Nokotaro_Dot", "Menu_Chr_Party_Barrel_Dot",
@@ -1131,19 +1130,16 @@ const char* const s_StoneAnims[WIN_STONE_COUNT] = {
 }  // namespace
 
 /**
- * The handle's first 0x14 bytes, as main copies them (16 then 4 bytes). The handle is a temporary whose
- * lifetime ends right after the copy, which keeps the effect pointer's later read from being taken from the
- * copy.
+ * Copies an effect's handle into `slot`. Only the 0x14 bytes that hold its values are copied, and the handle
+ * itself is a temporary that ends right after.
  */
 static void CopyHandle(WinSlot& slot, const eft::Handle& handle) {
     std::memcpy(&slot, &handle, 0x14);
 }
 
 /** Fixes the sparkle `effect` to the locator "Lct_Eff" of the stone's model. */
-// FAKE: the sparkle-binding loops as a helper that takes the model handle by value. The handle is then a
-// call-argument temporary, which gets no lifetime markers, so the sound handle earlier in winLogStarStoneOpen
-// shares the effect handle's stack slot as in main. The caller reads the stone's model, then the effect
-// pointer, then builds the handle, in main's order.
+// FAKE: a helper that takes the model's handle by value, so that the temporary handles of the caller share
+// their stack places as in the original.
 static void BindStoneEffect(WinSlot& slot, eft::Effect* effect, gfx::Handle<gfx::models::DefaultObj> stoneModel) {
     for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
         if (eft::Emitter* emitter = effect->m_Emitters[j]) {
@@ -1193,7 +1189,7 @@ void winLogStarStoneOpen(WinWork* wp) {
 namespace {
 
 /** The sounds of the crystal stars turning, in the order they are found. */
-// FAKE: `used` keeps a table of absolute pointers, as main has.
+// FAKE: `used` keeps it a table of pointers.
 __attribute__((used)) const char* const s_StoneVoices[WIN_STONE_COUNT] = {
     "SE_SYS_Menu_StarStone_Turn_DiamondStar",  "SE_SYS_Menu_StarStone_Turn_EmeraldStar",
     "SE_SYS_Menu_StarStone_Turn_GoldStar",     "SE_SYS_Menu_StarStone_Turn_RubyStar",
@@ -1284,8 +1280,11 @@ void winMemoShineSelect(WinWork* wp, s32 index) {
     g_WinWork.memoShineCursor = index;
 }
 
-/** Records `pos` as that centre unless it is the same or not a number; one off the screen is clamped. */
-void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
+/**
+ * Puts the point that the crystal star page turns around at `pos`, unless it is there already or is not a
+ * number; one far off the screen is clamped.
+ */
+void winCursorPosSet(WinWork* wp, const nn::util::Vector3f& pos) {
     float32x4_t v = pos._v;
     f32 x = vgetq_lane_f32(v, 0);
     f32 y = vgetq_lane_f32(v, 1);
@@ -1303,14 +1302,14 @@ void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
 }
 
 /** Moves the centre of the crystal star page to where its locator is. */
-// FAKE: noinline: main calls it out of line from winLogStarStoneMain.
-__attribute__((noinline)) void winLogStarStoneCenterUpdate(WinWork* wp) {
+// FAKE: noinline: the original calls it as a function from winLogStarStoneMain.
+__attribute__((noinline)) void winLogStarStoneCursorUpdate(WinWork* wp) {
     Layer& page = g_WinModel.m_LogStarStone;
     if (page.m_Parts.empty() || !page.isShown()) {
         return;
     }
     gfx::lct::Locator* locator = page.findLocator("Lct_C_");
-    winLogStoneCenterSet(&g_WinWork, locator == nullptr ? nn::util::Vector3f::ConstantZero
+    winCursorPosSet(&g_WinWork, locator == nullptr ? nn::util::Vector3f::ConstantZero
                                                         : static_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
 }
 
@@ -1407,7 +1406,7 @@ void winMailListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor) 
     s32 prevTop = static_cast<s32>((step + (prev - margin)) / step);
     s32 newTop = static_cast<s32>((step + (*scroll - margin)) / step);
     if (prevTop != newTop) {
-        // FAKE: winMailListUpdate never reads its WinWork and main passes none.
+        // FAKE: winMailListUpdate never reads its WinWork, and the original passes none.
         WinWork* unset;
         winMailListUpdate(unset, newTop);
         s32 distance = newTop - row;
@@ -1430,8 +1429,7 @@ namespace {
 
 /** Where the story stands against the event called `name` (pouch::GswEvent::CompareNo). */
 inline s32 CompareEvent(const char* name) {
-    // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
-    // object at all (x0 is left as it is), which an object that is never set gives.
+    // FAKE: CompareNo works on the global pouch and never reads its object, and the original passes none.
     const pouch::GswEvent* event;
     return event->CompareNo(as::string(name).c_str());
 }
@@ -1439,8 +1437,8 @@ inline s32 CompareEvent(const char* name) {
 }  // namespace
 
 /**
- * The chapter the story is in, 1 to 9, and 10 once the last one has ended; the same counted by the events
- * that open each chapter's gallery entries.
+ * The chapter the story is in: 1 to 9, and 10 once the last one has ended. winGetGalleryChapter counts the
+ * same by the events that open each chapter's gallery entries.
  */
 s32 winGetChapter() {
     if (CompareEvent("STG0_END") == -1) {
@@ -1528,8 +1526,8 @@ static const bool s_SortUsedReset[8] = {false, false, false, false, true, true, 
  * lists). Called on map setup and release.
  */
 void winReInit(WinWork* wp) {
-    // FAKE: the address taken here and the eight flags copied as one value below give main's `add x8, x0,
-    // #0x204` in the entry block and its single 8-byte store.
+    // FAKE: the address is taken here, and the eight flags are copied as one value below, so that they are
+    // stored at once as in the original.
     bool* used = wp->sortUsed;
     wp->flags = 0;
     wp->hold = 0;
@@ -1574,9 +1572,9 @@ void winReInit(WinWork* wp) {
     wp->menuText.clear();
     wp->menuTextLine = 0;
     wp->menuTextLines = 0;
-    wp->mailSaveCursorX = 0.0f;
-    wp->mailSaveCursorY = 0.0f;
-    wp->logWindowOffset = 160.0f;
+    wp->cursorPosX = 0.0f;
+    wp->cursorPosY = 0.0f;
+    wp->cursorPosZ = 160.0f;
     wp->cursorX = 0.0f;
     wp->cursorY = 0.0f;
     wp->marioCursor = 0;
@@ -1589,7 +1587,7 @@ void winReInit(WinWork* wp) {
     wp->sortBusy = 0;
     wp->sortDescending = 0;
     wp->sortKind = 0;
-    // FAKE: the last four kinds before the flags, the first four after (main's store order).
+    // FAKE: the last four kinds before the flags and the first four after them: the original's store order.
     for (s32 i = 4; i < 8; i++) {
         wp->sortTypes[i] = 0;
     }
@@ -1598,9 +1596,9 @@ void winReInit(WinWork* wp) {
         wp->sortTypes[i] = 0;
     }
     wp->reserved_22c = 0;
-    wp->marioWork0 = 0;
+    wp->reserved_230 = 0;
     wp->marioState = 0;
-    wp->marioSkillWork = 0;
+    wp->reserved_238 = 0;
     wp->marioSkillCount = 0;
     wp->partyChanged = 0;
     for (s32 i = 0; i < 7; i++) {
@@ -1612,7 +1610,7 @@ void winReInit(WinWork* wp) {
     wp->partyAngle = 0.0f;
     wp->partyAngleTo = 0.0f;
     for (s32 i = 0; i < 4; i++) {
-        wp->partyWork[i] = 0;
+        wp->reserved_28c[i] = 0;
     }
     wp->partyFront = 0;
     wp->partyTimer = 0.0f;
@@ -1692,7 +1690,7 @@ void winReInit(WinWork* wp) {
         wp->stoneVoices[i] = snd::Handle();
     }
     wp->stoneDecideVoice = snd::Handle();
-    wp->stoneVoices[6] = snd::Handle();  // FAKE: apart from the loop, main's store order
+    wp->stoneVoices[6] = snd::Handle();  // FAKE: apart from the loop, for the original's store order
     std::memset(&wp->logBadgeCount, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeCount));
     wp->logEnemies.clear();
     wp->memoState = 0;
@@ -1741,7 +1739,7 @@ void winReInit(WinWork* wp) {
     wp->artView = nullptr;
     wp->soundChapter = 0;
     winGalleryListClear(wp->soundLists, 10);
-    wp->soundArranged = false;
+    wp->soundNostalgic = false;
     wp->soundPaused = false;
     wp->soundPlayMode = 0;
     wp->soundTrack = nullptr;
@@ -1749,12 +1747,12 @@ void winReInit(WinWork* wp) {
     wp->soundTitleScroll = 0.0f;
     wp->settingCursor = 0;
     wp->settingState = 0;
-    wp->settingAnswer = 0;
+    wp->settingTitleBackStep = 0;
     wp->settingSelector = nullptr;
     wp->message.reset();
     wp->settingVibeOpen = 0;
     wp->settingBrightOpen = 0;
-    wp->settingWork = 0;
+    wp->reserved_1828 = 0;
     wp->useWindows[0] = 0;
     wp->useWindows[1] = 0;
     wp->itemRowHeight = 0.0f;
@@ -1763,7 +1761,7 @@ void winReInit(WinWork* wp) {
 }
 
 /** Fades out the menu's thin black fade, if its layout is up. */
-// FAKE: noinline: main calls it out of line from winMarioMain.
+// FAKE: noinline: the original calls it as a function from winMarioMain.
 __attribute__((noinline)) void winFadeThinOut() {
     if (!g_WinModel.m_Fade.m_Parts.empty()) {
         g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -1772,9 +1770,9 @@ __attribute__((noinline)) void winFadeThinOut() {
 
 /**
  * The world matrix of the locator on bone `name` of `layer`, or null. When there is none yet, the model's
- * bones are calculated, the locator is made and looked up again. Name of ours.
+ * bones are calculated, the locator is made and looked up again.
  */
-// FAKE: always_inline, so that the menu loop below holds a copy per menu as in main.
+// FAKE: always_inline, so that the menu loop below holds a copy for each menu as in the original.
 inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* GetLocatorWorldMtx(Layer& layer, const char* name) {
     BindModel* model = layer.m_Model;
     if (model != nullptr) {
@@ -1784,7 +1782,7 @@ inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* Ge
         }
         model = layer.m_Model;
     }
-    // FAKE: main tests the model again on the path where it was null.
+    // FAKE: an empty asm hides `model`, so that it is tested again after it was found to be null.
     FAKE_VALUE(model);
     if (model != nullptr) {
         static_cast<nn::g3d::ModelObj*>(model->m_Obj->getG3dModel())
@@ -1813,7 +1811,7 @@ void winModelUpdate() {
     }
     model.m_Common.update();
 
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
         const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet_Out" : "Lct_Sheet";
@@ -1824,7 +1822,7 @@ void winModelUpdate() {
     }
     model.m_SystemKey.update();
 
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
         Layer& btn = model.m_SoundButtons[i];
@@ -1930,8 +1928,8 @@ void winMain() {
         wp->repeat = 0;
         wp->stickRepeat = 0;
     }
-    if (wp->flags & 0x1000) {
-        if (wp->flags & 0x800) {
+    if (wp->flags & WIN_HIDDEN) {
+        if (wp->flags & WIN_LECTURE_KEY_OFF) {
             wp->hold = 0;
             wp->trigger = 0;
             wp->triggerRepeat = 0;
@@ -1944,7 +1942,7 @@ void winMain() {
             case 1:
             case 2:
                 wp->hold = 0;
-                wp->trigger &= 0xa000;
+                wp->trigger &= WIN_KEY_R;
                 wp->triggerRepeat = 0;
                 wp->stickHold = 0;
                 wp->repeat = 0;
@@ -1975,7 +1973,7 @@ void winMain() {
 
     switch (wp->openTimer) {
     case 0:
-        if (wp->flags & 0x1000) {
+        if (wp->flags & WIN_HIDDEN) {
             wp->openPage = 0;
         } else {
             if (!wp->openRequested) {
@@ -2174,7 +2172,7 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
     return width;
 }
 
-/** The same with two values. */
+/** The width that message `msgLabel` would print with two values on the same kind of node, 0 for no node. */
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1) {
     (void)wp;
@@ -2210,7 +2208,7 @@ inline void PrintMenuText(msg::TextWriter* writer, const char16_t* text, s32 len
 }
 
 /** Sets menu `menu`'s text `node` ("part/node" too) from message `msgLabel` with two values. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msgLabel, s32 value0, s32 value1) {
     (void)wp;
     Layer& layer = g_WinModel.m_Menus[menu];
@@ -2235,9 +2233,8 @@ __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char*
 }
 
 /**
- * winCalcTextWidth on a layer once it is built, 0 before. No body of these is left in main: the link inlines
- * them in the menus' units, and since winCalcTextWidth's `wp` is dead in this unit their calls leave x0
- * unset, as main's do.
+ * winCalcTextWidth with a text for its value, 0 while the layer is not built. Like the next four functions it
+ * is only inlined into the menus' files at the link.
  */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text) {
@@ -2247,7 +2244,7 @@ s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node
     return winCalcTextWidth(wp, layer, part, node, msgLabel, text);
 }
 
-/** The same on a layer that may not be built yet (0 then); inlined at every use in main. */
+/** winCalcTextWidth with two values, 0 while the layer is not built. */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    s32 value0, s32 value1) {
     if (layer->m_Parts.empty()) {
@@ -2256,10 +2253,7 @@ s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node
     return winCalcTextWidth(wp, layer, part, node, msgLabel, value0, value1);
 }
 
-/**
- * Plays `anim` on the layout of menu `menu`, whole or on part `part`. No body of these is left in main
- * either; the menus' functions that only pass `wp` on to them keep it as an argument.
- */
+/** Plays animation `anim` on the whole layout of menu `menu`. */
 void winMenuPlayAnim(WinWork* wp, s32 menu, const char* anim, s32 channel, bool force, bool sync, bool stop) {
     g_WinModel.m_Menus[menu].playAnim(anim, channel, force, sync, stop);
 }
@@ -2270,10 +2264,7 @@ void winMenuPlayPartAnim(WinWork* wp, s32 menu, const char* part, const char* an
     g_WinModel.m_Menus[menu].playPartAnim(part, anim, channel, force, sync, stop);
 }
 
-/**
- * The weapon called `name`, null when there is none. No body is left in main either: the link inlines it in
- * the menus' units.
- */
+/** The weapon called `name`, null when there is none. */
 const wld::btl::data::WEAPON* winGetWeapon(const char* name) {
     const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
     u32 hash = snd::fnd::CalcCrc32(name, 0);
@@ -2286,10 +2277,7 @@ const char* const g_WinStoneNames[WIN_STONE_COUNT] = {
     "in_diamond_star",  "in_emerald_star", "in_gold_star", "in_ruby_star",
     "in_sapphire_star", "in_garnet_star",  "in_crystal_star"};
 
-/**
- * The crystal star page's name of star `stone` ("Txt_StarStone_Name"), from the first or the second of its
- * messages.
- */
+/** Shows the name of crystal star `stone` on the star page, in the first or the second of its two messages. */
 void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first) {
     (void)wp;
     if (g_WinModel.m_LogStarStone.m_Parts.empty()) {
@@ -2309,7 +2297,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
+        // FAKE: an empty asm keeps the ends of the two branches from being merged.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2329,8 +2317,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     char16_t buf[0x200];
     size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
     writer->Print(msg::AsU16(buf), static_cast<s32>(length));
-    // FAKE: a use of the writer itself in this block, so CodeGenPrepare folds the cursor stores of
-    // the link-inlined Print into writer + 0x1c (main) instead of the base subobject + 0x14.
+    // FAKE: another use of the writer, so that the cursor is stored through it and not through its base class.
     FAKE_USE_VOLATILE(writer);
     writer->EndPrint();
 }
@@ -2345,7 +2332,7 @@ static math::Vec3 StoneOrbitPos(f32 deg) {
 
 /**
  * Turns the seven crystal stars of the star page around the page's centre, `angle` degrees from the first,
- * while the page is shown. (the callers pass the work, which it does not use: it reads g_WinWork)
+ * while the page is shown. The argument passed for the work is not used: it reads g_WinWork.
  */
 void winLogStarStonePlace(WinWork*, f32 angle) {
     WinModel& model = g_WinModel;
@@ -2366,8 +2353,8 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
     static const f32 s_Offsets[7] = {0.0f, 0.3f, 0.9f, 0.5f, 0.1f, 0.8f, 0.6f};
     for (s32 i = 0; i < 7; i++) {
         Layer& stone = model.m_Stones[i];
-        // FAKE: isShown out of line, inlined only at the link: the unit's own GVN then makes i + 1 on the
-        // skip path too, and the counter stays the loop's only induction variable.
+        // FAKE: isVisible is isShown as a function of another file: it is inlined only at the link, which keeps
+        // a single counter in this loop.
         if (!stone.isVisible()) {
             continue;
         }
@@ -2419,7 +2406,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
+        // FAKE: an empty asm keeps the ends of the two branches from being merged.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2433,11 +2420,11 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
-    msg::CalcLabelWidth(writer, msgLabel.c_str());
+    msg::PrintLabel(writer, msgLabel.c_str());
     writer->EndPrint();
 }
 
-/** The same with one value. */
+/** Prints message `msgLabel` with the number `value` on node `node` ("part/node") of `layer`. */
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -2445,7 +2432,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
+        // FAKE: an empty asm keeps the ends of the two branches from being merged.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2541,14 +2528,12 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
         std::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[index]);
-        // The unknown frame is picked before the flag is read and tested in its own if, so that the
-        // pick stays here and is hoisted out of the loop in main's order.
+        // The frame for an unknown item is chosen before the flag is read.
         const char* unknown = list == 0 ? "Unit_List_Icon_Unkown_Badge" : "Unit_List_Icon_Unkown";
         bool collected = IsItemCollected(as::string(item->id));
         if (collected) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
-            // The icon is set here, not in a helper taking the layer: main reads g_Manager before the
-            // unit's model (the helper's model loads were moved to its call).
+            // The icon is set here, not by SetItemIcon: g_Manager is read before the unit's model.
             Manager* manager = g_Manager;
             void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
             const char* texture = nullptr;
@@ -2571,8 +2556,7 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     s32 collected = 0;
     for (s32 i = 0; i < count; i++) {
         const wld::fld::item::ItemData* item = WinItemData(ids[i]);
-        // FAKE: the id destroyed in each arm, so the count is bumped after its destructor on the
-        // collected path (main branches on the flag before the id's destructor).
+        // FAKE: the id is destroyed in each branch, so that its destructor runs before the count goes up.
         alignas(as::string) u8 idStorage[sizeof(as::string)];
         as::string* id = new (idStorage) as::string(item->id);
         if (IsItemCollected(*id)) {
@@ -2590,8 +2574,8 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
 
 /**
  * Scrolls the badge or recipe log list `list` towards row `row` as winMailListScroll does the mail, placing
- * the units on Lct_Unit_List1-3 and selecting `cursor`. `rows` is the scroll bar's page size, passed on the
- * stack (the callers give 3).
+ * the units on Lct_Unit_List1-3 and selecting `cursor`. `rows` is the scroll bar's page size (the callers
+ * give 3).
  */
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
                       s32 visible, s32 rows) {
@@ -2630,11 +2614,10 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
         s32 pages = (count - 1) / visible + 1;
         winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
-        // FAKE: branch weights. Main lays the unchanged-row path out first and this body last, and spills
-        // list, cursor and top; both come out only with 3/4 and 2/3 here.
+        // FAKE: branch weights: they decide the block order and which values the compiler keeps in registers.
         bool near = (distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1;
         if (__builtin_expect_with_probability(near, 1, 0.75) &&
-            __builtin_expect_with_probability(static_cast<u32>(g_WinWork.logState) - 9 >= 2, 1, 0.667)) {
+            __builtin_expect_with_probability(static_cast<u32>(g_WinWork.logState) - WIN_LOG_STATE_LIST_SORT >= 2, 1, 0.667)) {
             winLogListCursorAnim(wp, list, cursor + visible - newTop * visible);
         }
     }
@@ -2677,9 +2660,8 @@ inline const wld::fld::item::ItemData* WinItemData(s32 id) {
 }  // namespace
 
 /** The data of the letter called `name`, or null. */
-// FAKE: `weak` with external linkage: the compile-time inliner leaves it alone and the link inlines it, so
-// the name string's c_str appears in the callers only then (main hoists the name's inline-data address after
-// the label strings' in winMailListUpdate / winMailUnitsSet). It takes the string, not its characters.
+// FAKE: `weak` and not in the anonymous namespace: it is then inlined only at the link, which keeps the order
+// in which its callers build their strings. It takes the string, not its characters.
 __attribute__((weak)) const wld::fld::data::UIMailData* WinFindMailData(const std::string& text) {
     const char* name = text.c_str();
     if (name == nullptr) {
@@ -2720,10 +2702,8 @@ inline void SetItemIcon(BindModel* model, const char* itemId) {
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
-/**
- * The same on `layer`'s model for the item `entry`: the model and the id are read inside, after the manager,
- * and the manager the icon archive comes from is read before the item lookup.
- */
+/** Shows the icon of the item `entry` on the material "Cmn_Dummy_AM" of `layer`'s model. */
+// g_Manager is read a second time for the icon archive, before the item is looked up.
 inline void SetItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
     Manager* manager = g_Manager;
     void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
@@ -2762,7 +2742,7 @@ inline msg::TextWriter* FindWriter(Layer& layer, const char* node) {
     return ui != nullptr ? ui->m_TextPane.get()->m_Writer.get() : nullptr;
 }
 
-/** The same for a node path ("part/node", or a node of the layer's own model). */
+/** The text writer of node `node` of `layer`: "part/node", or a node of the layer's own model. Null for none. */
 inline msg::TextWriter* FindWriter(Layer& layer, const std::string& node) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -2779,10 +2759,7 @@ inline msg::TextWriter* FindWriter(Layer& layer, const std::string& node) {
     return ui != nullptr ? ui->m_TextPane.get()->m_Writer.get() : nullptr;
 }
 
-/**
- * Fills `rect` with the rectangle the text with this label takes printed by `writer` (main reads the height
- * straight from the caller's rectangle: bottom first, then top).
- */
+/** Fills `rect` with the rectangle that the text with this label takes when `writer` prints it. */
 inline void LabelRect(nn::font::Rectangle* rect, msg::TextWriter* writer, const char* label) {
     *rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = msg::g_Manager->getText(label);
@@ -2801,7 +2778,7 @@ inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 len
     writer->StartPrint();
     writer->resetCursor();
     writer->SetTextColor(color);
-    // The copy is destroyed before EndPrint (main's call order).
+    // The copy is destroyed before EndPrint.
     {
         nn::font::TextWriterBase<u16> printer(*writer);
         printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
@@ -2862,14 +2839,12 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
         std::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[row]);
-        // The unknown frame is picked before the flag is read and tested in its own if, so that the
-        // pick stays here and is hoisted out of the loop in main's order.
+        // The frame for an unknown item is chosen before the flag is read.
         const char* unknown = list != 0 ? "Unit_List_Icon_Unkown" : "Unit_List_Icon_Unkown_Badge";
         bool collected = IsItemCollected(as::string(item->id));
         if (collected) {
             layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
-            // The icon is set here, not in a helper taking the layer: main reads g_Manager before the
-            // unit's model (the helper's model loads were moved to its call).
+            // The icon is set here, not by SetItemIcon: g_Manager is read before the unit's model.
             Manager* manager = g_Manager;
             void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
             const char* texture = nullptr;
@@ -2959,7 +2934,8 @@ void winLogMemoOpen(WinWork* wp) {
 }
 
 /**
- * The memo's texts: printed (squeezed to the memo with `fit`), set as a text box, and the height of a text.
+ * Prints message `label` at `pos` on node `node` of the memo page; with `fit`, a text wider than the memo is
+ * squeezed to it.
  */
 void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 pos,
                       s32 width, s32 height, const char* label2, bool fit) {
@@ -3014,7 +2990,7 @@ f32 winMemoTextHeight(WinWork* wp, const std::string& node, const std::string& l
     return 0.0f;
 }
 
-/** The memo's star piece and shine sprite lists: their buttons from row `top` and their scrolling. */
+/** Shows the buttons of the memo's star piece list for the rows from `top`. */
 void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
     for (s32 i = 0; i < WIN_MEMO_BUTTON_COUNT; i++) {
         Layer& button = g_WinModel.m_MemoStarPieceButtons[i];
@@ -3023,7 +2999,7 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
         }
         auto begin = button.m_Parts.begin().base();
         auto end = button.m_Parts.end().base();
-        // FAKE: keep hide's empty guard unfolded from m_Parts.empty.
+        // FAKE: an empty asm hides `begin`, so that hide's loop is not joined with the empty test above.
         FAKE_VALUE(begin);
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
@@ -3055,7 +3031,7 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
     }
 }
 
-/** Shows the shine sprite list's buttons for the rows from `top`. */
+/** Shows the buttons of the memo's shine sprite list for the rows from `top`. */
 void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
     for (s32 i = 0; i < WIN_MEMO_BUTTON_COUNT; i++) {
         Layer& button = g_WinModel.m_MemoShineButtons[i];
@@ -3064,7 +3040,7 @@ void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
         }
         auto begin = button.m_Parts.begin().base();
         auto end = button.m_Parts.end().base();
-        // FAKE: keep hide's empty guard unfolded from m_Parts.empty.
+        // FAKE: an empty asm hides `begin`, so that hide's loop is not joined with the empty test above.
         FAKE_VALUE(begin);
         s32 row = i + top - 1;
         if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoShines.size()) {
@@ -3142,7 +3118,7 @@ void winMemoStarPieceListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32
         winMemoStarPieceButtonsUpdate(wp, newTop);
         winMemoScrollBar(wp, "Lct_Scroll_Starpiece_Select", row, g_WinWork.memoStarPieces.size(), 8);
         s32 distance = newTop - row;
-        if ((distance < 0 ? -distance : distance) <= 1 && wp->memoState == 1) {
+        if ((distance < 0 ? -distance : distance) <= 1 && wp->memoState == WIN_MEMO_STATE_LIST) {
             winMemoStarPieceSelect(wp, cursor - newTop + 1);
         }
     }
@@ -3192,7 +3168,7 @@ void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cur
         winMemoScrollBar(wp, "Lct_Scroll_Shine_Select", row, g_WinWork.memoShines.size(), 8);
         s32 distance = newTop - row;
         if ((distance < 0 ? -distance : distance) <= 1 && g_WinWork.itemState != WIN_ITEM_STATE_SORT &&
-            wp->memoState == 1) {
+            wp->memoState == WIN_MEMO_STATE_LIST) {
             winMemoShineSelect(wp, cursor - newTop + 1);
         }
     }
@@ -3207,7 +3183,7 @@ void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cur
     }
 }
 
-/** Whether every star piece or shine sprite of chapter `chapter` is found, once the chapter is over. */
+/** Whether every star piece of chapter `chapter` is found, once the story is past the chapter. */
 bool winMemoStarPieceChapterComplete(WinWork* wp, s32 chapter) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
@@ -3220,7 +3196,7 @@ bool winMemoStarPieceChapterComplete(WinWork* wp, s32 chapter) {
     return wld::fld::data::IsStarpieceAllGot(chapter);
 }
 
-/** Whether every shine sprite of chapter `chapter` is found, once the story is past it. */
+/** Whether every shine sprite of chapter `chapter` is found, once the story is past the chapter. */
 bool winMemoShineChapterComplete(WinWork* wp, s32 chapter) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
@@ -3235,7 +3211,7 @@ bool winMemoShineChapterComplete(WinWork* wp, s32 chapter) {
 
 /** Whether chapter `chapter` of the sound gallery has a tune not heard yet. */
 bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
-    // The music badge lets the gallery play the original tunes.
+    // The badge Nostalgic Tunes adds the GameCube game's tunes to the gallery.
     s32 musicBadges = 0;
     const std::string* badges = pouch::g_PouchData->equipBadges;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -3257,8 +3233,8 @@ bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
             continue;
         }
         const wld::fld::data::UIGallerySoundData* shown =
-            wld::fld::data::GetGallerySound(g_WinWork.soundChapter, g_WinWork.soundArranged, static_cast<s32>(i));
-        if (shown != nullptr && ((g_WinWork.soundArranged && shown->both) ||
+            wld::fld::data::GetGallerySound(g_WinWork.soundChapter, g_WinWork.soundNostalgic, static_cast<s32>(i));
+        if (shown != nullptr && ((g_WinWork.soundNostalgic && shown->both) ||
                                  (shown->flag != nullptr && !pouch::g_Switch->getGswf(shown->flag)))) {
             continue;
         }
@@ -3296,9 +3272,8 @@ void winBadgeBpGauge(WinWork* wp, s32 on, s32 off) {
 }
 
 /**
- * The same for item number `id`, its data looked up after the icon archive's manager. Not in the anonymous
- * namespace: as an internal function with one caller, ArgumentPromotion passes the layer's model instead and
- * its loads move above g_Manager's (winItemUnitSet's entry).
+ * Shows the icon of item number `id` on the material "Cmn_Dummy_AM" of `layer`'s model. Not in the anonymous
+ * namespace: the compiler would then pass the model instead of the layer and read g_Manager later.
  */
 inline void SetItemIcon(Layer& layer, s32 id) {
     Manager* manager = g_Manager;
@@ -3327,9 +3302,8 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
     SetItemIcon(*unit, id);
     unit->show();
-    // FAKE: both m_Model null tests read the field as a u64: GVN then has no pointer equality to propagate,
-    // so the merged model keeps the loaded value on the null edges (main's x25) and the grey-scale lookup's
-    // dereference does not make the tests dead.
+    // FAKE: the two null tests of m_Model read it as a number: otherwise the compiler concludes from the use of
+    // the model further down that it is never null and drops them.
     if (*reinterpret_cast<const u64*>(&unit->m_Model) != 0) {
         reinterpret_cast<nn::util::Vector3f&>(unit->m_Model->m_Translate) = pos;
     }
@@ -3350,18 +3324,13 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
 }
 
-/**
- * The name of the pouch's item in slot `slot`, inlined into the item menu at link time only (the order of
- * winItemDisp's induction variables shows it).
- */
+/** The name of the pouch's item in slot `slot`, for the item menu. */
 const std::string& winHaveItemName(s32 slot) {
     return pouch::g_PouchData->haveItems[slot];
 }
 
-/**
- * Shows item `id` on unit `index` of the item menu's list `list`. The item menu inlines it at link time:
- * main's calls there leave the first two arguments, which winItemUnitSet ignores, unset.
- */
+/** Shows item `id` on unit `index` of the item menu's list `list`. */
+// The first two arguments passed on are not read by winItemUnitSet.
 void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos, s32 id) {
     winItemUnitSet(wp, list, pos, id, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][index], "Txt_",
                    "MainMenuItem_Name", true);
@@ -3370,7 +3339,7 @@ void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos,
 /** Shows or hides the badge units of the badge menu and the badge window. */
 void winBadgeUnitsShow(WinWork* wp, bool show) {
     WinModel& model = g_WinModel;
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
         if (show) {
@@ -3383,10 +3352,7 @@ void winBadgeUnitsShow(WinWork* wp, bool show) {
     }
 }
 
-/**
- * The same in grey if `gray`, else in black (the colour is picked in each print: main reads it after
- * StartPrint each time).
- */
+/** Prints `length` units of `text` with `writer` from its origin, in grey if `gray`, else in black. */
 inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 length, bool gray) {
     PrintExpanded(writer, text, length, gray ? nn::util::Color4u8::ConstantGray : nn::util::Color4u8::ConstantBlack);
 }
@@ -3460,7 +3426,7 @@ namespace {
  * Shows letter `index` of the mail list on mail unit `unit`: its number, title and sender, the letter's kind
  * and its completion icon.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
     std::string name = g_WinWork.mails[index].name;
     const wld::fld::data::UIMailData* data = WinFindMailData(name);
@@ -3574,7 +3540,7 @@ void winMailUnreadUpdate() {
 /** Shows the mail list's units from letter `cursor` on. */
 void winMailListUpdate(WinWork* wp, s32 cursor) {
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
-        // FAKE: main tests the log list's units here, not the mail units.
+        // FAKE: the original tests the log list's units here, not the mail units.
         if (g_WinModel.m_LogListUnits[i].m_Parts.empty()) {
             continue;
         }
@@ -3607,11 +3573,8 @@ inline f32 MailBodyHeight(const wld::fld::data::UIMailData* mail, msg::TextWrite
 
 }  // namespace
 
-/**
- * The letter's text pane's UI, with the model and root tests kept as two branches: main does not speculate
- * the root load into the model test's block (as winMailScrollMax).
- */
-// FAKE: empty asm barrier between the tests.
+/** The text locator of the open letter's body, or null while the layer is not built. */
+// FAKE: an empty asm between the two tests keeps them two branches.
 inline UI* FindMailBody(Layer& layer) {
     BindModel* model = layer.m_Model;
     if (model == nullptr) {
@@ -3625,8 +3588,8 @@ inline UI* FindMailBody(Layer& layer) {
 }
 
 /** The UI of the node path `node` of `layer` ("part/node", or a node of the layer's own model). */
-// FAKE: two empty asm barriers: one between the model and root tests, as in FindMailBody, and one that stops
-// SimplifyCFG sinking the two paths' common tail.
+// FAKE: two empty asms: one keeps the tests of the model and the root apart, as in FindMailBody, the other the
+// ends of the two branches.
 inline UI* FindNodeUI(Layer& layer, const std::string& node) {
     if (node.find("/") == std::string::npos) {
         // Read before the barrier, so it is the pointer find already used.
@@ -3635,7 +3598,7 @@ inline UI* FindNodeUI(Layer& layer, const std::string& node) {
         if (model == nullptr) {
             return nullptr;
         }
-        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+        // FAKE: an empty asm keeps the ends of the two branches from being merged.
         FAKE_BARRIER_VOLATILE();
         if (layer.m_Root == nullptr) {
             return nullptr;
@@ -3676,8 +3639,7 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
     if (!model.m_Fade.m_Parts.empty()) {
         auto begin = model.m_Fade.m_Parts.begin().base();
         auto end = model.m_Fade.m_Parts.end().base();
-        // FAKE: keep show's loop unrotated and unfolded from m_Parts.empty; volatile, or it sinks into the
-        // loop's preheader and the exit test is duplicated there.
+        // FAKE: an empty asm hides `begin`, so that show's loop is not joined with the empty test above.
         FAKE_VALUE_VOLATILE(begin);
         if (!model.m_Fade.isShown()) {
             while (begin != end) {
@@ -3848,8 +3810,7 @@ f32 winMailScrollMax(WinWork* wp, const wld::fld::data::UIMailData* mail) {
     f32 height = -650.0f;
     Layer& layer = g_WinModel.m_MailOpenWindow;
     if (BindModel* model = layer.m_Model) {
-        // FAKE: empty asm barrier: main tests m_Model and m_Root with two branches to the shared tail;
-        // without it SimplifyCFG speculates the root load (ccmp).
+        // FAKE: an empty asm keeps the tests of m_Model and m_Root two branches.
         FAKE_BARRIER_VOLATILE();
         if (layer.m_Root != nullptr) {
             UI* ui = layer.findUI(model, "Txt_MailBody");

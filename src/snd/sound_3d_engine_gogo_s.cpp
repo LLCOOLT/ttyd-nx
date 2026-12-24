@@ -16,6 +16,10 @@ using nn::atk::Sound3DCalculator;
 using nn::atk::Sound3DListener;
 using nn::atk::Sound3DManager;
 
+/**
+ * The toolkit's calculation, with the distance to the listener scaled by the actor's rate when
+ * GogoS::m_ScalesDistance is set.
+ */
 void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
                                             const nn::atk::Sound3DManager* manager,
                                             const nn::atk::Sound3DParam* actor, u32 soundId,

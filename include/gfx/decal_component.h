@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::DecalComponent (RTTI name, derived from gfx::ModelComponent): the model component that receives the
-// decals. Only what the gfx natives call is declared.
+// gfx::DecalComponent: the decals of a model, for gfx::DecalRenderer.
 
 #include <functional>
 #include <map>

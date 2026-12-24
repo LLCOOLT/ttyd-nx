@@ -1,5 +1,4 @@
-// gfx::GobjManager: the graphics objects of the map (its grass and other batched models).
-// gfx::GobjFile (the gobj data of a model archive) is its own unit in src/gfx/gobj_file.cpp.
+// gfx::GobjManager: the graphics objects of the map: its grass and other models drawn in many copies at once.
 
 #include <algorithm>
 #include <map>
@@ -152,7 +151,7 @@ void GobjManager::removeBatchObj(models::BatchObj* obj) {
 
 /** Releases the map's gobj files (wld::fld::Manager::releaseMap). */
 void GobjManager::releaseMap() {
-// Kept (possibly original): the loop is unrolled as in the original.
+// Kept (possibly original): the pragma unrolls the loop.
 #pragma clang loop unroll(full)
     for (Group& group : m_Groups) {
         if (group.m_Data != nullptr) {
@@ -186,7 +185,7 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
         newSlot = StartSlot(data, "C1_H_Hit_C2", grass::GrassModel::STATE_CRUSHED);
         data->m_HitSlot = newSlot;
     }
-    // FAKE: keep `data` in x22 / `slot` in w23 and re-test `slot < 0` after `StartSlot`.
+    // FAKE: FAKE_VALUE2 has no effect; it keeps the test of `slot` below.
     FAKE_VALUE2(data, slot);
     if (slot < 0) {
         // The instances of a slot that took another state stop waiting on it.
@@ -201,8 +200,7 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
                 m_Timers[i] = 0;
                 continue;
             }
-            // FAKE: prevent GVN/SimplifyCFG from folding `group` and `m_InstanceStates` across the two
-            // checks.
+            // FAKE: FAKE_VALUE has no effect; it keeps the two checks apart.
             FAKE_VALUE(group);
             if (group != nullptr && m_StateSlots[i] >= 0 &&
                 group->m_InstanceStates[m_StateSlots[i]] == grass::GrassModel::STATE_RETURNING) {
@@ -225,7 +223,7 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
         newSlot = StartSlot(data, "C2_H_Return_C1", grass::GrassModel::STATE_RETURNING);
         data->m_ReturnSlot = newSlot;
     }
-    // FAKE: keep `data` in x22 / `slot` in w23 and re-test `slot < 0` after `StartSlot`.
+    // FAKE: FAKE_VALUE2 has no effect; it keeps the test of `slot` below.
     FAKE_VALUE2(data, slot);
     if (slot < 0) {
         for (s32 i = 0; i < static_cast<s32>(getBatch()->m_Instances.size()); i++) {
@@ -239,8 +237,7 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
                 m_Timers[i] = 0;
                 continue;
             }
-            // FAKE: prevent GVN/SimplifyCFG from folding `group` and `m_InstanceStates` across the two
-            // checks.
+            // FAKE: FAKE_VALUE has no effect; it keeps the two checks apart.
             FAKE_VALUE(group);
             if (group != nullptr && m_StateSlots[i] >= 0 &&
                 group->m_InstanceStates[m_StateSlots[i]] == grass::GrassModel::STATE_RETURNING) {

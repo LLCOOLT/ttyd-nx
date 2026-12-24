@@ -1,4 +1,5 @@
-// gfx::ReflectionCoatingComponent.
+// gfx::ReflectionCoatingComponent: binds a reflection texture to the shapes whose material has a "Coating"
+// user value.
 
 #include "gfx/reflection_coating_component.h"
 
@@ -26,9 +27,7 @@ ReflectionCoatingComponent::~ReflectionCoatingComponent() {
 }
 
 /** The user data `name` of `mat`, or null. */
-// FAKE: unit-local ResMaterial::FindUserData without the m_pUserDataArray null check in
-// ResMaterial::FindUserDataInline (include/nn/g3d/g3d_MaterialObj.h), which the original's inlined
-// FindUserData omits.
+// FAKE: ResMaterial::FindUserData again, without its test for a material that has no user data.
 static inline const nn::g3d::ResUserData* FindMaterialUserData(const nn::g3d::ResMaterial* mat, const char* name) {
     const auto* dic = *reinterpret_cast<const nn::g3d::ResDic* const*>(reinterpret_cast<const u8*>(mat) + 0x70);
     if (dic == nullptr) {
@@ -90,7 +89,7 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
 /** Binds the shape's coating texture at slot 2 of the pixel stage. */
 void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                             s32 shapeIndex) {
-    if (shaderType != 0x10) {
+    if (shaderType != MODEL_SHADER_COATING) {
         return;
     }
     // Nothing is bound while the reflection's map does not use the detail texture.

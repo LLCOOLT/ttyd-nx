@@ -80,7 +80,7 @@ public:
     f32 m_PartHeight;       // 0xa4
     f32 m_CenterSpace;
     f32 m_Time;
-    // The same heights in frames at m_ScrollSpeed, and the frames the screen's height takes.
+    // The frames each of those heights takes at m_ScrollSpeed, then the frames the screen's height takes.
     f32 m_OnePersonInterval;  // 0xb0
     f32 m_CompanyInterval;    // 0xb4
     f32 m_PartInterval;       // 0xb8

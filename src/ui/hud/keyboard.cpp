@@ -1,4 +1,4 @@
-// ui::hud::Keyboard, the on-screen keyboard (unit ui/hud/keyboard).
+// ui::hud::Keyboard, the on-screen keyboard.
 
 #include "ui/hud/items.h"
 
@@ -111,7 +111,7 @@ inline void SetOffScreen(Layer& layer) {
 }
 
 /** Plays an animation of one key, with the sound that belongs to it. */
-// FAKE: always_inline: keeps the std::string argument and inlines Layer::playAnim as main does.
+// FAKE: always_inline: the original has it inlined at every key, with a std::string for the name.
 __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std::string& name, s32 channel) {
     Layer& layer = key->m_Layer;
     layer.m_AnimQueue.clear();
@@ -367,7 +367,7 @@ void Keyboard::setupLayout() {
             s32 row = static_cast<s32>(key->m_Row);
             KeyModel* down = nullptr;
             KeyModel* right = nullptr;
-            // FAKE: `offset` always equals `k`: main keeps two counters in this loop.
+            // FAKE: `offset` always equals `k`: the original keeps two counters in this loop.
         u64 offset = 0;
             for (u64 k = 0; k < m_KeyModels.size(); k++, offset++) {
                 KeyModel* other = m_KeyModels[static_cast<u32>(i + 1 + offset) % m_KeyModels.size()];
@@ -597,8 +597,8 @@ void Keyboard::updateStep() {
                 if (UI* ui = m_KeyboardLayer.findUI("Txt_InputSentence")) {
                     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     u16 space = u' ';
-                    // Main has three lambdas between moveCursor and KeyModel::setup's (its type name ends
-                    // in $_6); which code they hold is a guess.
+                    // The original has three lambdas between moveCursor and KeyModel::setup's (by their numbers);
+                    // which code they hold is a guess.
                     auto countTrailing = [this] {
                         s32 count = 0;
                         for (KeyModel* key : m_Keys) {
@@ -623,8 +623,8 @@ void Keyboard::updateStep() {
                     }
                     f32 halfTotal = totalWidth * 0.5f;
                     f32 halfFirst = firstWidth * 0.5f;
-                    // FAKE: writer->Print(text, length) written out: through the call the cursor is stored
-                    // from the base writer's address, main stores it from `writer`.
+                    // FAKE: writer->Print(text, length) written out: the original stores the cursor through
+                    // `writer`, not its base.
                     auto print = [writer](const u16* text, s32 length) {
                         nn::font::TextWriterBase<u16> printer(*writer);
                         f32 width = printer.PrintImpl(text, length, 0, nullptr, nullptr);

@@ -1,5 +1,5 @@
-// The battle unit data file enemy/faker_mario: fixed data for the battle data module, and the
-// fake Mario's table of his gullible partners' values.
+// The battle unit data file enemy/faker_mario (Doopliss as Mario, the second fight of chapter 4): fixed data for the
+// battle data module, and the values of Mario's partners that he keeps while they fight on his side.
 
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/btlunit.h"
@@ -33,11 +33,11 @@ data::BATTLEDATA faker_mario_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_faker_mario("ENEMY_FAKER_MARIO_BASIC_PARAM", 0, "ENEMY_FAKER_MARIO_REGIST_STATUS", 1,
-                                   "fakerMario_parts", "fakerMario_init_event", faker_mario_data_table);
+data::UNITFIXDATA unit_faker_mario("ENEMY_FAKER_MARIO_BASIC_PARAM", UNITATTR_NULL, "ENEMY_FAKER_MARIO_REGIST_STATUS",
+                                   1, "fakerMario_parts", "fakerMario_init_event", faker_mario_data_table);
 
 /** The entry of the fake Mario's table for the gullible partner `party` (null for another kind). */
-// FAKE: always_inline: the original inlines both calls; clang finds it too large.
+// FAKE: always_inline: the original has its own copy in both functions.
 __attribute__((always_inline)) static inline FakerParam* GetFakerParam(BTLUNIT* unit, BTLUNIT* party) {
     FakerParam* params = static_cast<FakerParam*>(unit->m_KindWork);
     if (party->m_Kind == "UNITKIND_ENEMY_GULLIBLE_CHRISTINE") {

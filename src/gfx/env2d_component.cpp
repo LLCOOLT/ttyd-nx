@@ -1,4 +1,5 @@
-// gfx::Env2dComponent.
+// gfx::Env2dComponent: binds the constants of gfx::Env2dObj's slots to the shapes of a model that were given
+// one.
 
 #include "gfx/env2d_component.h"
 
@@ -7,7 +8,7 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header, so that it is only inlined at the link.
 Env2dComponent::Env2dComponent() = default;
 
 Env2dComponent::~Env2dComponent() {}
@@ -30,11 +31,11 @@ Env2dObj* GetEnv2dObj() {
 }  // namespace
 
 /**
- * For variants 0 and 0x12, binds the constants and textures of the Env2dObj slot of the shape being drawn,
- * and the first slot's again after it.
+ * For the forward draws (MODEL_SHADER_BASE and _DEPTH_EQUAL), binds the constants and textures of the
+ * Env2dObj slot of the shape.
  */
 void Env2dComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (shaderType != 0x12 && shaderType != 0) {
+    if (shaderType != MODEL_SHADER_DEPTH_EQUAL && shaderType != MODEL_SHADER_BASE) {
         return;
     }
     std::map<s32, s32>::iterator it = m_ShapeSlots.find(shapeIndex);
@@ -51,7 +52,7 @@ void Env2dComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShad
 
 /** After the shape: binds the first 2D environment's textures and constants again. */
 void Env2dComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (shaderType != 0x12 && shaderType != 0) {
+    if (shaderType != MODEL_SHADER_DEPTH_EQUAL && shaderType != MODEL_SHADER_BASE) {
         return;
     }
     if (m_ShapeSlots.find(shapeIndex) == m_ShapeSlots.end()) {

@@ -31,6 +31,16 @@ const s32 ITEM_KIND_BADGE_PARAM = 16;
 const s32 ITEM_KIND_BADGE_STATUS = 17;
 const s32 ITEM_KIND_BADGE_OTHER = 18;
 const s32 ITEM_KIND_IMMEDIATELY = 19;
+const s32 ITEM_KIND_ICON = 20;  // no script name; its type is ITEM_TYPE_ICON
+
+// The types the kinds are put together in (the script's item::ItemType_*; GetItemType, Manager::getAction).
+const s32 ITEM_TYPE_NONE = 0;
+const s32 ITEM_TYPE_IMMEDIATELY = 1;
+const s32 ITEM_TYPE_ICON = 2;
+const s32 ITEM_TYPE_POUCH = 3;
+const s32 ITEM_TYPE_KEY_ITEM = 4;
+const s32 ITEM_TYPE_BADGE = 5;
+const s32 ITEM_TYPE_TRASH = 6;
 
 }  // namespace item
 
@@ -99,10 +109,8 @@ bool SetCollected(const as::string& id);
 bool IsCollected(const as::string& id);
 /** The name of the save flag that records the item `id` collected, "SysItem_<id>_Collected". */
 std::string GetCollectedFlag(const as::string& id);
-/**
- * The item type (the index of the manager's getType) of the item kind of `data`, and of the item called `id`.
- */
-s32 GetCollectState(const ItemData* data);
+/** The type (ITEM_TYPE_*) of the item with the data `data`, and of the item called `id`. */
+s32 GetItemType(const ItemData* data);
 s32 GetType(const char* id);
 /**
  * The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_$$ITEM_" and the item's

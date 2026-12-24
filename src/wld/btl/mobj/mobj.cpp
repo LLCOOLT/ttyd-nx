@@ -26,7 +26,7 @@
 #include "wld/res/manager.h"
 #include "gfx/lct/locator.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, in the file that has the code in the original.
 template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;
 
 namespace wld {
@@ -81,12 +81,9 @@ void Mobj::updateBefore() {
                 m_RideRotate.get_x() * 0.017453292f,
                 m_RideRotate.get_y() * 0.017453292f,
                 m_RideRotate.get_z() * 0.017453292f));
-            // FAKE: the inner test reads m_Ride as a void*. The original's merge passes the tested
-            // m_Ride itself to getMtx on the null path: GVN coerces the test's load to the merge's type
-            // with a bitcast, which CVP cannot see through, so no null constant reaches the phi (tested
-            // as Ride*, CVP puts null there and SimplifyCFG drops the null path).
+            // FAKE: m_Ride tested again, read as another type: so the compiler does not see that it is never null here.
             if (*reinterpret_cast<void**>(&m_Ride) != nullptr) {
-                // The four axes are read before any of the products (the order of the pre-RA schedule).
+                // The four axes are read before any of the products, as in the original.
                 math::Vec3 ax = rotation.get_axis_x();
                 math::Vec3 ay = rotation.get_axis_y();
                 math::Vec3 az = rotation.get_axis_z();
@@ -110,18 +107,16 @@ void Mobj::updateBefore() {
 
 void Mobj::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
-    // The load runs in the resource category 1.
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     m_ModelData = fld::data::FindModelMobj(modelId, false);
     // The first file's texture is left out of the load and put back after it.
     fld::data::ModelFile* files = const_cast<fld::data::ModelFile*>(m_ModelData->m_Files);
     const char* texture = files->m_Texture;
     files->m_Texture = nullptr;
-    m_ModelLoads.setup(m_ModelData, false, nullptr, false,
-                       nullptr);
+    m_ModelLoads.setup(m_ModelData, false, nullptr, false, nullptr);
     files->m_Texture = texture;
     res::g_ResManager->popCategory();
-    m_Direction.setPeraType(0);
+    m_Direction.setPeraType(chr::PeraType_Nothing);
     // The hit box and the render box of the record.
     m_HitWidth = m_ModelData->m_HitWidth;
     m_HitHeight = m_ModelData->m_HitHeight;
@@ -183,14 +178,14 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
     if (obj == nullptr) {
         return;
     }
-    // The fade component (component id 6) is made the first time, bound to the model looked up again.
+    // The fade component is made the first time.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
-        // link, it keeps the empty-list test that the original has.
+        // FAKE: the model through a function of another file, inlined only when the program is linked: so the test for
+        // an empty list stays, as in the original.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
-    GetObj(this)->m_FadeType = 4;
+    GetObj(this)->m_FadeType = 4;  // keeps the materials' own opacity
 }
 
 void Mobj::setBakeFade(const char* material, f32 rate) {
@@ -200,7 +195,7 @@ void Mobj::setBakeFade(const char* material, f32 rate) {
 }
 
 /** Sets the speed of the animation on channel `index` of `mobj`'s render object. Name invented. */
-// FAKE: out of line here so that the inlining happens at link time.
+// FAKE: not in the header, so that its callers inline it only when the program is linked.
 void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -305,7 +300,6 @@ void Mobj::addOpenSound(snd::Handle& sound) {
                 sound.Invalidate();
             }
         } else {
-            // The voice holds its HandlePtr at +0x878; the volume is its Param's.
             snd::Param* voice = static_cast<snd::Voice*>(ptr);
             voice->SetVolume(rate * voice->GetVolume(), snd::Fade(0.0f));
         }

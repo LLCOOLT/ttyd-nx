@@ -14,7 +14,7 @@
 #include "wld/res/manager.h"
 #include "wld/res/res_script.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, in the file that has the code in the original.
 template class wld::base::StateManager<wld::btl::map::Map, wld::btl::map::MapStateId>;
 
 namespace wld {
@@ -58,7 +58,7 @@ __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map
 }  // namespace
 
 /** The members after the state manager start empty. */
-// FAKE: noinline: the original calls it from BattleWork::init.
+// FAKE: noinline: the original has it as a function of its own, called by BattleWork::init.
 __attribute__((noinline)) Map::Map(Manager* manager, BattleWork* work)
     : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_BattleWork(work), m_StateManager(this), m_ModelName(""), m_InitDone(false), m_IsSub(false) {}
 
@@ -96,7 +96,7 @@ void Map::init(const char* name, const char* modelName, bool isSub) {
     m_IsSub = isSub;
     std::strcpy(m_Name, name);
     m_ModelName.assign(modelName);
-    m_Direction.setPeraType(0);
+    m_Direction.setPeraType(chr::PeraType_Nothing);
     if (m_HitShape != nullptr) {
         g_Wld->m_ShapeObjManager->removeObj(m_HitShape);
     }
@@ -110,7 +110,7 @@ void Map::load() {
     if (m_ModelName == "") {
         return;
     }
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     loadBattle(m_Name, "map/battle", m_ModelName.c_str(), nullptr);
     m_ModelLoads.resizeCh(2);
     m_BlendCh = 1;
@@ -133,7 +133,7 @@ void Map::loadScript() {
     if (m_ModelName == "") {
         return;
     }
-    res::PushCategory(1);
+    res::PushCategory(res::RES_CATEGORY_BATTLE);
     char path[0x80];
     std::sprintf(path, "contents:/script/wld/btl/map/btl_map_%s.bin", m_ModelName.c_str());
     m_ScriptRes = res::g_ResManager->load<res::ResScript>(path);
@@ -149,8 +149,7 @@ void Map::setupScript() {
 
 /** Finds the "init" and "main" functions in the map's script. */
 void Map::setupActions(const as::ScriptHandle& script) {
-    // FAKE: keeps &m_ActionFuncs[0] in x20 from the entry block so m_Funcs and
-    // m_ActionFuncs[1].m_Started use it without CodeGenPrepare splitting m_Started offsets.
+    // FAKE: hides the table's address, so that it is worked out once, here, as in the original.
     chr::ScriptFunc* funcs = m_ActionFuncs;
     FAKE_VALUE(funcs);
     // Each function takes its own copy of the script's handle.
@@ -170,8 +169,7 @@ void Map::setupActions(const as::ScriptHandle& script) {
     m_ActionFuncs[MAP_ACTION_INIT].m_Started = false;
     m_ActionFuncs[MAP_ACTION_MAIN].m_Context.reset();
     funcs[MAP_ACTION_MAIN].m_Started = false;
-    // FAKE: the original reads m_Num (and m_Funcs) again here and keeps this loop; without the clobber the
-    // m_Num = MAP_ACTION_NUM store is forwarded and the loop is dropped.
+    // FAKE: makes the compiler read m_Num again: otherwise it sees that this loop never runs and drops it.
     FAKE_CLOBBER();
     for (u32 i = MAP_ACTION_NUM; i < m_ActionScripts.m_Num; i++) {
         m_ActionScripts.m_Funcs[i].m_Context.reset();

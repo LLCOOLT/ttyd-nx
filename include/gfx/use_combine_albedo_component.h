@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::UseCombineAlbedoComponent (RTTI name): shapes of a model drawn with the albedo that a
+// gfx::UseCombineAlbedoComponent: shapes of a model drawn with the albedo that a
 // gfx::CombineAlbedoScene combined. Member names are invented.
 
 #include <string>

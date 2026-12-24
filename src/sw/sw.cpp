@@ -14,12 +14,13 @@
 
 namespace pouch {
 // The numbers of the story events by name (src/pouch/script.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: other files reach it directly.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
 }  // namespace pouch
 
 namespace sw {
 
+/** The name of the switch. */
 const as::string& SwitchName::GetName() const { return m_Name; }
 
 /**
@@ -42,6 +43,7 @@ void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
     m_Name = as::string(base + "_A" + std::to_string(ia).c_str() + "B" + std::to_string(ib).c_str() + "C" + std::to_string(ic).c_str());
 }
 
+/** Whether the switch has a name. */
 bool SwitchName::IsValid() const { return m_Name != ""; }
 
 gswf::gswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
@@ -124,40 +126,48 @@ void lsw::set_v(s32 v) {
 
 // The script behaviours of the four switch types (asCALL_CDECL_OBJLAST: the object comes last).
 
+/** The script constructor of a switch without a name. */
 template <class T>
 static void Construct(T* self) {
     new (self) T();
 }
 
+/** The script constructor from a name with up to three numbers in it. */
 template <class T>
 static void ConstructNamed(const as::string& base, s32 ia, s32 ib, s32 ic, T* self) {
     new (self) T(base, ia, ib, ic);
 }
 
+/** The script constructor that also sets the switch to `v`. */
 template <class T, class V>
 static void ConstructWithValue(V v, const as::string& base, s32 ia, s32 ib, s32 ic, T* self) {
     new (self) T(v, base, ia, ib, ic);
 }
 
+/** The script copy constructor. */
 template <class T>
 static void ConstructCopy(const T& other, T* self) {
     new (self) T(other);
 }
 
+/** The script destructor. */
 template <class T>
 static void Destruct(T* self) {
     self->~T();
 }
 
+/** Clears the local switches of `group`. */
 static void ClearGroup(const as::string& group) {
     as::Context::current()->done();
     pouch::g_Switch->clearGroup(group.c_str());
 }
 
+/** The script constructor of sw::GswEvent. */
 static void ConstructGswEvent(pouch::GswEvent* self) {
     new (self) pouch::GswEvent();
 }
 
+/** The script destructor of sw::GswEvent. */
 static void DestructGswEvent(pouch::GswEvent* self) {
     self->~GswEvent();
 }

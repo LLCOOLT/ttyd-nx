@@ -23,11 +23,11 @@ void Init::update(Model* model) {
         return;
     }
     BattleWork* battle = g_BattleWork;
-    if (battle->m_ModelSetupCount >= 100) {
+    if (battle->m_ModelSetupCount >= MODEL_SETUP_MAX) {
         return;
     }
     nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - g_FrameStartTick.m_Value};
-    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= 10000000) {
+    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= MODEL_SETUP_TIME) {
         return;
     }
     battle->m_ModelSetupCount++;

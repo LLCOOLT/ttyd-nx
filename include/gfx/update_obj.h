@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::UpdateObj (RTTI name): an object a scene updates with its models but does not draw. The virtual
+// gfx::UpdateObj: an object a scene updates with its models but does not draw. The virtual
 // functions are named after RenderObj's, which SceneObj's update calls the same way.
 
 #include "types.h"

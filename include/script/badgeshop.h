@@ -99,13 +99,13 @@ s16 AddCount(u8* bits, const ItemKey& item, s32 add);
  */
 void UpdateSpecialTable();
 void UpdateBottakuruTable();
-/** The Bunny Teresa's goods for the casino cards Mario has. */
+/** The bunny Boo's goods for the casino cards Mario has. */
 void TeresaBadgeItemListInit();
 /** The stock changes of each seller: one more or one less of `item`. */
 void ThrowInc(const ItemKey& item);
 /** ThrowInc for the item called `id`. */
-// FAKE: defined in src/script/muj_10.cpp, so that the key on the caller's stack appears only when
-// link-time optimisation inlines it (Item::~Item keeps its closing tail call).
+// FAKE: defined in src/script/muj_10.cpp and not here, so that it stays a call until the link: Item::~Item then
+// still ends with a jump.
 void ThrowIncByName(const char* id);
 void ThrowDec(const ItemKey& item);
 void SpecialInc(const ItemKey& item);
@@ -122,7 +122,7 @@ s32 GetBottakuruKinds();
 // FAKE: defined in src/script/muj_10.cpp, so that OpenSelectWindow gets it from link-time inlining.
 s32 GetKindAt(const u8* bits, s32 index);
 /**
- * The price of badge `item` at the Bunny Teresa's: the first of his tables that has it gives it, else it is
+ * The price of badge `item` at the bunny Boo's: the first of his tables that has it gives it, else it is
  * two thirds of the item's own price, rounded up.
  */
 // FAKE: defined in src/script/muj_10.cpp, so that OpenSelectWindow gets it from link-time inlining.

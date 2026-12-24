@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::PlanarShadowReceiver (RTTI names): draws the planar shadows of the casters onto the receivers. Member
+// gfx::PlanarShadowReceiver: draws the planar shadows of the casters onto the receivers. Member
 // names are invented.
 
 #include <stddef.h>
@@ -41,7 +41,7 @@ public:
     Renderer* m_Renderer;               // 0x630
     std::shared_ptr<Shader> m_Shader;   // 0x638: "receive_shadow"/"receive_planar_shadow"
     nn::gfx::DepthStencilState m_DepthEqual;  // 0x648: depth equal, no writes
-    nn::gfx::BlendState m_CasterBlend;  // 0x668: mode 10, for the casters (shader types 0x30)
+    nn::gfx::BlendState m_CasterBlend;  // 0x668: mode 10, for the casters (RENDER_CATEGORY_PLANAR_SHADOW)
     nn::gfx::BlendState m_ReceiverBlend;  // 0x690: mode 3, for the receivers (0x31)
     ColorBuffer* m_Target;              // 0x6b8: "full_r8g8b8a8", looked up by each drawEx
     FrameBuffer* m_FrameBuffer;         // 0x6c0: the receivers are drawn into

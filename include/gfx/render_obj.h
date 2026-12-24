@@ -47,29 +47,23 @@ public:
     /** Waits for the update tasks. */
     virtual void waitUpdateTask();
     virtual void draw(CommandBuffer& buffer) = 0;
-    /** Called for each object before the draw tasks are made (slot 8, empty in the base). */
+    /** Called for each object before the draw tasks are made. */
     virtual void prepareDraw() {}
     /**
      * Records the object's drawing; `taskIndex` is the worker's, -1 outside a task. True when something was
      * drawn.
      */
     virtual bool drawMain(CommandBuffer& buffer, int taskIndex) { return false; }
-    /**
-     * Called by the renderer after it has played the commands a draw task recorded (slot 10, empty in the
-     * base).
-     */
+    /** Called by the renderer after it has played the commands a draw task recorded. */
     virtual void drawPost(CommandBuffer& buffer) {}
     /**
-     * Called by the renderer instead of draw for an object not shown whose m_SkipsHidden is clear (slot 11,
-     * empty in the base).
+     * Called by the renderer instead of draw for an object that is not shown and whose m_SkipsHidden is
+     * clear.
      */
     virtual void drawHidden(CommandBuffer& buffer) {}
-    /** Slot 12: empty, overridden by no class, and not called by the renderer. */
+    /** Unknown: empty, overridden by no class, and not called by the renderer. */
     virtual void reserved() {}
-    /**
-     * An event the renderer passes to every object, with its argument; true when the object handled it (slot
-     * 13).
-     */
+    /** An event the renderer passes to every object, with its argument; true when the object handled it. */
     virtual bool onEvent(s32 event, const void* arg) { return false; }
     /** Reads or writes the object's parameters through `archive`. */
     virtual void exchangeParams(ParamArchive& archive) {}
@@ -82,7 +76,7 @@ public:
     static const u32 HIDE_BY_SCRIPT = 1 << 0;
     // Hide flag 1: the "visible" parameter is off.
     static const u32 HIDE_BY_PARAMS = 1 << 1;
-    // Hide flag 2: the ui::Layer that owns the model hid it (Layer::refresh, hideLocator).
+    // Hide flag 2: the ui::Layer that owns the model hid it (ui::Layer::hideLocator).
     static const u32 HIDE_BY_LAYER = 1 << 2;
     static const u32 HIDE_MASK = HIDE_BY_SCRIPT | HIDE_BY_PARAMS | HIDE_BY_LAYER;
     void setHiddenByScript(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_SCRIPT) | hidden; }

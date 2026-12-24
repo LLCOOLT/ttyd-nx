@@ -20,11 +20,11 @@ class Mobj;
 /** The battle's map objects. */
 class Manager : public chr::Manager {
 public:
-    /** `group` is the battle work (BattleWork::init). */
+    /** Made by BattleWork::init. */
     explicit Manager(BattleWork* work);
     ~Manager() override;
 
-    /** As the item manager's (slots 2 to 4). */
+    /** As the item manager's (item::Manager). */
     void update() override;
     void updateBefore() override;
     void remove(chr::Chr* chr) override;
@@ -43,7 +43,7 @@ static_assert(sizeof(Manager) == 0x60, "Manager layout");
 static_assert(offsetof(Manager, m_BattleWork) == 0x28, "Manager layout");
 static_assert(offsetof(Manager, m_EntryCount) == 0x58, "Manager layout");
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace mobj

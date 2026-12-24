@@ -1,4 +1,5 @@
-// gfx::ExponentialFog and its parameter object.
+// gfx::ExponentialFog, the fog over the whole screen, and gfx::ExponentialFogParamsObj, which keeps the fog's
+// parameters in a uniform buffer.
 
 #include "gfx/exponential_fog.h"
 
@@ -104,7 +105,7 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
     const uint8x8_t row2High = {8, 9, 10, 11, 12, 13, 14, 15};
     row0 = Lookup(diagonal, mixed, row0Low, row0High);
     row1 = Lookup(diagonal, mixed, row1Low, row1High);
-    FAKE_VALUE_FP(row1);  // FAKE: keeps row1's lookups and transpose zips after row2's table loads
+    FAKE_VALUE_FP(row1);  // FAKE: no effect; it keeps the order of the steps
     row2 = Lookup(diagonal, last, row2Low, row2High);
 }
 
@@ -231,7 +232,7 @@ void ExponentialFog::draw(CommandBuffer& buffer) {
         program = m_DistFogEnable | 2;
     }
     nn::g3d::ResShaderProgram* prog = m_Shaders[program]->m_Program;
-    FAKE_VALUE_VOLATILE(prog);  // FAKE: keeps buffer.current() load after m_Program load
+    FAKE_VALUE_VOLATILE(prog);  // FAKE: no effect; it keeps the order of the two reads
     prog->Load(&buffer.current());
 
     nn::gfx::GpuAddress address;
@@ -260,7 +261,7 @@ bool ExponentialFog::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-/** The "expfog" parameters; with "visible" off the others are left alone. */
+/** Exchanges the "expfog" parameters with `archive`; with "visible" off the others are left alone. */
 void ExponentialFog::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("expfog");
     if (exchangeVisible(archive)) {
@@ -314,7 +315,7 @@ bool EventFog::onEvent(s32 event, const void* arg) {
 /** Has no parameters of its own in the render parameter files. */
 void EventFog::exchangeParams(ParamArchive& archive) {}
 
-/** The same as the base's, into the second four rows and the second flag. */
+/** Writes the four rows into the parameter object's second set, with the clip row's three switches. */
 void EventFog::writeParams(const float32x4_t& dist, const float32x4_t& height, const float32x4_t& clip,
                            const float32x4_t& color) {
     ExponentialFogParamsObj* obj = m_ParamsObj;

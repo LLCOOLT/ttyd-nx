@@ -8,6 +8,7 @@ fnd::Mutex g_HandleMutex;
 HandleEntry g_HandleTable[HandlePtr::INVALID_INDEX];
 u64 g_HandleSerial;
 
+/** Empties the handle table. */
 void ClearHandles() {
     g_HandleMutex.Lock();
     memset(g_HandleTable, 0, sizeof(g_HandleTable));
@@ -15,6 +16,7 @@ void ClearHandles() {
     g_HandleMutex.Unlock();
 }
 
+/** Whether the object still exists; forgets it if not. */
 bool Handle::isValid() const {
     if (m_Index == HandlePtr::INVALID_INDEX) {
         return false;
@@ -36,6 +38,7 @@ bool Handle::isValid() const {
     return true;
 }
 
+/** Points the handle at `ptr`. */
 void Handle::Set(const HandlePtr* ptr) {
     u32 index = ptr->GetIndex();
     if (index == HandlePtr::INVALID_INDEX) {
@@ -49,6 +52,7 @@ void Handle::Set(const HandlePtr* ptr) {
     g_HandleMutex.Unlock();
 }
 
+/** The object, or null if it is gone. */
 HandlePtr* Handle::GetPtr() {
     if (m_Index == HandlePtr::INVALID_INDEX) {
         return nullptr;
@@ -64,6 +68,7 @@ HandlePtr* Handle::GetPtr() {
     return ptr;
 }
 
+/** Takes a free table entry. */
 void HandlePtr::Register() {
     g_HandleMutex.Lock();
     HandleEntry* entry = g_HandleTable;
@@ -79,6 +84,7 @@ void HandlePtr::Register() {
     g_HandleMutex.Unlock();
 }
 
+/** Releases the entry. */
 void HandlePtr::Unregister() {
     u32 index = m_Index;
     if (index == INVALID_INDEX) {

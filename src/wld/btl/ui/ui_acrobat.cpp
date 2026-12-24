@@ -36,8 +36,8 @@ void UIAcrobat::update() {
 }
 
 /**
- * The 1920x1080 layout position of the world point `world`, left in `pos` when the camera cannot project it.
- * Its screen vector sits above the caller's locals in the frame, as in main.
+ * The 1920x1080 layout position of the world point `world`, or `pos` unchanged when the camera cannot
+ * project it.
  */
 static inline void GetScreenPos(math::Vec3* pos, const math::Vec3& world) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);

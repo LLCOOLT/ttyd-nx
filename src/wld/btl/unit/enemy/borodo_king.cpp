@@ -1,4 +1,4 @@
-// The battle unit data file enemy/borodo_king: fixed data for the battle data module.
+// The battle unit data file enemy/borodo_king (Big Bandit): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,8 @@ data::BATTLEDATA borodo_king_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_borodo_king("ENEMY_BORODO_KING_BASIC_PARAM", 0, "ENEMY_BORODO_KING_REGIST_STATUS", 1,
-                                   "borodoKing_parts", "borodoKing_init_event", borodo_king_data_table);
+data::UNITFIXDATA unit_borodo_king("ENEMY_BORODO_KING_BASIC_PARAM", UNITATTR_NULL, "ENEMY_BORODO_KING_REGIST_STATUS",
+                                   1, "borodoKing_parts", "borodoKing_init_event", borodo_king_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -201,7 +201,7 @@ void HammerKaitenSwing::enter(Player* player) {
         added->m_Name.assign(name.data(), name.size());
         added->m_Owner = root;
         root->m_Dirty = true;
-        added->SetGroup(0x20);
+        added->SetGroup(collision::hit::SHAPE_GROUP_HAMMER);
         added->m_CollideMask = 0x4455a;
     }
     m_Locked = true;
@@ -387,7 +387,7 @@ static math::Mtx43 MakeTurn(const math::Vec3& v) {
 
 // Cuts the grass along the swing's head from the shape's first angle to its last, a half step at a time.
 template <bool IsLeft>
-// FAKE: always_inline; main has the loop of each side inline in postCollision.
+// FAKE: always_inline: the game has it written out for each side in postCollision.
 __attribute__((always_inline)) static void CutGrass(Player* player, const user::HammerKaitenShape& kshape, math::Vec3& headPos) {
     f32 zOff = IsLeft ? -4.0f : 4.0f;
     for (f32 f = kshape.m_FromAngle; f < kshape.m_ToAngle; f += 0.5f) {
@@ -532,10 +532,7 @@ namespace col {
 using collision::hit::ShapeObj;
 using collision::result::ResultPair;
 
-// FAKE: the five tables are `__attribute__((used))`; nothing reads them (the sweep is never built from them), main
-// still stores them in the static initialiser.
-// The head's path of the spin in the hammer's space: the head's position and direction at each
-// sample, then the edge's every half sample with its side.
+// FAKE: `used`: nothing reads the five tables, but the game still fills them.
 __attribute__((used)) static math::Vec3 s_KaitenHeadPos[13] = {
     math::Vec3(-2.9114127f, 2.630854f, -0.2f),
     math::Vec3(-2.6412816f, 3.362545f, -0.2f),
@@ -668,8 +665,7 @@ static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check, f
 
 /** The sweep's frames from `cur` to `end`, one at every whole frame and one at `end`. */
 static inline void SampleKaitenFrames(std::vector<HammerSweepFrame>& samples, f32 cur, f32 end) {
-    // Kept (possibly original): the pragma: clang unrolls the constant 0..8 pass of HitKaitenIgnoreBlock, main keeps
-    // the loop.
+    // Kept (possibly original): the pragma keeps HitKaitenIgnoreBlock's nine passes a loop, as in the game.
 #pragma clang loop unroll(disable)
     while (cur < end) {
         f32 next = std::fmin(std::floor(cur + 1.0f), end);
@@ -703,10 +699,10 @@ static inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     if (oa->m_Shapes.empty() || ob->m_Shapes.empty()) {
         return false;
     }
-    math::Vec3 centerA = oa->m_PrevBoundsCenter;
-    f32 radiusA = oa->m_PrevBoundsRadius;
-    math::Vec3 centerB = ob->m_PrevBoundsCenter;
-    f32 reach = radiusA + (ob->m_PrevBoundsRadius + 1.0f);
+    math::Vec3 centerA = oa->m_WorldBoundsCenter;
+    f32 radiusA = oa->m_WorldBoundsRadius;
+    math::Vec3 centerB = ob->m_WorldBoundsCenter;
+    f32 reach = radiusA + (ob->m_WorldBoundsRadius + 1.0f);
     math::Vec3 d = centerB - centerA;
     return d.LengthSquared() < reach * reach && hit != 0;
 }
@@ -777,7 +773,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     if (self == other) {
                         continue;
                     }
-                    // FAKE: the two weights give the loop the block frequencies main's spills need.
+                    // FAKE: branch hints.
                     if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.67)) {
                         continue;
                     }
@@ -805,8 +801,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     hitResult.isDamage = true;
                     hitResult.isShake = check.m_Shape->m_Level != 3;
                     hitResult.passes = false;
-                    // FAKE: the assume reads the heap manager before the shape: one instruction less between the
-                    // shape's read and its last use, which settles a register tie.
+                    // FAKE: always true; it makes no code.
                     __builtin_assume(mem::g_Manager != nullptr);
                     ResultPair pair = {};
                     pair.m_Self = check.m_Self;
@@ -838,8 +833,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
         pair.m_Self = check.m_Self;
         pair.m_Pos.m_XY = 0;
         std::vector<ResultPair>* results = check.m_Results;
-        // FAKE: empty asm that reads `other` with the results' pointer: `other` lives longer than the
-        // loop's iterator and takes x8 as in main.
+        // FAKE: a last use of `other` that makes no code.
         asm("" : "+r"(results) : "r"(other));
         results->push_back(pair);
         return true;

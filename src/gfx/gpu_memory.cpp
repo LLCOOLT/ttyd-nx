@@ -1,4 +1,4 @@
-// gfx::GpuMemory: a block of GPU memory carved from a memory pool.
+// gfx::GpuMemory: a pool of memory the GPU can read, from which buffers and textures take their parts.
 
 #include "gfx/command_buffer.h"
 

@@ -18,6 +18,7 @@ T* NewFilter(Coefficients* coef) {
 
 }  // namespace
 
+/** Stores the coefficients divided by a0. A result that is not a number clears all five. */
 void BiQuadFilter::SetCoef(f32 a0, f32 a1, f32 a2, f32 b0, f32 b1, f32 b2) {
     m_Coef->b0 = b0 / a0;
     m_Coef->b1 = b1 / a0;
@@ -56,6 +57,7 @@ BiQuadCoef::~BiQuadCoef() {
     }
 }
 
+/** Selects the filter and computes its coefficients. */
 void BiQuadCoef::SetType(FilterType type) {
     if (m_Type == type) {
         return;

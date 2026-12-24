@@ -1,4 +1,4 @@
-// The display of Bobbery's Bomb Squad throws (unit wld/btl/ui/ui_shot).
+// The display of Bobbery's Bomb Squad throws.
 
 #include "wld/btl/ui/ui_shot.h"
 

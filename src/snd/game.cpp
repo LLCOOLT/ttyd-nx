@@ -14,9 +14,8 @@
 #include "snd/file_stream_manager.h"
 #include "snd/fx/fx_base.h"
 #include "snd/fx/final_mix_data.h"
-// FAKE: FxFinalMix hidden in this unit only: the original's Handle::DynamicCast<FxFinalMix>
-// reaches FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
-// fx_final_mix.cpp reaches the same object through the GOT.
+// FAKE: hides FxFinalMix in this file only, so that its type identity is reached directly here and through a pointer
+// elsewhere, as in the game.
 #pragma GCC visibility push(hidden)
 #include "snd/fx/fx_final_mix.h"
 #pragma GCC visibility pop
@@ -111,10 +110,12 @@ Game::~Game() {
     Finalize();
 }
 
+/** Points s_Instance at `game`; GogoS's constructor passes itself, its destructor null. */
 void Game::SetInstance(Game* game) {
     s_Instance = game;
 }
 
+/** Creates the players and starts the audio device notification, once; resets and destroys them. */
 void Game::Initialize() {
     if (m_Initialized) {
         return;
@@ -148,6 +149,7 @@ void Game::Finalize() {
     }
 }
 
+/** Stops everything, waits for the group loads and switches the effects and buses to "None". */
 void Game::Reset() {
     if (m_Initialized) {
         Manager::s_Instance->KillAllSE();
@@ -166,6 +168,7 @@ void Game::Reset() {
     }
 }
 
+/** The work of a frame: the output device, the master volume, the players and the master slots. */
 void Game::Update() {
     if (!m_Initialized) {
         return;
@@ -196,6 +199,7 @@ void Game::Update() {
     }
 }
 
+/** The volumes and pitches of the master slots. */
 void Game::UpdateMasterSlots() {
     Slot* bgm = Manager::s_Instance->GetSlotHandle(GetBGMSlotName()).Get<Slot>();
     Slot* se = Manager::s_Instance->GetSlotHandle(GetSESlotName()).Get<Slot>();
@@ -270,6 +274,7 @@ void Game::UpdateMasterSlots() {
     }
 }
 
+/** Updates the environment music, the environment sounds and the wind. */
 void Game::UpdateEnv() {
     if (m_Initialized) {
         m_EnvBGM->Update();
@@ -278,6 +283,10 @@ void Game::UpdateEnv() {
     }
 }
 
+/**
+ * Leaving the field: the music and the rest, the sound effects but the persistent ones and
+ * those whose data keeps them.
+ */
 void Game::ExitField(f32 fade) {
     if (m_BGM->IsActiveTimer()) {
         m_BGM->StopTimer(500.0f);
@@ -305,6 +314,7 @@ void Game::ExitFieldSE(f32 fade) {
     }
 }
 
+/** Kills the field's sounds and stops the battle's. */
 void Game::KillFieldSounds() {
     if (!m_Initialized) {
         return;
@@ -327,6 +337,7 @@ void Game::StopAllBattleSE(f32 fade) {
     StopVoicesIf(fade, false, [](Voice* voice) { return voice->IsFlags(VOICE_FLAG_BATTLE); });
 }
 
+/** Stops every player and every voice over `fade`. */
 void Game::StopAll(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -339,6 +350,10 @@ void Game::StopAll(f32 fade) {
     StopVoicesIf(fade, false, [](Voice*) { return true; });
 }
 
+/**
+ * The field's sound effects around a battle: pausing them, stopping those of the field and of
+ * the battle that are not paused, resuming them.
+ */
 void Game::PauseFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -379,6 +394,7 @@ void Game::ResumeFieldSE(f32 fade) {
     });
 }
 
+/** Leaves the field's set-up: its sounds, its groups, its events and the slot volumes. */
 void Game::ResetField() {
     if (!m_Initialized) {
         return;
@@ -431,6 +447,10 @@ void Game::ResetField() {
     UpdateMasterSlots();
 }
 
+/**
+ * Creates the final mix, sets the default surround and the vibration surround and switches the
+ * effects off.
+ */
 void Game::Setup() {
     if (Manager::s_Instance->IsDisabled()) {
         return;
@@ -444,6 +464,7 @@ void Game::Setup() {
     SetupEffect("None");
 }
 
+/** Switches the effects to the effect data `id`, back to the one before. */
 void Game::SetupEffect(const char* id) {
     WaitGroupLoaded(this);
     if (m_Effect != nullptr && std::strcmp(m_Effect->name, id) == 0) {
@@ -454,6 +475,7 @@ void Game::SetupEffect(const char* id) {
     Manager::s_Instance->m_Effect->SetData(0, m_Effect);
 }
 
+/** The surround for a battle and back. */
 void Game::ChangeSurround(const char* surround, const char* vibration) {
     m_PrevSurround = m_Surround;
     m_PrevVibrationSurround = m_VibrationSurround;
@@ -467,6 +489,11 @@ void Game::ChangeSurround(const char* surround, const char* vibration) {
     }
 }
 
+/**
+ * Moves the listener to (x, y, z) facing `dir` (degrees); a jump of the listener ducks the
+ * ambience. SetSurroundCenter moves the point the surround pan is measured from, whose angle turns
+ * the other way.
+ */
 void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     if (!m_CutScene || m_DisableCutSceneChangeVolCtrl) {
         SetListenerPos(x, y, z);
@@ -494,7 +521,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
         }
         if (!m_Jumping) {
             f32 dist = fnd::Distance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-            // Kept (possibly original): branch weight: the original lays the jump arm out as the fall-through.
+            // Kept (possibly original): branch hint.
             if (dist < JUMP_DIST_MAX && __builtin_expect(dist >= m_JumpDist, 1)) {
                 amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
                 m_Jumping = true;
@@ -514,6 +541,7 @@ void Game::SetSurroundCenter(f32 x, f32 y, f32 z, f32 dir) {
     snd::SetSurroundCenter(x, y, z, 360.0f - dir);
 }
 
+/** The parts of the disposition `name`: its music over `fade`, its aux bus, surround and events. */
 void Game::PlayBGM(const char* name, f32 fade) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos == nullptr || dispos->bgm[0] == nullptr) {
@@ -720,6 +748,7 @@ void Game::DoneSkip(f32 fade) {
     m_SkipStart = 0;
 }
 
+/** The sound data that stays loaded for the whole game, the field and the battle. */
 void LoadData(const char* name) {
     s32 id = g_Target->GetItemId(name);
     if (id != -1) {
@@ -729,6 +758,11 @@ void LoadData(const char* name) {
 
 namespace dispos {
 
+/**
+ * The sound set-up ("disposition") of the map `name`: its groups, which load in the background
+ * (IsReadyGroup), music, environment sounds, wind, effects, aux buses, surround and events. The
+ * natives without a name pass the current map's.
+ */
 bool IsReadyGroup() {
     return Game::s_Instance->m_GroupCtrl->IsLoaded();
 }
@@ -828,6 +862,7 @@ void SetupEvent(const char* name) {
 
 }  // namespace dispos
 
+/** Leaving the field: the sound effects and the rest fade out separately. */
 void ExitFieldSE(f32 fade) {
     Game::s_Instance->ExitFieldSE(fade);
 }
@@ -836,6 +871,7 @@ void ExitField(f32 fade) {
     Game::s_Instance->ExitField(fade);
 }
 
+/** Whether stopped music is checked for. */
 void DisableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = false;
 }
@@ -844,6 +880,7 @@ void EnableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = true;
 }
 
+/** The field's sound effects around a battle: paused at an encounter, resumed after it. */
 void PauseFieldSE(f32 fade) {
     Game::s_Instance->PauseFieldSE(fade);
 }
@@ -852,6 +889,10 @@ void ResumeFieldSE(f32 fade) {
     Game::s_Instance->ResumeFieldSE(fade);
 }
 
+/**
+ * Entering the field does nothing; the field's groups of the environment sounds, the environment
+ * music and the wind; leaving the field's set-up; stopping everything.
+ */
 void EnterField() {}
 
 void PrepareField() {
@@ -871,6 +912,7 @@ void Reset() {
     Game::s_Instance->Reset();
 }
 
+/** Skipping a scene: its start, pauses and end. */
 void StartSkipPoint() {
     Game* game = Game::s_Instance;
     game->m_SkipStart = g_VoicePlayCount;
@@ -922,6 +964,7 @@ void DisablePitchCtrlFF() {
     Game::s_Instance->m_PitchCtrlFF = false;
 }
 
+/** Volume control in cut scenes and pitch control of each kind of sound. */
 void EnableCutSceneChangeVolCtrl() {
     Game::s_Instance->m_DisableCutSceneChangeVolCtrl = false;
 }
@@ -975,6 +1018,7 @@ bool IsReadyCache() {
     return Manager::s_Instance->m_FileStreamManager->IsReadyCache();
 }
 
+/** The speed the voices of the master slots play at (1.0f). */
 f32 Game::GetPlaySpeed() {
     return 1.0f;
 }

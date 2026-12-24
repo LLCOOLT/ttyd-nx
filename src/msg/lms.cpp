@@ -4,13 +4,8 @@
 
 extern "C" {
 
-/**
- * The allocation hooks. They belong to the library, not to msg::Manager's unit: there they are only declared,
- * so alias analysis does not know their size and keeps the constructor's byte and memset stores ahead of
- * LMS_SetMemFuncs's two stores, as in main. Hidden, so every unit still reaches them directly (adrp), as main
- * does.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The allocation hooks (LMS_SetMemFuncs). */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 __attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 
@@ -77,7 +72,7 @@ LMS_MessageBinary* LMS_InitMessage(const void* file) {
     return msg;
 }
 
-/** No address in main: inlined at link into the msg::Manager callers (with the -O2 search). */
+/** The index of the text with this label: -1 not found, -2 no labels. */
 s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     if (msg->lbl1 == -1) {
         return -2;
@@ -101,7 +96,7 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
  * The length of text `index` in bytes without its end mark, -1 when there is no such text. A tag counts with
  * its parameters.
  */
-// FAKE: noinline: main calls it out of line from msg::Manager callers.
+// FAKE: noinline: the original calls it as a function from msg::Manager callers.
 __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
     if (text == nullptr) {
@@ -181,7 +176,7 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
 }
 
 /** The style index of the text called `label`, a negative number when there is no such text. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
@@ -215,7 +210,7 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     if (prj->clb1 == -1) {
         return -2;
     }
-    // FAKE: through a copy of the header: main reads the block list before it measures the label, only here.
+    // FAKE: through a copy of the header: the original reads the block list before it measures the label, only here.
     const LMS_Binary binary = prj->common;
     return LMSi_SearchLabelByName(&binary, prj->clb1, label);
 }

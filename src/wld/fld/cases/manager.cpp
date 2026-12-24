@@ -21,9 +21,9 @@ void Manager::checkPlayer(player::Player* player) {
     if (current != nullptr) {
         as::Context* context = current->m_Running.get();
         if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
-            u32 option = current->m_Flags & Obj::FLAG_OPTION_MASK;
-            if (option != 0 && m_KeepsSystemBusy) {
-                sys::g_SystemFlagsIgnored |= option >> 16;
+            u32 systemFlags = current->m_Flags & Obj::FLAG_SYSTEM_FLAGS_MASK;
+            if (systemFlags != 0 && m_KeepsSystemBusy) {
+                sys::g_SystemFlagsIgnored |= systemFlags >> Obj::FLAG_SYSTEM_FLAGS_SHIFT;
                 m_KeepsSystemBusy = false;
             }
             m_Current = nullptr;
@@ -40,35 +40,35 @@ void Manager::checkPlayer(player::Player* player) {
         }
     }
     if (count != 0) {
-        // The case with the lowest count runs; at a draw, the nearer to Mario when both want it.
-        s32 lowest = 3;
+        // Of the locking cases the one with the lowest priority value runs; at a draw, the nearer to Mario when both
+        // want it. Without a locking one all of them run.
+        s32 lowest = PRIORITY_END;
         for (u32 i = 0; i < count; i++) {
             Obj* obj = m_Hits[i];
-            if ((obj->m_Flags & Obj::FLAG_HAS_OPTION) == 0) {
+            if ((obj->m_Flags & Obj::FLG_LOCK) == 0) {
                 continue;
             }
-            if (lowest > obj->m_Count) {
-                lowest = obj->m_Count;
+            if (lowest > obj->m_Priority) {
+                lowest = obj->m_Priority;
                 m_Current = obj;
-            } else if (mario != nullptr && lowest == obj->m_Count &&
-                       (m_Current->m_Flags & Obj::FLAG_NEAREST) != 0 &&
-                       (obj->m_Flags & Obj::FLAG_NEAREST) != 0) {
+            } else if (mario != nullptr && lowest == obj->m_Priority &&
+                       (m_Current->m_Flags & Obj::FLG_PLAYER_NEAR) != 0 &&
+                       (obj->m_Flags & Obj::FLG_PLAYER_NEAR) != 0) {
                 f32 cx = m_Current->m_HitPos.get_x();
-                f32 cy = m_Current->m_HitPos.get_z();
+                f32 cz = m_Current->m_HitPos.get_z();
                 f32 mx = mario->m_Position.get_x();
                 f32 mz = mario->m_Position.get_z();
-                // FAKE: VectorCombine folds scalar fsub on Vec3 lanes into fsub <4 x float>;
-                // keeping mx/mz opaque preserves main's scalar fsub and schedule.
+                // FAKE: hides the two values, so that the differences are taken one by one and not as vectors.
                 FAKE_VALUE_FP(mx);
                 FAKE_VALUE_FP(mz);
                 float32x2_t cxv = vset_lane_f32(cx - mx, vdup_n_f32(0.0f), 0);
-                float32x2_t cyv = vset_lane_f32(cy - mz, vdup_n_f32(0.0f), 0);
-                f32 currentDist = math::Vec3(vcombine_f32(cxv, cyv)).Length();
+                float32x2_t czv = vset_lane_f32(cz - mz, vdup_n_f32(0.0f), 0);
+                f32 currentDist = math::Vec3(vcombine_f32(cxv, czv)).Length();
                 f32 ox = obj->m_HitPos.get_x();
                 f32 oz = obj->m_HitPos.get_z();
                 float32x2_t oxv = vset_lane_f32(ox - mx, vdup_n_f32(0.0f), 0);
-                float32x2_t oyv = vset_lane_f32(oz - mz, vdup_n_f32(0.0f), 0);
-                f32 objDist = math::Vec3(vcombine_f32(oxv, oyv)).Length();
+                float32x2_t ozv = vset_lane_f32(oz - mz, vdup_n_f32(0.0f), 0);
+                f32 objDist = math::Vec3(vcombine_f32(oxv, ozv)).Length();
                 if (isnan(currentDist)) {
                     currentDist = 0.0f;
                 }
@@ -91,10 +91,10 @@ void Manager::checkPlayer(player::Player* player) {
             return;
         }
     }
-    u32 option = m_Current->m_Flags & Obj::FLAG_OPTION_MASK;
-    if (option != 0 && !m_KeepsSystemBusy) {
+    u32 systemFlags = m_Current->m_Flags & Obj::FLAG_SYSTEM_FLAGS_MASK;
+    if (systemFlags != 0 && !m_KeepsSystemBusy) {
         m_KeepsSystemBusy = true;
-        sys::SetSystemFlag(option >> 16, true);
+        sys::SetSystemFlag(systemFlags >> Obj::FLAG_SYSTEM_FLAGS_SHIFT, true);
     }
     m_Current->run();
 }
@@ -103,8 +103,7 @@ ObjHandle Manager::entry(EntryData& data) {
     Obj* obj = find(data.m_Name, data.m_Arg, data.m_Func);
     if (obj != nullptr) {
         obj->m_TypeMask |= 1u << data.m_Type;
-        // FAKE: main's handle reloads obj->m_Index after its stores; without the clobber GVN's load
-        // PRE forwards find()'s load on this path.
+        // FAKE: makes the handle below read the case's index again, instead of reusing the one find() read.
         FAKE_CLOBBER();
     } else {
         m_FreeCount--;

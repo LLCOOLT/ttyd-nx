@@ -120,8 +120,7 @@ SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
     nn::swkbd::String text = {string, stringSize};
 
     nn::Result shown = nn::swkbd::ShowKeyboard(&text, arg);
-    // The typed name is built in a temporary of its own and moved into the result (main copies
-    // it from a stack string), hence the std::move of the prvalue.
+    // The typed name is built apart and moved into the result, hence the std::move of a temporary.
     SoftwareKeyboardResult result =
         nn::swkbd::IsResultCanceled(shown) ? SoftwareKeyboardResult{std::string(), false}
         : shown.IsSuccess()                ? SoftwareKeyboardResult{std::move(std::string(string)), true}

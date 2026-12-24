@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::TessellationComponent (RTTI name): draws a model's materials with the "tessellation"
+// gfx::TessellationComponent: draws a model's materials with the "tessellation"
 // shaders of the same names, the paper models' with their yflip bits. Member names are invented.
 
 #include <memory>

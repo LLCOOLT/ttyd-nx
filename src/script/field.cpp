@@ -79,9 +79,9 @@ static void CacheLoad(const as::string& mapId) {
     as::Context::current()->done();
 }
 
-/** Drops the cached maps (resource category 10). */
+/** Drops the maps CacheLoad kept. */
 static void CacheUnload() {
-    wld::res::g_ResManager->unloadCategory(10, false);
+    wld::res::g_ResManager->unloadCategory(wld::res::RES_CATEGORY_MAP_CACHE, false);
     as::Context::current()->done();
 }
 

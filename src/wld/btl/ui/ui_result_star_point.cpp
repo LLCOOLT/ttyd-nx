@@ -1,4 +1,4 @@
-// The star points shown at the battle's end (unit wld/btl/ui/ui_result_star_point).
+// The star points shown at the battle's end.
 
 #include <cstring>
 
@@ -8,6 +8,7 @@
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "math/interp.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/effect.h"
@@ -18,8 +19,8 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// FAKE: invented helper, not in main. Moves the shown star points by `delta` (UIStarPoint::update;
-// inlined at the link).
+/** Moves the shown star points by `delta`, for UIStarPoint::update. */
+// FAKE: an invented function: the original has its code inlined there.
 void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
 
 UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyStars{}, m_State(0) {}
@@ -85,19 +86,20 @@ void UIResultStarPoint::draw() {
         return;
     }
     if (m_State == RESULT_STAR_POINT_STATE_BONUS) {
-        m_Layout->setText("Battle_Result_Bonus", "Txt_BossBonus", 0x10004, 1.0f);
-        m_Layout->setText("Battle_Result_Bonus", "Txt_BossBonus_Sdw", 0x10004, 1.0f);
-        m_Layout->setText("Battle_Result_Bonus_Num", m_Bonus, m_BonusText, 0x100, "Txt_Coin_Num", 0x10004, 1.0f);
-        m_Layout->setText("Battle_Result_Bonus_Num", m_Bonus, m_BonusText, 0x100, "Txt_Coin_Num_Sdw", 0x10004,
-                          1.0f);
+        m_Layout->setText("Battle_Result_Bonus", "Txt_BossBonus", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        m_Layout->setText("Battle_Result_Bonus", "Txt_BossBonus_Sdw", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        m_Layout->setText("Battle_Result_Bonus_Num", m_Bonus, m_BonusText, 0x100, "Txt_Coin_Num",
+                          TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        m_Layout->setText("Battle_Result_Bonus_Num", m_Bonus, m_BonusText, 0x100, "Txt_Coin_Num_Sdw",
+                          TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     } else {
         const char* label = m_StarPoints < 2 ? "Battle_Result_SP" : "Battle_Result_SP_Plural";
-        m_Layout->setText(label, "Txt_SpGet", 0x10004, 1.0f);
-        m_Layout->setText(label, "Txt_SpGet_Sdw", 0x10004, 1.0f);
-        m_Layout->setText("Battle_Result_SP_Num", m_StarPoints, m_StarPointText, 0x100, "Txt_SP_Num", 0x10004,
-                          1.0f);
+        m_Layout->setText(label, "Txt_SpGet", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        m_Layout->setText(label, "Txt_SpGet_Sdw", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+        m_Layout->setText("Battle_Result_SP_Num", m_StarPoints, m_StarPointText, 0x100, "Txt_SP_Num",
+                          TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
         m_Layout->setText("Battle_Result_SP_Num", m_StarPoints, m_StarPointText, 0x100, "Txt_SP_Num_Sdw",
-                          0x10004, 1.0f);
+                          TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
     }
 }
 
@@ -126,7 +128,7 @@ void UIResultStarPoint::startResult() {
     m_Layout->show();
     m_StarPoints = command->m_ResultStarPoint;
     // The large stars are full size and the small ones half, all in front of the layout.
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         Star& star = m_Stars[i];
@@ -249,21 +251,21 @@ void UIResultStarPoint::updateStars() {
                     m_FlyStars[index].m_Time = 0.0f;
                     m_FlyStars[index].m_Arrived = false;
                     m_FlyStars[index].m_CountTime = 0.0f;
-                    // One of three curves: (1, 13), (4, 14) or linear.
+                    // One of three curves.
                     s32 kind = math::Randi(0, 2);
                     switch (kind) {
                     case 0:
-                        m_FlyStars[index].m_MoveTypeX = 4;
-                        m_FlyStars[index].m_MoveTypeY = 14;
+                        m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_DECEL;
+                        m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_SIN_ACCEL;
                         break;
                     case 1:
-                        m_FlyStars[index].m_MoveTypeX = 1;
-                        m_FlyStars[index].m_MoveTypeY = 13;
+                        m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_ACCEL;
+                        m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_TRIPLE_SIN;
                         break;
                     default:
-                        // FAKE: y first; x first in all three arms sinks the stores below the switch.
-                        m_FlyStars[index].m_MoveTypeY = 0;
-                        m_FlyStars[index].m_MoveTypeX = 0;
+                        // FAKE: y first, not x as in the other two: it keeps the stores of the three arms apart.
+                        m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_LINEAR;
+                        m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_LINEAR;
                         break;
                     }
                     *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",
@@ -310,21 +312,21 @@ void UIResultStarPoint::updateStars() {
                 m_FlyStars[index].m_Time = 0.0f;
                 m_FlyStars[index].m_Arrived = false;
                 m_FlyStars[index].m_CountTime = 0.0f;
-                // One of three curves: (1, 13), (4, 14) or linear.
+                // One of three curves.
                 s32 kind = math::Randi(0, 2);
                 switch (kind) {
                 case 0:
-                    m_FlyStars[index].m_MoveTypeX = 4;
-                    m_FlyStars[index].m_MoveTypeY = 14;
+                    m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_DECEL;
+                    m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_SIN_ACCEL;
                     break;
                 case 1:
-                    m_FlyStars[index].m_MoveTypeX = 1;
-                    m_FlyStars[index].m_MoveTypeY = 13;
+                    m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_ACCEL;
+                    m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_TRIPLE_SIN;
                     break;
                 default:
-                    // FAKE: y first; x first in all three arms sinks the stores below the switch.
-                    m_FlyStars[index].m_MoveTypeY = 0;
-                    m_FlyStars[index].m_MoveTypeX = 0;
+                    // FAKE: y first, not x as in the other two: it keeps the stores of the three arms apart.
+                    m_FlyStars[index].m_MoveTypeY = math::MOVE_TYPE_LINEAR;
+                    m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_LINEAR;
                     break;
                 }
                 *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",

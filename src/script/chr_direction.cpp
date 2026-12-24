@@ -29,11 +29,11 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 /** The object a handle points at, or null once it is gone. */
-// FAKE: the unchecked lookup reading the serial first, as some natives' code does.
+// FAKE: the unchecked lookup with the handle's serial number read first, as some natives do.
 static Chr* LookupSerialFirst(const ChrHandle& handle) {
     u64 serial = handle.m_Serial;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
@@ -413,6 +413,7 @@ static void UnfixFrontDir(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+
 /** Does nothing in this version. */
 static void FaceFront(ChrHandle handle) {
     as::Context::current()->done();
@@ -430,13 +431,9 @@ static void SetFlat(ChrHandle handle, bool flat) {
 }
 
 /**
- * The direction for an angle seen from the camera, with either the camera of the game or the camera angle
- * `mayaRotY`.
+ * The direction for an angle `offset` seen from the camera: from the camera of the game, or from the camera
+ * angle `mayaRotY` when `setMayaRotY`.
  */
-// FAKE: hidden visibility: the core of Look and LookSetMayaRotY (main passes the rotation last: its argument
-// copies come out in that order): turns the character to the direction
-// `dir` (0 to 5) off the camera's angle, or off the rotation `mayaRotY` when `setMayaRotY`.
-// Directions 4 and 5 keep the side a turning paper model shows.
 static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY) {
     return setMayaRotY ? offset - mayaRotY
                        : chr->m_ModelLoads.m_Model.operator->()->getCameraAngle() + offset;
@@ -516,6 +513,7 @@ static void LookSetMayaRotY(ChrHandle handle, const f32 maya_rot_y, s32 dir, boo
     LookCore(handle.get(), dir, flag, true, maya_rot_y);
     as::Context::current()->done();
 }
+
 /**
  * Turns the character all the way round to face `target_pos`; a character without paper turning takes the
  * direction as its Y rotation, a 3D one the opposite.
@@ -626,6 +624,7 @@ static void LookToByCamDir(ChrHandle handle, ChrHandle target, bool direct) {
     chr->applyDir(direct, false);
     as::Context::current()->done();
 }
+
 /** Lets a character keep looking at another one. */
 static void LockLook(ChrHandle handle, ChrHandle target) {
     Chr* chr = handle.operator->();
@@ -695,6 +694,7 @@ static bool CheckLookLeft(ChrHandle handle) {
     }
     return handle.get()->m_Direction.isLeft();
 }
+
 /** Whether the paper of `chr` is flipping to its other side now. */
 static bool IsPeraFlipping(Chr* chr) {
     wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
@@ -709,6 +709,7 @@ static bool IsDoingPeraFlip(ChrHandle handle) {
     as::Context::current()->done();
     return IsPeraFlipping(handle.get());
 }
+
 /** Turns a character to the direction `dir` in degrees. With `direct` it does so at once. */
 static void SetDir(ChrHandle handle, f32 dir, bool direct) {
     Chr* chr = LookupSerialFirst(handle);
@@ -743,6 +744,7 @@ static void FinishPera(ChrHandle handle) {
     wld::chr::FinishDirectionTurn(chr->m_Direction);
     as::Context::current()->done();
 }
+
 /** Only PeraType_Nothing. */
 static bool IsConvertPeraRotY(s32 check_pera_type) {
     as::Context::current()->done();
@@ -792,6 +794,7 @@ static bool DirConvertPeraRotY(f32 input_dir, s32 check_pera_type, float& rot_y)
     }
     return check_pera_type == wld::chr::PeraType_Nothing;
 }
+
 /**
  * Whether the turning kind `type` (PeraType_*) turns by a direction rather than by a rotation of the model.
  */
@@ -884,8 +887,7 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
         f32 endRotY = spin * 360.0f + startRotY;
         as::Context::current()->m_NativeWork.setPointer(chr);
         as::Context::current()->m_NativeWork2.setInt(chr->m_Direction.m_PeraType);
-        // FAKE: empty asm barrier: main forms &chr->m_Direction at the setPeraType call; without it
-        // the address is computed early and kept in a callee-saved register.
+        // FAKE: no code; the address of the direction is worked out at this call and not kept from the start.
         FAKE_VALUE(chr);
         as::Context::current()->m_NativeWorks[0].refFloat() = startRotY;
         as::Context::current()->m_NativeWorks[1].setFloat(endRotY);
@@ -911,10 +913,12 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
     }
     ctx->wait();
 }
+
 /** `v` with w cleared. */
 static inline math::Vec3 WithZeroW(const math::Vec3& v) {
     return math::Vec3(nn::util::neon::VectorZeroW(v._v));
 }
+
 /** Stores the components of `q` (x, y, z, w) in four floats. */
 static inline void StoreXYZW(const math::Quat& q, f32& x, f32& y, f32& z, f32& w) {
     x = q.get_x();
@@ -922,12 +926,14 @@ static inline void StoreXYZW(const math::Quat& q, f32& x, f32& y, f32& z, f32& w
     z = q.get_z();
     w = q.get_w();
 }
+
 /** Stores the components of `v` (x, y, z) in three floats. */
 static inline void StoreXYZ(const math::Vec3& v, f32& x, f32& y, f32& z) {
     x = v.get_x();
     y = v.get_y();
     z = v.get_z();
 }
+
 /** How far `frame` is through `frames`: 1 at or past the end, or when there are none. */
 static inline f32 LinearRate(f32 frame, f32 frames) {
     if (frames == 0.0f || frames <= frame) {
@@ -935,6 +941,7 @@ static inline f32 LinearRate(f32 frame, f32 frames) {
     }
     return 0.0f + frame / frames;
 }
+
 /** The rotation by yaw (z), pitch (y) and roll (x), in double precision with libm's sin and cos. */
 static inline math::Quat EulerToQuat(f32 yaw, f32 pitch, f32 roll) {
     f64 cosYaw = std::cos(yaw * 0.5);
@@ -950,6 +957,7 @@ static inline math::Quat EulerToQuat(f32 yaw, f32 pitch, f32 roll) {
     q.set_z(static_cast<f32>(sinYaw * cosRoll * cosPitch - cosYaw * sinRoll * sinPitch));
     return q;
 }
+
 /**
  * Puts the normal and the position of `segment`'s nearest hit on the map's mesh into `up` and `pos`; false
  * without one.
@@ -968,6 +976,7 @@ inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionWorld* w
     }
     return false;
 }
+
 /**
  * The spin landing behind SpinLandMSec and SpinLandFrame, timed in frames: over `spin_frame` frames of the
  * field timer the character's rotation turns from its own to stand on the up vector at `dest_pos` (the map's
@@ -1035,7 +1044,7 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
                     as::Context::current()->m_NativeWorks[10].refFloat(),
                     as::Context::current()->m_NativeWorks[11].refFloat());
     f32 frame = as::Context::current()->m_NativeWork.refFloat();
-    // FAKE: main looks the current context up here and drops it.
+    // FAKE: the game looks the current context up here and drops it.
     as::Context::current();
     frame += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     if (frame > frames) {
@@ -1118,6 +1127,7 @@ static void Chase(ChrHandle handle, ChrHandle t_handle) {
         ctx->done();
     }
 }
+
 // The bit of Chr::m_HitResultFlags that is set when the character runs into a wall (MoveOnCollision).
 // It ends the chase natives.
 static const u32 HIT_RESULT_WALL = 0x100000;
@@ -1125,7 +1135,7 @@ static const u32 HIT_RESULT_WALL = 0x100000;
 /** The chase motion: running at the run speed or faster, else walking. */
 static inline void ChangeChaseAnime(Chr* chr) {
     if (!chr->m_FixAnime) {
-        // FAKE: the move speed read first, as main loads it.
+        // FAKE: the move speed read first, as the game loads it.
         f32 speed = chr->m_MoveSpeed;
         chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0, 0.0f, false, false);
     }
@@ -1164,7 +1174,7 @@ static inline bool LimitTurn(Chr* chr, f32& angle) {
 }
 
 /** Limits a turn to the most a character may turn in one step. Returns whether it had to be limited. */
-// FAKE: LimitTurn with the limit read between the two wrap loops, as RunAway does in main; the
+// FAKE: LimitTurn with the limit read between the two wrap loops, as RunAway does in the game; the
 // chase natives need the limit read after them.
 static inline bool LimitTurnAway(Chr* chr, f32& angle) {
     f32 dir = chr->m_Dir;
@@ -1204,7 +1214,7 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
     if (as::Context::running()->isFirstCall()) {
         ChangeChaseAnime(chr);
     } else if ((chr->m_HitResultFlags & HIT_RESULT_WALL) == 0) {
-        // FAKE: main looks the running context up here and drops it.
+        // FAKE: the game looks the running context up here and drops it.
         as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         math::Vec3 pos = chr->m_Position;
@@ -1255,7 +1265,7 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
     Chr* target = t_handle.get();
     if (as::Context::running()->isFirstCall()) {
         if (!chr->m_FixAnime) {
-            // FAKE: the move speed read first, as main loads it.
+            // FAKE: the move speed read first, as the game loads it.
             f32 speed = chr->m_MoveSpeed;
             const char* anime = chr->m_RunSpeed <= speed ? "走り" : "歩き";
             gfx::ModelAnim* first = GetFirstAnime(chr);
@@ -1267,7 +1277,7 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
             }
         }
     } else if ((chr->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONWALL) == 0) {
-        // FAKE: main looks the running context up here and drops it.
+        // FAKE: the game looks the running context up here and drops it.
         as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         for (;;) {
@@ -1312,18 +1322,18 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
     }
     as::Context::running()->wait();
 }
+
 /** Gets a character ready for ChaseLoop: starts its walk or run animation, by its speed. */
 static void ChaseLoopInit(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
     if (!chr->m_FixAnime) {
-        // FAKE: the move speed read first, as main loads it.
+        // FAKE: the move speed read first, as the game loads it.
         f32 speed = chr->m_MoveSpeed;
         chr->changeAnime(chr->m_RunSpeed <= speed ? "走り" : "歩き", 0, 0.0f, false, false);
     }
     // The script yields here: ChaseLoop runs from the next frame.
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
-
 
 /**
  * One frame of the chase behind ChaseLoop: runs `chr` on the ground toward `target` at the move speed,
@@ -1334,7 +1344,7 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
     if ((chr->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONWALL) != 0) {
         return false;
     }
-    // FAKE: main looks the running context up here and drops it.
+    // FAKE: the game looks the running context up here and drops it.
     as::Context::current();
     f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     f32 dist;
@@ -1374,6 +1384,7 @@ static bool ChaseLoop(ChrHandle handle, ChrHandle t_handle) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
     return chasing;
 }
+
 /**
  * Runs away from `t_handle`: every `interval_min` to `interval_max` calls (the count kept in the native
  * work) it turns from the target by at most m_CorrectAngleMax; each call moves it ahead by the move speed
@@ -1414,7 +1425,7 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         }
     }
     {
-        // FAKE: main looks the running context up here and drops it.
+        // FAKE: the game looks the running context up here and drops it.
         as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         for (;;) {
@@ -1434,6 +1445,7 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
 done:
     as::Context::current()->done();
 }
+
 /** Turns the character to face the camera side it shows, at once. */
 static void ForceFrontDir(ChrHandle handle) {
     Chr* chr = handle.get();

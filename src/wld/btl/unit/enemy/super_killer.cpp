@@ -1,4 +1,4 @@
-// The battle unit data file enemy/super_killer: fixed data for the battle data module.
+// The battle unit data file enemy/super_killer (Bombshell Bill): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +14,9 @@ data::BATTLEDATA super_killer_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_super_killer("ENEMY_SUPER_KILLER_BASIC_PARAM", 0x4, "ENEMY_SUPER_KILLER_REGIST_STATUS", 1,
-                                    "superKiller_parts", "superKiller_init_event", super_killer_data_table);
+data::UNITFIXDATA unit_super_killer("ENEMY_SUPER_KILLER_BASIC_PARAM", UNITATTR_Fly,
+                                    "ENEMY_SUPER_KILLER_REGIST_STATUS", 1, "superKiller_parts",
+                                    "superKiller_init_event", super_killer_data_table);
 
 }  // namespace enemy
 }  // namespace unit

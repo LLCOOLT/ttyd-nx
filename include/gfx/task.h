@@ -292,8 +292,7 @@ static_assert(offsetof(WorkerPool, m_Workers) == 0x10, "WorkerPool layout");
 /** The pool in use. */
 extern WorkerPool* g_WorkerPool;
 
-// FAKE: always_inline; the original inlines all three calls in SceneObj::_update, which clang keeps out of
-// line as too costly.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void WorkerPool::run(const WorkerFunction& function) {
     std::atomic<int> counter(0);
     g_WorkerPool->start(&function, &counter);

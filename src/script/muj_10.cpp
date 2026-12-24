@@ -38,7 +38,7 @@
 #include "gfx/scene_obj.h"
 #include "gfx/shapes/text_pane.h"
 
-// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
+// Kept (possibly original): hidden visibility: the game reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace pouch {
@@ -178,7 +178,7 @@ void Skip::on() {
     msg::TextWriter* writer = m_Layer.findUI(m_Layer.m_Model, "Txt_Key")->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->resetCursor();
-    msg::CalcLabelWidth(writer, "Info_Skip");
+    msg::PrintLabel(writer, "Info_Skip");
     writer->EndPrint();
 }
 
@@ -275,10 +275,12 @@ static const NewsEntry s_LuigiNews[] = {
     {nullptr, nullptr, nullptr, nullptr},
 };
 
-// Counts the news of the table of `meshead` the story has reached, or with `fill` enters them
-// into g_Data's entries; returns their number.
-// FAKE: used: main passes the table name, which interprocedural constant propagation would
-// otherwise fold into the body and drop from the calls.
+/**
+ * Counts the news of the table of `meshead` the story has reached, or with `fill` enters them into g_Data's
+ * entries; returns their number.
+ */
+// FAKE: used: the game passes the table's name, which the link would otherwise put into the function, because all
+// callers pass the same.
 __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
     s32 current = GetEventNo(as::string(pouch::g_PouchData->gswEvent).c_str());
     const NewsEntry* news;
@@ -293,9 +295,7 @@ __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
         return 0;
     }
     s32 count = 0;
-    // FAKE: branch hint: a slight bias toward counting puts the counting loop first and the filling
-    // loop after the return, as in main (an even branch keeps source order of the two arms reversed
-    // whichever way the test is written).
+    // FAKE: branch hint: it puts the loop that counts first and the loop that fills last, as in the game.
     if (__builtin_expect_with_probability(!fill, 1, 0.6)) {
         for (s32 i = 0; news[i].code != nullptr; i++) {
             s32 no = GetEventNo(news[i].event);
@@ -333,10 +333,8 @@ void DataAlloc(as::string& meshead) {
 /** Flag `no` of `flags`, 0 or 1. */
 s32 GetFlag(const Flags* flags, s16 no) {
     // The bit's mask and position, then one test after the switch.
-    // FAKE: the u16 cast of the result makes InstCombine do the tail in 16 bits, so the i16 shift
-    // phi is never forwarded from the i32 switch condition (main keeps both constants per case and
-    // an `and w` jump-table index in the inlined copies), and the byte stays a zext so the mask
-    // stays the left operand.
+    // FAKE: the result passes through 16 bits, so that each case sets the shift and the mask as constants, as
+    // in the game.
     u32 shift;
     u32 mask;
     switch (no & 7) {
@@ -446,8 +444,8 @@ inline const char* ItemName(const ItemKey& item) {
         return item.id;
     }
     if (item.type == ITEM_KEY_POINTER) {
-        // FAKE: the pointer kind's id read as an integer: its own case block, so the unrolled
-        // copies of BottakuruDec's test order the key types as main.
+        // FAKE: the pointer kind's id is read as a number, which keeps a case of its own for it and the order
+        // of the key types in BottakuruDec's test.
         return reinterpret_cast<const char*>(*reinterpret_cast<const uintptr_t*>(&item.id));
     }
     return nullptr;
@@ -495,7 +493,7 @@ inline void IncKind(u8* bits, s32 index) { AddKind(bits, index, 1); }
 inline void DecKind(u8* bits, s32 index) { AddKind(bits, index, -1); }
 
 /** Adds one of each item of the shop `shop` to `bits`. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 template <u8 (pouch::BadgeShopWork::*Kinds)[0x80]>
 __attribute__((always_inline)) inline void StockShop(const char* shop) {
     s32 count;
@@ -522,8 +520,8 @@ const s32 BOTTAKURU_SLOTS = 4;
 const s32 BOTTAKURU_SOLD = 0x1f;
 
 /** The index of the item called `name` in the item table, or -1 as a u32. */
-// FAKE: wld::fld::data::GetItemIndex written in the unit returning size_t: main merges its "none"
-// (0xffffffff) with the 64-bit quotient before UpdateBottakuruTable's comparison.
+// FAKE: wld::fld::data::GetItemIndex written in this file with a size_t result, so that "none" and the index
+// meet as 64-bit values before UpdateBottakuruTable compares them.
 inline size_t FindItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;
@@ -619,7 +617,7 @@ static inline void DecScriptKind(u8* bits, s32 index) {
 /** Save flag `name` is set. */
 static inline bool IsFlagSet(const char* name) { return pouch::g_Switch->getGswf(name); }
 
-// Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
+/** Puts badge `id` on offer when the shop has it and the player has not picked it up yet. */
 __attribute__((always_inline)) /* FAKE: main inlines every call */ static inline void OfferUnlessCollected(const char* id) {
     s32 index = GetItemIndex(id);
     if (IsFlagSet(wld::fld::item::GetCollectedFlag(id).c_str())) {
@@ -720,7 +718,7 @@ void UpdateSpecialTable() {
     }
     // The shop's sale starts again: nothing sold, and up to five of the special badges, drawn at
     // random from the stock, on offer.
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
@@ -730,7 +728,7 @@ void UpdateSpecialTable() {
     g_Data->badgeSpecialSu = 0;
     g_Data->badgeThrowSu = 0;
     std::memset(picked, 0, sizeof(picked));
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         g_Data->badgeTableBargain[i].itemNo = 0;
@@ -776,8 +774,7 @@ void UpdateSpecialTable() {
             }
         }
     }
-    // FAKE: the first byte copied before the loop. Main's copy loop has its first iteration peeled
-    // and the rest unrolled by two with the exit test in the middle.
+    // FAKE: the first byte is copied before the loop, as in the game.
     g_Data->badgeTableThrow[0] = g_Data->badgeTableSpecial[0];
     for (s32 i = 1; i < BADGE_TABLE_BYTES; i++) {
         g_Data->badgeTableThrow[i] = g_Data->badgeTableSpecial[i];
@@ -850,9 +847,11 @@ sort:
     }
 }
 
-// If Mario has the casino card `item` and its flag `flag` is not set yet: sets it and adds the
-// goods of the shop `shop` to the Bunny Teresa's.
-// FAKE: always_inline: main has the four copies inlined, each laid out alike.
+/**
+ * If Mario has the casino card `item` and its flag `flag` is not set yet: sets it and adds the goods of the
+ * shop `shop` to the bunny Boo's.
+ */
+// FAKE: always_inline: the game has the four copies inlined, each laid out alike.
 __attribute__((always_inline)) inline void StockCard(const char* item, const char* flag, const char* shop) {
     if (pouch::g_PouchData->checkItem(item) != 0 && !pouch::g_Switch->getGswf(flag)) {
         pouch::g_Switch->setGswf(flag, true);
@@ -860,7 +859,7 @@ __attribute__((always_inline)) inline void StockCard(const char* item, const cha
     }
 }
 
-/** Adds the badges that each casino card opens to the Bunny Teresa's stock. */
+/** Adds the badges that each casino card opens to the bunny Boo's stock. */
 void TeresaBadgeItemListInit() {
     StockCard("ITEM_KEY_MINIGAME1CARD", "GSWF_EVT_YUUGI_CARD_SPECIAL", "badge_bteresa_table_card_special");
     StockCard("ITEM_KEY_MINIGAME4CARD", "GSWF_EVT_YUUGI_CARD_SILVER", "badge_bteresa_table_card_silver");
@@ -875,8 +874,7 @@ void ThrowInc(const ItemKey& item) {
 }
 
 /** Counts the badge `id` as thrown away. */
-// FAKE: the thrown badge's key built here, not in ~Item: inlined only at link time, so the key's
-// stack slot does not stop ~Item's tail call to Chr::~Chr.
+// FAKE: a function of its own, so that ~Item still ends with a jump to Chr::~Chr, as in the game.
 void ThrowIncByName(const char* id) {
     const ItemKey key = {ITEM_KEY_STRING, id};
     ThrowInc(key);
@@ -894,10 +892,10 @@ void SpecialInc(const ItemKey& item) { IncKind(g_Data->badgeTableSpecial, ItemIn
 /** Takes a badge off the stock of the special shop. */
 void SpecialDec(const ItemKey& item) { DecKind(g_Data->badgeTableSpecial, ItemIndex(item)); }
 
-/** Adds a badge to the stock of the Star Maniac. */
+/** Adds a badge to the stock of Dazzle. */
 void StarmaniacInc(const ItemKey& item) { IncKind(g_Data->badgeTableStarmaniac, ItemIndex(item)); }
 
-/** Takes a badge off the stock of the Star Maniac. */
+/** Takes a badge off the stock of Dazzle. */
 void StarmaniacDec(const ItemKey& item) { DecKind(g_Data->badgeTableStarmaniac, ItemIndex(item)); }
 
 /** Adds a badge to the stock of the overpriced shop. */
@@ -909,7 +907,7 @@ void BottakuruDec(const ItemKey& item) {
     const wld::fld::data::UIShopData* items;
     s32 itemCount = FindShopCount("badge_bottakuru_table", &items);
     char name[0x40];
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll(full)
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
         sprintf(name, BOTTAKURU_SLOT, slot);
@@ -942,9 +940,7 @@ s32 GetBottakuruKinds() {
 }
 
 /** How many of the badge `item` the special stock holds, 0 to 3. */
-// FAKE: noinline: main keeps it out of line from badgeshop::GetSpecialZaikoCount(as::string). Written
-// out (not GetKind): main reads the table before the index, keeps the slot switch on a 64-bit index
-// (shift 0 is its own constant there, not the switched value) and sets the shift before the mask.
+// FAKE: noinline: the game calls it. GetKind is written out: the game reads the table before the index.
 __attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) {
     const u8* bits = g_Data->badgeTableSpecial;
     s64 index = ItemIndex(item);
@@ -976,18 +972,18 @@ __attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) {
 }  // namespace badgeshop
 
 // ---------------------------------------------------------------------------------------------
-// muj_10: the crowd of sailors and Elmos on the ship
+// muj_10: the crowd of sailors and Embers on the ship
 
 namespace muj_10 {
 /**
- * The update of the elmos that set_elmosalpha_func installs, and of the sailors that step back
+ * The update of the Embers that set_elmosalpha_func installs, and of the sailors that step back
  * (suifu_stepping_back).
  */
 void updateElmosAlpha(wld::fld::nannpc::NanNpc* npc);
 void updateSteppingBack(wld::fld::nannpc::NanNpc* npc);
 }  // namespace muj_10
 
-// The sailors are the crowd's NPCs 0 to 93, the elmos 94 to 153.
+// The sailors are the crowd's NPCs 0 to 93, the Embers 94 to 153.
 static const s32 SUIFU_NUM = 94;
 static const s32 ELMOS_END = 154;
 // The sailors suifu_stepping_back moves back.
@@ -1000,7 +996,7 @@ static const s32 STEP_DONE = 110;
 /** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(45.0f, -2.5f, 0.0f);
 
-/** The crowd: the sailors' motions (wait, run), then the elmos'. */
+/** The crowd: the sailors' motions (wait, run), then the Embers'. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ボロ水夫", "N_WaitA1", 0.0f},  {"ボロ水夫", "N_WaitA1", 2.0f},  {"ボロ水夫", "N_WaitA1", 4.0f},
     {"ボロ水夫", "N_WaitA1", 6.0f},  {"ボロ水夫", "N_WaitA1", 8.0f},  {"ボロ水夫", "N_WaitA1", 10.0f},
@@ -1022,7 +1018,7 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 
 /**
  * The motion sequences (entries of s_Entries in pairs, ended by -1): the sailors' run and wait, and the
- * elmos' wait.
+ * Embers' wait.
  */
 static const s16 s_SuifuRunAnime[] = {30, 30, 31, 31, 32, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 37, 38, 38, 39, 39, -1};
 static const s16 s_SuifuWaitAnime[] = {
@@ -1034,7 +1030,7 @@ static const s16 s_ElmosAnime[] = {20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 2
 
 namespace {
 
-/** Where each sailor and elmo stands, in tenths from s_BasePos, and the sailors' directions. */
+/** Where each sailor and Ember stands, in tenths from s_BasePos, and the sailors' directions. */
 struct SuifuPlace {
     s16 x, y, z;
     s16 dir;
@@ -1086,7 +1082,7 @@ static inline wld::fld::nannpc::Id MakeId(s32 index) {
 static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     s32 count = -1;
     const s16* step = table;
-    // FAKE: keeps the -1 sentinel counting loop instead of constant-folding static tables.
+    // FAKE: no code; keeps the loop that counts up to the -1, whose result is known beforehand.
     FAKE_VALUE(step);
     do {
         count++;
@@ -1098,12 +1094,12 @@ static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
         table = nullptr;
         npc->animeNum = 0;
     }
-    // FAKE: keeps the animeTable store in a single merge block instead of sinking it into both branches.
+    // FAKE: no code; keeps one store of the table for both branches.
     FAKE_VALUE(table);
     npc->animeTable = table;
 }
 
-/** Fades an elmo in after a random wait of up to a second, over half a second. */
+/** Fades an Ember in after a random wait of up to a second, over half a second. */
 void muj_10::updateElmosAlpha(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0:
@@ -1160,7 +1156,8 @@ void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
     if (!(msec > elapsed)) {
         npc->pos = npc->hpos;
         npc->mode = STEP_DONE;
-        // FAKE: prevents s_SuifuWaitAnime address materialization from hoisting above npc->mode = STEP_DONE.
+        // FAKE: no code; keeps the address of s_SuifuWaitAnime from being worked out before the store of the
+        // step.
         FAKE_CLOBBER();
         SetRandomAnime(npc, s_SuifuWaitAnime);
     } else {
@@ -1189,7 +1186,7 @@ static void suifu_option_func(f32 ypos) {
 }
 
 /**
- * Sets the crowd up: the sailors at their places in their wait motion, the elmos at theirs, invisible until
+ * Sets the crowd up: the sailors at their places in their wait motion, the Embers at theirs, invisible until
  * set_elmosalpha_func fades them in.
  */
 static void nannpc_senin_event_init() {
@@ -1233,7 +1230,7 @@ static void nannpc_senin_event_init() {
 
 /** Lets the Embers of the crowd fade. */
 static void set_elmosalpha_func() {
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the game.
 #pragma clang loop unroll_count(3)
     for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
         wld::fld::nannpc::g_Work.table[i].update = muj_10::updateElmosAlpha;
@@ -1268,7 +1265,7 @@ s32 GetKindAt(const u8* bits, s32 index) {
 }
 
 /** The shop points a badge costs, from the first of the shop's four price tables that has it. */
-// FAKE: always_inline: main inlines it into ui::hud::OpenSelectWindow; the link-time inliner finds it too costly.
+// FAKE: always_inline: ui::hud::OpenSelectWindow has it built in, which the compiler does not do by itself.
 __attribute__((always_inline)) s32 GetBteresaPrice(s32 item) {
     s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", item);
     if (price <= 0) {

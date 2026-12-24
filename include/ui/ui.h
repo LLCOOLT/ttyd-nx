@@ -156,9 +156,7 @@ static_assert(offsetof(SceneNode, m_UIs) == 0x90, "SceneNode layout");
 struct Manager : public sys::proc::Proc {
     // Deletes every node.
     ~Manager() override;
-    // Inline: a translation unit that only constructs the class then cannot emit an
-    // available_externally copy of the vtable, which would make the vtable preemptible (reached
-    // through the GOT) in the destructors' unit.
+    // Inline, although virtual: every file that builds the object then has it.
     bool exec() override { return true; }
     // The node called "root".
     SceneNode* findRoot();
@@ -175,7 +173,7 @@ static_assert(offsetof(Manager, m_First) == 0x58, "Manager layout");
 
 extern Manager* g_SceneNodes;
 
-/** Adds the node "root" to a new list (main has it inlined in StartGame: ui::Manager's constructor there). */
+/** Adds the node "root" to a new list. */
 void InitSceneNodes(Manager* nodes);
 
 }  // namespace ui

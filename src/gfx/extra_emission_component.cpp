@@ -1,4 +1,5 @@
-// gfx::ExtraEmissionComponent and the material parameter helper next to it.
+// gfx::ExtraEmissionComponent: an emission colour laid over a model's own; and gfx::util::SetMaterialParam,
+// which writes one parameter of a material.
 
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"

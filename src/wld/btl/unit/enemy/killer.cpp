@@ -1,4 +1,4 @@
-// The battle unit data file enemy/killer: fixed data for the battle data module.
+// The battle unit data file enemy/killer (Bullet Bill): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -14,8 +14,8 @@ data::BATTLEDATA killer_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_killer("ENEMY_KILLER_BASIC_PARAM", 0x4, "ENEMY_KILLER_REGIST_STATUS", 1, "btl_killer_parts",
-                              "btl_killer_init_event", killer_data_table);
+data::UNITFIXDATA unit_killer("ENEMY_KILLER_BASIC_PARAM", UNITATTR_Fly, "ENEMY_KILLER_REGIST_STATUS", 1,
+                              "btl_killer_parts", "btl_killer_init_event", killer_data_table);
 
 }  // namespace enemy
 }  // namespace unit

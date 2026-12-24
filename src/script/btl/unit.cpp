@@ -210,7 +210,6 @@ static s32 GetMarioId(s32 id) {
     return mario;
 }
 
-
 /** The partner on the same side as a unit, or BTLID_INVALID. */
 static s32 GetPartyId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -513,7 +512,6 @@ static void SetMaxFP(s32 id, s32 fp) {
     as::Context::current()->done();
 }
 
-
 /** The part of a unit that was hit last, or 0. */
 static s32 GetDamagePartsId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -632,7 +630,6 @@ static s32 _get_flower_suitoru_point(s32 id) {
     as::Context::current()->done();
     return point;
 }
-
 
 /** How many coins a defeated unit leaves: a fixed number, and more by chance. */
 static s32 GetCoin(s32 id) {
@@ -756,7 +753,6 @@ static s32 GetUnitWorkInt(s32 id, s32 no) {
     return value;
 }
 
-
 /** Sets one of the numbers that a unit's scripts keep. */
 static void SetUnitWork(s32 id, s32 no, s32 value) {
     BTLUNIT* unit = GetUnit(id);
@@ -766,7 +762,6 @@ static void SetUnitWork(s32 id, s32 no, s32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /** Adds to one of the numbers that a unit's scripts keep. */
 static void AddUnitWork(s32 id, s32 no, s32 value) {
@@ -780,7 +775,6 @@ static void AddUnitWork(s32 id, s32 no, s32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /** One of the numbers that a unit's scripts keep, with fractions. */
 static f32 GetUnitWorkFloat(s32 id, s32 no) {
@@ -797,7 +791,6 @@ static f32 GetUnitWorkFloat(s32 id, s32 no) {
     return value;
 }
 
-
 /** Sets one of the numbers that a unit's scripts keep, with fractions. */
 static void SetUnitWorkFloat(s32 id, s32 no, f32 value) {
     BTLUNIT* unit = GetUnit(id);
@@ -807,7 +800,6 @@ static void SetUnitWorkFloat(s32 id, s32 no, f32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Adds to one of the numbers that a unit's scripts keep. When it is a whole number, only the whole part is
@@ -824,7 +816,6 @@ static void AddUnitWorkFloat(s32 id, s32 no, f32 value) {
     }
     as::Context::current()->done();
 }
-
 
 /** One of the texts that a unit's scripts keep. */
 static as::string GetUnitWorkString(s32 id, s32 no) {
@@ -848,7 +839,6 @@ static as::string GetUnitWorkString(s32 id, s32 no) {
     return value;
 }
 
-
 /** Sets one of the texts that a unit's scripts keep. */
 static void SetUnitWorkString(s32 id, s32 no, const as::string& value) {
     BTLUNIT* unit = GetUnit(id);
@@ -860,7 +850,6 @@ static void SetUnitWorkString(s32 id, s32 no, const as::string& value) {
     as::Context::current()->done();
 }
 
-
 /** One of the positions that a unit's scripts keep. */
 static math::Vec3 GetUnitWorkVec3(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
@@ -871,7 +860,6 @@ static math::Vec3 GetUnitWorkVec3(s32 id, s32 no) {
     as::Context::current()->done();
     return value;
 }
-
 
 /** Sets one of the positions that a unit's scripts keep. */
 static void SetUnitWorkVec3(s32 id, s32 no, const math::Vec3& value) {
@@ -922,7 +910,6 @@ static void SetEventDamage(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-
 /** Sets the script a unit runs while it waits. */
 static void SetEventWait(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -931,7 +918,6 @@ static void SetEventWait(s32 id, const as::string& func) {
     }
     as::Context::current()->done();
 }
-
 
 /** Sets the script a unit runs when it comes onto the stage. */
 static void SetEventEntry(s32 id, const as::string& func) {
@@ -942,7 +928,6 @@ static void SetEventEntry(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-
 /** Sets the script a unit runs at the change of a phase. */
 static void SetEventPhase(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -951,7 +936,6 @@ static void SetEventPhase(s32 id, const as::string& func) {
     }
     as::Context::current()->done();
 }
-
 
 /** Sets the script a unit runs at the change of a phase together with the others. */
 static void SetEventUnisonPhase(s32 id, const as::string& func) {
@@ -962,7 +946,6 @@ static void SetEventUnisonPhase(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-
 /** Sets the script a unit runs to attack. */
 static void SetEventAttack(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -972,7 +955,6 @@ static void SetEventAttack(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-
 /** Sets the script a unit runs when it is confused. */
 static void SetEventConfusion(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -981,7 +963,6 @@ static void SetEventConfusion(s32 id, const as::string& func) {
     }
     as::Context::current()->done();
 }
-
 
 /** Sets the script a unit runs when it falls from the ceiling. An empty name takes it away. */
 static void SetEventCeilFall(s32 id, const as::string& func) {
@@ -1037,7 +1018,6 @@ static bool CheckWaitEvent(s32 id) {
     return running;
 }
 
-
 /** Starts a second script beside the waiting script of a unit. */
 static void StartWaitSubEvent(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -1072,7 +1052,6 @@ static bool CheckWaitSubEvent(s32 id) {
     return running;
 }
 
-
 /** Waits until the second script beside the waiting script of a unit has ended. */
 static void WaitWaitSubEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -1092,7 +1071,6 @@ static void WaitEntryEvent(s32 id) {
     }
     as::Context::current()->done();
 }
-
 
 /** Whether a unit is still coming onto the stage. */
 static bool CheckEntryEvent(s32 id) {
@@ -1121,7 +1099,6 @@ static bool CheckDamageEvent(s32 id) {
     return running;
 }
 
-
 /** Waits until a unit has reacted to a hit. */
 static void WaitDamageEnd(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -1131,7 +1108,6 @@ static void WaitDamageEnd(s32 id) {
     }
     as::Context::current()->done();
 }
-
 
 /** Waits until a unit has neither an attack nor a reaction to a hit running. */
 static void WaitAttackDamageEvent(s32 id) {
@@ -1520,7 +1496,6 @@ static void SetRotate(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-
 /** Sets the rotation of a unit about the x axis. */
 static void SetRotX(s32 id, f32 x) {
     BTLUNIT* unit = GetUnit(id);
@@ -1529,7 +1504,6 @@ static void SetRotX(s32 id, f32 x) {
     }
     as::Context::current()->done();
 }
-
 
 /** Sets the rotation of a unit about the y axis. */
 static void SetRotY(s32 id, f32 y) {
@@ -1540,7 +1514,6 @@ static void SetRotY(s32 id, f32 y) {
     as::Context::current()->done();
 }
 
-
 /** Sets the rotation of a unit about the z axis. */
 static void SetRotZ(s32 id, f32 z) {
     BTLUNIT* unit = GetUnit(id);
@@ -1549,7 +1522,6 @@ static void SetRotZ(s32 id, f32 z) {
     }
     as::Context::current()->done();
 }
-
 
 /** Turns a unit further by the given angles. */
 static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
@@ -1703,7 +1675,6 @@ static void GetScale(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-
 /** Sets the size of a unit. A value of KEEP leaves that part as it is. */
 static void SetScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
@@ -1751,7 +1722,6 @@ static void RotDir(s32 id, f32 rot) {
     as::Context::current()->done();
 }
 
-
 /** Sets how far the paper of a unit's body is turned, in degrees. */
 static void SetRotDir(s32 id, f32 rot) {
     BTLUNIT* unit = GetUnit(id);
@@ -1760,7 +1730,6 @@ static void SetRotDir(s32 id, f32 rot) {
     }
     as::Context::current()->done();
 }
-
 
 /** How far the paper of a unit's body is turned, in degrees. */
 static f32 GetRotDir(s32 id) {
@@ -1772,7 +1741,6 @@ static f32 GetRotDir(s32 id) {
     as::Context::current()->done();
     return rot;
 }
-
 
 /** Turns the paper of a unit's body back to the front. */
 static void ResetRotDir(s32 id) {
@@ -2380,7 +2348,6 @@ static void FaceDirectionSub(s32 id, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
-
 /** Moves `val` forwards by `param`, in the direction the unit moves, or looks when it stands. */
 static void MoveDirectionAdd(s32 id, f32& val, f32 param) {
     BTLUNIT* unit = GetUnit(id);
@@ -2394,7 +2361,6 @@ static void MoveDirectionAdd(s32 id, f32& val, f32 param) {
     val += param;
     as::Context::current()->done();
 }
-
 
 /** Moves `val` backwards by `param`, against the direction the unit moves, or looks when it stands. */
 static void MoveDirectionSub(s32 id, f32& val, f32 param) {
@@ -2687,7 +2653,6 @@ static void SetJumpSound(s32 id, const as::string& se) {
     as::Context::current()->done();
 }
 
-
 /** Sets the sound of a unit's landing. An empty name takes it away. */
 static void SetLandSound(s32 id, const as::string& se) {
     BTLUNIT* unit = GetUnit(id);
@@ -2703,7 +2668,6 @@ static void SetLandSound(s32 id, const as::string& se) {
     as::Context::current()->done();
 }
 
-
 /** The sound of a unit's landing. */
 static as::string GetLandSound(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -2714,7 +2678,6 @@ static as::string GetLandSound(s32 id) {
     as::Context::current()->done();
     return se;
 }
-
 
 /** The sound of a unit's defeat. */
 static as::string GetDeadSound(s32 id) {
@@ -2733,7 +2696,6 @@ static void SetMoveSoundCurrentData(s32 id, const as::string& se1, const as::str
     as::Context::current()->done();
 }
 
-
 /** Sets the sound of a unit's voice. An empty name takes it away. */
 static void SetTalkSound(s32 id, const as::string& se) {
     BTLUNIT* unit = GetUnit(id);
@@ -2747,7 +2709,6 @@ static void SetTalkSound(s32 id, const as::string& se) {
     }
     as::Context::current()->done();
 }
-
 
 /** The sound of a unit's voice. */
 static as::string GetTalkSound(s32 id) {
@@ -2840,7 +2801,6 @@ static void JumpSetting(s32 id, f32 count, f32 speed, f32 fallacc) {
     as::Context::current()->done();
 }
 
-
 /** Announces a unit's attack on one target, so that the target can prepare for it. */
 static void AttackDeclare(s32 id, s32& t_unit, s32& t_parts) {
     as::Context* context = as::Context::current();
@@ -2883,7 +2843,6 @@ static s32 GetStatusTurn(s32 id, u32 status) {
     return turn;
 }
 
-
 /** Whether a unit has the status `status` (STATUS_*). Being electrified by a badge counts too. */
 static bool CheckStatus(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
@@ -2918,7 +2877,6 @@ static void ClearAllStatus(s32 id) {
     as::Context::current()->done();
 }
 
-
 /** Whether a unit's status effects let it act. */
 static bool CheckActStatus(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -2931,7 +2889,6 @@ static bool CheckActStatus(s32 id) {
     as::Context::current()->done();
     return result;
 }
-
 
 /** Whether a unit had the status `status` (STATUS_*) before the last hit. */
 static bool CheckPrevStatus(s32 id, u32 status) {
@@ -3023,7 +2980,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode)
                 speed = unit->m_MoveSpeed;
                 frame = static_cast<s32>(distance / speed);
                 unit->m_MoveFrame = frame;
-                // FAKE: main stores the frame count before the multiply below.
+                // FAKE: the frame count is stored before the multiplication below.
                 FAKE_VALUE_FP(frame);
                 moved = speed * frame;
             }
@@ -3382,6 +3339,7 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
     }
     as::Context::current()->done();
 }
+
 /** The partner's FP are Mario's: they go to him, up to his maximum. */
 static void RecoverFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
@@ -3403,6 +3361,7 @@ static void RecoverFP(s32 id, s32 fp) {
     }
     as::Context::current()->done();
 }
+
 /**
  * The star points a defeated unit gives: its kind's base, plus half its levels above Mario's scaled by the
  * battle group's rate. 0 when Mario's level is the higher one.
@@ -3462,9 +3421,9 @@ static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) 
     }
 }
 
-// A copy of `handle` (the name is invented).
-// FAKE: weak: inlined only at the link, so GetBackItem's loop keeps the last coin's fields twice, as
-// main does.
+/** A copy of `handle` (the name is invented). */
+// FAKE: `weak`, so that it is inlined only at the link and GetBackItem's loop copies the last coin's handle
+// twice, as the game does.
 __attribute__((weak)) item::ItemHandle CopyHandle(const item::ItemHandle& handle) {
     return handle;
 }
@@ -3525,6 +3484,7 @@ static as::string GetBackItem(s32 id) {
     as::Context::current()->done();
     return as::string(item.c_str());
 }
+
 /** `src` and `dst` are unit indices here, not script ids. */
 static void CopyStatus(s32 src, s32 dst) {
     BTLUNIT* from = g_BattleWork->getUnit(src);
@@ -3576,6 +3536,7 @@ static as::Variable GetUnitWork(s32 id, s32 no) {
     as::Context::current()->done();
     return value;
 }
+
 /** One of the visual effects that a unit's scripts keep. */
 static eft::Handle GetUnitWorkEftHandle(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
@@ -3586,6 +3547,7 @@ static eft::Handle GetUnitWorkEftHandle(s32 id, s32 no) {
     as::Context::current()->done();
     return handle;
 }
+
 /** Sets one of the visual effects that a unit's scripts keep. */
 static void SetUnitWorkEftHandle(s32 id, s32 no, const eft::Handle& eh) {
     BTLUNIT* unit = GetUnit(id);
@@ -3594,6 +3556,7 @@ static void SetUnitWorkEftHandle(s32 id, s32 no, const eft::Handle& eh) {
     }
     as::Context::current()->done();
 }
+
 /** Whether the unit has the status `type` (any turns left). */
 static inline bool HasStatusTurn(BTLUNIT* unit, s32 type) {
     s32 turn;
@@ -3667,6 +3630,7 @@ static void GetHitHomePosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     }
     as::Context::current()->done();
 }
+
 /** Where an attack hits a unit's part now. */
 static void GetHitPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
@@ -3678,9 +3642,10 @@ static void GetHitPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     }
     as::Context::current()->done();
 }
+
 /** The object a handle points at, or null once it is gone. */
-// FAKE: wld::Handle::get() with the handle's serial read into a local, as in
-// src/script/btl/unit_parts.cpp: the natives that reach the body's model load it before the slot's.
+// FAKE: wld::Handle::get() with the handle's serial number read before the slot's, as in
+// src/script/btl/unit_parts.cpp.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -3786,8 +3751,8 @@ static void StartAvoid(s32 id, s32 code) {
             if ((unit->m_KindId == UNITKIND_PARTY) | (unit->m_KindId == UNITKIND_MARIO)) {
                 // Higher when the other player unit stands in front.
                 BTLUNIT* other;
-                // FAKE: the annotations hide `g_BattleWork` from the loop optimiser, which then keeps the unit
-                // array's address in a register of its own.
+                // FAKE: the annotations hide `g_BattleWork` from the loop optimiser, which then keeps the
+                // unit array's address ready for the whole loop.
                 if (unit->m_KindId == UNITKIND_PARTY) {
                     other = reinterpret_cast<wld::btl::BattleWork*>(
                         __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))->getMario();
@@ -3797,7 +3762,7 @@ static void StartAvoid(s32 id, s32 code) {
                 }
                 if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
                     f32 y = pos.get_y();
-                    FAKE_VALUE_FP(y);  // FAKE: `y` lives a little longer, so it gets its register before the x
+                    FAKE_VALUE_FP(y);  // FAKE: no code; `y` is used once more, which changes the order of the reads.
                     pos.set_y(y + 20.0f);
                 }
             }
@@ -3817,6 +3782,7 @@ static void StartAvoid(s32 id, s32 code) {
     }
     as::Context::current()->done();
 }
+
 /** Runs `func` as the unit's damage event for the damage code `code`, marked direct. */
 static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
@@ -3828,6 +3794,7 @@ static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
     }
     as::Context::current()->done();
 }
+
 // The first serial number of the data events.
 static const s32 DATA_EVENT_SERIAL_MIN = 100;
 
@@ -3862,7 +3829,7 @@ static void RunDataEventChild(s32 id, s32 index) {
             as::Context* child = handle.get();
             if (child != nullptr) {
                 child->m_BattleUnitId = unit->m_Id;
-                // FAKE: the first copy on its own, so its target is looked up before its source is formed as in main;
+                // FAKE: the first copy on its own, so that its target is looked up before its source is made;
                 // the others name the source first.
                 as::Context* target = handle.get();
                 const as::Variable& firstWork = context->m_LocalWork[0];
@@ -3888,6 +3855,7 @@ static void RunDataEventChild(s32 id, s32 index) {
     }
     as::Context::current()->done();
 }
+
 /** Starts the data table entry `index` of the unit as an event of its own and goes on. */
 static void RunDataEvent(s32 id, s32 index) {
     as::Context* context = as::Context::current();
@@ -3911,7 +3879,7 @@ static void RunDataEvent(s32 id, s32 index) {
                                                 unit_index, "runDataEvent", func, context->m_Priority);
         if (handle.get() != nullptr) {
             handle.get()->m_BattleUnitId = unit->m_Id;
-            // FAKE: the first copy on its own, so its target is looked up before its source is formed as in main; the
+            // FAKE: the first copy on its own, so that its target is looked up before its source is made; the
             // others name the source first.
             as::Context* target = handle.get();
             const as::Variable& firstWork = context->m_LocalWork[0];
@@ -3928,6 +3896,7 @@ static void RunDataEvent(s32 id, s32 index) {
     }
     as::Context::current()->done();
 }
+
 /**
  * The entry `index` of the unit's data table as a script value: an int 0 when it has none, and nothing for a
  * null pointer or an unknown type.
@@ -3967,6 +3936,7 @@ static as::Variable GetDataFromDataTable(s32 id, s32 index) {
     as::Context::current()->done();
     return value;
 }
+
 // GetAndRunConfuseActEvent's steps (the native's work): choose, run the event by name, load a
 // weapon's sub script and wait for it, run the weapon's event.
 static const s32 CONFUSE_STEP_CHOOSE = 0;
@@ -4062,9 +4032,8 @@ static void GetAndRunConfuseActEvent(s32 id) {
     }
     case CONFUSE_STEP_LOAD_SCRIPT: {
         wld::res::Res* script = g_SubScript.get();
-        // FAKE: branch weight. The coldest block's frequency scales the integer block frequencies of the
-        // function, and their rounding decides whether greedy keeps as::g_Manager's address in a register
-        // on the no-act path (main does not).
+        // FAKE: the hint changes how costly the compiler takes this path to be, and with it which addresses
+        // it keeps ready.
         if (script == nullptr || __builtin_expect_with_probability(script->isLoaded(), 1, 0.6)) {
             context->m_NativeWork.m_Value.i = CONFUSE_STEP_RUN_WEAPON;
         }
@@ -4073,6 +4042,7 @@ static void GetAndRunConfuseActEvent(s32 id) {
     }
     as::Context::current()->wait();
 }
+
 /** The level of the partner unit `id` from the pouch (0 for a unit that is not a partner). */
 static s32 GetPartyLv(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -4086,6 +4056,7 @@ static s32 GetPartyLv(s32 id) {
     as::Context::current()->done();
     return lv;
 }
+
 // CalculateFaceDirection's `type` bits: t_unit is an x position, the side's facing, the move
 // direction, and the facing toward the target unit.
 static const s32 FACEDIR_TO_X = 1;
@@ -4157,10 +4128,12 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
     }
     return static_cast<f32>(face);
 }
+
 /** The item id as plain text. */
 static inline const char* ItemCStr(const char* item) {
     return item;
 }
+
 /** The item id as plain text. */
 static inline const char* ItemCStr(const as::string& item) {
     return item.c_str();
@@ -4200,10 +4173,12 @@ static inline void DropPossessionItem(BTLUNIT* unit) {
     unit->m_PossessionItem = "ITEM_NULL";
 }
 
-// Sets the item a player unit will use aside (in the first free one of the battle's reserved
-// items, unless it is there already; the pouch gives it up at the end of the battle) and pays the
-// Refund badges' coins for it. An enemy gives up its item only for a Life Shroom.
-// FAKE: disable_tail_calls: the last call is a normal call in main.
+/**
+ * Sets the item a player unit will use aside (in the first free one of the battle's reserved items, unless it
+ * is there already; the pouch gives it up at the end of the battle) and pays the Refund badges' coins for it.
+ * An enemy gives up its item only for a Life Shroom.
+ */
+// FAKE: disable_tail_calls: the last call is a normal call in the game.
 __attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const as::string& item_id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -4234,11 +4209,12 @@ __attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const
     as::Context::current()->done();
 }
 
-// Uses up the item the unit used: a player unit's leaves the pouch (and the Refund badges give
-// coins back for it); an enemy gives up the item it held.
-// FAKE: disable_tail_calls stands for the item search's hash escaping in main (its search is not
-// known to keep the address there), so the closing done() is not a tail call. The `|` keeps the two
-// kind tests one condition, as main tests them with one masked compare.
+/**
+ * Uses up the item the unit used: a player unit's leaves the pouch (and the Refund badges give coins back for
+ * it); an enemy gives up the item it held.
+ */
+// FAKE: disable_tail_calls: the last call is a normal call in the game. The `|` keeps the two kind tests one
+// condition.
 __attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -4257,6 +4233,7 @@ __attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     }
     as::Context::current()->done();
 }
+
 /** An item drawn from the unit's item list by weight, "ITEM_NULL" when it has none. */
 static as::string PickupItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
@@ -4283,6 +4260,7 @@ static as::string PickupItem(s32 id) {
     as::Context::current()->done();
     return item;
 }
+
 /**
  * The badges of Mario (his own and the item badges, bit 1) or of the partner (bit 2, the _P badges); other
  * units take only the shared ones.
@@ -4320,13 +4298,14 @@ static as::string EnemyItemUseCheck(s32 id) {
     as::Context::current()->done();
     return event;
 }
+
 // EnemyItemUse's steps (the native's work): load the item's script, run its event, wait.
 static const s32 ENEMY_ITEM_STEP_LOAD = 0;
 static const s32 ENEMY_ITEM_STEP_RUN = 1;
 static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
 /** The weapon an enemy uses the item weapon `weapon` with: `enemy` (its "_E" variant) when there is one. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(const as::string& enemy,
                                                                             const as::string& weapon) {
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
@@ -4337,9 +4316,8 @@ static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(c
 }
 
 /** Keeps the script that was started for an item. */
-// FAKE: `handle = from` written out, the pointer looked up from `from` (as::Handle::operator= is
-// out of line and inlined only at link time): main drops the assignment's index test together with
-// the get() after it on the path where the store through get() would be undefined.
+// FAKE: the assignment `handle = from` written out, with the object looked up through `from`; the class's own
+// is a call here and leaves another test in.
 static inline void AssignItemEvent(as::ContextHandle& handle, const as::ContextHandle& from) {
     handle.m_Serial = from.m_Serial;
     handle.m_Index = from.m_Index;
@@ -4396,6 +4374,7 @@ static void EnemyItemUse(s32 id, const as::string& weapon) {
     }
     as::Context::current()->wait();
 }
+
 /** Plays the sound `flag` from the unit's body. */
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
@@ -4407,6 +4386,7 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     as::Context::current()->done();
     return handle;
 }
+
 /** Plays the sound `flag` at the unit itself. */
 static snd::VoiceHandle PlaySEInside(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
@@ -4417,6 +4397,7 @@ static snd::VoiceHandle PlaySEInside(s32 id, const as::string& flag) {
     as::Context::current()->done();
     return handle;
 }
+
 /** Fades out the sound `flag` over `fade`. The unit makes no difference. */
 static void StopSE(s32 id, const as::string& flag, f32 fade) {
     BTLUNIT* unit = GetUnit(id);
@@ -4425,6 +4406,7 @@ static void StopSE(s32 id, const as::string& flag, f32 fade) {
     }
     as::Context::current()->done();
 }
+
 /**
  * Moves the unit to (ex, ey, ez) along half an ellipse on the XZ plane: its axis is the line from where it
  * started, `width` is its half-width across, and the angle along it runs from 0 to 180 degrees by the
@@ -4491,6 +4473,7 @@ static void EllipseMovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, f32 w
     }
     context->done();
 }
+
 /**
  * Keeps the unit's jump going (its speeds as JumpPosition left them) until it falls to the ground: the
  * stage's floor, or the audience's area beyond the stage's depth.
@@ -4536,6 +4519,7 @@ static void JumpContinue(s32 id) {
         as::Context::current()->wait();
     }
 }
+
 /**
  * Moves the unit to (ex, ey, ez) in `count` frames (or at its move speed) along a fall: it starts with no
  * rise and speeds up downward to land at ey.
@@ -4599,6 +4583,7 @@ static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
     }
     as::Context::current()->wait();
 }
+
 // DivePosition's `type` from this value on also stops the move on the ground.
 static const s32 DIVE_TYPE_GROUND_STOP = 100;
 /**
@@ -4690,8 +4675,8 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             return;
         }
         // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
-        // FAKE: the barrier keeps the load of the target out of the test above (the arrival loads it too);
-        // the assume keeps that load whole.
+        // FAKE: the barrier keeps the read of the target below the test above, and the assume keeps it one
+        // read of the whole vector.
         FAKE_BARRIER();
         math::Vec3 target = end;
         FAKE_KEEP_VECTOR(target._v);
@@ -4760,6 +4745,7 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     }
     context->done();
 }
+
 /** The x of the hit position of the part `p` of `unit` (as CalcHitPosition). */
 static inline f32 GetHitX(BTLUNIT* unit, UNITPARTS* p) {
     f32 x;
@@ -4861,11 +4847,8 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
             }
             if (tp == np) {
                 f32 jump = static_cast<f32>(tp->m_Data->m_JumpOffset) + 60.0f;
-                // FAKE: an unused getHitPos call (defined in btlunit.cpp, so opaque until the
-                // ThinLTO back end inlines it to nothing) keeps the pre-link GVN from forwarding x
-                // into this arm, and the assume adds one memory-dependent instruction between the
-                // face read and the x read, so Reassociate ranks x above `jump * face` and puts the
-                // product on the left of the add as main does.
+                // FAKE: two tricks that make no code. The unused call keeps the compiler from using the x it
+                // already knows, and the assume changes the order it works the sum out in.
                 (void)nearest->getHitPos(np);
                 s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
                 __builtin_assume(face != 0);
@@ -4900,12 +4883,13 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
     }
     as::Context::current()->done();
 }
+
 // The model kind of a paper character (chr::Chr::m_ModelKind).
 static const s32 MODEL_KIND_PAPER = 1;
 
 /** Shows every paper object of the model in silhouette (the white back value at full). */
-// FAKE: a separate helper taking the looked-up model: with the loop written after get() in one
-// function, clang drops the lookup's null tests; main keeps them.
+// FAKE: a helper of its own that takes the model: with the loop in the caller, the tests for a missing model
+// are dropped.
 static void SetModelKage(wld::base::Model* base) {
     u32 current = base->m_CurrentObj;
     for (s32 i = 0; i < static_cast<s32>(base->m_Objs.size()); i++) {
@@ -4950,6 +4934,7 @@ static void SetKageMode(s32 id) {
     }
     as::Context::current()->done();
 }
+
 /** Shows one part of a unit as a shadow. */
 static void SetPartsKageMode(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);

@@ -18,8 +18,7 @@ void FxCpuDelay::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
-// FAKE: a named zero. With literal zeros clang zeroes the whole parameter set, padding included,
-// with one memset; the original stores the members one by one.
+// FAKE: a named zero, so that the members are stored one by one.
 static const float DEFAULT_GAIN = 0.0f;
 
 FxCpuDelay::FxCpuDelay()
@@ -46,6 +45,7 @@ void FxCpuDelay::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** The size of the work buffer the effect needs for times up to `timeMax` milliseconds. */
 size_t FxCpuDelay::GetRequiredBufferSize(int timeMax) {
     m_DelayTimeMax = timeMax;
     nn::os::LockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
@@ -54,6 +54,7 @@ size_t FxCpuDelay::GetRequiredBufferSize(int timeMax) {
     return size;
 }
 
+/** Starts the effect on its work buffer. */
 void FxCpuDelay::Setup(void* buffer, size_t size) {
     m_Buffer = buffer;
     m_BufferSize = size;
@@ -70,6 +71,7 @@ void FxCpuDelay::Setup(void* buffer, size_t size) {
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** Passes m_Param on to the running effect. */
 void FxCpuDelay::ApplyParam() {
     if (m_Buffer == nullptr) {
         return;

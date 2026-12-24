@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::DeferredCoating (RTTI name): draws the coating passes of the scene's elements after the deferred
-// lighting: the rainbow coatings (shader types 0x11 and 0x12, nearest first) with the "Cmn_Lut_Rainbow2"
-// lookup texture, and the elements of shader type 0x29. The game shows no names for the parameters:
-// exchangeParams only resets them.
+// gfx::DeferredCoating: draws the coating passes of the scene's elements after the deferred lighting: the
+// anisotropic and sparkly coatings (nearest first) with the "Cmn_Lut_Rainbow2" lookup texture, and the aurora
+// coatings. The parameters' names are invented: the game reads them from no file.
 
 #include <string>
 
@@ -68,7 +67,7 @@ public:
     nn::gfx::BlendState m_AddTwoTargets;          // 0x748: blend mode 2, two targets, the second blended
     nn::gfx::DepthStencilState m_DepthEqual;      // 0x770: tests equal, does not write
     nn::gfx::DepthStencilState m_DepthLessEqual;  // 0x78c: tests less or equal, writes
-    // The coating's parameters (0x7a8-0x870; defaults from _resetParams).
+    // The coating's parameters; _resetParams has their defaults.
     f32 m_Time = 0.0f;                         // 0x7a8: frames, wrapped at 60
     f32 m_RainbowScale = 0.0f;                 // 0x7ac: 0.3
     bool m_UsesSpecular = false;               // 0x7b0
@@ -87,11 +86,7 @@ public:
     s32 m_Saturation = 0;                      // 0x840: a percentage
     bool m_UsesRainbow = false;                // 0x844
     u8 pad_845[3];
-    /**
-     * The fresnel settings grouped: the constructor stores the factors and the zeroed bias and string
-     * (0x854-0x870) each addressed from the object, which a flat member list gives as stores off one base
-     * (paired).
-     */
+    /** The fresnel settings. */
     struct {
         bool m_UsesFresnel = false;       // 0x848
         f32 m_Fresnel[2] = {0.7f, 0.8f};  // 0x84c

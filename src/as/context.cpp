@@ -36,10 +36,9 @@ namespace {
 Variable s_ZeroVariable(0);
 }  // namespace
 
-// FAKE: Variable::reset is defined in this file, the first of the link that emits Variable's
-// destructors: their copies of this file are the ones the link keeps, and the deleting destructor only
-// matches when reset() is inlined at compile time. The destructors of Script, Context and HandlePtr are
-// in context_work.cpp, where reset() is a call at compile time.
+/** clear(), for the code that clears or destroys a whole array of variables. */
+// FAKE: defined in this file, so that it is inlined early in Variable's destructors and late in those of
+// Script and Context (context_work.cpp).
 void Variable::reset() {
     clear();
 }
@@ -70,8 +69,8 @@ Manager::~Manager() {
     g_ManagerExists = false;
 }
 
-// FAKE: noinline keeps ThinLTO from importing it into its callers, whose code changes once they can see
-// it (search_function); main's callers were not affected.
+/** The loaded script named `name`; an empty handle when there is none. */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) ScriptHandle Manager::findScript(const char* name) {
     if (name != nullptr && name[0] != '\0') {
         m_ScriptMutex.Lock();
@@ -87,7 +86,7 @@ __attribute__((noinline)) ScriptHandle Manager::findScript(const char* name) {
 }
 
 /** The loaded script whose file is `path`. */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) ScriptHandle Manager::findScriptByPath(const char* path) {
     if (path != nullptr && path[0] != '\0') {
         m_ScriptMutex.Lock();
@@ -102,25 +101,17 @@ __attribute__((noinline)) ScriptHandle Manager::findScriptByPath(const char* pat
     return ScriptHandle();
 }
 
-/**
- * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run control
- * `runCtrl` and CREATE_* flags. Lets the script's functions be found from every other script, or not.
- */
+/** Lets the functions of the script `script` names, and of those it imports, be found from every other script, or not. */
 void Manager::setGlobalSearch(const ScriptHandle& script, bool global) {
     for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
         other->m_SearchChanged = true;
     }
-    // FAKE: keeps the entry's reload one load after the loop, on both ways into it. Without the asm,
-    // GVN takes the caller's earlier value when the script list is empty (the inlined copies in the
-    // script loaders).
+    // FAKE: an empty asm, so that the script is looked up again after the loop.
     FAKE_BARRIER_VOLATILE();
     setGlobalSearch(script.get(), global);
 }
 
-/**
- * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run control
- * `runCtrl` and CREATE_* flags. Lets the script's functions be found from every other script, or not.
- */
+/** The same for `script` itself; scripts not marked with m_SearchChanged are left alone. */
 void Manager::setGlobalSearch(Script* script, bool global) {
     if (script == nullptr || !script->m_SearchChanged) {
         return;
@@ -309,9 +300,11 @@ void Manager::update() {
     }
 }
 
-// FAKE: main hoists the three executer slots in the order [2], [0], [1] (the wait loop's order); the
-// inlined dispatch otherwise hoists [1], [0], [2] first. Taking the slots up front in that order fixes
-// which register each one gets.
+/**
+ * Manager::dispatch with the addresses of the three executers taken before the loop: hands `context` to one that
+ * runs nothing; false if all are busy.
+ */
+// FAKE: the addresses are taken up front only to choose their registers.
 static inline bool DispatchTo(Executer** e0, Executer** e1, Executer** e2, Context* context) {
     Executer** slots[EXECUTER_COUNT] = {e0, e1, e2};
     for (s32 i = EXECUTER_COUNT - 1; i >= 0; i--) {
@@ -582,8 +575,7 @@ bool Manager::destroyContext(Context* context) {
         ContextHandle handle(context);
         for (Context* child = m_ContextLists[i]; child != nullptr; child = child->m_Next) {
             if (child->m_State == Context::STATE_RUNNING && child->m_Parent == handle) {
-                // FAKE: Handle::operator= (handle.cpp, inlined at the link) written out, so both
-                // index addresses are formed before the null test as in main.
+                // FAKE: Handle::operator= written out, which only fixes the order of the loads.
                 child->m_Parent.m_Serial = context->m_Parent.m_Serial;
                 child->m_Parent.m_Index = context->m_Parent.m_Index;
                 child->m_Parent.m_Ptr = child->m_Parent.get();
@@ -731,7 +723,7 @@ ContextHandle Manager::findContext(const char* name) {
             m_ScriptMutex.Lock();
             for (Context* context = m_ContextLists[i]; context != nullptr;
                  context = context->m_Next) {
-                // FAKE: steers the register of `name` to main's; no code.
+                // FAKE: only chooses the register of `name`; no code.
                 FAKE_VALUE(name);
                 if (context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
                     g_HandleTable[context->m_HandleIndex].ptr == context &&
@@ -764,8 +756,7 @@ void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     pushContext(context);
     if (context->m_AbortHandler) {
         context->m_AbortHandler();
-        // FAKE: empty barrier: main forms the handler's buffer address after the call; without it the address
-        // is kept in a callee-saved register across the call.
+        // FAKE: `context` is a new value here, so that the handler's address is computed after the call.
         FAKE_VALUE(context);
         context->m_AbortHandler = nullptr;
     }
@@ -888,8 +879,7 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     context->initialize(text, g_Engine->CreateContext(), priority);
     popContext();
     // context->m_Script = ScriptHandle(owner), written out (constructor and operator=).
-    // FAKE: the entry pointer and the serial's byte offset pass through FAKE_VALUE, so the pointer is read at
-    // [entry, #8] and both serial reads share one `lsl` offset off the table, as in main.
+    // FAKE: the entry's address and its offset in the table are kept as values of their own.
     {
         Script* ptr = nullptr;
         u32 slot;
@@ -986,8 +976,7 @@ void Manager::runExitFunction(Context* context) {
     }
     ContextHandle handle = createContext("", context->m_Script, context->m_ExitFunc,
                                          context->m_Priority, 0x8000, 2);
-    // FAKE: a compare without effect (no code). It passes the handle's address to a function of
-    // another unit, so the compiler expects the setVariable calls to change the handle, as in main.
+    // FAKE: a compare without effect: it passes the handle's address on, so that the handle is read again later.
     (void)(handle == handle);
     InheritExitWork(handle, context);
     u64 serial = handle.m_Serial;  // FAKE: the serial is read once for two lookups (see
@@ -1020,8 +1009,7 @@ void Manager::stopContextTree(const ContextHandle& handle, bool runExit) {
     pushContext(context);
     if (context->m_AbortHandler) {
         context->m_AbortHandler();
-        // FAKE: empty barrier: main forms the handler's buffer address after the call; without it the address
-        // is kept in a callee-saved register across the call.
+        // FAKE: `context` is a new value here, so that the handler's address is computed after the call.
         FAKE_VALUE(context);
         context->m_AbortHandler = nullptr;
     }
@@ -1184,8 +1172,8 @@ EXECUTE_CONTEXT(string*, *result = static_cast<string*>(context->m_ScriptContext
 
 #undef EXECUTE_CONTEXT
 
-// Called by initialize.
-void RegisterTypedefs(asIScriptEngine* engine);  // f64, f32, s64, u64...
+/** Registers the names the scripts use for the number types; initialize calls it. */
+void RegisterTypedefs(asIScriptEngine* engine);
 
 }  // namespace as
 
@@ -1268,6 +1256,7 @@ static void BuildThread(void* arg) {
     }
 }
 
+/** Calls `registerOne` for every record of the list `head`. */
 template <class R, class F>
 static inline void RegisterAll(R* head, F registerOne) {
     for (R* r = head; r != nullptr; r = r->m_Next) {
@@ -1371,8 +1360,7 @@ void Manager::initialize() {
  * ("g_AS->postMain").
  */
 void Manager::postMain() {
-    // FAKE: __builtin_annotation keeps &m_ScriptMutex hoisted before the three executer slots [2],
-    // [0], [1] (DispatchTo/IsExecutingIn), matching main's x20/x23/x24/x25.
+    // FAKE: takes the mutex's address before those of the three executers, which only chooses registers.
     nn::os::Mutex* mutex =
         reinterpret_cast<nn::os::Mutex*>(__builtin_annotation(reinterpret_cast<u64>(&m_ScriptMutex), "fake"));
     Executer** slot2 = &m_Executers[2];
@@ -1814,8 +1802,7 @@ end:
 }
 
 /** context->m_Script = ScriptHandle(owner), written out (constructor and operator=). */
-// FAKE: as in createContext, the entry pointer and the serial's byte offset pass through FAKE_VALUE, so the
-// pointer is read at [entry, #8] and both serial reads share one `lsl` offset off the table, as in main.
+// FAKE: the entry's address and its offset in the table are kept as values of their own.
 static inline __attribute__((always_inline)) void SetScript(Context* context, Script* owner) {
     Script* ptr = nullptr;
     u32 slot;
@@ -1853,7 +1840,7 @@ done:
  * The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
  * when the script has no module. `serial` appends the context's address to the name.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 inline __attribute__((always_inline)) bool Manager::newContext(Context* context, const ContextHandle& handle,
                                                               const char* name, Script* owner, s32 priority,
                                                               bool serial) {
@@ -1872,7 +1859,7 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
 }
 
 /** Prepares `context` to run `func` (on `object` for a method) and adds it to its list. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context,
                                                                       const ContextHandle& handle,
                                                                       asIScriptFunction* func, void* object,
@@ -1918,8 +1905,7 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
     asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
     if (func == nullptr) {
         m_ScriptMutex.Lock();
-        // FAKE: empty asm (no code). Its slots make the priority's live range at least as long as the
-        // owner's, so the register allocator takes the priority first, as in main.
+        // FAKE: an empty asm that only chooses registers.
         FAKE_USE_VOLATILE(decl);
         for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
             if (other->m_GlobalSearch &&
@@ -1949,7 +1935,11 @@ found_func:
     return startContext(context, handle, func, nullptr, false, runCtrl, flags);
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/**
+ * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run control `runCtrl` and
+ * CREATE_* flags.
+ */
+// FAKE: noinline: the game calls it.
 __attribute__((noinline)) ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
                                      asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags) {
     if (func == nullptr) {
@@ -2078,7 +2068,7 @@ found:
 }
 
 /** One more use of a loaded script, and one more of its imports with its first. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) static inline void AddUse(const ScriptHandle& script) {
     script.lookup()->m_BuildState++;
     if (script.lookup()->m_BuildState == 1) {
@@ -2089,9 +2079,7 @@ __attribute__((always_inline)) static inline void AddUse(const ScriptHandle& scr
 }
 
 /**
- * Takes a free slot of the script pool: FastAlloc::List::alloc with the slot's address as an offset
- * from the buffer. alloc adds it up as an integer, which the other pools' users need; with that, the
- * allocator's load in NewScript moves up past the stores to the new script.
+ * Takes a free slot of the script pool: FastAlloc::List::alloc, with the slot's address computed as a pointer.
  */
 static inline Script* AllocScript(FastAlloc<Script, 0>::List& list) {
     nn::os::LockMutex(&list.m_Mutex);
@@ -2110,7 +2098,7 @@ static inline Script* CreateScript(Manager* manager) {
  * Sets up the new script `script` named `name` for the file `path`, with its as::File (not loaded
  * yet).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) static inline void InitScript(Script* script, const char* name,
                                                               const char* path, bool persistent) {
     if (name == nullptr) {
@@ -2136,7 +2124,8 @@ __attribute__((always_inline)) static inline void InitScript(Script* script, con
     script->m_File = new (mem::g_Manager->Alloc(sizeof(File), 0x20, SCRIPT_HEAP)) File(path);
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Adds a new, empty script named `name` to the manager's list and returns its handle. */
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
                                                                   const char* path, bool persistent) {
     Script* script = CreateScript(manager);
@@ -2146,12 +2135,11 @@ __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* man
 }
 
 /** Puts `script` at the end of the list, with its first use. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) static inline void AddScript(Manager* manager, Script* script) {
     script->m_BuildState++;
     manager->m_ScriptMutex.Lock();
-    // FAKE: the links are read as HandlePtr*. Read as Script*, LICM sinks the address of the last link
-    // out of the loop; main keeps it in a register there.
+    // FAKE: the links are read as HandlePtr*, so that the address of the last link is kept in the loop.
     HandlePtr** link = reinterpret_cast<HandlePtr**>(&manager->m_Scripts);
     while (*link != nullptr) {
         link = reinterpret_cast<HandlePtr**>(&static_cast<Script*>(*link)->m_Next);
@@ -2161,7 +2149,7 @@ __attribute__((always_inline)) static inline void AddScript(Manager* manager, Sc
 }
 
 /** Frees a script whose file did not load. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void Manager::freeScript(Script* script) {
     script->finalize();
     script->~Script();
@@ -2214,7 +2202,7 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
     Script* script = CreateScript(this);
     ScriptHandle handle(script);
     InitScript(script, name, path, persistent);
-    script->m_File->loadAsync();
+    script->m_File->loadNow();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
         return ScriptHandle();
@@ -2238,9 +2226,7 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
     script->m_Loaded = true;
     {
         ScriptHandle result(handle.lookup());
-        // FAKE: the asm keeps the return slot's address, so the slot is not marked nocapture. The
-        // import loop's stores to the script then stay ahead of its next read of the handle it was
-        // given.
+        // FAKE: a use of the result's address, so that the callers read the handle again after their stores.
         FAKE_USE_VOLATILE(&result);
         return result;
     }
@@ -2278,7 +2264,7 @@ ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool glo
     }
     ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
-    script->m_File->load();
+    script->m_File->loadAsync();
     script->m_GlobalSearch = globalSearch;
     script->m_Deferred = true;
     script->m_FromFile = true;
@@ -2322,7 +2308,7 @@ ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalS
     // A source script.
     ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
-    script->m_File->load();
+    script->m_File->loadAsync();
     script->m_GlobalSearch = globalSearch;
     script->m_Deferred = true;
     AddScript(this, script);
@@ -2365,7 +2351,7 @@ ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool glob
     // A source script, loaded at once.
     ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
-    script->m_File->loadAsync();
+    script->m_File->loadNow();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
         return ScriptHandle();

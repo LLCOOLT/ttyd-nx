@@ -33,7 +33,7 @@ void EndShipMode::exit(Player* player) {
 namespace {
 
 /** Sets the player's motion when it has a motion source and the motion differs (as Chr::changeMotion). */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -80,7 +80,7 @@ void EndShipMode::enter(Player* player) {
     hit->clearPushes();
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
-    player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;
+    player->m_StatusFlags = (player->m_StatusFlags & ~(STATUS_IN_AIR_MASK | chr::STATUS_GROUND)) | chr::STATUS_JUMP;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     if (blend->m_NextStep != 0.0f) {
         blend->m_Target = blend->m_NextTarget;

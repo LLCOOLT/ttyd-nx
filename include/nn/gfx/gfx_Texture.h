@@ -446,7 +446,7 @@ public:
      * Builds the file's memory pool, textures and views on `device`, and destroys them (only
      * inlined copies exist).
      */
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    // FAKE: always_inline: the game has a copy at every use.
     __attribute__((always_inline)) void Initialize(TDevice<DefaultApi>* device) {
         {
             MemoryPoolInfo info = {};

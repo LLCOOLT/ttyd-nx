@@ -1,4 +1,4 @@
-// The battle unit data file enemy/kamec: fixed data for the battle data module.
+// The battle unit data file enemy/kamec (Magikoopa and his double): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -48,11 +48,12 @@ data::BATTLEDATA btl_kamec_data_table_sky_bunsin[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_kamec("ENEMY_KAMEC_BASIC_PARAM", 0, "ENEMY_KAMEC_REGIST_STATUS", 3, "btl_kamec_parts",
-                             "btl_kamec_init_event", btl_kamec_data_table);
+data::UNITFIXDATA unit_kamec("ENEMY_KAMEC_BASIC_PARAM", UNITATTR_NULL, "ENEMY_KAMEC_REGIST_STATUS", 3,
+                             "btl_kamec_parts", "btl_kamec_init_event", btl_kamec_data_table);
 
-data::UNITFIXDATA unit_kamec_bunsin("ENEMY_KAMEC_BUNSIN_BASIC_PARAM", 0x400000, "ENEMY_KAMEC_REGIST_STATUS", 3,
-                                    "btl_kamec_parts", "btl_kamec_bunsin_init_event", btl_kamec_data_table_bunsin);
+data::UNITFIXDATA unit_kamec_bunsin("ENEMY_KAMEC_BUNSIN_BASIC_PARAM", UNITATTR_NoDispDamage,
+                                    "ENEMY_KAMEC_REGIST_STATUS", 3, "btl_kamec_parts", "btl_kamec_bunsin_init_event",
+                                    btl_kamec_data_table_bunsin);
 
 }  // namespace enemy
 }  // namespace unit

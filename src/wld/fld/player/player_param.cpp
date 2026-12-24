@@ -54,7 +54,7 @@ const chr::ActionBalloonData* FindActionBalloon(u32 type) {
  * Whether the player turns towards `chr` to take its access: not for the doors among the mobjs
  * ("Mobj_Door..." or the Japanese name), and only for characters that are shown.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
     mobj::Mobj* mobj = nullptr;
@@ -155,7 +155,7 @@ struct AccessShapeContext {
  * cells around the box, row by row from the -Z side) allows from where it faces: the player's
  * facing, taken to the view, falls in one of four quarter turns of the box's space.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline))
 static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     const collision::object::ObjRoot* chrObj = ctx.chr->m_HitShape;
@@ -195,8 +195,7 @@ static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
         math::RotateDir(face, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
     } else {
         math::Vec3 dir = ctx.player->getDirVec();
-        // FAKE: the address escapes. getDirVec's import tells the link that it does not keep it, and
-        // the turned vector's store is then dead; main keeps the store.
+        // FAKE: makes no code; the turned vector is stored, though nothing reads it.
         FAKE_ASSUME_NONNEG(reinterpret_cast<intptr_t>(&dir));
         math::RotateDir(dir, -ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
         f32 angle = math::CorrectDeg(math::CalcDir(dir.get_x(), dir.get_z()));
@@ -425,8 +424,7 @@ void PlayerParam::update() {
 
     if (m_MonoshiriChr.get() != m_NextMonoshiriChr.get() || m_MonoshiriLabel != m_NextMonoshiriLabel) {
         if (m_NextMonoshiriChr.get() != nullptr || !m_NextMonoshiriLabel.empty()) {
-            // FAKE: the out-of-line GetHandleObject: inlined only at the link, so the
-            // lookup of the test above does not pass its slot on.
+            // FAKE: the lookup as a function of its own, so that the handle's object is looked up again.
             m_MonoshiriChr.assign(util::GetHandleObject(m_NextMonoshiriChr));
             m_MonoshiriLabel = m_NextMonoshiriLabel;
             math::Vec3 offset(0.0f, -40.0f, 0.0f);
@@ -457,7 +455,7 @@ static inline bool IsNearer(Player* player, const math::Vec3& chrPos, const math
 }
 
 /** Follows the Y access offered by `chr`: whether it is still offered. */
-// FAKE: noinline: main calls it out of line from entryAccess, and clang would inline it.
+// FAKE: noinline keeps the call in entryAccess, as in the game.
 bool PlayerParam::updateYAccess(chr::Chr* chr) {
     if (m_YAccess) {
         chr::Chr* waitChr = m_AccessWait.get();
@@ -466,8 +464,7 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
             math::Vec3 chrPos = chr->m_Position;
             f32 dy = (chrPos - waitPos).get_y();
             if (dy >= 2.0f || (std::fabs(dy) < 2.0f && IsNearer(m_Player, chrPos, waitPos))) {
-                // FAKE: the lookup out of line: inlined only at the link, after GVN, so main
-                // reloads the handle here on the near-wait path as well.
+                // FAKE: the lookup as a function of its own, so that the handle's object is looked up again.
                 cancelYAccess(static_cast<chr::Chr*>(util::GetHandleObject(m_AccessWait)));
             }
         }
@@ -494,7 +491,7 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
  * Offers the Y access `name` with the balloon `balloon` at `pos`; false when it cannot be taken
  * now or one is offered.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) bool PlayerParam::requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos) {
     if (!canAccess(balloon) || m_YAccess) {
         return false;
@@ -517,7 +514,7 @@ __attribute__((noinline)) bool PlayerParam::requestYAccess(std::string_view name
 
 /**
  * Whether the access balloon `balloon` can be taken now: no shell time left, the key item of
- * the boat's balloons (11, 12, 13) in the pouch, the player free on the ground (no stop, no
+ * the ship's and the plane's balloons in the pouch, the player free on the ground (no stop, no
  * event flags, no edge), not in the plane, the partner's ability or the paper modes.
  */
 bool PlayerParam::canAccess(s32 balloon) {
@@ -526,27 +523,27 @@ bool PlayerParam::canAccess(s32 balloon) {
     }
     bool ship = false;
     switch (balloon) {
-    case 13:
+    case ACTION_BALLOON_TYPE_PLANEMODE:
         if (!(pouch::g_PouchData->checkItem("ITEM_KEY_PLANE") > 0)) {
             return false;
         }
         break;
-    case 12:
+    case ACTION_BALLOON_TYPE_SHIPMODE_CANCEL:
         if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || !m_Player->isPeraType(chr::PERA_SHIP)) {
             return false;
         }
         ship = true;
         break;
-    case 11:
+    case ACTION_BALLOON_TYPE_SHIPMODE:
         if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || m_Player->isPeraType(chr::PERA_SHIP)) {
             return false;
         }
         break;
     }
-    if (m_Player->m_Style->m_KeyMask & 0xa) {
+    if (m_Player->m_Style->m_KeyMask & KEY_ACCESS) {
         return false;
     }
-    if ((m_Player->m_Key.modeMask | m_Player->m_LectureMask) & 0xa) {
+    if ((m_Player->m_Key.modeMask | m_Player->m_LectureMask) & KEY_ACCESS) {
         return false;
     }
     if (m_Player->m_Flags->action & ~(ACTION_BARREL_MOVE | ACTION_KOURA_ATTACK_RET | ACTION_KOURA_ATTACK_HOLD)) {
@@ -617,7 +614,7 @@ after_pera:
         }
     }
     if (as::Context* ctx = m_Player->m_PartyEvent.get()) {
-        if (ctx->m_State == 1) {
+        if (ctx->m_State == as::Context::STATE_RUNNING) {
             return false;
         }
     }
@@ -690,8 +687,7 @@ void PlayerParam::updateAccessWait() {
                 if (ctx == nullptr || ctx->m_State != 1) {
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
                         wait.get()->m_Access->balloonType != 0) {
-                        // FAKE: hides `wait.m_Serial` from LazyValueInfo so `target = wait.get()` keeps
-                        // main's `slot.serial == m_Serial` check before `assign(target)`.
+                        // FAKE: hides the serial, so that the lookup below tests it again.
                         FAKE_VALUE(wait.m_Serial);
                         if (!static_cast<chr::Chr*>(wait.util::HandleBase::get())->m_HelpLabel.empty()) {
                             target = wait.get();
@@ -705,7 +701,7 @@ void PlayerParam::updateAccessWait() {
     party::Party* party2 = m_Player->m_Party;
     if (party2 != nullptr) {
         if (as::Context* ctx = party2->m_DamageEvent.get()) {
-            if (ctx->m_State == 1) {
+            if (ctx->m_State == as::Context::STATE_RUNNING) {
                 ui::hud::MonosiriBalloon* balloon = ui::g_Manager->m_MonosiriBalloon;
                 if (balloon->prepare()) {
                     balloon->m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
@@ -717,7 +713,7 @@ void PlayerParam::updateAccessWait() {
 
 bool PlayerParam::isYAccessWalk() const {
     bool on = m_YAccess;
-    bool walk = (m_YAccessFlags & 8) != 0;
+    bool walk = (m_YAccessFlags & KEY_ACCESS_NO_JUMP) != 0;
     return on && walk;
 }
 
@@ -728,7 +724,7 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     }
     s32 type = m_YAccessType;
     const chr::ActionBalloonData* data = FindActionBalloon(type);
-    if (data->subType == 4) {
+    if (data->subType == ACCESS_TYPE_MONOSIRI_ONLY) {
         return false;
     }
     bool differs = true;
@@ -752,21 +748,19 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
             differs = false;
         }
     }
-    // FAKE: an opaque flag keeps main's single string destructor with the test after it (no jump
-    // threading); declared before `flags` so its returns join the earlier ones.
+    // FAKE: keeps the flag a value of its own, so that the text is destroyed in one place, before the test.
     FAKE_VALUE(differs);
     if (differs) {
         return false;
     }
     m_BalloonAccess = true;
-    m_Player->m_Key.disabled |= 0xf1e5;
+    m_Player->m_Key.disabled |= KEYS_MENU | KEY_HAMMER | KEY_JUMP;
     return true;
 }
 
 /** Whether the access `name` is the one offered. */
 bool PlayerParam::hasAccess(std::string_view name) {
-    // FAKE: an int flag hidden behind empty asm keeps main's constant flag (mov w24, #0/#1), the
-    // shared destructor and the branch after it.
+    // FAKE: an int hidden from the compiler, for the same reason.
     int same = 0;
     if (!m_YAccess) {
         return false;
@@ -779,7 +773,7 @@ bool PlayerParam::hasAccess(std::string_view name) {
         const char* a = empty ? nullptr : variant;
         if (a != nullptr && b != nullptr && std::string_view(a) == std::string_view(b)) {
             same = 1;
-            // FAKE: an empty asm hides `same` from the optimiser.
+            // FAKE: keeps `same` a value of its own.
             FAKE_VALUE(same);
         }
     }
@@ -853,7 +847,7 @@ void PlayerParam::updateBalloon() {
         const char* label = FindActionBalloon(m_YAccessBalloon)->label;
         const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessBalloon);
         if (label != nullptr && label[0] != '\0') {
-            bool yButton = (data->flags & 0xa00) != 0;
+            bool yButton = (data->flags & (KEY_SHIP_MODE | KEY_PLANE_MODE)) != 0;
             math::Vec3 offset(0.0f, 15.0f, 0.0f);
             ui::g_Manager->m_Balloon->open(yButton ? "Balloon_Y" : "Balloon_A", label,
                                            &offset, &m_YAccessPos);

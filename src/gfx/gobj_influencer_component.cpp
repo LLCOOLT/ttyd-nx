@@ -1,4 +1,4 @@
-// gfx::GobjInfluencerComponent.
+// gfx::GobjInfluencerComponent: lets bones of a model push the "Grass" render object's grass aside.
 
 #include "gfx/gobj_influencer_component.h"
 
@@ -10,7 +10,7 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header, so that it is only inlined at the link.
 GobjInfluencerComponent::GobjInfluencerComponent() = default;
 
 GobjInfluencerComponent::~GobjInfluencerComponent() {}
@@ -37,7 +37,6 @@ void GobjInfluencerComponent::calc() {
         nn::util::MatrixGetAxisW(&position, world[bone]);
         GrassDrawObj* grass = g_Manager->m_GobjManager->m_Manager->m_Renderer->find<GrassDrawObj>("Grass");
         if (grass != nullptr) {
-            // The position is passed as the Vector3f it is; addInfluencer reads its x, y and z.
             grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(position), radius, 1);
         }
     }

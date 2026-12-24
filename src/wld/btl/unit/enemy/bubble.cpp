@@ -1,4 +1,4 @@
-// The battle unit data file enemy/bubble: fixed data for the battle data module.
+// The battle unit data file enemy/bubble (Lava Bubble): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -19,8 +19,8 @@ data::BATTLEDATA bubble_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_bubble("ENEMY_BUBBLE_BASIC_PARAM", 0x4, "ENEMY_BUBBLE_REGIST_STATUS", 2, "btl_bubble_parts",
-                              "btl_bubble_init_event", bubble_data_table);
+data::UNITFIXDATA unit_bubble("ENEMY_BUBBLE_BASIC_PARAM", UNITATTR_Fly, "ENEMY_BUBBLE_REGIST_STATUS", 2,
+                              "btl_bubble_parts", "btl_bubble_init_event", bubble_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -1,4 +1,4 @@
-// The balloons of the units' statuses (unit wld/btl/ui/ui_status_icon).
+// The balloons of the units' statuses.
 
 #include <cstdio>
 #include <cstdlib>
@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "math/random.h"
+#include "math/interp.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -104,10 +105,7 @@ inline void SetCharmDisp(const StatusIconDef* def, StatusIconDisp* disp, const c
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
-/**
- * The hammer level as an unsigned byte, like getBootsLv: main converts the byte phi once after the three
- * tests; the header's s32 always_inline getHammerLv folds the conversion into each path.
- */
+/** The hammer level as an unsigned byte, like getBootsLv. */
 static u8 GetHammerLv(pouch::PouchData* pouch) {
     pouch->getHammerLv();
     return pouch->hammerLv;
@@ -242,9 +240,9 @@ static bool CheckRegenerationIcon(BTLUNIT* unit, const StatusIconDef* def, Statu
     disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
-    u8 r = static_cast<u8>(IntplValue(r0, r1, 11, angle, 360, false));
-    u8 g = static_cast<u8>(IntplValue(g0, g1, 11, angle, 360, false));
-    u8 b = static_cast<u8>(IntplValue(b0, b1, 11, angle, 360, false));
+    u8 r = static_cast<u8>(IntplValue(r0, r1, math::MOVE_TYPE_SIN, angle, 360, false));
+    u8 g = static_cast<u8>(IntplValue(g0, g1, math::MOVE_TYPE_SIN, angle, 360, false));
+    u8 b = static_cast<u8>(IntplValue(b0, b1, math::MOVE_TYPE_SIN, angle, 360, false));
     disp->m_Color = (b << 16) | (g << 8) | r | 0xff000000;
     disp->m_Flags = def->m_Flags;
     disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -306,8 +304,8 @@ namespace ui {
 namespace {
 
 /**
- * The status icons in the order they stack, with the frame of each one's icon. Not const: main's reset loops
- * keep testing each entry's type against -1 (a const table folds the tests away).
+ * The status icons in the order they stack, with the frame of each one's icon. Not const: the original's reset
+ * loops test each entry's type against -1.
  */
 StatusIconDef s_StatusIconDefs[] = {
     {STATUS_SLEEP, CheckStatusIcon, 7.0f, 1},
@@ -396,7 +394,7 @@ inline math::Vec3 CopyLanes(const math::Vec3& v) {
 
 }  // namespace
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
     : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())),
       m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())),
@@ -407,7 +405,7 @@ __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
 
 StatusIconWork::StatusIconWork()
     : m_Position(CopyLanes(math::Vec3::Zero())), m_Offset(CopyLanes(math::Vec3::Zero())), m_Flags(0),
-      m_GuruguruAngle(0.0f), pad_31b4(),  // main clears the four bytes after the angle too
+      m_GuruguruAngle(0.0f), reserved_31b4(),
       m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
 
 /** Makes the balloons. */
@@ -427,8 +425,8 @@ void UIStatusIcon::entry() {
  * Places the balloons of every unit's icons over it: the statuses first, then the shown statuses, each in the
  * order its balloon was taken; a shown status's balloon spins away.
  */
-// FAKE: left with external linkage, so it is inlined into draw only at the link (both counting loops step the
-// pointer first there). No copy in main.
+// Draws the unit's balloons and icons.
+// FAKE: not static: draw then has it inlined late, which decides how its counting loops step.
 void DrawBalloons(UIStatusIcon* ui) {
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->show();
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->m_Position = math::Vec3(0.0f, 10000.0f, 0.0f);
@@ -541,16 +539,16 @@ void DrawBalloons(UIStatusIcon* ui) {
                     balloon->m_Layer->setAnimeFrame(slot != 0 ? 2.0f : type, 2);
                     if (!(index < STATUS_ICON_DISP_INDEX)) {
                         balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100,
-                                                  "Txt_Num_Turn", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
-                                                  "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->hideLocator("Txt_Num_Turn");
                         balloon->m_Layer->hideLocator("Txt_Num_Turn_Shadow");
                     } else if (icon->m_Turn >= 1) {
                         balloon->m_Layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_Text, 0x100,
-                                                  "Txt_Num_Turn", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_ShadowText, 0x100,
-                                                  "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->showLocator("Txt_Num_Turn");
                         balloon->m_Layer->showLocator("Txt_Num_Turn_Shadow");
                         if (icon->m_TurnBounce > 0.0f) {
@@ -565,9 +563,9 @@ void DrawBalloons(UIStatusIcon* ui) {
                         }
                     } else {
                         balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100,
-                                                  "Txt_Num_Turn", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
-                                                  "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                                                  "Txt_Num_Turn_Shadow", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
                         balloon->m_Layer->hideLocator("Txt_Num_Turn");
                         balloon->m_Layer->hideLocator("Txt_Num_Turn_Shadow");
                     }
@@ -587,7 +585,7 @@ void DrawBalloons(UIStatusIcon* ui) {
                     }
                     if (label != nullptr) {
                         balloon->m_Layer->setText(label, icon->m_Power, balloon->m_Text, 0x100, "Txt_Num_Status",
-                                                  0x20004, 1.0f);
+                                                  TEXT_FLAG_BLACK | TEXT_FLAG_CENTER, 1.0f);
                     }
                     balloon->m_Layer->show();
                     if (index >= STATUS_ICON_DISP_INDEX) {
@@ -686,7 +684,7 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
     work->m_Position = unit->m_Position;
     f32 dx = unit->m_StatusIconOffsetX * unit->m_StatusMg;
     f32 x = work->m_Position.get_x();
-    // FAKE: an empty asm on x gives main's `fadd s1, s3, s1` (product first).
+    // FAKE: hides x, for the original's order of the sum.
     FAKE_VALUE_FP(x);
     work->m_Position.set_x(dx + x);
     f32 dy = unit->m_StatusIconOffsetY * unit->m_StatusMg;
@@ -781,7 +779,7 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
 }
 
 /** Takes away all status icons of `unit`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
     if (!isReady()) {
         return;
@@ -921,19 +919,13 @@ inline const char* MonosiriKind(const char* kind) {
     return kind;
 }
 
-/**
- * The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1 (main compares
- * them one by one).
- */
+/** The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1. */
 const char* const s_MonosiriAreas[] = {
     "gor", "tik", "gon", "hei", "nok", "stn", "stnroad", "win", "hou", "mri", "uro", "tou", "usu", "gra",
     "jin", "muj", "dou", "rsh", "hom", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las", "jon",
 };
 
-/**
- * The maps whose enemies count for another area than their own (main compares them one by one), and the area
- * each counts for (the code of each entry).
- */
+/** The maps whose enemies count for another area than their own, and the area each counts for. */
 const char* const s_MonosiriMaps[] = {
     "tou_01", "hei_02", "hei_03", "hei_04", "hei_05", "hei_06", "hei_07", "hei_08", "hei_09",
     "hei_10", "hei_11", "hei_12", "pik_02", "pik_03", "bom_00", "bom_03", "bom_04",
@@ -1071,8 +1063,7 @@ std::string* const s_MonosiriGroups[] = {
 
 /**
  * Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in the battle's
- * tattles. `name` is the caller's 0x100-byte buffer for the GSWF name: main's buffers are SetMonosiriFlag's
- * own locals, laid out below the copied kind (an inlined local would be placed first, above it).
+ * tattles. `name` is the caller's 0x100-byte buffer for the GSWF name.
  */
 inline void MarkMonosiri(char* name, const std::string& kind) {
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
@@ -1106,7 +1097,7 @@ const MonosiriData* GetMonosiriData(const char* kind) {
 }
 
 /** The index of the tattle data of unit kind `kind`, or 0. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) s32 GetMonosiriDataIndex(const char* kind) {
     if (kind == nullptr) {
         return 0;
@@ -1189,14 +1180,14 @@ void SetMonosiriFlag(const std::string& kind) {
 }
 
 /** The index in g_MonosiriPlaces of the place the unit kind was met in, or 0. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it as a function, and clang would inline it.
 __attribute__((noinline)) s32 GetMonosiriPlaceIndex(const char* kind) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     return pouch::g_Switch->getGsw(key.c_str());
 }
 
 /** Stores the place index the unit kind was met in (its GSW). */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) void SetMonosiriPlaceIndex(const char* kind, s32 index) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     pouch::g_Switch->setGsw(key.c_str(), index);

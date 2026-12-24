@@ -1,4 +1,4 @@
-// The action command texts (unit wld/btl/ui/uiac).
+// The texts that judge action commands and guards: "Nice" to "Excellent", "Guard", "Stylish", "Lucky".
 
 #include <algorithm>
 #include <cstring>
@@ -7,6 +7,7 @@
 #include "snd/snd.h"
 #include "sys/time/manager.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/gfx_obj.h"
@@ -84,7 +85,7 @@ UIAC::~UIAC() {}
  * Loads the texts: judgements of attacks and guards, "Stylish" and "Lucky", and the mark for a Stylish move.
  */
 void UIAC::entry() {
-    m_State = 0;
+    m_State = AC_STATE_NONE;
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
         Text& text = m_Texts[i];
         text.m_Layer = nullptr;
@@ -127,7 +128,7 @@ void UIAC::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State != 1) {
+    if (m_State != AC_STATE_READY) {
         return;
     }
     // The texts are kept inside the screen less the "nice" limits.
@@ -159,13 +160,13 @@ void UIAC::update() {
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
         Text& text = m_Texts[i];
         switch (text.m_Kind) {
-        case 0:
-        case 1:
-        case 2:
-        case 3:
-        case 4:
-        case 5:
-        case 6:
+        case BTL_PRIZELV_QUARTER_NICE:
+        case BTL_PRIZELV_HALF_NICE:
+        case BTL_PRIZELV_NICE:
+        case BTL_PRIZELV_GOOD:
+        case BTL_PRIZELV_GREAT:
+        case BTL_PRIZELV_WONDERFUL:
+        case BTL_PRIZELV_EXCELLENT:
             UPDATE_TEXT_STEP("Txt_AttackJudge_Out");
             break;
         case AC_TEXT_GUARD:
@@ -207,55 +208,64 @@ void UIAC::update() {
 
 /** Writes the texts that are shown. */
 void UIAC::draw() {
-    if (m_State == 1) {
+    if (m_State == AC_STATE_READY) {
         for (s32 i = 0; i < AC_TEXT_MAX; i++) {
             Text& text = m_Texts[i];
             if (text.m_Step == AC_TEXT_STEP_NONE) {
                 continue;
             }
             switch (text.m_Kind) {
-            case 1:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_6", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_HALF_NICE:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_6", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
-            case 2:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_1", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_NICE:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_1", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
-            case 3:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_2", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_GOOD:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_2", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
-            case 4:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_3", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_GREAT:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_3", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
-            case 5:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_4", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_WONDERFUL:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_4", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
-            case 6:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_5", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_EXCELLENT:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_5", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
             case AC_TEXT_GUARD:
             case AC_TEXT_SUPER_GUARD:
             case AC_TEXT_GUARD_MISS:
             case AC_TEXT_SUPER_GUARD_MISS:
-                text.m_Layer->setText(text.m_Message, "Txt_GuardJudge", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_GuardJudge_Thickness", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_GuardJudge", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_GuardJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
             case AC_TEXT_ACROBAT:
-                text.m_Layer->setText(text.m_Message, "Txt_Acrobat", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_Acrobat_Thickness", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_Acrobat", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_Acrobat_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
             case AC_TEXT_LUCKY:
-                text.m_Layer->setText(text.m_Message, "Txt_Lucky", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_Lucky_Thickness", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_Lucky", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_Lucky_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 break;
-            case 0:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_7", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
+            case BTL_PRIZELV_QUARTER_NICE:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_7", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER,
+                                      1.0f);
                 break;
             default:
                 break;
@@ -279,12 +289,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     f32 posY = 0.0f;
     f32 depth = 0.0f;
     switch (type) {
-    case 0:
+    case BTL_PRIZELV_QUARTER_NICE:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 0;
+        text->m_Kind = BTL_PRIZELV_QUARTER_NICE;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -292,12 +302,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Nice_25Percent";
         message = "Battle_AttackJudge_01";
         goto attack_common;
-    case 1:
+    case BTL_PRIZELV_HALF_NICE:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 1;
+        text->m_Kind = BTL_PRIZELV_HALF_NICE;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -305,12 +315,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Nice_50Percent";
         message = "Battle_AttackJudge_01";
         goto attack_common;
-    case 2:
+    case BTL_PRIZELV_NICE:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 2;
+        text->m_Kind = BTL_PRIZELV_NICE;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -318,12 +328,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Nice";
         message = "Battle_AttackJudge_01";
         goto attack_common;
-    case 3:
+    case BTL_PRIZELV_GOOD:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 3;
+        text->m_Kind = BTL_PRIZELV_GOOD;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -331,12 +341,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Good";
         message = "Battle_AttackJudge_02";
         goto attack_common;
-    case 4:
+    case BTL_PRIZELV_GREAT:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 4;
+        text->m_Kind = BTL_PRIZELV_GREAT;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -344,12 +354,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Great";
         message = "Battle_AttackJudge_03";
         goto attack_common;
-    case 5:
+    case BTL_PRIZELV_WONDERFUL:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 5;
+        text->m_Kind = BTL_PRIZELV_WONDERFUL;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -357,12 +367,12 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         sound = "SE_BTL_SYS_Wonderful";
         message = "Battle_AttackJudge_04";
         goto attack_common;
-    case 6:
+    case BTL_PRIZELV_EXCELLENT:
         text = getAttackText();
         if (text == nullptr) {
             return;
         }
-        text->m_Kind = 6;
+        text->m_Kind = BTL_PRIZELV_EXCELLENT;
         text->m_Layer->changeAnime("Txt_AttackJudge_In", 1, 0, 0.0f);
         text->m_Layer->setAnimeFrame(0.0f, 1);
         text->m_Layer->changeAnime("Txt_AttackJudge_Type", 0, 0, 0.0f);
@@ -385,7 +395,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
                 static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
         }
         break;
-    case 7:
+    case BTL_PRIZELV_GUARD:
         index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
         if (index < 0) {
             return;
@@ -396,7 +406,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->changeAnime("Txt_GuardJudge_In", 1, 0, 0.0f);
         sound = "SE_BTL_SYS_Guard";
         goto guard_normal;
-    case 8:
+    case BTL_PRIZELV_COUNTER:
         index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
         if (index < 0) {
             return;
@@ -407,7 +417,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
         text->m_Layer->changeAnime("Txt_GuardJudge_In", 1, 0, 0.0f);
         sound = "SE_BTL_SYS_SuperGuard";
         goto guard_super;
-    case 11:
+    case AC_JUDGE_GUARD_MISS:
         index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
         if (index < 0) {
             return;
@@ -435,7 +445,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
                 static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
         }
         break;
-    case 12:
+    case AC_JUDGE_SUPER_GUARD_MISS:
         index = FindFreeTextIndex(this, AC_GUARD_TEXT_FIRST, 4);
         if (index < 0) {
             return;
@@ -463,7 +473,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
                 static_cast<s32>(FindParamValue("NOZZLE_RUN_ENEMY_ADD_RATE"));
         }
         break;
-    case 10:
+    case BTL_PRIZELV_LUCKY:
         text = FindFreeText(this, AC_LUCKY_TEXT_FIRST, 4);
         if (text == nullptr) {
             return;
@@ -480,7 +490,7 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
             posY = screen.get_y() + 250.0f;
         }
         break;
-    case 9:
+    case BTL_PRIZELV_ACROBAT:
         text = &m_Texts[AC_ACROBAT_TEXT];
         text->m_Kind = AC_TEXT_ACROBAT;
         text->m_Layer->changeAnime("Txt_Acrobat_In", 1, 0, 0.0f);
@@ -571,7 +581,7 @@ void UIAC::setup() {
     m_AcrobatHint->hide();
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Ready = true;
-    m_State = 1;
+    m_State = AC_STATE_READY;
 }
 
 /** Lets the texts be seen. */

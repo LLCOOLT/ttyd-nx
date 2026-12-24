@@ -1,4 +1,4 @@
-// The battle unit data file enemy/gold_chorobon: fixed data for the battle data module.
+// The battle unit data file enemy/gold_chorobon (Gold Fuzzy): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -32,8 +32,9 @@ data::BATTLEDATA gold_chorobon_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gold_chorobon("ENEMY_GOLD_CHOROBON_BASIC_PARAM", 0x40000, "ENEMY_GOLD_CHOROBON_REGIST_STATUS", 1,
-                                     "goldChorobon_parts", "goldChorobon_init_event", gold_chorobon_data_table);
+data::UNITFIXDATA unit_gold_chorobon("ENEMY_GOLD_CHOROBON_BASIC_PARAM", UNITATTR_Leader,
+                                     "ENEMY_GOLD_CHOROBON_REGIST_STATUS", 1, "goldChorobon_parts",
+                                     "goldChorobon_init_event", gold_chorobon_data_table);
 
 }  // namespace enemy
 }  // namespace unit

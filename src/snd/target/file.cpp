@@ -28,6 +28,7 @@ void ElfFile::LoadNow() {}
 bool ElfFile::IsLoaded() { return true; }
 void* ElfFile::GetData() { return nullptr; }
 u32 ElfFile::GetSize() { return 0; }
+/** The address of the symbol and of the function `name` in the loaded module (slots 10, 11). */
 void* ElfFile::FindSymbol(const char* name) { return nullptr; }
 void* ElfFile::FindFunction(const char* name) { return nullptr; }
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::GIVolumes (RTTI name): the volumes of global illumination, kept in 1x1x1 volume textures that the GPU
+// gfx::GIVolumes: the volumes of global illumination, kept in 1x1x1 volume textures that the GPU
 // accumulates into, with the constant buffers that clear them. Member names are invented.
 
 #include <memory>

@@ -1,4 +1,4 @@
-// The aiming display of Goombella's Tattle (unit wld/btl/ui/ui_monosiri_target).
+// The aiming display of Goombella's Tattle.
 
 #include "wld/btl/ui/ui_monosiri_target.h"
 

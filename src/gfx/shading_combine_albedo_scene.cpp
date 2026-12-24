@@ -1,4 +1,5 @@
-// gfx::ShadingCombineAlbedoScene.
+// gfx::ShadingCombineAlbedoScene: draws the shading pass of a gfx::CombineAlbedoScene as a render object of
+// its own.
 
 #include "gfx/shading_combine_albedo_scene.h"
 
@@ -28,7 +29,7 @@ void ShadingCombineAlbedoScene::draw(CommandBuffer& buffer) {
 /** Has nothing to prepare. */
 void ShadingCombineAlbedoScene::prepareDraw() {}
 
-/** The same as a worker task's drawing. Always returns true. */
+/** Draws the same as a task on a worker thread. Always returns true. */
 bool ShadingCombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     m_Scene->drawShading(buffer, taskIndex);
     return true;

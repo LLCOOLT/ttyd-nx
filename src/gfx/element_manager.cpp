@@ -1,4 +1,5 @@
-// gfx::element::Manager and gfx::element::List.
+// gfx::element::Manager and gfx::element::List: the elements the models of a scene collect in a frame, and
+// the choice, order and drawing of a part of them.
 
 #include <algorithm>
 
@@ -190,16 +191,16 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
 
 ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
     m_CollectType = COLLECT_DEFAULT;
-    m_SubType = 0;
-    m_Pass = 2;
+    m_BlendType = BLEND_TYPE_OPAQUE;
+    m_CullMode = 2;
     m_Depth = 0.0f;
-    m_Priority = 0;
-    m_Group = 0;
-    m_ShaderType = 0;
+    m_RenderFlags = 0;
+    m_DepthMode = 0;
+    m_RenderCategory = RENDER_CATEGORY_DEFAULT;
     m_Flags = 0;
     m_IsSorted = true;
-    m_SortIndex = -1;
-    m_SortOffset = 0;
+    m_SortOrder = -1;
+    m_Priority = 0;
     m_Owner = {};
 }
 
@@ -211,18 +212,18 @@ void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
     Element* element = &m_Elements[m_ElementCount];
     element->m_Name = arg.m_Name;
     element->m_CollectType = arg.m_CollectType;
-    element->m_BlendType = arg.m_SubType;
-    element->m_Group = arg.m_Group;
+    element->m_BlendType = arg.m_BlendType;
+    element->m_DepthMode = arg.m_DepthMode;
     element->m_Draw.swap(draw);
-    element->m_Pass = arg.m_Pass;
-    element->m_RenderFlags = arg.m_Priority;
-    element->m_ShaderType = arg.m_ShaderType;
+    element->m_CullMode = arg.m_CullMode;
+    element->m_RenderFlags = arg.m_RenderFlags;
+    element->m_RenderCategory = arg.m_RenderCategory;
     element->m_Flags = arg.m_Flags;
     element->m_IsSorted = arg.m_IsSorted;
     element->m_Owner.m_Object = arg.m_Owner.m_Object;
     element->m_Owner.m_Type = arg.m_Owner.m_Type;
-    element->m_SortOrder = arg.m_SortIndex;
-    element->m_Priority = arg.m_SortOffset;
+    element->m_SortOrder = arg.m_SortOrder;
+    element->m_Priority = arg.m_Priority;
     m_ElementCount++;
     const math::Vec3* position = arg.m_Position;
     f32 depth;
@@ -259,12 +260,12 @@ namespace element {
 /** Sets the depth and stencil tests of `state` for `element` drawn in `drawStep`. */
 void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, const Element* element, bool depthTest) {
     bool depthWrite;
-    if (element->m_BlendType == 6) {
+    if (element->m_BlendType == BLEND_TYPE_G_TRANS) {
         depthWrite = false;
     } else if (element->m_CollectType == COLLECT_DEFAULT || element->m_CollectType == COLLECT_AFTER_REFLECTION) {
         depthWrite = true;
     } else {
-        depthWrite = static_cast<u32>(element->m_BlendType - 2) > 2;
+        depthWrite = static_cast<u32>(element->m_BlendType - BLEND_TYPE_TRANSLUCENT) > 2;
     }
     nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), depthWrite);
     nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), depthTest);
@@ -293,7 +294,7 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
     } else {
         nvnDepthStencilStateSetStencilTestEnable(state->GetNvnDepthStencilState(), false);
     }
-    switch (element->m_Group) {
+    switch (element->m_DepthMode) {
     case 2:
         nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), true);
         if (drawStep == 0) {
@@ -320,33 +321,33 @@ void Manager::setBlendState(CommandBuffer& buffer, const Element* element, s32 v
     s32 current = buffer.m_Current;
     const nn::gfx::BlendState* state;
     switch (element->m_CollectType) {
-    case 1:
-    case 0x100:
+    case COLLECT_DEFAULT:
+    case COLLECT_AFTER_REFLECTION:
         switch (element->m_BlendType) {
-        case 1:
-        case 2:
+        case BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE:
+        case BLEND_TYPE_TRANSLUCENT:
             state = &m_BlendStates[variant][BLEND_STATE_OPAQUE];
             goto set;
-        case 6:
-            state = &m_BlendStates[variant][14];
+        case BLEND_TYPE_G_TRANS:
+            state = &m_BlendStates[variant][BLEND_STATE_G_TRANS];
             goto set;
         }
         break;
     }
     switch (element->m_BlendType) {
-    case 1:
-    case 2:
-    case 6:
-        state = &m_BlendStates[variant][1];
+    case BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE:
+    case BLEND_TYPE_TRANSLUCENT:
+    case BLEND_TYPE_G_TRANS:
+        state = &m_BlendStates[variant][BLEND_STATE_TRANSLUCENT];
         break;
-    case 3:
-        state = &m_BlendStates[variant][2];
+    case BLEND_TYPE_OTHER:
+        state = &m_BlendStates[variant][BLEND_STATE_OTHER];
         break;
-    case 4:
-        state = &m_BlendStates[variant][3];
+    case BLEND_TYPE_MUL:
+        state = &m_BlendStates[variant][BLEND_STATE_MUL];
         break;
-    case 5:
-        state = &m_BlendStates[variant][13];
+    case BLEND_TYPE_ADD_MUL:
+        state = &m_BlendStates[variant][BLEND_STATE_ADD_MUL];
         break;
     default:
         state = &m_BlendStates[variant][BLEND_STATE_OPAQUE];
@@ -358,21 +359,21 @@ set:
 
 /**
  * Sets the blend, rasterizer and depth-stencil states an element needs, only those that differ from the
- * element drawn before it. `stateMask` names states to leave alone (1 blend, 2 rasterizer, 4 depth-stencil).
+ * element drawn before it. `stateMask` names states to leave alone (KEEP_*).
  */
 void Manager::applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
                           s32 drawStep, s32 variant) const {
     if (previous == nullptr) {
-        if (!(stateMask & 1)) {
+        if (!(stateMask & KEEP_BLEND)) {
             setBlendState(buffer, element, variant);
         }
-        if (!(stateMask & 2)) {
+        if (!(stateMask & KEEP_RASTERIZER)) {
             nn::gfx::RasterizerState* rasterizer = &m_RasterizerStates[variant];
-            nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), element->m_Pass);
+            nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), element->m_CullMode);
             nvnPolygonStateSetPolygonMode(rasterizer->GetNvnPolygonState(), NVN_POLYGON_MODE_FILL);
             buffer.current().SetRasterizerState(rasterizer);
         }
-        if (!(stateMask & 4)) {
+        if (!(stateMask & KEEP_DEPTH_STENCIL)) {
             nn::gfx::DepthStencilState* state =
                 m_DepthStencilOverride ? m_DepthStencilOverride : &m_DepthStencilStates[variant];
             if (m_DepthStencilSetup) {
@@ -383,23 +384,23 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
             buffer.current().SetDepthStencilState(state);
         }
     } else {
-        if (!(stateMask & 1) && element->m_BlendType != previous->m_BlendType) {
+        if (!(stateMask & KEEP_BLEND) && element->m_BlendType != previous->m_BlendType) {
             setBlendState(buffer, element, variant);
         }
-        if (!(stateMask & 2) && element->m_Pass != previous->m_Pass) {
+        if (!(stateMask & KEEP_RASTERIZER) && element->m_CullMode != previous->m_CullMode) {
             nn::gfx::RasterizerState* rasterizer = &m_RasterizerStates[variant];
-            nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), element->m_Pass);
+            nvnPolygonStateSetCullFace(rasterizer->GetNvnPolygonState(), element->m_CullMode);
             nvnPolygonStateSetPolygonMode(rasterizer->GetNvnPolygonState(), NVN_POLYGON_MODE_FILL);
             buffer.current().SetRasterizerState(rasterizer);
         }
-        if (!(stateMask & 4)) {
+        if (!(stateMask & KEEP_DEPTH_STENCIL)) {
             if (m_DepthStencilSetup && m_DepthStencilOverride) {
                 m_DepthStencilSetup(static_cast<SubRenderPass>(drawStep), *m_DepthStencilOverride, element, previous, m_DepthTest);
                 nn::gfx::DepthStencilState* state = m_DepthStencilOverride;
                 buffer.current().SetDepthStencilState(state);
             } else if (element->m_BlendType != previous->m_BlendType ||
                        element->m_RenderFlags != previous->m_RenderFlags ||
-                       element->m_IsSorted != previous->m_IsSorted || element->m_Group != previous->m_Group) {
+                       element->m_IsSorted != previous->m_IsSorted || element->m_DepthMode != previous->m_DepthMode) {
                 nn::gfx::DepthStencilState* state = &m_DepthStencilStates[variant];
                 SetupDepthStencilState(drawStep, state, element, m_DepthTest);
                 buffer.current().SetDepthStencilState(state);
@@ -415,8 +416,7 @@ namespace gfx {
 namespace element {
 
 /** Makes room for the elements; a parallel manager also starts its two worker threads. */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     : m_Capacity(arg.m_Capacity),
       m_Name(arg.m_Name ? arg.m_Name : ""),
@@ -429,13 +429,11 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_Eye(),
       m_DrawStep(0),
       m_TaskStateMask(0),
-      m_TaskShaderType(0x25),
-      m_IsParallel(arg.m_Flag),
-      // FAKE: the stacks cleared explicitly, so their null stores' address is an inbounds field address and
-      // the scheduler moves mem::g_Manager's load above them as in the original.
+      m_TaskShaderType(MODEL_SHADER_AUTO),
+      m_IsParallel(arg.m_IsParallel),
+      // FAKE: the stacks are cleared one by one, which keeps the order of the original's writes.
       m_TaskStacks{nullptr, nullptr},
-      // FAKE: the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so their memset stays
-      // ahead of this store as in the original instead of being placed after it.
+      // FAKE: __builtin_assume makes no code; it keeps the order of the writes.
       m_IsRunning((__builtin_assume(arg.m_FrontFace != -1), false)),
       m_FrontFace(arg.m_FrontFace),
       m_DepthTest(true),
@@ -495,9 +493,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     if (!m_IsParallel) {
         return;
     }
-    // Two worker threads, each recording into its own command buffer.
-    // FAKE: a lambda called in place: its locals are placed first in the frame, so the name buffer gets the
-    // original's slot at the top (fp-0x20) apart from the state infos.
+    // FAKE: a function object called in place, which decides where the name buffer is on the stack.
     [this] {
     CommandBuffer::InitArg bufferArg;
     bufferArg.m_Name = nullptr;
@@ -522,8 +518,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         taskArg->m_Index = i;
         taskArg->m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
-        // FAKE: the stack read back through the address one past the task arguments, so GVN does not share
-        // the clear's address with it (spilled otherwise).
+        // FAKE: the stack is read back through another address.
         nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], reinterpret_cast<std::unique_ptr<u8[]>*>(&m_TaskArgs[TASK_COUNT])[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(thread, i, 1 << i);
         char name[0x20];
@@ -541,8 +536,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
 }
 
 /** Ends the worker threads of a parallel manager. */
-// FAKE: noinline: the original calls it out of line; clang would inline it.
-// (smaller than the original, or another shape).
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) Manager::~Manager() {
     if (m_IsParallel) {
         m_IsRunning = false;
@@ -596,7 +590,6 @@ void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shade
     nn::os::WaitLightEvent(&m_DoneEvents[0]);
     nn::os::WaitLightEvent(&m_DoneEvents[1]);
     for (s32 i = 0; i < TASK_COUNT; i++) {
-        // Both indexes are read before either element's address is formed.
         s32 index = buffer.m_Current;
         CommandBuffer* taskBuffer = m_TaskBuffers[i];
         s32 taskIndex = taskBuffer->m_Current;
@@ -607,7 +600,7 @@ void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shade
     renderer->m_UsesDrawCache[0] = true;
     renderer->m_UsesDrawCache[1] = true;
     m_TaskStateMask = 0;
-    m_TaskShaderType = 0x25;
+    m_TaskShaderType = MODEL_SHADER_AUTO;
 }
 
 /**

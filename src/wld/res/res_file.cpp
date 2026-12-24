@@ -1,4 +1,4 @@
-// wld::res::ResFile.
+// wld::res::ResFile, any file as its bytes.
 
 #include "wld/res/res_file.h"
 
@@ -12,7 +12,7 @@ namespace res {
 
 ResFile::~ResFile() { ResFile::unload(); }
 
-// FAKE: noinline: main keeps it out of line despite tiny IR size.
+// FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
 __attribute__((noinline)) void ResFile::load(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);

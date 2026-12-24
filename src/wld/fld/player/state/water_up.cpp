@@ -72,7 +72,7 @@ void WaterUp::enter(Player* player) {
     hit->pushCount = 0;
     hit->clearPushes();
     player->m_HitObj->m_Airborne = false;
-    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
+    player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | STATUS_JUMP_STARTED;
     player->m_SystemCtrl->downDokanWait = 0.0f;
     // The bubbles of Bowser's level.
     switch (player->getKoopa2DLevel()) {
@@ -132,7 +132,7 @@ void WaterUp::update(Player* player) {
         player->m_StateManager->change(STATE_FALL);
     }
     // The stroke has risen to its top: sink again.
-    // FAKE: main tests the byte with `cmp w, #1` (not a bool load, which carries a 0..1 range).
+    // FAKE: the flag is read as a number and compared with 1.
     if (*reinterpret_cast<const u8*>(&player->getStateManager()->m_Player->m_Jump.falling) == 1) {
         player->m_StateManager->change(STATE_WATER_DOWN);
     }

@@ -100,7 +100,7 @@ f32 GetDefineFloat(const char* name);
 s32 GetDefineInt(const char* name);
 /** Restarts the sequence voice `label`. */
 void ResetSeqVoice(const char* label);
-/** The group controller stack (snd::GroupCtrl). */
+/** Loads the sound groups of the disposition `group_name` as the control `ctrl_name`, on top of those loaded. */
 void GroupCtrlPush(const char* ctrl_name, const char* group_name);
 void GroupCtrlPushCurrent(const char* group_name);
 void GroupCtrlPop(const char* ctrl_name);

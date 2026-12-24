@@ -1,4 +1,4 @@
-// gfx::UniformBuffer.
+// gfx::UniformBuffer: a double-buffered nn::gfx buffer.
 
 #include "gfx/uniform_buffer.h"
 
@@ -49,7 +49,7 @@ void UniformBuffer::initialize(GpuMemory* memory, size_t size) {
     }
 }
 
-/** The same with the buffers' GPU access flags (the shapes' sample-count buffers use 0x802). */
+/** Gives both buffers `size` bytes of the pools of `pools`, for the GPU accesses `gpuAccessFlags`. */
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessFlags) {
     m_Size = size;
     nn::gfx::BufferInfo info = {};
@@ -60,7 +60,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        // FAKE: steers the register of `pools` to the original's; no code.
+        // FAKE: FAKE_VALUE has no effect; it decides which register `pools` is kept in.
         FAKE_VALUE(pools);
         MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].m_Buffer.Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
@@ -72,7 +72,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
  * theirs from the model's pools).
  */
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
-    // FAKE: steers the register of `pools` to the original's; no code.
+    // FAKE: FAKE_VALUE has no effect; it decides which register `pools` is kept in.
     FAKE_VALUE(pools);
     m_Size = size;
     nn::gfx::BufferInfo info = {};
@@ -88,11 +88,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
     }
 }
 
-/**
- * Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes.
- * Defined in another file so that its address local does not stop the caller's
- * closing tail call.
- */
+/** Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes. */
 void UniformBuffer::bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const {
     s32 current = buffer.m_Current;
     const nn::gfx::Buffer& written = m_Buffers[m_Current].m_Buffer;
@@ -103,7 +99,7 @@ void UniformBuffer::bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size
     commands.SetConstantBuffer(slot, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
-/** The same, returned (src/gfx/uniform_buffer.cpp). */
+/** The GPU address of the buffer written last. */
 nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
     nn::gfx::GpuAddress address;
     m_Buffers[m_Current].m_Buffer.GetGpuAddress(&address);
@@ -162,15 +158,14 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     m_Height = height;
 }
 
-/** The same without a texture setup, and without either. */
+/** Creates the color buffer with the usual texture description; `samplerSetup` may change its sampler's. */
 void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
                             const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup) {
     initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(), samplerSetup);
 }
 
 /** Makes a texture of this size and format with the default sampler settings. */
-// FAKE: always_inline: the original has the empty setups' stack slots of the MovieDrawObj constructor behind
-// those of the helpers inlined into it later at the link.
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format,
                                                            GpuMemory* memory) {
     initialize(width, height, format, memory, std::function<void(nn::gfx::SamplerInfo&)>());
@@ -187,7 +182,7 @@ void TextureSet::setRenderTarget(CommandBuffer& buffer, bool setViewport) {
     }
 }
 
-/** Binds the texture and its sampler as texture `slot` of the pixel stage (src/gfx/uniform_buffer.cpp). */
+/** Binds the texture and its sampler as texture `slot` of the pixel stage. */
 void TextureSet::bind(CommandBuffer& buffer, s32 slot) const {
     s32 current = buffer.m_Current;
     const nn::gfx::DescriptorSlot& texture = m_TextureSlot;

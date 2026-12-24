@@ -21,6 +21,9 @@ namespace btl {
 namespace item {
 namespace state {
 
+// The height of the ground in front of the stage, among the audience (in battle units).
+static const f32 AUDIENCE_GROUND_Y = -50.0f;
+
 Fall::Fall(const char* name, s32 id) : ItemState(name, id) {}
 
 void Fall::enter(Item* item) {
@@ -56,11 +59,11 @@ void Fall::update(Item* item) {
         float32x4_t land;
         f32 audienceY;
         if (battle->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
-            audienceY = ui::g_DispScale * -50.0f;
+            audienceY = ui::g_DispScale * AUDIENCE_GROUND_Y;
             land = nn::util::neon::VectorSetLanes(pos.get_x(), audienceY, 0.0f);
         } else {
             land = nn::util::neon::VectorSetLanes(pos.get_x(), 0.0f, 0.0f);
-            audienceY = ui::g_DispScale * -50.0f;
+            audienceY = ui::g_DispScale * AUDIENCE_GROUND_Y;
         }
         land = vsetq_lane_f32(pos.get_z(), land, 2);
         item->m_FirstBoundPos._v = land;

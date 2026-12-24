@@ -78,7 +78,7 @@ struct ShapeKindOf<SMesh> {
 }  // namespace collision
 
 namespace as {
-// FAKE: ScriptHandle::get() out of line (src/as/handle/handle.cpp), for switchAll.
+// FAKE: ScriptHandle::get() as a function of its own (src/as/handle/handle.cpp), for switchAll.
 Script* GetScriptAtLink(const ScriptHandle& handle);
 }  // namespace as
 
@@ -187,9 +187,9 @@ void Npc::periodActionPrevAnim(const char* except) {
     m_PrevMotion = getMotionName();
 }
 
-// FAKE: noinline: main calls it out of line from ResetSwitch (script/npc).
+// FAKE: noinline keeps the call in npc::ResetSwitch, as in the game.
 __attribute__((noinline)) void Npc::resetSwitch() {
-    // Every action type, and the number itself.
+    // The script's action types and ACTION_TYPE_EVENT_WAIT after them.
     for (s32 type = 0; type <= ACTION_TYPE_NUM; type++) {
         resetSwitch(type);
     }
@@ -250,7 +250,7 @@ void Npc::changeState(NpcStateId id, bool force) {
     m_ReservedStateId = id;
 }
 
-// FAKE: noinline: main calls it out of line from Npc::access in this unit.
+// FAKE: noinline keeps the call in Npc::access, as in the game.
 __attribute__((noinline)) void Npc::changeStateExit(s32 reason) {
     m_ExitReason = reason;
     if (reason == EXIT_REASON_FIRST_ATTACK) {
@@ -389,19 +389,13 @@ namespace npc {
 
 namespace {
 
-/**
- * The functions the action types fall back to ("npc_default_init" ...; three pointers per type: the slot's
- * category, the default function and the script's suffix).
- */
+/** The script functions of an action type. */
 struct ActionTypeName {
-    const char* category;
-    const char* defaultFunc;
-    const char* suffix;
+    const char* category;     // the function's name in a script of the NPC's own
+    const char* defaultFunc;  // the same name as `suffix`; only `suffix` is read
+    const char* suffix;       // the function of npc_default that runs without one
 };
-/**
- * The names of the action functions by ACTION_TYPE_*: in the map's script, the default, and in the NPC's own
- * script.
- */
+/** The script functions by ACTION_TYPE_*. The draw takes the one of the find. */
 static const ActionTypeName s_ActionTypeNames[ACTION_TYPE_COUNT] = {
     {"npc_init", "npc_default_init", "npc_default_init"},
     {"npc_main", "npc_default_main", "npc_default_main"},
@@ -449,7 +443,7 @@ static inline void SetFunc(chr::ScriptFunc* func, const char* funcName, const ch
  * Points `func` at "void <funcName>(void)" of `script` when the script has it, else at
  * `defaultFuncName` of the shared default script; `name` keeps the name used.
  */
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline keeps it a call, as in the game.
 __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
                                                     const char* defaultFuncName, const as::ScriptHandle& script) {
     as::ScriptHandle target(script.get());
@@ -477,6 +471,17 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
             as::ScriptHandle(
                 res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()));
 }
+
+// What an NPC's shapes collide with. The body gives up the hammer's groups to its part "hammerhit" when it has one
+// (setSeparateHammerHit); the *_TRACE masks, for DisposNpc::traceHitOff, add the other NPCs.
+const u32 NPC_HAMMER_HIT_COLLIDE_MASK =
+    collision::hit::SHAPE_GROUP_HAMMER | collision::hit::SHAPE_GROUP_HAMMER_RANGE | collision::hit::SHAPE_GROUP_ATTACK;
+const u32 NPC_BODY_COLLIDE_MASK = collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_PARTY |
+                                  collision::hit::SHAPE_GROUP_EX_PARTY | collision::hit::SHAPE_GROUP_ATTACK;
+const u32 NPC_BODY_COLLIDE_MASK_TRACE =
+    NPC_BODY_COLLIDE_MASK | collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_NPC_BODY;
+const u32 NPC_COLLIDE_MASK = NPC_BODY_COLLIDE_MASK | NPC_HAMMER_HIT_COLLIDE_MASK;
+const u32 NPC_COLLIDE_MASK_TRACE = NPC_BODY_COLLIDE_MASK_TRACE | NPC_HAMMER_HIT_COLLIDE_MASK;
 
 // The view of an NPC until npc::SetViewParam: it sees nothing.
 static constexpr f32 VIEW_ANGLE_NONE = 0.0f;
@@ -534,7 +539,7 @@ Npc::Npc(Manager* manager)
       m_ReservedStateId(NPC_STATE_NUM),
       m_Parent(nullptr),
       m_IsChild(false),
-      /** The kind's data and the dispos block after it, up to the battle set's name. */
+      // Clears m_Data and everything after it, up to the battle set's name.
       m_Data((std::memset(&m_Data, 0, 0x290), nullptr)),
       m_BattleSetId(""),
       m_BattleSetData{.m_Name = {},
@@ -542,9 +547,9 @@ Npc::Npc(Manager* manager)
                           btl::BattleSetData::AudienceSetting::Empty())},
       m_BattleCoinBase(0),
       m_FirstStrikeLevel(100),
-      m_ActionStopMode(0),
-      m_ExitReason(0),
-      m_EventStateType(0),
+      m_ActionRunCtrl(0),
+      m_ExitReason(EXIT_REASON_NONE),
+      m_EventStateType(EVENT_STATE_NONE),
       m_TalkablePhase(0),
       reserved_22b8(-1),
       reserved_22bc(-1),
@@ -716,11 +721,11 @@ void Npc::updateVisibility() {
         (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
-            access->state &= ~4;
+            access->state &= ~(1 << ACCESS_TYPE_TALK);
         }
     } else {
         if (access != nullptr) {
-            access->state |= 4;
+            access->state |= 1 << ACCESS_TYPE_TALK;
         }
     }
     player::g_Manager->find("mario");
@@ -730,7 +735,7 @@ void Npc::updateVisibility() {
     if (m_TalkAnim != nullptr) {
         m_TalkAnim->update(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate, this);
     }
-    m_ActionScripts.releaseEnded(m_ActionStopMode);
+    m_ActionScripts.releaseEnded(m_ActionRunCtrl);
     m_ActionBusy = m_ActionScripts.isBusy();
     if (m_ReactionCooldown > 0.0f) {
         m_ReactionCooldown -= m_Owner->m_Clock->m_Frames;
@@ -792,7 +797,7 @@ void Npc::updateMove() {
     }
 }
 
-/** Whether something of the kinds in `mask` lies between two points. */
+/** Whether the map lies between two points; the line goes through the faces with an attribute of `mask`. */
 static inline bool CheckMapLine(const math::Vec3& from, const math::Vec3& to, u64 mask) {
     CollisionSegment segment;
     segment.m_Start = from;
@@ -836,11 +841,11 @@ void Npc::updateHit() {
         (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
-            access->state &= ~4;
+            access->state &= ~(1 << ACCESS_TYPE_TALK);
         }
     } else {
         if (access != nullptr) {
-            access->state |= 4;
+            access->state |= 1 << ACCESS_TYPE_TALK;
         }
     }
     if (m_CorrectOverlapPlayer) {
@@ -862,7 +867,7 @@ void Npc::updateHit() {
         math::Vec3 to = player->m_Position + math::Vec3(0.0f, player->m_HitHeight * 0.5f, 0.0f);
         f32 viewDistSq = m_View.dist * m_View.dist;
         if (math::Vec3Static::XZ_DistanceSquared(from, to) < viewDistSq) {
-            m_ViewLine = CheckMapLine(from, to, 0x0210b6c084318b15ULL);
+            m_ViewLine = CheckMapLine(from, to, COL_FLAG_IGNORE_NPC_MASK);
         } else {
             m_ViewLine = true;
         }
@@ -901,7 +906,7 @@ void Npc::updateHit() {
         DrawView(NpcView(m_View), this, 1.0f, 1.0f, 0.0f);
         if (m_Dispos.npcId != nullptr) {
             math::Vec3 pos = m_Position;
-            // FAKE: keeps main's one vector load of the position (the mode is stored after the sum here).
+            // FAKE: keeps the position one value here, instead of three numbers read one by one.
             FAKE_KEEP_VECTOR(pos._v);
             f32 a = AreaBlink(pos);
             dbg::g_DrawManager->m_Style->m_Mode = 2;
@@ -912,7 +917,7 @@ void Npc::updateHit() {
     dbg::g_DrawManager->m_Style->m_Mode = 1;
     player::g_Manager->find("mario");
     SetDrawColor(m_ViewLine ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantBlue);
-    if (m_ProwlState.m_Type == 1) {
+    if (m_ProwlState.m_Type == PROWL_TYPE_LINE) {
         dbg::g_DrawManager->m_Style->m_Enabled = false;
         dbg::g_DrawManager->m_Style->m_Segments = 10;
         dbg::g_DrawManager->m_Style->m_Reserved[0] = 1;
@@ -999,7 +1004,7 @@ static inline void SetDisposFuncs(Npc* npc) {
     if (npc->m_Dispos.funcTalk != nullptr) {
         s32 type;
         if (npc->m_Access == nullptr || (type = npc->m_Access->balloonType) == 0) {
-            type = 2;
+            type = ACTION_BALLOON_TYPE_TALK;
         }
         npc->setAccessBalloonType(type, 0);
     }
@@ -1016,8 +1021,7 @@ static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, co
 }
 
 /** Looks for the npc's own function of each action type in its script. */
-// FAKE: Handle::lookup() instead of get(): get()'s pointer cast is one more copy for MachineSink,
-// and main has the handle table's address loaded once per new handle.
+// FAKE: Handle::lookup() instead of get(), which has one more cast; with it the handle table's address is read twice.
 static inline void SetActionFuncs(Npc* npc) {
     as::ScriptHandle script = npc->m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
@@ -1135,8 +1139,8 @@ void Npc::entry(const EntryData* data) {
         setHelpLabel(dispos->helpLabel);
     }
 
-    m_HitShapeKind = 3;
-    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitShapeKind = collision::hit::SHAPE_KIND_AABB;
+    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[collision::hit::SHAPE_KIND_AABB]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -1144,12 +1148,12 @@ void Npc::entry(const EntryData* data) {
         collision::object::ObjRoot* hitShape = m_HitShape;
         for (auto& entry : hitShape->m_Shapes) {
             collision::hit::ShapeObj* part = entry.get();
-            part->SetGroupMarked(2);
+            part->SetGroupMarked(collision::hit::SHAPE_GROUP_NPC);
         }
-        hitShape->m_Group = 2;
+        hitShape->m_Group = collision::hit::SHAPE_GROUP_NPC;
     }
 
-    u32 mask = m_Dispos.traceHitOff ? 0x19463u : 0x11461u;
+    u32 mask = m_Dispos.traceHitOff ? NPC_COLLIDE_MASK_TRACE : NPC_COLLIDE_MASK;
     {
         collision::object::ObjRoot* hitShape = m_HitShape;
         for (auto& entry : hitShape->m_Shapes) {
@@ -1174,7 +1178,7 @@ void Npc::entry(const EntryData* data) {
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y, modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
     m_HitObject = GetHitObject(
-        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
+        m_HitShapeKind != collision::hit::SHAPE_KIND_NONE ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -1228,7 +1232,7 @@ void Npc::entry(const EntryData* data) {
         if (collision::dbg::g_DebugFlag.m_EnemyHammerCollide && dispos->enemy) {
             collision::hit::ShapeObj* hh = m_HitShape->FindShape("hammerhit");
             if (hh->m_Active) {
-                u32 mask = hh->m_CollideMask | 0x2000;
+                u32 mask = hh->m_CollideMask | collision::hit::SHAPE_GROUP_HAMMER_DAMAGE;
                 if (hh->m_Owner != nullptr) {
                     hh->m_Owner->m_Dirty = true;
                 }
@@ -1378,7 +1382,7 @@ void Npc::entry(const EntryData* data) {
         m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_JUMP | chr::CHECK_FLG_HAMMER |
             chr::CHECK_FLG_SOFT_ENCOUNT | chr::CHECK_FLG_PLAYER_JUMP_ADVANTAGE;
         m_ActionFlags |= NPC_ACTION_SEARCH;
-        m_ActionStopMode = 4;
+        m_ActionRunCtrl = ACTION_RUN_CTRL_ENEMY;
         if (m_Data->stampTolerance) {
             m_ActionFlags |= NPC_ACTION_STAMP_TOLERANCE;
         }
@@ -1389,10 +1393,10 @@ void Npc::entry(const EntryData* data) {
         m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_KOOPABREATH |
             collision::hit::HIT_PLACE_FLAG_KOURAHIT | collision::hit::HIT_PLACE_FLAG_BLASTHIT;
         m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_ACCESS | chr::CHECK_FLG_HAMMER;
-        m_ActionStopMode = 8;
+        m_ActionRunCtrl = ACTION_RUN_CTRL_NPC;
         m_ActionFlags |= NPC_ACTION_TALK;
     }
-    m_SystemFlag = 0x10;
+    m_SystemFlag = sys::SYSTEM_FLAG_MENU;
     reserved_22b8 = m_Data->reserved_50;
     reserved_22bc = m_Data->reserved_54;
     m_Floating = m_Data->floating;
@@ -1454,8 +1458,8 @@ void Npc::entry(const EntryData* data) {
     SetDisposFuncs(this);
 
     if (data->defeated) {
-        // FAKE: the entry record's address is formed as an integer, so that it is not shared with the copy at the
-        // top, which would hold it in a stack slot across the function.
+        // FAKE: the record's address is formed as a number, so that it is worked out again here and not kept
+        // from the copy above.
         reinterpret_cast<DisposNpc*>(reinterpret_cast<uintptr_t>(this) + offsetof(Npc, m_Dispos))
             ->setDefeat(true);
     }
@@ -1579,8 +1583,7 @@ void Npc::selectBattleSet() {
         s32* weights;
         s32& count;
         void operator()(const char* name, const s32& weight, bool cond) const {
-            // FAKE: __builtin_expect_with_probability and __builtin_expect: main's block
-            // weights for this test.
+            // FAKE: branch hints for this test.
             if (__builtin_expect_with_probability(name != nullptr, 1, 0.6) && __builtin_expect(weight >= 1, 1) &&
                 (flag ? cond : !cond)) {
                 names[count] = name;
@@ -1710,7 +1713,7 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
     m_BattleSetData.m_AudienceMode = btl::data::GetAudienceSetting(setup->audienceSetting);
     if (static_cast<u32>(m_BattleSetData.m_AudienceMode - 1) > 1) {
         s32* kindNums = &m_BattleSetData.m_AudienceMode + 1;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 14; i++) {
             s32 minVal = setup->ranges[i][0];
@@ -1812,7 +1815,7 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
     }
 }
 
-/** Puts the NPC under the control of an event; with type 1 its main script is paused. */
+/** Puts the NPC under the control of an event; its running action is paused or stopped, or goes on (EVENT_STATE_*). */
 void Npc::beginEvent(s32 eventStateType) {
     if (isState(NPC_STATE_EVENT)) {
         return;
@@ -1827,9 +1830,8 @@ void Npc::beginEvent(s32 eventStateType) {
         // Pauses the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
         if (context != nullptr) {
-            // FAKE: the handle's slot test written out, with the slot's pointer compared as an integer: a
-            // pointer compare lets the compiler swap the slot's pointer for the context below, and main
-            // adds to the pause count through the slot's pointer.
+            // FAKE: the handle's test written out with its pointer compared as a number, so that the count below is
+            // raised through the table's pointer and not through `context`.
             u32 index = context->m_HandleIndex;
             if (index != as::HandlePtr::INVALID_INDEX &&
                 *reinterpret_cast<const u64*>(&as::g_HandleTable[index].ptr) == reinterpret_cast<u64>(context)) {
@@ -1842,8 +1844,7 @@ void Npc::beginEvent(s32 eventStateType) {
     } else if (eventStateType == EVENT_STATE_STOP) {
         // Stops the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
-        // FAKE: FAKE_VALUE: main keeps get()'s result as one value (csel, then the null test)
-        // instead of threading the lookup's exits into the tests below.
+        // FAKE: keeps get()'s result one value that is tested for null on its own.
         FAKE_VALUE(context);
         if (context != nullptr) {
             u32 index = context->m_HandleIndex;
@@ -1871,7 +1872,7 @@ void Npc::endEvent() {
             if (index != as::HandlePtr::INVALID_INDEX) {
                 as::Context* current = static_cast<as::Context*>(as::g_HandleTable[index].ptr);
                 as::Context* currentKeep = current;
-                // FAKE: an empty asm hides `currentKeep` from the optimiser.
+                // FAKE: keeps `currentKeep` apart from `current`.
                 FAKE_VALUE(currentKeep);
                 if (current == context && context->m_State == as::Context::STATE_RUNNING &&
                     currentKeep->m_PauseCount != 0) {
@@ -1881,7 +1882,7 @@ void Npc::endEvent() {
         }
     } else {
         changeState(NPC_STATE_NORMAL, false);
-        // FAKE: the annotation hides `m_ActionScripts.m_Current.get()` from the optimiser.
+        // FAKE: the annotation keeps the looked-up pointer a value of its own.
         as::Context* raw = reinterpret_cast<as::Context*>(__builtin_annotation(
             reinterpret_cast<uintptr_t>(m_ActionScripts.m_Current.get()), "fake"));
         if (raw != nullptr) {
@@ -1908,7 +1909,7 @@ void Npc::stopActionsForTalk() {
     StopAction(m_ActionScripts, ACTION_TYPE_LOST);
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static __attribute__((always_inline)) inline as::string RangeActionName(const Npc* npc, const char* suffix) {
     char name[0x100];
     std::sprintf(name, "%s_%s", npc->m_Name, suffix);
@@ -1922,14 +1923,14 @@ static inline std::string RangeActionDecl(const std::string& func) {
 }
 
 /** Runs "<name>_<suffix>" of the range action's owner (m_Gmap) or the NPC's own range action function. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const char* suffix,
                                                                  const std::string& func) {
     as::ScriptHandle script =
         npc->m_Gmap != nullptr ? npc->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript() : as::ScriptHandle();
     as::string ctxName = RangeActionName(npc, suffix);
     std::string decl = func.empty() ? std::string() : RangeActionDecl(func);
-    as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, 8, 2);
+    as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, ACTION_RUN_CTRL_NPC, 2);
     if (as::Context* context = ctx.get()) {
         context->m_Npc = NpcHandle(npc);
     }
@@ -1965,7 +1966,7 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
     if (static_cast<u32>(index) > 7) {
         index = 8;
     }
-    // The direction relative to the camera, in eighths: 上 右上 右 右下 下 左下 左 左上.
+    // The direction relative to the camera, in eighths: back, back right, right, front right, front and so on.
     std::string dirNames[9] = {"後", "右後", "右", "右前", "前", "左前", "左", "左後", "？"};
     *info = (!m_PrevMotion.empty() ? (std::string("") + m_PrevMotion + std::string(":")) : std::string("")) +
             m_PrevAnime + std::string("(") + dirText + std::string(":") + dirNames[index] + std::string(")");
@@ -1995,7 +1996,7 @@ static inline void SetTalkEvent(Npc* npc, const char* name, as::Script* script) 
     npc->m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", name, handle, true, false, nullptr);
     s32 type;
     if (npc->m_Access == nullptr || (type = npc->m_Access->balloonType) == 0) {
-        type = 2;
+        type = ACTION_BALLOON_TYPE_TALK;
     }
     npc->setAccessBalloonType(type, 0);
 }
@@ -2081,7 +2082,7 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
             }
             if (m_StateReady) {
                 m_ActionWork.m_ActionType = ACTION_TYPE_MAIN;
-                m_ActionScripts.run(ACTION_TYPE_MAIN, m_ActionStopMode);
+                m_ActionScripts.run(ACTION_TYPE_MAIN, m_ActionRunCtrl);
             }
             break;
         }
@@ -2161,8 +2162,8 @@ void Npc::switchDefault(s32 type) {
 }
 
 
-/** chr::DynamicCast<party::Party> written out. */
-// FAKE: always_inline: main inlines both casts in Npc::access; ours called them.
+/** chr::DynamicCast<T> written out. */
+// FAKE: always_inline, so that both casts of Npc::access are inlined, as in the game.
 template <class T>
 __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
     if (chr == nullptr) {
@@ -2181,20 +2182,40 @@ __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
     return static_cast<T*>(chr);
 }
 
+namespace {
+
+// Sets of the places a character can be touched at, for Npc::access. The first two of
+// collision::hit::HIT_PLACE_FLAG_* after the back have no name.
+using namespace collision::hit;
+const u64 PLACES_BODY = HIT_PLACE_FLAG_FOOT | HIT_PLACE_FLAG_HEAD | HIT_PLACE_FLAG_FRONT | HIT_PLACE_FLAG_BACK | 0x30;
+const u64 PLACES_SIDE = HIT_PLACE_FLAG_FRONT | HIT_PLACE_FLAG_BACK;
+// Mario's jumps from above, his spinning hammer and his ground pound.
+const u64 PLACES_STRONG_ATTACK = HIT_PLACE_FLAG_STAMP | HIT_PLACE_FLAG_HAMMER | HIT_PLACE_FLAG_HAMMER_KAITEN |
+                                 HIT_PLACE_FLAG_HIPATTACK | HIT_PLACE_FLAG_JABARAJUMP_HEAD;
+const u64 PLACES_KOOPA_ATTACK =
+    HIT_PLACE_FLAG_KOOPABREATH | HIT_PLACE_FLAG_KOOPA2D_BODYHIT | HIT_PLACE_FLAG_KOOPA2D_HEADHIT;
+const u64 PLACES_PARTY_ATTACK = HIT_PLACE_FLAG_KOURAHIT | HIT_PLACE_FLAG_BLASTHIT;  // the shell and the explosion
+// The touches that count as running into the enemy, for the badge that beats weak enemies by a touch.
+const u64 PLACES_TOUCH = PLACES_BODY | HIT_PLACE_FLAG_STAMP | HIT_PLACE_FLAG_KNOCKUP | HIT_PLACE_FLAG_BUTTON |
+                         HIT_PLACE_FLAG_BUTTON_FRONT | HIT_PLACE_FLAG_HIPATTACK | HIT_PLACE_FLAG_JABARAJUMP_HEAD;
+const u32 PLACES_HAMMER_RANGE = HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE | HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE;
+
+}  // namespace
+
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     bool isYoshiRideFall = mario->isYoshiRideFall();
     const collision::hit::HitInfo* hit1 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
-                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;  // FAKE: only the low byte is read.
+                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & collision::hit::SHAPE_GROUP_PLAYER) != 0;  // FAKE: only the low byte is read.
         asm volatile("" ::: "memory");  // FAKE: keeps the flag/group loads after the owner checks
         bool hit = ((flags >> info.m_Place) & 1) != 0;
         return hit & match;
     });
     const collision::hit::HitInfo* hit2 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
         u32 group = info.m_Place;
-        bool match = info.m_Other != nullptr && info.m_Other->m_Group == 0x10000;
+        bool match = info.m_Other != nullptr && info.m_Other->m_Group == collision::hit::SHAPE_GROUP_ATTACK;
         bool hit = ((flags >> group) & 1) != 0;
         return hit && match;
     });
@@ -2206,7 +2227,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             u32 group = info.m_Place;
             u32 kind = info.m_Other->m_Group;
             u32 hit = flags & (1u << group);
-            if (kind == 0x40 && hit != 0) {
+            if (kind == collision::hit::SHAPE_GROUP_PARTY && hit != 0) {
                 return isYoshiRideFall;
             }
             return false;
@@ -2233,18 +2254,18 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             return false;
         }
         if (hit1 == nullptr) {
-            if ((hit2 == nullptr || (flags & 0x24000000ull) == 0) &&
-                (hit3 == nullptr || (flags & 0x3full) == 0)) {
-                if (hit2 == nullptr || (flags & 0x10000000ull) == 0) {
+            if ((hit2 == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) &&
+                (hit3 == nullptr || (flags & PLACES_BODY) == 0)) {
+                if (hit2 == nullptr || (flags & static_cast<u64>(HIT_PLACE_FLAG_WINDHIT)) == 0) {
                     return false;
                 }
             }
         } else {
-            if ((flags & 0x400ull) != 0 && (flags & 0xcull) != 0) {
+            if ((flags & static_cast<u64>(HIT_PLACE_FLAG_STAMP)) != 0 && (flags & PLACES_SIDE) != 0) {
                 return false;
             }
-            if (((flags & 0x8000ull) == 0 || (m_ActionFlags & NPC_ACTION_HAMMER_TOLERANCE) != 0) &&
-                (flags & 0x1248400ull) == 0 && (flags & 0xc2000000ull) == 0) {
+            if (((flags & static_cast<u64>(HIT_PLACE_FLAG_HAMMER)) == 0 || (m_ActionFlags & NPC_ACTION_HAMMER_TOLERANCE) != 0) &&
+                (flags & PLACES_STRONG_ATTACK) == 0 && (flags & PLACES_KOOPA_ATTACK) == 0) {
                 return false;
             }
         }
@@ -2254,8 +2275,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         pouch::g_PouchData->level >= m_FirstStrikeLevel && !m_IsEnemyItem) {
         if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") == 0) {
             pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK");
-        } else if ((hit1 == nullptr || (flags & 0x1248400ull) == 0) &&
-                   (hit2 == nullptr || (flags & 0x24000000ull) == 0) && (flags & 0x1206c3full) != 0) {
+        } else if ((hit1 == nullptr || (flags & PLACES_STRONG_ATTACK) == 0) &&
+                   (hit2 == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) && (flags & PLACES_TOUCH) != 0) {
             std::vector<chr::ChrHandle> hitChrs = m_HitChrs;
             for (chr::ChrHandle handle : hitChrs) {
                 chr::Chr* c = handle.get();
@@ -2274,9 +2295,9 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         }
     }
 
-    if ((flags & 0x30000ull) != 0) {
-        // FAKE: `self` is `this`: the test goes away only during code generation, so until then `this`
-        // is not known to be non-null and main's compare of an empty entry's null with it stays.
+    if ((flags & static_cast<u64>(PLACES_HAMMER_RANGE)) != 0) {
+        // FAKE: `self` is `this`, written so that the compiler does not know it can't be null; the compare of an
+        // empty entry with it stays.
         const Npc* self = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ? nullptr : this;
         bool inEntries = false;
         for (const NpcHandle& entry : npc::g_Manager->m_BattleEntries) {
@@ -2286,7 +2307,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             }
         }
         if (!inEntries) {
-            flags &= ~0x30000;
+            flags &= ~PLACES_HAMMER_RANGE;
             if (flags == 0) {
                 return false;
             }
@@ -2366,9 +2387,8 @@ void Npc::nextProwlPoint() {
         m_ProwlState.m_OrderSet = false;
         return;
     }
-    if (m_ProwlState.m_Type == 1) {
-        // FAKE: the points reached through the first point's vector (a separate base gep that InstCombine
-        // does not merge): main computes &m_ProwlState.m_Points at the top of this block for `from` and the first pass.
+    if (m_ProwlState.m_Type == PROWL_TYPE_LINE) {
+        // FAKE: the points are reached through the first one's vector, so that their address is formed once.
         const math::Vec3* points = reinterpret_cast<const math::Vec3*>(&m_ProwlState.m_Points[0]._v);
         math::Vec3 from = ProwlPointIn(points, m_ProwlState.m_Order);
         s32 next = m_ProwlState.m_Order;
@@ -2383,7 +2403,7 @@ void Npc::nextProwlPoint() {
             }
         }
         m_ProwlState.m_Order = next + m_ProwlState.m_Step;
-    } else if (m_ProwlState.m_Type == 2) {
+    } else if (m_ProwlState.m_Type == PROWL_TYPE_BACK_AND_FORTH) {
         const float32x4_t& fromv = ProwlPoint(this, m_ProwlState.m_Order)._v;
         s32 step = m_ProwlState.m_Step;
         math::Vec3 from(fromv);
@@ -2476,8 +2496,8 @@ static inline void AddHammerHitPartImpl(collision::object::ObjRoot* root, std::s
     added->m_Name.assign(sv.data(), sv.size());
     added->m_Owner = root;
     root->m_Dirty = true;
-    added->SetGroup(0x4000);
-    added->m_CollideMask = 0x11020;
+    added->SetGroup(collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT);
+    added->m_CollideMask = NPC_HAMMER_HIT_COLLIDE_MASK;
 }
 
 template <typename T>
@@ -2519,8 +2539,8 @@ static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::
     added->m_Name.assign(sv.data(), sv.size());
     added->m_Owner = root;
     root->m_Dirty = true;
-    added->SetGroup(0x4000);
-    added->m_CollideMask = 0x11020;
+    added->SetGroup(collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT);
+    added->m_CollideMask = NPC_HAMMER_HIT_COLLIDE_MASK;
 }
 template <>
 void AddHammerHitPart<collision::SMesh>(const collision::SMesh& src, Npc* const* npc) {
@@ -2537,9 +2557,8 @@ void AddHammerHitPart<collision::SMesh>(const collision::SMesh& src, Npc* const*
  * Adds the part `name` with the shape in the bytes `desc`. The shape goes from the caller's into those bytes and
  * from there into the new part, each time in two parts (CopyShapeParts).
  */
-// FAKE: the copy held as bytes, and the part allocated by a plain call of the global operator new. With the shape
-// itself on the stack its first part is kept in a vector register across the allocation, and the builtin `new`
-// lets the second be copied from the caller's shape after it.
+// FAKE: the copy is held as bytes and the part allocated by a plain call of the global operator new; otherwise the
+// copy in between is left out.
 template <typename T>
 static inline void AddHammerHitPartBytes(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
     std::string partName(name);
@@ -2554,8 +2573,8 @@ static inline void AddHammerHitPartBytes(collision::object::ObjRoot* root, std::
     added->m_Name.assign(sv.data(), sv.size());
     added->m_Owner = root;
     root->m_Dirty = true;
-    added->SetGroup(0x4000);
-    added->m_CollideMask = 0x11020;
+    added->SetGroup(collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT);
+    added->m_CollideMask = NPC_HAMMER_HIT_COLLIDE_MASK;
 }
 template <>
 void AddHammerHitPart<user::HammerKaitenShape>(const user::HammerKaitenShape& src, Npc* const* npc) {
@@ -2628,8 +2647,8 @@ void Npc::setSeparateHammerHit(bool enable) {
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
-        shape->m_Group = 0x8000;
-        u32 mask = m_Dispos.traceHitOff ? 0x18443 : 0x10441;
+        shape->m_Group = collision::hit::SHAPE_GROUP_NPC_BODY;
+        u32 mask = m_Dispos.traceHitOff ? NPC_BODY_COLLIDE_MASK_TRACE : NPC_BODY_COLLIDE_MASK;
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
@@ -2639,8 +2658,8 @@ void Npc::setSeparateHammerHit(bool enable) {
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
-        shape->m_Group = 2;
-        u32 mask = m_Dispos.traceHitOff ? 0x19463 : 0x11461;
+        shape->m_Group = collision::hit::SHAPE_GROUP_NPC;
+        u32 mask = m_Dispos.traceHitOff ? NPC_COLLIDE_MASK_TRACE : NPC_COLLIDE_MASK;
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }

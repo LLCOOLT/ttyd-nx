@@ -99,6 +99,7 @@ inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element
 
 }  // namespace
 
+/** The frame's work on every active channel, and the start of one effect. */
 void EffectSignal::UpdateChannels() {
     bool isDisp = m_Target->isDisp();
     for (s32 i = 0; i < m_ChannelNum; i++) {
@@ -256,6 +257,7 @@ void EffectSignal::UpdateChannels() {
     }
 }
 
+/** Gives channel `index` animation data `data` of `target`: its elements made anew, the channel marked active. */
 inline void EffectSignal::SetAnimeData(SoundSignalTarget* target, const data::EffectSignalData* data, s32 index) {
     if (index >= m_ChannelNum) {
         return;
@@ -281,12 +283,17 @@ inline void EffectSignal::SetAnimeData(SoundSignalTarget* target, const data::Ef
     m_Owner->PlayEffectSignal(this);
 }
 
+/**
+ * Starts the effects of animation `name` of `target` on channel `index`, stops those of channel
+ * `index`, killing them if `kill`, and tells a channel its animation's frame. Static like
+ * SoundSignal's.
+ */
 void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index) {
     if (index >= signal->m_ChannelNum) {
         return;
     }
     Channel* channel = &signal->m_Channels[index];
-    // FAKE: the original forms the channel's address before StopAnime (ours after it); no code.
+    // FAKE: takes the channel's address before the call of StopAnime.
     FAKE_VALUE(channel);
     StopAnime(signal, index, false);
     signal->m_Target = target;
@@ -393,6 +400,7 @@ void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
     channel.m_IsRestarted = true;
 }
 
+/** Lets the frames start effects again. */
 void EffectSignal::EnableTrigger() { m_IsTriggerDisabled = false; }
 
 /** Creates the effect of an entry, at its bone or at its own place. */

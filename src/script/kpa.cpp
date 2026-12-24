@@ -85,6 +85,5 @@ static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     as::Context::current()->done();
 }
 
-
 /** The script API of namespace `kpa`. */
 static as::RegisterGlobalFunction s_SetupScrollBg("kpa", asFUNCTION(SetupScrollBg), "void SetupScrollBg(chr::Handle handle, float animSpeed, bool isFollowX)");

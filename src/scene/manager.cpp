@@ -92,15 +92,15 @@ bool Manager::exec() {
 }
 
 /**
- * The registered scene called `name` (`length` characters; all of it when 0), or the entry kept for
- * "<restart>" (0x70) or "<prev>" (0x78); null if none.
+ * The registered scene called `name` (`length` characters; all of it when 0), the running scene's for
+ * "<restart>" or the one before it for "<prev>"; null if none.
  */
 const SceneEntry* Manager::findEntry(const char* name, size_t length) {
     if (length == 0) {
         length = strlen(name);
     }
     if (strncmp(name, "<exit>", length) == 0) {
-        // Leaving the game from the scene menu is not supported: it hangs.
+        // The game cannot be left from the scene menu: it stops here.
         for (;;) {
         }
     }

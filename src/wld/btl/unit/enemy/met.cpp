@@ -1,4 +1,4 @@
-// The battle unit data file enemy/met: fixed data for the battle data module.
+// The battle unit data file enemy/met (Buzzy Beetle): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -34,7 +34,7 @@ data::BATTLEDATA met_data_table_ceil[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_met("ENEMY_MET_BASIC_PARAM", 0, "ENEMY_MET_REGIST_STATUS", 1, "btl_met_parts",
+data::UNITFIXDATA unit_met("ENEMY_MET_BASIC_PARAM", UNITATTR_NULL, "ENEMY_MET_REGIST_STATUS", 1, "btl_met_parts",
                            "btl_met_init_event", met_data_table);
 
 }  // namespace enemy

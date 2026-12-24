@@ -17,14 +17,11 @@ namespace state {
 
 namespace {
 
-/**
- * The renderer event the map sends once its model is set up (event 6; only the string the
- * event's destructor frees is known).
- */
+/** What the map sends with gfx::Renderer::EVENT_MAP_READY: all zero, the name empty. */
 struct MapSetupEvent {
     u8 pad_0[0x28];
-    s32 pad_28;    // cleared with a 32-bit store
-    void* pad_30;  // 8-aligned: the clear skips 0x2c-0x30
+    s32 pad_28;
+    void* pad_30;
     std::string m_Name;  // 0x38
 };
 
@@ -40,23 +37,23 @@ enum InitStep {
     INIT_STEP_WAIT = 5,      // waits for it, then changes to the Main state
 };
 
-Init::Init(const char* name, s32 id) : MapState(name, id), m_Step(0) {}
+Init::Init(const char* name, s32 id) : MapState(name, id), m_Step(INIT_STEP_LOAD) {}
 
 void Init::enter(Map* map) {
-    m_Step = 0;
+    m_Step = INIT_STEP_LOAD;
 }
 
 /**
- * Takes one of the battle's model setups of the frame, unless 100 were made or 10 ms passed
- * (as the units' and items' Init states).
+ * Takes one of the battle's model setups of the frame, unless MODEL_SETUP_MAX were made or
+ * MODEL_SETUP_TIME passed (as the units' and items' Init states).
  */
 static bool StartModelSetup() {
     BattleWork* battle = g_BattleWork;
-    if (battle->m_ModelSetupCount >= 100) {
+    if (battle->m_ModelSetupCount >= unit::MODEL_SETUP_MAX) {
         return false;
     }
     nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
-    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= 10000000) {
+    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= unit::MODEL_SETUP_TIME) {
         return false;
     }
     battle->m_ModelSetupCount++;
@@ -80,7 +77,7 @@ void Init::update(Map* map) {
         {
             gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
             MapSetupEvent event = {};
-            renderer->sendEvent(6, &event);
+            renderer->sendEvent(gfx::Renderer::EVENT_MAP_READY, &event);
         }
         m_Step = INIT_STEP_SCRIPT;
         break;

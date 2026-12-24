@@ -27,6 +27,7 @@ RayVoice::RayVoice() {}
 
 RayVoice::~RayVoice() {}
 
+/** Tests every entry in use, within this frame's budget of segment length. */
 void RayVoice::Update() {
     m_Length = 0.0f;
     for (Entry& entry : m_Entries) {
@@ -37,6 +38,10 @@ void RayVoice::Update() {
     m_LastLength = m_Count > 0 ? m_Length : 0.0f;
 }
 
+/**
+ * Tests the points of `entry`, and sets its voice's volume and filter (`immediate`: at once,
+ * else over 300 ms).
+ */
 void RayVoice::Trace(Entry& entry, bool immediate) {
     if (m_Length >= m_LengthMax) {
         return;
@@ -97,6 +102,10 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
     param->SetLpf(occlusion, time);
 }
 
+/**
+ * Adds `voice` played by `actor` (`width` and `height` place the points, `strength` scales the
+ * occlusion, `count` points are tested), replacing the oldest entry when all are in use.
+ */
 void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 height, f32 strength, s32 count) {
     if (!m_Enabled) {
         return;
@@ -147,9 +156,8 @@ void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 heig
         return;
     }
     Entry* entry = &m_Entries[idx];
-    // FAKE: the voice's handle is copied member by member, with the height of the first point computed
-    // between the load and the store of its serial: the original's instruction order needs
-    // 0.2 to be used first there.
+    // FAKE: the voice's handle is copied member by member, with the height of the first point worked out in between,
+    // which only fixes the order.
     u64 serial = voiceHandle.m_Serial;
     f32 bottom = (height * 0.0f) / 3.0f + 0.2f;
     entry->m_Voice.m_Serial = serial;

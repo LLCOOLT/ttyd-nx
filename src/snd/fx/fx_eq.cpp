@@ -76,6 +76,7 @@ void FxEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Passes the signal through untouched. */
 void FxEQ::SetBypass(bool bypass) {
     m_Mutex.Lock();
     m_IsBypassed = bypass;

@@ -17,12 +17,10 @@ class ShapeObjManager {
 public:
     static const u32 OBJ_MAX = 0x680;
 
-    // The controllers by shape kind: segment, sphere, AABB, vertical cylinder, YAOBB, OBB, vertical
-    // ellipse, (none), hammer, (none).
+    // The controllers by ShapeKind, from SHAPE_KIND_SEGMENT (index 0) to SHAPE_KIND_HAMMER_KAITEN.
     static const u32 SHAPE_KIND_MAX = 10;
 
-    // FAKE: noinline (main calls it from wld::Manager::initialize): otherwise ThinLTO imports it
-    // into that unit, the pool's Initialize is exported with it and no longer inlined here.
+    // FAKE: noinline: wld::Manager::initialize calls it.
     __attribute__((noinline)) ShapeObjManager();
     virtual ~ShapeObjManager();
 
@@ -35,14 +33,14 @@ public:
 
     util::FastAllocLite<object::ObjRoot, 0> m_ObjAlloc;
     ShapeObjCtrl* m_Ctrls[SHAPE_KIND_MAX];
-    ShapeObjCtrl* m_NoShapeCtrl;
-    std::vector<object::ObjRoot*> m_Objects;
-    std::vector<object::ObjRoot*> m_ActiveObjects;
+    ShapeObjCtrl* m_NoShapeCtrl;  // for a character without a shape
+    std::vector<object::ObjRoot*> m_Objects;  // the ones that are tested
+    std::vector<object::ObjRoot*> m_NewObjects;  // made since the last cleanup
     std::vector<object::ObjRoot*> m_RemovedObjects;  // freed at the end of the frame
 };
 
 // The manager, as wld::Manager makes it.
-// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
+// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly.
 extern __attribute__((visibility("hidden"))) ShapeObjManager* g_ShapeObjManager;
 
 }  // namespace hit

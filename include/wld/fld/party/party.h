@@ -111,6 +111,23 @@ enum PartyStateId {
     STATE_END_SLIT_MODE = 14,
     STATE_NUM = 15,
 };
+/** The actions of the partner's action script (Party::startAction); m_ActionDecls has their functions. */
+enum Action {
+    ACTION_RETURN_HOME = 0,
+    ACTION_HAMMER_HIT = 1,
+    ACTION_RESET_FOLLOW = 2,  // the partner comes back to its target
+};
+
+/** Party::m_LostLevel: how the partner finds its target again. */
+enum LostLevel {
+    LOST_LEVEL_NONE = 0,   // not lost
+    LOST_LEVEL_TRACE = 1,  // it goes along the points of m_Trace, where the target passed
+    LOST_LEVEL_LOST = 2,   // it did not get nearer for 50 frames
+};
+
+// The attribute of the faces that Koops's shell passes through while it is out.
+const u64 ATTRIBUTE_KOURA_THROUGH = 1ull << 27;
+
 // A state of the partner's state machine (RTTI wld::base::State<wld::fld::party::Party>).
 typedef base::State<Party> State;
 
@@ -155,7 +172,7 @@ public:
      */
     void separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount);
     /**
-     * Runs the action `action` of the partner's action script (m_ActionDecls with the partner's name); `wait`
+     * Runs the action `action` (ACTION_*) of the partner's action script (m_ActionDecls with the partner's name); `wait`
      * steps it at once.
      */
     as::ContextHandle startAction(s32 action, bool wait, bool flag);
@@ -371,7 +388,7 @@ public:
     u8 pad_2441[0x2448 - 0x2441];
     Affect m_Affect;              // 0x2448 (SetAffect)
     as::ContextHandle m_ActionContext;  // 0x2598: the action script (IsActioinBusy)
-    s32 m_ActionId;               // 0x25b0: the action startAction ran, -1 for none
+    s32 m_ActionId;               // 0x25b0: the action startAction ran (ACTION_*), -1 for none
     bool m_ActionRunning;         // 0x25b4: m_ActionContext ran last frame
     u8 pad_25b5[0x25b8 - 0x25b5];
     // The declarations of the action scripts' functions: "void <name>(string)" for each action
@@ -399,7 +416,7 @@ public:
     bool m_FollowJump;            // 0x2629
     u8 pad_262a[0x262c - 0x262a];
     s32 reserved_262c;
-    s32 m_LostLevel;              // 0x2630 (ResetLostLevel)
+    s32 m_LostLevel;              // 0x2630: LOST_LEVEL_* (ResetLostLevel)
     bool m_StepEffectWhileStop;   // 0x2634 (EnableStepEffectWhileStop)
     bool reserved_2635;
     bool m_NoStuckAction;         // 0x2636: a stuck partner does not start the return action
@@ -473,7 +490,7 @@ PartyHandle GetHandle(const char* name, PartyHandle owner);
 // The partners' debug names, by party id ("なし", "クリスチーヌ", ...), and the extra partners', from EXPARTY_NONE
 // (8) on. Every unit reaches them directly.
 const s32 EX_PARTY_NAME_COUNT = 13;
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_PartyNames[pouch::PARTY_COUNT];
 extern __attribute__((visibility("hidden"))) const char* const g_ExPartyNames[EX_PARTY_NAME_COUNT];
 

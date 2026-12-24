@@ -1,8 +1,9 @@
-// The HP gauges shown over the enemies (unit wld/btl/ui/ui_enemy_hp).
+// The HP gauges shown over the enemies.
 
 #include <cstring>
 
 #include "gfx/cam/viewproj.h"
+#include "math/interp.h"
 #include "script/game.h"
 #include "ui/hud/monosiri.h"
 #include "wld/btl/battle.h"
@@ -135,7 +136,7 @@ void UIEnemyHP::draw() {
             continue;
         }
         {
-            // Scoped: turn and power share stack slots with screen and world.
+            // In a block of their own: turn and power share their place on the stack with screen and world.
             s32 turn;
             s32 power;
             unit->getStatus(STATUS_DEAD, &turn, &power);
@@ -187,7 +188,8 @@ void UIEnemyHP::draw() {
         s32 alpha;
         if ((unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp) &&
             (unit->m_HpGaugeFlags & unit::HPGAUGEFLAG_LAST_ATTACK) && unit->m_HpGaugeDelayTimer < 20.0f) {
-            alpha = static_cast<s32>(IntplValue(0.0f, 255.0f, 0, static_cast<s32>(unit->m_HpGaugeDelayTimer), 20, false));
+            alpha = static_cast<s32>(IntplValue(0.0f, 255.0f, math::MOVE_TYPE_LINEAR,
+                                                static_cast<s32>(unit->m_HpGaugeDelayTimer), 20, false));
         } else {
             alpha = 0xff;
         }

@@ -38,6 +38,7 @@ void FxCpuI3dl2Reverb::UpdateSamples(int32_t* samples, const UpdateSamplesArg& a
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** The size of the work buffer the effect needs. */
 size_t FxCpuI3dl2Reverb::GetRequiredBufferSize() {
     nn::os::LockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
     size_t size = nn::audio::GetRequiredBufferSizeForAuxI3dl2Reverb(m_SampleRate, m_ChannelCount);
@@ -45,6 +46,7 @@ size_t FxCpuI3dl2Reverb::GetRequiredBufferSize() {
     return size;
 }
 
+/** Starts the effect on its work buffer with the default preset. */
 void FxCpuI3dl2Reverb::Setup(void* buffer, size_t size) {
     m_Buffer = buffer;
     m_BufferSize = size;
@@ -62,6 +64,7 @@ void FxCpuI3dl2Reverb::Setup(void* buffer, size_t size) {
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }
 
+/** Passes m_Param on to the running effect. */
 void FxCpuI3dl2Reverb::ApplyParam() {
     if (m_Buffer == nullptr) {
         return;

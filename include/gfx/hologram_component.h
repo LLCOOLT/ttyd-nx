@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::HologramComponent (RTTI name): draws a model as a hologram, with the "chara"/"hologram"
+// gfx::HologramComponent: draws a model as a hologram, with the "chara"/"hologram"
 // shader, at one of six levels with or without noise, and fades it in and out
 // (chr::SetHologramEffectLevel, SetHologramEffectShow, SetHologramEffectHide). Member names are invented.
 

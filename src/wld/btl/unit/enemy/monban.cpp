@@ -1,4 +1,4 @@
-// The battle unit data file enemy/monban: fixed data for the battle data module.
+// The battle unit data file enemy/monban (Gus): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -15,8 +15,8 @@ data::BATTLEDATA monban_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_monban("ENEMY_MONBAN_BASIC_PARAM", 0, "ENEMY_MONBAN_REGIST_STATUS", 2, "monban_parts",
-                              "monban_init_event", monban_data_table);
+data::UNITFIXDATA unit_monban("ENEMY_MONBAN_BASIC_PARAM", UNITATTR_NULL, "ENEMY_MONBAN_REGIST_STATUS", 2,
+                              "monban_parts", "monban_init_event", monban_data_table);
 
 }  // namespace enemy
 }  // namespace unit

@@ -81,14 +81,14 @@
 #include "wld/system.h"
 
 namespace gfx {
-// FAKE: an out-of-line helper in src/gfx/grid_light_probe.cpp.
+// FAKE: a helper in src/gfx/grid_light_probe.cpp.
 void SetProbeLevelId(GridLightProbe* probes, const char* id);
 }  // namespace gfx
 
 namespace wld {
 namespace btl {
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) void* g_BattleHeap;
 }  // namespace btl
 }  // namespace wld
@@ -112,8 +112,8 @@ sys::fiber::Fiber* g_ExitFiber = NoFiber();
 namespace {
 /** Built by the static initializer and read by nothing that remains. */
 npc::NpcHandle s_BattleNpcHandles[64];
-// FAKE: main registers the array's destructor in a static exit record (the compiler's
-// __cxx_global_array_dtor, an empty function, kept alive by the record); our toolchain emits no records.
+// FAKE: the array's destructor, an empty function. The game's compiler lists it in a record of the static
+// objects, which ours does not write.
 __attribute__((used)) void s_BattleNpcHandlesDtor() __asm__("__cxx_global_array_dtor");
 void s_BattleNpcHandlesDtor() {}
 as::ContextHandle s_MajinaiContext;
@@ -121,7 +121,7 @@ s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];
 npc::NpcData* s_BattleNpcData[64];
 snd::fnd::Vec3 s_SavedListenerPos;
-// FAKE: `used`: main reads it as a variable; link-time optimisation would fold it to 0.
+// FAKE: `used`: nothing sets it, and it would become the constant 0.
 s32 s_BattleEncountStop = 0;
 bool s_BattleHideParty = false;
 math::Vec3 s_SavedPartyPos;
@@ -138,6 +138,90 @@ as::ContextHandle RunEvent(const char* name, const char* func, s32 priority);
 }  // namespace unit
 }  // namespace btl
 }  // namespace wld
+
+namespace {
+
+// The bit of btl::BattleSetData::m_Flags of a battle that may be lost: no game over (name invented).
+const u32 BATTLESET_FLAG_LOSS_ALLOWED = 0x40;
+
+/** The steps of StateEnterField. */
+enum EnterFieldStep {
+    ENTER_STEP_WAIT_SCRIPTS = 0,  // the scripts of the last map are built; loads the new ones
+    ENTER_STEP_COURSE_SOUND = 1,  // only when the course changes, with the next step
+    ENTER_STEP_COURSE_TEXTURES = 2,  // releases the last course's textures
+    ENTER_STEP_MAP_TEXTURES = 3,
+    ENTER_STEP_WAIT_MAP_TEXTURES = 4,
+    ENTER_STEP_MODELS = 5,
+    ENTER_STEP_WAIT_MODELS = 6,  // then sets the map up
+    ENTER_STEP_WAIT_MAP = 7,
+    ENTER_STEP_DISPOS = 8,  // enters the characters
+    ENTER_STEP_WAIT_DISPOS = 9,
+    ENTER_STEP_EFFECTS = 10,
+    ENTER_STEP_CAPTURE_FLOOR = 11,
+    ENTER_STEP_ENTER_EVENT = 12,  // starts Mario's way in
+    ENTER_STEP_LISTENER = 13,
+    ENTER_STEP_WAIT_FADE = 14,
+    ENTER_STEP_START = 15,  // the sound listeners are on again; the field runs
+};
+
+/** The steps of StateExitField. */
+enum ExitFieldStep {
+    EXIT_STEP_SELECT = 0,  // by the link and where it leads
+    EXIT_STEP_WAIT_LINK_IN_COURSE = 1,  // these three when the next map is of the same stage and course
+    EXIT_STEP_RELEASE_IN_COURSE = 2,
+    EXIT_STEP_WAIT_SCRIPTS_IN_COURSE = 3,
+    EXIT_STEP_WAIT_LINK = 4,  // these three when it is not
+    EXIT_STEP_RELEASE = 5,
+    EXIT_STEP_WAIT_SCRIPTS = 6,
+    EXIT_STEP_SAVE = 7,  // the save to the temporary slot, and the real one where the link asks for it
+    EXIT_STEP_ENTER_FIELD = 8,
+    EXIT_STEP_SKIP = 9,  // nothing goes to the steps from here to RELEASE_AND_STOP, nor to STOP
+    EXIT_STEP_CANCEL = 10,
+    EXIT_STEP_RELEASE_AND_STOP = 11,
+    EXIT_STEP_GOAL = 12,  // the end of a 2D stage
+    EXIT_STEP_ENTER_FIELD_2 = 13,
+    EXIT_STEP_STOP = 14,
+};
+
+/** The steps of StateBattle. */
+enum BattleStep {
+    BATTLE_STEP_START = 0,
+    BATTLE_STEP_WAIT_FADE = 1,
+    BATTLE_STEP_STAGE = 2,  // hides the field and sets the stage up
+    BATTLE_STEP_WAIT_TEXTURES = 3,
+    BATTLE_STEP_INIT = 4,  // hands the encounter to the battle
+    BATTLE_STEP_WAIT_READY = 5,
+    BATTLE_STEP_BATTLE = 6,
+    BATTLE_STEP_WAIT_START = 7,  // comes before BATTLE
+    BATTLE_STEP_END = 8,  // half a second after the battle; the enemies get its result
+    BATTLE_STEP_WAIT_FIELD = 9,
+    BATTLE_STEP_COIN_CHARM = 10,  // the charm's extra coins
+    BATTLE_STEP_CLOSE_CURTAIN = 11,  // nothing goes to it
+    BATTLE_STEP_END_TO_IDLE = 12,  // for the battles entered without a field
+    BATTLE_STEP_BACK = 13,  // to the field, or to the game over
+};
+
+/** The steps of StateGameOverForBattle and StateGameOverForField. */
+enum GameOverStep {
+    GAME_OVER_STEP_START = 0,
+    GAME_OVER_STEP_WAIT_SCRIPT = 1,
+    GAME_OVER_STEP_END = 2,
+};
+
+/** The steps of StateEnterFieldViewer. */
+enum ViewerStep {
+    VIEWER_STEP_LOAD_SOUND = 0,
+    VIEWER_STEP_WAIT_SOUND = 1,
+    VIEWER_STEP_START = 2,
+};
+
+/** The steps of StateFieldEncount. */
+enum EncountStep {
+    ENCOUNT_STEP_START = 0,
+    ENCOUNT_STEP_BATTLE = 10,
+};
+
+}  // namespace
 
 StateManager::StateManager(Manager* field, u32 num) : SeqManager(num) {
     m_Seqs[STATE_ERROR] = new StateError(field);
@@ -163,16 +247,16 @@ void StateIdle::update() {}
 /** Loads the field's sounds and starts the map viewer. */
 void StateEnterFieldViewer::update() {
     switch (m_Step) {
-    case 0:
+    case VIEWER_STEP_LOAD_SOUND:
         snd::GroupCtrlPush("field", "field");
-        m_Step = 1;
+        m_Step = VIEWER_STEP_WAIT_SOUND;
         break;
-    case 1:
+    case VIEWER_STEP_WAIT_SOUND:
         if (snd::IsGroupLoaded()) {
-            m_Step = 2;
+            m_Step = VIEWER_STEP_START;
         }
         break;
-    case 2:
+    case VIEWER_STEP_START:
         m_Field->setupViewerMap();
         m_Field->m_StateManager->change(STATE_IDLE);
         break;
@@ -182,12 +266,12 @@ void StateEnterFieldViewer::update() {
 /** The game over after a battle: runs the script, ends the battle and stops all sounds. */
 void StateGameOverForBattle::update() {
     switch (m_Step) {
-    case 0:
+    case GAME_OVER_STEP_START:
         sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
         as::g_Manager->stopScripts(false);
         g_Manager->m_SystemEvent->run("void player_gameover_battle()");
         break;
-    case 1:
+    case GAME_OVER_STEP_WAIT_SCRIPT:
         if (m_Field->m_SystemEvent->isRunning()) {
             return;
         }
@@ -203,7 +287,7 @@ void StateGameOverForBattle::update() {
         snd::slot::SetVolume("BGM", 1.0f, 0.0f);
         snd::slot::SetVolumeExEx("BGM", 1.0f, 0.0f);
         break;
-    case 2:
+    case GAME_OVER_STEP_END:
         m_Field->m_SystemEvent->m_Entries.clear();
         m_Field->m_GameOverEnd = true;
         return;
@@ -222,14 +306,14 @@ static inline void RunSystemEvent(SystemEvent* event, const char* name) {
 void StateGameOverForField::update() {
     player::Player* mario = player::GetMario();
     switch (m_Step) {
-    case 0: {
+    case GAME_OVER_STEP_START: {
         player::Player* p = player::GetMario();
         p->m_StopWait->requestStop(p, "gameover", as::ContextHandle(), true, true, 100, true, true,
                                    true, true);
         RunSystemEvent(g_Manager->m_SystemEvent.get(), player::GetMario()->m_GameOverFunc.c_str());
         break;
     }
-    case 1:
+    case GAME_OVER_STEP_WAIT_SCRIPT:
         if (m_Field->m_SystemEvent->isRunning()) {
             return;
         }
@@ -246,7 +330,7 @@ void StateGameOverForField::update() {
         snd::wind::Stop(0.0f);
         snd::se::StopAll(snd::Fade(0.0f));
         break;
-    case 2:
+    case GAME_OVER_STEP_END:
         m_Field->m_SystemEvent->m_Entries.clear();
         m_Field->m_GameOverEnd = true;
         return;
@@ -335,13 +419,12 @@ static inline bool LoadModelTextures(StateEnterField* state, const char* model) 
                 }
             }
             if (exists) {
-                state->m_Step = 4;
+                state->m_Step = ENTER_STEP_WAIT_MAP_TEXTURES;
                 missing = 0;
             }
         }
     }
-    // FAKE: main keeps the result as an integer (cbz w20); without this InstCombine folds the test into its
-    // constants and it becomes a bool (tbz w20, #0).
+    // FAKE: keeps the result a number; it would become a bool.
     FAKE_VALUE(missing);
     return missing == 0;
 }
@@ -349,7 +432,7 @@ static inline bool LoadModelTextures(StateEnterField* state, const char* model) 
 /** Loads the map step by step and lets the player in. */
 void StateEnterField::update() {
     switch (m_Step) {
-    case 0: {
+    case ENTER_STEP_WAIT_SCRIPTS: {
         as::Manager* scripts = as::g_Manager;
         scripts->m_ScriptMutex.Lock();
         for (as::Script* s = scripts->m_Scripts; s != nullptr; s = s->m_Next) {
@@ -384,33 +467,33 @@ void StateEnterField::update() {
                 if (!(event.CompareSE(as::string("STG0_02")) &&
                       std::strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0)) {
                     snd::GroupCtrlPop("course");
-                    m_Step = 1;
+                    m_Step = ENTER_STEP_COURSE_SOUND;
                     return;
                 }
             }
         }
-        m_Step = 3;
+        m_Step = ENTER_STEP_MAP_TEXTURES;
         return;
     }
-    case 1: {
+    case ENTER_STEP_COURSE_SOUND: {
         if (!snd::IsGroupLoaded()) {
             return;
         }
-        // FAKE: CompareNo works on the global pouch and never reads its object; main passes none.
+        // FAKE: CompareNo works on the global pouch and never reads its object; the game passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG0_02").c_str()) + 1U < 2 &&
             std::strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0) {
-            m_Step = 2;
+            m_Step = ENTER_STEP_COURSE_TEXTURES;
             return;
         }
         snd::GroupCtrlPush("course", pouch::g_PouchData->courseName.c_str());
         snd::GogoS* gogo = snd::g_GogoS;
         const char* course = pouch::g_PouchData->courseName.c_str();
         gogo->m_DisposName = course;
-        m_Step = 2;
+        m_Step = ENTER_STEP_COURSE_TEXTURES;
         return;
     }
-    case 2: {
+    case ENTER_STEP_COURSE_TEXTURES: {
         if (!snd::IsGroupLoaded()) {
             return;
         }
@@ -419,10 +502,10 @@ void StateEnterField::update() {
             entry.m_File->m_Manager->release(entry.m_File);
         }
         texLib->m_MapEntries.clear();
-        m_Step = 3;
+        m_Step = ENTER_STEP_MAP_TEXTURES;
     }
     // fallthrough
-    case 3: {
+    case ENTER_STEP_MAP_TEXTURES: {
         fs::ElfFile* mapIds = g_Wld->m_MapIdData.getAs<res::ResElf>()->m_File;
         const char* mapName = pouch::g_PouchData->mapName.c_str();
         const gmap::MapData* data = static_cast<const gmap::MapData*>(
@@ -440,17 +523,17 @@ void StateEnterField::update() {
         std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx",
                       pouch::g_PouchData->courseName.c_str());
         gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
-        m_Step = 4;
+        m_Step = ENTER_STEP_WAIT_MAP_TEXTURES;
     }
     // fallthrough
-    case 4: {
+    case ENTER_STEP_WAIT_MAP_TEXTURES: {
         if (!IsAllLoaded(gfx::g_Manager->m_TextureLibrary->m_MapEntries)) {
             return;
         }
-        m_Step = 5;
+        m_Step = ENTER_STEP_MODELS;
     }
     // fallthrough
-    case 5: {
+    case ENTER_STEP_MODELS: {
         m_Field->loadModels();
         snd::GroupCtrlPush("field", pouch::g_PouchData->mapName.c_str());
         const gmap::MapData* groupData = gmap::FindMapData(g_Manager->m_MapData->m_MapId, "");
@@ -486,16 +569,16 @@ void StateEnterField::update() {
                       courseId);
         gfx::g_Manager->m_TextureLibrary->loadDispos(7, path);
         }
-        m_Step = 6;
+        m_Step = ENTER_STEP_WAIT_MODELS;
         return;
     }
-    case 6: {
-        for (::wld::res::Res& res : ::wld::res::g_ResManager->m_Lists[6]) {
+    case ENTER_STEP_WAIT_MODELS: {
+        for (::wld::res::Res& res : ::wld::res::g_ResManager->m_Lists[::wld::res::RES_CATEGORY_MAP_SCRIPT]) {
             if (!res.isLoaded()) {
                 return;
             }
         }
-        for (::wld::res::Res& res : ::wld::res::g_ResManager->m_Lists[5]) {
+        for (::wld::res::Res& res : ::wld::res::g_ResManager->m_Lists[::wld::res::RES_CATEGORY_MAP]) {
             if (!res.isLoaded()) {
                 return;
             }
@@ -517,21 +600,21 @@ void StateEnterField::update() {
         }
         snd::EnterField();
         m_Field->setupMap();
-        m_Step = 7;
+        m_Step = ENTER_STEP_WAIT_MAP;
         return;
     }
-    case 7:
+    case ENTER_STEP_WAIT_MAP:
         if (m_Field->isMapReady()) {
             return;
         }
-        m_Step = 8;
+        m_Step = ENTER_STEP_DISPOS;
         // fallthrough
-    case 8:
-        sys::SetSystemFlag(2, true);
+    case ENTER_STEP_DISPOS:
+        sys::SetSystemFlag(sys::SYSTEM_FLAG_BERO, true);
         m_Field->disposMap();
-        m_Step = 9;
+        m_Step = ENTER_STEP_WAIT_DISPOS;
         // fallthrough
-    case 9: {
+    case ENTER_STEP_WAIT_DISPOS: {
         fld::Manager* fldMgr = g_Wld->m_FldManager;
         for (chr::Chr& c : fldMgr->m_MobjManager->m_ChrList) {
             if (!c.m_StateReady) {
@@ -554,10 +637,10 @@ void StateEnterField::update() {
         if (!eft::g_Manager->m_Resources->m_Pending.empty()) {
             return;
         }
-        m_Step = 10;
+        m_Step = ENTER_STEP_EFFECTS;
     }
     // fallthrough
-    case 10: {
+    case ENTER_STEP_EFFECTS: {
         if (g_Manager->m_EffectElf != nullptr) {
             g_Manager->disposEffects(g_Manager->m_EffectElf->m_File);
         }
@@ -578,29 +661,29 @@ void StateEnterField::update() {
         if (gfx::CaptureFloor* floor = gfx::g_Manager->m_Renderer->find<gfx::CaptureFloor>("CaptureFloor")) {
             floor->findFloorMobjs();
         }
-        m_Step = 11;
+        m_Step = ENTER_STEP_CAPTURE_FLOOR;
     }
     // fallthrough
-    case 11: {
+    case ENTER_STEP_CAPTURE_FLOOR: {
         if (gfx::CaptureFloor* floor = gfx::g_Manager->m_Renderer->find<gfx::CaptureFloor>("CaptureFloor")) {
             if (floor->m_State != 0) {
                 return;
             }
             floor->initializeTextures();
         }
-        m_Step = 12;
+        m_Step = ENTER_STEP_ENTER_EVENT;
     }
     // fallthrough
-    case 12:
+    case ENTER_STEP_ENTER_EVENT:
         if (!ui::hud::winModelIsLoaded()) {
             return;
         }
         snd::g_GogoS->PrepareField();
         g_Manager->m_MaplinkManager->enterEvent();
         m_Wait = 8.0f;
-        m_Step = 13;
+        m_Step = ENTER_STEP_LISTENER;
         return;
-    case 13: {
+    case ENTER_STEP_LISTENER: {
         if (!snd::IsGroupLoaded()) {
             return;
         }
@@ -609,10 +692,10 @@ void StateEnterField::update() {
             cam::SetListenerPos(g_Wld, i, 0.0f, -100000.0f, 0.0f);
         }
         snd::HoldListener();
-        m_Step = 14;
+        m_Step = ENTER_STEP_WAIT_FADE;
     }
     // fallthrough
-    case 14: {
+    case ENTER_STEP_WAIT_FADE: {
         if ((fade::g_Manager->m_Fades[0] != nullptr && fade::g_Manager->m_Fades[0]->m_IsWaiting != 0) ||
             (fade::g_Manager->m_Fades[1] != nullptr && fade::g_Manager->m_Fades[1]->m_IsWaiting != 0) ||
             (fade::g_Manager->m_Fades[3] != nullptr && fade::g_Manager->m_Fades[3]->m_IsWaiting != 0) ||
@@ -629,10 +712,10 @@ void StateEnterField::update() {
             npc->applyDir(true, false);
         }
         m_Wait = 2.0f;
-        m_Step = 15;
+        m_Step = ENTER_STEP_START;
         return;
     }
-    case 15: {
+    case ENTER_STEP_START: {
         f32& wait = m_Wait;
         if (wait > 0.0f) {
             wait -= 1.0f;
@@ -642,7 +725,7 @@ void StateEnterField::update() {
             g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
         }
         snd::ResumeListener();
-        ::wld::res::g_ResManager->unloadCategory(10, false);
+        ::wld::res::g_ResManager->unloadCategory(::wld::res::RES_CATEGORY_MAP_CACHE, false);
         m_Field->m_StateManager->change(STATE_FIELD_MAIN);
         fs::g_Manager->autoPreLoad();
         return;
@@ -661,11 +744,11 @@ bool s_SaveEffectOption = false;
 /** Leaves the map step by step: the exit's script, the fade, and the next map. */
 void StateExitField::update() {
     switch (m_Step) {
-    case 8:
-    case 13:
+    case EXIT_STEP_ENTER_FIELD:
+    case EXIT_STEP_ENTER_FIELD_2:
         m_Field->m_StateManager->change(STATE_ENTER_FIELD);
         break;
-    case 0: {
+    case EXIT_STEP_SELECT: {
         Manager* fld = g_Manager;
         maplink::LinkNode* link = fld->m_MaplinkManager->getExitLink();
         s32 type = link->getType();
@@ -686,39 +769,39 @@ void StateExitField::update() {
                 g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull(), g_Manager->m_MapData->m_Group);
             const char* stage = pouch::g_PouchData->stageName.c_str();
             const char* course = pouch::g_PouchData->courseName.c_str();
-            m_Step = 4;
+            m_Step = EXIT_STEP_WAIT_LINK;
             if (data->m_StageId != nullptr && data->m_CourseId != nullptr &&
                 strcmp(data->m_StageId, stage) == 0 &&
                 strcmp(data->m_CourseId, course) == 0) {
-                m_Step = 1;
+                m_Step = EXIT_STEP_WAIT_LINK_IN_COURSE;
             } else {
-                m_Step = 4;
+                m_Step = EXIT_STEP_WAIT_LINK;
             }
             break;
         }
         case maplink::LINK_TYPE_GOAL:
-            m_Step = 12;
+            m_Step = EXIT_STEP_GOAL;
             break;
         default:
             break;
         }
         break;
     }
-    case 1: {
+    case EXIT_STEP_WAIT_LINK_IN_COURSE: {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
-        if (linkStep == 13) {
+        if (linkStep == maplink::Manager::STEP_CANCEL_END) {
             m_Field->changeState(STATE_FIELD_MAIN);
-        } else if (linkStep == 0 || linkStep == 10) {
+        } else if (linkStep == maplink::Manager::STEP_IDLE || linkStep == maplink::Manager::STEP_EXIT_END) {
             {
                 gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
                 gfx::SceneDrawEvent ev;
                 renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
             }
-            m_Step = 2;
+            m_Step = EXIT_STEP_RELEASE_IN_COURSE;
         }
         break;
     }
-    case 2: {
+    case EXIT_STEP_RELEASE_IN_COURSE: {
         if (!as::g_Manager->m_ThreadBuild) {
             if (as::g_Manager->m_Building) {
                 return;
@@ -749,40 +832,41 @@ void StateExitField::update() {
         }
         g_Manager->releaseMap();
         g_Manager->loadNextMap();
-        m_Step = 3;
+        m_Step = EXIT_STEP_WAIT_SCRIPTS_IN_COURSE;
         break;
     }
-    case 3:
-    case 6: {
+    case EXIT_STEP_WAIT_SCRIPTS_IN_COURSE:
+    case EXIT_STEP_WAIT_SCRIPTS: {
         if (as::g_Manager->m_ThreadBuild) {
             if (as::g_Manager->m_Building) {
                 return;
             }
             as::g_Manager->m_ThreadBuild = false;
         }
-        // FAKE: CompareNo works on the global pouch and never reads its object; main passes none.
+        // FAKE: CompareNo works on the global pouch and never reads its object; the game passes none.
         const pouch::GswEvent* event;
         if (event->CompareNo(as::string("STG8_15").c_str()) == 0 &&
             pouch::g_Switch->getGswf("GSWF_LAS_29_FIRST")) {
             m_Field->changeState(STATE_ENTER_FIELD);
             return;
         }
-        m_Step = 7;
+        m_Step = EXIT_STEP_SAVE;
         break;
     }
-    case 4: {
+    case EXIT_STEP_WAIT_LINK: {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
-        if (linkStep == 0 || linkStep == 10 || linkStep == 13) {
+        if (linkStep == maplink::Manager::STEP_IDLE || linkStep == maplink::Manager::STEP_EXIT_END ||
+            linkStep == maplink::Manager::STEP_CANCEL_END) {
             {
                 gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
                 gfx::SceneDrawEvent ev;
                 renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
             }
-            m_Step = 5;
+            m_Step = EXIT_STEP_RELEASE;
         }
         break;
     }
-    case 5: {
+    case EXIT_STEP_RELEASE: {
         if (!as::g_Manager->m_ThreadBuild) {
             if (as::g_Manager->m_Building) {
                 return;
@@ -820,10 +904,10 @@ void StateExitField::update() {
         }
         g_Manager->releaseMap();
         g_Manager->loadNextMap();
-        m_Step = 6;
+        m_Step = EXIT_STEP_WAIT_SCRIPTS;
         break;
     }
-    case 7: {
+    case EXIT_STEP_SAVE: {
         g_ExitFiber = sys::fiber::g_Manager->create([](sys::fiber::Fiber*) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
             if (!s_SaveEffectOption) {
@@ -871,16 +955,16 @@ void StateExitField::update() {
             effect->m_EndRequested = true;
             manager->m_SaveEffect = nullptr;
         });
-        m_Step = 8;
+        m_Step = EXIT_STEP_ENTER_FIELD;
         break;
     }
-    case 9:
-        m_Step = 13;
+    case EXIT_STEP_SKIP:
+        m_Step = EXIT_STEP_ENTER_FIELD_2;
         break;
-    case 10:
+    case EXIT_STEP_CANCEL:
         m_Field->m_StateManager->change(STATE_FIELD_MAIN);
         break;
-    case 11: {
+    case EXIT_STEP_RELEASE_AND_STOP: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
         if (fade != nullptr && !fade->isEnd()) {
             return;
@@ -889,17 +973,18 @@ void StateExitField::update() {
         m_Field->m_StateManager->change(STATE_EXIT);
         break;
     }
-    case 14:
+    case EXIT_STEP_STOP:
         m_Field->m_StateManager->change(STATE_EXIT);
         break;
-    case 12: {
+    case EXIT_STEP_GOAL: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
-        // Kept (possibly original): __builtin_expect: changeState below is a cold call in main.
+        // Kept (possibly original): __builtin_expect: the change of state below is the rare case.
         if (fade != nullptr && __builtin_expect(!fade->isEnd(), 1)) {
             return;
         }
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
-        if (linkStep == 0 || linkStep == 10 || linkStep == 13) {
+        if (linkStep == maplink::Manager::STEP_IDLE || linkStep == maplink::Manager::STEP_EXIT_END ||
+            linkStep == maplink::Manager::STEP_CANCEL_END) {
             g_Manager->recordMapChange();
             g_Manager->releaseMap();
             g_Manager->loadNextMap();
@@ -932,7 +1017,8 @@ static inline bool canOpenFieldMenu() {
 
 /** The hint button alone, and not turned off. */
 static bool IsHintButton(player::Player& player) {
-    return (player.m_Key.keys.trigger & 0xfbe8) == 0x20 && (player.m_Key.disabled & 0x20) == 0;
+    return (player.m_Key.keys.trigger & player::KEYS_MENU_ALONE) == player::KEY_PARTY_HINT &&
+           (player.m_Key.disabled & player::KEY_PARTY_HINT) == 0;
 }
 
 /** The field runs: watches for the game over, the menu, a battle and the exit of the map. */
@@ -956,7 +1042,7 @@ void StateFieldMain::update() {
     }
     s32 step = g_Manager->m_MaplinkManager->m_Step;
     Manager* field = m_Field;
-    if (step == 7) {
+    if (step == maplink::Manager::STEP_EXIT_START) {
         field->m_StateManager->change(STATE_EXIT_FIELD);
         return;
     }
@@ -965,7 +1051,7 @@ void StateFieldMain::update() {
         field->m_BattleStarting = true;
         m_Field->m_StateManager->change(STATE_FIELD_ENCOUNT);
         player::Player* mario = g_Manager->m_PlayerManager->find("mario");
-        mario->m_StatusFlags &= ~0x180u;
+        mario->m_StatusFlags &= ~(chr::STATUS_AIRBORNE | player::STATUS_JUMP_STARTED);
         const char* name = mario->m_Style->m_JumpDataName;
         const chr::JumpData* data = static_cast<const chr::JumpData*>(
             g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -1042,9 +1128,9 @@ void StateFieldMain::update() {
 /** A battle starts: stops everyone, and runs the enemies' scripts and the fade. */
 void StateFieldEncount::update() {
     switch (m_Step) {
-    case 0: {
+    case ENCOUNT_STEP_START: {
         m_Field->m_PlayerManager->encountStop(true, "mario");
-        m_Step = 10;
+        m_Step = ENCOUNT_STEP_BATTLE;
 
         npc::Manager* npcMgr = m_Field->m_NpcManager;
         s32 count = npc::GetBattleEntryNum(npcMgr);
@@ -1063,24 +1149,25 @@ void StateFieldEncount::update() {
         if (s_BattleNpcCount != 0) {
             npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.entry.handle.get());
 
+            // Where the music starts: 0 as usual, 1 for Mario's first strike, 2 for the enemy's.
             s32 start = 0;
             switch (npcMgr->m_BattleEncountType) {
-            case 0x20000:
-            case 0x80000:
-            case 0x100000:
-            case 0x200000:
-            case 0x400000:
-            case 0x800000:
-            case 0x1000000:
-            case 0x2000000:
+            case btl::ENCOUNTTYPE_STAMP:
+            case btl::ENCOUNTTYPE_KURURIN_STAMP:
+            case btl::ENCOUNTTYPE_JYABARA_STAMP:
+            case btl::ENCOUNTTYPE_HAMMER:
+            case btl::ENCOUNTTYPE_KAITEN_HAMMER:
+            case btl::ENCOUNTTYPE_ULTRA_HAMMER:
+            case btl::ENCOUNTTYPE_KOURA:
+            case btl::ENCOUNTTYPE_BOMB:
                 start = 1;
                 break;
-            case 0x1000:
-            case 0x2000:
-            case 0x4000:
-            case 0x8000:
-            case 0x40000:
-            case 0x4000000:
+            case btl::ENCOUNTTYPE_HAMMER_TOGE:
+            case btl::ENCOUNTTYPE_KAITEN_HAMMER_TOGE:
+            case btl::ENCOUNTTYPE_ULTRA_HAMMER_TOGE:
+            case btl::ENCOUNTTYPE_BOMB_TOGE:
+            case btl::ENCOUNTTYPE_STAMP_TOGE:
+            case btl::ENCOUNTTYPE_MONSTER_ATTACK:
                 start = 2;
                 break;
             }
@@ -1088,7 +1175,7 @@ void StateFieldEncount::update() {
             btl::g_BattleWork->m_ContinueFieldBGM = false;
             btl::g_BattleWork->m_ContinueFieldEnv = false;
 
-            // FAKE: CompareNo works on the global pouch and never reads its object; main passes none.
+            // FAKE: CompareNo works on the global pouch and never reads its object; the game passes none.
             const pouch::GswEvent* event;
             if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2 &&
                 event->CompareNo(as::string("STG2_24").c_str()) == -1) {
@@ -1137,7 +1224,7 @@ void StateFieldEncount::update() {
             snd::g_Manager->GetListenerHandle(-1).Get<snd::Listener>()->GetPos();
         return;
     }
-    case 10: {
+    case ENCOUNT_STEP_BATTLE: {
         npc::Manager* npcMgr = m_Field->m_NpcManager;
         pouch::PouchData* pouchData = pouch::g_PouchData;
         pouchData->encount.entry.type = 0;
@@ -1250,7 +1337,8 @@ void EndBattle() {
     f32 fadeOut = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
     f32 fadeOutSe = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_SE")->value.f;
 
-    // FAKE: CompareNo and get_no never read their object and main passes none (as in StateExitField::update).
+    // FAKE: CompareNo and get_no never read their object, and the game passes none (as in
+    // StateExitField::update).
     const pouch::GswEvent* event;
     bool isStg2Event = static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2 &&
                        event->CompareNo(as::string("STG2_24").c_str()) == -1;
@@ -1309,7 +1397,7 @@ void EndBattle() {
     }
 
     sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
-    res::g_ResManager->unloadCategory(1, false);
+    res::g_ResManager->unloadCategory(res::RES_CATEGORY_BATTLE, false);
     g_Wld->m_GfxObj->endBattle();
     eft::g_Manager->popCategory();
 
@@ -1452,46 +1540,46 @@ static inline void RunFieldFade(const char* name, s32 msec) {
 }
 
 /**
- * Who strikes first in the battle of `encount` (FieldBattleInfo::m_FirstAttack): by how it was touched, off (0)
- * with its flag 1.
+ * Who strikes first in the battle of `encount` and with what (FieldBattleInfo::m_FirstAttack), by how it was
+ * touched.
  */
 static inline s32 GetFirstAttack(const pouch::EncountEntry& encount) {
-    if ((encount.flag & 1) != 0) {
-        return 0;
+    if ((encount.flag & btl::ENCOUNTFLAG_NO_FASTATTACK) != 0) {
+        return btl::FIRSTATTACK_NOTHING;
     }
     switch (encount.type) {
-    case 0x20000:
-        return 1;
-    case 0x40000:
-        return 1;
-    case 0x80000:
-        return 2;
-    case 0x100000:
-        return 3;
-    case 0x1000:
-        return 4;
-    case 0x200000:
-        return 4;
-    case 0x2000:
-        return 5;
-    case 0x400000:
-        return 5;
-    case 0x4000:
-        return 6;
-    case 0x800000:
-        return 6;
-    case 0x8000:
-        return 8;
-    case 0x2000000:
-        return 8;
-    case 0x1000000:
-        return 7;
-    case 0x4000000:
+    case btl::ENCOUNTTYPE_STAMP:
+        return btl::FIRSTATTACK_MARIO_NORMAL_JUMP;
+    case btl::ENCOUNTTYPE_STAMP_TOGE:
+        return btl::FIRSTATTACK_MARIO_NORMAL_JUMP;
+    case btl::ENCOUNTTYPE_KURURIN_STAMP:
+        return btl::FIRSTATTACK_MARIO_KURURIN_JUMP;
+    case btl::ENCOUNTTYPE_JYABARA_STAMP:
+        return btl::FIRSTATTACK_MARIO_JYABARA_JUMP;
+    case btl::ENCOUNTTYPE_HAMMER_TOGE:
+        return btl::FIRSTATTACK_MARIO_NORMAL_HAMMER;
+    case btl::ENCOUNTTYPE_HAMMER:
+        return btl::FIRSTATTACK_MARIO_NORMAL_HAMMER;
+    case btl::ENCOUNTTYPE_KAITEN_HAMMER_TOGE:
+        return btl::FIRSTATTACK_MARIO_KAITEN_HAMMER;
+    case btl::ENCOUNTTYPE_KAITEN_HAMMER:
+        return btl::FIRSTATTACK_MARIO_KAITEN_HAMMER;
+    case btl::ENCOUNTTYPE_ULTRA_HAMMER_TOGE:
+        return btl::FIRSTATTACK_MARIO_ULTRA_HAMMER;
+    case btl::ENCOUNTTYPE_ULTRA_HAMMER:
+        return btl::FIRSTATTACK_MARIO_ULTRA_HAMMER;
+    case btl::ENCOUNTTYPE_BOMB_TOGE:
+        return btl::FIRSTATTACK_PARTY_BOMB_ATTACK;
+    case btl::ENCOUNTTYPE_BOMB:
+        return btl::FIRSTATTACK_PARTY_BOMB_ATTACK;
+    case btl::ENCOUNTTYPE_KOURA:
+        return btl::FIRSTATTACK_PARTY_KOURA_ATTACK;
+    case btl::ENCOUNTTYPE_MONSTER_ATTACK:
         return encount.attackMode;
-    case 0x8000000:
+    case btl::ENCOUNTTYPE_EPILOGUE:
         return encount.attackMode;
     default:
-        return 0;
+        return btl::FIRSTATTACK_NOTHING;
     }
 }
 
@@ -1524,19 +1612,19 @@ static inline const char* GetReverbName(s16 stageSet) {
 /** The battle from its loading to the way back into the field, by how it ended. */
 void StateBattle::update() {
     switch (m_Step) {
-    case 0: {
+    case BATTLE_STEP_START: {
         pouch::PouchData* pouchData = pouch::g_PouchData;
         if (pouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
             pouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
         }
-        if (pouchData->encount.entry.type == 0x8000000) {
+        if (pouchData->encount.entry.type == btl::ENCOUNTTYPE_EPILOGUE) {
             RunFieldFade("black_out", 500);
         } else {
             RunFieldFade("OFF_d_maku_down", 0);
         }
 
         npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.entry.handle.get());
-        // FAKE: CompareNo/get_no work on the global pouch and never read the object; main passes none.
+        // FAKE: CompareNo/get_no work on the global pouch and never read the object; the game passes none.
         const pouch::GswEvent* event;
         if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) <= 1 &&
             event->CompareNo(as::string("STG2_24").c_str()) == -1) {
@@ -1563,20 +1651,20 @@ void StateBattle::update() {
         }
 
         switch (pouch::g_PouchData->encount.entry.type) {
-        case 0x20000:
-        case 0x80000:
-        case 0x100000:
-        case 0x200000:
-        case 0x400000:
-        case 0x800000:
-        case 0x1000000:
-        case 0x2000000: {
+        case btl::ENCOUNTTYPE_STAMP:
+        case btl::ENCOUNTTYPE_KURURIN_STAMP:
+        case btl::ENCOUNTTYPE_JYABARA_STAMP:
+        case btl::ENCOUNTTYPE_HAMMER:
+        case btl::ENCOUNTTYPE_KAITEN_HAMMER:
+        case btl::ENCOUNTTYPE_ULTRA_HAMMER:
+        case btl::ENCOUNTTYPE_KOURA:
+        case btl::ENCOUNTTYPE_BOMB: {
             btl::ui::UICaption* caption = btl::ui::DynamicCast<btl::ui::UICaption>(
                 btl::g_BattleWork->m_UIManager->m_UIs[btl::ui::UI_INDEX_CAPTION].get());
             caption->startSuccess();
             break;
         }
-        case 0x4000000: {
+        case btl::ENCOUNTTYPE_MONSTER_ATTACK: {
             btl::ui::UICaption* caption = btl::ui::DynamicCast<btl::ui::UICaption>(
                 btl::g_BattleWork->m_UIManager->m_UIs[btl::ui::UI_INDEX_CAPTION].get());
             caption->startReceived();
@@ -1589,10 +1677,10 @@ void StateBattle::update() {
         bool stop = pouch::g_PouchData->battleEntryFlag;
         m_Wait = 0.0f;
         s_BattleEncountStop = stop;
-        m_Step = 1;
+        m_Step = BATTLE_STEP_WAIT_FADE;
         break;
     }
-    case 1: {
+    case BATTLE_STEP_WAIT_FADE: {
         f32 wait = pouch::g_PouchData->fieldTimeStep + m_Wait;
         m_Wait = wait;
         if (fade::g_Manager->m_Fades[fade::CH_Field] != nullptr &&
@@ -1600,10 +1688,10 @@ void StateBattle::update() {
             return;
         }
         fade::g_Manager->clear(fade::CH_Skip);
-        m_Step = 2;
+        m_Step = BATTLE_STEP_STAGE;
         break;
     }
-    case 2: {
+    case BATTLE_STEP_STAGE: {
         pouch::PouchData* pouchData = pouch::g_PouchData;
         player::Player* player = g_Manager->m_PlayerManager->find("mario");
         party::Party* party = g_Manager->m_PartyManager->m_Following;
@@ -1684,10 +1772,10 @@ void StateBattle::update() {
                                  defaultStage, optStage);
         };
         setupStage();
-        m_Step = 3;
+        m_Step = BATTLE_STEP_WAIT_TEXTURES;
     }
         // fallthrough
-    case 3: {
+    case BATTLE_STEP_WAIT_TEXTURES: {
         gfx::TextureLibrary* texLib = gfx::g_Manager->m_TextureLibrary;
         if (!IsQueueReady(texLib)) {
             return;
@@ -1695,10 +1783,10 @@ void StateBattle::update() {
         if (!IsAllLoaded(texLib->m_DisposEntries)) {
             return;
         }
-        m_Step = 4;
+        m_Step = BATTLE_STEP_INIT;
     }
         // fallthrough
-    case 4: {
+    case BATTLE_STEP_INIT: {
         pouch::PouchData* pouchData = pouch::g_PouchData;
         npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.entry.handle.get());
         const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
@@ -1729,10 +1817,10 @@ void StateBattle::update() {
             std::string nullParty = "UNITKIND_NULL";
             info->m_PartyKind = nullParty;
         }
-        info->m_FirstAttack = 0;
+        info->m_FirstAttack = btl::FIRSTATTACK_NOTHING;
         info->reserved_0 = 0;
         info->m_SetData = nullptr;
-        info->m_Result = 0;
+        info->m_Result = btl::BATTLERESULT_NO_RESULT;
         info->m_StoredCoin = 0;
         info->m_ArenaMatch = 0;
         info->m_RuleKeepResult = 0;
@@ -1758,10 +1846,10 @@ void StateBattle::update() {
         }
         info->m_SubStageModelName = bgSet->m_SubStageModelName;
         btl::g_BattleWork->init(info);
-        m_Step = 5;
+        m_Step = BATTLE_STEP_WAIT_READY;
     }
         // fallthrough
-    case 5: {
+    case BATTLE_STEP_WAIT_READY: {
         btl::BattleWork* work = btl::g_BattleWork;
         if (!work->m_MapManager->m_Main->m_StateReady) {
             return;
@@ -1778,37 +1866,37 @@ void StateBattle::update() {
             return;
         }
         btl::g_BattleWork->start();
-        m_Step = 7;
+        m_Step = BATTLE_STEP_WAIT_START;
     }
         // fallthrough
-    case 7:
-        if (btl::g_BattleWork->m_SeqInit != 0x1000005) {
+    case BATTLE_STEP_WAIT_START:
+        if (btl::g_BattleWork->m_SeqInit != btl::BTLSEQ_INIT_END) {
             return;
         }
-        m_Step = 6;
+        m_Step = BATTLE_STEP_BATTLE;
         // fallthrough
-    case 6:
+    case BATTLE_STEP_BATTLE:
         if (g_Manager->m_RequestGameOver) {
             btl::BattleSetData* set =
                 pouch::g_PouchData->encount.battleInfo.m_SetData;
-            if ((set->m_Flags & 0x40) != 0) {
+            if ((set->m_Flags & BATTLESET_FLAG_LOSS_ALLOWED) != 0) {
                 m_Wait = 0.0f;
-                m_Step = 8;
+                m_Step = BATTLE_STEP_END;
                 return;
             }
-            m_Step = 13;
+            m_Step = BATTLE_STEP_BACK;
             return;
         }
         if ((btl::g_BattleWork->m_BattleFlags & btl::BATTLEFLAG_END) == 0) {
             return;
         }
         m_Wait = 0.0f;
-        m_Step = 8;
+        m_Step = BATTLE_STEP_END;
         if (pouch::g_PouchData->battleEntryFlag) {
-            m_Step = 12;
+            m_Step = BATTLE_STEP_END_TO_IDLE;
         }
         break;
-    case 8: {
+    case BATTLE_STEP_END: {
         f32 wait = pouch::g_PouchData->fieldTimeStep + m_Wait;
         m_Wait = wait;
         if (!(wait > 30.0f)) {
@@ -1836,22 +1924,22 @@ void StateBattle::update() {
         }
         if (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN) {
             if (s_HasStolenItem) {
-                m_Field->m_NpcManager->setBattleResult(4);
+                m_Field->m_NpcManager->setBattleResult(btl::BATTLERESULT_ESCAPE);
             } else {
-                m_Field->m_NpcManager->setBattleResult(1);
+                m_Field->m_NpcManager->setBattleResult(btl::BATTLERESULT_WIN);
             }
         } else if (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_ESCAPE) {
-            m_Field->m_NpcManager->setBattleResult(4);
+            m_Field->m_NpcManager->setBattleResult(btl::BATTLERESULT_ESCAPE);
         }
         g_Manager->m_InBattle = false;
         g_Manager->m_NpcManager->m_BattleEntries.clear();
         g_BattleEntryPending = false;
         m_Field->m_NpcManager->onBattleEnd();
         sys::SetSystemFlag(sys::SYSTEM_FLAG_BTL, true);
-        m_Step = 9;
+        m_Step = BATTLE_STEP_WAIT_FIELD;
         break;
     }
-    case 9: {
+    case BATTLE_STEP_WAIT_FIELD: {
         as::Manager* scripts = as::g_Manager;
         scripts->m_ScriptMutex.Lock();
         for (as::Script* script = scripts->m_Scripts; script != nullptr; script = script->m_Next) {
@@ -1880,7 +1968,7 @@ void StateBattle::update() {
             pouchData->encount.flags.majinaiCoinUpDisabled = false;
         }
 
-        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        // FAKE: get_no works on the global pouch and never reads the object; the game passes none.
         const pouch::GswEvent* event;
         s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
         if (event->get_no() != stg9) {
@@ -1906,34 +1994,34 @@ void StateBattle::update() {
             s_MajinaiContext = btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp",
                                                    "marioAttackEvent_MajinaiCoinUp", 0);
             as::g_Manager->executeContext(s_MajinaiContext);
-            m_Step = 10;
+            m_Step = BATTLE_STEP_COIN_CHARM;
         } else {
             sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
-            m_Step = 13;
+            m_Step = BATTLE_STEP_BACK;
         }
         break;
     }
-    case 10: {
+    case BATTLE_STEP_COIN_CHARM: {
         as::Context* ctx = s_MajinaiContext.get();
         if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
             return;
         }
         sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BTL;
-        m_Step = 13;
+        m_Step = BATTLE_STEP_BACK;
         break;
     }
-    case 11: {
+    case BATTLE_STEP_CLOSE_CURTAIN: {
         RunFieldFade("OFF_d_maku_down", 200);
-        m_Step = 12;
+        m_Step = BATTLE_STEP_END_TO_IDLE;
         break;
     }
-    case 12: {
+    case BATTLE_STEP_END_TO_IDLE: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
         if (fade != nullptr && !fade->isEnd()) {
             return;
         }
         EndBattle();
-        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        // FAKE: get_no works on the global pouch and never reads the object; the game passes none.
         const pouch::GswEvent* event;
         s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
         if (event->get_no() != stg9) {
@@ -1948,7 +2036,7 @@ void StateBattle::update() {
         m_Field->m_StateManager->change(STATE_IDLE);
         break;
     }
-    case 13: {
+    case BATTLE_STEP_BACK: {
         as::Manager* scripts = as::g_Manager;
         scripts->m_ScriptMutex.Lock();
         for (as::Script* script = scripts->m_Scripts; script != nullptr; script = script->m_Next) {
@@ -1963,7 +2051,7 @@ void StateBattle::update() {
         }
         pouch::PouchData* pouchData = pouch::g_PouchData;
         btl::BattleSetData* set = btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
-        // FAKE: get_no works on the global pouch and never reads the object; main passes none.
+        // FAKE: get_no works on the global pouch and never reads the object; the game passes none.
         const pouch::GswEvent* event;
         s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
         if (event->get_no() != stg9) {
@@ -1974,7 +2062,7 @@ void StateBattle::update() {
         }
         StateId next;
         if (g_Manager->m_RequestGameOver ||
-            (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_LOSE && (set->m_Flags & 0x40) == 0)) {
+            (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_LOSE && (set->m_Flags & BATTLESET_FLAG_LOSS_ALLOWED) == 0)) {
             next = STATE_GAME_OVER_FOR_BATTLE;
         } else {
             next = STATE_FIELD_MAIN;
@@ -1990,5 +2078,5 @@ void StateBattle::update() {
 }  // namespace fld
 }  // namespace wld
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class wld::base::SeqManager<wld::fld::StateId>;

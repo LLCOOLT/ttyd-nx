@@ -1,7 +1,7 @@
 #pragma once
 
 // A battle map object (RTTI wld::btl::mobj::Mobj, a wld::mobj::MobjBase) and its state machine
-// (RTTI wld::btl::mobj::MobjStateManager). Only what the state machine uses is mapped.
+// (RTTI wld::btl::mobj::MobjStateManager).
 
 #include "types.h"
 #include "math/vector.h"
@@ -130,5 +130,5 @@ static_assert(offsetof(Mobj, m_Moving) == 0x1030, "Mobj layout");
 }  // namespace wld
 
 // Instantiated in src/wld/btl/mobj/mobj.cpp.
-// Kept (possibly original): instantiated in another file, as in main.
+// Kept (possibly original): instantiated in another file, as in the original.
 extern template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;

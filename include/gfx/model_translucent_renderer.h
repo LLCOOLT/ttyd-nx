@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ModelTranslucentRenderer (RTTI name): resolves the translucent models ("forward"/"resolve_translucent"
+// gfx::ModelTranslucentRenderer: resolves the translucent models ("forward"/"resolve_translucent"
 // shaders, options "phase" 0 to 2) that have a gfx::ModelTranslucentComponent.
 
 #include <memory>
@@ -101,7 +101,7 @@ static_assert(offsetof(ModelTranslucentCtrl, m_AlphaModifiers) == 0x258, "ModelT
 static_assert(sizeof(ModelTranslucentCtrl::InitArg) == 0x10, "ModelTranslucentCtrl::InitArg layout");
 static_assert(offsetof(ModelTranslucentCtrl::InitArg, m_Counts) == 0x8, "ModelTranslucentCtrl::InitArg layout");
 
-/** The component of a model drawn by ModelTranslucentRenderer (RTTI name). */
+/** The component of a model drawn by ModelTranslucentRenderer. */
 class ModelTranslucentComponent : public ModelComponent {
 public:
     static const u16 KIND = 7;

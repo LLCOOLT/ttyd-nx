@@ -1,4 +1,4 @@
-// gfx::OffscreenComponent: renders a layout model into a texture (ui::model::Offscreen*).
+// gfx::OffscreenComponent: draws a layout model into a texture (ui::model::Offscreen* of the scripts).
 
 #include <cfloat>
 #include <cstring>
@@ -31,7 +31,7 @@ OffscreenComponent::OffscreenComponent()
     m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
     m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
     m_Shaders.m_Shaders[0]->selectProgram();
-    // Kept (possibly original): unroll(disable): the original keeps this loop rolled.
+    // Kept (possibly original): the pragma keeps the loop from being unrolled.
 #pragma clang loop unroll(disable)
     for (s32 i = 1; i < SHADER_COUNT; i++) {
         m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
@@ -131,7 +131,7 @@ void OffscreenComponent::calc() {
     constants->m_BlendRate[1] = blendRate1;
     constants->m_BlendRateSet = blendRateSet;
     constants->m_BlendToFrameBuffer = blendToFrameBuffer;
-    // FAKE: the first two multiply colors go through a local copy so they are loaded with the third before the stores
+    // FAKE: the first two numbers go through a local copy, so that they are read with the third.
     f32 mul[2];
     std::memcpy(mul, m_EdgeColor, 2 * sizeof(f32));
     f32 mul2 = m_EdgeColor[2];
@@ -214,17 +214,15 @@ void OffscreenComponent::updateClip() {
 }
 
 /** Whether `part` occurs in `text`. */
-// FAKE: invented helper: the original tests `find(...) != npos` as and(ne, ne). Written in isShapeVisible
-// itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with the successors swapped
-// before find is inlined, giving or(eq, eq); a separate function returns the compare, so it is folded into
-// and(ne, ne) before it reaches the branch. Also used by beginShape.
+// FAKE: an invented function: with the test written out in isShapeVisible and beginShape the compiler
+// arranges it in another way.
 static bool ContainsText(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
 }
 
 // Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen" material;
 // `assign` gets its shader.
-// FAKE: a statement expression: a lambda turns the test of the find result into two branches.
+// FAKE: a macro instead of a function, which decides how the test is compiled.
 #define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
     ({                                                                                          \
         const nn::g3d::ResModel* resModel =                                                     \
@@ -250,7 +248,7 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
 
     }
-    if (shaderType == 0) {
+    if (shaderType == MODEL_SHADER_BASE) {
         switch (m_DepthCompType) {
         case 1:
             buffer.current().SetDepthStencilState(&m_DepthTest);
@@ -289,7 +287,6 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
             }();
         }
         if (shader != nullptr) {
-            // The program is read before the command buffer's address (load() reads it after).
             shader->m_Program->Load(&buffer.current());
         }
         buffer.current().SetBlendState(&m_AlphaBlend);
@@ -366,8 +363,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     s32 nodeIndex = 0;
     if (!node.empty()) {
         nodeIndex = skeleton->FindBoneIndex(node.c_str());
-        // FAKE: the original reads the name again after the lookup (for `node == ""` below); the compiler knows
-        // FindBoneIndex only reads memory and keeps the first read.
+        // FAKE: FAKE_BARRIER has no effect; it makes the name be read again after the lookup.
         FAKE_BARRIER();
         if (nodeIndex == -1) {
             return;
@@ -406,7 +402,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     }
 }
 
-/** Whether shape `shapeIndex` is drawn with `type`: only visible "offscreen" materials, by m_RenderType. */
+/** Whether shape `shapeIndex` is drawn in the pass `type` (a CollectType): only visible "offscreen" materials, by m_RenderType. */
 bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!m_ShapeCaptures[shapeIndex].m_Visible) {
         return false;
@@ -424,7 +420,7 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!isOffscreen) {
         return false;
     }
-    if (type == 0x13 && shadingModel == "offscreen_background") {
+    if (type == COLLECT_TYPE_OFFSCREEN_SHADOW && shadingModel == "offscreen_background") {
         return false;
     }
     if (m_RenderType == 0) {
@@ -461,8 +457,7 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
  * The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up) as the
  * component's translation and its rate (ui::model::OffscreenClip_Translate).
  */
-// FAKE: invented helper in this unit: the escaping position copies were in a function inlined only at the
-// link, so that the native's last call stays a tail call.
+// FAKE: an invented function, in this file so that it is only inlined at the link.
 void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos) {
     nn::util::Vector3fType screen;
     math::Vec3 world(pos);

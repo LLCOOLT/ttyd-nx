@@ -48,7 +48,7 @@ static_assert(offsetof(AccessEntry, ended) == 0x91, "AccessEntry layout");
  */
 struct PlayerParam {
     explicit PlayerParam(Player* player);
-    // FAKE: always_inline: the destructor has to be inlined into the out-of-line reset of the unique_ptr.
+    // FAKE: always_inline, so that the unique_ptr's reset holds the destructor's code.
     __attribute__((always_inline)) ~PlayerParam() = default;
 
     /** Back to the values a field starts with. */
@@ -97,7 +97,7 @@ struct PlayerParam {
     chr::ChrHandle m_NextMonoshiriChr;  // 0x40
     std::string m_MonoshiriLabel;       // 0x60
     std::string m_NextMonoshiriLabel;   // 0x78
-    f32 m_ShellTime;  // 0x90: while positive the partner of type 1 cannot start its ability
+    f32 m_ShellTime;  // 0x90: while positive Goombella cannot start her tattle
     u8 pad_94[0x98 - 0x94];
     // 0x98: the access offered: the character's name or the case's locator, empty without one. The
     // material sounds also try it as a part of their name (Chr::playMaterialSE).
@@ -105,8 +105,8 @@ struct PlayerParam {
     chr::ChrHandle m_AccessWait;  // 0xb0: the character the player waits to access
     bool m_AccessWaiting;  // 0xd0: the player waits to access m_AccessWait
     u8 pad_d1[0xd4 - 0xd1];
-    s32 m_YAccessType;  // 0xd4: the balloon shown: what the button does (ACCESS_Y_*)
-    u32 m_YAccessFlags;  // 0xd8: chr::ActionBalloonData::flags of the access offered; bit 3 takes the jump button
+    s32 m_YAccessType;  // 0xd4: the balloon shown: what the button does (ACTION_BALLOON_TYPE_*)
+    u32 m_YAccessFlags;  // 0xd8: the keys that take the access offered (KEY_*; chr::ActionBalloonData::flags)
     // The Y button access requestYAccess offered: its balloon and where.
     s32 m_YAccessBalloon;  // 0xdc
     math::Vec3 m_YAccessPos;  // 0xe0
@@ -140,7 +140,7 @@ static_assert(offsetof(PlayerParam, m_BalloonForceOff) == 0x13b, "PlayerParam la
 void CancelAccess(std::string_view name, std::string_view locate);
 
 // The PlayerParam::m_YAccessType that cancels the ship mode (player::IsAccessYShipCancel).
-const s32 ACCESS_Y_SHIP_CANCEL = 12;
+const s32 ACCESS_Y_SHIP_CANCEL = ACTION_BALLOON_TYPE_SHIPMODE_CANCEL;
 
 /** The manager of the player. */
 class Manager : public chr::Manager {
@@ -231,10 +231,7 @@ public:
     PlayerHandle entry();
 
     /** The player called `name` ("mario"), or null. */
-    // FAKE: noinline (main calls it from every native): otherwise ThinLTO imports it into the
-    // natives' units with player.cpp's copies of the Player and Chr types, which the IR linker
-    // fails to merge, and the comparisons with GetMario() get their operands swapped
-    // (chr::SetDispOffsetPos).
+    // FAKE: noinline: the game calls it from every script native; its callers would inline it otherwise.
     __attribute__((noinline)) Player* find(const char* name);
     /** A handle to the manager's first player (the HUD's notifications). */
     PlayerHandle getPlayer();

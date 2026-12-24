@@ -1,4 +1,4 @@
-// The battle unit data file enemy/teresa: fixed data for the battle data module.
+// The battle unit data file enemy/teresa (Boo): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -13,8 +13,8 @@ data::BATTLEDATA teresa_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_teresa("ENEMY_TERESA_BASIC_PARAM", 0x4, "ENEMY_TERESA_REGIST_STATUS", 1, "btl_teresa_parts",
-                              "btl_teresa_init_event", teresa_data_table);
+data::UNITFIXDATA unit_teresa("ENEMY_TERESA_BASIC_PARAM", UNITATTR_Fly, "ENEMY_TERESA_REGIST_STATUS", 1,
+                              "btl_teresa_parts", "btl_teresa_init_event", teresa_data_table);
 
 }  // namespace enemy
 }  // namespace unit

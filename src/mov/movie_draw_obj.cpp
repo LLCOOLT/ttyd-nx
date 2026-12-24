@@ -1,4 +1,5 @@
-// mov::MovieDrawObj.
+// mov::MovieDrawObj, the render object that draws a movie's frames, and mov::Movie, one movie with its
+// threads and decoders.
 
 #include "mov/movie_draw_obj.h"
 
@@ -109,9 +110,8 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     }
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    // FAKE: the first set of each array through an integer: with `&m_LumaTextures[0]` GVN shares the member
-    // constructors' addresses and keeps them on the stack until here; the original forms each again at the
-    // call.
+    // FAKE: the first set of each array is reached through an integer, which decides when its address is
+    // computed.
     typedef gfx::util::TextureSet TextureSet;
     uintptr_t self = reinterpret_cast<uintptr_t>(this);
     reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_LumaTextures))
@@ -478,8 +478,8 @@ static inline void SetDecoderEvents(movie::DecoderEvents* events, MovieEvent& in
 }
 
 /**
- * Reads what a track's description or a decoder's output format says and drops it (a debug print's remains).
- * Each value is cleared just before it is looked for; the mime type is not.
+ * Reads what a track's description or a decoder's output format says and drops it (what is left of a debug
+ * print). Each value is cleared just before it is looked for; the mime type is not.
  */
 // FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void ReadMediaData(const movie::MediaData& data) {
@@ -502,8 +502,7 @@ static inline __attribute__((always_inline)) void ReadMediaData(const movie::Med
 /** Makes the draw object of `movie` and has the renderer draw it as `name` at `priority`. */
 static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char* name, s32 priority, Movie* movie,
                                             const s32& width, const s32& height) {
-    // FAKE: the global operator new's body in place of `new`: the original reads the size after the
-    // allocation, so its memory was not known to be unreachable from other pointers.
+    // FAKE: the global operator new written out as one of the class (see eft::Emitter::operator new).
     MovieDrawObj* obj = new (mem::g_Manager->Alloc(sizeof(MovieDrawObj), 0x10, 0))
         MovieDrawObj(*renderer->m_Manager, movie, width, height);
     renderer->add(obj, name, priority);
@@ -549,7 +548,7 @@ void Movie::play(const char* path, const PlayParam& param) {
         movie::MediaData data;
         m_Extractor->GetTrackConfiguration(i, &data);
         ReadMediaData(data);
-        // The values play uses; the bit rate is not among them.
+        // The values play uses.
         const char* mime = "";
         s32 frameRate = 0;
         s32 channelCount = 0;
@@ -700,12 +699,12 @@ static inline __attribute__((always_inline)) void RunExtractor(Movie* movie) {
     }
 }
 
-/** The threads (`arg` is the movie). */
+/** The thread that hands the picture samples to the decoder (`arg` is the movie). */
 void Movie::videoExtractorThread(void* arg) {
     RunExtractor<true>(static_cast<Movie*>(arg));
 }
 
-/** The thread that hands the sound samples to the decoder. */
+/** The thread that hands the sound samples to the decoder (`arg` is the movie). */
 void Movie::audioExtractorThread(void* arg) {
     RunExtractor<false>(static_cast<Movie*>(arg));
 }
@@ -761,11 +760,11 @@ void Movie::eventThread(void* arg) {
                                 &movie->m_AudioDecoderEvent0.m_Event, &movie->m_AudioDecoderEvent1.m_Event,
                                 &movie->m_AudioDecoderEvent2.m_Event, &movie->m_AudioDecoderEvent3.m_Event,
                                 &movie->m_QuitEvent.m_Event)) {
-        case 0:
+        case 0:  // the video decoder has a free input buffer
             TakeInputBuffers(movie->m_VideoDecoder, movie->m_VideoInputBuffers, movie->m_VideoCommands);
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent0.m_Event);
             break;
-        case 1: {
+        case 1: {  // the video decoder has decoded a frame
             s32 index = -1;
             s64 time = 0;
             u32 flags = 0;
@@ -782,13 +781,12 @@ void Movie::eventThread(void* arg) {
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent1.m_Event);
             break;
         }
-        case 2:
+        case 2:  // the format of the video is known
             ReadOutputFormat(movie->m_VideoDecoder);
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
             break;
-        case 3:
-            // FAKE: the event cleared in both arms, and kept so: the original has the call twice here and
-            // once for the audio decoder below.
+        case 3:  // the video decoder has an error
+            // FAKE: nomerge keeps the two calls apart, as in the original.
             if (movie->m_VideoDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
                 [[clang::nomerge]] nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
@@ -796,11 +794,11 @@ void Movie::eventThread(void* arg) {
             }
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
             break;
-        case 4:
+        case 4:  // the audio decoder has a free input buffer
             TakeInputBuffers(movie->m_AudioDecoder, movie->m_AudioInputBuffers, movie->m_AudioCommands);
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent0.m_Event);
             break;
-        case 5: {
+        case 5: {  // the audio decoder has decoded a buffer
             s32 index = -1;
             s64 time = 0;
             u32 flags = 0;
@@ -817,17 +815,17 @@ void Movie::eventThread(void* arg) {
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent1.m_Event);
             break;
         }
-        case 6:
+        case 6:  // the format of the audio is known
             ReadOutputFormat(movie->m_AudioDecoder);
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent2.m_Event);
             break;
-        case 7:
+        case 7:  // the audio decoder has an error
             if (movie->m_AudioDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
             }
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent3.m_Event);
             break;
-        case 8:
+        case 8:  // the movie is stopped
             nn::os::ClearEvent(&movie->m_QuitEvent.m_Event);
             return;
         }

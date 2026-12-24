@@ -27,6 +27,7 @@
 #include "wld/fld/party/party.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/nannpc.h"
@@ -54,8 +55,28 @@ struct Seq {
 };
 static_assert(sizeof(Seq) == 0x70, "Seq layout");
 
+// Seq::m_Seq: what a Boo does. Names invented.
+const u8 SEQ_WAIT = 0;          // until its turn to appear
+const u8 SEQ_APPEAR = 1;        // fades in on the orbit round Mario
+const u8 SEQ_APPEARED = 2;      // until all of them are there
+const u8 SEQ_READY = 3;         // until its time to turn round
+const u8 SEQ_ORBIT = 4;
+const u8 SEQ_APPROACH = 5;      // floats to Mario
+const u8 SEQ_HESITATE = 6;      // at Mario, but the partner is out
+const u8 SEQ_STICK = 7;         // holds on to Mario
+const u8 SEQ_CALLED = 9;        // shows a motion of its own on the orbit
+const u8 SEQ_10 = 10;           // Unknown: tested by TikadukuStop, nothing sets it
+const u8 SEQ_FLY = 11;          // thrown off by the hammer
+const u8 SEQ_GATHER_WAIT = 20;  // goes on circling until its turn (Syugo)
+const u8 SEQ_GATHER = 21;       // moves to the centre Boo
+const u8 SEQ_GATHERED = 22;
+const u8 SEQ_BLOWN = 30;        // blown off the atomic Boo (Huttobu)
+const u8 SEQ_LIFT = 80;         // lifts Mario (Turiageru)
+const u8 SEQ_FLOAT = 81;        // Unknown: bobs up and down, nothing sets it
+const u8 SEQ_GONE = 99;
+
 // The Boos' states.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its
 // own file.
 __attribute__((visibility("hidden"))) Seq* g_Seqs = nullptr;
 // The rest of the event's state.
@@ -85,7 +106,7 @@ void updateTeresa();
 __attribute__((used)) static math::Vec3 s_BasePos(53.5f, 0.0f, 0.0f);
 
 /** Mario's rumble while the Boos hold on to him. */
-// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does.
+// FAKE: built by the constructor from a pointer, so that the file's initialiser stores it, as in the game.
 static snd::Handle s_AdhereVoice(static_cast<const snd::HandlePtr*>(nullptr));
 
 /** The Boos of the crowd. */
@@ -161,7 +182,7 @@ static void Syugo() {
         f32 wait = static_cast<f32>(i & 0xf) + static_cast<f32>(step * 30);
         jin_00::Seq& seq = jin_00::g_Seqs[i];
         seq.m_Alpha = 254.0f;
-        seq.m_Seq = 20;
+        seq.m_Seq = jin_00::SEQ_GATHER_WAIT;
         seq.m_Time = wait + 1.0f;
     }
     as::Context::current()->done();
@@ -178,7 +199,7 @@ static void Huttobu() {
     jin_00::g_EndProcNum = 0;
     for (s32 i = 0; i < num; i++, npc++) {
         jin_00::Seq& seq = jin_00::g_Seqs[i];
-        npc->flags = 3;
+        npc->flags = EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
         npc->pos = atomic->m_Position;
         seq.m_Vel.set_x(math::SinRad(seq.m_Angle) * 4.0f * 0.1f);
         f32 vy = RandStep(6.0f, 6.0f) * 0.1f;
@@ -190,9 +211,9 @@ static void Huttobu() {
         f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
         jin_00::Seq& s3 = jin_00::g_Seqs[i];
         s3.m_Alpha = 254.0f;
-        s3.m_Seq = 30;
+        s3.m_Seq = jin_00::SEQ_BLOWN;
         f32 range = vz > 0.0f ? 7.5f : 3.0f;
-        // FAKE: scaled hidden and the cosine named for the A57 FP pass (debug info only).
+        // FAKE: leaves the debug information of these two values out, which changes the order of the sums.
         __attribute__((nodebug)) f32 scaled = rand * range;
         f32 base = vz > 0.0f ? 5.0f : -5.0f;
         f32 z = s3.m_Vel.get_z();
@@ -211,7 +232,7 @@ void jin_00::initTeresa() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     g_Seqs = static_cast<Seq*>(g_ScriptAllocator.Allocate(0x5780, 0x20));
     for (s32 i = 0; i < num; i++, npc++) {
-        npc->flags = 2;
+        npc->flags = EXTPOSE_FLAG_Pera;
         npc->setRotate = true;
         const math::Mtx43& identity = math::Mtx43::Identity();
         Seq& seq = g_Seqs[i];
@@ -222,14 +243,14 @@ void jin_00::initTeresa() {
         seq.m_Rate = 0.0f;
         seq.m_Speed = 0.0f;
         seq.m_From = math::Vec3Static::Zero();
-        // FAKE: statement order: main writes m_To's x and y lanes, zeroes m_Time, m_Alpha (one
-        // 8-byte store) and m_Seq, reads g_Seqs again, and only then writes m_To's z lane.
+        // FAKE: the stores of m_To, m_Time, m_Alpha and m_Seq stand in the game's order, with g_Seqs read again
+        // before m_To's z.
         const math::Vec3& zero = math::Vec3Static::Zero();
         seq.m_To.set_x(zero.get_x());
         seq.m_To.set_y(zero.get_y());
         f32 z = zero.get_z();
         std::memset(&seq.m_Time, 0, sizeof(seq.m_Time) + sizeof(seq.m_Alpha));
-        seq.m_Seq = 0;
+        seq.m_Seq = SEQ_WAIT;
         Seq& again = g_Seqs[i];
         seq.m_To.set_z(z);
         again.m_Angle = 0.0f;
@@ -237,7 +258,7 @@ void jin_00::initTeresa() {
         Seq& boo = g_Seqs[i];
         boo.m_Time = time;
         boo.m_Alpha = 0.0f;
-        boo.m_Seq = 0;
+        boo.m_Seq = SEQ_WAIT;
         boo.m_Target = -1;
         boo.m_Speed = math::Randf(0.1f);
         boo.m_Offset.set_x(math::Randf(-40.0f, 40.0f));
@@ -370,16 +391,16 @@ static inline bool IsPartnerCommand() {
  * The Boo's place on the orbit round the centre, shared by the three sequences that gather it: it is shown
  * at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's edge).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::MassNpc* npc, s32 i,
                                                              wld::fld::player::Player* mario, math::Vec3& pos) {
     if (!IsRunning()) {
         if (npc->pos.get_z() < -25.2f) {
-            npc->flags &= ~1u;
+            npc->flags &= ~EXTPOSE_FLAG_DispOn;
         }
         return false;
     }
-    npc->flags |= 1;
+    npc->flags |= EXTPOSE_FLAG_DispOn;
     npc->texId = (static_cast<u32>(pouch::g_PouchData->vCount) / 5 + i * i) & 0xf;
     npc->dir = mario->m_Position.get_x() < npc->pos.get_x() ? 90.0f : 270.0f;
     math::Vec3 turned = TurnedOffset(jin_00::g_Seqs[i]);
@@ -400,10 +421,9 @@ static inline s32 FindFreeSlot() {
 }
 
 /**
- * The Boos' frame: each Boo's sequence (Seq::m_Seq) brings it in round Mario (1 to 3), holds it in orbit (4,
- * 5, 9), sticks it to Mario (6, 7; g_HaritukiNum, 20 to hold him), throws it off when his hammer spins
- * (0xb), or gathers it (0x14 to 0x16, Syugo's 20) and blows it away (0x1e, Huttobu's 30); 0x50 and 0x51
- * follow Mario at the end. The centre of the orbit follows Mario once he has moved.
+ * The Boos' frame: each Boo appears round Mario, circles him, floats to him and holds on to him (g_HaritukiNum
+ * counts them; 20 stop him), and is thrown off when his hammer spins. Syugo gathers the Boos in one place, Huttobu
+ * blows them away. The centre of the orbit follows Mario once he has moved.
  */
 void jin_00::updateTeresa() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
@@ -473,23 +493,23 @@ void jin_00::updateTeresa() {
     u32 stickBits = mario->m_Flags->event & (wld::fld::player::EVENT_ENTER | wld::fld::player::EVENT_EXIT);
     bool partnerCommand = IsPartnerCommand();
     s32 soundCount = 0;
-    // FAKE: `i` is declared before the loop, which places its zero after stickBits.
+    // FAKE: `i` is declared before the loop, so that its start value is set after stickBits.
     s32 i;
     for (i = 0; i < num; i++, npc++) {
         // Shared by the cases.
-        // BUG: `turn` is only set in case 5 while the Boo is more than 2 away, and is read without a
+        // BUG: `turn` is only set in SEQ_APPROACH while the Boo is more than 2 away, and is read without a
         // value otherwise.
         math::Vec3 place;
         math::Vec3 diff;
         f32 dist;
         f32 turn;
         s32 tex;
-        // FAKE: only case 2 uses it; made here it counts in the other cases' if-conversion.
+        // FAKE: only SEQ_APPEARED uses it; made here it makes the other cases look larger to the compiler.
         f32 number = static_cast<f32>(i);
         bool full;
         switch (g_Seqs[i].m_Seq) {
-        // FAKE: case 0x16 stands first; the block order steers the register allocator.
-        case 0x16: {
+        // FAKE: SEQ_GATHERED stands first; the order of the cases decides which values the compiler keeps ready.
+        case SEQ_GATHERED: {
             npc->texId = HeldTex(i);
             f32 time = g_Seqs[i].m_Time;
             if ((static_cast<s32>(time) & 7U) == 0) {
@@ -500,7 +520,7 @@ void jin_00::updateTeresa() {
             g_Seqs[i].m_Time = g_Seqs[i].m_Time + 1.0f;
             break;
         }
-        case 0: {
+        case SEQ_WAIT: {
             bool eventFlag = g_EventFlag;
             if (!eventFlag && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_STOP)) {
                 continue;
@@ -519,7 +539,7 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 1: {
+        case SEQ_APPEAR: {
             if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
@@ -541,7 +561,7 @@ void jin_00::updateTeresa() {
             g_EndProcNum++;
             break;
         }
-        case 2: {
+        case SEQ_APPEARED: {
             if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
@@ -554,27 +574,27 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 3:
+        case SEQ_READY:
             if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
             g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
             if (g_Seqs[i].m_Time <= 0.0f) {
-                npc->flags &= ~2u;
+                npc->flags &= ~EXTPOSE_FLAG_Pera;
                 f32 base = static_cast<f32>(i * 30);
                 f32 time = static_cast<f32>(math::Randi(0, 0x7fff) % 11 - 5);
                 g_Seqs[i].m_Time = base + time + 300.0f;
                 g_Seqs[i].m_Seq++;
             }
             break;
-        case 4: {
+        case SEQ_ORBIT: {
             if (!IsRunning()) {
                 if (npc->pos.get_z() < -25.2f) {
-                    npc->flags &= ~1u;
+                    npc->flags &= ~EXTPOSE_FLAG_DispOn;
                 }
                 continue;
             }
-            npc->flags |= 1;
+            npc->flags |= EXTPOSE_FLAG_DispOn;
             npc->texId = HeldTex(i);
             math::Vec3 turned = TurnedOffset(g_Seqs[i]);
             diff = turned;
@@ -597,7 +617,7 @@ void jin_00::updateTeresa() {
                     if (slot >= 0) {
                         g_Seqs[i].m_Time = 100.0f;
                         g_Seqs[i].m_Target = slot;
-                        g_Seqs[i].m_Seq = 9;
+                        g_Seqs[i].m_Seq = SEQ_CALLED;
                         g_UsedSlots[slot] = true;
                     }
                 }
@@ -614,14 +634,14 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 5:
+        case SEQ_APPROACH:
             if (!IsRunning()) {
                 if (npc->pos.get_z() < -25.2f) {
-                    npc->flags &= ~1u;
+                    npc->flags &= ~EXTPOSE_FLAG_DispOn;
                 }
                 continue;
             }
-            npc->flags |= 1;
+            npc->flags |= EXTPOSE_FLAG_DispOn;
             npc->texId = HeldTex(i);
             {
                 math::Vec3 offset;
@@ -645,13 +665,13 @@ void jin_00::updateTeresa() {
                     f32 height = (npc->pos - mario->m_Position).get_y();
                     if (height > -0.2f && height < 1.0f) {
                         if (partnerCommand) {
-                            g_Seqs[i].m_Seq = 6;
+                            g_Seqs[i].m_Seq = SEQ_HESITATE;
                         } else {
                             f32 x = npc->pos.get_x() - mario->m_Position.get_x();
                             g_Seqs[i].m_Offset.set_x(x);
                             g_Seqs[i].m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
                             g_Seqs[i].m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
-                            g_Seqs[i].m_Seq = 7;
+                            g_Seqs[i].m_Seq = SEQ_STICK;
                             if (stickBits == 0) {
                                 g_HaritukiNum++;
                                 if (soundCount < 4) {
@@ -674,7 +694,7 @@ void jin_00::updateTeresa() {
                 UpdateAlpha(g_Seqs[i], turn, mario);
             }
             break;
-        case 6:
+        case SEQ_HESITATE:
             if (!IsRunning()) {
                 continue;
             }
@@ -682,7 +702,7 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
                 g_Seqs[i].m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
                 g_Seqs[i].m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
-                g_Seqs[i].m_Seq = 7;
+                g_Seqs[i].m_Seq = SEQ_STICK;
                 if (stickBits == 0) {
                     g_HaritukiNum++;
                     if (soundCount < 4) {
@@ -695,7 +715,7 @@ void jin_00::updateTeresa() {
                 }
             }
             break;
-        case 7: {
+        case SEQ_STICK: {
             if (!IsRunning()) {
                 continue;
             }
@@ -720,7 +740,7 @@ void jin_00::updateTeresa() {
                 f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
                 f32 scale = side > 0.0f ? 0.75f : 0.3f;
                 f32 base = side > 0.0f ? 0.52f : -0.5f;
-                g_Seqs[i].m_Seq = 0xb;
+                g_Seqs[i].m_Seq = SEQ_FLY;
                 g_Seqs[i].m_Vel.set_z((base + scale * rand) * delta.get_z());
                 g_HaritukiNum--;
                 g_HuttobiNum++;
@@ -728,7 +748,7 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 9: {
+        case SEQ_CALLED: {
             if (!IsRunning()) {
                 continue;
             }
@@ -755,7 +775,7 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
                 if (!full || g_Seqs[i].m_Time <= 0.0f) {
                     s32 rand = math::Randi(0, 0x7fff);
-                    g_Seqs[i].m_Seq = 4;
+                    g_Seqs[i].m_Seq = SEQ_ORBIT;
                     g_Seqs[i].m_Time = static_cast<f32>(rand % 301 + 200);
                     g_UsedSlots[g_Seqs[i].m_Target] = false;
                     g_Seqs[i].m_Target = -1;
@@ -764,7 +784,7 @@ void jin_00::updateTeresa() {
             }
             [[fallthrough]];
         }
-        case 0xb: {
+        case SEQ_FLY: {
             npc->texId = ((pouch::g_PouchData->vCount + i * i) & 3U) + 0x15;
             f32 left = pouch::g_PouchData->fieldTimeStep;
             while (left > 0.0f) {
@@ -776,14 +796,14 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Vel.set_y(g_Seqs[i].m_Vel.get_y() + fall);
                 if (npc->pos.get_y() < -2.0f) {
                     npc->flags = 0;
-                    g_Seqs[i].m_Seq = 99;
+                    g_Seqs[i].m_Seq = SEQ_GONE;
                     break;
                 }
                 left -= dt;
             }
             break;
         }
-        case 0x14: {
+        case SEQ_GATHER_WAIT: {
             npc->texId = HeldTex(i);
             {
                 math::Vec3 turned = TurnedOffset(g_Seqs[i]);
@@ -810,7 +830,7 @@ void jin_00::updateTeresa() {
             }
             g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
             if (g_Seqs[i].m_Time <= 0.0f) {
-                npc->flags = 3;
+                npc->flags = EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
                 g_Seqs[i].m_From.set_x(npc->pos.get_x());
                 g_Seqs[i].m_From.set_y(npc->pos.get_y());
                 g_Seqs[i].m_From.set_z(npc->pos.get_z());
@@ -824,10 +844,10 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 0x15:
+        case SEQ_GATHER:
             npc->texId = HeldTex(i);
             if (g_Seqs[i].m_Rate >= 1.0f) {
-                g_Seqs[i].m_Seq = 0x16;
+                g_Seqs[i].m_Seq = SEQ_GATHERED;
                 snd::se::PlayPos("", "SFX_STG4_TELESA_TOGETHER1", npc->pos.get_x(), npc->pos.get_y(),
                                  npc->pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                 g_EndProcNum++;
@@ -843,7 +863,7 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 0.01f + g_Seqs[i].m_Rate;
             }
             break;
-        case 0x1e: {
+        case SEQ_BLOWN: {
             npc->texId = ((pouch::g_PouchData->vCount + i * i) & 3U) + 0x15;
             f32 left = pouch::g_PouchData->fieldTimeStep;
             bool gone = false;
@@ -856,7 +876,7 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Vel.set_y(g_Seqs[i].m_Vel.get_y() + fall);
                 if (npc->pos.get_y() < s_BasePos.get_y() + -1.0f) {
                     npc->flags = 0;
-                    g_Seqs[i].m_Seq = 99;
+                    g_Seqs[i].m_Seq = SEQ_GONE;
                     gone = true;
                     break;
                 }
@@ -867,7 +887,7 @@ void jin_00::updateTeresa() {
             }
             break;
         }
-        case 0x50: {
+        case SEQ_LIFT: {
             npc->texId = HeldTex(i);
             Seq& seq = g_Seqs[i];
             s32 t = static_cast<s32>(seq.m_Time);
@@ -877,7 +897,7 @@ void jin_00::updateTeresa() {
             npc->pos.set_y(mario->m_Position.get_y() + seq.m_Offset.get_y());
             break;
         }
-        case 0x51: {
+        case SEQ_FLOAT: {
             npc->texId = HeldTex(i);
             f32 bob = math::intplGetValue(4, 1.5f, 5.0f, LengthOf(delta) - 2.0f, 40.0f);
             npc->pos.set_y(bob + (g_Seqs[i].m_Offset.get_y() + bob * SinDeg(g_Seqs[i].m_Rate)));
@@ -931,8 +951,8 @@ static void TikadukuStop() {
     jin_00::Seq* seqs = jin_00::g_Seqs;
     for (s32 i = 0; i < num; i++) {
         jin_00::Seq& seq = seqs[i];
-        if (seq.m_Seq != 10 && seq.m_Seq != 11) {
-            seq.m_Seq = 4;
+        if (seq.m_Seq != jin_00::SEQ_10 && seq.m_Seq != jin_00::SEQ_FLY) {
+            seq.m_Seq = jin_00::SEQ_ORBIT;
             seq.m_Time = 99999.0f;
         }
     }
@@ -956,9 +976,9 @@ static void Turiageru() {
     jin_00::Seq* seqs = jin_00::g_Seqs;
     for (s32 i = 0; i < num; i++) {
         jin_00::Seq& seq = seqs[i];
-        if (seq.m_Seq != 9) {
-            if (seq.m_Seq == 7) {
-                seq.m_Seq = 80;
+        if (seq.m_Seq != jin_00::SEQ_CALLED) {
+            if (seq.m_Seq == jin_00::SEQ_STICK) {
+                seq.m_Seq = jin_00::SEQ_LIFT;
             } else {
                 seq.m_Time = 99999.0f;
             }

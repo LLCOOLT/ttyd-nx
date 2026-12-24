@@ -1,4 +1,5 @@
-// The battle unit data file boss/gesso_right_arm: fixed data for the battle data module.
+// The battle unit data file boss/gesso_right_arm (Blooper's right tentacle): fixed data for the battle
+// data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,7 +28,7 @@ data::BATTLEDATA gesso_right_arm_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gesso_right_arm("ENEMY_GESSO_RIGHT_ARM_BASIC_PARAM", 0x200000,
+data::UNITFIXDATA unit_gesso_right_arm("ENEMY_GESSO_RIGHT_ARM_BASIC_PARAM", UNITATTR_NoSpin,
                                        "ENEMY_GESSO_RIGHT_ARM_REGIST_STATUS", 1, "bossGessoRightArm_parts",
                                        "bossGessoRightArm_init_event", gesso_right_arm_data_table);
 

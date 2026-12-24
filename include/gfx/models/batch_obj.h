@@ -57,7 +57,7 @@ public:
     bool collect(element::Manager& manager, CollectType type) const override;
 
     /** Slots 14 and 15: those of the model drawn, 0 without one. */
-    u32 getDrawFlags() const override;
+    u32 getTriangleCount() const override;
     s32 getShapeCount() const override;
 
     /** Starts a new frame with no instances. */
@@ -75,10 +75,10 @@ public:
     Instance& getInstance(s32 index);
     void setInstanceMaterial(s32 index, const f32* material);
     /**
-     * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `opaqueOnly`
+     * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `sceneryOnly`
      * only when the source model is opaque.
      */
-    void setCullDistance(const char* bonePrefix, f32 distance, bool opaqueOnly);
+    void setCullDistance(const char* bonePrefix, f32 distance, bool sceneryOnly);
     /** Sets Group::m_Flag of the groups whose bone name starts with `bonePrefix`. */
     void setGroupFlag(const char* bonePrefix, bool flag);
 

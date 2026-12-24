@@ -1,4 +1,5 @@
-// gfx::ScreenSpaceObj.
+// gfx::ScreenSpaceObj: a render object that draws one full-screen triangle with its own blend, depth-stencil
+// and rasterizer states.
 
 #include "gfx/screen_space_obj.h"
 
@@ -51,7 +52,7 @@ bool ScreenSpaceObj::destroy() {
     return false;
 }
 
-/** Follows the manager's screen size. */
+/** Takes over the manager's screen size. */
 void ScreenSpaceObj::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;

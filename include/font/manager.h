@@ -1,7 +1,7 @@
 #pragma once
 
-// The game's font manager (font::Manager; RTTI names its member class font::Manager::FontFile).
-// Only the font the message code reads is mapped.
+// The game's font manager (font::Manager; the RTTI names its member class font::Manager::FontFile): the font
+// files of the game's language and the fonts made from pairs of them.
 
 #include "fs/file.h"
 #include "nn/font/font_Font.h"
@@ -83,7 +83,7 @@ struct LanguageFonts {
 const s32 LANGUAGE_FONTS_COUNT = 17;
 
 /** The font files of each language; languages that share a script share files. */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
 extern __attribute__((visibility("hidden"))) const LanguageFonts g_LanguageFonts[LANGUAGE_FONTS_COUNT];
 
 /** The fonts of `language`, or of the first entry for a language the table does not have. */

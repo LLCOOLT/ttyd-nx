@@ -1,7 +1,5 @@
-// The pause menu's main loop, its tabs, sheets and sort window. The Mario, item, log and
-// badge menus are separate units in main (their own throw helpers, lambda numbering and kept arguments):
-// src/ui/hud/win_mario.cpp, win_item.cpp, win_log.cpp. The battle data at the end of the range is in
-// src/wld/btl/data/data.cpp.
+// The pause menu's main loop, its tabs, sheets and sort window, and the sorts of its lists. The menus themselves
+// are in win_mario.cpp, win_party.cpp, win_item.cpp and win_log.cpp (the badge menu and the log).
 
 #include <algorithm>
 #include <cmath>
@@ -65,10 +63,7 @@
 namespace ui {
 namespace hud {
 
-/**
- * The name of the sort window's button `index` of `count` (file-local in main, which passes its result
- * pointer in x0).
- */
+/** The name of the sort window's button `index` of `count`. */
 static std::string winSortButtonName(s32 count, s32 index);
 
 
@@ -92,7 +87,7 @@ inline const char* GetTabSe(s32 menu) {
     }
 }
 
-/** SetMenuPos with x and y read by reference, in the block that stores them. */
+/** Moves the layout of menu `menu` to (x, y, z) once it is built; x and y are read only then. */
 inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
     if (!(static_cast<u32>(menu) > 5) && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -105,7 +100,7 @@ inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
  * Pushes the sheets back and puts the open tab's on top, `timer` frames from its place; then places the two
  * top sheets' menus, flips the sheets with `anim` and plays the tab's sound.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
     for (s32 i = 5; i > 0; i--) {
         wp->sheets[i] = wp->sheets[i - 1];
@@ -114,8 +109,7 @@ __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, con
     top.timer = timer;
     top.menu = wp->tabs[wp->tab].menu;
     winTabSelect(wp, wp->tabs[wp->tab].menu);
-    // FAKE: x's address is held opaque so it stays `&sheets[0] + 4` (the register kept across
-    // winTabSelect) and both loads stay in the store block (ld1 lanes).
+    // FAKE: an empty asm hides the address of x, so that it is not worked out again after winTabSelect.
     const f32* xp = &top.x;
     FAKE_VALUE(xp);
     SetMenuPosRef(top.menu, *xp, wp->sheets[0].y, 0.0f);
@@ -168,7 +162,7 @@ void winTabInit(WinWork* wp) {
 
 namespace {
 
-/** SetMenuPos at a place built by the caller, and the same for a layer that is not a menu. */
+/** Moves the layout of menu `menu` to `pos` once it is built. */
 inline void SetMenuPos(s32 menu, const math::Vec3& pos) {
     if (!(static_cast<u32>(menu) > 5) && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
@@ -208,7 +202,7 @@ inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
         f32 x = at.x;
         f32 y = at.y;
         SetMenuPos(WIN_MENU_LOG, math::Vec3(x, y, z));
-        if (wp->logState == 2 || wp->logState == 10) {
+        if (wp->logState == WIN_LOG_STATE_ENEMY || wp->logState == WIN_LOG_STATE_ENEMY_SORT) {
             SetLayerPos(&g_WinModel.m_LogListEnemy, math::Vec3(x, y, 121.0f));
         }
         break;
@@ -219,14 +213,14 @@ inline void DispSheet(s32 camera, WinWork* wp, s32 sheet) {
     }
 }
 
-/** SetPartLabel with the label read only once the text node is being written. */
+/** Prints a sort button's label on node `node` of part `part`; the label is read only once the node is found. */
 inline void SetSortLabel(Layer* layer, const char* part, const char* node, const WinSortData& data) {
     UI* ui = layer->findUI(part, node);
     if (ui != nullptr) {
         msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer.get();
         writer->StartPrint();
         writer->resetCursor();
-        msg::CalcLabelWidth(writer, data.label);
+        msg::PrintLabel(writer, data.label);
         writer->EndPrint();
     }
 }
@@ -240,7 +234,7 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
     // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
     // still coming in (100), or it is turning over (10, 11).
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 sheet = 5; sheet >= 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
@@ -264,14 +258,14 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
     // The cursor finger, while the menu takes input and the open sheet is in place.
     Layer& finger = g_WinModel.m_CursorFinger;
-    if ((wp->flags & WIN_CLOSING) != 0 || g_WinWork.sheets[0].timer != 100) {
+    if ((wp->flags & WIN_CURSOR_HIDDEN) != 0 || g_WinWork.sheets[0].timer != 100) {
         finger.hideOutOfLine();
     } else {
         if (finger.m_Model != nullptr) {
-            // The place winRootMain slides the finger to (its cursorPosX and cursorPosY).
-            f32 y = wp->mailSaveCursorY - 2.0f;
-            f32 x = wp->mailSaveCursorX + 0.0f + 2.0f;
-            float32x4_t pos = {x, y, wp->logWindowOffset, 0.0f};
+            // The place winRootMain moves the finger to.
+            f32 y = wp->cursorPosY - 2.0f;
+            f32 x = wp->cursorPosX + 0.0f + 2.0f;
+            float32x4_t pos = {x, y, wp->cursorPosZ, 0.0f};
             finger.m_Model->m_Translate = pos;
         }
         finger.show();
@@ -292,9 +286,9 @@ inline s32& TabState(WinTab& t) { return t.state; }
 inline s32& TabTimer(WinTab& t) { return t.timer; }
 /** The step of a sheet. */
 inline s32& SheetStep(WinSheet& s) { return s.step; }
-/** The partners in the party. */
-// FAKE: the first two are counted apart, with opaque values: main reads both flags of the first at once and
-// extends its count before it tests the second.
+/** How many partners are in the party and not away. */
+// FAKE: the first two are counted apart, through empty asms: the original reads both flags of the first at
+// once.
 inline s32 CountParty() {
     const pouch::PouchParty& first = pouch::g_PouchData->party[1];
     bool joined = first.joined;
@@ -374,7 +368,7 @@ s32 winRootExit(WinWork* wp) {
     return wp->useItem != 0 ? -3 : -1;
 }
 
-/** The reset event that ui::hud::Manager also sends (as in hud/manager.cpp). */
+/** The event that resets the scene's drawing, which ui::hud::Manager sends too (hud/manager.cpp). */
 static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
     gfx::SceneDrawEvent ev;
     ev.m_Width = 0.0f;
@@ -390,16 +384,15 @@ static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
 }
 
 /** Where a tab and the help text wait outside the screen. */
-// FAKE: copied whole for the last tab and the text, whose two floats main stores as one constant held in a
-// register.
+// FAKE: a struct, copied whole for the last tab and the text: the original stores the two numbers as one.
 struct AwayPlace {
     f32 x, y;
 };
 static const AwayPlace s_Away = {1000.0f, 1000.0f};
 
 /**
- * The tabs' titles. Main has none for the settings: winRootMain reads one past the end, which is the first
- * word of the sort window's table after it.
+ * The tabs' titles. The settings have none: winRootMain reads one past the end, which is the first word of the
+ * sort window's table after it.
  */
 static const char* const s_TabMsgs[] = {
     "msg_menu_mario", "msg_menu_nakama", "msg_menu_mochimono", "msg_menu_badge", "msg_menu_kiroku",
@@ -411,8 +404,8 @@ s32 winRootMain(WinWork* wp) {
     f32& menuTextY = wp->rootTextY;
     s32& menuTextState = wp->rootTextState;
     s32& menuTextTimer = wp->rootTextTimer;
-    f32& cursorPosX = wp->mailSaveCursorX;
-    f32& cursorPosY = wp->mailSaveCursorY;
+    f32& cursorPosX = wp->cursorPosX;
+    f32& cursorPosY = wp->cursorPosY;
     auto& partyDispCount = wp->marioSkillCount;
 
     switch (wp->state) {
@@ -447,7 +440,7 @@ s32 winRootMain(WinWork* wp) {
         wp->tabs[0].msg = s_TabMsgs[WIN_MENU_MARIO];
         wp->tabCount = 1;
 
-        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's CompareEvent).
+        // FAKE: CompareNo never reads its object, and the original passes none.
         const pouch::GswEvent* event;
         bool haveBadge =
             static_cast<u32>(event->CompareNo(as::string("STG0_17").c_str())) < 2 || CountBadges() > 0;
@@ -504,8 +497,8 @@ s32 winRootMain(WinWork* wp) {
             }
         }
 
-        wp->logWindowOffset = 160.0f;
-        // Kept (possibly original): the loop is unrolled as in main.
+        wp->cursorPosZ = 160.0f;
+        // Kept (possibly original): the loop is unrolled as in the original.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].timer = -1;
@@ -525,9 +518,9 @@ s32 winRootMain(WinWork* wp) {
         menuTextState = 0;
         __builtin_memcpy(&menuTextX, &s_Away, sizeof(s_Away));
         wp->menuText = "";
-        wp->marioWork0 = 0;
+        wp->reserved_230 = 0;
         wp->marioState = 0;
-        wp->marioSkillWork = 0;
+        wp->reserved_238 = 0;
         partyDispCount = 0;
         for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
             if (pouch::g_PouchData->starStones & (1 << i)) {
@@ -547,7 +540,7 @@ s32 winRootMain(WinWork* wp) {
         wp->sortY = -1000.0f;
         wp->sortToX = -1000.0f;
         wp->sortToY = -1000.0f;
-        // Kept (possibly original): the loop is unrolled as in main.
+        // Kept (possibly original): the loop is unrolled as in the original.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 4; i++) {
             wp->sortUsed[i] = false;
@@ -562,22 +555,22 @@ s32 winRootMain(WinWork* wp) {
         case WIN_MENU_PARTY:
             winPartyInit(wp);
             wp->state = WIN_STATE_MENU + WIN_MENU_PARTY;
-            wp->flags |= 0x4000;
+            wp->flags |= WIN_DIRECT_OPEN;
             break;
         case WIN_MENU_ITEM:
             winItemInit(wp);
             wp->state = WIN_STATE_MENU + WIN_MENU_ITEM;
-            wp->flags |= 0x4000;
+            wp->flags |= WIN_DIRECT_OPEN;
             break;
         case WIN_MENU_BADGE:
             winBadgeInit(wp);
             wp->state = WIN_STATE_MENU + WIN_MENU_BADGE;
-            wp->flags |= 0x4000;
+            wp->flags |= WIN_DIRECT_OPEN;
             break;
         case WIN_MENU_LOG:
             winLogInit(wp);
             wp->state = WIN_STATE_MENU + WIN_MENU_LOG;
-            wp->flags |= 0x4000;
+            wp->flags |= WIN_DIRECT_OPEN;
             break;
         }
         winTabInit(wp);
@@ -590,7 +583,7 @@ s32 winRootMain(WinWork* wp) {
         }
         break;
     case WIN_STATE_TABS:
-        if (wp->trigger & (WIN_KEY_B | WIN_KEY_PAD_LEFT)) {
+        if (wp->trigger & (WIN_KEY_B | WIN_KEY_CLOSE)) {
             if (wp->sheets[0].timer == 100) {
                 wp->state = 20;
             }
@@ -662,7 +655,7 @@ s32 winRootMain(WinWork* wp) {
             break;
         case -2:
             wp->state = 20;
-            wp->flags &= ~0x4000;
+            wp->flags &= ~WIN_DIRECT_OPEN;
             break;
         case 1:
             if (lock == 0) {
@@ -698,7 +691,7 @@ s32 winRootMain(WinWork* wp) {
                 if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                     goldCount++;
                 }
-                // FAKE: keeps the address made before the loop (sunk to the call otherwise).
+                // FAKE: another use of `models`, so that its address is computed before the loop.
                 FAKE_USE_VOLATILE(models);
             }
             wld::chr::pera_model::SetEffectEnable(models, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
@@ -711,7 +704,7 @@ s32 winRootMain(WinWork* wp) {
         for (s32 i = 0; i < wp->tabCount; i++) {
             TabState(wp->tabs[i]) = 10;
         }
-        // Kept (possibly original): the loop is unrolled as in main.
+        // Kept (possibly original): the loop is unrolled as in the original.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].timer = 10;
@@ -751,7 +744,7 @@ s32 winRootMain(WinWork* wp) {
             }
         }
         snd::GogoS* gogo = snd::g_GogoS;
-        // FAKE: the stated probability makes this call cold, so that ResetBadgeBGM is not inlined.
+        // FAKE: a branch weight: as a rare call, ResetBadgeBGM is not inlined.
         if (__builtin_expect_with_probability(musicCount <= 0, 1, 0.29)) {
             gogo->ResetBadgeBGM();
         } else {
@@ -887,12 +880,12 @@ s32 winRootMain(WinWork* wp) {
         break;
     case 2: {
         u32 stick = pouch::g_PouchData->stickTrigger;
-        if (stick & 0x100000) {
+        if (stick & WIN_KEY_SUBSTICK_UP) {
             wp->menuTextLine -= 2;
             if (wp->menuTextLine < 0) {
                 wp->menuTextLine = 0;
             }
-        } else if (stick & 0x200000) {
+        } else if (stick & WIN_KEY_SUBSTICK_DOWN) {
             if (wp->menuTextLine / 2 < (wp->menuTextLines + 1) / 2 - 1) {
                 wp->menuTextLine += 2;
             }
@@ -912,14 +905,14 @@ s32 winRootMain(WinWork* wp) {
     }
 
     wp->partyAngle += (wp->partyAngleTo - wp->partyAngle) / 3.0f;
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         wp->itemScrollTo[i] = wp->itemRowHeight * static_cast<f32>(wp->itemTop[i]);
         wp->itemScroll[i] += (wp->itemScrollTo[i] - wp->itemScroll[i]) * 0.5f;
     }
     winMailListScroll(wp, &wp->mailScroll, &wp->mailCursor, wp->mailTop, wp->mailSelect);
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         f32 target = static_cast<f32>(wp->badgeTop[i] * 72);
@@ -942,7 +935,7 @@ s32 winRootMain(WinWork* wp) {
                 ended = (anim == nullptr || anim->isEnd());
             }
             if (ended) {
-                g_WinWork.flags &= ~WIN_CLOSING;
+                g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
                 wp->sortBusy = 2;
             }
         }
@@ -963,13 +956,13 @@ s32 winRootMain(WinWork* wp) {
         f32 toX = wp->sortToX;
         f32 toY = wp->sortToY;
         f32 sortY = wp->sortY;
-        // FAKE: gives main's registers for the two places.
+        // FAKE: an empty asm: it decides which registers the two places get.
         FAKE_VALUE_FP(sortY);
         f32 sortX = wp->sortX;
         if (state < 20) {
             f32 x = wp->cursorX;
             f32 y = wp->cursorY;
-            if (!(wp->flags & 0x4000)) {
+            if (!(wp->flags & WIN_DIRECT_OPEN)) {
                 for (s32 i = 0; i < step; i++) {
                     cursorPosX += x - cursorPosX;
                     cursorPosY += (y + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
@@ -1063,7 +1056,7 @@ s32 winCompKindItem(const void* a, const void* b) {
     return CompareKind(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
 
-/** The same. */
+/** Orders two items by kind, as winCompKindItem does. */
 s32 winCompKindItem2(const void* a, const void* b) {
     return CompareKind(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
@@ -1073,7 +1066,7 @@ s32 winCompKindBadge(const void* a, const void* b) {
     return CompareKind(static_cast<const WinBadgeEntry*>(a)->id, static_cast<const WinBadgeEntry*>(b)->id);
 }
 
-/** The same, last to first. */
+/** Orders two entries of the badge menu's list by kind, last to first. */
 s32 winCompKindBadgeReverse(const void* a, const void* b) {
     return CompareKindReverse(static_cast<const WinBadgeEntry*>(a)->id,
                               static_cast<const WinBadgeEntry*>(b)->id);
@@ -1084,7 +1077,7 @@ s32 winCompKindItemReverse(const void* a, const void* b) {
     return CompareKindReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
 
-/** The same. */
+/** Orders two items by kind, last to first, as winCompKindItemReverse does. */
 s32 winCompKindItemReverse2(const void* a, const void* b) {
     return CompareKindReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
@@ -1129,7 +1122,7 @@ s32 winCompNameBadge(const void* a, const void* b) {
     return CompareName(static_cast<const WinBadgeEntry*>(a)->id, static_cast<const WinBadgeEntry*>(b)->id);
 }
 
-/** The same, last to first. */
+/** Orders two entries of the badge menu's list by name, last to first. */
 s32 winCompNameBadgeReverse(const void* a, const void* b) {
     return CompareNameReverse(static_cast<const WinBadgeEntry*>(a)->id,
                               static_cast<const WinBadgeEntry*>(b)->id);
@@ -1209,10 +1202,8 @@ inline u32 MailKindOrder(const wld::fld::data::UIMailData* data) {
 
 }  // namespace
 
-/**
- * Writes a letter's title in UTF-8, or nothing when it has none. Outside the anonymous namespace: an internal
- * helper would get `data->title` loaded at the call (argument promotion), before the manager.
- */
+/** Writes a letter's title in UTF-8, or nothing when it has none. */
+// Not in the anonymous namespace: the compiler would then read the title before the manager.
 inline void GetMailTitle(char* out, s32 size, const wld::fld::data::UIMailData* data) {
     msg::Manager* manager = msg::g_Manager;
     u16 text[0x400];
@@ -1284,7 +1275,7 @@ s32 winCompMailName(const void* a, const void* b) {
     return -(mailA->order < mailB->order);
 }
 
-/** The same, last to first. */
+/** Orders two letters by kind, then by title, last to first. */
 s32 winCompMailNameReverse(const void* a, const void* b) {
     const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
     const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
@@ -1332,7 +1323,7 @@ s32 winCompMailOrder(const void* a, const void* b) {
     return -(mailA->order < mailB->order);
 }
 
-/** The same, last to first. */
+/** Orders two letters by arrival, last to first. */
 s32 winCompMailOrderReverse(const void* a, const void* b) {
     const WinMailEntry* mailA = static_cast<const WinMailEntry*>(a);
     const WinMailEntry* mailB = static_cast<const WinMailEntry*>(b);
@@ -1443,7 +1434,7 @@ s32 winCompNameItem(const void* a, const void* b) {
     return CompareName(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
 
-/** The same, last to first. */
+/** Orders two items by name, last to first. */
 s32 winCompNameItemReverse(const void* a, const void* b) {
     return CompareNameReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
@@ -1453,7 +1444,7 @@ s32 winCompNameItem2(const void* a, const void* b) {
     return CompareName(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
 
-/** The same, last to first. */
+/** Orders two items by name, last to first, as winCompNameItemReverse does. */
 s32 winCompNameItemReverse2(const void* a, const void* b) {
     return CompareNameReverse(*static_cast<const s16*>(a), *static_cast<const s16*>(b));
 }
@@ -1477,12 +1468,11 @@ void winSortLogBadgeAiueo(WinWork* wp) {
 /** Sorts the log's recipe list by name. */
 void winSortLogFoodAiueo(WinWork* wp) {
     bool desc = wp->sortDescending != 0;
-    // IsSortTableLanguage as a bit test (languages 6, 7, 11, 15 and 16).
-    // FAKE: the switch gives two lookup
-    // tables of the compare functions; main tests the language as one bitmap and picks with csel.
+    // FAKE: IsSortTableLanguage as a test of one bit for each language (6, 7, 11, 15 and 16); its switch would
+    // become a table of the compare functions.
     u32 lang = sys::g_Language - 6;
     bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
-    // SortItemList written out: the count is read before the compare functions are picked, as in main.
+    // SortItemList written out: the count is read before the compare functions are chosen.
     s32 n = wp->logFoodCount;
     QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse2;
     QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
@@ -1602,8 +1592,7 @@ inline const char* GetMonosiriPlaceLabel(const char* kind) {
     if (index != 0) {
         return g_MonosiriPlaces[index].label;
     }
-    // FAKE: main tests the data again after the place index; without the opaque value the null path is
-    // jump-threaded through a second GetMonosiriPlaceIndex call.
+    // FAKE: an empty asm hides `data`, so that it is tested again after the place's index.
     FAKE_VALUE(data);
     if (data != nullptr && data->place != nullptr) {
         return data->place;
@@ -1774,12 +1763,12 @@ void winScrollBar(BindModel* model, s32 top, s32 count, s32 visible, std::string
     StopAnimAt(model, 1, ratio);
 }
 
-/** Plays the animation `name`_Type_`type` of `model`. */
+/** Plays the animation `name`_Type_`type` of `model`: the look of a scroll bar or gauge. */
 void winPlayTypeAnim(BindModel* model, const std::string& name, const std::string& type) {
     model->m_Obj->m_AnimSet->play((name + "_Type_" + type).c_str(), 0, 0);
 }
 
-/** The same for the part on locator `part` of menu `menu` (null: the menu's own layout). */
+/** Sets the scroll bar `name` on locator `part` of menu `menu` (null: the menu's own layout); see winScrollBar. */
 void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 count, s32 visible,
                       std::string name) {
     winScrollBar(winGetMenuModel(wp, menu, part), top, count, visible, name);
@@ -1793,7 +1782,7 @@ static std::string winSortButtonName(s32 count, s32 index) {
 namespace {
 
 /** Closes the sort window, with its sound. */
-// FAKE: always_inline: shared body inlined into winSortCheck while winSortClose stays out of line.
+// FAKE: always_inline: winSortCheck has this in place, while winSortClose stays a function.
 __attribute__((always_inline)) inline void SortCloseBody() {
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort != nullptr) {
@@ -1805,8 +1794,7 @@ __attribute__((always_inline)) inline void SortCloseBody() {
 }  // namespace
 
 /** Closes the sort window. */
-// FAKE: noinline: main keeps winSortClose out of line in winItemMain/winLogMain/ winBadgeMain, while
-// winSortCheck still inlines SortCloseBody.
+// FAKE: noinline: the original calls it as a function from the menus.
 __attribute__((noinline)) void winSortClose(WinWork* wp) {
     SortCloseBody();
 }
@@ -1899,7 +1887,7 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
     wp->sortToX = x;
     wp->sortY = y;
     wp->sortToY = y;
-    g_WinWork.flags |= WIN_CLOSING;
+    g_WinWork.flags |= WIN_CURSOR_HIDDEN;
     wp->sortX = -1000.0f;
     wp->sortBusy = 1;
     Layer* sort = g_Manager->findBind("Wdw_Sort");
@@ -1929,16 +1917,12 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
         }
         sort->playPartAnim(name, checkAnim, 1, false, false, false);
     }
-    // Called here, not through PlayMenuSe: the inlined helper's Fade temporary shares the button
-    // string's stack slot, where the original gives that slot to the call's VoiceHandle.
+    // Called here, not through PlayMenuSe: that would change the original's stack layout.
     snd::se::Play("", "SE_SYS_Menu_Sort_In", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-/**
- * The sound of a sort. Inlined as one call: its Fade temporaries get lifetime markers around the whole call,
- * so they stay apart from each other and the first two share the chosen and button strings' slots.
- */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Plays the sound of a sort, by the menu and list that is sorted. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline void winSortSe(WinWork* wp) {
     switch (wp->sheets[0].menu) {
     case WIN_MENU_ITEM:
@@ -1980,7 +1964,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
                 }
             }
             if (badges == 0) {
-                g_WinWork.flags |= WIN_CLOSING;
+                g_WinWork.flags |= WIN_CURSOR_HIDDEN;
             }
         }
         wp->sortBusy = 0;
@@ -2022,7 +2006,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
             break;
         }
         sorted = true;
-    } else if (trigger & WIN_KEY_PAD_LEFT) {
+    } else if (trigger & WIN_KEY_CLOSE) {
         wp->sortBusy = 0;
         wp->sortToX = -600.0f;
     }
@@ -2056,7 +2040,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
                 ended = anim == nullptr || anim->isEnd();
             }
             if (ended) {
-                winLogStoneCenterSet(wp, sort->getLocatorPos(chosen.c_str(), "Lct_C_"));
+                winCursorPosSet(wp, sort->getLocatorPos(chosen.c_str(), "Lct_C_"));
             }
         }
         winExplainSet(wp, 0, g_WinSortData[wp->sortKind][wp->sortCursor].msg, "", "", -1);

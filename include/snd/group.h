@@ -68,8 +68,7 @@ public:
 
     /** A pushed level of the sound heap. */
     struct Level {
-        // FAKE: the volatile stores keep the clears of heapLevel, loadFlags and fileCount apart from
-        // those of their neighbours; always_inline keeps the constructor in its callers.
+        // FAKE: volatile stores, so that the clears of heapLevel, loadFlags and fileCount stay apart from the others.
         struct VolatileZero {
             __attribute__((always_inline)) VolatileZero(s32& x) { *reinterpret_cast<volatile s32*>(&x) = 0; }
         };
@@ -82,7 +81,7 @@ public:
                 }
             }
         };
-        // FAKE: always_inline: keeps Level() inlined in Group::Group and Group::Create.
+        // FAKE: always_inline: the game has a copy at every use.
         __attribute__((always_inline))
         Level() : heapLevelInit(heapLevel), zero256(loadFlags), data(), sizes(), fileCountInit(fileCount) {}
 

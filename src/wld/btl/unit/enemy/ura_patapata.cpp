@@ -1,4 +1,4 @@
-// The battle unit data file enemy/ura_patapata: fixed data for the battle data module.
+// The battle unit data file enemy/ura_patapata (Shady Paratroopa): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -23,8 +23,9 @@ data::BATTLEDATA ura_pata_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_ura_pata("ENEMY_URA_PATA_BASIC_PARAM", 0x40004, "ENEMY_URA_PATA_REGIST_STATUS", 1,
-                                "uraPatapata_parts", "uraPatapata_init_event", ura_pata_data_table);
+data::UNITFIXDATA unit_ura_pata("ENEMY_URA_PATA_BASIC_PARAM", UNITATTR_Fly | UNITATTR_Leader,
+                                "ENEMY_URA_PATA_REGIST_STATUS", 1, "uraPatapata_parts", "uraPatapata_init_event",
+                                ura_pata_data_table);
 
 }  // namespace enemy
 }  // namespace unit

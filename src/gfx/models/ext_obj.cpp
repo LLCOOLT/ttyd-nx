@@ -1,4 +1,5 @@
-// gfx::models::ExtObj.
+// gfx::models::ExtObj: a model that is also drawn as many instances (one constant buffer of matrices per
+// instance set) and with extra shader passes of its own.
 
 #include "gfx/models/ext_obj.h"
 
@@ -29,7 +30,7 @@
 extern "C" {
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
                                                      NVNbufferAddress buffer, unsigned long size);
-/** Calls the NVN function through its pointer. */
+/** Binds a vertex buffer. */
 inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
                                              unsigned long size) {
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
@@ -61,10 +62,7 @@ static bool IsShadowDrawPass(u32 drawPass) {
     }
 }
 
-/**
- * The point `v` transformed by the rows of `m` (nn::util::neon::VectorTransform with whole-vector
- * multiplies).
- */
+/** The point `v` transformed by the rows of `m`. */
 static inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t r = vmulq_f32(vdupq_laneq_f32(v, 0), m.val[0]);
     r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
@@ -90,7 +88,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
     if (!hasShadow) {
         return true;
     }
-    if (type == 9) {
+    if (type == COLLECT_TYPE_DEFAULT) {
         {
             element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
                 const_cast<ExtObj*>(this)->draw(buffer);
@@ -98,20 +96,20 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             element::ElementArg arg;
             arg.m_Name = m_Name;
             arg.m_CollectType = element::COLLECT_DEFAULT;
-            arg.m_Pass = 0;
-            arg.m_Priority = 0x40;
+            arg.m_CullMode = 0;
+            arg.m_RenderFlags = 0x40;
             arg.m_Flags = m_ReflectionFlags;
             arg.m_Depth = m_ElementDepth;
             manager.add(std::move(draw), arg);
         }
-        // FAKE: the two loops build their elements' arguments in one buffer, and the two addresses are formed
-        // ahead of the loops (the assumptions are no code): the original keeps them in registers over both.
+        // FAKE: the two loops build their elements' arguments in the same buffer; __builtin_assume makes no
+        // code.
         alignas(element::ElementArg) u8 argBuffer[sizeof(element::ElementArg)];
         element::ElementArg* instanceArg = reinterpret_cast<element::ElementArg*>(argBuffer);
         auto setIt = m_InstanceSets.begin();
         auto setEnd = m_InstanceSets.end();
+        __builtin_assume_aligned(&instanceArg->m_RenderFlags, 4);
         __builtin_assume_aligned(&instanceArg->m_Priority, 4);
-        __builtin_assume_aligned(&instanceArg->m_SortOffset, 4);
         for (; setIt != setEnd; ++setIt) {
             const InstanceSet& set = *setIt;
             const InstanceSet* instances = &set;
@@ -123,8 +121,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             if (matrices == nullptr) {
                 continue;
             }
-            // FAKE: two empty asms, no code: they make the manager's live range in the register allocator
-            // just long enough to be the one that gives up its register, as in the original.
+            // FAKE: FAKE_BARRIER has no effect; it decides which value is kept on the stack.
             FAKE_BARRIER();
             FAKE_BARRIER();
             s32 shapeCount = m_G3dModel.GetShapeCount();
@@ -152,24 +149,23 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
-                        // FAKE: the copy loads the set's capture before the shape index, as the original
-                        // does.
+                        // FAKE: the set is read before the shape index.
                         const InstanceSet* set = instances;
                         drawInstance(buffer, shapeIndex, set, index);
                     };
                     element::ElementArg& arg = *new (argBuffer) element::ElementArg();
                     arg.m_Name = m_Name;
                     arg.m_Position = &pos;
-                    arg.m_Pass = material->m_CullMode;
+                    arg.m_CullMode = material->m_CullMode;
                     arg.m_CollectType = element::COLLECT_LAYER;
-                    arg.m_SortIndex = m_TranslucencyRenderOrder;
-                    arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
+                    arg.m_SortOrder = m_TranslucencyRenderOrder;
+                    arg.m_BlendType = (m_OpaqueMaterials & matBit) ? element::BLEND_TYPE_OPAQUE
+                                                                   : element::BLEND_TYPE_TRANSLUCENT;
                     manager.add(std::move(draw), arg);
                 }
             }
         }
-        // FAKE: a no-code assumption that makes the test before the second loop too long for jump
-        // threading: the original still tests the second loop when there is no set for the first.
+        // FAKE: __builtin_assume makes no code; it keeps the test before the second loop.
         const InstanceSet* firstSet = m_InstanceSets.data();
         const InstanceSet* endSet = firstSet + m_InstanceSets.size();
         __builtin_assume(firstSet <= endSet);
@@ -207,16 +203,16 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     element::ElementArg& arg = *new (argBuffer) element::ElementArg();
                     arg.m_Name = m_Name;
                     arg.m_Position = &pos;
-                    arg.m_Pass = material->m_CullMode;
+                    arg.m_CullMode = material->m_CullMode;
                     arg.m_CollectType = element::COLLECT_LAYER;
-                    arg.m_SubType = 2;
-                    arg.m_SortIndex = m_TranslucencyRenderOrder;
+                    arg.m_BlendType = element::BLEND_TYPE_TRANSLUCENT;
+                    arg.m_SortOrder = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
                 }
             }
             set.m_Matrices->unmap();
         }
-    } else if (type <= 2) {
+    } else if (type <= COLLECT_TYPE_SHADOW_CASCADE_2) {
         if (!m_CastShadow) {
             return true;
         }
@@ -231,23 +227,23 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             return true;
         }
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
-            drawShapes(buffer, static_cast<ModelShaderType>(0x25));
+            drawShapes(buffer, MODEL_SHADER_AUTO);
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
-        arg.m_Pass = 0;
+        arg.m_CullMode = 0;
         manager.add(std::move(draw), arg);
-    } else if (type == 0x15) {
+    } else if (type == COLLECT_TYPE_PERA_SHADOW) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
-            drawShapes(buffer, static_cast<ModelShaderType>(0x17));
+            drawShapes(buffer, MODEL_SHADER_PERA_SHADOW);
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
-        arg.m_Pass = 0;
+        arg.m_CullMode = 0;
         manager.add(std::move(draw), arg);
     }
     return true;
@@ -264,7 +260,8 @@ void ExtObj::calc() {
 void ExtObj::calcView(const void* view) {
     const CalcViewArg* arg = static_cast<const CalcViewArg*>(view);
     s32 type = arg->m_Type;
-    if (type == 1 || (type >= 7 && type <= 9)) {
+    if (type == CalcViewArg::TYPE_CASTER_BOUNDS_1 ||
+        (type >= CalcViewArg::TYPE_CASTER_BOUNDS_7 && type <= CalcViewArg::TYPE_CASTER_BOUNDS_9)) {
         // A paper shadow that casts is drawn by its own pass.
         if (g_Manager->m_Renderer->m_HasPeraShadow) {
             PeraShadowComponent* shadow = FindComponent<PeraShadowComponent>(this);
@@ -272,14 +269,15 @@ void ExtObj::calcView(const void* view) {
                 return;
             }
         }
-    } else if (type != 0xc) {
+    } else if (type != CalcViewArg::TYPE_PERA_SHADOW) {
         return;
     }
-    if (type == 1 || (type >= 7 && type <= 9)) {
+    if (type == CalcViewArg::TYPE_CASTER_BOUNDS_1 ||
+        (type >= CalcViewArg::TYPE_CASTER_BOUNDS_7 && type <= CalcViewArg::TYPE_CASTER_BOUNDS_9)) {
         if (!m_CastShadow) {
             return;
         }
-    } else if (type != 0xc) {
+    } else if (type != CalcViewArg::TYPE_PERA_SHADOW) {
         return;
     }
     for (s32 i = 0; i < m_InstanceCount; i++) {
@@ -304,7 +302,7 @@ void ExtObj::calcView(const void* view) {
     }
 }
 
-/** The instances are drawn with their own shape setup and materials: nothing here. */
+/** Nothing to do: the instances are drawn with their own shape setup and materials. */
 void ExtObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {}
 
 /** Nothing to bind: draw binds each instance set's own materials. */
@@ -474,8 +472,7 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
             set.m_MaterialBlocks[j].initialize(m_InstanceMemory, m_G3dModel.GetMaterial(j)->GetMaterialBlockSize());
         }
         set.m_ShapeVisible.reset(new bool[m_G3dModel.GetShapeCount()]());
-        // FAKE: an assumption without code: the heap manager is read before the materials are counted, as in
-        // the original.
+        // FAKE: __builtin_assume makes no code; the heap manager is read before the materials are counted.
         __builtin_assume(mem::g_Manager != nullptr);
         set.m_Textures.reset(new std::vector<nn::g3d::TextureRef>[m_G3dModel.GetMaterialCount()]());
         set.m_Samplers.reset(new std::vector<InstanceSet::SamplerRef>[m_G3dModel.GetMaterialCount()]());
@@ -599,8 +596,7 @@ void ExtObj::calcWorld() {
 
         if (!set.m_PlayAnime) {
             ModelAnim* anim = set.m_AnimSet->m_Anims[0].get();
-            // FAKE: the constant_p test (always true) goes away only in the link; until then RewindAnim's
-            // null test is not folded with isEnd()'s.
+            // FAKE: the last test is always true; it keeps the null test inside RewindAnim.
             if (anim != nullptr && anim->isEnd() &&
                 !__builtin_constant_p(reinterpret_cast<uintptr_t>(anim->m_FrameCtrl))) {
                 RewindAnim(anim);
@@ -865,15 +861,13 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
                 continue;
             }
             if (prevMatIndex != matIndex) {
-                // FAKE: opaque copies of shaderType and the first member pointer keep the select in the loop
-                // (LICM hoists it otherwise) and the alt offset's mov before the test; the original selects the field
-                // offset here, not the address.
+                // FAKE: the two members are chosen by their offsets, through values that FAKE_VALUE hides; no
+                // effect on the result.
                 std::vector<std::shared_ptr<Shader>> ExtObj::*altShaders = &ExtObj::m_AltShaders;
                 u32 type = shaderType;
                 FAKE_VALUE2_VOLATILE(type, altShaders);
                 bool alt = (type & 1) != 0;
-                // FAKE: a second (no-code) use of the condition, so InstCombine keeps the original's csel ne
-                // (it flips a one-use icmp ne to eq).
+                // FAKE: __builtin_assume makes no code; it decides how the condition is tested.
                 __builtin_assume(alt || (shaderType & 1) == 0);
                 std::vector<std::shared_ptr<Shader>> ExtObj::*shaders =
                     alt ? altShaders : &ExtObj::m_BaseShaders;
@@ -941,14 +935,14 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
             const ExtraSampler* entry = found->second.get();
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
-        // FAKE: the texture goes in as a fresh copy, stored at the call.
+        // FAKE: the texture's slot is copied at the call.
         util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot), samplerSlot, program, i);
     }
 }
 
 /** Draws every shape with shader `shaderType`. */
 void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const {
-    (shaderType != 0x17 ? m_ShadowShader : m_PeraShadowShader)->m_Program->Load(&buffer.current());
+    (shaderType != MODEL_SHADER_PERA_SHADOW ? m_ShadowShader : m_PeraShadowShader)->m_Program->Load(&buffer.current());
     for (const InstanceSet& set : m_InstanceSets) {
         if (set.m_ShadowCount < 1) {
             continue;
@@ -1018,7 +1012,6 @@ void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceS
             skeleton->GetMtxBlockSize());
     }
 
-    // The shape's material index is read again from the shape at each use.
     m_InstanceShaders[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_Program->Load(
         &buffer.current());
 

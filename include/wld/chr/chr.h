@@ -1308,7 +1308,7 @@ public:
     bool hasMotion();
     /** Helpers of the members above. */
     const Motion* findMotion() const;
-    void selectObj(const AnimeEntry* anime, s32 index);
+    util::HandlePtr* selectObj(const AnimeEntry* anime, s32 index);
 
     std::unique_ptr<ModelSet> m_Set;   // 0x000: owned
     Variant m_Variants[8];             // 0x008

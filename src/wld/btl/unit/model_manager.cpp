@@ -14,7 +14,7 @@ namespace wld {
 namespace btl {
 namespace unit {
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 
 /** Inlined into ModelManager::entry. */
@@ -99,7 +99,7 @@ ModelHandle ModelManager::entry(const char* name, const char* file) {
     return ModelHandle(model);
 }
 
-/** The chr as a battle model, or null when it is none (KindCast with the failed walk tested first). */
+/** The character as a battle model, or null when it is none (chr::KindCast, written another way). */
 static inline Model* CastToModel(chr::Chr* chr) {
     if (chr != nullptr) {
         const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
@@ -118,7 +118,7 @@ static inline Model* CastToModel(chr::Chr* chr) {
     return nullptr;
 }
 
-/** Whether the chr is in the scene and ready (not removed). */
+/** Whether the character is set up and not being removed. */
 static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }

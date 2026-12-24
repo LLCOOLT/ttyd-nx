@@ -1,4 +1,4 @@
-// The gauge display of an action command that mashes a button (unit wld/btl/ui/ui_air_gauge).
+// The gauge display of an action command that mashes a button.
 
 #include "wld/btl/ui/ui_air_gauge.h"
 
@@ -115,7 +115,7 @@ void UIAirGauge::drawAC() {
             }
             m_Gauge->setLocatorScale("Step1", 1.0f, 1.0f, 1.0f);
             m_Step = 0;
-            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             m_Gauge->show();
 
             if (ac->m_Result == AC_RESULT_SUCCESS) {

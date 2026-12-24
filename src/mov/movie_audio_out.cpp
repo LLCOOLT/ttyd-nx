@@ -80,8 +80,7 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
             memset(resampled, 0, resampledSize);
-            // FAKE: the first buffer divides by the byte size read for frameBytes, the others
-            // reread m_SampleByteSize (the original reuses the first read only on the peeled first pass).
+            // FAKE: the first buffer uses the size read before the loop, the others read it again.
             s32 inCount = dataSize / (i == 0 ? sampleByteSize : (s32)m_SampleByteSize);
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
                                               (const int16_t*)data, inCount);

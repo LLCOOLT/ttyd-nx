@@ -90,7 +90,6 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
     as::Context::current()->done();
 }
 
-
 /** The script API of namespace `yuu_02`. */
 static as::RegisterGlobalFunction s_getPlayCount("yuu_02", asFUNCTION(getPlayCount), "int getPlayCount()");
 static as::RegisterGlobalFunction s_setPlayCount("yuu_02", asFUNCTION(setPlayCount), "void setPlayCount(int v)");

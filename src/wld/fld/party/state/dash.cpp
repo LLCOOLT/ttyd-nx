@@ -66,7 +66,7 @@ void Dash::update(Party* party) {
         }
         party->changeState(STATE_STAY);
     } else if ((mario != nullptr && IsMarioBusy(mario)) || !party->m_FollowReset.get() ||
-               party->m_LostLevel == 2) {
+               party->m_LostLevel == LOST_LEVEL_LOST) {
         party->changeState(STATE_STAY);
     } else {
         f32 distance = party->m_TargetDistance;

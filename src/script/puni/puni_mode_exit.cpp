@@ -1,4 +1,4 @@
-// The exit mode of the punis (PUNI_MODE_EXIT): a puni walks to the near end of the link it
+// The exit mode of the Punies (PUNI_MODE_EXIT): a Puni walks to the near end of the link it
 // leaves by, then to the far end (shrinking on the maps with side links), and is put away below
 // the map.
 
@@ -21,7 +21,8 @@ inline math::Vec3 FlatDirection(const math::Vec3& v) {
     f32 lengthSquared;
     float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, v._v, 3));
     float32x4_t flat = nn::util::neon::VectorZeroW(vsetq_lane_f32(0.0f, dir, 1));
-    // FAKE: keeps the w clear that main does before the PUNI_EXIT_SPEED2 multiply (InstCombine drops it).
+    // FAKE: no code; keeps the clearing of the fourth component before the multiplication by
+    // PUNI_EXIT_SPEED2.
     FAKE_VALUE_FP(flat);
     return math::Vec3(flat);
 }
@@ -41,7 +42,7 @@ inline math::Vec3 ScaleF(const math::Vec3& v, f32 f) {
 /** One frame of leaving the map, to the near end of the link and then to the far end. */
 void puniModeExit(Puni* puni) {
     switch (puni->m_SubMode) {
-    case 0: {
+    case 0: {  // to the near end
         PuniSystem* system = g_PuniSystem;
         if (system->m_MapFlags & PUNIGP_FLAG_PIPE) {
             puni->m_ExitShrink = true;
@@ -74,7 +75,7 @@ void puniModeExit(Puni* puni) {
         }
         break;
     }
-    case 1: {
+    case 1: {  // to the far end
         PuniSystem* system = g_PuniSystem;
         if (system->m_MapFlags & PUNIGP_FLAG_PIPE_YOKO) {
             f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);

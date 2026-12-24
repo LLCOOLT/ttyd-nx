@@ -15,7 +15,7 @@ void DisposPrepare::exit(Npc* npc) {}
 
 /** Runs the init script and waits for it in the next state. */
 void DisposPrepare::update(Npc* npc) {
-    npc->runAction(ACTION_TYPE_INIT, npc->m_ActionStopMode);
+    npc->runAction(ACTION_TYPE_INIT, npc->m_ActionRunCtrl);
     npc->m_InitActionRun = true;
     npc->changeState(NPC_STATE_PREPARE, true);
 }

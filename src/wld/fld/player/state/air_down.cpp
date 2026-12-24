@@ -117,8 +117,7 @@ void AirDown::enter(Player* player) {
     g_MoveWork.fallStartPos = pos;
 
     if (!player->isAnime("下から叩く") && !player->isAnime("紙解除")) {
-        // FAKE: keeps SimplifyCFG from folding the airborne test into the second isAnime's result,
-        // so jump threading sends both of its false paths straight to the test.
+        // FAKE: keeps the test of the air apart from the result of the second isAnime.
         FAKE_BARRIER_VOLATILE();
         if (!(statusFlags & chr::STATUS_AIRBORNE)) {
             if (player->isYoshiRide() &&
@@ -284,7 +283,7 @@ void AirDown::update(Player* player) {
     u32 disabled = player->m_Key.disabled;
     if (start) {
         player->m_StateManager->change(STATE_HIP_ATTACK);
-    } else if ((player->m_Key.keys.trigger & BUTTON_HIP_ATTACK) && !(disabled & BUTTON_HIP_ATTACK)) {
+    } else if ((player->m_Key.keys.trigger & KEY_HIP_ATTACK) && !(disabled & KEY_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
     if (IsKoopaFeetInWater(player) && !m_Once) {
@@ -329,8 +328,8 @@ void AirDown::postCollision(Player* player) {
             player->updateDispModel(false);
         }
         // The slippery grounds keep the slide of the last frames.
-        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
-        bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
+        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
+        bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
         bool slide = ice || flags.m_SlideAlways;
         bool keep = slide && !flags.m_NoSlide;

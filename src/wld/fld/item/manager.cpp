@@ -83,13 +83,13 @@ Action* Manager::getAction(s32 type) {
     static action::IconAction s_IconAction;
     static action::PouchAction s_PouchAction;
     static action::KeyItemAction s_KeyItemAction;
-    if (type == 5 || type == 6) {
+    if (type == ITEM_TYPE_BADGE || type == ITEM_TYPE_TRASH) {
         return &s_PouchAction;
     }
-    if (type == 4) {
+    if (type == ITEM_TYPE_KEY_ITEM) {
         return &s_KeyItemAction;
     }
-    if (type == 3) {
+    if (type == ITEM_TYPE_POUCH) {
         return &s_PouchAction;
     }
     return &s_IconAction;
@@ -131,7 +131,7 @@ bool Manager::isDisposGot(const DisposData* dispos) {
     return pouch::g_Switch->getGswf(MakeDisposGetFlag(dispos->map, dispos->name).c_str());
 }
 
-// FAKE: `used` keeps the table out of RelLookupTableConverter (one use), so it stays absolute 8-byte entries as main.
+// FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_ItemStateNames[ITEM_STATE_NUM] = {
     "EntryWait", "WaitOrder",      "Entry",          "Bound",     "EscapeBound", "Fall",
     "Rise",      "WaterFall",      "Wait",           "Reaction",  "AroundReaction",
@@ -197,7 +197,7 @@ void Manager::drawDebugName() {
                 text += "State[";
                 text += s_ItemStateNames[static_cast<u32>(item->m_StateManager->m_Current->m_Id)];
                 text += "]";
-            } else if (item->m_VanishState == 1) {
+            } else if (item->m_VanishType == VANISH_TYPE_TIME) {
                 std::string vanish;
                 if (GetVanishTime(item, vanish)) {
                     text += "\n";
@@ -211,15 +211,15 @@ void Manager::drawDebugName() {
     }
 }
 
-s32 GetCollectState(const ItemData* data) {
+s32 GetItemType(const ItemData* data) {
     switch (data->kind) {
     case ITEM_KIND_IMMEDIATELY:
-        return 1;
+        return ITEM_TYPE_IMMEDIATELY;
     case ITEM_KIND_KEY_NORMAL:
     case ITEM_KIND_KEY_KEY:
     case ITEM_KIND_KEY_STAGE:
     case ITEM_KIND_KEY_STARSTONE:
-        return 4;
+        return ITEM_TYPE_KEY_ITEM;
     case ITEM_KIND_USE_NORMAL:
     case ITEM_KIND_USE_ATTACK:
     case ITEM_KIND_USE_DEFENCE:
@@ -227,41 +227,39 @@ s32 GetCollectState(const ItemData* data) {
     case ITEM_KIND_USE_RECOVERY:
     case ITEM_KIND_USE_OTHER:
     case ITEM_KIND_USE_COOK:
-        return 3;
+        return ITEM_TYPE_POUCH;
     case ITEM_KIND_TRASH:
-        return 6;
+        return ITEM_TYPE_TRASH;
     case ITEM_KIND_BADGE_JUMP:
     case ITEM_KIND_BADGE_HAMMER:
     case ITEM_KIND_BADGE_COMMAND:
     case ITEM_KIND_BADGE_PARAM:
     case ITEM_KIND_BADGE_STATUS:
     case ITEM_KIND_BADGE_OTHER:
-        return 5;
-    case 20:
-        return 2;
+        return ITEM_TYPE_BADGE;
+    case ITEM_KIND_ICON:
+        return ITEM_TYPE_ICON;
     default:
-        return 0;
+        return ITEM_TYPE_NONE;
     }
 }
 
-/** How far the item `id` has been collected (GetCollectState), 0 for an unknown one. */
+/** The type of the item called `id`, ITEM_TYPE_NONE for an unknown one. */
 s32 GetType(const char* id) {
     const ItemData* data = GetData(id);
     if (data == nullptr) {
-        return 0;
+        return ITEM_TYPE_NONE;
     }
-    return GetCollectState(data);
+    return GetItemType(data);
 }
 
 /** The flag of an item that has been collected. */
-// FAKE: the name is ours and nothing calls it, so the link drops it. Main places
-// std::operator+(const char*, const as::basic_string&) between GetType and UseItem and append(const
-// char*, size_t) at the end of this unit, so a function here built a flag name from an as::string;
-// the suffix gives append a second user, which keeps it out of line.
+// FAKE: the name is ours and nothing calls it, so it is not in the game. A function like it must have been here: the
+// string functions it uses are in this file's part of the game.
 as::string MakeCollectedFlag(const as::string& id) { return "SysItem_" + id + "_Collected"; }
 
 /** The loaded script called `name`, or an empty handle. */
-// FAKE: the body of as::Manager::findScript, which main inlines into UseItem, as in party.cpp.
+// FAKE: the body of as::Manager::findScript, written out for UseItem.
 static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();
@@ -277,16 +275,13 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
 }
 
 /** Sets a script call's argument to a string. */
-// FAKE: UseItem's argument setters. The string goes by value so the temporary gets no lifetime
-// markers and keeps a stack slot of its own in each branch, as in main; the int form keeps main's
-// load order.
+// FAKE: the string goes by value, so that each branch of UseItem has one of its own.
 static inline void SetArgString(as::Context* context, u32 index, as::string value) {
     context->m_ScriptContext->SetArgObject(index, &value);
 }
 
 /** The name "<prefix>_<suffix>" of a script thread. */
-// FAKE: the name buffer in its own scope, so it is dead before the context runs and shares its
-// stack slot with executeContext's std::function, as in main.
+// FAKE: a function of its own, so that the text's buffer is free again before the context runs.
 static inline as::string MakeContextName(const std::string& prefix, const char* suffix) {
     char name[256];
     sprintf(name, "%s_%s", prefix.c_str(), suffix);

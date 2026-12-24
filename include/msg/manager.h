@@ -65,7 +65,7 @@ public:
     // page break becomes two line feeds, with `kana` small kana are replaced.
     size_t copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana);
     // Copies the text with this label into `out` as copyText does; the last argument is not read.
-    // FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
+    // FAKE: noescape: tells the compiler that the function doesn't keep the pointer.
     size_t copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana, bool unused);
     // Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower- or upper-cases
     // its letters ('IJ' as a pair in Dutch).

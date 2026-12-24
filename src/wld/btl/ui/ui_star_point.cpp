@@ -1,4 +1,4 @@
-// The star points gained in the battle (unit wld/btl/ui/ui_star_point).
+// The star points gained in the battle.
 
 #include <cstring>
 
@@ -168,8 +168,7 @@ void UIStarPoint::draw() {
     f32 smallStep = small2.get_x() - small1.get_x();
     f32 largeStep = large2.get_x() - large1.get_x();
     s32 slot = 0;
-    // The post-increment at the top of the body gives main's star pointer and trip count registers
-    // (the IV's uses in main's order, L240).
+    // The index moves on at the top of the body, as in the original.
     while (slot < ones) {
         s32 cur = slot++;
         m_Stars[cur].m_Layer->m_Position =

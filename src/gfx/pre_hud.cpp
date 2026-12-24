@@ -1,4 +1,6 @@
-// gfx::PreHUD.
+// gfx::PreHUD: the screen pass drawn before the HUD (its parameter set is "sharpen"). It corrects the frame
+// ("filter"/"correct", by sharpen variation and gamma type) and, while a transition runs (event 14), blurs a
+// copy of it ("pre_hud") step by step and draws it over the screen.
 
 #include "gfx/pre_hud.h"
 
@@ -212,7 +214,6 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
         m_Manager->setSceneViewport(buffer);
         s32 variation;
-        // Both sizes are compared before the branch, as in onEvent.
         bool isW4k = m_Manager->m_Width == 3840;
         bool isH4k = m_Manager->m_Height == 2160;
         if (isW4k & isH4k) {
@@ -249,7 +250,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     // transition.
     s32 state = 1;
     if (m_IsTransitioning) {
-        // FAKE: FAKE_CLOBBER: the state is read again when the correction was skipped.
+        // FAKE: FAKE_CLOBBER has no effect; the state is read again after it.
         FAKE_CLOBBER();
         state = m_TransitionState;
     } else if (__builtin_expect(!m_HasBrightness, 0)) {
@@ -273,7 +274,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         }
         state = m_TransitionState;
     }
-    // FAKE: branch weight: it decides the order of the blocks.
+    // FAKE: the branch weight only decides the order of the code.
     if (__builtin_expect_with_probability(state < 2, 0, 0.75)) {
         return;
     }
@@ -412,7 +413,7 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-/** The "sharpen" parameters; the limit is only written when it is not 1. */
+/** Exchanges the "sharpen" parameters with `archive`; the limit is only written when it is not 1. */
 void PreHUD::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_SharpenStrength = 3.0f;

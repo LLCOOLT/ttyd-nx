@@ -84,7 +84,8 @@ struct EntryData {
 };
 static_assert(offsetof(EntryData, defeated) == 0x2a && offsetof(EntryData, dispos) == 0x30, "EntryData layout");
 
-// The number of action types (the script's ActionType_Init ... ActionType_Encount).
+// The number of action types the scripts know (npc::ActionType_NUM); the states' own ACTION_TYPE_EVENT_WAIT has this
+// value and is one more.
 const s32 ACTION_TYPE_NUM = 19;
 
 /** The action types the states run (the script's npc::ActionType_*). */
@@ -111,11 +112,13 @@ enum NpcActionType {
     ACTION_TYPE_ENCOUNT = 18,
     ACTION_TYPE_EVENT_WAIT = 19,
 };
-const s32 ACTION_TYPE_COUNT = 20;
+const s32 ACTION_TYPE_COUNT = 20;  // with ACTION_TYPE_EVENT_WAIT
 
-// How ActionScripts::run stops the actions that are running, when the states do not pass the
-// NPC's own mode (Npc::m_ActionStopMode).
-const s32 ACTION_STOP_DEFAULT = 0x10;
+// The run control bit of an action's script context (Npc::m_ActionRunCtrl): the system flags in effect hold the
+// contexts of the bits they cover (GetRunCtrl in src/main_loop.cpp).
+const s32 ACTION_RUN_CTRL_ENEMY = 0x4;     // held by every system flag
+const s32 ACTION_RUN_CTRL_NPC = 0x8;       // goes on through SYSTEM_FLAG_STOP only
+const s32 ACTION_RUN_CTRL_DEFAULT = 0x10;  // goes on through doors and events too; for the exits and the escape
 
 // Bits of Npc::m_ActionFlags (the script constants npc::ACTION_*).
 const s32 NPC_ACTION_TALK = 1 << 0;
@@ -123,6 +126,7 @@ const s32 NPC_ACTION_SEARCH = 1 << 1;
 const s32 NPC_ACTION_STAMP_TOLERANCE = 1 << 2;
 const s32 NPC_ACTION_HAMMER_TOLERANCE = 1 << 3;
 const s32 NPC_ACTION_MUTEKI_NO_HIT = 1 << 4;
+const s32 NPC_ACTION_STAR_TOLERANCE = 1 << 5;
 const s32 NPC_ACTION_MUTEKI_FORCE_NOTIFY = 1 << 6;
 
 // Npc::m_EventStateType (the script constants npc::EventStateType_*): what beginEvent does with the main action.
@@ -194,6 +198,11 @@ const s32 EXIT_REASON_DASH_ATTACK = 4;
 
 // The number of prowl points (GetProwlPointCount).
 const s32 PROWL_POINT_MAX = 4;
+
+// NpcProwl::m_Type (the script constants npc::PROWL_TYPE_*).
+const s32 PROWL_TYPE_AREA = 0;
+const s32 PROWL_TYPE_LINE = 1;            // from corner to corner, round and round
+const s32 PROWL_TYPE_BACK_AND_FORTH = 2;  // to the last corner and back again; the scripts have no name for it
 
 /** The setup record of an NPC kind (the object at 0x10f8). */
 struct NpcData {
@@ -305,7 +314,7 @@ struct DisposNpc {
     const char* battleSetName4;  // 0x98
     s32 battleSetWeight4;        // 0xa0
     u32 mapCheck;                // 0xa4 (MAP_CHECK_*)
-    // The walk back along the trace takes the NPC's hit shape out of the 0x8002 groups (npc::ReturnTraceWalk).
+    // The walk back along the trace takes the NPC's hit shape out of the NPCs' groups (npc::ReturnTraceWalk).
     bool traceHitOff;            // 0xa8
     u8 pad_a9[0xac - 0xa9];
     // The view; 0 takes the NPC kind's (npc::ResetViewParam).
@@ -316,7 +325,7 @@ struct DisposNpc {
     bool viewLineDisabled;  // 0xbc
     u8 pad_bd[0xc0 - 0xbd];
     NpcArea prowlArea;  // 0xc0
-    s32 prowlType;      // 0xdc
+    s32 prowlType;      // 0xdc (PROWL_TYPE_*)
     NpcArea traceArea;  // 0xe0
     s32 traceType;      // 0xfc
     const char* traceActionType;  // 0x100 (npc::GetTraceActionType)
@@ -354,12 +363,12 @@ void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area);
 
 /** Where an NPC is on its prowl (Npc 0x1010). */
 struct NpcProwl {
-    NpcProwl() : m_Points(), m_Type(0), m_Order(1), m_Step(1), m_OrderSet(false) {}
+    NpcProwl() : m_Points(), m_Type(PROWL_TYPE_AREA), m_Order(1), m_Step(1), m_OrderSet(false) {}
 
     // The corners of the prowl area (npc::SetProwlParam, GetProwlPoint).
     math::Vec3 m_Points[PROWL_POINT_MAX];  // 0x00
-    s32 m_Type;                            // 0x40
-    s32 m_Order;                           // 0x44
+    s32 m_Type;                            // 0x40 (PROWL_TYPE_*)
+    s32 m_Order;                           // 0x44: the point it walks to
     s32 m_Step;       // 0x48: the step from one prowl point to the next (nextProwlPoint)
     bool m_OrderSet;  // 0x4c (npc::SetProwlOrder)
 };
@@ -372,7 +381,7 @@ static_assert(sizeof(NpcProwl) == 0x50, "NpcProwl layout");
 struct NpcActions {
     // FAKE: always_inline: the game builds it inside Npc::Npc.
     __attribute__((always_inline)) NpcActions() {
-        m_ActionType = -1;
+        m_ActionType = ACTION_TYPE_NONE;
         for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
             chr::ScriptFunc& func = m_Actions[i];
             func.m_FuncName.clear();
@@ -384,7 +393,7 @@ struct NpcActions {
         }
     }
 
-    s32 m_ActionType;       // 0x00: the action whose script runs (ActionType_*), or -1
+    s32 m_ActionType;       // 0x00: the action whose script runs (ACTION_TYPE_*)
     bool m_AdditionalEntry;  // 0x04
     u8 pad_05[0x08 - 0x05];
     // The script function of each action type (the script's ActionType_*), 0x08.
@@ -423,7 +432,7 @@ bool IsSameBattleSet(Npc* a, Npc* b);
 bool IsBlocked(const Npc* npc, const player::Player* player);
 /** Whether `player` touches the NPC's "access" hit. */
 bool IsAccessedByPlayer(const Npc* npc, const player::Player* player);
-/** Whether the NPC's access is offered for talking (both offer bytes set, a talk balloon). */
+/** Whether the NPC's access is offered for talking, in this frame and the last. */
 bool IsTalkOffered(const Npc* npc);
 /** Whether an enemy finds `player` in its search area and view, and whether it has lost him. */
 bool IsFindPlayer(const Npc* npc, const player::Player* player);
@@ -497,7 +506,7 @@ public:
             return;
         }
         m_ActionWork.m_ActionType = type;
-        m_ActionScripts.run(type, m_ActionStopMode);
+        m_ActionScripts.run(type, m_ActionRunCtrl);
     }
 
     /** Forgets the action `type` if it is the NPC's action (its state is left). */
@@ -552,8 +561,10 @@ public:
         return state != nullptr && state->m_Id == id;
     }
     /**
-     * Runs the reactions registered for the hit flags `flags` (the handlers looked up through the object at
-     * 0xaf0); true when one ran.
+     * Reacts to being touched at the places `flags` (collision::hit::HIT_PLACE_FLAG_*) by Mario or a partner's
+     * attack: an enemy that Mario beats at once leaves the field, one that reacts to such a touch goes to its
+     * Reaction state, which starts the battle or the NPC's reaction. `other` is the NPC of the pair when another
+     * one reacts for it. Whether it reacted.
      */
     bool access(u32 flags, Npc* other);
     void pushActionPrev();
@@ -689,9 +700,9 @@ public:
     // once (btl::CallBattle).
     s32 m_FirstStrikeLevel;  // 0x17fc
     NpcActions m_ActionWork;      // 0x1800
-    s32 m_ActionStopMode;         // 0x22a8: how the running actions are stopped for a new one
-    s32 m_ExitReason;             // 0x22ac
-    s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs, else 0
+    s32 m_ActionRunCtrl;          // 0x22a8: the run control of the actions' contexts (ACTION_RUN_CTRL_*)
+    s32 m_ExitReason;             // 0x22ac (EXIT_REASON_*)
+    s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs (EVENT_STATE_*)
     s32 m_TalkablePhase;          // 0x22b4: 0 on entering Talkable, then 1 and 2 as its update follows the player
     s32 reserved_22b8;            // 0x22b8: a copy of NpcData::reserved_50
     s32 reserved_22bc;            // 0x22bc: a copy of NpcData::reserved_54
@@ -699,8 +710,8 @@ public:
     f32 m_ChaseMoveSpeed;         // 0x22c4
     f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground
     s32 reserved_22cc;            // 0x22cc: only the constructor touches it (-1)
-    s32 m_ActionFlags;            // 0x22d0
-    u32 reserved_22d4;            // 0x22d4: only the constructor touches it (0x120fc3f)
+    s32 m_ActionFlags;            // 0x22d0 (NPC_ACTION_*)
+    u32 reserved_22d4;            // 0x22d4: only the constructor touches it. Guess: hit places, an old default of m_ReactionFlags
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
     u8 pad_22da[0x22e0 - 0x22da];
     gmap::Gmap* m_Gmap;  // 0x22e0
@@ -743,8 +754,7 @@ inline NpcHandle::NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
 inline NpcHandle::NpcHandle(Npc* npc, typename util::Handle<Npc>::DeferredTag tag)
     : Handle<Npc>(npc, tag) {}
 #ifdef TTYD_NPC_HANDLE_COPY_DEFERRED
-// FAKE: a unit that defines this copies through the out-of-line util::GetHandleObject and setLink, inlined
-// only at the link (npc::Manager::entryBattle).
+// FAKE: a file that defines this copies a handle through two functions of their own (npc::Manager::entryBattle).
 inline NpcHandle::NpcHandle(const NpcHandle& h)
     : Handle<Npc>(static_cast<Npc*>(util::GetHandleObject(h)), typename util::Handle<Npc>::DeferredTag()) {}
 #else

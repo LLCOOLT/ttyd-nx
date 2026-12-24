@@ -1,4 +1,4 @@
-// The elements' AP display (unit wld/btl/ui/ui_element_ap).
+// The elements' AP display.
 
 #include <algorithm>
 #include <cmath>
@@ -6,6 +6,7 @@
 
 #include "eft/manager.h"
 #include "gfx/cam/viewproj.h"
+#include "math/interp.h"
 #include "math/math.h"
 #include "math/random.h"
 #include "nn/util/util_MathEst.h"
@@ -102,8 +103,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
  * Lets one more star leave a member of the audience; the star power it carries (0 when every star is in use,
  * 1 when nobody is seated).
  */
-// FAKE: left with external linkage, so it is inlined into update only at the link, after UpdateStars, which
-// decides the order of update's stack slots.
+// FAKE: not static: update then has it inlined last, which decides the order of its variables on the stack.
 s32 AppearStar(UIElementAP* ui) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     UIElementAP::Star* star = ui->m_Stars;
@@ -184,15 +184,15 @@ static void UpdateStars(UIElementAP* ui) {
             [[fallthrough]];
         case ELEMENT_AP_STAR_POP: {
             star->m_Time = star->m_Time + GetFieldTimeStep();
-            star->m_Position.set_x(IntplValue(star->m_From.get_x(), star->m_To.get_x(), 5,
+            star->m_Position.set_x(IntplValue(star->m_From.get_x(), star->m_To.get_x(), math::MOVE_TYPE_DOUBLE_DECEL,
                                               static_cast<s32>(star->m_Time), static_cast<s32>(star->m_Duration),
                                               false));
-            star->m_Position.set_y(IntplValue(star->m_From.get_y(), star->m_To.get_y(), 5,
+            star->m_Position.set_y(IntplValue(star->m_From.get_y(), star->m_To.get_y(), math::MOVE_TYPE_DOUBLE_DECEL,
                                               static_cast<s32>(star->m_Time), static_cast<s32>(star->m_Duration),
                                               false));
             if (star->m_Time >= static_cast<f32>(static_cast<s32>(star->m_Duration)) + -20.0f) {
                 star->m_Scale.set_y(
-                    IntplValue(0.9f, 0.8f, 4,
+                    IntplValue(0.9f, 0.8f, math::MOVE_TYPE_DECEL,
                                static_cast<s32>(star->m_Time) - static_cast<s32>(star->m_Duration) + 20, 10, false));
             }
             if (star->m_Time >= star->m_Duration) {
@@ -248,7 +248,7 @@ static void UpdateStars(UIElementAP* ui) {
                                                 star->m_Position, 1.0f, math::Vec3());
             }
             star->m_Time += GetFieldTimeStep();
-            f32 radius = IntplValue(star->m_RadiusStart, 0.0f, 4, static_cast<s32>(star->m_Time),
+            f32 radius = IntplValue(star->m_RadiusStart, 0.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(star->m_Time),
                                     static_cast<s32>(star->m_Duration), false);
             star->m_Radius = radius;
             f32 angle = star->m_AngleSpeed + star->m_Angle;
@@ -268,8 +268,9 @@ static void UpdateStars(UIElementAP* ui) {
         }
         case ELEMENT_AP_STAR_FADE: {
             star->m_Time += GetFieldTimeStep();
-            star->m_Alpha = static_cast<u8>(static_cast<s32>(IntplValue(
-                128.0f, 0.0f, 4, static_cast<s32>(star->m_Time), static_cast<s32>(star->m_Duration), false)));
+            star->m_Alpha = static_cast<u8>(static_cast<s32>(IntplValue(128.0f, 0.0f, math::MOVE_TYPE_DECEL,
+                                                                        static_cast<s32>(star->m_Time),
+                                                                        static_cast<s32>(star->m_Duration), false)));
             if (star->m_Time >= star->m_Duration) {
                 star->m_Active = 0;
                 if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) && !(g_BreakSlotFlags & 0x10)) {
@@ -372,8 +373,7 @@ void UIElementAP::update() {
 /** Each flying star's effect follows the star. */
 void UIElementAP::draw() {
     if (m_State == 1) {
-        // The counter and the pointer advance together at the top of the body (main's loop keeps a
-        // 32-bit count with the pointer stepping beside it).
+        // The counter and the pointer advance together at the top of the body, as in the original.
         s32 i = 0;
         Star* next = m_Stars;
         while (i < 100) {

@@ -18,7 +18,7 @@ const f32 RESTORE_FADE = 1000.0f;
 const f32 SILENT_RATE = 0.2f;
 const f32 SILENT_FADE = 100.0f;
 
-/** Starts the fanfare's voice; inline, so its temporaries come ahead of the caller's. */
+/** Starts the fanfare's voice. */
 inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
     ff->m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
     if (Voice* played = ff->m_Voice.Get<Voice>()) {
@@ -35,6 +35,7 @@ FF::~FF() {
     Stop(0.0f);
 }
 
+/** Stops the fanfare and restores the music. */
 void FF::Stop(f32 fade) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -60,6 +61,7 @@ void FF::Stop(f32 fade) {
     m_SilentBGM = false;
 }
 
+/** Called once a frame: restores the music once the fanfare has ended. */
 void FF::Update() {
     CheckStop();
 }
@@ -93,6 +95,10 @@ void FF::CheckStop() {
     m_SilentBGM = false;
 }
 
+/**
+ * Play the fanfare of flag `flag_name`; the variants also mute the music, silence it to `rate`,
+ * or leave it alone.
+ */
 void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -151,6 +157,10 @@ void FF::PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     m_SilentBGM = false;
 }
 
+/**
+ * Called with the new voice of a fanfare that started; does nothing here, snd::CustomFF
+ * overrides it.
+ */
 void FF::OnPlay(Voice* voice, const char* flag_name) {}
 
 Game::Game()
@@ -169,10 +179,12 @@ Game::Game()
 
 namespace ff {
 
+/** The library's FF: set, created, destroyed. */
 void SetInstance(FF* ff) {
     s_Instance = ff;
 }
 
+/** The library's Env: created, destroyed. */
 FF* Create() {
     s_Instance = new FF();
     return s_Instance;
@@ -184,6 +196,7 @@ void Destroy() {
     s_Instance = nullptr;
 }
 
+/** Fanfares (snd::FF). */
 void Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->Play(flag_name, fade, dly, vol);
 }

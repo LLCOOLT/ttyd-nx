@@ -46,9 +46,10 @@ void CombineAlbedoComponent::calc() {
         nn::util::VectorSet(&core->m_ViewSize, vgetq_lane_f32(size, 0), vgetq_lane_f32(size, 1));
         nn::util::VectorSet(&core->m_ViewCenter, vgetq_lane_f32(center, 0), vgetq_lane_f32(center, 1));
     }
-    // A tessellated model is drawn wider (the enabled component of key 0x34 whose model is not
+    // A tessellated model is drawn wider (an enabled gfx::TessellationComponent whose model is not
     // hidden or has its byte 0x940 set).
-    std::map<u16, ModelComponent*>::iterator found = model->m_Components.find(0x34);
+    std::map<u16, ModelComponent*>::iterator found =
+        model->m_Components.find(static_cast<u16>(TessellationComponent::KIND));
     if (found != model->m_Components.end() && found->second != nullptr) {
         TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
         if (tess->m_Enabled &&
@@ -116,7 +117,6 @@ void CombineAlbedoComponent::calc() {
         f32 shiftY = core->m_Offset.x;
         float32x4_t scale = nn::util::neon::VectorSet(nn::util::VectorGetX(size), nn::util::VectorGetY(size), 1.0f);
         f32 y = volumeY + shiftY;
-        // The translation row is built as two halves (x, y) and (z, 0), joined at its store.
         float32x2_t translateXY = {nn::util::VectorGetX(center), y};
         float32x2_t translateZ = {z, 0.0f};
         const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
@@ -169,7 +169,7 @@ void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbed
  * that the model is drawn into it with. `arg` gives its size, centre and category.
  */
 void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const InitArg& arg) {
-    // FAKE: a lambda that takes the number $_0 of the original's first one, which is gone after inlining.
+    // FAKE: a function object that does nothing; it keeps the numbering of the file's lambdas.
     StandIn([] {});
     m_Flip = arg.m_Flip;
     f32 offsetX = m_Flip ? -0.02f : 0.0f;
@@ -283,7 +283,8 @@ void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::Defaul
     if (model == nullptr) {
         return;
     }
-    std::map<u16, ModelComponent*>::iterator found = model->m_Components.find(0x34);
+    std::map<u16, ModelComponent*>::iterator found =
+        model->m_Components.find(static_cast<u16>(TessellationComponent::KIND));
     if (found != model->m_Components.end() && found->second != nullptr) {
         TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
         if (tess->m_Enabled &&

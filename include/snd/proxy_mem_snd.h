@@ -172,7 +172,7 @@ static_assert(offsetof(ProxySnd, m_Manager) == 0x8, "ProxySnd layout");
 /** The voice data module of one sound category (data/voice/data_sound_<category>.elf). */
 struct VoiceDataElf {
     Handle m_File;           // the TargetElfFile
-    const char* m_Category = nullptr;  // the category's name (the original zeroes it before the file opens)
+    const char* m_Category = nullptr;  // the category's name
 };
 
 /**
@@ -181,7 +181,7 @@ struct VoiceDataElf {
  */
 class Sound3DEngineGogoS : public nn::atk::Sound3DEngine {
 public:
-    /** Inline: SetupThread calls the toolkit constructor and stores the vtable itself. */
+    /** Makes the toolkit's 3D engine; SetupThread sets it up. */
     Sound3DEngineGogoS() {}
     ~Sound3DEngineGogoS() override {}
     /**

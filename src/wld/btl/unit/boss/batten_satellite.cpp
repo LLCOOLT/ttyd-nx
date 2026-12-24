@@ -1,4 +1,5 @@
-// The battle unit data file boss/batten_satellite: fixed data for the battle data module.
+// The battle unit data file boss/batten_satellite (Grodus X, the satellites of Sir Grodus): fixed data for
+// the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -26,7 +27,7 @@ data::BATTLEDATA batten_satellite_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_batten_satellite("ENEMY_BATTEN_SATELLITE_BASIC_PARAM", 0x4,
+data::UNITFIXDATA unit_batten_satellite("ENEMY_BATTEN_SATELLITE_BASIC_PARAM", UNITATTR_Fly,
                                         "ENEMY_BATTEN_SATELLITE_REGIST_STATUS", 1, "bossBattenSatellite_parts",
                                         "bossBattenSatellite_init_event", batten_satellite_data_table);
 

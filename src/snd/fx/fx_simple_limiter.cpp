@@ -30,6 +30,7 @@ FxSimpleLimiter::FxSimpleLimiter() : m_IsActive(false) {
 
 FxSimpleLimiter::~FxSimpleLimiter() {}
 
+/** The level of the history in decibels. */
 inline float FxSimpleLimiter::CalcLevel() const {
     float power = m_State.history[0] * m_State.history[0];
     for (int i = 1; i < HISTORY_COUNT; i++) {
@@ -145,8 +146,10 @@ void FxSimpleLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& ar
     m_State.level = CalcLevel();
 }
 
+/** The reduction in percent. */
 int FxSimpleLimiter::GetReduction() const { return m_State.reduction / 10; }
 
+/** Starts and stops the limiting; the level is measured either way. */
 void FxSimpleLimiter::Start() { m_IsActive = true; }
 
 void FxSimpleLimiter::Stop() { m_IsActive = false; }

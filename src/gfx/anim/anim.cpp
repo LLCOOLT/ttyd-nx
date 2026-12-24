@@ -1,4 +1,6 @@
-// gfx::anim::Anim, gfx::ModelAnimSet and gfx::CameraController.
+// gfx::anim::Anim, one animation bound to a model, and gfx::ModelAnimSet, the animations a model plays on its
+// layers. The second half of the file is gfx::CameraController, which moves a camera: it has nothing to do
+// with animations, but the game has it in this place.
 
 #include "fake.h"
 #include "gfx/anim/anim_set.h"
@@ -29,7 +31,7 @@ namespace anim {
 
 namespace {
 
-/** Frees a model animation work buffer (they come from the manager second heap). */
+/** Frees a model animation's work buffer, which comes from the manager's second heap. */
 inline void FreeAnimBuffer(void* buffer) {
     if (buffer != nullptr) {
         mem::g_Manager->GetAllocator(3)->Free(buffer);
@@ -112,8 +114,7 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     f32 sy = vgetq_lane_f32(s, 1);
     f32 cy = vgetq_lane_f32(c, 1);
     float32x4_t row0 = vcombine_f32(vmul_f32(czsz, float32x2_t{cy, cy}), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
-    // FAKE: an annotation on {sy, sy} keeps q's product as czsz * {sy, sy} (InstCombine otherwise
-    // swaps the two).
+    // FAKE: __builtin_annotation has no effect; it keeps the operands of the product in order.
 #if MATCHING
     float32x2_t sysy = vreinterpret_f32_u64(
         vcreate_u64(__builtin_annotation(vget_lane_u64(vreinterpret_u64_f32(float32x2_t{sy, sy}), 0), "fake")));
@@ -511,7 +512,7 @@ ModelAnimSet::~ModelAnimSet() {
     }
 }
 
-/** Steps each channel frame, then runs the channel callbacks. */
+/** Steps the frame of each channel's animation, then runs the channels' callbacks. */
 void ModelAnimSet::calc() {
     for (const std::unique_ptr<ModelAnim>& slot : m_Anims) {
         ModelAnim* anim = slot.get();
@@ -537,8 +538,7 @@ void ModelAnimSet::calc() {
             bool atStart = frame <= ctrl->m_StartFrame;
             bool atEnd = frame >= end;
             s32 ended = speed < 0.0f ? atStart : atEnd;
-            // FAKE: the original tests the selected flag with `cmp w10, #1`, which a bool test folds to
-            // `tbnz` (as VAT_WaitAnimeEnd).
+            // FAKE: FAKE_VALUE has no effect; it decides how the flag is tested (as in VAT_WaitAnimeEnd).
             FAKE_VALUE(ended);
             if (ended == 1) {
                 anim->m_IsEnded = true;
@@ -563,8 +563,8 @@ void ModelAnimSet::calc() {
 }
 
 /**
- * Plays the animation called `name` on channel `index` (bits 0-4 of `flags` keep the resource frame range and
- * flags instead of the table ones).
+ * Plays the animation called `name` on channel `index`. Bits 0 to 4 of `flags` keep the frame range and the
+ * flags of the animation's resource instead of the table's.
  */
 ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetSkeleton()->ClearLocalMtx();
@@ -588,7 +588,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     if (it == m_Table->m_Entries.end()) {
         return nullptr;
     }
-    // FAKE: an empty asm reads `static_cast<u64>(hash)` here, so that it stays live up to this point.
+    // FAKE: a use of `hash` that does nothing.
     FAKE_USE_VOLATILE(static_cast<u64>(hash));
     if ((flags & 1) == 0) {
         arg.m_SkeletalIndex = it->second->m_Indices[AnimTableEntry::KIND_SKELETAL];
@@ -638,7 +638,7 @@ bool ModelAnimSet::hasAnime(const char* name) {
     return m_Table->m_Entries.find(hash) != m_Table->m_Entries.end();
 }
 
-/** Whether the first channel animation has collect box `index`, and the box. */
+/** Whether the animation on the first layer has collect box `index`. */
 bool ModelAnimSet::hasCollectBox(s32 index) const {
     const ModelAnim* anim = m_Anims[0].get();
     if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
@@ -682,10 +682,8 @@ void ModelAnimSet::setChannelCount(s32 count) {
     m_Alphas.shrink_to_fit();
 }
 
-/**
- * Zooms by scaling the distance, never to nothing. Outside the unnamed namespace: ArgumentPromotion would
- * hand it the view's distance by value otherwise.
- */
+/** Zooms by scaling the distance, never to nothing. */
+// FAKE: it stands outside the unnamed namespace, which decides how the distance is passed.
 inline void UpdateDistance(CameraController::ScalarBlend& blend, const Camera* camera,
                            const CameraController::Input* input, f32 step) {
     blend.follow(camera->m_View->m_TargetDistance);
@@ -703,8 +701,7 @@ namespace {
 struct CameraLook : public CameraController::VectorBlend {};
 
 /** `v` times half of `step`. */
-// FAKE: nodebug, so that no variable location is recorded between the two multiplies, which would change
-// their order.
+// FAKE: nodebug, which keeps the order of the two multiplications.
 __attribute__((nodebug)) static inline f32 HalfStepTimes(f32 v, f32 step) {
     return (step * 0.5f) * v;
 }

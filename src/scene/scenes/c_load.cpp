@@ -152,10 +152,7 @@ inline bool IsText(const std::string& str, const char* text) {
 }
 
 /** Starts `decl` of the "load" script on a thread of its own. */
-// FAKE: always_inline (here and on PutCursor, OpenSelector and CancelDelete): main
-// inlines them at every call, but most of their calls sit where the inliner counts them cold
-// (behind several tests in a case of a large switch: threshold 45) or they cost more than 325, so
-// they stay calls.
+// FAKE: always_inline, here and on PutCursor, OpenSelector and CancelDelete: the game has a copy at every use.
 __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl, 0, 0x8000, 2);
     thread.serial = context.m_Serial;
@@ -175,7 +172,7 @@ inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
 }
 
 /** Puts the cursor on slot `slot`'s "Lct_C_". */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     const nn::util::Vector3f& pos = LocatorPos(self.m_SlotLayers[slot], "Lct_C_");
     if (self.m_CursorLayer.m_Model != nullptr) {
@@ -187,7 +184,7 @@ __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
  * Opens the yes/no question `label` at `pos` with the cursor on row `row`; the "play" question
  * has a decide sound of its own.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char* label, const math::Vec3& pos, s32 row, bool start) {
     ui::hud::Manager* hud = ui::g_Manager;
     ui::hud::Selector* selector = new ui::hud::Selector(hud);
@@ -234,16 +231,14 @@ inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
-    // FAKE: msg::Handle's operator= is out of line (src/script/msg.cpp); main copies the members.
+    // FAKE: assigned as a HandleBase: msg::Handle's own operator= is a call (src/script/msg.cpp).
     static_cast<util::HandleBase&>(self.m_Message) = msg::Handle<msg::Message>(message);
     self.m_Message->m_Pos.set_z(LAYER_Z);
     self.m_Message->m_OpenRequest = true;
 }
 
 /** The same for the delete question. */
-// FAKE: a copy of OpenMessage that builds the handle empty and links it, always inlined (so before
-// OpenMessage's call): main allocates the handle's values in other registers at the two calls and does not
-// share their code.
+// FAKE: a copy of OpenMessage that builds the handle empty and links it, which only changes registers.
 __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -256,9 +251,7 @@ __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const
 }
 
 /** The description of a message, everything but the flag empty. */
-// FAKE: the unit handle's object is cleared once more, after its vtable's store: main schedules
-// MODE_COPY_ASK's stores as in that order. A function of its own, so that the clears of the first values are
-// gone before the link and the parameter's memsets stay in their order.
+// FAKE: the unit handle's object is cleared once more, which only fixes the order of the stores.
 inline msg::MessageParam MakeMessageParam() {
     msg::MessageParam param = {};
     param.unit.m_Object = nullptr;
@@ -267,9 +260,8 @@ inline msg::MessageParam MakeMessageParam() {
 }
 
 /** Closes the message window. */
-// FAKE: the handle is looked up here instead of with get(), and m_OpenRequest is stored through a
-// byte pointer: main reaches the three flags from the window's address, each with an offset of its
-// own (with plain members CodeGenPrepare rebases them on m_OpenRequest's address).
+// FAKE: the handle is looked up here instead of with get(), and m_OpenRequest is stored through a byte pointer, so
+// that the three flags are reached from the window's address.
 inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
     util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
     util::HandlePtr* object = slot.object;
@@ -285,7 +277,7 @@ inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
 }
 
 /** The delete was cancelled: the slots go back into the window. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.changeMode(C_Load::MODE_SELECT);
     self.m_SlotLayers[self.m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
@@ -310,11 +302,11 @@ inline void PutSlots(C_Load& self) {
  */
 inline void SetWindowText(C_Load& self, const std::string& text) {
     self.m_WindowText = text;
-    if (self.m_SubStep == 1) {
-        self.m_SubStep = 2;
+    if (self.m_TextState == C_Load::TEXT_SHOWN) {
+        self.m_TextState = C_Load::TEXT_CHANGING;
         self.m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
-    } else if (self.m_SubStep == 4) {
-        self.m_SubStep = 0;
+    } else if (self.m_TextState == C_Load::TEXT_HIDDEN) {
+        self.m_TextState = C_Load::TEXT_COMING_IN;
         self.m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
         self.m_BaseLayer.setText("Txt_Wdw", self.m_WindowText.c_str());
     }
@@ -324,8 +316,7 @@ inline void SetWindowText(C_Load& self, const std::string& text) {
 
 /**
  * The description of a message with the number of slot `cursor` as its first value, no label yet.
- * Not in the unnamed namespace: there the compiler passes `cursor` by value and reads it before the parameter's
- * stores. A function of its own, so that the value's clear does not hold back the caller's loads.
+ * Not in the unnamed namespace, where the compiler would pass `cursor` by value.
  */
 inline msg::MessageParam MakeNumberParam(const s32& cursor) {
     msg::MessageParam param = {};
@@ -453,16 +444,16 @@ void C_Load::CreateSaveSlot() {
     });
 }
 
-/** The slot window: the window text, then the current mode. */
+/** The slot window's step: its text, then the current mode. */
 void C_Load::updateSelect() {
     // The window's text changes once its out animation has ended.
-    if (m_SubStep == 0) {
+    if (m_TextState == TEXT_COMING_IN) {
         if (IsAnimEnd(m_BaseLayer)) {
-            m_SubStep = 1;
+            m_TextState = TEXT_SHOWN;
         }
-    } else if (m_SubStep == 2) {
+    } else if (m_TextState == TEXT_CHANGING) {
         if (IsAnimEnd(m_BaseLayer)) {
-            m_SubStep = 0;
+            m_TextState = TEXT_COMING_IN;
             m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
             if (IsText(m_WindowText, "SaveSlot_Wdw_Decide_Play")) {
                 m_BaseLayer.setText("Txt_Wdw", m_WindowText.c_str(), m_Cursor + 1, 0, 0, 0, 0);
@@ -471,8 +462,8 @@ void C_Load::updateSelect() {
             }
             openKeyGuide(true);
         }
-    } else if (m_SubStep == 3 && IsAnimEnd(m_BaseLayer)) {
-        m_SubStep = 4;
+    } else if (m_TextState == TEXT_GOING_OUT && IsAnimEnd(m_BaseLayer)) {
+        m_TextState = TEXT_HIDDEN;
     }
     s32 mode = m_Mode;
     switch (mode) {
@@ -506,7 +497,7 @@ void C_Load::updateSelect() {
         // Picking the slot to play, copy or delete.
         // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after the
         // window texts, so its cursor test counts as taken less than half the time.
-        if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
+        if ((m_TextState > TEXT_GOING_OUT || m_TextState == TEXT_SHOWN) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
             if ((trigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_PLAY_DECIDE);
@@ -585,8 +576,8 @@ void C_Load::updateSelect() {
         break;
     case MODE_COPY_SELECT:
         // Picking the slot to copy to.
-        // FAKE: branch weight: it decides the order of the blocks.
-        if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
+        // FAKE: a branch weight that only decides the order of the code.
+        if ((m_TextState > TEXT_GOING_OUT || m_TextState == TEXT_SHOWN) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             if ((pouch::g_PouchData->buttonTrigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_COPY_DECIDE);
                 playArrowAnim(true);
@@ -749,7 +740,7 @@ void C_Load::updateSelect() {
         break;
     case MODE_COPY_DECIDE:
     case MODE_DELETE_DECIDE:
-        m_SubStep = 3;
+        m_TextState = TEXT_GOING_OUT;
         m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
         return;
     case MODE_COPY_ASK: {
@@ -1080,7 +1071,7 @@ bool C_Load::moveCursor() {
                 goto do_lr;
             }
         } else {
-            // FAKE: keeps `side` in its register for longer, so that `btn` gets its register after it (w10).
+            // FAKE: only chooses the registers of `side` and `btn`.
             FAKE_VALUE(side);
             if (side != 0) {
                 goto do_lr;
@@ -1129,7 +1120,7 @@ void C_Load::openWindow() {
     m_Cursor = pouch::g_PouchData->config.saveSlot;
     snd::se::Play("", "SE_SYS_Title_SaveMenu_In", snd::Fade(0.0f), 0.0f, 1.0f);
     m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
-    m_SubStep = 0;
+    m_TextState = TEXT_COMING_IN;
     m_BaseLayer.setText("Txt_Wdw", "SaveSlot_Wdw_Select_Play");
     for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
         std::string out = "Lct_Out_";
@@ -1216,7 +1207,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             if (w <= 0) {
                 marioFrame = isGold ? 5 : 0;
             } else {
-                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+                // FAKE: an empty asm that keeps the code before and after it apart.
                 FAKE_BARRIER();
                 marioFrame = isGold ? 7 : 2;
             }
@@ -1330,7 +1321,7 @@ void C_Load::changeMode(s32 mode) {
     m_NextMode = mode;
     m_Timer = 0.0f;
     m_CursorLayer.hide();
-    // FAKE: the cursor's address kept apart (docs/FAKES.md): main reads it from a base of its own.
+    // FAKE: keeps the cursor's address as a value of its own.
     s32* cursor = &m_Cursor;
     FAKE_VALUE(cursor);
     switch (m_NextMode) {

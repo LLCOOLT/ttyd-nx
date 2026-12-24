@@ -99,7 +99,8 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
 }
 
 /** Runs the fade with a copy of `center`. */
-// FAKE: the copy is passed by value so that it gets a stack slot of its own in each branch of runOrNext.
+// FAKE: the copy is passed by value, which gives it a place on the stack of its own in each branch of
+// runOrNext.
 static inline void RunCopy(Manager* manager, u32 ch, const char* name, s32 msec, math::Vec3 center) {
     manager->run(ch, name, msec, center);
 }
@@ -178,8 +179,7 @@ void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) 
         Unlink(fade);
     }
     const char* type = data->m_Type;
-    // FAKE: FAKE_USE_VOLATILE: `data` stays in x20 past the load of the type, so the type gets x21 and the
-    // first result x20.
+    // FAKE: a use of `data` that does nothing.
     FAKE_USE_VOLATILE(data);
     s32 in = strcmp(type, "FADE_IN");
     s32 loop = strcmp(type, "FADE_LOOP");
@@ -455,7 +455,7 @@ inline const math::Vec3& UnitYVec3() {
  * with the origin at its centre and y up, kept 100 pixels from the edges; zero when he is hidden or behind
  * the camera.
  */
-// FAKE: always_inline forces inlining into FadeSubModel::start and updateModel, matching the original.
+// FAKE: always_inline, so that it is inlined at every use.
 inline __attribute__((always_inline)) math::Vec3 GetMarioScreenPos(wld::fld::player::Player* mario) {
     math::Vec3 pos = ZeroVec3();
     if (mario->isVisible()) {
@@ -605,7 +605,9 @@ Manager::Manager()
     {
         std::function<void(gfx::CommandBuffer&, const gfx::element::Element*, gfx::SubRenderPass)> drawHook =
             [this](gfx::CommandBuffer& buffer, const gfx::element::Element* element, gfx::SubRenderPass pass) {
-                if (pass != gfx::SUB_RENDER_PASS_DEPTH && element->m_ShaderType == 0x31 && element->m_SortOrder == 0) {
+                if (pass != gfx::SUB_RENDER_PASS_DEPTH &&
+                    element->m_RenderCategory == gfx::RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER &&
+                    element->m_SortOrder == 0) {
                     m_ShadowReceiver->drawEx(buffer);
                 }
             };
@@ -699,8 +701,9 @@ bool FadeSubModel::exec() {
     }
     updateModel();
     gfx::models::DefaultObj* model = m_Model;
-    // A fade with the vertex animation component (key 50) ends with that component's animation.
-    std::map<u16, gfx::ModelComponent*>::iterator it = model->m_Components.find(50);
+    // A fade with the vertex animation component ends with that component's animation.
+    std::map<u16, gfx::ModelComponent*>::iterator it =
+        model->m_Components.find(static_cast<u16>(gfx::VatComponent::KIND));
     if (it != model->m_Components.end() && it->second != nullptr) {
         gfx::VatComponent* component = static_cast<gfx::VatComponent*>(it->second);
         if (component->isEnd()) {
@@ -864,7 +867,7 @@ void FadeSubModel::initModel() {
     }
     if (m_HasGfxFilter) {
         for (s32 i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
-            m_Model->m_Shapes[i]->m_RenderCategory = 0x1e;
+            m_Model->m_Shapes[i]->m_RenderCategory = gfx::RENDER_CATEGORY_EVENT_FILTER_MASK;
         }
         m_Model->m_SkipFrustumCulling = true;
     }

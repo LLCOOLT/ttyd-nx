@@ -89,7 +89,7 @@ public:
     Handle GetChildHandle(u32 index) override;
     f32 CalcDistance() override;
     f32 GetPlayTime(s32 offset) override;
-    bool IsPlayStarted() override;
+    bool HasLooped() override;
     void UpdatePlayState() override;
     f32 GetCurrentVolume() const override;
     /** CalcVolume(nullptr). */

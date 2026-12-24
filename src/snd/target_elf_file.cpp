@@ -39,6 +39,10 @@ void* TargetElfFile::GetData() { return m_File != nullptr ? m_File->getData() : 
 
 u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
 
+/**
+ * The symbol `name`, and the qualified C++ name `name`, of the module; the module is relocated
+ * on the first lookup.
+ */
 void* TargetElfFile::FindSymbol(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();

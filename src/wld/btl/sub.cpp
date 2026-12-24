@@ -203,7 +203,7 @@ const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
 }
 
 // The colour the units' rainbow cycles through, a step of 6.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) u8 g_RainbowStep;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowR;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowG;
@@ -1500,9 +1500,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
         if (turn != 0 || (unit->m_Attribute & unit::UNITATTR_KouraGuardEnable)) {
             continue;
         }
-        // m_Group of the kind's fixed data counts its parts.
         unit::UNITPARTS* parts = unit->m_Parts;
-        s32 groups = unit->m_FixData->m_Group;
+        s32 groups = unit->m_FixData->m_PartsNum;
         for (s32 n = 0; n < groups; n++, parts = parts->m_Next) {
             // FAKE: an empty asm, one more instruction on the loop's trace, so that
             // AArch64StorePairSuppress leaves the position and aim stores unpaired.

@@ -1,4 +1,4 @@
-// gfx::MonitorComponent: a model's shape shown as a monitor, with its filter.
+// gfx::MonitorComponent: a shape of a model that shows a picture as a monitor does, with a filter over it.
 
 #include <cmath>
 #include <cstdlib>

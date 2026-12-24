@@ -1,5 +1,4 @@
-// gfx::EventMonitorFilter: the picture on the monitors. The constructor comes after _drawStencil because the
-// game's lambda types are numbered in that order.
+// gfx::EventMonitorFilter: makes the frame look like a picture on a monitor.
 
 #include "gfx/event_filters.h"
 
@@ -46,7 +45,7 @@ inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuff
     buffer.current().SetViewportScissorState(&state);
 }
 
-/** A slot the constructor leaves alone: DescriptorSlot's own would store its invalid value first. */
+/** A slot the constructor does not clear. */
 struct RawSlot {
     RawSlot() {}
     union {
@@ -55,9 +54,7 @@ struct RawSlot {
 };
 
 /** Writes the slot of the frame buffer's first colour buffer, read through a copy of the pointer. */
-// FAKE: the test for a control block: both arms do what the plain
-// `std::shared_ptr<FrameBuffer>(f)->getColorTextureSlot(0)` does, but the copy without a control block then
-// comes last in the function's block order, as in the original.
+// FAKE: the test for a control block; both arms do the same.
 inline void LoadFrameSlot(const std::shared_ptr<FrameBuffer>& f, nn::gfx::DescriptorSlot* slot) {
     FrameBuffer* buffers = f.get();
     if (std::shared_ptr<FrameBuffer>().owner_before(f)) {
@@ -70,12 +67,12 @@ inline void LoadFrameSlot(const std::shared_ptr<FrameBuffer>& f, nn::gfx::Descri
 }  // namespace
 
 /**
- * Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when none is
- * picked.
+ * Marks the stencil where the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW are, with its camera; false
+ * when none is picked.
  */
 bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
-    s32 count =
-        m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 13; }, 0);
+    s32 count = m_Scene->m_ElementManager->pickup(
+        [](const element::Element* e) { return e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW; }, 0);
     if (count < 1) {
         return false;
     }
@@ -94,7 +91,7 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     Manager* manager = m_Manager;
     manager->m_Renderer->m_Views[11] = static_cast<Camera*>(m_StencilSource)->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
+    m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
     return true;
 }
 
@@ -183,7 +180,7 @@ void EventMonitorFilter::draw(CommandBuffer& buffer) {
         current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
         m_Manager->m_Renderer->clearDrawCache();
         buffer.current().SetDepthStencilState(&m_StencilClear);
-        m_Scene->m_ElementManager->drawPicked(buffer, 4, 1);
+        m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_SHADOW);
     }
     buffer.current().SetDepthStencilState(&m_DepthStencil);
 

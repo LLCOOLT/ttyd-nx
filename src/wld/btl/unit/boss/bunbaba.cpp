@@ -1,4 +1,4 @@
-// The battle unit data file boss/bunbaba: fixed data for the battle data module.
+// The battle unit data file boss/bunbaba (Gloomtail): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -18,7 +18,7 @@ data::BATTLEDATA bunbaba_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_bunbaba("ENEMY_BUNBABA_BASIC_PARAM", 0x200000, "ENEMY_BUNBABA_REGIST_STATUS", 2,
+data::UNITFIXDATA unit_bunbaba("ENEMY_BUNBABA_BASIC_PARAM", UNITATTR_NoSpin, "ENEMY_BUNBABA_REGIST_STATUS", 2,
                                "bossBunbaba_parts", "bossBunbaba_init_event", bunbaba_data_table);
 
 }  // namespace boss

@@ -124,6 +124,15 @@ public:
         MODE_BACK = 24,              // the window closes: back to the title
     };
 
+    /** Where the window's text is (m_TextState): it goes out and comes in again when it changes. */
+    enum TextState : u32 {
+        TEXT_COMING_IN = 0,
+        TEXT_SHOWN = 1,
+        TEXT_CHANGING = 2,   // goes out, then comes in as m_WindowText
+        TEXT_GOING_OUT = 3,  // goes out for a message window
+        TEXT_HIDDEN = 4,
+    };
+
     pouch::PouchData m_Pouches[POUCH_COUNT];  // 0x68
     // Whether each slot's file was read (an empty slot has none).
     bool m_SlotHasData[SAVE_SLOT_COUNT];  // 0x21278
@@ -147,7 +156,7 @@ public:
     s32 m_NextMode;   // 0x21cdc
     s32 m_Target;     // 0x21ce0: the slot the cursor moves to
     s32 m_StartCursor;  // 0x21ce4: the slot the cursor starts on when the window is reopened
-    u32 m_SubStep;    // 0x21ce8: openWindow resets it
+    u32 m_TextState;  // 0x21ce8: TEXT_*
     u8 pad_21cec[0x21cf0 - 0x21cec];
     std::string m_WindowText;  // 0x21cf0: the message label of the window's Txt_Wdw
     ui::hud::Selector* m_Selector;  // 0x21d08: the yes/no question, while one is open

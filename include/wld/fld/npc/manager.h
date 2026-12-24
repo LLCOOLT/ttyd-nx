@@ -29,8 +29,11 @@ public:
     /** Makes an NPC from an entry record (the npc::Entry natives). */
     NpcHandle entry(const EntryData* data);
 
-    /** Declares the battle of `npc`. */
-    void entryBattle(Npc* npc, s32 encountType, s32 attackMode, s32 mode);
+    /**
+     * Declares the battle of `npc`: how it was touched (btl::ENCOUNTTYPE_*), the enemy's first strike
+     * (btl::FIRSTATTACK_*) and btl::ENCOUNTFLAG_*.
+     */
+    void entryBattle(Npc* npc, s32 encountType, s32 attackMode, s32 attackFlag);
 
     ~Manager() override;
     void remove(chr::Chr* chr) override;  // Back to the NPC pool
@@ -39,7 +42,7 @@ public:
     std::list<Npc*> getNpcList();
     /** Lets the main actions of the NPCs go on after a battle. */
     void onBattleEnd();
-    /** Moves the NPCs of the battle to the state its result asks for. */
+    /** Moves the NPCs of the battle to the state its result (btl::BATTLERESULT_*) asks for. */
     void setBattleResult(s32 result);
 
     // The NPCs' storage (slots of sizeof(Npc); remove gives them back).
@@ -61,9 +64,9 @@ public:
     bool m_DeleteEscaped;  // 0x9a
     u8 pad_9b;
     // The encounter of the declared battle, when btl::StartEx sets them (0: kept).
-    s32 m_BattleEncountType;  // 0x9c
-    s32 m_BattleAttackMode;   // 0xa0
-    s32 m_BattleAttackFlag;   // 0xa4
+    s32 m_BattleEncountType;  // 0x9c: btl::ENCOUNTTYPE_*
+    s32 m_BattleAttackMode;   // 0xa0: btl::FIRSTATTACK_*
+    s32 m_BattleAttackFlag;   // 0xa4: btl::ENCOUNTFLAG_*
     bool m_HideDisabled;      // 0xa8
     u8 pad_a9[0xb0 - 0xa9];
 };

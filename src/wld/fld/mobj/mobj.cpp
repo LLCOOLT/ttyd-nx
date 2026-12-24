@@ -195,7 +195,8 @@ Mobj::Mobj(Manager* manager)
       m_ItemDirRange(-1.0f),
       m_ItemSpd(-1.0f),
       reserved_f3c(0.0f),
-      // FAKE: m_ReactionMask is cleared inside m_Data's initialiser, after the item values: main stores it apart from m_ItemDir's word.
+      // FAKE: m_ReactionMask is cleared inside m_Data's initialiser, so that it is set after the item values
+      // and on its own.
       m_Data((m_ReactionMask = 0, nullptr)),
       m_NextData(nullptr),
       m_Dispos(nullptr),
@@ -215,9 +216,8 @@ Mobj::Mobj(Manager* manager)
     m_UseWorkCount = true;
 }
 
-// FAKE: the destructor's body as a function with external linkage: it is inlined only at link time,
-// so before the link the destructor has no stack temporary (the released ResHandle) and its base
-// destructor call is marked as a tail call, as main's.
+// FAKE: the destructor's body as a function that other files could call, so that the base class's destructor is
+// the last thing the destructor does.
 void ReleaseMobjScripts(Mobj* mobj);
 /** Stops the object's scripts and lets go of their files. */
 void ReleaseMobjScripts(Mobj* mobj) {
@@ -988,7 +988,7 @@ void Mobj::init(const EntryParam& param) {
                 }
                 std::vector<std::string> order;
                 util::Split(order, option, '=');
-                // FAKE: branch weight; main lays the store out as the fall-through.
+                // FAKE: a branch hint.
                 if (__builtin_expect_with_probability(order[0] == "translucency_render_order", 1, 0.5)) {
                     modelObj->m_TranslucencyRenderOrder = std::stoi(order[1]);
                 }
@@ -1331,8 +1331,7 @@ static inline const ItemSetData::Entry* PickItemSetEntry(const ItemSetData* data
 static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 
 /** Whether all five are true. */
-// FAKE: the bool tests are combined through these inline `&&` helpers, which become i1 selects that
-// keep main's operand order in the `and`s (BLK2's AllOf).
+// FAKE: the tests are put together by a function, which keeps their order.
 static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) { return a && b && c && d && e; }
 static inline bool Both(bool a, bool b) { return a && b; }
 
@@ -1497,8 +1496,7 @@ void Mobj::runAction() {
         m_EndContext.reset();
     }
     std::string decl;
-    // FAKE: a branch weight next to the default 0.625: main loads the address of mem::g_Manager
-    // once, which needs an even block frequency here.
+    // FAKE: a branch hint.
     if (__builtin_expect_with_probability(!m_SwitchAction.empty(), 1, 0.62)) {
         decl = FunctionDecl(m_SwitchAction);
     } else {
@@ -1518,8 +1516,8 @@ void Mobj::runAction() {
         as::ScriptHandle mapScript =
             gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
         as::string name = EventContextName(m_Name, "action");
-        // FAKE: `m_EndContext = createNamedContext(...)` written out: main stores the
-        // context pointer once, after both arms.
+        // FAKE: `m_EndContext = createNamedContext(...)` written out, so that its pointer is stored once, after
+        // both cases.
         as::Context* running;
         if (as::g_Manager->findFunction(script, decl.c_str()) != nullptr) {
             const as::ContextHandle& context =
@@ -1779,7 +1777,7 @@ void Mobj::onActivate() {}
 
 void Mobj::onDeactivate() {}
 
-// FAKE: noinline (main keeps it out of line for its two callers).
+// FAKE: noinline: the game calls it from both places.
 __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const char* name) {
     if (name == nullptr) {
         return false;
@@ -1792,7 +1790,7 @@ __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const
 
 static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char* altName,
                              const char* fallback, const as::ScriptHandle& script) {
-    // FAKE: Retake keeps main's one not-found block.
+    // FAKE: Retake makes the handle again, so that all the ways in which no script is found end in one place.
     as::ScriptHandle module = as::Retake(script);
     const char* chosen = name;
     if (!HasFunction(as::ScriptHandle(module.get()), name)) {
@@ -1883,7 +1881,7 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
             textureName.compare(textureName.size() - 3, 3, "_MM") == 0) {
             std::stringstream ss;
             for (u8 c : textureName) {
-                // FAKE: keep unsigned byte load (ldrb + tbnz #7) instead of sextload (ldrsb + tbz #31 + uxtb).
+                // FAKE: the character goes through an s32, so that it is read as an unsigned byte.
                 s32 ch = c;
                 FAKE_VALUE(ch);
                 if ((ch & 0x80) == 0) {
@@ -1915,7 +1913,7 @@ namespace btl {
 
 // The battle's work, and the pointer every battle function reads.
 static BattleWork s_BattleWork;
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) BattleWork* g_BattleWork;
 BattleWork* g_BattleWork = &s_BattleWork;
 
@@ -1979,7 +1977,7 @@ void Update() {
     }
 }
 
-// FAKE: always_inline; main inlines both calls into BattleWork::main.
+// FAKE: always_inline: the game has both uses in BattleWork::main inlined.
 static inline __attribute__((always_inline)) void UpdateBattleManagersAndUI(BattleWork* work, bool dispMain) {
     work->m_UnitModelManager->update();
     work->m_MapManager->update();
@@ -2268,8 +2266,7 @@ inline void CommandWork::reset() {
     m_RoomtoneSe.Invalidate();
 }
 
-// FAKE: out of line. Main emits the four handles' vtables and deleting destructors in this
-// unit, so it reaches them directly and the others through the GOT.
+// FAKE: defined here and not in the header: the four handles' vtables belong to this file.
 mobj::MobjHandle::~MobjHandle() {}
 item::ItemHandle::~ItemHandle() {}
 unit::ModelHandle::~ModelHandle() {}
@@ -2404,7 +2401,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_Turn = 0;
     m_FireCheckStep = 0;
     m_SeqStage = 0;
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled in the game.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 3; i++) {
         // FAKE: the two fields before m_Defeated as one word.
@@ -2444,7 +2441,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_MarioHammerDisableDisp = 0;
     reserved_24b8 = 0;
     m_NanikaLuckEvent.reset();
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled in the game.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
@@ -2478,7 +2475,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_UIManager->entry();
 
     CommandWork* command = static_cast<CommandWork*>(::operator new(sizeof(CommandWork)));
-    // FAKE: taken before the memset, as main has the address there.
+    // FAKE: the address is taken before the memset.
     as::Context** event = &command->m_Event.m_Ptr;
     std::memset(command, 0, sizeof(CommandWork));
     *event = nullptr;
@@ -2573,7 +2570,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     BattleWork* msgWork = g_BattleWork;
     msgWork->m_StatusChangeMsgMask = 0;
     std::memset(msgWork->m_StatusChangeMsgs, 0, sizeof(msgWork->m_StatusChangeMsgs) + 1);
-    // Kept (possibly original): the loop is unrolled as in main.
+    // Kept (possibly original): the loop is unrolled in the game.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
         msgWork->m_StatusChangeMsgs[i].m_Type = -1;
@@ -2617,7 +2614,7 @@ void BattleWork::init(FieldBattleInfo* info) {
 }
 
 /** Empties the audience's work. */
-// FAKE: noinline: main calls it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void AudienceWork::clear() {
     m_BaseFlags = 0;
     m_Event.reset();
@@ -3343,7 +3340,7 @@ u8 BattleWork::checkMajinai() {
         f32 expRate = data::GetParamData("MJEFF_EXP_UP_RATE_NORMAL", 0)->m_Value;
         s32 coinRate = static_cast<s32>(data::GetParamData("MJEFF_COIN_UP_RATE_NORMAL", 0)->m_Value);
         expRate = pouch::g_PouchData->level < 99 ? expRate : 0.0f;
-        // FAKE: always coinRate; the test folds only at the link and orders the total's last add.
+        // FAKE: always coinRate; written so that the total's last addition keeps its order.
         coinRate = __builtin_constant_p(coinRate) ? 0 : coinRate;
         s32 total = powerRate + defRate + static_cast<s32>(expRate) + coinRate;
         s32 r = (total != 0) ? std::uniform_int_distribution<s32>(0, std::abs(total) - 1)(math::g_RandomEngine) : 0;
@@ -3388,15 +3385,14 @@ static inline fld::item::ItemHandle DropFieldItem(const char* itemId, const math
     param.pos = pos;
     param.dir = dir;
     param.moveSpeed = moveSpeed;
-    param.vanishState = 1;
-    param.dropKind = 1;
-    param.entryKind = 3;
+    param.vanishType = fld::item::VANISH_TYPE_TIME;
+    param.entryType = fld::item::ENTRY_TYPE_DROP;
+    param.fromType = fld::item::FROM_TYPE_ENEMY;
     return fld::g_Manager->m_ItemManager->entry(&param);
 }
 
-// FAKE: an empty std::function that is never destroyed, as party.cpp's. Main inlines
-// as::Manager::executeContext(const ContextHandle&) in BattleWork::drop; this unit's call site is too
-// rare for that inline, and a plain temporary keeps its destructor.
+// FAKE: an empty std::function that is never destroyed (as in party.cpp), for a call of
+// as::Manager::executeContext that the game has inlined in BattleWork::drop.
 struct EmptyReturnCallback {
     union {
         std::function<void(as::Context*)> func;
@@ -3472,9 +3468,9 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
         param.pos = DropPos(npcPos, dropY);
         param.dir = dir;
         param.moveSpeed = 0.2f;
-        param.vanishState = 1;
-        param.dropKind = 1;
-        param.entryKind = 3;
+        param.vanishType = fld::item::VANISH_TYPE_TIME;
+        param.entryType = fld::item::ENTRY_TYPE_DROP;
+        param.fromType = fld::item::FROM_TYPE_ENEMY;
         fld::g_Manager->m_ItemManager->entry(&param);
     } else if (coinCount == 0 && fpCount == 0 && hpCount == 0) {
         f32 dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
@@ -3484,9 +3480,9 @@ void BattleWork::drop(const fld::npc::NpcHandle& npc) {
         param.pos = DropPos(npcPos, dropY);
         param.dir = dir;
         param.moveSpeed = 0.1f;
-        param.vanishState = 1;
-        param.dropKind = 1;
-        param.entryKind = 3;
+        param.vanishType = fld::item::VANISH_TYPE_TIME;
+        param.entryType = fld::item::ENTRY_TYPE_DROP;
+        param.fromType = fld::item::FROM_TYPE_ENEMY;
         fld::g_Manager->m_ItemManager->entry(&param);
     }
 
@@ -3524,7 +3520,7 @@ static inline math::Vec3 ZeroXYZ() {
     return math::Vec3(nn::util::neon::VectorZeroW(math::Vec3::Zero()._v));
 }
 
-// FAKE: noinline: main calls it out of line from Initialize, and clang would inline it.
+// FAKE: noinline keeps the call in Initialize, as in the game.
 __attribute__((noinline)) BattleCamera::BattleCamera()
     : m_Flags(0),
       m_ModeStep(0),
@@ -3698,7 +3694,7 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
     return show;
 }
 
-// FAKE: noinline: main calls it for each of the stage's objects.
+// FAKE: noinline: the game calls it for each of the stage's objects.
 __attribute__((noinline)) void StageObject::clear() {
     m_Id = 0;
     m_Position = math::Vec3::Zero();
@@ -3726,7 +3722,6 @@ __attribute__((noinline)) void StageObject::clear() {
 }  // namespace btl
 }  // namespace wld
 
-// Main has gfx::Handle<wld::base::Model>'s members with this file's code, and every later file reaches its
-// vtable through the GOT: the instance is this file's.
-// Kept (possibly original): explicit instantiation: main's code here that used the class is not known.
+// The members of gfx::Handle<wld::base::Model> belong to this file.
+// Kept (possibly original): explicit instantiation: what used the class here is unknown.
 template class gfx::Handle<wld::base::Model>;

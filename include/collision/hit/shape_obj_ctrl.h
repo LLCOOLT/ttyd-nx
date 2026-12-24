@@ -63,12 +63,11 @@ COLLISION_SHAPE_OBJ_CTRL(UndefinedCtrl);
 
 #undef COLLISION_SHAPE_OBJ_CTRL
 
-/** The box rotated about the vertical axis keeps whether its matrix was set up. */
+/** The controller of the box rotated about the vertical axis. It keeps whether its matrix was set up. */
 class YAOBBCtrl : public ShapeObjCtrl {
 public:
-    // FAKE: declared first, so that it is the key function and the vtable is emitted with it in
-    // src/collision/hit/shape_obj_ctrl.cpp: main's ShapeObjManager constructor reaches it through
-    // the GOT, as the other controllers' (Attach is defined in shape_obj_manager.cpp).
+    // FAKE: declared before Attach, so that the class's vtable is made in src/collision/hit/shape_obj_ctrl.cpp,
+    // away from ShapeObjManager's constructor.
     virtual void Move(object::ObjRoot* obj, const wld::chr::Chr& chr);
     virtual void Attach(object::ObjRoot* obj, const wld::chr::Chr& chr);
     virtual void Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,

@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::AuroraFilmComponent (RTTI name): animates the shapes of a model whose material uses a given shading
+// gfx::AuroraFilmComponent: animates the shapes of a model whose material uses a given shading
 // model of the aurora film shader (DefaultObj::_createComponents makes one for "bubble_blower").
 
 #include <string>
@@ -19,7 +19,7 @@ public:
     ~AuroraFilmComponent() override;
     /** Gives each shape of the shading model m_ShadingModel the phase in its effect parameters. */
     void calc() override;
-    /** Binds m_Constants to the vertex and pixel stages for type 9. */
+    /** Binds m_Constants to the vertex and pixel stages for COLLECT_TYPE_DEFAULT. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     UniformBuffer* m_Constants = nullptr;  // 0x08: read by slot 3

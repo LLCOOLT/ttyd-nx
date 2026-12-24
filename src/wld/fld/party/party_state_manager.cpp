@@ -18,7 +18,7 @@
 #include "wld/fld/player/player.h"
 #include "wld/system.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class wld::base::State<wld::fld::party::Party>;
 template class wld::base::StateManager<wld::fld::party::Party, wld::fld::party::PartyStateId>;
 
@@ -49,7 +49,7 @@ PartyStateManager::PartyStateManager(Party* party) : StateManager(party, STATE_N
 PartyStateManager::~PartyStateManager() {}
 
 // The collision kinds of the rays checkStep casts.
-static const u64 STEP_COLLISION_MASK = 0x0213b6e080318b0dULL;
+static const u64 STEP_COLLISION_MASK = COL_FLAG_IGNORE_PARTY_MASK | 1ULL << 48;
 
 /** Whether a ray from `from` to `to` hits the field; `res` gets the hit. */
 static inline bool CheckStepRay(CollisionResult& res, const math::Vec3& from, const math::Vec3& to) {
@@ -142,7 +142,7 @@ void Party::checkStep() {
             f32 firstDistance;
             {
                 CollisionResult res;
-                // FAKE: __builtin_expect_with_probability: just above 1/2, for main's spills.
+                // FAKE: a branch hint.
                 steep = __builtin_expect_with_probability(
                             CheckStepRay(res, start, start + dir * (m_HitWidth * 0.75f)), 1, 0.6) &&
                         res.m_Hit.m_Normal.get_y() < 0.8f;
@@ -156,7 +156,7 @@ void Party::checkStep() {
                 steep = CheckStepRay(res, pos, to);
                 if (steep) {
                     math::Vec3 normal = res.m_Hit.m_Normal;
-                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: main loads the whole vector
+                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: keeps the whole vector read
                     steep = normal.get_y() < 0.8f && std::fabs(firstDistance - res.m_Distance) > 0.2f;
                 }
             }

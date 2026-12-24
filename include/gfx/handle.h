@@ -1,7 +1,7 @@
 #pragma once
 
 // The graphics library's weak handles: gfx::HandlePtr, the part of a graphics object that owns its handle
-// slot, and gfx::Handle<T> (RTTI names; derived from util::HandlePtr and util::Handle<T>). Both add a virtual
+// slot, and gfx::Handle<T> (derived from util::HandlePtr and util::Handle<T>). Both add a virtual
 // that returns the class's runtime type node. Member names are invented.
 
 #include "types.h"

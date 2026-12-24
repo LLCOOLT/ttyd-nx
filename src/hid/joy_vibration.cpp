@@ -105,8 +105,8 @@ void JoyVibration::setStrength(s32 level) {
     m_Right.m_Connection.SetModulation(m_Modulation);
 }
 
-/** Not in main as a function of its own (inlined in ui::hud::winSettingVibeMain). */
-// FAKE: setStrength with the gain's address formed before the vibration is read.
+/** setStrength for the options menu's test rumble (ui::hud::winSettingVibeMain). */
+// FAKE: a second version of setStrength, which takes the gain's address before it reads the vibration.
 void JoyVibration::setStrengthIndex(JoyVibration* const& vibration, s32 index) {
     const f32* gain = &STRENGTH_GAINS[index];
     JoyVibration* self = vibration;

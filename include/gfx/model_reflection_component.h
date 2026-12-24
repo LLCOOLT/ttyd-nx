@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::ModelReflectionComponent (RTTI name), a model component, and what its copies share,
+// gfx::ModelReflectionComponent, a model component, and what its copies share,
 // gfx::ModelReflectionCtrl (RTTI: the shared pointer's control block). Only the members the
 // destructor finalizes are mapped.
 

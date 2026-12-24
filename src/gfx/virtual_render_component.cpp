@@ -1,4 +1,5 @@
-// gfx::VirtualRenderComponent.
+// gfx::VirtualRenderComponent: draws a model's "pera", "mario" and "base" materials with the "virtual"
+// shaders.
 
 #include "gfx/virtual_render_component.h"
 
@@ -27,8 +28,7 @@ VirtualRenderComponent::~VirtualRenderComponent() {}
 void VirtualRenderComponent::calc() {}
 
 /** The shader for the material's shading model: pera and mario by their thickness option. */
-// FAKE: an invented function with external linkage and one caller, inlined only at the link; in beginShape
-// itself the string compares would cost the tail call.
+// FAKE: an invented function, not static, so that it is only inlined at the link.
 std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* component,
                                             const nn::g3d::ResShaderAssign* assign) {
     std::string archive(assign->GetShaderArchiveName());
@@ -44,11 +44,11 @@ std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* compon
 }
 
 /**
- * For type 0x14 while m_Enable is set: loads the "virtual" shader for the shape's material, picked by its
- * shading model ("pera" and "mario" by their "thickness" option) and archive ("base").
+ * While m_Enable is set, loads for collect type 0x14 the "virtual" shader for the shape's material, picked by
+ * its shading model ("pera" and "mario" by their "thickness" option) and archive ("base").
  */
 void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (collectType != 0x14 || !m_Enable) {
+    if (collectType != COLLECT_TYPE_VIRTUAL || !m_Enable) {
         return;
     }
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());

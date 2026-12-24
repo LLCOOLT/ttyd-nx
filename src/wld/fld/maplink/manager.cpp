@@ -47,7 +47,7 @@
 #include "wld/res/res_script.h"
 
 namespace as {
-// FAKE: a copy of Manager::findScript (src/as/handle/handle.cpp) that is inlined only at the link.
+// FAKE: a copy of Manager::findScript (src/as/handle/handle.cpp) as a function of its own.
 ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
 }  // namespace as
 
@@ -162,7 +162,7 @@ bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         return false;
     }
     math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(goal);
-    // FAKE: the out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    // FAKE: the lookup of the handle's object as a function of its own, so that its result is tested for null.
     math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(
         static_cast<LinkNode*>(util::GetHandleObject(handle))->goalLocateOrNull());
     if (!checkGround) {
@@ -221,7 +221,7 @@ static bool IsWalkLink(s32 type) {
 }
 
 /** The name of the loaded map. */
-// FAKE: the map's name through a helper, so its address is formed in the entry block until inlining.
+// FAKE: a helper for the name, so that its address is formed early.
 static inline const char* MapName(gmap::Gmap* gmap) { return gmap->m_Name; }
 
 /**
@@ -321,14 +321,13 @@ static inline as::string EventName(const char* map, const char* kind) {
 }
 
 /** Marks the handle as seen by others. */
-// FAKE: `script`'s address escapes here (no code), so its fields are read from the stack again
-// after every call, as in main.
+// FAKE: makes no code; after it the compiler has to read the handle again after every call.
 static inline void Capture(as::ScriptHandle& script) {
     (void)__builtin_annotation(reinterpret_cast<uintptr_t>(&script), "fake");
 }
 
 /** handle = ScriptHandle(script), written out (constructor and operator=). */
-// FAKE: main reads the table entry again in the operator= half. The entry's address goes through
+// FAKE: hides the handle table's entry, so that the assignment's half reads it again.
 // FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
 static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& handle, as::Script* script) {
     as::Script* ptr = nullptr;
@@ -368,8 +367,8 @@ done:
 }
 
 /** handle = ContextHandle(context), written out (constructor and operator=). */
-// FAKE: the entry's address as an integer and the FAKE_VALUEs keep both pointer reads at [entry,
-// #8] and both serial reads on one offset off the table, as in main.
+// FAKE: the entry's address is formed as a number and hidden, so that its pointer and its serial are read
+// twice.
 static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& handle, as::Context* context) {
     as::Context* ptr = nullptr;
     u32 slot;
@@ -412,7 +411,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     if (m_ExitLink.nameOrNull() == nullptr) {
         return;
     }
-    // FAKE: main looks the exit function up once here and drops it.
+    // FAKE: the exit function is looked up here and not used, as in the game.
     (void)m_ExitLink.getExitFunc();
     if (m_ExitEventContext.get() != nullptr) {
         return;
@@ -534,7 +533,7 @@ __attribute__((noinline)) const char* Manager::getExitFadeOut(const char* name) 
     return *fade != 0 ? fade : nullptr;
 }
 
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) const char* Manager::getNextFadeIn(const char* name) {
     LinkNode* link = find(name);
     if (link == nullptr) {
@@ -565,12 +564,12 @@ void Manager::selectSameLocateLink(const char* name) {
         if (otherLocate != nullptr && strcmp(otherLocate, locate) == 0) {
             const char* otherName = other->nameOrNull();
             const char* func = other->getExitFunc();
-            // FAKE: hides nonnull on func so ThinLTO does not inline cases::Manager::cancel.
+            // FAKE: hides that func is not null, so that cases::Manager::cancel stays a call.
             FAKE_VALUE(func);
             g_Manager->m_CasesManager->cancel(otherName, nullptr, func);
         }
     }
-    // FAKE: out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    // FAKE: the lookup of the handle's object as a function of its own, so that its result is tested for null.
     LinkNode* self = static_cast<LinkNode*>(util::GetHandleObject(handle));
     const char* selfName = self->nameOrNull();
     // The link's own exit function.
@@ -603,7 +602,7 @@ static inline const MapLinkData* FindMapLinksIn(fs::ElfFile* file, const char* m
     return nullptr;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map) {
     if (file == nullptr) {
         return nullptr;
@@ -747,7 +746,7 @@ void Manager::start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name
             }
         }
         if (!keepLinks) {
-            // FAKE: main reads the map's name once more here and drops it.
+            // FAKE: the map's name is read once more here and not used, as in the game.
             (void)m_EnterName.c_str_or_null();
         }
         break;
@@ -832,58 +831,57 @@ static inline bool IsRunning(const as::ContextHandle& handle) {
 }
 
 /**
- * The step the exit goes on with once the field runs: 6 waits for the exit event, 7 runs the
- * exit, 11 cancels it.
+ * The step the exit goes on with once the field runs.
  */
 static inline s32 GetExitStep(u32 flags) {
-    s32 step = (flags & Manager::FLAG_EXIT_EVENT) != 0 ? 6 : 7;
+    s32 step = (flags & Manager::FLAG_EXIT_EVENT) != 0 ? Manager::STEP_EXIT_WAIT_EVENT : Manager::STEP_EXIT_START;
     if ((flags & Manager::FLAG_EXIT_CANCEL) != 0) {
-        step = 11;
+        step = Manager::STEP_CANCEL_START;
     }
     return step;
 }
 
 void Manager::update() {
     switch (m_Step) {
-    case 0:
+    case STEP_IDLE:
         if ((m_Flags & FLAG_ENTER) == 0) {
             return;
         }
-        m_Step = 1;
+        m_Step = STEP_ENTER_START;
         break;
-    case 1:
-        m_Step = 2;
+    case STEP_ENTER_START:
+        m_Step = STEP_ENTER;
         break;
-    case 2: {
+    case STEP_ENTER: {
         if (IsRunning(m_EnterContext)) {
             return;
         }
         m_Flags &= ~FLAG_ENTER;
         m_EnterContext.reset();
-        m_Step = 3;
+        m_Step = STEP_ENTER_END;
         player::Player* player = g_Manager->m_PlayerManager->find("mario");
         player->m_StopWait->restart(player, "MapEntry Stop", false);
         sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BERO;
         return;
     }
-    case 3:
-        m_Step = 4;
+    case STEP_ENTER_END:
+        m_Step = STEP_FIELD;
         break;
-    case 4: {
+    case STEP_FIELD: {
         if ((m_Flags & FLAG_EXIT) == 0) {
             return;
         }
         if (g_Manager->m_StateManager->m_Current->m_Id == fld::STATE_FIELD_MAIN) {
             s32 step = GetExitStep(m_Flags);
             m_Step = step;
-            if (step == 11) {
+            if (step == STEP_CANCEL_START) {
                 return;
             }
             pouch::CountDown& countDown = pouch::g_PouchData->countDown;
             if ((countDown.flags & pouch::COUNTDOWN_RUNNING) != 0) {
                 countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
             }
-            if (m_Step == 7) {
+            if (m_Step == STEP_EXIT_START) {
                 sys::SetSystemFlag(sys::SYSTEM_FLAG_BERO, true);
             }
             return;
@@ -892,10 +890,10 @@ void Manager::update() {
         if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
             context->m_PauseCount++;
         }
-        m_Step = 5;
+        m_Step = STEP_EXIT_WAIT_FIELD;
         break;
     }
-    case 5: {
+    case STEP_EXIT_WAIT_FIELD: {
         if (g_Manager->m_StateManager->m_Current->m_Id != fld::STATE_FIELD_MAIN) {
             return;
         }
@@ -907,16 +905,16 @@ void Manager::update() {
         m_Step = GetExitStep(m_Flags);
         break;
     }
-    case 6:
+    case STEP_EXIT_WAIT_EVENT:
         if ((m_Flags & FLAG_EXIT_EVENT) != 0) {
             return;
         }
-        m_Step = 7;
+        m_Step = STEP_EXIT_START;
         break;
-    case 7:
-        m_Step = 8;
+    case STEP_EXIT_START:
+        m_Step = STEP_EXIT;
         break;
-    case 8: {
+    case STEP_EXIT: {
         bool running = IsRunning(m_ExitContext);
         u32 flags = m_Flags;
         if (running) {
@@ -924,12 +922,12 @@ void Manager::update() {
                 return;
             }
             sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_BERO;
-            m_Step = 11;
+            m_Step = STEP_CANCEL_START;
             break;
         }
         m_Flags = flags & ~(FLAG_EXIT | FLAG_EXIT_EVENT | FLAG_EXIT_CANCEL);
         m_ExitContext.reset();
-        m_Step = 9;
+        m_Step = STEP_EXIT_ACTION;
         gmap::Gmap* gmap = gmap::g_Manager->getGmap();
         if (!gmap->m_ExitActionRun) {
             gmap->m_ActionScripts.run(2, 0x10);
@@ -938,7 +936,7 @@ void Manager::update() {
         }
         return;
     }
-    case 9: {
+    case STEP_EXIT_ACTION: {
         gmap::Gmap* gmap = gmap::g_Manager->getGmap();
         if (gmap->m_Preparing) {
             return;
@@ -946,32 +944,32 @@ void Manager::update() {
         if (gmap->m_ActionScripts.isRunning(2)) {
             return;
         }
-        m_Step = 10;
+        m_Step = STEP_EXIT_END;
         break;
     }
-    case 10:
-        m_Step = 0;
+    case STEP_EXIT_END:
+        m_Step = STEP_IDLE;
         return;
-    case 11:
-        m_Step = 12;
+    case STEP_CANCEL_START:
+        m_Step = STEP_CANCEL;
         m_EntryBeroName = m_ExitLink.nextNameOrNull();
         return;
-    case 12: {
+    case STEP_CANCEL: {
         bool running = IsRunning(m_ExitContext);
         u32 flags = m_Flags;
         if (running) {
             if ((flags & FLAG_EXIT_CANCEL) != 0) {
                 return;
             }
-            m_Step = 7;
+            m_Step = STEP_EXIT_START;
             break;
         }
         m_Flags = flags & ~(FLAG_EXIT | FLAG_EXIT_EVENT | FLAG_EXIT_CANCEL);
-        m_Step = 13;
+        m_Step = STEP_CANCEL_END;
         break;
     }
-    case 13: {
-        m_Step = 4;
+    case STEP_CANCEL_END: {
+        m_Step = STEP_FIELD;
         u32 flags = m_Flags;
         m_ExitContext.reset();
         m_Flags = flags & ~FLAG_EXIT;
@@ -981,8 +979,7 @@ void Manager::update() {
 }
 
 /** The link of a handle, or null. */
-// FAKE: the node read back through the out-of-line handle lookup, inlined only at the link, keeps
-// main's null test of the slot's object before each serial reload.
+// FAKE: the lookup of the handle's object as a function of its own, so that its result is tested for null.
 static inline LinkNode* HandleNode(const wld::Handle<LinkNode>& handle) {
     return static_cast<LinkNode*>(util::GetHandleObject(handle));
 }
@@ -1056,9 +1053,7 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
 }
 
 /** The partners that are on the field and ready. */
-// FAKE: party::Manager::getActivePartyList written out as a local inline copy: main inlines it here
-// (its block frequencies hoist the mem::g_Manager GOT load above the chr-list guard); the
-// cross-unit call is not inlined in ours.
+// FAKE: party::Manager::getActivePartyList written out: the game has it inlined here.
 static inline std::list<party::Party*> ActivePartyList(party::Manager* manager) {
     std::list<party::Party*> parties;
     for (chr::Chr& chr : manager->m_ChrList) {

@@ -3,6 +3,7 @@
 
 #include "wld/btl/ui/ui_repeat_dly_lv.h"
 
+#include "math/interp.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/fade.h"
@@ -89,8 +90,8 @@ void UIRepeatDlyLv::update() {
         }
         // Which keys light the glow, by the kind of command (m_Params[0]).
         switch (ac->m_Params[0]) {
-        case 1:
-            if (ac->m_Flag & 0x20) {
+        case REPEAT_DLY_LV_KEY_A:
+            if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                 if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
                     m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
                 } else {
@@ -100,12 +101,12 @@ void UIRepeatDlyLv::update() {
                 m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
             }
             break;
-        case 7:
+        case REPEAT_DLY_LV_KEY_STICK_FLICK:
             if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
                 m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
             }
             break;
-        case 11:
+        case REPEAT_DLY_LV_KEY_A_B:
             if (ac->m_RepeatLvKey & g_BtlPads[0].m_Trigger[0]) {
                 if (ac->m_RepeatLvKey == BTLPAD_A) {
                     m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
@@ -114,12 +115,12 @@ void UIRepeatDlyLv::update() {
                 }
             }
             break;
-        case 14:
+        case REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT:
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_LEFT | BTLPAD_STICK_RIGHT)) {
                 m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
             }
             break;
-        case 15:
+        case REPEAT_DLY_LV_KEY_L_R:
             if (ac->m_RepeatLvKey & g_BtlPads[0].m_Trigger[0]) {
                 if (ac->m_RepeatLvKey == BTLPAD_TRIGGERLEFT) {
                     m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
@@ -164,32 +165,33 @@ void UIRepeatDlyLv::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             switch (ac->m_Params[0]) {
-            case 12:
+            case REPEAT_DLY_LV_KEY_X_Y:
                 break;
             default:
-                if (ac->m_Params[0] != 13 && ac->m_Params[0] != 14) {
+                if (ac->m_Params[0] != REPEAT_DLY_LV_KEY_STICK_UP_DOWN &&
+                    ac->m_Params[0] != REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT) {
                     switch (ac->m_RepeatLvKey) {
-                    case 0x100:
+                    case BTLPAD_A:
                         m_Key->setAnimeFrame(0.0f, 0);
                         m_Mash->setAnimeFrame(0.0f, 0);
                         break;
-                    case 0x200:
+                    case BTLPAD_B:
                         m_Key->setAnimeFrame(1.0f, 0);
                         m_Mash->setAnimeFrame(0.0f, 0);
                         break;
-                    case 0x800:
+                    case BTLPAD_Y:
                         m_Key->setAnimeFrame(2.0f, 0);
                         m_Mash->setAnimeFrame(0.0f, 0);
                         break;
-                    case 0x400:
+                    case BTLPAD_X:
                         m_Key->setAnimeFrame(3.0f, 0);
                         m_Mash->setAnimeFrame(0.0f, 0);
                         break;
-                    case 0x5000:
+                    case BTLPAD_TRIGGERLEFT:
                         m_Key->setAnimeFrame(4.0f, 0);
                         m_Mash->setAnimeFrame(1.0f, 0);
                         break;
-                    case 0xa000:
+                    case BTLPAD_TRIGGERRIGHT:
                         m_Key->setAnimeFrame(5.0f, 0);
                         m_Mash->setAnimeFrame(1.0f, 0);
                         break;
@@ -222,7 +224,7 @@ void UIRepeatDlyLv::draw() {
                     }
                     break;
                 case 1:
-                    if (ac->m_Flag & 0x20) {
+                    if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                         if (ac->m_RepeatLvFull != -1) {
                             if (m_KeyGlow > 0.0f) {
                                 m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
@@ -284,7 +286,7 @@ void UIRepeatDlyLv::draw() {
                     break;
                 }
                 break;
-            case 11:
+            case REPEAT_DLY_LV_KEY_A_B:
                 if (ac->m_Timer <= 1001) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 0);
@@ -316,7 +318,7 @@ void UIRepeatDlyLv::draw() {
                     m_Mash->hide();
                 }
                 break;
-            case 15:
+            case REPEAT_DLY_LV_KEY_L_R:
                 if (ac->m_Timer <= 1001) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(4.0f, 0);
@@ -370,9 +372,9 @@ void UIRepeatDlyLv::draw() {
                     snd::se::SetPitch(m_Sounds[0], gauge, snd::Fade(0.0f));
                 }
                 if (!m_Sounds[1].isValid()) {
-                    if (ac->m_Params[0] == 14) {
+                    if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT) {
                         m_Sounds[1] = ac->m_Unit->getBodyParts()->playSe("SE_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
-                    } else if (ac->m_Flag & 0x20) {
+                    } else if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                         m_Sounds[1] = ac->m_Unit->getBodyParts()->playSe("SE_BTL_TYUR_Confuse_Charge_lp", 0.0f, 1.0f, 0.0f);
                     }
                 }
@@ -383,9 +385,9 @@ void UIRepeatDlyLv::draw() {
 
             if (ac->m_Result == ac::ACSTATUS_WAIT) {
                 if (!m_Sounds[2].isValid()) {
-                    if (ac->m_Params[0] == 14) {
+                    if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT) {
                         m_Sounds[2] = ac->m_Unit->getBodyParts()->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
-                    } else if (ac->m_Flag & 0x20) {
+                    } else if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                         m_Sounds[2] = ac->m_Unit->getBodyParts()->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
                     }
                     if (m_Sounds[2].isValid()) {
@@ -395,7 +397,8 @@ void UIRepeatDlyLv::draw() {
                 }
                 if (m_Sounds[2].isValid()) {
                     snd::se::SetPitch(m_Sounds[2], gauge * 0.5f, snd::Fade(0.0f));
-                    f32 vol = IntplValue(0.3f, 1.0f, 0, static_cast<s32>(gauge * 100.0f), 100, false);
+                    f32 vol = IntplValue(0.3f, 1.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(gauge * 100.0f), 100,
+                                         false);
                     if (gauge > 0.0f && ac->m_RepeatLvPressed) {
                         snd::se::SetVolume(m_Sounds[2], vol, snd::Fade(0.0f));
                         m_ChargeVoiceTime = 0.0f;
@@ -407,7 +410,7 @@ void UIRepeatDlyLv::draw() {
                     }
                 }
                 if (!m_Sounds[3].isValid()) {
-                    if (ac->m_Params[0] == 15) {
+                    if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_L_R) {
                         m_Sounds[3] = ac->m_Unit->getBodyParts()->playSe("V_BTL_YOSB_Charge_lp", 0.0f, 1.0f, 0.0f);
                     }
                     if (m_Sounds[3].isValid()) {
@@ -416,7 +419,8 @@ void UIRepeatDlyLv::draw() {
                     }
                 }
                 if (m_Sounds[3].isValid()) {
-                    f32 vol = IntplValue(0.3f, 1.0f, 0, static_cast<s32>(gauge * 100.0f), 100, false);
+                    f32 vol = IntplValue(0.3f, 1.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(gauge * 100.0f), 100,
+                                         false);
                     if (gauge > 0.0f && ac->m_RepeatLvPressed) {
                         snd::se::SetVolume(m_Sounds[3], vol, snd::Fade(0.0f));
                         m_ChargeVoiceTime2 = 0.0f;
@@ -551,7 +555,8 @@ void UIRepeatDlyLv::draw() {
                         m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                         if (m_PrevGaugeValue < t1) {
                             snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
-                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
+                                !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
                                 PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1", 0.0f, 1.0f, 0.0f);
                             }
                         }
@@ -562,7 +567,8 @@ void UIRepeatDlyLv::draw() {
                         m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
                         if (m_PrevGaugeValue < t2) {
                             snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f);
-                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
+                                !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
                                 PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2", 0.0f, 1.0f, 0.0f);
                             }
                         }
@@ -577,7 +583,8 @@ void UIRepeatDlyLv::draw() {
                         // FAKE: 90% branch weights, for the order of the blocks at the end of the function.
                         if (__builtin_expect_with_probability(m_PrevGaugeValue < 1.0f, 1, 0.9) &&
                             __builtin_expect_with_probability(gauge >= 1.0f, 1, 0.9)) {
-                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
+                                !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
                                 PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max", 0.0f, 1.0f, 0.0f);
                             }
                         }
@@ -585,18 +592,20 @@ void UIRepeatDlyLv::draw() {
                     break;
                 }
                 }
-                if (ac->m_Flag & 0x20) {
-                    m_Gauge->setText("AC_TYUR3_Percent", 0, m_PercentText, 0x100, "Txt_0", 0x10004, 1.0f);
-                    m_Gauge->setText("AC_TYUR3_Percent", 100, m_PercentText, 0x100, "Txt_100", 0x10004, 1.0f);
+                if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
+                    m_Gauge->setText("AC_TYUR3_Percent", 0, m_PercentText, 0x100, "Txt_0",
+                                     TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
+                    m_Gauge->setText("AC_TYUR3_Percent", 100, m_PercentText, 0x100, "Txt_100",
+                                     TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                     m_Star->show();
                 }
                 m_Star->changeAnime("AC_Parts_Redstar_Off", 1, 0, 0.0f);
             }
-            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
+            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             m_Gauge->show();
             m_PrevGaugeValue = gauge;
             if (ac->m_Result == 0 || ac->m_Result == AC_RESULT_SUCCESS) {
-                m_Check->isShow();  // main makes this call and drops the result
+                m_Check->isShow();  // the result is not used, in the original too
             }
         }
     }
@@ -649,21 +658,21 @@ void UIRepeatDlyLv::start() {
         }
         // The meter for the kind of input.
         switch (ac->m_Params[0]) {
-        case 1:
-            if (ac->m_Flag & 0x20) {
+        case REPEAT_DLY_LV_KEY_A:
+            if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                 m_Gauge->changeAnime("AC_Gauge_Meter_TYUR3", 1, 0, 0.0f);
             } else {
                 m_Gauge->changeAnime("AC_Gauge_Meter_Key", 1, 0, 0.0f);
             }
             break;
-        case 7:
-        case 14:
+        case REPEAT_DLY_LV_KEY_STICK_FLICK:
+        case REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT:
             m_Gauge->changeAnime("AC_Gauge_Meter_Stick", 1, 0, 0.0f);
             break;
-        case 11:
+        case REPEAT_DLY_LV_KEY_A_B:
             m_Gauge->changeAnime("AC_Gauge_Meter_Key_AB", 1, 0, 0.0f);
             break;
-        case 15:
+        case REPEAT_DLY_LV_KEY_L_R:
             m_Gauge->changeAnime("AC_Gauge_Meter_Key_LR", 1, 0, 0.0f);
             break;
         default:
@@ -714,26 +723,26 @@ void UIRepeatDlyLv::start() {
         m_Star->changeAnime("AC_Parts_Redstar_On", 1, 0, 0.0f);
         m_Base->setFollow("Lct_Gauge", m_Gauge, false);
         switch (ac->m_Params[0]) {
-        case 1:
+        case REPEAT_DLY_LV_KEY_A:
             m_Gauge->setFollow("Lct_Key", m_Key, false);
             m_Gauge->setFollow("Lct_Mash", m_Mash, false);
             m_Gauge->setFollow("Point_Meter1", m_Check, false);
-            if (ac->m_Flag & 0x20) {
+            if (ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                 m_Gauge->setFollow("Lct_Redstar", m_Star, false);
             }
             break;
-        case 7:
-        case 14:
+        case REPEAT_DLY_LV_KEY_STICK_FLICK:
+        case REPEAT_DLY_LV_KEY_STICK_LEFT_RIGHT:
             m_Gauge->setFollow("Lct_Stick", m_Stick, false);
             m_Gauge->setFollow("Lct_Mash", m_Mash, false);
             m_Gauge->setFollow("Point_Meter1", m_Check, false);
             break;
-        case 11:
+        case REPEAT_DLY_LV_KEY_A_B:
             m_Gauge->setFollow("Lct_Key_B", m_Key, false);
             m_Gauge->setFollow("Lct_Key_A", m_Key2, false);
             m_Gauge->setFollow("Lct_Mash_AB", m_Mash, false);
             break;
-        case 15:
+        case REPEAT_DLY_LV_KEY_L_R:
             m_Gauge->setFollow("Lct_Key_L", m_Key, false);
             m_Gauge->setFollow("Lct_Key_R", m_Key2, false);
             m_Gauge->setFollow("Lct_Mash_LR", m_Mash, false);

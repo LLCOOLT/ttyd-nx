@@ -1,4 +1,4 @@
-// The battle unit data file enemy/monochrome_kurokumorn: fixed data for the battle data module.
+// The battle unit data file enemy/monochrome_kurokumorn (Dark Puff): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -16,7 +16,7 @@ data::BATTLEDATA monochrome_kurokumorn_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_monochrome_kurokumorn("ENEMY_MONOCHROME_KUROKUMORN_BASIC_PARAM", 0x4,
+data::UNITFIXDATA unit_monochrome_kurokumorn("ENEMY_MONOCHROME_KUROKUMORN_BASIC_PARAM", UNITATTR_Fly,
                                              "ENEMY_MONOCHROME_KUROKUMORN_REGIST_STATUS", 1,
                                              "monochromeKurokumorn_parts", "monochromeKurokumorn_init_event",
                                              monochrome_kurokumorn_data_table);

@@ -17,7 +17,7 @@ class ModelObj;
 class Srt;
 
 /** Keeps every transform dirty after a set world matrix (a debug switch). */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
 extern __attribute__((visibility("hidden"))) bool g_SrtAlwaysDirty;
 
 /**
@@ -75,7 +75,7 @@ public:
         }
     }
     /** Sets the three components one by one (each compared with the vector read anew). */
-    // FAKE: always_inline: the original inlines it into every caller (e.g. Balloon::updatePosition).
+    // FAKE: always_inline, so that it is inlined at every use.
     __attribute__((always_inline)) void set(const nn::util::Vector3fType& value) {
         if (m_Vec[0] != value._v[0]) {
             m_Vec[0] = value._v[0];

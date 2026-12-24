@@ -1,4 +1,4 @@
-// gfx::ColorBuffer.
+// gfx::ColorBuffer: a texture that can be drawn into, one colour target of a frame buffer.
 
 #include "gfx/texture.h"
 

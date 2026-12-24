@@ -47,8 +47,7 @@ static_assert(sizeof(BtlPad) == 0x7d4, "BtlPad layout");
 
 /**
  * Records this frame of controller `chan` in `pad`; the histories move on one entry for each whole frame of
- * the field clock. A free function: main's stores to the pad's first 8 bytes make it read g_PouchData again,
- * which a member's `this` (dereferenceable) would not.
+ * the field clock.
  */
 void BtlPadUpdate(BtlPad* pad, s32 chan);
 
@@ -57,19 +56,16 @@ void BtlPadUpdate(BtlPad* pad, s32 chan);
  */
 const s32 BTL_PAD_MAX = 4;
 
-/**
- * The pads, indexed by the pad number of PadCHeckTrigger. Hidden: main reaches them directly from the battle
- * units and displays.
- */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The pads, by the pad number of PadCHeckTrigger. */
+// Kept (possibly original): hidden visibility, here and below: the original reaches it as from its own file.
 extern __attribute__((visibility("hidden"))) BtlPad g_BtlPads[BTL_PAD_MAX];
 
 /** The keys of pad `pad` pressed this frame (after GameCube TTYD's BattlePadGetTrigger). */
-// FAKE: not in main, which inlines it everywhere.
+// FAKE: hidden: the original has it inlined everywhere.
 __attribute__((visibility("hidden"))) u32 BtlPadGetTrigger(s32 pad);
 
 /** Which of `keys` are held on pad 0 this frame (after GameCube TTYD's BattlePadCheckNow). */
-// FAKE: not in main, which inlines it everywhere.
+// FAKE: hidden: the original has it inlined everywhere.
 __attribute__((visibility("hidden"))) u32 BtlPadCheckNow(u32 keys);
 
 /** The stick tilt that counts as a direction key. */

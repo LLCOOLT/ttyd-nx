@@ -1,4 +1,4 @@
-// gfx::ChangeIblComponent.
+// gfx::ChangeIblComponent: shapes of a model drawn with image-based lighting textures of their own.
 
 #include "gfx/change_ibl_component.h"
 

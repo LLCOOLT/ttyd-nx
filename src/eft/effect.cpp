@@ -23,7 +23,7 @@
 
 namespace eft {
 
-/** the entry for a label the table does not have. */
+/** The entry used for a label the table does not have. */
 EffectData g_DefaultEffectData = {"invalid", "Unknown", 0,  {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0},
                                   0,         0,         EffectData::DRAW_TYPE_0, {}, {1.0f, 0.0f, 0.0f}};
 
@@ -72,8 +72,7 @@ std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char
     if (orDefault) {
         return {&g_DefaultEffectData, &g_DefaultEffectData};
     }
-    // Kept (possibly original): branch weight; without it the null-entry insert is a cold call site and its key
-    // string's __init stays a call.
+    // Kept (possibly original): the branch weight decides what is inlined below.
     if (__builtin_expect(name[0] != '\0', 1)) {
         m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
     }
@@ -273,7 +272,6 @@ void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
     new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
     m_GroupId = "";
-    // The plain handle lookup, cast afterwards: the tests for an empty handle and slot stay.
     wld::chr::Chr* object = static_cast<wld::chr::Chr*>(chr.util::HandleBase::get());
     gfx::SceneObj* scene = object->m_ModelLoads.m_Model->getObj()->m_Scene;
     Emitter* emitter = createEmitter(scene);
@@ -313,10 +311,7 @@ void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
 
 namespace eft {
 
-/**
- * Set the scale of every emitter, its x alone or the y of their rotation (wld::chr::Chr::updateHit turns
- * effects with these).
- */
+/** Sets the scale of every emitter (wld::chr::Chr::updateHit turns effects with this and the next two). */
 void Effect::setScale(f32 x, f32 y, f32 z) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -356,7 +351,7 @@ namespace eft {
 namespace {
 
 /** A vector with the three floats of `value` and 0 in w. */
-// FAKE: z goes in as the bits of a 64-bit lane (the original loads it with an integer `ldr w`).
+// FAKE: z goes in as an integer, as in the original.
 inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     nn::util::Vector3fType vector;
     vector._v = vcombine_f32(vld1_f32(&value.x),
@@ -394,7 +389,7 @@ inline s32 FindResourceId(const EffectData* data, const ResourceManager* resourc
  * Places a new emitter in the next slot, names the effect after it and adds it to the last category's
  * emitters.
  */
-// FAKE: always_inline; the original has this tail in both creators.
+// FAKE: always_inline, so that both creators hold the code.
 __attribute__((always_inline)) inline void Effect::addEmitter(Emitter* emitter) {
     nn::util::Vector3fType translate = LoadVector3(m_Data->m_Translate);
     nn::util::Vector3fType rotate = LoadVector3(m_Data->m_Rotate);
@@ -466,8 +461,7 @@ Emitter* Effect::getEmitter(s32 index) const {
 }
 
 /** A copy of the emitter's light `id`, or an empty light. */
-// FAKE: in this file rather than emitter.cpp, so that it is inlined into the light callbacks at the link
-// only.
+// FAKE: in this file rather than emitter.cpp, so that it is only inlined at the link.
 EmitterLight FindLight(const Emitter* emitter, u64 id) {
     auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
                            [id](const EmitterLight& entry) { return entry.m_Id == id; });

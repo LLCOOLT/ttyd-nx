@@ -41,7 +41,7 @@ bool g_BattleEntryPending;
 namespace snd {
 namespace fnd {
 
-// The pools of s_FilePool and s_VibrationPool: their destructors open this unit in the original.
+// The pools of s_FilePool and s_VibrationPool.
 // Kept (possibly original): instantiated here, the file that has the code in the original.
 template class FastAlloc<TargetFile, 32>;
 template class FastAlloc<TargetVibration, 0>;
@@ -55,9 +55,7 @@ bool g_IsStartupDone;
 namespace snd {
 
 /** The proxies and the setup thread with its stack. */
-// FAKE: a pointer built by a call, so its global is set by the unit's static initialiser (the original
-// stores null into s_SetupThreadStack and both s_Sound3DEngines there; a plain or `= nullptr`
-// global is constant-initialised).
+// FAKE: a function gives the null pointer, so that the start-up code of this file stores it.
 template <typename T>
 static T* NoPointer() {
     return nullptr;
@@ -113,6 +111,10 @@ s32 SND_FADE_BATTLE_OUT = 500;
 f32 SND_VOLUME_UROURO_FOOTSTEP = 1.0f;
 f32 SND_SILHOUETTE_LPF_RATE = 0.5f;
 
+/**
+ * Makes the proxies, the library's manager and the game's sound manager, and starts the "sndSetup"
+ * thread.
+ */
 void Setup() {
     // Advances the random sequence by the low byte of the time in nanoseconds.
     u64 count = nn::os::ConvertToTimeSpan(nn::os::GetSystemTick()).GetNanoSeconds() & 0xff;
@@ -149,7 +151,7 @@ __attribute__((weak)) s32 Sprintf(char* buffer, size_t size, const char* format,
     return length;
 }
 
-/** Sets `value` to the define data `name`, if there is one (inlined into SetupThread). */
+/** Sets `value` to the define data `name`, if there is one. */
 static void SetDefineInt(s32* value, const char* name) {
     if (const data::DefineData* data = data::GetDefineData(name)) {
         *value = static_cast<s32>(data->value.f);
@@ -170,6 +172,7 @@ static Handle OpenElf(const char* path) {
     return file;
 }
 
+/** The thread: opens and loads the sound data modules. */
 void SetupThread(void* argument) {
     s_DataElf = g_Manager->m_FileManager->OpenElfFile("data/data_snd.elf", 0x40);
     s_DataElf.Get<target::File>()->LoadNow();
@@ -343,10 +346,12 @@ const char* ProxySnd::GetGroupDirectory() { return "userManagementFiles/"; }
 
 const char* ProxySnd::GetVibrationDirectory() { return "vibration/"; }
 
+/** Debug output, empty in this build [62, 63]. */
 void ProxySnd::Print(const char* format, ...) {}
 
 void ProxySnd::PrintError(const char* format, ...) {}
 
+/** The data lists of the sound data modules, by their symbols [66-85] (FindDataList). */
 const void* ProxySnd::GetSlotDataList() {
     return s_DataElf.DynamicCast<target::ElfFile>()->FindFunction("snd::data::s_slotDataList");
 }
@@ -421,7 +426,7 @@ const void* ProxySnd::GetVoiceDataList(const void* archive, const void* addon, c
             break;
         }
     }
-    // FAKE: empty asm barrier: the original does not tail-call FindFunction.
+    // FAKE: an empty asm, so that the call of FindFunction is not the function's last step.
     FAKE_BARRIER();
     return list;
 }
@@ -436,7 +441,7 @@ const void* ProxySnd::GetSeqVoiceDataList(const void* archive, const void* addon
             break;
         }
     }
-    // FAKE: empty asm barrier: the original does not tail-call FindFunction.
+    // FAKE: an empty asm, so that the call of FindFunction is not the function's last step.
     FAKE_BARRIER();
     return list;
 }
@@ -486,6 +491,7 @@ void ProxySnd::DestroyFile(target::File* file) {
     nn::os::UnlockMutex(&list.m_Mutex);
 }
 
+/** A vibration of controller `npad` from the pool of 0x80, and one given back [90, 91]. */
 TargetVibration* ProxySnd::CreateVibration(Manager* owner, s32 npad) {
     return s_VibrationPool.Create(owner, npad);
 }
@@ -496,6 +502,7 @@ s32 ProxyMemSnd::GetFxCount() { return 0x40; }
 
 s32 ProxyMemSnd::GetFxListCount() { return 0x40; }
 
+/** Slots 33-61 and 64 (in brackets; IProxy's comments say what each is for). */
 s32 ProxySnd::GetVoiceCountMax() { return 0x60; }
 
 s32 ProxySnd::GetPlayLimit() { return 0x60; }
@@ -518,6 +525,11 @@ bool ProxySnd::IsVirtualVoiceEnabled() { return true; }
 
 bool ProxySnd::IsCaptureEnabled() { return false; }
 
+/**
+ * The game's output is the headphone jack [47] (Game::m_Headphone), 2 while the final mix's
+ * speaker filter is on [48] (Game::m_FinalMixEnabled), the output mode [49] and its
+ * channels [50] (2 and 4 while wld::fld::g_BattleEntryPending is set, else 1 and 0).
+ */
 bool ProxySnd::IsHeadphoneOutput() {
     if (Game::s_Instance == nullptr) {
         return false;
@@ -560,6 +572,10 @@ void ProxySnd::OnVoiceStart(Voice* voice) {}
 
 bool ProxySnd::IsVibrationEnabled() { return true; }
 
+/**
+ * How much a voice with option 0x11 is muffled: SND_SILHOUETTE_LPF_RATE times the fade of the player's
+ * silhouette, which shows while Mario is behind the map; whether vibration is on.
+ */
 f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     if (wld::fld::g_BattleEntryPending || voice->m_IsSeqVoice ||
         !voice->IsOption(data::VoiceBuffer::OPTION_SILHOUETTE_LPF)) {
@@ -586,6 +602,7 @@ f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
     return occlusion > 0.0f ? occlusion * SND_SILHOUETTE_LPF_RATE + 0.0f : 0.0f;
 }
 
+/** A world position as the screen position the 3D sounds pan by, -1 to 1 [60]; false off screen. */
 bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
     if (::g_Wld == nullptr || ::g_Wld->m_GfxObj == nullptr) {
         return false;
@@ -614,6 +631,7 @@ bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
     return !isnan(*x) && !isnan(*y);
 }
 
+/** Sets up the final mix's sub-mix over the audio system's renderer. */
 void ProxySnd::SetupSubMix() {
     target::BaseNX* target = static_cast<target::BaseNX*>(g_Target);
     nn::atk::OutputReceiver* finalMix = target::AudioSystem::GetInstance()->GetFinalMix();
@@ -636,6 +654,10 @@ namespace target {
 
 namespace fnd {
 
+/**
+ * Unlocks `mutex` before a full pool stops the program; the caller aborts after it with
+ * nn::diag::detail::AbortImpl.
+ */
 void AbortFull(nn::os::MutexType* mutex) {
     nn::os::UnlockMutex(mutex);
 }

@@ -5,6 +5,7 @@ namespace evt {
 
 bool IEventAlways::Check() { return true; }
 
+/** Starts the script, or reports whether it is still running. */
 bool IEvent::Execute(bool start) {
     if (m_Script == nullptr) {
         return false;

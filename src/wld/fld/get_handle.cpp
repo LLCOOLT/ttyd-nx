@@ -1,10 +1,8 @@
 // The field characters looked up by name: the GetHandle functions the script natives call, with the handle
 // templates' members.
 //
-// FAKE: the find paths pass util::Handle<T>::DeferredTag{} so HandleBase::setLink() runs at link
-// time after storing util::Handle<T>'s vtable (avoiding pre-LTO dead-store elimination of that
-// vtable). npc::GetHandle and party::GetHandle keep noinline so ThinLTO does not import them (< 100
-// IR insts) into src/script/chr.cpp and optimize away the caller's util::Handle<T> vtable store.
+// FAKE: the find paths make their handles with util::Handle<T>::DeferredTag, that is in two steps.
+// npc::GetHandle and party::GetHandle are noinline, so that src/script/chr.cpp calls them, as in the game.
 
 #include <string.h>
 
@@ -133,9 +131,9 @@ GmapHandle GetHandle(const char* name, GmapHandle owner) {
 }  // namespace fld
 }  // namespace wld
 
-// The handle templates' vtables and deleting destructors live here;
-// the headers' extern template declarations keep the other units from emitting them.
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// The handle templates' vtables and deleting destructors belong to this file; the headers' extern template
+// declarations keep the other files from having them too.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class util::Handle<wld::fld::player::Player>;
 template class util::Handle<wld::fld::npc::Npc>;
 template class util::Handle<wld::fld::party::Party>;

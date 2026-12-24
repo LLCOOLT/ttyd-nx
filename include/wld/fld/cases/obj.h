@@ -101,9 +101,8 @@ public:
         m_Ptr = nullptr;
     }
 
-    /**
-     * The held object's type (typeid(void) when empty). */
-    // FAKE: invented out-of-line helper (src/wld/fld/cases/obj.cpp): the callers see it only at link time.
+    /** The held object's type (typeid(void) when empty). */
+    // FAKE: a function of its own (src/wld/fld/cases/obj.cpp), so that its callers keep the test for an empty holder.
     const std::type_info& type() const;
 
     /** The object, which is a T. The release build keeps the type() call of the check. */
@@ -116,6 +115,12 @@ public:
     any_base* m_Ptr;
 };
 
+// The priorities of the cases (the script's cases::Priority_*): of the cases met in a frame the lowest runs.
+const s32 PRIORITY_HURRY = 0;
+const s32 PRIORITY_NORMAL = 1;
+const s32 PRIORITY_DELAY = 2;
+const s32 PRIORITY_END = 3;
+
 /** What a case is set up from (0x68 bytes). */
 struct EntryData {
     typedef void (*Callback)(Obj* obj);
@@ -127,7 +132,7 @@ struct EntryData {
           m_Name(nullptr),
           m_Locate(""),
           m_Func(nullptr),
-          m_Count(1),
+          m_Priority(PRIORITY_NORMAL),
           m_Callback(nullptr),
           m_Arg(nullptr),
           m_Arg2(nullptr) {
@@ -137,15 +142,15 @@ struct EntryData {
         m_Script.m_Ptr = nullptr;
     }
 
-    s32 m_Type;         // 0x00: the bit of Obj::m_TypeMask the case answers to (Obj::m_CaseType)
-    u32 m_Flags;        // 0x04
+    s32 m_Type;         // 0x00: where the character is touched (a collision::hit::HitPlace; Obj::m_CaseType)
+    u32 m_Flags;        // 0x04: Obj::FLG_*
     ObjCheck* m_Check;  // 0x08
     const char* m_Name;    // 0x10
     const char* m_Locate;  // 0x18
     const char* m_Func;    // 0x20: the script function the case runs
     // The script the case's function is looked up in (the script of the context that entered it).
     as::ScriptHandle m_Script;  // 0x28
-    s32 m_Count;                  // 0x40
+    s32 m_Priority;               // 0x40: PRIORITY_*, also the priority of the function's context
     // Called when the case has run; none leaves the case's own empty one.
     Callback m_Callback;  // 0x48
     any_unique m_Param;   // 0x50: the case takes it over
@@ -153,26 +158,32 @@ struct EntryData {
     CScriptAny* m_Arg2;   // 0x60
 };
 static_assert(sizeof(EntryData) == 0x68, "EntryData layout");
-static_assert(offsetof(EntryData, m_Count) == 0x40, "EntryData layout");
+static_assert(offsetof(EntryData, m_Priority) == 0x40, "EntryData layout");
 static_assert(offsetof(EntryData, m_Arg2) == 0x60, "EntryData layout");
 
 /** One entered case. */
 class Obj : public HandlePtr {
 public:
-    // m_Flags bits.
+    // Bits of m_Flags the manager keeps itself.
     static const u32 FLAG_ENABLED = 1u << 0;
-    static const u32 FLAG_HIT = 1u << 1;         // met this frame (checkPlayer, checkChr)
-    static const u32 FLAG_KEEP = 1u << 2;        // cancel leaves the case alone
-    static const u32 FLAG_HAS_OPTION = 1u << 5;  // set with any of the bits of FLAG_OPTION_MASK
-    static const u32 FLAG_STAY_HIT = 1u << 7;      // a met case stays met while its check fails
-    static const u32 FLAG_MESH_SIDE = 1u << 8;     // a mesh contact counts from the side only
-    static const u32 FLAG_RESTART = 1u << 9;       // a new hit stops the running function
-    static const u32 FLAG_WAIT_RUN = 1u << 10;     // a new hit waits for the running function
-    static const u32 FLAG_NO_Y_ACCESS = 1u << 12;  // the access takes no Y button (Check_Access)
-    static const u32 FLAG_ANY_STATE = 1u << 13;    // met even when the player is not free
-    static const u32 FLAG_NOT_PLAYER = 1u << 14;   // met by other characters (checkChr)
-    static const u32 FLAG_NEAREST = 1u << 15;      // the nearest wins a draw (Manager::checkPlayer)
-    static const u32 FLAG_OPTION_MASK = 0x7fff0000;  // the system flags set while it runs
+    static const u32 FLAG_HIT = 1u << 1;   // met this frame (checkPlayer, checkChr)
+    static const u32 FLAG_KEEP = 1u << 2;  // cancel leaves the case alone
+    // Bits a case is entered with, under the names the scripts have for them (cases::FLG_*).
+    static const u32 FLG_ONCE = 1u << 4;            // disabled as it runs
+    static const u32 FLG_LOCK = 1u << 5;            // no other case runs until its function ends
+    static const u32 FLG_SYS_STOP = 1u << 6;        // changes the run control of its function (run)
+    static const u32 FLG_WAIT = 1u << 7;            // a met case stays met while its check fails
+    static const u32 FLG_NEAREST_CHECK = 1u << 8;   // only the first contact of its place counts (ContactStayMask)
+    static const u32 FLG_OVER_WRITE = 1u << 9;      // meeting it again stops the running function
+    static const u32 FLG_UNIQUE = 1u << 10;         // meeting it again does nothing while the function runs
+    static const u32 FLG_BEGIN_MATCH = 1u << 11;    // the locator is only the start of the contact's path (_isHit)
+    static const u32 FLG_CONTAINS_CHILD = 1u << 12; // the meshes below the locator's node count too (_isHit)
+    static const u32 FLG_NONPLAYABLE = 1u << 13;    // met even when the player is not free
+    static const u32 FLG_FORCE_EXEC = 1u << 14;     // checked by checkChr instead of checkPlayer
+    static const u32 FLG_PLAYER_NEAR = 1u << 15;    // the nearest to Mario wins a draw (Manager::checkPlayer)
+    // The system flags (sys::SYSTEM_FLAG_*, 16 bits up) set while the case runs; with any of them it gets FLG_LOCK.
+    static const u32 FLAG_SYSTEM_FLAGS_MASK = 0x7fff0000;
+    static const u32 FLAG_SYSTEM_FLAGS_SHIFT = 16;
 
     Obj();
     ~Obj() override;
@@ -198,10 +209,10 @@ public:
         return m_Arg != nullptr ? arg != nullptr : arg == nullptr;
     }
 
-    s32 m_CaseType;     // 0x10
-    u32 m_TypeMask;     // 0x14
+    s32 m_CaseType;     // 0x10: the hit place it was entered with (HitPlace, HIT_PLACE_NONE for none)
+    u32 m_TypeMask;     // 0x14: a bit for each hit place it answers to (HIT_PLACE_FLAG_*)
     ObjCheck* m_Check;  // 0x18
-    u32 m_Flags;        // 0x20
+    u32 m_Flags;        // 0x20: FLAG_*, FLG_*
     char m_Name[0x40];    // 0x24
     char m_Locate[0x40];  // 0x64
     char m_Func[0x40];    // 0xa4
@@ -209,7 +220,7 @@ public:
     as::ScriptHandle m_Script;  // 0xe8
     // The context running the case's function.
     as::ContextHandle m_Running;  // 0x100
-    s32 m_Count;                  // 0x118
+    s32 m_Priority;               // 0x118: PRIORITY_*
     player::PlayerHandle m_Player;   // 0x120
     EntryData::Callback m_Callback;  // 0x140
     chr::ChrHandle m_Chr;            // 0x148

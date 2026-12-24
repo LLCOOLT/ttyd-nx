@@ -33,7 +33,7 @@ public:
     void calcWorld() override {}
     bool collect(element::Manager& manager, CollectType type) const override;
     /** Drawn with blending, never opaque. */
-    u32 getDrawFlags() const override { return 2; }
+    u32 getTriangleCount() const override { return 2; }
     void calc() override {}
     /** Draws the full-screen quad in the fill colour. */
     void draw(CommandBuffer& buffer) override;

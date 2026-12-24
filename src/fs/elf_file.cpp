@@ -43,7 +43,7 @@ void* Elf::getSymbol(const char* name) const {
     return nullptr;
 
 match:
-    // Pointer arithmetic here (integer adds in the plain loop) keeps the two returns from being sunk together.
+    // Computed as a pointer, unlike the return in the loop above, which keeps the two returns apart.
     return reinterpret_cast<u8*>(m_Base + found->st_value) + m_Sections[found->st_shndx].sh_offset;
 }
 

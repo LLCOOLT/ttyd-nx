@@ -213,7 +213,7 @@ EffectSignal::~EffectSignal() {}
 snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label, f32 x, f32 y,
                                         f32 z) {
     EffectTarget* target = new EffectTarget(m_Manager);
-    // FAKE: copied in two pieces (Handle::assignInPieces) for the original's ascending copy.
+    // FAKE: copied in two pieces (see Handle::assignInPieces).
     target->m_Handle.assignInPieces(m_Manager->entry(label, nn::util::Vector3fType{{x, y, z}},
                                                      nn::util::Vector3f::ConstantZero, 1.0f, false));
     return target;

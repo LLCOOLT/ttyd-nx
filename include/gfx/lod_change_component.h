@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::LodChangeComponent (RTTI name): fades a model between two levels of detail. Member names are invented.
+// gfx::LodChangeComponent: fades a model between two levels of detail. Member names are invented.
 
 #include <vector>
 
@@ -17,11 +17,6 @@ public:
     // The component's key (DefaultObj::resolveShaderType looks it up for display type 12).
     static const u16 KIND = 0x1d;
 
-    // The shader type of the materials that fade (ModelMaterial::m_Shaders), and the shader type
-    // that binds m_SecondConstants.
-    static const s32 SHADER_TYPE = 0x15;
-    static const s32 SECOND_SHADER_TYPE = 0x12;
-
     /** What both constant buffers hold: the fade and its complement, and 1 in the second buffer. */
     struct Constants {
         f32 m_Rate;
@@ -33,8 +28,8 @@ public:
     LodChangeComponent();
     ~LodChangeComponent() override;
     /**
-     * Takes the model, sets up both constant buffers and lists the materials that have a shader of
-     * SHADER_TYPE.
+     * Takes the model, sets up both constant buffers and lists the materials that have a
+     * MODEL_SHADER_LOD_DITHER shader.
      */
     void attach(models::DefaultObj* model);
     /**
@@ -43,8 +38,8 @@ public:
      */
     void calc() override;
     /**
-     * Binds m_SecondConstants for type 0x12 and m_Constants for the others, for the draws with variant 0x15
-     * while m_Enable is set.
+     * Binds the constants for the draws with MODEL_SHADER_LOD_DITHER while m_Enable is set: m_SecondConstants
+     * for collect type COLLECT_TYPE_LOD_CHANGE, m_Constants for the others.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     /** Whether the material of shape `shapeIndex` is one that fades. */

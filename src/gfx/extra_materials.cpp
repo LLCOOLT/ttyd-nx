@@ -1,4 +1,6 @@
-// gfx::ExtraMaterials.
+// gfx::ExtraMaterials: the material constants the scenes' pixel shaders read from a storage buffer. The
+// renderer keeps one (Renderer::m_ExtraMaterials) and updates it every frame; gfx::models::ModelMaterial
+// registers its material with add.
 
 #include "gfx/extra_materials.h"
 
@@ -31,8 +33,7 @@ ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager
             entry.m_BloomMask = 1.0f;
         }
         entry.m_Type = static_cast<u8>(i) / 3;
-        // FAKE: the dead store keeps the type's reload below past the loop's index simplification, so the
-        // type test stays on the 8-bit index as in the original.
+        // FAKE: a store that is overwritten below; it decides how the type is tested.
         entry.m_Front[0] = 0.0f;
         // The last three slots are the custom ones.
         if (i >= 27) {
@@ -64,8 +65,7 @@ void ExtraMaterials::update() {
         out->m_FrontZ = entry.m_Front[2];
         out->m_Alpha = entry.m_Alpha;
         out->m_Scale = entry.m_Scale;
-        // FAKE: the sum is taken before the test, as the original does (it would otherwise be done only when
-        // the direction is negative).
+        // FAKE: the sum is taken before the test, where nothing needs it yet.
         f32 frontSum = entry.m_Front[0] + entry.m_Front[1];
         out->m_BloomMask = entry.m_BloomMask;
         out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;

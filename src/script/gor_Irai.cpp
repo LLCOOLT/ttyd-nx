@@ -44,7 +44,7 @@ static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
     "irai_client_26", "irai_client_27", "irai_client_28", "irai_client_29", "irai_client_30",
 };
 /** Read by the select window (ui::hud::SelectWindow::drawRow). */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
     "irai_contents_01", "irai_contents_02", "irai_contents_03", "irai_contents_04", "irai_contents_05",
     "irai_contents_06", "irai_contents_07", "irai_contents_08", "irai_contents_09", "irai_contents_10",
@@ -648,8 +648,7 @@ void gor_Irai::StartIrai() {
     pouch::g_Switch->setGswf("GSWF_IRI_16_CLOUD", false);
     pouch::g_Switch->setGswf("GSWF_IRI_16_BADGE", false);
     // The pikkyoro's collected flag, so that it can be found again.
-    // FAKE: the lambda defers loading `pouch::g_Switch` until after `GetCollectedFlag` returns,
-    // matching `main` where ThinLTO did not hoist the load across the call.
+    // FAKE: the lambda keeps the read of `pouch::g_Switch` after the call of `GetCollectedFlag`.
     ([](const char* f) { pouch::g_Switch->setGswf(f, false); })(
         wld::fld::item::GetCollectedFlag("ITEM_KEY_PIKKYORO_B2").c_str());
     pouch::g_Switch->setGswf("GSWF_IRI_17_USU", false);
@@ -684,7 +683,6 @@ void gor_Irai::StartIrai() {
     pouch::g_Switch->setGswf("GSWF_IRI_30_TALK", false);
     pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", 0);
 }
-
 
 /** The script API of namespace `gor_Irai`. */
 static as::RegisterGlobalFunction s_irai_start_func("gor_Irai", asFUNCTION(irai_start_func), "void irai_start_func()");

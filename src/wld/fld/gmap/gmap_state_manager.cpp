@@ -2,7 +2,7 @@
 
 #include "wld/fld/gmap/state.h"
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the game.
 template class wld::base::StateManager<wld::fld::gmap::Gmap, wld::fld::gmap::GmapStateId>;
 
 namespace wld {

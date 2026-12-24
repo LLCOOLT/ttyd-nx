@@ -1,4 +1,6 @@
-// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward.
+// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward: the grass of the map's graphics objects (GobjManager), drawn
+// in the deferred pass and again, through GrassDrawObjOnForward, in the forward pass. Things that touch the
+// grass (GobjInfluencerComponent) leave influencers that bend it for a number of frames.
 
 #include "gfx/grass_draw_obj.h"
 
@@ -168,14 +170,16 @@ GrassDrawObj::~GrassDrawObj() {
     util::FinalizeBlendState(&m_InfluenceStampBlendState);
 }
 
-// the deleting destructor (operator delete through mem::Manager).
 
 /** Nothing to wait for: the caller may delete the object at once. */
 bool GrassDrawObj::destroy() {
     return true;
 }
 
-/** The influence map, the crushed grass and the batched models of every group for this frame. */
+/**
+ * Works out the influence map's place, the crushed grass and the batched models of every group for this
+ * frame.
+ */
 void GrassDrawObj::calc() {
     // The influence map is a window of 128 world units around the player: its corner is the
     // player's x and z less 64, truncated to whole units.
@@ -253,7 +257,7 @@ void GrassDrawObj::calc() {
             // modulo 4.
             f32 bank = static_cast<f32>(slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4);
 
-            // FAKE: the original defines the 0 of this value before the 1.
+            // FAKE: the 0 and the 1 are locals, made in this order.
             f32 off = 0.0f;
             FAKE_USE_FP_VOLATILE(off);
             f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : off;
@@ -332,7 +336,7 @@ void GrassDrawObj::calc() {
     }
 }
 
-/** Draws the deferred grass (written in part). */
+/** Draws the influencers into the influence map, then the deferred grass. */
 void GrassDrawObj::draw(CommandBuffer& buffer) {
     // The influence maps. Event 1 (or a pass that does not keep the maps) clears both of them.
     if (m_EventFlag || !m_UpdatesInfluence) {
@@ -548,9 +552,7 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
 /**
  * Lets something at `position` bend the grass within `radius` for `frames` frames, if there is room for it.
  */
-// FAKE: noinline keeps ThinLTO from importing the body (71 instructions before the link, limit 100). Its
-// callers would then know that the position does not escape, and HammerKaitenSwing::postCollision differs
-// from the original.
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline))
 void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames) {
     if (m_Influencers.size() >= INFLUENCER_COUNT) {

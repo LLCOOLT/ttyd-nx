@@ -193,9 +193,8 @@ struct Value {
     Value(const Value&) = default;
     Value(Value&&) = default;
     Value& operator=(const Value&) = default;
-    // FAKE: main's string move assignment zeroes the whole moved-from string (the older libc++
-    // `__str.__zero`), so `values[n] = x` clears the slot's text as one byte and a 23-byte run; the newer one
-    // clears two bytes. Destroying the text and move-constructing it is the same.
+    // FAKE: the text is destroyed and move-constructed instead of assigned: the original clears the whole
+    // moved-from string, as an older version of the library's assignment does.
     Value& operator=(Value&& other) {
         // The type and the union, copied as the implicit assignment copies them.
         memcpy(this, &other, offsetof(Value, text));
@@ -218,14 +217,13 @@ namespace pm2 {
 
 /**
  * The values a message's text inserts (Message::m_Values, MessageParam::values), as the Print natives pass
- * them on. The destructor is out of line in main: MessageParam's destructor and InsertValues' call it.
+ * them on.
  */
 struct InsertValuesBase {
     InsertValuesBase() = default;
-    // FAKE: the explicit copy constructor only makes the class a non-aggregate, so that `{}` (a
-    // MessageParam's `= {}`) value-initialises it as main does: the 0x140 bytes zeroed in the
-    // caller, then the default member initialisers. As an aggregate the braces initialise the
-    // members one by one and the zeroing goes. The copies and moves are the implicit ones.
+    // FAKE: the explicit copy constructor only keeps the class from being an aggregate, so that a MessageParam's
+    // `= {}` zeroes all of it before the members get their defaults, as in the original. The copies and moves
+    // are the implicit ones.
     explicit InsertValuesBase(const InsertValuesBase&) = default;
     InsertValuesBase(InsertValuesBase&&) = default;
     InsertValuesBase& operator=(const InsertValuesBase&) = default;
@@ -239,8 +237,7 @@ struct InsertValuesBase {
 };
 
 struct InsertValues : InsertValuesBase {
-    // Out of line (src/msg/message.cpp): inline, the optimiser merges a holder's zero member stores
-    // before the values into a memset after the values' own one, where main keeps them before it.
+    // Defined in src/msg/message.cpp: inline, a holder's own zeroed members would be merged with the values'.
     InsertValues();
     explicit InsertValues(InsertValuesBase base) : InsertValuesBase(base) {}
 
@@ -441,8 +438,8 @@ public:
         u32 hold = (hid->m_PadHold & hid::PAD_B) != 0 ? hid->m_Hold.b : 0;
         return hold | trigger;
     }
-    // Whether the text moves on: the key is pressed. Main tests both that the hint mode is off
-    // or the key pressed, and that the hint mode is on or the key pressed.
+    // Whether the text moves on: the key is pressed. Both states of the hint mode are tested, with the same
+    // answer.
     bool isNext() const {
         u32 key = isNextKey();
         return (!m_HintMode || key) && (m_HintMode || key);
@@ -521,7 +518,7 @@ public:
     }
     // Places the text of `locator` at `pos` below the scroll and, while the page scrolls,
     // prints the page into a copy of its writer to move the cursor past it.
-    // FAKE: always_inline; main inlines both calls of stateNextPage.
+    // FAKE: always_inline: the original has it inlined in both calls of stateNextPage.
     __attribute__((always_inline)) void printPage(ui::UI* locator, const math::Vec2& pos) {
         // FAKE: the writer read as the raw pointer behind the unique_ptr; through get stateNextPage keeps one
         // register fewer (956 vs 964 bytes).
@@ -593,8 +590,7 @@ public:
     void setSpeaker(const char* name);
     // Points the tail at the character `chr` and takes its voice.
     void setTargetChr(const wld::chr::ChrHandle& chr);
-    // Defined in src/msg/message.cpp: the native that calls it ends in a tail call, so the
-    // temporaries are not in its frame.
+    // Defined in src/msg/message.cpp, so that its temporaries are not part of the calling native.
     void setValue(s32 no, const char* text);
     void setTargetOffset(math::Vec3 offset) { m_Toge.m_TargetOffset = offset; }
     void setScale(math::Vec3 scale) { m_Scale = scale; }
@@ -805,7 +801,7 @@ struct MessageParam {
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at
     bool clipScroll;                   // 0x1c0: Message::m_ClipScroll
 
-    // FAKE: always_inline: main inlines it in every caller, the values' destructor staying a call.
+    // FAKE: always_inline: the original has it inlined in every caller; the values' destructor stays a call.
     __attribute__((always_inline)) ~MessageParam() = default;
 };
 static_assert(sizeof(MessageParam) == 0x1d0, "MessageParam layout");
@@ -816,6 +812,5 @@ void IntersectPlane(math::Vec3 from, math::Vec3 to, f32 height, math::Vec3* out)
 
 }  // namespace msg
 
-// Kept (possibly original): msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it (main keeps
-// the handle's deleting destructor next to msg::Message's code).
+// Kept (possibly original): the handle's template is instantiated in src/msg/message.cpp, as in the original.
 extern template class msg::Handle<msg::Message>;

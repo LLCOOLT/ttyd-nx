@@ -41,11 +41,10 @@
 using namespace wld::btl;
 using namespace wld::btl::audience;
 
-// Shares of the base audience count, one unit in the last place below 5%, 10% and 20% as the
-// game stores them.
 // The as::Context flag bit that follows a member's BATTLE_AUDIENCE_FLAG_EVTCTRL.
 static const u16 CONTEXT_FLAG_EVTCTRL = 4;
 
+// Shares of the base audience count. The game stores 5%, 10% and 20% rounded down by the last bit.
 static const f32 AUDIENCE_RATE_5 = 0.049999997f;
 static const f32 AUDIENCE_RATE_10 = 0.099999994f;
 static const f32 AUDIENCE_RATE_20 = 0.19999999f;
@@ -69,12 +68,10 @@ static void AcrobatNoTry() {
     as::Context::current()->done();
 }
 
-
 /** Does nothing in this version. */
 static void RecoveryAP() {
     as::Context::current()->done();
 }
-
 
 /** Makes member `no` drop an object of kind `type`. */
 static void FallObjectAudience(s32 no, s32 type) {
@@ -95,13 +92,11 @@ static void SoundEnter() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's cheer. The two times are not used. */
 static void SoundCheer(s32 play_frame, s32 fade_frame) {
     g_BattleWork->m_Audience->soundCheer();
     as::Context::current()->done();
 }
-
 
 /** Plays the audience's cheer. */
 static void SoundCheer() {
@@ -109,13 +104,11 @@ static void SoundCheer() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's booing. */
 static void SoundBooing() {
     g_BattleWork->m_Audience->soundBooing();
     as::Context::current()->done();
 }
-
 
 /** Plays the sound of the audience running away. */
 static void SoundEscape() {
@@ -123,13 +116,11 @@ static void SoundEscape() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's gasp of surprise. */
 static void SoundSurprise() {
     g_BattleWork->m_Audience->soundSurprise();
     as::Context::current()->done();
 }
-
 
 /** Plays the bingo voices of `num` members. */
 static void SoundBingoOut(s32 num) {
@@ -142,12 +133,10 @@ static void SoundSleep(s32 no) {
     as::Context::current()->done();
 }
 
-
 /** Does nothing in this version. */
 static void SoundZZZ(s32 no) {
     as::Context::current()->done();
 }
-
 
 /** Plays the fever sound. */
 static void SoundFever() {
@@ -161,13 +150,11 @@ static void SoundCheers() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's great cheer. */
 static void SoundGreatCheers() {
     g_BattleWork->m_Audience->soundGreatCheers();
     as::Context::current()->done();
 }
-
 
 /** Plays the other version of the great cheer. */
 static void SoundGreatCheersEx() {
@@ -175,13 +162,11 @@ static void SoundGreatCheersEx() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's special sound. The two times are not used. */
 static void SoundSpecial(s32 play_frame, s32 fade_frame) {
     g_BattleWork->m_Audience->soundSpecial();
     as::Context::current()->done();
 }
-
 
 /** Plays the audience's special sound. */
 static void SoundSpecial() {
@@ -189,13 +174,11 @@ static void SoundSpecial() {
     as::Context::current()->done();
 }
 
-
 /** Plays the audience's sound for a crisis. */
 static void SoundCrisis() {
     g_BattleWork->m_Audience->soundCrisis();
     as::Context::current()->done();
 }
-
 
 /** Fades out the audience's murmur over `fade`. */
 static void SoundNoizeStopFade(f32 fade) {
@@ -208,7 +191,6 @@ static void CaseEscape() {
     as::Context::current()->done();
 }
 
-
 /** Lowers the audience's target number by 10% for an escape and plays the sound of members leaving. */
 static void CaseEscapeGood() {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -217,14 +199,12 @@ static void CaseEscapeGood() {
     as::Context::current()->done();
 }
 
-
 /** Lowers the audience's target number by 20% for a bad escape. */
 static void CaseEscapeBad() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->addTargetNum(audience->m_BaseNum * -AUDIENCE_RATE_20, 0.0f);
     as::Context::current()->done();
 }
-
 
 /** Raises the audience's target number by 5% of the base number when a part of the stage set falls. */
 static void CaseHaikeiSet() {
@@ -233,20 +213,17 @@ static void CaseHaikeiSet() {
     as::Context::current()->done();
 }
 
-
 /** The unit that a present from the audience is thrown to. */
 static s32 _get_present_target_id() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_PresentTargetId;
 }
 
-
 /** Takes member `no` out of the audience. */
 static void Delete(s32 no) {
     g_BattleWork->m_Audience->removeMember(no);
     as::Context::current()->done();
 }
-
 
 /** Takes member `no` out of the audience; the same as Delete. */
 static void Remove(s32 no) {
@@ -261,7 +238,6 @@ static bool CheckFlag(s32 no, s32 flag) {
     return (flags & flag) != 0;
 }
 
-
 /** Sets flags of member `no`. The flag for event control also applies to the script the member is running. */
 static void OnFlag(s32 no, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -274,7 +250,6 @@ static void OnFlag(s32 no, s32 flag) {
     }
     as::Context::current()->done();
 }
-
 
 /**
  * Clears flags of member `no`. The flag for event control is also cleared for the script the member is
@@ -758,7 +733,6 @@ static void DisableSoundSignal(s32 no) {
     as::Context::current()->done();
 }
 
-
 /** Makes the audience celebrate, with a cheer. */
 static void Joy() {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -766,7 +740,6 @@ static void Joy() {
     audience->soundCheer();
     as::Context::current()->done();
 }
-
 
 /** Makes the audience celebrate as it does in the star power tutorial, with a cheer. */
 static void JoySacLecture() {
@@ -782,7 +755,6 @@ static void AddNum(s32 num) {
     as::Context::current()->done();
 }
 
-
 /** Takes `num` members out of the audience. */
 static void SubNum(s32 num) {
     g_BattleWork->m_Audience->addNum(-num);
@@ -795,13 +767,11 @@ static void AddTargetNum(f32 num, f32 ex_num) {
     as::Context::current()->done();
 }
 
-
 /** Makes the audience cheer at the end of a battle. */
 static void JoyEnding() {
     g_BattleWork->m_Audience->joyEnding(3);
     as::Context::current()->done();
 }
-
 
 /** Lets member `no` pick a target on the player's side. */
 static void DetectTargetPlayer(s32 no) {
@@ -810,14 +780,12 @@ static void DetectTargetPlayer(s32 no) {
     as::Context::current()->done();
 }
 
-
 /** Lets member `no` pick a target on the enemy side. */
 static void DetectTargetEnemy(s32 no) {
     unit::BTLUNIT* target = g_BattleWork->m_Audience->findTargetEnemy();
     g_BattleWork->m_Audience->m_Members[no].m_Target = target;
     as::Context::current()->done();
 }
-
 
 /** The member that the Piranha Plant at seat `no` would eat. */
 static s32 DetectPakkunEatTarget(s32 no) {
@@ -932,7 +900,6 @@ static s32 GetAudienceMax() {
     return g_BattleWork->m_Audience->m_Max;
 }
 
-
 /** How many seats the audience has in all. */
 static s32 GetBattleAudienceBaseNum() {
     as::Context::current()->done();
@@ -969,7 +936,6 @@ static bool IsLevelUpFever() {
     return g_BattleWork->m_Audience->m_LevelUpFever;
 }
 
-
 /** A member that is there and not hidden or crossed out. */
 static bool IsExist(s32 no) {
     as::Context::current()->done();
@@ -977,7 +943,6 @@ static bool IsExist(s32 no) {
     return (flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_YAKUTATAZU | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) ==
            BATTLE_AUDIENCE_FLAG_ENABLE;
 }
-
 
 /** The same, and not under event control. */
 static bool GetSysCtrl(s32 no) {
@@ -1019,13 +984,11 @@ static void DisableOutOfScreenCtrl(s32 no) {
     as::Context::current()->done();
 }
 
-
 /** Clears the flags of audience item `index`, which frees it. */
 static void ResetItemFlag(s32 index) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags = 0;
     as::Context::current()->done();
 }
-
 
 /** Whether any of the flags `flag` of audience item `index` is set. */
 static bool CheckItemFlag(s32 index, s32 flag) {
@@ -1034,20 +997,17 @@ static bool CheckItemFlag(s32 index, s32 flag) {
     return (audience->m_Items[index].m_Flags & flag) != 0;
 }
 
-
 /** Sets flags of audience item `index`. */
 static void OnItemFlag(s32 index, s32 flag) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags |= flag;
     as::Context::current()->done();
 }
 
-
 /** Clears flags of audience item `index`. */
 static void OffItemFlag(s32 index, s32 flag) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags &= ~flag;
     as::Context::current()->done();
 }
-
 
 /** The timer of audience item `index`. */
 static f32 GetItemCount(s32 index) {
@@ -1056,13 +1016,11 @@ static f32 GetItemCount(s32 index) {
     return audience->m_Items[index].m_Count;
 }
 
-
 /** Sets the timer of audience item `index`. */
 static void SetItemCount(s32 index, f32 count) {
     g_BattleWork->m_Audience->m_Items[index].m_Count = count;
     as::Context::current()->done();
 }
-
 
 /** The item id of audience item `index`. */
 static as::string GetItemNo(s32 index) {
@@ -1070,7 +1028,6 @@ static as::string GetItemNo(s32 index) {
     as::Context::current()->done();
     return audience->m_Items[index].m_ItemNo;
 }
-
 
 /** The step that audience item `index` has reached. */
 static s32 GetItemSeq(s32 index) {
@@ -1309,7 +1266,6 @@ static void EntryForcEnter(s32 no, s32 kind) {
     as::Context::current()->done();
 }
 
-
 // The member status of SmallJumpAll's jump (not among the script's constants).
 static const s32 AUDIENCE_STATUS_SMALL_JUMP = 7;
 // The seats in a row of the audience.
@@ -1471,7 +1427,7 @@ static void RefleshSleepNaturalAll(s32 rate) {
             }
         }
     }
-    // Written as the negation of "none woke or no fever voice": `woken > 0` tests `cmp #0; b.le`.
+    // The negation of "none woke or no fever voice": the game tests it in this form.
     if (!(woken <= 0 || !g_BattleWork->m_Audience->m_Sound->m_FeverVoice.isValid())) {
         g_BattleWork->m_Audience->soundFever(true);
     }
@@ -1516,7 +1472,7 @@ static void AbnormalNaturalAll(s32 rate) {
     as::Context::current()->done();
 }
 
-/** Every free member that waits gives a small jump (status 7). */
+/** Every free member that waits gives a small jump. */
 static void SmallJumpAll() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -1539,7 +1495,7 @@ static bool DetectTargetPlayerEx(s32 no) {
 
 /** Lets member `no` pick a target on the enemy side, by the stricter search. Returns whether there is one. */
 static bool DetectTargetEnemyEx(s32 no) {
-    // FAKE: the original leaves this argument unset; findTargetEnemyEx ignores it.
+    // FAKE: the game leaves this argument unset; findTargetEnemyEx ignores it.
     s32 unset;
     g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetEnemyEx(unset);
     as::Context::current()->done();
@@ -1781,7 +1737,7 @@ static void AttackAudience(s32 no, s32 type) {
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
         u64 lv = pouch::g_PouchData->party[partyId].lv;
-        // FAKE: keeps the level sign-extended.
+        // FAKE: keeps the level a signed value.
         FAKE_VALUE(lv);
         if (lv < sizeof(s_PartyLvSuffix) / sizeof(s_PartyLvSuffix[0])) {
             voice.append(s_PartyLvSuffix[lv]);
@@ -1854,7 +1810,7 @@ static inline s32 CountAcrobatAudience(AudienceWork* audience) {
  * stylish values, the waiting audience cheers, and the stylish mark is shown by the unit, offset by (x, y,
  * z).
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, const math::Vec3* offset) {
     as::Context* ctx = as::Context::current();
     data::WEAPON* data = data::g_WeaponTable.Find(weapon.c_str());
@@ -1908,7 +1864,8 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
             u64 u;
         };
         V2Bits zv = {{z, 0.0f}};
-        // FAKE: the annotation hides `zv.u` from the optimiser.
+        // FAKE: the annotation hides the value, so that the offset is put together from two halves of two
+        // numbers each.
         zv.u = __builtin_annotation(zv.u, "fake");
         math::Vec3 pos;
         pos = unit->m_Position;
@@ -1919,7 +1876,8 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
         AudienceWork* audience = g_BattleWork->m_Audience;
         s32 cnt = CountAcrobatAudience(audience);
         V2Bits xy = {{x, y}};
-        // FAKE: the annotation hides `xy.u` from the optimiser.
+        // FAKE: the annotation hides the value, so that the offset is put together from two halves of two
+        // numbers each.
         xy.u = __builtin_annotation(xy.u, "fake");
         math::Vec3 offset;
         offset._v = __builtin_shufflevector(xy.v, zv.v, 0, 1, 2, 3);
@@ -2290,8 +2248,7 @@ static void JumpContinue(s32 no) {
         member->m_MoveTrack.m_Position = member->m_Position;
     }
     f32 step = FrameStep();
-    // The height is read from the position kept from the last step (ranks the jump speed's load
-    // first in the step).
+    // The height is read from the position kept from the last step.
     math::Vec3 pos = member->m_MoveTrack.m_Position;
     while (step > 0.0f) {
         while (true) {
@@ -2308,8 +2265,8 @@ static void JumpContinue(s32 no) {
             f32 floor = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
             if (member->m_MoveTrack.m_Position.get_y() < floor) {
                 member->m_MoveTrack.m_Position.set_y(floor);
-                // FAKE: copied as a vector and z set again; operator= would rebuild it from the
-                // components.
+                // FAKE: copied as a whole vector, then z set again; a plain assignment would rebuild it from
+                // its components.
                 member->m_Position._v = member->m_MoveTrack.m_Position._v;
                 member->m_Position.set_z(z);
                 as::Context::current()->end(as::NATIVE_SUSPEND);

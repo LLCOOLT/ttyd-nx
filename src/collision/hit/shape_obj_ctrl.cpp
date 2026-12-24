@@ -1,3 +1,5 @@
+// The controllers that build and move a character's collision shape, one class for each kind of shape.
+
 #include "collision/hit/shape_obj_ctrl.h"
 
 #include <memory>
@@ -18,7 +20,7 @@ namespace hit {
 static const char sShapeName[] = ".";
 
 /** Gives `obj` an entry "." holding a default T, or turns its entry into one. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the game has a copy at every use.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -44,8 +46,8 @@ void PrepareShapeLocal(object::ObjRoot* obj) {
     PrepareShapeBody<T>(obj);
 }
 
-/** The same for the 32-byte shapes. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** PrepareShapeBody for the shapes of 32 bytes (Segment and AABB), whose new entry is filled by hand. */
+// FAKE: always_inline: the game has a copy at every use.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -86,31 +88,34 @@ __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
     }
 }
 
-/** Gives `obj` a shape of the kind T, once. */
+/** Gives `obj` a segment, once. */
 template <>
 void PrepareShapeLocal<shape::Segment>(object::ObjRoot* obj) {
     PrepareShapeLocal32<shape::Segment>(obj);
 }
 
-/** Gives `obj` a shape of the kind T, once. */
+/** Gives `obj` an axis-aligned box, once. */
 template <>
 void PrepareShapeLocal<shape::AABB>(object::ObjRoot* obj) {
     PrepareShapeLocal32<shape::AABB>(obj);
 }
 
+/** Gives `obj` a segment of the character's hit size. */
 void SegmentCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a segment of the given size and offset. */
 void SegmentCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
     PrepareShapeLocal<shape::Segment>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the segment `shape` anew with the given size and offset. */
 void SegmentCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
     shape::Segment& segment = shape->SetShape<shape::Segment>();
@@ -126,6 +131,7 @@ void SegmentCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 
     segment.end = end;
 }
 
+/** Puts the segment of `obj` at the position (x, y, z). */
 void SegmentCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -143,26 +149,30 @@ void SegmentCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     segment.end = end;
 }
 
+/** Puts the segment of `obj` where the character stands. */
 void SegmentCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a sphere of the character's hit size. */
 void SphereCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a sphere of the given size and offset. */
 void SphereCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {
     PrepareShapeLocal<shape::Sphere>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the sphere `shape` anew with the given size and offset. */
 void SphereCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {
     shape::Sphere& sphere = shape->SetShape<shape::Sphere>();
@@ -170,34 +180,38 @@ void SphereCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 o
     sphere.center = math::Vec3(offsetX, offsetY, offsetZ);
 }
 
+/** Puts the sphere of `obj` at the position (x, y, z). */
 void SphereCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape->GetShape<shape::Sphere>().center = math::Vec3(x, y, z);
 }
 
+/** Puts the sphere of `obj` where the character stands. */
 void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     obj->FindShape(sShapeName)->MarkChanged();
-    // FAKE: the assume keeps the vector load and its lane extracts (the offset is not NaN; an
-    // assume on obj is already known here and folds away).
+    // FAKE: reads the offset as one vector instead of three floats.
     float32x4_t off = chr.m_HitOffsetPos._v;
     FAKE_KEEP_VECTOR(off);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a box without rotation of the character's hit size. */
 void AABBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a box without rotation of the given size and offset. */
 void AABBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                       f32 offsetZ) {
     PrepareShapeLocal<shape::AABB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the box without rotation `shape` anew with the given size and offset. */
 void AABBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                       f32 offsetZ) {
     shape::AABB& box = shape->SetShape<shape::AABB>();
@@ -205,6 +219,7 @@ void AABBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 off
     box.center = math::Vec3(offsetX, height * 0.5f + offsetY, offsetZ);
 }
 
+/** Puts the box without rotation of `obj` at the position (x, y, z). */
 void AABBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -212,26 +227,30 @@ void AABBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     box.center = math::Vec3(x, box.extent.get_y() + y, z);
 }
 
+/** Puts the box without rotation of `obj` where the character stands. */
 void AABBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` an upright cylinder of the character's hit size. */
 void AACylinderCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` an upright cylinder of the given size and offset. */
 void AACylinderCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                             f32 offsetZ) {
     PrepareShapeLocal<shape::AACylinder>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the upright cylinder `shape` anew with the given size and offset. */
 void AACylinderCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                             f32 offsetZ) {
     shape::AACylinder& cylinder = shape->SetShape<shape::AACylinder>();
@@ -240,19 +259,22 @@ void AACylinderCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f
     cylinder.radius = width * 0.5f;
 }
 
+/** Puts the upright cylinder of `obj` at the position (x, y, z). */
 void AACylinderCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape->GetShape<shape::AACylinder>().center = math::Vec3(x, y, z);
 }
 
+/** Puts the upright cylinder of `obj` where the character stands. */
 void AACylinderCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a box turned about y of the character's hit size. */
 void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     m_Initialized = true;
     Create(obj);
@@ -264,22 +286,25 @@ void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     f32 depth = chr.m_HitDepth;
     box.extent = math::Vec3(width * 0.5f, height * 0.5f, depth * 0.5f);
     box.matrix = math::Mtx43::Identity();
-    // FAKE: keeps main's ldr q + lane moves for the offset.
+    // FAKE: reads the offset as one vector instead of three floats.
     float32x4_t offset = chr.m_HitOffsetPos._v;
     FAKE_KEEP_VECTOR(offset);
     box.matrix.SetTranslate(math::Vec3(offset[0], offset[1] + box.extent.get_y(), offset[2]));
 }
 
+/** Gives `obj` a box turned about y of the given size and offset. */
 void YAOBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                        f32 offsetZ) {
     Create(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Gives `obj` an empty box entry "." unless it has one. */
 void YAOBBCtrl::Create(object::ObjRoot* obj) {
     PrepareShapeBody<shape::YAOBB>(obj);
 }
 
+/** Makes the box turned about y `shape` anew with the given size and offset. */
 void YAOBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                        f32 offsetZ) {
     shape::YAOBB& box = shape->SetShape<shape::YAOBB>();
@@ -288,6 +313,7 @@ void YAOBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 of
     box.matrix.SetTranslate(math::Vec3(offsetX, box.extent.get_y() + offsetY, offsetZ));
 }
 
+/** Puts the box turned about y of `obj` at the position (x, y, z). */
 void YAOBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -296,26 +322,30 @@ void YAOBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
         math::Vec3(vsetq_lane_f32(0.0f, box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z))._v, 3)));
 }
 
+/** Puts the box turned about y of `obj` where the character stands. */
 void YAOBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a turned box of the character's hit size. */
 void OBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` a turned box of the given size and offset. */
 void OBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
     PrepareShapeLocal<shape::OBB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the turned box `shape` anew with the given size and offset. */
 void OBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
     shape::OBB& box = shape->SetShape<shape::OBB>();
@@ -326,6 +356,7 @@ void OBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offs
     box.matrix.SetTranslate(translate);
 }
 
+/** Puts the turned box of `obj` at the position (x, y, z). */
 void OBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -334,26 +365,30 @@ void OBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
         math::Vec3(vsetq_lane_f32(0.0f, box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z))._v, 3)));
 }
 
+/** Puts the turned box of `obj` where the character stands. */
 void OBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` an elliptic cylinder of the character's hit size. */
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Gives `obj` an elliptic cylinder of the given size and offset. */
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
     PrepareShapeLocal<shape::Ellipse>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
+/** Makes the elliptic cylinder `shape` anew with the given size and offset. */
 void AAEllipseCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
     shape::Ellipse& ellipse = shape->SetShape<shape::Ellipse>();
@@ -364,6 +399,7 @@ void AAEllipseCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f3
     ellipse.matrix.SetTranslate(math::Vec3(offsetX, offsetY, offsetZ));
 }
 
+/** Puts the elliptic cylinder of `obj` at the position (x, y, z). */
 void AAEllipseCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -372,8 +408,9 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
         math::Vec3(vsetq_lane_f32(0.0f, ellipse.matrix.TransformNormal(math::Vec3(x, ellipse.height * 0.5f + y, z))._v, 3)));
 }
 
+/** Puts the elliptic cylinder of `obj` where the character stands. */
 void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
@@ -381,20 +418,24 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
 
 /** The hammer's shape is made elsewhere; only its position follows the character. */
 void HammerCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE: the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
+/** Does nothing: the hammer makes its own shape. */
 void HammerCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {}
 
+/** Does nothing: the hammer has no size to change. */
 void HammerCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {}
 
+/** Does nothing: the hammer moves its own shape. */
 void HammerCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 
+/** Calls the Move above with the character's place, which does nothing. */
 void HammerCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     math::Vec3 pos = chr.m_Position + chr.m_HitOffsetPos;
     Move(obj, pos.get_x(), pos.get_y(), pos.get_z());

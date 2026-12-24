@@ -1,5 +1,5 @@
 // The changes PuniSystem::m_Attack asks for (the battle start and the flight start) and the
-// return of the stray punis to the line.
+// return of the stray Punies to the line.
 
 #include <random>
 
@@ -9,7 +9,7 @@
 #include "wld/fld/map/mri.h"
 
 namespace as {
-// FAKE: Manager::findScript, which main inlines here at the link (the copy is in
+// FAKE: Manager::findScript, which the game inlines here at the link (the copy is in
 // src/as/handle/handle.cpp; the manager's own stays noinline for its other callers).
 ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
 }  // namespace as
@@ -37,8 +37,7 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
         if (isnan(distance)) {
             distance = 0.0f;
         }
-        // Kept (possibly original): branch weight: main branches over the update (CodeGenPrepare turns the
-        // two selects back into a branch only for a strongly predicted condition).
+        // Kept (possibly original): the hint makes the compiler jump over the update, as the game does.
         if (__builtin_expect(distance < nearest, 0)) {
             nearest = distance;
             found = other;
@@ -50,7 +49,7 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     return found;
 }
 
-/** Starts the fight: every puni and jabbi that is free goes for the nearest enemy. */
+/** Starts the fight: every Puni and Jabbi that is free goes for the nearest enemy. */
 void puniModeChangeAttack() {
     Puni* next = &g_Punis[1];
     for (s32 i = 1; i <= PUNI_MAX; i++, next++) {
@@ -65,8 +64,8 @@ void puniModeChangeAttack() {
         case PUNI_MODE_CUSTOM: {
             Puni* opponent;
             if (puni->m_Flags & PUNI_FLAG_Mikata) {
-                // FAKE: PuniNo: with &g_Punis[MIKATA_NUM] InstCombine sinks the start's `+1` GEP below the
-                // loop phi and LSR then steps the pointer after the count.
+                // FAKE: PuniNo instead of the array's own index, so that the loop steps the pointer before
+                // the count.
                 opponent = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);
             } else {
                 opponent = SearchBattle(puni, &PuniNo(MIKATA_NUM), MIKATA_KAZU);
@@ -88,7 +87,7 @@ void puniModeChangeAttack() {
     }
 }
 
-/** Makes the punis near an enemy run away, and lets one or two of them shout. */
+/** Makes the Punies near an enemy run away, and lets one or two of them shout. */
 void puniModeChangeAway() {
     Puni& mario = g_Punis[MARIO_NUM];
     mario.m_SavedLeader = mario.m_Leader;
@@ -151,7 +150,7 @@ void puniModeChangeAway() {
     }
 }
 
-/** Brings the stray punis near `puni` back to the line, and those near them. */
+/** Brings the stray Punies near `puni` back to the line, and those near them. */
 void puniFukki(Puni* puni) {
     Puni* other = &g_Punis[MIKATA_NUM];
     s32 i = 0;

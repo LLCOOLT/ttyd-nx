@@ -1,4 +1,4 @@
-// gfx::CaptureImageUI.
+// gfx::CaptureImageUI: the render object that puts gfx::CaptureImage's copies of the frame on the screen.
 
 #include "gfx/camera.h"
 #include "gfx/element.h"
@@ -45,8 +45,8 @@ static void BeginCapture(CommandBuffer& buffer, ColorBuffer* target) {
 }
 
 /**
- * The scene's elements collected with flag 0x80 are drawn opaque into the newest capture of "CaptureImage",
- * at its size, then blended into the other capture.
+ * Draws the scene's elements collected for the capture opaque into the newest capture of "CaptureImage", at
+ * its size, then blends them into the other capture.
  */
 void CaptureImageUI::draw(CommandBuffer& buffer) {
     if (!m_IsCaptureRequested && !m_IsCaptureKept) {
@@ -68,12 +68,12 @@ void CaptureImageUI::draw(CommandBuffer& buffer) {
             scene->m_CustomHeight = height;
             BindCamera(buffer, m_Camera);
             ResetDrawCache(m_Manager);
-            m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
+            m_Scene->m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
 
             BeginCapture(buffer, capture->m_StackBuffers[1 - capture->m_StackIndex]);
             buffer.current().SetBlendState(&m_Blend);
             ResetDrawCache(m_Manager);
-            m_Scene->m_ElementManager->drawPicked(buffer, 1, 0x1d);
+            m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND, MODEL_SHADER_ALPHA_ONLY);
             scene = m_Scene;
             scene->m_HasCustomSize = false;
             scene->m_CustomWidth = 0;

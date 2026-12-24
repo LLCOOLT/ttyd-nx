@@ -1,4 +1,4 @@
-// gfx::FrameBuffer.
+// gfx::FrameBuffer: up to eight colour buffers and a depth buffer that are drawn into together.
 
 #include "gfx/frame_buffer.h"
 
@@ -139,8 +139,7 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     // ColorBuffer::getSlot() spelled out.
     const ColorBuffer* color = m_Colors[index].get();
-    // FAKE: __builtin_expect_with_probability: the two weights order the copies' blocks in SsaoObj::drawEx
-    // and GlowFilter::draw as the original has them.
+    // FAKE: ColorBuffer::getSlot() written out; the branch weights only decide the order of the code.
     if (__builtin_expect_with_probability(color->m_ViewSlots.empty(), 0, 0.6) ||
         __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.665)) {
         return nn::gfx::DescriptorSlot();
@@ -148,10 +147,7 @@ nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     return color->m_ViewSlots[0];
 }
 
-/**
- * The same without getColorSlot's branch weight, for the callers whose block layout does not have it
- * (filters::Silhouette::draw).
- */
+/** The same as getColorSlot, without its branch weights. */
 nn::gfx::DescriptorSlot FrameBuffer::getColorTextureSlot(s32 index) const {
     return m_Colors[index]->getSlot();
 }
@@ -168,7 +164,6 @@ nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
 
 /** Makes the target of colour buffer `index`, if it has one, and `depth` the render targets. */
 void FrameBuffer::setColorTarget(CommandBuffer& buffer, s32 index, const nn::gfx::DepthStencilView* depth) const {
-    // The current buffer's index is read first, then the target; the buffer is taken last.
     s32 current = buffer.m_Current;
     const nn::gfx::ColorTargetView* target = m_Colors[index]->m_Targets.get();
     s32 count = target != nullptr ? 1 : 0;

@@ -1,10 +1,11 @@
-// The battle unit data file boss/gundan_zako_group3: fixed data for the battle data module, and
-// the third formation of the X-Naut horde with its ball.
+// The battle unit data file boss/gundan_zako_group3 (the X-Naut horde of chapter 5, the third formation): fixed
+// data for the battle data module, and the crowd of 500 members with the ball it rolls as.
 
 #include <cmath>
 #include <random>
 #include <string>
 
+#include "math/interp.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -34,7 +35,7 @@ static inline s32 RandInt(s32 max) {
  */
 void ZakogunExtInit3() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
-    zakogun_work->flag = 2;
+    zakogun_work->flag = ZAKOGUN_FORMATION_CROWD;
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakogunExtInitCommon(pose, i);
         u16 column = (u16)i % 12;
@@ -49,8 +50,7 @@ void ZakogunExtInit3() {
             z = row * 3.0f - 80.0f + (RandInt(0x7fff) * 25.0f / 32767.0f - 1.5f);
         }
         zakogun[i].home.set_z(z);
-        // The commander's unit (UNITKIND_ENEMY_KANBU3; the last one), as the GameCube release's
-        // zakogun_get_kanbu_id finds it.
+        // The commander's unit (UNITKIND_ENEMY_KANBU3; the last one).
         BattleWork* work = g_BattleWork;
         u32 found = -1;
         for (s32 j = 0; j < UNIT_MAX; j++) {
@@ -91,13 +91,14 @@ static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
 }
 
 /**
- * Moves `zako` along the ground from start to target on its timer (read again for each call), its
- * height by its velocity under gravity over this frame's step.
+ * Moves `zako` along the ground from start to target on its timer, its height by its velocity under gravity.
  */
 static inline void MoveLeap(ZakoGun& zako) {
-    zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0, (s32)(zako.timerMax - zako.timer),
+    zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), math::MOVE_TYPE_LINEAR,
+                              (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
-    zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0, (s32)(zako.timerMax - zako.timer),
+    zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), math::MOVE_TYPE_LINEAR,
+                              (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
         f32 dt = std::fmin(step, 1.0f);
@@ -109,19 +110,22 @@ static inline void MoveLeap(ZakoGun& zako) {
 
 /** Moves `zako` from start to `end` on its timer, the height too when `y` is set. */
 static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
-    zako.pos.set_x(IntplValue(zako.start.get_x(), end.get_x(), 0, (s32)(zako.timerMax - zako.timer),
+    zako.pos.set_x(IntplValue(zako.start.get_x(), end.get_x(), math::MOVE_TYPE_LINEAR,
+                              (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
     if (y) {
-        zako.pos.set_y(IntplValue(zako.start.get_y(), end.get_y(), 0, (s32)(zako.timerMax - zako.timer),
+        zako.pos.set_y(IntplValue(zako.start.get_y(), end.get_y(), math::MOVE_TYPE_LINEAR,
+                                  (s32)(zako.timerMax - zako.timer),
                                   (s32)zako.timerMax, false));
     }
-    zako.pos.set_z(IntplValue(zako.start.get_z(), end.get_z(), 0, (s32)(zako.timerMax - zako.timer),
+    zako.pos.set_z(IntplValue(zako.start.get_z(), end.get_z(), math::MOVE_TYPE_LINEAR,
+                              (s32)(zako.timerMax - zako.timer),
                               (s32)zako.timerMax, false));
 }
 
-// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp: the original rebuilds
-// (x, y, z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
-/** Puts the soldier at `from`. */
+/** Puts the member at `from`. */
+// FAKE: means `zako.pos = from`. The original puts the vector together from its components, which the assignment
+// operator does not do; the shuffle does.
 static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
     float32x4_t lanes = from._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
@@ -132,14 +136,14 @@ static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
  * The large crowd's frame of the third formation (the GameCube release's zakogun_ext_main3): each of the 500
  * members through its state (running in, standing in line, gathering into the ball of ZakogunAttack32 and
  * breaking out of it, falling and running off), its pose turned and placed in display units. The timers count
- * in frames of the field clock's step. The ball's turn is applied to the matrix only, not the place.
+ * in frames. The ball's turn is applied to the matrix only, not the place.
  */
 void ZakogunExtMain3() {
     BTLUNIT* unit = FindZakoGroup();
-    u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
+    u8 allInLine = 1;  // 1 while every member seen so far stands in its place
     // The display offsets (of a member on the ball, of one off it) are read only into components that are not
     // POSITION_KEEP: they start unset and keep the previous member's values.
-    // FAKE: declared z, y, x, as in the second formation: the order decides the loop's registers.
+    // FAKE: declared in the order z, y, x: only so the values are kept as in the original.
     f32 offsetZ, offsetY, offsetX;
     f32 ballOffsetZ, ballOffsetY, ballOffsetX;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
@@ -147,40 +151,40 @@ void ZakogunExtMain3() {
         ZakoGun& zako = zakogun[i];
         pose->texId = zako.poseBase;
         switch (zako.state) {
-        case 0:
-            zako.poseBase = 0;
-            zako.state = 3;
+        case ZAKO_STATE_INIT:
+            zako.poseBase = ZAKO_POSE_WAIT;
+            zako.state = ZAKO3_STATE_WAIT;
             zako.timer = 0.0f;
             zako.rot.z = 0.0f;
             zako.rot.y = 0.0f;
             zako.rot.x = 0.0f;
-            SetPose(zako, 0, 20, 2);
+            SetPose(zako, ZAKO_POSE_WAIT, 20, 2);
             break;
-        case 3:
+        case ZAKO3_STATE_WAIT:
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
-                zako.state = 5;
+                zako.state = ZAKO3_STATE_ENTER;
                 zako.timer = 0.0f;
             }
             break;
-        case 5:
+        case ZAKO3_STATE_ENTER:
             zako.start.set_x(300.0f);
             zako.start.set_y(0.0f);
             zako.start.set_z((RandInt(0x7fff) * 100.0f) / 32767.0f - 75.0f);
             zako.timer = zako.timerMax = RandInt(29) + 60.0f;
-            zako.state = 10;
-            SetPose(zako, 0x16, 10, 1);
+            zako.state = ZAKO3_STATE_ENTER_RUN;
+            SetPose(zako, ZAKO_POSE_RUN, 10, 1);
             // fallthrough
-        case 10:
+        case ZAKO3_STATE_ENTER_RUN:
             MoveLine(zako, zako.home, true);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
-                zako.state = 15;
+                zako.state = ZAKO3_STATE_STAND;
                 zako.pos = zako.home;
-                SetPose(zako, 0, 20, 2);
+                SetPose(zako, ZAKO_POSE_WAIT, 20, 2);
             }
             break;
-        case 15: {
+        case ZAKO3_STATE_STAND: {
             zako.pos.set_x(zako.home.get_x() + (unit->m_Position.get_x() - unit->m_HomePosition.get_x()));
             zako.pos.set_y(zako.home.get_y());
             if (zako.pos.get_y() < unit->m_Position.get_y()) {
@@ -189,7 +193,7 @@ void ZakogunExtMain3() {
             zako.pos.set_z(zako.home.get_z());
             break;
         }
-        case 20: {
+        case ZAKO3_STATE_GATHER: {
             // A place on a 22 by 22 grid over the ball, or its middle when that falls outside it.
             if ((u32)i < 484) {
                 math::Vec3 ball = zakogun_work->pos;
@@ -215,17 +219,17 @@ void ZakogunExtMain3() {
             }
             zako.start = zako.pos;
             zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
-            zako.state = 25;
+            zako.state = ZAKO3_STATE_GATHER_WAIT;
             zako.timer = (f32)(s32)zako.target.get_y();
         }
             // fallthrough
-        case 25:
+        case ZAKO3_STATE_GATHER_WAIT:
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
-                zako.state = 30;
+                zako.state = ZAKO3_STATE_GATHER_JUMP;
                 zako.timer = 30.0f;
                 zako.timerMax = 30.0f;
-                SetPose(zako, 0x24, 1, 1);
+                SetPose(zako, ZAKO_POSE_JUMP, 1, 1);
                 if (!zakogun_work->fallAsideSe) {
                     const char* name = "SE_BTL_GDNN_LargeCrowd_BigBall";
                     f32 x = unit->m_Position.get_x();
@@ -243,72 +247,72 @@ void ZakogunExtMain3() {
                 }
             }
             break;
-        case 30:
+        case ZAKO3_STATE_GATHER_JUMP:
             MoveLeap(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
-                zako.state = 35;
+                zako.state = ZAKO3_STATE_ON_BALL_WAIT;
                 PlaceAt(zako, zako.target);
                 zako.rot.z = (RandInt(0x7fff) * 360.0f) / 32767.0f;
                 zako.ofs.set_x(zako.pos.get_x() - zakogun_work->pos.get_x());
                 zako.ofs.set_y(zako.pos.get_y() - zakogun_work->pos.get_y());
-                SetPose(zako, 0, 20, 2);
+                SetPose(zako, ZAKO_POSE_WAIT, 20, 2);
                 zakogun_work->count++;
             }
             break;
-        case 35:
+        case ZAKO3_STATE_ON_BALL_WAIT:
             // Every member has to be on the ball first.
             if (zakogun_work->count == ZAKOGUN_GROUP3_NUM) {
-                zako.state = 40;
+                zako.state = ZAKO3_STATE_ON_BALL;
             }
             break;
-        case 50:
+        case ZAKO3_STATE_SCATTER:
             zako.start = zako.pos;
             zako.target.set_x((RandInt(0x7fff) * 200.0f) / 32767.0f - 100.0f);
             zako.target.set_y(0.0f);
             zako.target.set_z((RandInt(0x7fff) * 150.0f) / 32767.0f - 75.0f);
             zako.rot.z = 0.0f;
             zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
-            zako.state = 55;
+            zako.state = ZAKO3_STATE_SCATTER_JUMP;
             zako.timer = 20.0f;
             zako.timerMax = 20.0f;
-            SetPose(zako, 0x24, 1, 1);
+            SetPose(zako, ZAKO_POSE_JUMP, 1, 1);
             if (!zakogun_work->fallReturnSe) {
                 snd::se::Play("", "SE_BTL_GDNN_LargeCrowd_BigBall_Divide", snd::Fade(0.0f), 0.0f, 1.0f);
                 zakogun_work->fallReturnSe = true;
             }
             // fallthrough
-        case 55:
+        case ZAKO3_STATE_SCATTER_JUMP:
             MoveLeap(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
-                zako.state = 60;
+                zako.state = ZAKO3_STATE_RETURN;
                 PlaceAt(zako, zako.target);
-                SetPose(zako, 0, 20, 2);
+                SetPose(zako, ZAKO_POSE_WAIT, 20, 2);
             }
             break;
-        case 60:
+        case ZAKO3_STATE_RETURN:
             zako.start = math::Vec3(zako.pos.get_x(), zako.start.get_y(), zako.pos.get_z());
             zako.timer = zako.timerMax = RandInt(29) + 30.0f;
-            zako.state = 65;
-            SetPose(zako, 0x16, 10, 1);
+            zako.state = ZAKO3_STATE_RETURN_RUN;
+            SetPose(zako, ZAKO_POSE_RUN, 10, 1);
             // fallthrough
-        case 65:
+        case ZAKO3_STATE_RETURN_RUN:
             MoveLine(zako, zako.home, false);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer < 0.0f) {
-                zako.state = 15;
+                zako.state = ZAKO3_STATE_STAND;
                 PlaceAt(zako, zako.home);
-                SetPose(zako, 0, 20, 2);
+                SetPose(zako, ZAKO_POSE_WAIT, 20, 2);
             }
             break;
-        case 80:
+        case ZAKO_STATE_DEAD:
             zako.rot.y = 0.0f;
             zako.timer = RandInt(4) + 48.0f;
-            zako.state = 82;
+            zako.state = ZAKO3_STATE_DEAD_SPIN;
             // fallthrough
-        case 82: {
-            // Spins for the part of the pouch::g_PouchData->fieldTimeStep under 48 frames left.
+        case ZAKO3_STATE_DEAD_SPIN: {
+            // Spins in the last 48 frames, and for the part of this step that lies in them.
             f32 timer = zako.timer;
             bool crosses = timer > 48.0f && timer - pouch::g_PouchData->fieldTimeStep < 48.0f;
             if (timer <= 48.0f || crosses) {
@@ -322,22 +326,22 @@ void ZakogunExtMain3() {
             zako.timer = timer - pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
                 zako.rot.y = 0.0f;
-                zako.state = 85;
+                zako.state = ZAKO3_STATE_DEAD_FALL;
             }
             break;
         }
-        case 85:
+        case ZAKO3_STATE_DEAD_FALL:
             zako.rot.x += pouch::g_PouchData->fieldTimeStep * 3.0f;
             if (zako.rot.x >= 90.0f) {
-                zako.state = -1;
+                zako.state = ZAKO_STATE_GONE;
                 zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             }
             break;
-        case 90:
+        case ZAKO_STATE_ESCAPE:
             zako.rot.y = 180.0f;
             zako.pos.set_x(pouch::g_PouchData->fieldTimeStep * 5.0f + zako.pos.get_x());
             if (zako.pos.get_x() >= 300.0f) {
-                zako.state = -1;
+                zako.state = ZAKO_STATE_GONE;
                 zako.rot.y = 0.0f;
             }
             if (!zakogun_work->disappearSe) {
@@ -347,7 +351,7 @@ void ZakogunExtMain3() {
             break;
         }
 
-        if ((u8)(zako.state - 35) < 6) {
+        if ((u8)(zako.state - ZAKO3_STATE_ON_BALL_WAIT) < ZAKO3_STATE_ON_BALL + 1 - ZAKO3_STATE_ON_BALL_WAIT) {
             // On the ball: turned on it, moved to its place on the ball, then with the ball's turn.
             math::Mtx43 rot;
             pose->mtx = math::Mtx43::Identity();
@@ -391,7 +395,7 @@ void ZakogunExtMain3() {
             f32 pz = offset.get_z() + zako.pos.get_z();
             pose->pos.set_z(scale * (i * 0.03f + pz));
         }
-        allInLine = (zako.state == 15) & allInLine;
+        allInLine = (zako.state == ZAKO3_STATE_STAND) & allInLine;
     }
     if (allInLine) {
         zakogun_work->fallAsideSe = false;
@@ -410,7 +414,7 @@ s32 ZakogunAttack32(bool isFirstCall) {
     ZakoGunWork* work = zakogun_work;
     if (isFirstCall) {
         work->count = 0;
-        work->state = 0;
+        work->state = ZAKO_BALL_STATE_START;
     }
     if (work->ballSe.isValid()) {
         f32 x = zakogun_work->pos.get_x() * btl::ui::g_DispScale;
@@ -420,9 +424,9 @@ s32 ZakogunAttack32(bool isFirstCall) {
     }
     work = zakogun_work;
     switch (work->state) {
-    case 0: {
+    case ZAKO_BALL_STATE_START: {
         work->speed.set_x(0.0f);
-        work->state = 5;
+        work->state = ZAKO_BALL_STATE_BACK_UP;
         const char* name = "SE_BTL_GDNN_LargeCrowd_BigBall_Move_lp";
         f32 x = work->pos.get_x() * btl::ui::g_DispScale;
         f32 y = work->pos.get_y() * btl::ui::g_DispScale;
@@ -431,7 +435,7 @@ s32 ZakogunAttack32(bool isFirstCall) {
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
     }
         // fallthrough
-    case 5:
+    case ZAKO_BALL_STATE_BACK_UP:
         work = zakogun_work;
         {
             f32 step = pouch::g_PouchData->fieldTimeStep;
@@ -449,11 +453,11 @@ s32 ZakogunAttack32(bool isFirstCall) {
         }
         if (work->pos.get_x() >= 50.0f) {
             work->stopTime = 0.0f;
-            work->state = 6;
+            work->state = ZAKO_BALL_STATE_STOP;
             break;
         }
         return 0;
-    case 6: {
+    case ZAKO_BALL_STATE_STOP: {
         f32 step = pouch::g_PouchData->fieldTimeStep;
         work->stopTime += step;
         while (step > 0.0f) {
@@ -471,12 +475,12 @@ s32 ZakogunAttack32(bool isFirstCall) {
             step -= dt;
         }
         if (work->stopTime >= 45.0f) {
-            work->state = 7;
+            work->state = ZAKO_BALL_STATE_CHARGE;
             break;
         }
         return 0;
     }
-    case 7:
+    case ZAKO_BALL_STATE_CHARGE:
         {
             f32 step = pouch::g_PouchData->fieldTimeStep;
             while (step > 0.0f) {
@@ -498,16 +502,16 @@ s32 ZakogunAttack32(bool isFirstCall) {
             }
         }
         if (work->pos.get_x() <= -400.0f) {
-            work->state = 8;
+            work->state = ZAKO_BALL_STATE_RETURN;
             break;
         }
         return 0;
-    case 8:
+    case ZAKO_BALL_STATE_RETURN:
         work->pos.set_x(300.0f);
-        work->state = 9;
+        work->state = ZAKO_BALL_STATE_ROLL_IN;
         work->speed.set_x(-7.0f);
         break;
-    case 9:
+    case ZAKO_BALL_STATE_ROLL_IN:
         {
             f32 step = pouch::g_PouchData->fieldTimeStep;
             while (step > 0.0f) {
@@ -523,12 +527,12 @@ s32 ZakogunAttack32(bool isFirstCall) {
             }
         }
         if (work->speed.get_x() >= 0.0f) {
-            work->state = 15;
+            work->state = ZAKO_BALL_STATE_END;
             snd::se::Stop(work->ballSe, snd::Fade(0.0f));
             zakogun_work->timer = 20.0f;
         }
         break;
-    case 15:
+    case ZAKO_BALL_STATE_END:
         work->timer -= pouch::g_PouchData->fieldTimeStep;
         if (work->timer < 0.0f) {
             return 2;
@@ -545,7 +549,7 @@ data::BATTLEDATA gundan_zako_group3_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_gundan_zako_group3("ENEMY_GUNDAN_ZAKO_GROUP3_BASIC_PARAM", 0x200000,
+data::UNITFIXDATA unit_gundan_zako_group3("ENEMY_GUNDAN_ZAKO_GROUP3_BASIC_PARAM", UNITATTR_NoSpin,
                                           "ENEMY_GUNDAN_ZAKO_GROUP3_REGIST_STATUS", 1, "bossGundanZakoGroup3_parts",
                                           "bossGundanZakoGroup3_init_event", gundan_zako_group3_data_table);
 

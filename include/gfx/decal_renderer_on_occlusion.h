@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::DecalRendererOnOcclusion (RTTI names). The parameter names come from the property sets
+// gfx::DecalRendererOnOcclusion. The parameter names come from the property sets
 // ("occlusiondecal", "occlusiondecal_postlighting").
 
 #include <stddef.h>

@@ -4,6 +4,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "script/ext_pose.h"
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/handle_ptr.h"
@@ -38,7 +39,6 @@
 
 using pouch::g_PouchData;
 
-
 namespace yuu_03 {
 
 // The kinds of runner (Runner::m_Kind; the order of setRunner and of the "Runner" data).
@@ -52,7 +52,7 @@ const s32 RUNNER_KIND_NUM = 6;
 
 /**
  * The parameters of one kind of runner (data::minigame::paper::s_data of the data module "Runner", 0x28
- * bytes). Only what the race reads is mapped.
+ * bytes). Unknown: the members without a name; the race does not read them.
  */
 struct RunnerData {
     const char* m_Id;  // 0x00: the kind's name (キノピオ, ...)
@@ -208,9 +208,8 @@ static const char s_Course[] =
 
 // The loops of the crowd, then the voices of the special runners (RUNNER_L, N, J) from RACE_VOICE on,
 // brought back to full volume when the race starts; their actors follow.
-// FAKE: each element built by the null-pointer constructor (not constexpr), as main constructs them in
-// the static initialiser rather than in .data; one array, as main addresses the voices from the loops'
-// base there.
+// FAKE: each is built by the constructor from a pointer, so that the file's initialiser stores them; one
+// array, because the game reaches the voices from the loops.
 const s32 RACE_VOICE = 4;
 snd::Handle g_RunnerSe[7] = {
     snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
@@ -345,7 +344,7 @@ static const wld::fld::nannpc::Entry s_RaceEntries[] = {
 };
 
 /** The extra data file `name` of the field, or null when it is not loaded. */
-// FAKE: main has the field manager's getElf here, among the race's code.
+// FAKE: the game has the field manager's getElf here, among the race's code.
 fs::ElfFile* wld::fld::Manager::getElf(const char* name) {
     if (m_FieldDataElf == nullptr) {
         return nullptr;
@@ -451,7 +450,7 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     runner->m_Pos = start;
     npc->setRotate = true;
     npc->angle = 180.0f;
-    npc->flags &= ~2;
+    npc->flags &= ~EXTPOSE_FLAG_Pera;
     s32 texId;
     switch (runner->m_Kind) {
     case RUNNER_KINO:
@@ -575,7 +574,7 @@ void resetRace() {
             }
         }
         if (!found) {
-            // FAKE: main keeps the "not found" ways together in a block of their own.
+            // FAKE: the game keeps the "not found" ways together in a block of their own.
             FAKE_BARRIER();
         }
     }
@@ -583,7 +582,7 @@ void resetRace() {
     f32 c1 = g_AIShare.m_Shares[1].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[1].m_Per / 100.0f) * 700.0f) : 0.0f;
     f32 c2 = g_AIShare.m_Shares[2].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[2].m_Per / 100.0f) * 700.0f) : 0.0f;
     f32 c3 = g_AIShare.m_Shares[3].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[3].m_Per / 100.0f) * 700.0f) : 0.0f;
-    // The kinds of the 700 runners: the counts of setRunner (all Kinopio unless they add up to
+    // The kinds of the 700 runners: the counts of setRunner (all Toads unless they add up to
     // 700) laid out in order, the plain runners shuffled.
     s32 total = g_Runners.m_Kino + g_Runners.m_Chu + g_Runners.m_Bom + g_Runners.m_L + g_Runners.m_N + g_Runners.m_J;
     if (total != 700) {
@@ -704,9 +703,9 @@ void resetRace() {
     // on), a special one its own pattern and loop.
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runner = g_Race.m_Runners;
-    // FAKE: OUT_OF_LINE_ACCESSOR: the loop is not rotated before the link, as in main.
+    // FAKE: OUT_OF_LINE_ACCESSOR: a call until the link, so that the loop keeps its test at the top.
     for (s32 i = 0; i < wld::fld::nannpc::GetMassWorkOutOfLine().num; i++, npc++, runner++) {
-        npc->flags |= 7;
+        npc->flags |= EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera | EXTPOSE_FLAG_ShadowOff;
         memset(runner, 0, sizeof(Runner));
         runner->m_Index = i;
         s32 kind = kinds[i];
@@ -1023,7 +1022,7 @@ void updateRace() {
             obj->MarkChanged();
             const collision::shape::OBB& src = obj->GetShape<collision::shape::OBB>();
             math::Mtx43 local = math::Mtx43::MakeTranspose(src.matrix);
-            // FAKE: main runs the guard of Zero()'s static here and drops the vector.
+            // FAKE: the game runs the guard of Zero()'s static here and drops the vector.
             math::Vec3::Zero();
             collision::shape::OBB box(src);
             g_Fans.emplace(entry.first, Fan(box, local));
@@ -1309,7 +1308,7 @@ void updateRace() {
                             f32 ground = GetCourseHeight(now.get_x(), now.get_z());
                             if (now.get_y() > ground) {
                                 if (ground <= -50.0f) {
-                                    // FAKE: one copy of the jump's start, as in main.
+                                    // FAKE: one copy of the jump's start, as in the game.
                                     goto jump;
                                 } else {
                                     runner->m_Wait = 0.0f;
@@ -1446,7 +1445,7 @@ void updateRace() {
             }
             // A runner brushing past Mario shakes the controller.
             if (__builtin_fabsf(diff.get_x()) <= touch.get_x() && __builtin_fabsf(diff.get_z()) <= touch.get_z()) {
-                // FAKE: the tests read into bools first, for main's blocks.
+                // FAKE: the tests read into bools first, for the game's blocks.
                 bool nearY = __builtin_fabsf(y - marioPos.get_y()) <= touch.get_y();
                 bool before = marioPos.get_x() < 302.0f;
                 bool above = marioPos.get_y() >= -10.0f;
@@ -1457,7 +1456,7 @@ void updateRace() {
             }
         }
     }
-    // FAKE: the empty arm: main tests `count < 1`.
+    // FAKE: the empty arm: the game tests `count < 1`.
     if (g_TouchCount <= 0) {
     } else {
         if ((g_TouchCount & 1) == 0) {
@@ -1629,7 +1628,6 @@ static void setFinish() {
     yuu_03::g_RaceFinished = true;
     as::Context::current()->done();
 }
-
 
 /** The script API of namespace `yuu_03`. */
 static as::RegisterGlobalProperty s_SENSYU_NUM("yuu_03", "as_s32 SENSYU_NUM", &SENSYU_NUM);

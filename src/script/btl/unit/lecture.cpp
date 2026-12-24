@@ -15,13 +15,11 @@ static void SetACMasterSelectAction(s32 mode) {
     as::Context::current()->done();
 }
 
-
 /** Which actions the player may choose while practising action commands. */
 static s32 GetACMasterSelectAction() {
     as::Context::current()->done();
     return g_BattleWork->m_ACMasterSelectAction;
 }
-
 
 /** Sets the selected action, not the mode, in this version. */
 static void SetACMasterMode(s32 mode) {
@@ -29,13 +27,11 @@ static void SetACMasterMode(s32 mode) {
     as::Context::current()->done();
 }
 
-
 /** The mode of the practice of action commands (BTLLECTURE_AC_MASTER_MODE_*). */
 static s32 GetACMasterMode() {
     as::Context::current()->done();
     return g_BattleWork->m_ACMasterMode;
 }
-
 
 /** Whether the player is practising action commands. */
 static bool IsACMasterMode() {
@@ -43,7 +39,6 @@ static bool IsACMasterMode() {
     as::Context::current()->done();
     return (flags & BATTLE_FLAG_AC_MASTER) != 0;
 }
-
 
 /** Whether the action command of the special move succeeded in Professor Frankly's lesson. */
 static bool CheckSacFrankliACResult() {

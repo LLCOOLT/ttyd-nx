@@ -73,9 +73,9 @@ public:
         }
     }
 
-    // Copies the slot and serial; the cached pointer is looked up again.
+    /** Copies the slot and serial; the cached pointer is looked up again. */
     Handle& operator=(const Handle& handle);
-    // Whether both name the same live object (or none). Out of line like the assignment.
+    /** Whether both name the same live object (or none). */
     bool operator==(const Handle& handle) const;
 
     void reset() {
@@ -97,10 +97,9 @@ public:
     }
 
     /**
-     * The same with the cast before the null test (as::Manager's script loaders). The pointer is
-     * then loaded as a T*; get() loads a HandlePtr* and casts it, one more copy for MachineSink. The
-     * name is invented.
+     * get() for as::Manager's script loaders (the name is invented).
      */
+    // FAKE: a second form of get() that casts the pointer before the null test, which only changes registers.
     T* lookup() const {
         if (m_Index == HandlePtr::INVALID_INDEX) {
             return nullptr;
@@ -131,11 +130,10 @@ public:
     explicit ScriptHandle(Script* script) : Handle<Script>(script) {}
 
     /**
-     * ScriptHandle(script), out of line (src/as/handle/handle.cpp): ThinLTO inlines it into other
-     * units only at the link, so the caller's own optimisation cannot see that a loop that takes a
-     * handle to an unregistered script never ends (Manager::destroyScripts).
+     * ScriptHandle(script), for the loop of Manager::destroyScripts.
      */
-    // FAKE: no symbol of its own in main.
+    // FAKE: defined in another file (src/as/handle/handle.cpp), so that it is inlined only at the link: the compiler
+    // would see that the loop never ends for a script outside the handle table.
     static ScriptHandle Make(Script* script);
 };
 
@@ -164,12 +162,9 @@ public:
 };
 
 /**
- * A new handle to the object `handle` names: the same as `H(handle.get())`, but every failed test
- * (get's and the constructor's) ends in one block, as in the game's copies of this lookup (the
- * plain form lets AArch64RedundantCopyElimination split off the slot-null exit).
+ * A new handle to the object `handle` names: `H(handle.get())`.
  */
-// FAKE: the empty asm keeps that block. Only where the game has the shared block: the plain constructor stays
-// everywhere else.
+// FAKE: written out with an empty asm, so that all failed tests end in one place. Used where the game has them so.
 template <class H>
 inline H Retake(const H& handle) {
     H result;
@@ -183,8 +178,7 @@ inline H Retake(const H& handle) {
             return result;
         }
     }
-    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
-    FAKE_BARRIER();
+    FAKE_BARRIER();  // FAKE: see above
     result.m_Ptr = ptr;
     return result;
 }

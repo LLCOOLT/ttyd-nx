@@ -1,9 +1,9 @@
 #pragma once
 
-// The camera that follows the road of a map (wld::cam::RoadCamera; the GameCube game's cam_road.c, grown a
-// stack of blends). Each frame it finds the curve of the road under the target, works out where the camera
-// sits on that curve (RoadCamState), and blends from the curve it was on. A blend is a layer (RoadPlay): up
-// to 16 run at once, each following the target on its own curve. The names are invented.
+// The camera that follows the road of a map (wld::cam::RoadCamera; the GameCube game's cam_road.c with a
+// stack of blends added). Each frame it finds the curve of the road under the target, works out where the
+// camera sits on that curve (RoadCamState), and blends from the curve it was on. A blend is a layer
+// (RoadPlay): up to 16 run at once, each following the target on its own curve.
 
 #include "math/vector.h"
 #include "types.h"
@@ -13,21 +13,22 @@ namespace wld {
 namespace cam {
 
 /**
- * What the road camera works out on one curve for one frame (0x68 bytes, copied whole; the GC
- * game's CamRoadState). The eye sits m_Distance away from the pivot, along m_Dir, raised by
+ * What the road camera works out on one curve for one frame (the GameCube game's CamRoadState).
+ * The eye sits m_Distance away from the pivot, along m_Dir, raised by
  * m_Angle degrees; the look-at is the pivot turned by m_Rot degrees about the side axis.
  */
 struct RoadCamState {
     /** The target and the floor probe it was worked out from. */
     f32 m_Target[3] = {};  // 0x00
     f32 m_Probe[3] = {};   // 0x0c
-    // Set once a curve was found.
+    // Both set once a curve was found.
     bool m_On = false;         // 0x18
     bool m_OnCurve = false;    // 0x19
     // A search from a play model found no floor above it, so the layer kept its curve.
     bool m_KeptCurve = false;  // 0x1a
+    // m_Pos is the pivot of the last frame: cleared, the pivot starts anew on the curve.
     bool m_Valid = false;      // 0x1b
-    // The side limits the pivot is held at (bit 0 limit A, bit 1 limit B; RoadData::hitCurve).
+    // The limits of the curve the pivot is held at (ROAD_LIMIT_*).
     u32 m_LimitFlags = 0;  // 0x1c
     const CRCurve* m_Curve = nullptr;            // 0x20
     // The play model under the probe, if any. A new state leaves it unset.
@@ -49,11 +50,11 @@ struct RoadCamState {
 };
 static_assert(sizeof(RoadCamState) == 0x68, "RoadCamState");
 
-/** The compare flags of a blend (RoadPlay::m_Flags; the GC game's compareCamRoad bits). */
+/** Why a blend started (RoadPlay::m_Flags; the bits of the GameCube game's compareCamRoad). */
 enum RoadBlendFlag {
     ROAD_BLEND_CURVE = 0x1,       // another curve
     ROAD_BLEND_ON_CURVE = 0x2,    // back onto a curve
-    ROAD_BLEND_LIMIT = 0x4,       // off a side limit
+    ROAD_BLEND_LIMIT = 0x4,       // off a limit of the curve
     ROAD_BLEND_SEGMENT = 0x8,     // more than a segment away
     ROAD_BLEND_MOVE_XZ = 0x10,    // the pivot moved 0.8 or more on the ground
     ROAD_BLEND_MOVE_Y = 0x20,     // the pivot moved 0.25 or more up or down
@@ -64,11 +65,12 @@ enum RoadBlendFlag {
 };
 
 /**
- * A layer of the road camera (0x130 bytes): the state it goes to, the state it shows, and its
- * blend from the layer above it (the older one).
+ * A layer of the road camera: the state it goes to, the state it shows, and its blend from the
+ * layer above it (the older one).
  */
 class RoadPlay {
 public:
+    /** A layer that is off. */
     RoadPlay() { clear(); }
     /** Turns the layer off, with no blend (what RoadCamera::reset does to the bottom layer). */
     void clear() {
@@ -83,17 +85,17 @@ public:
         m_MoveFactor = 0.0f;
         m_MoveFactorLast = 0.0f;
         m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_LimitRateA = 1.0f;
-        m_LimitRateB = 1.0f;
+        m_EndLimitRate = 1.0f;
+        m_SideLimitRate = 1.0f;
         reserved_120 = 0;
         m_From = nullptr;
     }
 
-    // The state on the layer's curve this frame (the "comp end" of the natives).
+    // The state on the layer's curve this frame (what the script functions call "comp end").
     RoadCamState m_Target;   // 0x00
     // What the layer shows: m_Target, or the blend from the older layer towards it.
     RoadCamState m_Current;  // 0x68
-    // A blend runs (the natives' "comp").
+    // A blend runs (what the script functions call "comp").
     bool m_Blending;         // 0xd0
     // The pivot blends too (else it is taken from m_Target).
     bool m_BlendPos;         // 0xd1
@@ -111,17 +113,17 @@ public:
     math::Vec3 m_BlendStart;   // 0x100
     f32 m_BlendDistance;       // 0x110
     u32 m_Flags;             // 0x114: RoadBlendFlag
-    // The follow rates of the two side limits: dropped to 0 when the pivot is newly held at a
-    // limit, then back to 1 (RoadCamera::m_StepLimits).
-    f32 m_LimitRateA;        // 0x118
-    f32 m_LimitRateB;        // 0x11c
+    // Two rates, for the ends of the curve and for its sides: 0 when the pivot comes free of that
+    // limit, then back to 1 (RoadCamera::m_StepLimits). Nothing reads them for the view.
+    f32 m_EndLimitRate;      // 0x118
+    f32 m_SideLimitRate;     // 0x11c
     u64 reserved_120;              // 0x120
     // The layer this one blends from.
     RoadPlay* m_From;        // 0x128
 };
 static_assert(sizeof(RoadPlay) == 0x130, "RoadPlay");
 
-/** What RoadCamera::calc hands the camera. */
+/** The view RoadCamera::calc gives. */
 struct RoadView {
     f32 m_FovY;    // degrees, from the road file
     f32 m_Near;
@@ -131,8 +133,8 @@ struct RoadView {
 };
 
 /**
- * The road camera's tuning, in the cam unit's data; reset rewrites it. The follow rates of the side limits
- * come from [2] and [3].
+ * Tuning that every road camera shares; RoadCamera::reset rewrites it. [2] and [3] are the steps of
+ * RoadPlay::m_EndLimitRate and m_SideLimitRate; [0] and [1] are not read.
  */
 extern f32 g_RoadStepLimits[4];
 /** The blend length weights: heading arc, elevation arc, look-at turn arc, distance, pivot move. */
@@ -150,7 +152,7 @@ public:
     /** Takes the layers and the tuning of `source`, keeping its own m_Play. */
     void copyState(const RoadCamera& source);
     /**
-     * The road camera of a frame (the GC game's camRoadMain): finds the state on the curve under `probe`,
+     * The road camera of a frame (the GameCube game's camRoadMain): finds the state on the curve under `probe`,
      * starts a blend when it jumps, moves the blends by `step` frames, and writes the view of the bottom
      * layer into `out`. `aspect` and `shift` give the sideways shift (a percentage of the visible
      * half-width); `search` lets the bottom layer look for another curve.
@@ -161,7 +163,7 @@ public:
     void reset();
 
     RoadData* m_Data;    // 0x00
-    // The bottom layer (m_Layers[0]); what the natives read.
+    // The bottom layer (m_Layers[0]), which gives the view.
     RoadPlay* m_Play;    // 0x08
     RoadPlay m_Layers[16];  // 0x10
     // The topmost layer still blending.

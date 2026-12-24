@@ -12,6 +12,7 @@
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/handle.h"
+#include "wld/btl/sac/steps.h"
 #include "wld/btl/unit/model.h"
 #include "wld/res/res.h"
 
@@ -121,7 +122,7 @@ struct SacVec2 {
  * rotation, orbit radius/phase, model and sound handle.
  */
 struct SacGenkiStar {
-    s32 m_Active;       // 0x00: star_appear_genki, star_stone_appear_genki
+    s32 m_Active;       // 0x00: SAC_GENKI_STAR_*
     f32 m_Frame;        // 0x04
     s32 m_IsStarStone;  // 0x08: the first star becomes the star stone
     u8 pad_c[0x10 - 0xc];
@@ -168,7 +169,7 @@ const s32 SAC_GENKI_OBJECT_MAX = 10;
 
 /**
  * One shot slot of the genki game (0xf0 bytes; the GameCube release's GenkiWeapon): its state
- * (1 once armed), the frames before it flies, positions, velocity, the star thrown and its trail.
+ * (SAC_GENKI_WEAPON_*), the frames before it flies, positions, velocity, the star thrown and its trail.
  */
 struct SacGenkiWeapon {
     s32 m_State;  // 0x00
@@ -198,8 +199,8 @@ static_assert(offsetof(SacDekaWave, m_PrevPoints) == 0x260, "SacDekaWave layout"
 
 /**
  * One button timing of the deka game (0x50 bytes; the GameCube release's DekaTiming): its state
- * (2 while it waits, 3 when hit, 4 while fading out), its type (1 for a button to press), its
- * place on the gauge, display offsets/alpha and whether it was hit.
+ * (SAC_DEKA_TIMING_*), its type (SAC_DEKA_TIMING_TYPE_*), its
+ * place on the gauge, display offsets/alpha and whether it was hit (SAC_DEKA_TIMING_HIT_*).
  */
 struct SacDekaTiming {
     s32 m_State;        // 0x00
@@ -362,10 +363,14 @@ struct SacBakuButton {
 static_assert(sizeof(SacBakuButton) == 0x40, "SacBakuButton layout");
 static_assert(offsetof(SacBakuButton, m_Scale) == 0x30, "SacBakuButton layout");
 
-// SacBakuButton::m_State: waiting, shown, shown and pressable, hidden.
+// SacBakuButton::m_State: waiting for the game, ready, about to appear, growing in (nothing sets it), pressed by the
+// player, hidden.
 const s32 SAC_BAKU_BUTTON_WAIT = 0;
 const s32 SAC_BAKU_BUTTON_READY = 1;
 const s32 SAC_BAKU_BUTTON_SHOW = 2;
+const s32 SAC_BAKU_BUTTON_GROW = 3;
+const s32 SAC_BAKU_BUTTON_PLAY = 4;
+const s32 SAC_BAKU_BUTTON_HIDE = 5;
 // ACWork::m_BakuButtons.
 const s32 SAC_BAKU_BUTTON_MAX = 3;
 
@@ -380,8 +385,8 @@ const u32 SAC_BAKU_FLAG_STAND_IN = 1;
 const u32 SAC_BAKU_FLAG_NO_AUDIENCE_THROWER = 2;
 
 /**
- * One target star panel of the muki game (0x70 bytes): its state (1 and 2 coming in, 3 and 4
- * going out, up to 9 while it is up), its timer, its kind (0 to 2: the icon's frame, -1 when none),
+ * One target star panel of the muki game (0x70 bytes): its state
+ * (SAC_MUKI_PANEL_*), its timer, its kind (SAC_MUKI_KIND_*, also the icon's frame),
  * its position/scale/rotation, model handle, alpha, the display panel it uses, and the target
  * point it stands on.
  */
@@ -417,7 +422,7 @@ const u32 SAC_MUKI_FLAG_WEAK = 1;
  * game's and the zubastar's).
  */
 struct SacStarStone {
-    s32 m_Step;                // 0x00
+    s32 m_Step;                // 0x00: SAC_STAR_STONE_*
     f32 m_Frame;               // 0x04
     u8 pad_8[0x10 - 0x08];
     math::Vec3 m_Pos;          // 0x10
@@ -431,7 +436,7 @@ struct SacStarStone {
 };
 static_assert(sizeof(SacStarStone) == 0xa0);
 
-// The zubastar: a cut across the screen (state 0 free, 5 drawn), the frames it has been shown
+// The zubastar: a cut across the screen (its state SAC_ZUBASTAR_LINE_*), the frames it has been shown
 // and its ends.
 const s32 SAC_ZUBASTAR_LINE_MAX = 16;
 const s32 SAC_ZUBASTAR_TRAIL_MAX = 4;
@@ -477,7 +482,7 @@ static_assert(offsetof(SacMukiCursor, m_Scale) == 0x30, "SacMukiCursor layout");
 
 /** The suki game's work (MainSuki; ACWork::m_Suki). */
 struct SacSukiWork {
-    s32 m_Step;   // 0x00
+    s32 m_Step;   // 0x00: SAC_SUKI_STEP_*
     f32 m_Timer;  // 0x04
     // main_suki's argument.
     s32 m_Arg;     // 0x08
@@ -495,7 +500,7 @@ struct SacSukiWork {
     char m_ImageNames[SAC_SUKI_ATTACK_POINT_MAX][0x10];  // 0x90
     math::Vec3 m_Cursor;                                 // 0xf0
     /**
-     * The buttons of the round (0x20 bytes each): their state (1 and 2 coming in, 3 pressed)
+     * The buttons of the round (0x20 bytes each): their state (SAC_SUKI_KEY_*)
      * and their BTLPAD_* key.
      */
     struct Key {
@@ -871,11 +876,11 @@ public:
     u32 m_GuardFlags;
     u8 pad_1134[0x1140 - 0x1134];
     // The Genki game's fields form one unnamed sub-object (0x1140-0x2050): MainGenki reaches the
-    // objects and the stars from its base (ac + 0x1140).
+    // objects and the stars from its base (ac + 0x1140). The steps and kinds are in wld/btl/sac/steps.h.
     struct {
     s32 m_GenkiFlags;  // 0x1140
     // The special moves' games (the btl::sac natives). Each game has a step its natives set and
-    // wait for (the step values are the scripts').
+    // wait for (SAC_GENKI_STEP_*).
     s32 m_GenkiStep;  // 0x1144
     // GENKI_TYPE_* (main_genki's mode: 0 Sweet Treat, 1 Sweet Feast).
     s32 m_GenkiMode;  // 0x1148
@@ -892,7 +897,7 @@ public:
     f32 m_GenkiFpBlink;   // 0x116c
     // The time left for new drops (SAC_GENKIGENKI_TIME_LIMIT at the start).
     f32 m_GenkiTimeLeft;  // 0x1170
-    s32 m_GenkiMarioState;   // 0x1174
+    s32 m_GenkiMarioState;   // 0x1174: SAC_GENKI_MARIO_*
     f32 m_GenkiMarioTimer;   // 0x1178
     f32 m_GenkiObjectTimer;  // 0x117c
     // The partner's unit (-1 for none).
@@ -905,7 +910,7 @@ public:
     // The next card of m_GenkiTable.
     s32 m_GenkiTableIndex;  // 0x1198
     s32 m_GenkiHitCount;    // 0x119c
-    // The game's phase; UIGenki::update follows the stick while it is 2 or 3.
+    // The throwing arrow's step (SAC_GENKI_ARROW_*); UIGenki::update follows the stick while it swings.
     s32 m_GenkiPhase;             // 0x11a0
     f32 m_GenkiCursorRot;         // 0x11a4
     f32 m_GenkiArrowAngle;        // 0x11a8
@@ -922,7 +927,7 @@ public:
     // The deka game's wave buffer: the pool slot that holds it (DekaMain returns 2 at once
     // while it holds none).
     SacDekaWave** m_DekaWave;  // 0x2050
-    s32 m_DekaStep;    // 0x2058
+    s32 m_DekaStep;    // 0x2058: SAC_DEKA_STEP_*
     // The frames DekaMain waits before the next step.
     f32 m_DekaWait;  // 0x205c
     // The gauge's length (SAC_DEKA_TOTAL_TIME), how far it has run, the round (more buttons
@@ -936,7 +941,7 @@ public:
     s32 m_DekaArg;      // 0x2070
     f32 m_DekaGaugeDY;  // 0x2074
     u8 pad_2078[0x2080 - 0x2078];
-    // The gauge's display: its step (1 slides it in, 3 shows it, 5 blinks it, 7 slides it out),
+    // The gauge's display: its step (SAC_DEKA_DISP_*),
     // the frame of the step, its width, where it is and whether it is shown (0 or 0xff), and the
     // sound of the running gauge (its pitch rises with the gauge and the round).
     s32 m_DekaDispStep;   // 0x2080
@@ -952,12 +957,12 @@ public:
     SacDekaTiming m_DekaPrevTimings[SAC_DEKA_TIMING_MAX];  // 0x2340
     // The star stone's part is a sub-object of its own (0x25c0; DekaMain stores a field at +0x8c).
     struct {
-    s32 m_DekaStarStoneStep;   // 0x25c0
+    s32 m_DekaStarStoneStep;   // 0x25c0: SAC_STAR_STONE_*, SAC_DEKA_STAR_STONE_*
     f32 m_DekaStarStoneFrame;  // 0x25c4
     s32 m_DekaQuakeCount;      // 0x25c8
     s32 m_DekaStarGrowCount;   // 0x25cc
     // The star stone of the deka game: where it is, its motion, scale and rotation (get_ride_pos
-    // reads pos and scale), and the floor object yuka_end and end_deka delete.
+    // reads pos and scale), and its model, which yuka_end and end_deka delete.
     math::Vec3 m_DekaStarStonePos;    // 0x25d0
     math::Vec3 m_DekaStarStoneStart;  // 0x25e0
     math::Vec3 m_DekaStarStoneEnd;    // 0x25f0
@@ -966,7 +971,7 @@ public:
     math::Vec3 m_DekaStarStoneRot;    // 0x2620
     f32 m_DekaStarScaleStart;         // 0x2630
     f32 m_DekaStarScaleEnd;           // 0x2634
-    item::ItemHandle m_DekaYuka;     // 0x2638
+    item::ItemHandle m_DekaStar;     // 0x2638
     snd::VoiceHandle m_DekaStarSe;      // 0x2658
     snd::VoiceHandle m_DekaStarGrowSe;  // 0x2668
     u8 pad_2678[0x2680 - 0x2678];
@@ -985,8 +990,7 @@ public:
     // the flags and the throw target from its base (ac + 0x2850).
     struct {
     // The bakugame (Clock Out; the GameCube release's BakuWork). SAC_BAKU_FLAG_*, the step of
-    // BakuGameMain (0 waits for the buttons, the bomb's landing and the stand-in, 1 starts the
-    // fuse, 2 runs the game) and the frames since the buttons were last shuffled.
+    // BakuGameMain (SAC_BAKU_STATE_*) and the frames since the buttons were last shuffled.
     u32 m_BakuFlags;         // 0x2850
     s32 m_BakuState;         // 0x2854
     f32 m_BakuShuffleFrame;  // 0x2858
@@ -994,7 +998,7 @@ public:
     // The A, B and X buttons.
     SacBakuButton m_BakuButtons[SAC_BAKU_BUTTON_MAX];  // 0x2860
     s32 reserved_2920;                                 // 0x2920
-    // The step of the bomb's move, the frame of the step and the length of a timed step.
+    // The step of the bomb's move (SAC_BAKU_PHASE_*), the frame of the step and the length of a timed step.
     s32 m_BakuPhase;       // 0x2924
     f32 m_BakuFrame;       // 0x2928
     f32 m_BakuPrevFrame;   // 0x292c
@@ -1040,7 +1044,7 @@ public:
     snd::VoiceHandle m_BakuGaugeSe;  // 0x2c70
     snd::VoiceHandle m_BakuFuseSe;   // 0x2c80
     snd::VoiceHandle m_BakuBombSe;   // 0x2c90
-    // The Shy Guy stand-in: its step (0 drops it, 2 starts its walk off and 3 walks it), the frame
+    // The Shy Guy stand-in: its step (SAC_BAKU_HEIHO_*), the frame
     // of the walk, the walk's length, its facing (1 walking off), where it is, the start and end
     // of the walk, its speed (y: the hop), its animation (an index of the audience's) and the one
     // shown, its model's resource and model, and the scene the model is in.
@@ -1075,7 +1079,7 @@ public:
     as::ContextHandle m_BakuHeihoEvent;  // 0x2e70
     u8 pad_2e88[0x2e90 - 0x2e88];
     };
-    /** A hit of the muki game's throw. */
+    /** A square of the muki game's 3x3 grid: its state (SAC_MUKI_SQUARE_*) and the arrow or mushroom on it. */
     struct MukiHit {
         s32 m_State;         // 0x00
         f32 m_Timer;         // 0x04
@@ -1090,7 +1094,7 @@ public:
     struct {
     // SAC_MUKI_FLAG_*
     u32 m_MukiFlags;  // 0x2e90
-    s32 m_MukiStep;   // 0x2e94
+    s32 m_MukiStep;   // 0x2e94: SAC_MUKI_STEP_*
     f32 m_MukiTimer;     // 0x2e98
     f32 m_MukiTimeLeft;  // 0x2e9c
     // main_muki's argument.
@@ -1106,7 +1110,7 @@ public:
     f32 m_MukiBaseY;     // 0x2ec0
     f32 m_MukiPoisonTimer;  // 0x2ec4
     u8 pad_2ec8[0x2ed0 - 0x2ec8];
-    // The cursor of the muki game: its step (2 to 6 while it is shown; 5 and 6 a press), timer,
+    // The cursor of the muki game: its step (SAC_MUKI_CURSOR_*), timer,
     // the hit point it is on, positions, scale, color, and buffered press flag.
     s32 m_MukiCursorStep;   // 0x2ed0
     f32 m_MukiCursorTimer;  // 0x2ed4
@@ -1119,7 +1123,7 @@ public:
     // Each target point on the 3x3 board (0x40 bytes apart) and the panel it currently holds.
     MukiHit m_MukiHits[SAC_MUKI_HIT_MAX];  // 0x2f30
     SacMukiPanel m_MukiPanels[SAC_MUKI_PANEL_MAX];  // 0x3170
-    s32 m_MukiStarStoneStep;   // 0x3560
+    s32 m_MukiStarStoneStep;   // 0x3560: SAC_STAR_STONE_*
     f32 m_MukiStarStoneFrame;  // 0x3564
     u8 pad_3568[0x3570 - 0x3568];
     math::Vec3 m_MukiStarStonePos;    // 0x3570
@@ -1187,7 +1191,7 @@ public:
     // The stroke (0x200 points) and the triangles of the closed loop (0x200).
     math::Vec2* m_ScissorPoints;  // 0x39c0
     SacScissorTri* m_ScissorTris;  // 0x39c8
-    // The star stone that becomes the drawing's cursor (steps 1 to 6; 4 on is the drawing).
+    // The star stone that becomes the drawing's cursor (SAC_SCISSOR_STAR_STONE_*).
     SacStarStone m_ScissorStarStone;  // 0x39d0
     // The stroke's line and the loop's filled triangles.
     gfx::models::PrimObj* m_ScissorLine;  // 0x3a70
@@ -1199,9 +1203,10 @@ public:
     };
     // The suki (sac_suki.c).
     SacSukiWork m_Suki;  // 0x3a90
-    // The zubastar (Supernova; the GameCube release's ZubaStarWork): ZubaStarMain's step and its
-    // frame count, the action commands counted, the pieces the drawing is cut into and the
-    // drawing's step.
+    // The zubastar (Supernova; the GameCube release's ZubaStarWork): ZubaStarMain's step
+    // (SAC_ZUBASTAR_STEP_*) and its
+    // frame count, the action commands counted, the pieces the screen is cut into, and
+    // the cutting cursor's step (SAC_ZUBASTAR_CURSOR_*) and its frame.
     s32 reserved_40a0;       // 0x40a0
     s32 m_ZubaStarMainStep;  // 0x40a4
     f32 m_ZubaStarFrame;     // 0x40a8
@@ -1210,18 +1215,17 @@ public:
     s32 m_ZubaStarACCount;  // 0x40b0 (zubastar_ac_count)
     s32 m_ZubaStarPieceCount;  // 0x40b4
     u8 pad_40b8[0x40c0 - 0x40b8];
-    s32 m_ZubaStarStep;  // 0x40c0
-    f32 m_ZubaStarStepFrame;  // 0x40c4
+    s32 m_ZubaStarCursorStep;  // 0x40c0
+    f32 m_ZubaStarCursorFrame;  // 0x40c4
     u8 pad_40c8[0x40d0 - 0x40c8];
     // The cutting cursor (off screen at the start) and where it was in the last frames.
     SacZubaStarCut m_ZubaStarCut;  // 0x40d0
     f32 m_ZubaStarDrawFrame;        // 0x4140
     s32 m_ZubaStarDrawLine;         // 0x4144
     u8 pad_4148[0x4150 - 0x4148];
-    // The gauge's step, which ZubaStarMain's step 1 starts (1, or 5 from 4) and step 2 waits on
-    // (3), and the frames of its slide in or out.
-    s32 m_ZubaStarCutStep;   // 0x4150
-    f32 m_ZubaStarCutFrame;  // 0x4154
+    // The gauge's step (SAC_ZUBASTAR_GAUGE_*) and the frames of its slide in or out.
+    s32 m_ZubaStarGaugeStep;   // 0x4150
+    f32 m_ZubaStarGaugeSlideFrame;  // 0x4154
     // The gauge of the cut, 0 to 100 (UIZubastar::draw), and how much it rises and falls a frame.
     f32 m_ZubaStarGauge;      // 0x4158
     f32 m_ZubaStarGaugeUp;    // 0x415c
@@ -1277,7 +1281,7 @@ public:
 static_assert(sizeof(ACWork::MukiHit) == 0x40, "ACWork::MukiHit layout");
 static_assert(offsetof(ACWork::MukiHit, m_Panel) == 0x30, "ACWork::MukiHit layout");
 // The objects the end_* natives of the special moves delete.
-static_assert(offsetof(ACWork, m_DekaYuka) == 0x2638, "ACWork layout");
+static_assert(offsetof(ACWork, m_DekaStar) == 0x2638, "ACWork layout");
 static_assert(offsetof(ACWork, m_MukiStar) == 0x35d0, "ACWork layout");
 static_assert(offsetof(ACWork, m_Suki) == 0x3a90, "ACWork layout");
 

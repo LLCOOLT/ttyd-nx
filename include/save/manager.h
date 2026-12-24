@@ -167,7 +167,7 @@ class Manager {
 public:
     /** Sets every path to "save:/data00_0.bin" and makes the storage, the pouch and the settings. */
     Manager();
-    /** The manager's frame task; it has nothing to do. */
+    /** The manager's frame task; it does nothing. */
     void main();
 
     Paths* m_Paths;      // 0x00

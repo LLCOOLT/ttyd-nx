@@ -69,8 +69,7 @@ public:
     SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
     snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
 
-    // Takes the handle by value: main's createModel keeps the returned handle in its own frame
-    // slot (a by-value argument temporary has no lifetime markers, so no slot is shared).
+    // By value: the caller's createModel then keeps the returned handle in a variable of its own.
     void setSoundSignal(snd::Handle signal) { m_SoundSignal = signal; }
 };
 static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
@@ -102,8 +101,8 @@ public:
                  s32 value4);
     // Sets the text of node `node` from message `msgLabel`.
     void setText(const char* node, const char* msgLabel);
-    // The same with four texts for the message's values, and on node `node` of the model on locator `part`
-    // (the layout's own when null).
+    // Prints message `msgLabel` with up to four texts on node `node` of the layout, or of the model on locator
+    // `part` (the layout's own when null).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                  const char* text2, const char* text3);
     void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
@@ -114,18 +113,17 @@ public:
     // The four-text setText and its `part` form, printed from (x, y).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                  const char* text2, const char* text3, f32 x, f32 y);
-    // The `part` form takes (x, y) after the message label: main copies the floats before the
-    // texts at entry.
+    // The `part` form takes (x, y) after the message label.
     void setText(const char* part, const char* node, const char* msgLabel, f32 x, f32 y, const char* text0,
                  const char* text1, const char* text2, const char* text3);
-    // setPartText with one value for the message.
-    void setPartText(const char* part, const char* node, const char* msgLabel, s32 value);
-    // The same with the node as a path, "part/node" for a node of the model on locator `part`.
+    // Prints page `page` of message `msgLabel` on node `node` of the model on locator `part`.
+    void setPartText(const char* part, const char* node, const char* msgLabel, s32 page);
+    // Prints message `msgLabel` on a node given as a path, "part/node" for the model on locator `part`.
     void setText(const std::string& node, const std::string& msgLabel);
     // Sets the text of node `node` of the model on locator `part` (null: the layout's own model) from message
     // `msgLabel`.
     void setPartText(const char* part, const char* node, const char* msgLabel);
-    // The same with up to four values for the message.
+    // Prints message `msgLabel` with up to four numbers on node `node` of the model on locator `part`.
     void setPartText(const char* part, const char* node, const char* msgLabel, s32 value0, s32 value1,
                      s32 value2, s32 value3);
     // Stops and deletes the animation on channel `index`, of the layout or of the part on locator `lct`.
@@ -153,8 +151,7 @@ public:
     // Puts layer `child` on locator `locator` of this layout.
     void attach(const char* locator, Layer* child, math::Vec3 offset = math::Vec3Static::Zero());
 
-    // Defined in src/ui/layer.cpp: main unrolled the loops over arrays of layers while the
-    // constructor was still a call, and inlined it at link time.
+    // Defined in src/ui/layer.cpp, so that loops over arrays of layers are compiled with a call.
     Layer();
 
     // Releases what the layer held and starts loading layout `name` under `root` in `scene`.
@@ -204,8 +201,8 @@ public:
         }
     }
 
-    // FAKE: hide as a call: defined in src/ui/layer.cpp and inlined at link time, so that loops over layers that
-    // hide them are unrolled as main's are.
+    // FAKE: hide as a call: defined in src/ui/layer.cpp, so that loops over layers that hide them are unrolled as in
+    // the original.
     void hideOutOfLine();
 
     // The layout is built and none of its model's hide flags is set.

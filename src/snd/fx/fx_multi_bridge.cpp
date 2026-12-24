@@ -28,6 +28,7 @@ FxMultiBridge::~FxMultiBridge() {
     }
 }
 
+/** Updates each effect on the bridge. */
 void FxMultiBridge::Update() {
     m_Mutex.Lock();
     for (s32 i = 0; i < m_Count; i++) {
@@ -50,6 +51,10 @@ void FxMultiBridge::UpdateTime(f32 time) {
 
 void FxMultiBridge::Release() { FxBase::Release(); }
 
+/**
+ * Puts the effect `handle` names on the bridge, in the first free place; it must be of the
+ * bridge's type. False if it is not, or the bridge is full.
+ */
 bool FxMultiBridge::Add(Handle handle) {
     if (GetType() != handle.Get<FxBase>()->GetType()) {
         return false;
@@ -67,6 +72,7 @@ bool FxMultiBridge::Add(Handle handle) {
     return added;
 }
 
+/** Takes the effect off the bridge, moving the ones after it up. False if it is not on it. */
 bool FxMultiBridge::Remove(Handle handle) {
     bool removed = false;
     m_Mutex.Lock();
@@ -115,6 +121,7 @@ void FxMultiBridge::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg)
     m_Mutex.Unlock();
 }
 
+/** Puts `effect` in the first free place; false if there is none. */
 bool FxMultiBridge::Add(EffectAux* effect) {
     bool added = false;
     m_Mutex.Lock();
@@ -129,6 +136,7 @@ bool FxMultiBridge::Add(EffectAux* effect) {
     return added;
 }
 
+/** Takes `effect` out, moving the ones after it up; false if it is not there. */
 bool FxMultiBridge::Remove(EffectAux* effect) {
     bool removed = false;
     m_Mutex.Lock();

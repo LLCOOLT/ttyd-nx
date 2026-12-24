@@ -82,7 +82,7 @@ void SunlightObj::apply() {
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     gfx::Srt* srt = &model->getSrt();
-    // FAKE: __builtin_assume: main forms the order's owner before the allocation.
+    // FAKE: no code; the owner of the order is worked out before the memory is taken.
     __builtin_assume(srt != nullptr);
     sunlight::SunlightObj* order = new sunlight::SunlightObj(srt);
     model->getSrt().m_Orders.push_back(*order);
@@ -93,7 +93,6 @@ static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f3
     order->m_Offset = off;
     as::Context::current()->done();
 }
-
 
 /** The script API of namespace `sunlight`. */
 static as::RegisterGlobalFunction s_Setup("sunlight", asFUNCTION(Setup), "void Setup(chr::Handle handle, const string& id, float dist, float limit_z, const math::Vec3& offset)");

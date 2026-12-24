@@ -1,6 +1,6 @@
 #pragma once
 
-// gfx::VatComponent: plays a vertex animation texture on one shape of a model (RTTI name; the
+// gfx::VatComponent: plays a vertex animation texture on one shape of a model (the
 // shape's "TotalFrame" user data gives the length). Member names are invented.
 
 #include "gfx/model_component.h"

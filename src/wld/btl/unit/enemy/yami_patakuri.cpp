@@ -1,4 +1,4 @@
-// The battle unit data file enemy/yami_patakuri: fixed data for the battle data module.
+// The battle unit data file enemy/yami_patakuri (Paragloomba): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -22,8 +22,9 @@ data::BATTLEDATA yami_patakuri_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_yami_patakuri("ENEMY_YAMI_PATAKURI_BASIC_PARAM", 0x40004, "ENEMY_YAMI_PATAKURI_REGIST_STATUS", 1,
-                                     "yamiPatakuri_parts", "yamiPatakuri_init_event", yami_patakuri_data_table);
+data::UNITFIXDATA unit_yami_patakuri("ENEMY_YAMI_PATAKURI_BASIC_PARAM", UNITATTR_Fly | UNITATTR_Leader,
+                                     "ENEMY_YAMI_PATAKURI_REGIST_STATUS", 1, "yamiPatakuri_parts",
+                                     "yamiPatakuri_init_event", yami_patakuri_data_table);
 
 }  // namespace enemy
 }  // namespace unit

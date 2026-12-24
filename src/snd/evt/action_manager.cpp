@@ -28,6 +28,7 @@ ActionManager::~ActionManager() {
     m_ActionSetPool.m_Initialized = false;
 }
 
+/** Makes the library's action manager; does nothing more. */
 ActionManager* ActionManager::Create(snd::Manager* owner) {
     ActionManager* manager = new (Alloc(sizeof(ActionManager), ALLOC_ALIGNMENT)) ActionManager(owner);
     s_Instance = manager;
@@ -36,6 +37,7 @@ ActionManager* ActionManager::Create(snd::Manager* owner) {
 
 void ActionManager::Initialize() {}
 
+/** Destroys a set or all of them. */
 void ActionManager::DestroyActionSet(ActionSet* set) {
     m_Mutex.Lock();
     m_ActionSets.Erase(set);
@@ -43,6 +45,7 @@ void ActionManager::DestroyActionSet(ActionSet* set) {
     m_ActionSetPool.Free(set);
 }
 
+/** Destroys an action or all of them. */
 void ActionManager::DestroyAction(Action* action) {
     m_Mutex.Lock();
     m_Actions.Erase(action);
@@ -50,6 +53,10 @@ void ActionManager::DestroyAction(Action* action) {
     m_ActionPool.Free(action);
 }
 
+/**
+ * Releases the actions and sets whose release was requested and updates the rest; passes the
+ * time on.
+ */
 void ActionManager::Update() {
     m_Mutex.Lock();
     for (ActionSet* set = m_ActionSets.Front(); set != nullptr;) {
@@ -96,11 +103,12 @@ void ActionManager::UpdateTime(f32 ms) {
     }
 }
 
+/** Makes an action from the data called `name` or from `data`. */
 Handle ActionManager::CreateAction(const char* name) { return CreateAction(data::GetActionData(name)); }
 
 Handle ActionManager::CreateAction(const data::ActionData* data) {
     if (data != nullptr && !m_ActionPool.m_List.IsFull()) {
-        // The pool's Create, inlined here.
+        // The same as the pool's Create.
         fnd::FastAlloc<Action, 0>::List& list = m_ActionPool.m_List;
         nn::os::LockMutex(&list.m_Mutex);
         nn::os::LockMutex(&list.m_Mutex);
@@ -142,6 +150,7 @@ void ActionManager::DestroyAllActions() {
     }
 }
 
+/** Makes the set `name` from the data called `data_name` or from `data`, and tells the triggers. */
 Handle ActionManager::CreateActionSet(const char* data_name, const char* name) {
     return CreateActionSet(data::GetActionSetData(data_name), name);
 }
@@ -177,6 +186,7 @@ void ActionManager::DestroyAllActionSets() {
     }
 }
 
+/** Offers every action of every set to the trigger `trigger`. */
 void ActionManager::RegisterTrigger(const Handle& trigger) {
     Trigger* obj = const_cast<Handle&>(trigger).Get<Trigger>();
     if (obj == nullptr) {
@@ -189,12 +199,14 @@ void ActionManager::RegisterTrigger(const Handle& trigger) {
     }
 }
 
+/** Moves the parameters of every set back to their defaults. */
 void ActionManager::ResetParams(f32 fade) {
     for (ActionSet* set = m_ActionSets.Front(); set != nullptr; set = set->m_Link.next) {
         set->ResetParams(fade);
     }
 }
 
+/** Clears the executed mark of every action. */
 void ActionManager::ResetExecuted() {
     for (Action* action = m_Actions.Front(); action != nullptr; action = action->m_Link.next) {
         action->m_Executed = false;
@@ -205,7 +217,7 @@ void ActionManager::ReleaseAction(Action* action) { DestroyAction(action); }
 
 void ActionManager::ReleaseActionSet(ActionSet* set) { DestroyActionSet(set); }
 
-// FAKE: noinline: the original calls it out of line from CreateAction, its only caller.
+// FAKE: noinline: CreateAction calls it.
 __attribute__((noinline)) Action::Action(ActionManager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_Tag(0), m_Executed(false), m_Pos() {}
 

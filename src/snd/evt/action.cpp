@@ -18,10 +18,12 @@ Action::~Action() {
     }
 }
 
+/** Called once a frame and with the time passed; both empty. */
 void Action::Update() {}
 
 void Action::UpdateTime(f32 ms) {}
 
+/** Hands the action back to the manager. */
 void Action::Release() { m_Manager->ReleaseAction(this); }
 
 /** Sets what the action does. */
@@ -42,6 +44,7 @@ void Action::SetActionSet(const Handle& set) { m_ActionSet = set; }
 /** Sets the number that a trigger must have to run the action. */
 void Action::SetTag(s32 tag) { m_Tag = tag; }
 
+/** The data's id, 0 without data. */
 s32 Action::GetId() const {
     if (m_Data != nullptr) {
         return m_Data->id;
@@ -57,6 +60,7 @@ static inline bool IsRampEnabled(const data::ActionRampData& ramp, const ActionS
     return ramp.enable != 0 && set != nullptr;
 }
 
+/** Does what the data says, scaling the parameter values by `volume` if it asks to. */
 void Action::Execute(f32 volume) {
     if (m_ReleaseRequested) {
         return;

@@ -48,6 +48,10 @@ FxFFTNX::~FxFFTNX() {
 
 void FxFFTNX::Update() {}
 
+/**
+ * Finds each band's level in the spectrum and switches on, with its gain, every band whose level
+ * reaches one of its thresholds.
+ */
 void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
     if (link->m_Thresholds[0] == nullptr || link->m_Gains[0] == nullptr) {
         return;
@@ -117,6 +121,7 @@ void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
     }
 }
 
+/** Drives the equalisers' bands from the spectrum. */
 void FxFFTNX::UpdateTime(f32 time) {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         return;
@@ -133,7 +138,7 @@ void FxFFTNX::UpdateTime(f32 time) {
 }
 
 /** Takes the band edges and the user values of `eq`'s coefficients into `link`. */
-// FAKE: always_inline: the original has it inlined, and clang would keep a call.
+// FAKE: always_inline: the game has a copy at every use.
 __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
     nn::atk::FxEQ::BiQuad4* filters = eq->GetEffect()->m_Filters.get();
     for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
@@ -154,6 +159,7 @@ __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link,
     }
 }
 
+/** Takes the equalisers' band frequencies and user values. */
 void FxFFTNX::Apply() {
     FxEQNX* eq = m_EQ.DynamicCast<FxEQNX>();
     if (eq == nullptr) {

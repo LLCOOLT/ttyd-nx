@@ -1,4 +1,4 @@
-// The battle unit data file enemy/red_honenoko: fixed data for the battle data module.
+// The battle unit data file enemy/red_honenoko (Red Bones): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -19,8 +19,9 @@ data::BATTLEDATA red_honenoko_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_red_honenoko("ENEMY_RED_HONENOKO_BASIC_PARAM", 0x10000, "ENEMY_RED_HONENOKO_REGIST_STATUS", 4,
-                                    "redHonenoko_parts", "redHonenoko_init_event", red_honenoko_data_table);
+data::UNITFIXDATA unit_red_honenoko("ENEMY_RED_HONENOKO_BASIC_PARAM", UNITATTR_Undead,
+                                    "ENEMY_RED_HONENOKO_REGIST_STATUS", 4, "redHonenoko_parts",
+                                    "redHonenoko_init_event", red_honenoko_data_table);
 
 }  // namespace enemy
 }  // namespace unit

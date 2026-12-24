@@ -1,4 +1,4 @@
-// The battle unit data file enemy/posion_pakkun: fixed data for the battle data module.
+// The battle unit data file enemy/posion_pakkun (Putrid Piranha): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,8 +27,9 @@ data::BATTLEDATA poison_pakkun_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_poison_pakkun("ENEMY_POISON_PAKKUN_BASIC_PARAM", 0, "ENEMY_POISON_PAKKUN_REGIST_STATUS", 1,
-                                     "posionPakkun_parts", "posionPakkun_init_event", poison_pakkun_data_table);
+data::UNITFIXDATA unit_poison_pakkun("ENEMY_POISON_PAKKUN_BASIC_PARAM", UNITATTR_NULL,
+                                     "ENEMY_POISON_PAKKUN_REGIST_STATUS", 1, "posionPakkun_parts",
+                                     "posionPakkun_init_event", poison_pakkun_data_table);
 
 }  // namespace enemy
 }  // namespace unit

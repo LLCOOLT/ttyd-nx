@@ -31,15 +31,12 @@ s32 IconGetIndex(const char* name, bool);
 class Balloon;
 class MonosiriBalloon;
 
-/**
- * The class is ui::hud::Manager: the std::function lambdas of its addBind are named
- * ui::hud::Manager::addBind(char const*)::$_0.
- */
+/** The HUD: the items it runs every frame (status bar, windows, balloons) and the layers it keeps by name. */
 class Manager {
 public:
     typedef nn::util::IntrusiveList<Item, nn::util::IntrusiveListBaseNodeTraits<Item> > ItemList;
 
-    // Starts the process "hud->main" that runs main every frame.
+    // Starts the process "hud->main", which calls main every frame.
     Manager();
 
     // One frame of the HUD: the status bar's timers, then the items.
@@ -65,7 +62,7 @@ public:
     // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called `sampler` of
     // every material of `model`.
     void setIconTexture(void* model, const char* sampler, const char* texture);
-    // The same for the material `material` only.
+    // Binds texture `texture` of that archive to the samplers called `sampler` of the material `material`.
     void setIconTexture(void* model, const char* material, const char* sampler, const char* texture);
     // Deletes the items and forgets the item pointers.
     void reset();

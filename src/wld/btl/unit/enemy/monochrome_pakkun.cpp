@@ -1,4 +1,4 @@
-// The battle unit data file enemy/monochrome_pakkun: fixed data for the battle data module.
+// The battle unit data file enemy/monochrome_pakkun (Pale Piranha): fixed data for the battle data module.
 
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -27,7 +27,7 @@ data::BATTLEDATA monochrome_pakkun_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-data::UNITFIXDATA unit_monochrome_pakkun("ENEMY_MONOCHROME_PAKKUN_BASIC_PARAM", 0,
+data::UNITFIXDATA unit_monochrome_pakkun("ENEMY_MONOCHROME_PAKKUN_BASIC_PARAM", UNITATTR_NULL,
                                          "ENEMY_MONOCHROME_PAKKUN_REGIST_STATUS", 1, "monochromePakkun_parts",
                                          "monochromePakkun_init_event", monochrome_pakkun_data_table);
 

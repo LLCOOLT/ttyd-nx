@@ -1,6 +1,6 @@
 #pragma once
 
-// The HUD's level-up and counter helpers and the selector (unit ui/hud/selector); the message windows the
+// The HUD's level-up and counter helpers and the selector; the message windows the
 // selector belongs to are in ui/hud/message_window.h.
 
 #include "types.h"
@@ -42,9 +42,9 @@ public:
         u8 pad_6c[0x70 - 0x6c];
         math::Vec3 m_Pos;  // 0x70: the selector's m_CellPos when it opened
         u8 m_Selected;  // 0x80: the cursor is on the cell
-        u8 pad_81[0x83 - 0x81];
+        u8 reserved_81[0x83 - 0x81];
         bool m_Enabled;  // 0x83
-        bool pad_84;     // 0x84
+        bool reserved_84;  // 0x84: set, never read
         bool m_CanX;     // 0x85
         u8 pad_86[2];
         s32 m_State;     // 0x88: 0, 1 when the cursor comes on it while it is active, then 2
@@ -72,7 +72,7 @@ public:
     const char16_t* readRow(const char16_t* text);
     // Adds a row with the first `length` characters of `text` and its cell, null once there are six rows.
     Cell* addRow(const char16_t* text, s32 length);
-    // The choice the row `row` stands for, -1 for none.
+    // The choice that row `row` stands for, 0 when there is no such row.
     s32 getRowChoice(s32 row);
     // Whether the animation of button `row` (Lct_Btn<row + 1>) has ended, and the state step that waits for
     // all six.
@@ -87,8 +87,8 @@ public:
     // Takes the explanation window away if the selector showed it, frees the cells and asks for destruction.
     void close() override;
 
-    // The choice the cursor is on, the cursor itself when it is off the list, and the index the cell of
-    // choice `choice` stands for, -1 for none.
+    // The choice the cursor is on, the cursor itself when it is off the list, and the index kept in
+    // the cell of choice `choice`, -1 for no choice.
     s32 getChoice();
     s32 getChoiceIndex(s32 choice);
     // Gives the rows the coins or Monte of the choices set in `mask`, in order, as many as there are rows.
@@ -103,31 +103,36 @@ public:
     void playCancelSE();
 
     static const s32 ROW_COUNT = 6;
+    // m_State: the cursor moves, the chosen button's animation runs, the window goes out, has gone, is closed.
+    static const s32 STATE_CHOOSE = 0;
+    static const s32 STATE_PUSH = 1;
+    static const s32 STATE_OUT = 2;
+    static const s32 STATE_END = 3;
     static const s32 STATE_CLOSED = 4;
 
     Row m_Rows[ROW_COUNT];  // 0x60
     std::string m_Label;  // 0x6a8: the message the choices come from
-    s32 m_State;  // 0x6c0: STATE_CLOSED once the selector has closed
+    s32 m_State;  // 0x6c0: STATE_*
     s32 m_Wait;   // 0x6c4: frames update waits before the next step
     // How update places the cells (the constructor sets 999, 500 and 90): the rows of a column and the steps
     // from column to column and from row to row.
     s32 m_ColumnRows;  // 0x6c8
     s32 m_ColumnStep;  // 0x6cc
     s32 m_RowStep;     // 0x6d0
-    s32 pad_6d4;
+    s32 reserved_6d4;
     std::vector<Cell*> m_Cells;  // 0x6d8: one per offered choice, in order
     bool m_CellsActive;  // 0x6f0: the enabled cells take the cursor; set when the choices are shown, cleared by close
     bool m_StateActive;  // 0x6f1: set and cleared with it; update steps m_State only with both set
     bool m_Decided;  // 0x6f2: a choice was made
     bool m_Opened;  // 0x6f3: update has filled the rows and started the opening animations
     bool m_Answered;  // 0x6f4: a choice was taken or cancelled, the pad is not read any more
-    // Cleared by the cursor tag of a row that has a default; the other byte is preset to 1.
+    // B may cancel; a cursor tag without a choice for B takes that away.
     bool m_NoDefault = true;  // 0x6f5
     bool m_AnsweredWithX = false;  // 0x6f6: the choice was taken with X (Cell::m_CanX)
     u8 pad_6f7;
-    s32 m_DefaultChoice;  // 0x6f8: the offered choice the cursor tag names, -1 for none
+    s32 m_DefaultChoice;  // 0x6f8: the row that B picks ("No" of a yes or no), -1 for none
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list
-    u8 pad_700;
+    u8 reserved_700;
     bool m_Scrolls;  // 0x701: the cells move up as the cursor goes down the list
     bool m_ShowsExplain;  // 0x702: the explanation window shows the choices' texts
     bool m_SkipOpenAnim;  // 0x703: the window opens at the end of its in animation
