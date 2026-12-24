@@ -1,0 +1,34 @@
+name: Check
+
+# Checks the documents, tables and writing rules on every push and pull request. It needs no game files.
+#
+# The full check (tools/gate.sh) compares the build with the original and needs your own copy of the game,
+# so it runs only on your machine: see docs/CONTRIBUTING.md.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to a commit; the comment names its version.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Fails when a count is higher than in tools/check_repo_baseline.json
+      - name: Check documents, tables and writing rules
+        run: |
+          python tools/check_repo.py --self-test
+          python tools/check_repo.py

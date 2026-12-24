@@ -642,10 +642,8 @@ class Dedupe:
                 pass
 
 
-# ------------------------------------------------------------------ in-process use
-# A long-lived caller can run main() in its own process through run_inproc(): no interpreter start and
-# imports for every variant, and the tables below are read once (memoised on the files'
-# mtime and size) instead of per variant.
+# ------------------------------------------------------------------ tables read once
+# Results are kept for the run, under the time stamp and size of the file they come from.
 
 _MEMO = {}
 _MEMO_LOCK = threading.Lock()
@@ -695,50 +693,6 @@ def _funcs_cached(rel):
     return _memo("funcs:" + rel, _mt(os.path.join(ROOT, rel)), lambda: to_funcs(parse_cached(rel), rel))
 
 
-class _ThreadOut:
-    """sys.stdout stand-in: a thread with a buffer registered writes there, every other thread to the real stream."""
-
-    def __init__(self, real):
-        self.real, self.local = real, threading.local()
-
-    def write(self, s):
-        buf = getattr(self.local, "buf", None)
-        return buf.append(s) if buf is not None else self.real.write(s)
-
-    def flush(self):
-        if getattr(self.local, "buf", None) is None:
-            self.real.flush()
-
-    def __getattr__(self, k):
-        return getattr(self.real, k)
-
-
-_OUT_LOCK = threading.Lock()
-
-
-def run_inproc(args, qdir=None):
-    """quick.py's output for `args` (its command line without the program), run in this process; thread-safe
-    when every concurrent call has its own `qdir` (scratch dir, like QUICK_QDIR). Same text as the command,
-    including the error line of a failed step. Environment knobs (QUICK_PRE, QUICK_FLAGS, ...) are read from
-    os.environ as the command would."""
-    with _OUT_LOCK:
-        if not isinstance(sys.stdout, _ThreadOut):
-            sys.stdout = _ThreadOut(sys.stdout)
-    out = sys.stdout
-    out.local.buf = buf = []
-    try:
-        main(list(args), qdir)
-    except SystemExit as e:
-        if e.code not in (None, 0) and not isinstance(e.code, int):
-            buf.append(f"{e.code}\n")
-    except Exception as e:   # a crash must not take the caller down: report it like the command would
-        import traceback
-        buf.append(traceback.format_exc() + f"quick.py crashed: {type(e).__name__}: {e}\n")
-    finally:
-        out.local.buf = None
-    return "".join(buf)
-
-
 class QdirLock:
     """One run at a time per scratch directory. Two runs in one directory overwrite each other's bitcode and object
     between the compile and Dedupe.put, which stored one variant's object under another variant's key; a later run
@@ -761,26 +715,25 @@ class QdirLock:
         self.f.close()
 
 
-def main(argv=None, qdir=None):
-    """The command line; argv/qdir for in-process use (run_inproc)."""
-    a = parse_args(argv)
+def main():
+    a = parse_args()
     os.chdir(ROOT)
-    with QdirLock(qdir or QDIR):
-        run_quick(a, qdir)
+    with QdirLock(QDIR):
+        run_quick(a)
 
 
-def parse_args(argv):
+def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("function", help="mangled name or 0xaddress (a row of data/functions.csv)")
     ap.add_argument("--src", help="compile this file in place of the unit's source (a variant)")
     ap.add_argument("--unit", help="the unit's source path (src/...cpp), when it cannot be found")
     ap.add_argument("--no-diff", action="store_true", help="only print the result lines")
-    return ap.parse_args(argv)
+    return ap.parse_args()
 
 
-def run_quick(a, qdir):
+def run_quick(a):
     t0 = time.time()
-    qd = qdir or QDIR
+    qd = QDIR
 
     header, rows = _memo("csv", _mt(check.CSV_PATH), check.read_csv)
     key = a.function

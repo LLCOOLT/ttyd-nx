@@ -16,7 +16,7 @@ index 47a4ed35b..dcc6b808c 100644
  using namespace CodeGen;
  
 +// ttyd-nx: lifetime.start (no end) on by-value argument temporaries of
-+// destructed class types. Per unit in configure.py.
++// destructed class types (docs/TOOLCHAIN.md). Per unit in configure.py.
 +llvm::cl::opt<unsigned> ArgTempLifetime(
 +    "clang-argtemp-lifetime", llvm::cl::Hidden, llvm::cl::init(0),
 +    llvm::cl::desc("by-value argument temporaries: lifetime.start without end (bits 1 on, 2 nested only, 4 not in the entry block, 8 also reference temporaries)"));

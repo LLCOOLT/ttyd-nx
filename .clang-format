@@ -1,0 +1,24 @@
+# Settings for clang-format 23, fitted to the style the code already has.
+# lib/ (AngelScript) and tools/libcxx/ (libc++ headers) keep their own style.
+BasedOnStyle: Google
+IndentWidth: 4
+IndentCaseLabels: false
+MaxEmptyLinesToKeep: 1
+BinPackArguments: true
+BinPackParameters: true
+AlignEscapedNewlines: Left
+AccessModifierOffset: -4
+ColumnLimit: 0
+SortIncludes: false
+SortUsingDeclarations: Never
+DerivePointerAlignment: false
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+SpacesBeforeTrailingComments: 2
+IncludeBlocks: Preserve
+FixNamespaceComments: true
+ReflowComments: false
+AlignTrailingComments:
+  Kind: Leave
