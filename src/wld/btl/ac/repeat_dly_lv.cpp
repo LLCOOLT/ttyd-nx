@@ -152,7 +152,7 @@ s32 RepeatDlyLvMain() {
             }
             ac->m_RepeatLvLevel = 0;
             if (val < 1) {
-                if (ac->m_Flag & 0x40) {
+                if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_NOBUTTON_LV_1) {
                     ac->m_RepeatLvLevel = 1;
                 }
             } else {
@@ -161,7 +161,7 @@ s32 RepeatDlyLvMain() {
                     ac->m_RepeatLvLevel++;
                 }
             }
-            if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
+            if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & ACFLAG_REPEATEDLY_LV_NO_100_PLUS)) {
                 ac->m_RepeatLvLevel++;
             }
             ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
@@ -194,7 +194,7 @@ s32 RepeatDlyLvMain() {
 
         bool pressed = false;
         if (ac->m_RepeatLvMode != 0) {
-            if (ac->m_Flag & 0x20) {
+            if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_BUTTONTYPE_NOWKEY) {
                 if (first) {
                     if (ac->m_RepeatLvKeys[0] & g_BtlPads[0].m_Hold[0]) {
                         pressed = true;
@@ -256,7 +256,7 @@ s32 RepeatDlyLvMain() {
                     if (g >= 100.0f) {
                         ac->m_RepeatLvGauge = 100.0f;
                         ac->m_RepeatLvFull = 1;
-                        if (ac->m_Flag & 0x20) {
+                        if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                             ac->m_RepeatLvFull = -1;
                             ac->m_ResultAC = 5;
                         }
@@ -292,10 +292,10 @@ s32 RepeatDlyLvMain() {
                 rem -= ac->m_RepeatLvStepSize;
                 ac->m_RepeatLvLevel++;
             }
-        } else if (ac->m_Flag & 0x40) {
+        } else if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_NOBUTTON_LV_1) {
             ac->m_RepeatLvLevel = 1;
         }
-        if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & 1)) {
+        if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & ACFLAG_REPEATEDLY_LV_NO_100_PLUS)) {
             ac->m_RepeatLvLevel++;
         }
         ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
@@ -317,7 +317,7 @@ s32 RepeatDlyLvMain() {
             ac->m_Result &= ~3;
             f32 gauge = ac->m_RepeatLvGauge;
             s32 resultAC;
-            if (ac->m_Flag & 0x20) {
+            if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                 // FAKE: keeps the test below a block of its own, as in the original (a select of both tests
                 // without it).
                 FAKE_BARRIER();

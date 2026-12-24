@@ -1199,6 +1199,7 @@ void UpdateTerritoryBattle() {
     }
 }
 
+/** How strongly the partner's gust blows at `pos`. */
 // FAKE: main passes a 1.0 in s0 too, which GetCloudWindRate does not take.
 static inline f32 CloudWindRate(const math::Vec3& pos, f32 rate) {
     return reinterpret_cast<f32 (*)(const math::Vec3&, f32)>(&GetCloudWindRate)(pos, rate);

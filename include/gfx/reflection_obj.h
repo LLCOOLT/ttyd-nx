@@ -92,7 +92,7 @@ public:
     bool m_SkipsSpecialMaskMarks;      // 0x75c: draw's marks of the special-mask shapes
     bool m_SkipsBlur;                  // 0x75d: draw's blur (and the edge fill after it)
     bool m_SkipsSecondDepth;           // 0x75e: draw's second depth of the long rays
-    bool m_BlendsAdditive;             // 0x75f: the IBL resolve with m_Blends[1] instead of [0]
+    bool m_BlendsAdditive;             // 0x75f: the IBL resolve with m_Blend1 instead of m_Blend0
     bool m_CoatingPlanesAsImages;      // 0x760: calc gives coating planes to the rays as images
     bool m_ForcesOnlyIbl;              // 0x761: draw only the IBL resolve, as with "onlyIBL"
     bool m_UnusedSwitches[2];          // 0x762: the same

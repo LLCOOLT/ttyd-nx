@@ -8,6 +8,7 @@ namespace eft {
 
 namespace {
 
+/** Removes every effect and every emitter of `category`. */
 // FAKE: always_inline: ~Category and reset inline clear(), while Category::clear itself stays noinline so
 // ResourceManager::loadStartup calls it out of line.
 __attribute__((always_inline)) static inline void ClearCategory(Category& category) {

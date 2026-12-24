@@ -336,14 +336,14 @@ public:
     Handle m_FxMSCtrl;  // 0x3b0
     // The equaliser effect of the music.
     Handle m_FxMSEQ;    // 0x3c0
-    // Unknown: nothing makes the effects of the handles called m_OtherFx; Setup adds the third one to the
-    // bridge of aux bus E.
-    Handle m_OtherFx3d0[3];  // 0x3d0
-    Handle m_OtherFx400[3];  // 0x400
+    // Unknown: nothing makes the effects of these handles, nor those of the reserved ones below; Setup adds
+    // the third one to the bridge of aux bus E.
+    Handle m_OtherFx[3];  // 0x3d0
+    Handle reserved_400[3];  // 0x400
     Handle m_FinalMixLimiter;  // 0x430
-    Handle m_OtherFx440;       // 0x440
+    Handle reserved_440;       // 0x440
     Handle m_FxMuteAuxE;       // 0x450
-    Handle m_OtherFx460;       // 0x460
+    Handle reserved_460;       // 0x460
     Handle m_FxSpeaker;        // 0x470
     // The bridges of the final mix, of aux buses E, D and C and of the main bus.
     Handle m_FinalMixBridge;  // 0x480
@@ -351,9 +351,9 @@ public:
     Handle m_BridgeAuxD;      // 0x4a0
     Handle m_BridgeAuxC;      // 0x4b0
     Handle m_BridgeMain;      // 0x4c0
-    Handle m_OtherFx4d0;      // 0x4d0
+    Handle reserved_4d0;      // 0x4d0
     Handle m_FxMono;          // 0x4e0
-    Handle m_OtherFx4f0;      // 0x4f0
+    Handle reserved_4f0;      // 0x4f0
     Handle m_FxMonoBGM;       // 0x500
     Handle m_FxMonoBGM2;      // 0x510
     // The limiter of the final mix, the mid-side split and its equaliser are on.
@@ -362,10 +362,10 @@ public:
     bool m_FxMSEQEnabled;   // 0x522
     // The battle music follows the Paper Mario 2 (original) badge.
     bool m_BadgeBGMPM2;  // 0x523
-    // Set to true and 1.0f by the constructor. While the flag is set, Sound3DEngineGogoS scales
-    // an actor's distance to the listener by its rate times the value.
-    bool m_Flag524;    // 0x524
-    f32 m_Value528;    // 0x528
+    // Set to true and 1.0f by the constructor. While m_ScalesDistance is set, Sound3DEngineGogoS scales
+    // an actor's distance to the listener by its rate times m_DistanceScale.
+    bool m_ScalesDistance;  // 0x524
+    f32 m_DistanceScale;    // 0x528
     // The slot the world pause leaves playing.
     Handle m_PauseSlot;  // 0x530
     bool m_MapChangeFadeSameCourceMode;  // 0x540

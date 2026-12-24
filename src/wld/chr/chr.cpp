@@ -1079,7 +1079,7 @@ void Chr::updatePosition(collision::object::ObjRoot*) {
             return;
         }
     } else {
-        if (!fld::g_Manager->m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
+        if (!fld::g_Manager->m_InBattle && !pouch::g_PouchData->inBattle) {
             updateMove();
         }
         return;
@@ -1094,10 +1094,9 @@ void Chr::updatePosition(collision::object::ObjRoot*) {
  * The collision step's per-character pass: the characters the hit shape touches this frame become m_HitChr
  * (the last one) and m_HitChrs, and their hit places set bits of m_HitPlaceFlags. Nothing happens in a battle or
  * while the character follows its shape or its owner.
- * Unknown: PouchData + 0x49a5 is named gameoverNoCheck, which does not fit here.
  */
 void Chr::updateHitChr(collision::object::ObjRoot*) {
-    if (m_FollowsHit || m_MoveByOwner || fld::g_Manager->m_InBattle || pouch::g_PouchData->gameoverNoCheck) {
+    if (m_FollowsHit || m_MoveByOwner || fld::g_Manager->m_InBattle || pouch::g_PouchData->inBattle) {
         return;
     }
     m_HitChr.reset();
@@ -1304,7 +1303,7 @@ void Chr::setWorkCount(s32 count) {
 u32 Chr::getFollowDepth(u32 level) {
     if (level > 9 || fld::g_Manager->m_InBattle ||
         static_cast<s32>(fld::g_Manager->m_NpcManager->m_BattleEntries.size()) > 0 ||
-        fld::g_Manager->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck) {
+        fld::g_Manager->m_BattleStarting || pouch::g_PouchData->inBattle) {
         return 0;
     }
     u32 depth = 0;
@@ -1552,7 +1551,7 @@ void Chr::updateBomBreath() {
         return;
     } else if (m_HitMapDisabled || fld::g_Manager->m_HouseIsOut || fld::g_Manager->m_InBattle ||
                static_cast<s32>(fld::g_Manager->m_NpcManager->m_BattleEntries.size()) > 0 ||
-               fld::g_Manager->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck) {
+               fld::g_Manager->m_BattleStarting || pouch::g_PouchData->inBattle) {
         fade = true;
     }
     if (!fade) {
@@ -1815,7 +1814,7 @@ void Chr::updatePlayerActionCount() {
         fld::Manager* field = fld::g_Manager;
         running = !field->m_InBattle &&
                   static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                  !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck &&
+                  !field->m_BattleStarting && !pouch::g_PouchData->inBattle &&
                   (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0;
         if (running && (hid::g_Manager->m_PadTrigger & (hid::PAD_LS_UP | hid::PAD_LS_DOWN | hid::PAD_LS_LEFT |
                                                         hid::PAD_LS_RIGHT)) != 0) {
@@ -3522,7 +3521,8 @@ void Chr::checkHit(void* data, bool react) {
     } else if (other != nullptr && otherName.size() == 9 &&
                std::memcmp(otherName.data(), "koura_hit", otherLen) == 0) {
         u32 selfGroup = self->m_Group;
-        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOURAHIT) || selfGroup == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOURAHIT) ||
+            selfGroup == collision::hit::SHAPE_GROUP_AREA) {
             info->m_Place = collision::hit::HIT_PLACE_KOURAHIT;
             if (otherIsParty) {
                 if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
@@ -3548,16 +3548,19 @@ void Chr::checkHit(void* data, bool react) {
             info->m_Place = collision::hit::HIT_PLACE_HAMMER_IMPACT_RANGE;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "wind_hit")) {
-        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_WINDHIT) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_WINDHIT) ||
+            self->m_Group == collision::hit::SHAPE_GROUP_AREA) {
             info->m_Place = collision::hit::HIT_PLACE_WINDHIT;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "blast_hit")) {
-        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_BLASTHIT) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_BLASTHIT) ||
+            self->m_Group == collision::hit::SHAPE_GROUP_AREA) {
             info->m_Place = collision::hit::HIT_PLACE_BLASTHIT;
         }
     } else if (other != nullptr &&
                (IsEqual(other->m_Name, "breath_hit") || IsEqual(other->m_Name, "breath_hit_nemoto"))) {
-        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOOPABREATH) || self->m_Group == 0x200) {
+        if ((m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_KOOPABREATH) ||
+            self->m_Group == collision::hit::SHAPE_GROUP_AREA) {
             info->m_Place = collision::hit::HIT_PLACE_KOOPABREATH;
         }
     } else if (other != nullptr && IsEqual(other->m_Name, "hipattack_shake")) {
@@ -3568,7 +3571,7 @@ void Chr::checkHit(void* data, bool react) {
         if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HIPATTACK_IMPACT_RANGE) {
             info->m_Place = collision::hit::HIT_PLACE_HIPATTACK_IMPACT_RANGE;
         }
-    } else if (self->m_Group == 0x200) {
+    } else if (self->m_Group == collision::hit::SHAPE_GROUP_AREA) {
         if (!isVisible() || !isHouseOut()) {
             return;
         }

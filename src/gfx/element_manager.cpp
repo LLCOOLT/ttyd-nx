@@ -138,7 +138,7 @@ s32 Manager::pickup(List* list, const Filter& filter) const {
     return list->m_Elements.size();
 }
 
-/** The same without a sort: `list` keeps the manager's order. */
+/** Fills `list` with the elements `filter` accepts, without a sort: it keeps the manager's order. */
 s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -414,6 +414,7 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
 namespace gfx {
 namespace element {
 
+/** Makes room for the elements; a parallel manager also starts its two worker threads. */
 // FAKE: noinline: the original calls it out of line; clang would inline it.
 // (smaller than the original, or another shape).
 __attribute__((noinline)) Manager::Manager(const InitArg& arg)
@@ -539,6 +540,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     nn::os::StartThread(&m_Threads[1]);
 }
 
+/** Ends the worker threads of a parallel manager. */
 // FAKE: noinline: the original calls it out of line; clang would inline it.
 // (smaller than the original, or another shape).
 __attribute__((noinline)) Manager::~Manager() {

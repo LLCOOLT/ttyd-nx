@@ -519,9 +519,11 @@ static as::string LinkGetMarioDir(const as::string& id) {
     return dir;
 }
 
-// The link types of a pipe (LINK_TYPE_*).
-static const s32 LINK_TYPE_DOKAN = 3;
-static const s32 LINK_TYPE_DOKAN_BG = 4;
+using wld::fld::maplink::LINK_TYPE_BERO_BG;
+using wld::fld::maplink::LINK_TYPE_BERO_DOOR_BG;
+using wld::fld::maplink::LINK_TYPE_DOKAN;
+using wld::fld::maplink::LINK_TYPE_DOKAN_BG;
+using wld::fld::maplink::LINK_TYPE_PITFALL_BG;
 
 /** The pipe settings of the link `id`; empty when it is not a pipe. */
 static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::string& anim, as::string& camera,
@@ -630,7 +632,10 @@ static void LinkExitUncancel() {
     as::Context::current()->done();
 }
 
-/** The game tests the exit-cancel bit here. */
+/**
+ * Whether the player leaves by a link that leads to the same map. The bit is FLAG_EXIT_CANCEL, which
+ * LinkExitCancel sets too.
+ */
 static bool LinkCheckSameMap() {
     u32 flags = wld::fld::g_Manager->m_MaplinkManager->m_Flags;
     as::Context::current()->done();
@@ -786,17 +791,13 @@ static void LinkSetFade(const as::string& linkId, const as::string& exitFadeOut,
     SetLinkNextFadeIn(wld::fld::g_Manager->m_MaplinkManager, linkId.c_str(), nextFadeIn.c_str());
 }
 
-// The background link types (LINK_TYPE_*).
-static const s32 LINK_TYPE_BERO_BG = 1;
-static const s32 LINK_TYPE_BERO_DOOR_BG = 2;
-
 /** Whether the link `linkId` leads into the map's background. */
 static bool IsEnterMapBG(const as::string& linkId) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str());
     as::Context::current()->done();
     if (link != nullptr) {
         if (link->getType() == LINK_TYPE_DOKAN_BG || link->getType() == LINK_TYPE_BERO_BG ||
-            link->getType() == LINK_TYPE_BERO_DOOR_BG || link->getType() == 10) {
+            link->getType() == LINK_TYPE_BERO_DOOR_BG || link->getType() == LINK_TYPE_PITFALL_BG) {
             return true;
         }
     }
@@ -972,7 +973,7 @@ static void RoadPlayModelOff(as::string curveName) {
     control->OnOff(control->m_Data, name, false, false, false);
 }
 
-/** Shows them again. */
+/** Shows the models along the camera road `curveName` again. */
 static void RoadPlayModelOn(as::string curveName) {
     wld::cam::RoadPlayModelControl* control =
         static_cast<wld::cam::RoadPlayModelControl*>(

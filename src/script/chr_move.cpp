@@ -95,6 +95,7 @@ __attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHand
     return pos;
 }
 
+/** Where the running move began. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
     return math::Vec3(as::Context::current()->m_NativeWorks[0].getFloat(),
@@ -184,8 +185,7 @@ HIDDEN f32 GetFieldDeltaMsec();
 }  // namespace time
 }  // namespace sys
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
-// The time a move has run, with this frame.
+/** The time the running move has taken, with this frame. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 StepMovePosTime() {
     // FAKE: defined in sys/time/manager.cpp so ThinLTO inlines `fmul` after -O3 IR sinking,
@@ -652,6 +652,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
+/** Runs the jump all JumpTo natives share. */
 // FAKE: the JumpTo natives pass their handle through this copy (by value) to Jump_core_new;
 // calling the core directly schedules the handle copy differently in the natives with more
 // arguments of their own.
@@ -1011,6 +1012,7 @@ enum TrailWork {
     TRAIL_WORK_MOVED_2 = 0x80,
 };
 
+/** The length of `v`, in every lane. */
 // FAKE: Vec3::Length before its lane is read, so that TrailCore reads the lanes after its height branch
 // (one slot less for the character in each arm: main's registers for the character and `height`).
 static inline float32x4_t LengthLanes(const math::Vec3& v) {
@@ -1136,6 +1138,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     return moving;
 }
 
+/** The character of `handle`, or null when it is gone. */
 // FAKE: the unchecked lookup reading the serial first, as some natives' code does (see chr_direction.cpp).
 static Chr* LookupSerialFirst(const ChrHandle& handle) {
     u64 serial = handle.m_Serial;
@@ -2390,6 +2393,7 @@ public:
 };
 static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 
+/** Fills in the settings of a jump that goes straight up or down. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
@@ -2430,6 +2434,7 @@ static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
+/** Whether two positions differ. */
 // FAKE: the same test with every component compared before the results are combined, for the two end
 // nodes picked between locals. With NotEqual main's node = &fallStart / &riseEnd blocks go to the end
 // of the function.
@@ -2802,14 +2807,7 @@ HIDDEN void JumpSubLanding(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-/**
- * A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed is 0),
- * along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by the character's speeds,
- * with a lift of `mode` and a sideways swing of `slide` at the height of a half sine over the flight, `type`
- * the interpolation of the move. Called once a frame until it is there; the first call keeps the direction
- * in the native work.
- */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** A character's place. */
 static inline math::Vec3 GetPosition(const Chr* chr) {
     math::Vec3 pos;
     pos = chr->m_Position;
@@ -2821,6 +2819,13 @@ static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
     chr->m_Position = pos;
 }
 
+/**
+ * A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed is 0),
+ * along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by the character's speeds,
+ * with a lift of `mode` and a sideways swing of `slide` at the height of a half sine over the flight, `type`
+ * the interpolation of the move. Called once a frame until it is there; the first call keeps the direction
+ * in the native work.
+ */
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
                     f32 slide, s32 type, bool syncAnime) {

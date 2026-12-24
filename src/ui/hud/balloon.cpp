@@ -161,7 +161,7 @@ inline void MeasureLabel(UI* ui, const char* label) {
 __attribute__((noinline)) void Balloon::open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1) {
     m_Pos0 = *pos0;
     m_Pos1 = *pos1;
-    m_Flag90 = false;
+    m_HasOwnPosition = false;
     if (button != nullptr) {
         MeasureLabel(m_KeyUI, button);
     }
@@ -214,7 +214,7 @@ Balloon::Balloon(Manager* manager)
       m_Model(nullptr),
       m_Pos0(nn::util::Vector3f::ConstantZero),
       m_Pos1(nn::util::Vector3f::ConstantZero),
-      m_Flag90(false),
+      m_HasOwnPosition(false),
       m_Node(nullptr),
       m_ActionUI(nullptr),
       m_KeyUI(nullptr),
@@ -253,6 +253,7 @@ Balloon::~Balloon() {
     }
 }
 
+/** Puts the balloon over `chr`, moved by `offset` and kept between the screen heights `top` and `bottom`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math::Vec3 offset, f32 top, f32 bottom) {
     if (wld::fld::g_Manager->isBattle()) {
@@ -266,7 +267,7 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math:
     static math::Vec3 s_Pos(nn::util::Vector3f::ConstantZero);
     nn::util::Vector3fType screen;
     math::Vec3 worldPos = s_Pos;
-    if (!m_Flag90) {
+    if (!m_HasOwnPosition) {
         worldPos = chr->m_Position;
         worldPos.set_y(worldPos.get_y() + chr->m_HitHeight);
     }

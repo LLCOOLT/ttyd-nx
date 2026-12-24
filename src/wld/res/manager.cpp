@@ -595,7 +595,7 @@ void Manager::releaseMap() {
     m_InBattle = false;
     m_NpcManager->m_BattleEntries.clear();
     g_BattleEntryPending = false;
-    if (m_InBattle || pouch::g_PouchData->gameoverNoCheck) {
+    if (m_InBattle || pouch::g_PouchData->inBattle) {
         EndBattle();
         pouch::g_PouchData->battleEntryFlag = false;
     } else {

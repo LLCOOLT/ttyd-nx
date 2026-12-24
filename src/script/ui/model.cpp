@@ -809,7 +809,7 @@ static void UseItemOpen(const as::string& itemId) {
     as::Context::current()->done();
 }
 
-/** Waits until that question is answered. */
+/** Waits until the question whether to use an item is answered. */
 static void UseItemWait() {
     s32 busy = ui::g_Manager->m_UseItem->m_Busy;
     as::Context* context = as::Context::current();
@@ -820,13 +820,13 @@ static void UseItemWait() {
     context->done();
 }
 
-/** The answer to that question. */
+/** The answer to the question whether to use an item. */
 static s32 UseItemGetResult() {
     as::Context::current()->done();
     return ui::g_Manager->m_UseItem->m_Result;
 }
 
-/** Closes that question. */
+/** Closes the question whether to use an item. */
 static void UseItemClose() {
     ui::g_Manager->m_UseItem->close();
     as::Context::current()->done();

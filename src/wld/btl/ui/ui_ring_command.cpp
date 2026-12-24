@@ -241,6 +241,7 @@ void UIRingCommand::update() {
     }
 }
 
+/** The component that draws `model` in grey, or null. */
 // FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
 // keeps getCurrentObj's empty test and passes a null model into the component search (as in
 // UICommandList::draw).

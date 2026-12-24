@@ -717,6 +717,7 @@ inline void ClearNewBadge(pouch::PouchData* pouch, s32 index) {
     pouch->newBadge[index] = false;
 }
 
+/** Takes off the badge at place `index` of the pouch. */
 // FAKE: called through a member pointer with a mismatched return type, the result kept by FAKE_VALUE so
 // ThinLTO keeps the out-of-line call that main has at +0x448 and +0x74c.
 inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
@@ -725,6 +726,7 @@ inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
     FAKE_VALUE(removed);
 }
 
+/** Whether Mario wears the W Emblem. */
 // FAKE: called through a member pointer with a mismatched return type (as IsArtAllSeen in link_bero_door.cpp)
 // so ThinLTO keeps the out-of-line call that main has.
 inline bool IsWEmblemEquipped(pouch::PouchData* pouch) {
@@ -755,6 +757,7 @@ void winBadgeOnSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_On");
 }
 
+/** Plays the sound of a badge that is taken off. */
 // FAKE: clang inlines winBadgeOffSe at compile time into winBadgeListMain; main keeps it out of line.
 __attribute__((noinline)) void winBadgeOffSe() {
     PlayMenuSe("SE_SYS_Menu_Badge_Off");

@@ -623,8 +623,8 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 statusBlinkTime;  // 0x49a0
     // Cleared by D_GamePlay::exec when it resets the battle entries.
     bool battleEntryFlag;
-    // When set, a game over does not record which way Mario faced.
-    bool gameoverNoCheck;
+    // A battle is running: set as the field hands over to the battle, cleared as it ends (fld::EndBattle).
+    bool inBattle;
     u8 pad_49a6[2];
     s32 titleSeq;
     bool gameoverIsLeft;
@@ -646,8 +646,8 @@ struct PouchData : PouchEventName, PouchStatus {
     // The field clock (an os tick count) and its step per frame (the field scripts scale their
     // movement by it).
     s64 fieldTime;  // "time"
-    // The field clock again, held while gameoverNoCheck is set.
-    s64 fieldTimeChecked;  // 0x4a70
+    // The field clock without the time spent in battles.
+    s64 fieldTimeNoBattle;  // 0x4a70
     f32 fieldTimeStep;
     // The buttons held on each controller (the battle's BtlPadUpdate reads them).
     u32 buttonHold[4];  // 0x4a7c

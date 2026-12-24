@@ -38,7 +38,7 @@
 namespace wld {
 namespace fld {
 /** Defined in src/wld/fld/manager.cpp. */
-bool IsGameoverNoCheck();
+bool IsPouchInBattle();
 }  // namespace fld
 
 namespace chr {
@@ -196,7 +196,7 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
         bool found = false;
         math::Vec3 bestNormal;
         math::Vec3 bestPos;
-        if (!fld::IsGameoverNoCheck()) {
+        if (!fld::IsPouchInBattle()) {
             f32 width = self->m_Chr->m_HitWidth * 0.5f;
             math::Vec3 lateral(width * 0.5f, 0.0f, 0.0f);
             if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
@@ -241,7 +241,7 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
             FAKE_BARRIER();
             found = !(bestPos.get_y() > top.get_y()) && found;
         }
-        if (!found && !fld::g_Manager->m_InBattle && !fld::IsGameoverNoCheck()) {
+        if (!found && !fld::g_Manager->m_InBattle && !fld::IsPouchInBattle()) {
             if (DynamicCast<fld::party::Party>(self->m_Chr) != nullptr) {
                 // FAKE: a variable nothing uses, so that this block stays one block
                 for (s32 i = 0; i < 2; i++) {

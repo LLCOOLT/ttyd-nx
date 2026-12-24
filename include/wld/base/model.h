@@ -139,7 +139,7 @@ public:
     u8 pad_fc[0x100 - 0xfc];
     std::vector<ModelUnit*> m_Objs;  // 0x100
     bool m_Visible;  // 0x118 (chr::IsShow)
-    u8 pad_119[0x11b - 0x119];  // 0x119 set (1) and 0x11a cleared by the constructor
+    u8 reserved_119[2];  // set to 1 and 0 by the constructor
     u8 pad_11b[0x120 - 0x11b];
     SoundSignalTarget* m_SoundSignalTarget;  // 0x120: what the two signals follow
     snd::Handle m_SoundSignal;   // 0x128

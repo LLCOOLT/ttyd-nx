@@ -100,7 +100,7 @@ const IconData* SearchIconData(const char* name) {
 static inline gfx::Camera* GetCamera3d() {
     const char* name = "btlCamera3d";
     if (!(wld::fld::g_Manager != nullptr &&
-          (wld::fld::g_Manager->m_InBattle || pouch::g_PouchData->gameoverNoCheck))) {
+          (wld::fld::g_Manager->m_InBattle || pouch::g_PouchData->inBattle))) {
         name = "camera3d";
     }
     for (gfx::Camera* camera : gfx::g_Manager->m_Cameras) {
@@ -1124,6 +1124,7 @@ inline f32 MeasureText(TextWriter* writer, const u16* text, s32 length) {
 
 }  // namespace
 
+/** Sets the writer's font, size, colour and line space to the text style of `label`. */
 // FAKE: always_inline: main inlines SetTextStyle into its callers in this TU while keeping SetTextStyle out
 // of line for callers in other units.
 static __attribute__((always_inline)) inline void ApplyTextStyle(TextWriter* writer,
@@ -1317,6 +1318,10 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     return MeasureText(writer, start, printLength);
 }
 
+/**
+ * How wide the text of `label` is in its own style. The writer keeps that style, and its cursor ends behind
+ * the text.
+ */
 // FAKE: SetTextStyle + MeasureText written out with the font size, scale, font and final cursor stored
 // through raw writer offsets: main addresses those fields from the TextWriter pointer itself and only uses
 // the TextWriterBase pointer (writer+8) from SetTextColor on; the halved length is computed before the copy
@@ -1368,6 +1373,7 @@ f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
     return MeasureText(writer, text, end - text);
 }
 
+/** The width and height of the text of `label` in the writer's present style. */
 // FAKE: noinline: main calls it out of line at all four of its call sites.
 __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -1376,6 +1382,7 @@ __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char
     return math::Vec2(rect.GetWidth(), rect.GetHeight());
 }
 
+/** Where the line through two points meets the ground plane moved by `height`. */
 // FAKE: wrapper matching LTO ArgumentPromotion ABI (from/to in q0/q1, height in s2, out in x0).
 __attribute__((noinline)) static void IntersectPlaneVec(math::Vec3* out, float32x4_t fromVec,
                                                         float32x4_t toVec, f32 height) {
@@ -2617,6 +2624,10 @@ static inline bool UseVowelParticle(u16 last, const u16* first, const u16* secon
     return true;
 }
 
+/**
+ * Writes the text of `label` to `out` with its value tags replaced by `values`; articles and word forms are
+ * made to agree with them. Returns the length.
+ */
 // FAKE: noinline: stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
 __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
                                             const void* reserved) {
@@ -3923,6 +3934,9 @@ const char* const s_YoshiColorModels[7][3] = {
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
+/**
+ * Sets up the tail of a new message window: its locators, and no balloon stretch for styles without a voice.
+ */
 // FAKE: the tail's set-up at the end of stateCreate is a Toge method inlined there (main reaches the window
 // through the tail's m_Owner); written here as a helper on the tail.
 inline void SetUpToge(Toge& toge) {

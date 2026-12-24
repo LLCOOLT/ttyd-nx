@@ -459,7 +459,7 @@ public:
     static const u32 FLAG_ENTER = 1u << 0;         // the player is being brought in
     static const u32 FLAG_EXIT = 1u << 1;          // m_ExitLink is set
     static const u32 FLAG_EXIT_EVENT = 1u << 16;   // cleared by exit
-    static const u32 FLAG_EXIT_CANCEL = 1u << 17;  // gmap::LinkExitCancel
+    static const u32 FLAG_EXIT_CANCEL = 1u << 17;  // the link leads to the loaded map; gmap::LinkExitCancel
 
     // m_ArriveSide values.
     static const s32 ARRIVE_LINK = 1;  // by a link (setEnterLink)

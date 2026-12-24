@@ -213,6 +213,7 @@ void OffscreenComponent::updateClip() {
     }
 }
 
+/** Whether `part` occurs in `text`. */
 // FAKE: invented helper: the original tests `find(...) != npos` as and(ne, ne). Written in isShapeVisible
 // itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with the successors swapped
 // before find is inlined, giving or(eq, eq); a separate function returns the compare, so it is folded into

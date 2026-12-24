@@ -44,7 +44,7 @@ void Battle::StopAll() {
 static void SetupTrack(Handle& handle) {
     if (handle.isValid()) {
         handle.Get<Voice>()->m_Switches[2].m_On = true;
-        handle.Get<Voice>()->SetFlags(4);
+        handle.Get<Voice>()->SetFlags(VOICE_FLAG_BATTLE);
     }
 }
 
@@ -416,7 +416,7 @@ void Battle::PlayFanfare(const char* name) {
     battle->m_Fanfare = battle->PlayVariant("btlFF", name);
     if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
         voice->m_Switches[2].m_On = true;
-        voice->SetFlags(4);
+        voice->SetFlags(VOICE_FLAG_BATTLE);
     }
 }
 
@@ -428,7 +428,7 @@ void Battle::PlayWinFanfare() {
         battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_FanfareWin);
         if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
             voice->m_Switches[2].m_On = true;
-            voice->SetFlags(4);
+            voice->SetFlags(VOICE_FLAG_BATTLE);
         }
     }
 }
@@ -441,7 +441,7 @@ void Battle::PlayFanfare2() {
         battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_Fanfare2);
         if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
             voice->m_Switches[2].m_On = true;
-            voice->SetFlags(4);
+            voice->SetFlags(VOICE_FLAG_BATTLE);
         }
     }
 }

@@ -874,6 +874,7 @@ void ThrowInc(const ItemKey& item) {
     IncKind(g_Data->badgeTableSpecial, ItemIndex(item));
 }
 
+/** Counts the badge `id` as thrown away. */
 // FAKE: the thrown badge's key built here, not in ~Item: inlined only at link time, so the key's
 // stack slot does not stop ~Item's tail call to Chr::~Chr.
 void ThrowIncByName(const char* id) {
@@ -940,6 +941,7 @@ s32 GetBottakuruKinds() {
     return kinds;
 }
 
+/** How many of the badge `item` the special stock holds, 0 to 3. */
 // FAKE: noinline: main keeps it out of line from badgeshop::GetSpecialZaikoCount(as::string). Written
 // out (not GetKind): main reads the table before the index, keeps the slot switch on a 64-bit index
 // (shift 0 is its own constant there, not the switched value) and sets the shift before the mask.
@@ -1257,7 +1259,7 @@ static as::RegisterGlobalFunction s_suifu_stepping_back("muj_10", asFUNCTION(sui
 
 namespace badgeshop {
 
-/** Declared in script/badgeshop.h. */
+/** The two-bit number of badge `index` in a stock table. */
 s32 GetKindAt(const u8* bits, s32 index) {
     s32 slot = index & 3;
     s32 shift = slot * 2;
@@ -1265,7 +1267,7 @@ s32 GetKindAt(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
-// Declared in script/badgeshop.h.
+/** The shop points a badge costs, from the first of the shop's four price tables that has it. */
 // FAKE: always_inline: main inlines it into ui::hud::OpenSelectWindow; the link-time inliner finds it too costly.
 __attribute__((always_inline)) s32 GetBteresaPrice(s32 item) {
     s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", item);

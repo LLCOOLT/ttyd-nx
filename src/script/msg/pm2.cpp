@@ -323,6 +323,7 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
     }
 }
 
+/** The address of a copy of `tail`. */
 // FAKE: by-value copy: main passes PrintCore a copy of *pos in a stack slot of its own. Vec3 has a
 // user copy constructor, so the argument is a caller-owned temporary that lives to the end of the
 // full expression (Itanium ABI) and clang 13 gives it no lifetime markers; a local copy shares its
@@ -908,6 +909,7 @@ static inline __attribute__((always_inline)) void PrintPartner(const as::string&
     }
 }
 
+/** Has the partner say `msg`, with the motions `talk` and `stay`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, false, &talk, &stay);

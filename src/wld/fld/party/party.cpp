@@ -491,10 +491,6 @@ bool Party::canBeCalled() {
              running);
 }
 
-// The partners whose collision differs: Koops (his shell) and Flurrie.
-static const s32 PARTY_KOOPS = 2;
-static const s32 PARTY_FLURRIE = 5;
-
 // The collision kinds of a partner's tests, and the variants Koops, Flurrie and the slit mode use.
 static const u64 PARTY_COLLISION_MASK = 0x0212b6e080318b0dULL;
 static const u64 KOOPS_COLLISION_MASK = 0x0212b6f088118b0dULL;
@@ -885,7 +881,7 @@ __attribute__((noinline)) void Party::returnToTarget() {
 u64 Party::getCollisionMask() {
     player::Player* mario = player::GetMario();
     u64 mask = PARTY_COLLISION_MASK;
-    if (m_PartyMemberType == PARTY_KOOPS) {
+    if (m_PartyMemberType == pouch::PARTY_NOKOTARO) {
         bool running = player::Player::isRunning(m_Command);
         if (player::Player::isRunning(m_CancelAction)) {
             running = true;
@@ -896,7 +892,7 @@ u64 Party::getCollisionMask() {
                                                                              : KOOPS_COLLISION_MASK;
         }
     }
-    if (m_PartyMemberType == PARTY_FLURRIE) {
+    if (m_PartyMemberType == pouch::PARTY_CLOUD) {
         mask = (mask & FLURRIE_COLLISION_KEEP) | FLURRIE_COLLISION_ADD;
     }
     if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
@@ -1546,7 +1542,7 @@ void Party::init(const EntryParam& param) {
     m_CorrectOverlapPlayer = true;
     m_SystemFlag = 0x10;
     m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER;
-    m_HitCheckFlags |= 0x205;
+    m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_ACCESS | chr::CHECK_FLG_HAMMER;
     // The model: the record's texture variant goes to the files of a paper partner, else it
     // replaces the albedo once the set is built.
     const char* texture = m_Data->texture;
@@ -2229,7 +2225,7 @@ after_damage_check:
                 chr::Chr* target = m_Target.get();
                 if (target != nullptr && m_LostLevel != 2 && !fld::g_Manager->m_InBattle &&
                     static_cast<s32>(fld::g_Manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                    !fld::g_Manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+                    !fld::g_Manager->m_BattleStarting && !pouch::g_PouchData->inBattle) {
                     f32 savedPrevDir = m_PrevMoveDir;
                     m_PrevMoveDir = moveDir;
                     if (m_KeepHidden) {
@@ -2661,7 +2657,7 @@ after_stuck:
             m_ActionId = -1;
             m_Affect.stop(this);
             if (m_Access != nullptr && m_Access->balloonType != 0) {
-                m_HitCheckFlags |= 4;
+                m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_ACCESS;
             }
         }
     }
@@ -3416,7 +3412,7 @@ void Party::updateHit() {
         bool busy = !canBeCalled();
         if (m_PartyMemberType <= 7) {
             switch (m_PartyMemberType) {
-            case PARTY_FLURRIE: {
+            case pouch::PARTY_CLOUD: {
                 player::Player* mario = player::GetMario();
                 if (!busy) {
                     correctOverlap(mario, 0.8f, 1.2f, false, true, false);
@@ -3450,7 +3446,7 @@ void Party::updateHit() {
         bool running = IsCommandRunning(this);
         bool damaged = (m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0;
         if ((player::GetMario()->m_Flags->action & (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) == 0 &&
-            !running && !m_NoFollowMove && !damaged && m_PartyMemberType == PARTY_FLURRIE) {
+            !running && !m_NoFollowMove && !damaged && m_PartyMemberType == pouch::PARTY_CLOUD) {
             CollisionSegment seg;
             CollisionResult res;
             seg.m_Start = m_Position + math::Vec3(0.0f, 1.0f, 0.0f);

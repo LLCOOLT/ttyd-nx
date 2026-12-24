@@ -1275,7 +1275,7 @@ static void Offscreen_BeginBlendCaptureImage() {
     as::Context::current()->done();
 }
 
-/** Ends that mix. */
+/** Ends the mix with the captured picture. */
 static void Offscreen_EndBlendCaptureImage() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CaptureImageAlpha = 0.0f;
@@ -1284,7 +1284,7 @@ static void Offscreen_EndBlendCaptureImage() {
     as::Context::current()->done();
 }
 
-/** Sets how solid the captured picture is in that mix. */
+/** Sets how solid the captured picture is in the mix. */
 static void Offscreen_SetBlendCaptureImageAlpha(f32 alpha) {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CaptureImageAlpha = alpha;
@@ -1332,7 +1332,7 @@ static void OffscreenShadow_TightClipFar(bool enable) {
     as::Context::current()->done();
 }
 
-/** Turns the shadows of that scene on or off. */
+/** Turns the shadows of the scene that is drawn apart on or off. */
 static void OffscreenShadow_SetEnabled(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_IsEnabled = enable;
@@ -1348,7 +1348,7 @@ static void Offscreen_EnableOverwriteParams() {
     as::Context::current()->done();
 }
 
-/** Ends that scene's own settings. */
+/** Ends the own settings of the scene that is drawn apart. */
 static void Offscreen_DisableOverwriteParams() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_OverwritesParams = false;
@@ -1356,7 +1356,7 @@ static void Offscreen_DisableOverwriteParams() {
     as::Context::current()->done();
 }
 
-/** Sets how near and how far that scene is drawn. */
+/** Sets how near and how far the scene that is drawn apart is drawn. */
 static void Offscreen_SetCameraParam(f32 near, f32 far) {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CameraNear = near;
@@ -1544,7 +1544,7 @@ static void SetEventMonitorFilterHdrPass(bool enable) {
     as::Context::current()->done();
 }
 
-/** Sets how far the red and the blue of that picture are moved. */
+/** Sets how far the red and the blue of the event monitor's picture are moved. */
 static void SetEventMonitorCromaticAberration(bool enable, f32 ur, f32 vr, f32 ub, f32 vb) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, ur, vr, ub, vb](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesCromaticAberration = enable;
@@ -1553,7 +1553,7 @@ static void SetEventMonitorCromaticAberration(bool enable, f32 ur, f32 vr, f32 u
     as::Context::current()->done();
 }
 
-/** Sets how strong the colours of that picture are. */
+/** Sets how strong the colours of the event monitor's picture are. */
 static void SetEventMonitorSaturation(bool enable, f32 scale) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, scale](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesSaturation = enable;
@@ -1562,7 +1562,7 @@ static void SetEventMonitorSaturation(bool enable, f32 scale) {
     as::Context::current()->done();
 }
 
-/** Sets how bright that picture is. */
+/** Sets how bright the event monitor's picture is. */
 static void SetEventMonitorValue(bool enable, f32 scale) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, scale](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesValue = enable;
@@ -1571,7 +1571,7 @@ static void SetEventMonitorValue(bool enable, f32 scale) {
     as::Context::current()->done();
 }
 
-/** Sets how much the frames of that picture run into each other. */
+/** Sets how much the frames of the event monitor's picture run into each other. */
 static void SetEventMonitorMotionBlur(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.setMotionBlurEnabled(enable);
@@ -1580,7 +1580,7 @@ static void SetEventMonitorMotionBlur(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
-/** Sets the lines of that picture. */
+/** Sets the lines of the event monitor's picture. */
 static void SetEventMonitorScanline(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesScanline = enable;
@@ -1589,7 +1589,7 @@ static void SetEventMonitorScanline(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
-/** Sets the noise of that picture. */
+/** Sets the noise of the event monitor's picture. */
 static void SetEventMonitorNoise(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesNoise = enable;
@@ -1598,7 +1598,7 @@ static void SetEventMonitorNoise(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
-/** Sets the colour bars of that picture. */
+/** Sets the colour bars of the event monitor's picture. */
 static void SetEventMonitorColorbar(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesColorbar = enable;
@@ -1607,7 +1607,7 @@ static void SetEventMonitorColorbar(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
-/** Sets how that picture runs up or down. */
+/** Sets how the event monitor's picture runs up or down. */
 static void SetEventMonitorScroll(bool enable, f32 speed, f32 threshold, f32 time) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, speed, threshold, time](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesScroll = enable;
@@ -1618,13 +1618,13 @@ static void SetEventMonitorScroll(bool enable, f32 speed, f32 threshold, f32 tim
     as::Context::current()->done();
 }
 
-/** Starts that run anew. */
+/** Starts the event monitor's running picture anew. */
 static void ResetEventMonitorScrollTime() {
     g_Wld->m_GfxObj->applyMonitorFilter([](gfx::EventMonitorFilter& filter) { filter.m_ScrollElapsed = 0.0f; });
     as::Context::current()->done();
 }
 
-/** Sets how round that picture is. */
+/** Sets how round the event monitor's picture is. */
 static void SetEventMonitorCurve(bool enable, f32 rate) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, rate](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesCurve = enable;
@@ -1957,7 +1957,7 @@ static void SetEnablePeraShadowDir(s32 channel, bool enable) {
     as::Context::current()->done();
 }
 
-/** Sets that direction. */
+/** Sets the direction the shadows of paper characters on `channel` fall in. */
 static void SetPeraShadowDir(s32 channel, f32 azimuth, f32 altitude) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         gfx::PeraObjShadow::Channel& params = shadow->m_Channels[channel];
@@ -2115,7 +2115,7 @@ static void EnableBlendEX_OverWriteColor() {
     as::Context::current()->done();
 }
 
-/** Turns that other mix off. */
+/** Turns the other way to mix the colour that covers the map off. */
 static void DisableBlendEX_OverWriteColor() {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendEX = false;
@@ -2151,7 +2151,7 @@ static void SetDirection_OverWriteColor(f32 azimuth, f32 altitude) {
     as::Context::current()->done();
 }
 
-/** Sets how wide and how sharp its edge is. */
+/** Sets how wide and how sharp the edge of the covering colour is. */
 static void SetBlendParams_OverWriteColor(f32 blendWidth, f32 blendPower) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_BlendPower = blendPower;
@@ -2160,7 +2160,7 @@ static void SetBlendParams_OverWriteColor(f32 blendWidth, f32 blendPower) {
     as::Context::current()->done();
 }
 
-/** Sets the waves of its edge. */
+/** Sets the waves of the edge of the covering colour. */
 static void SetBlendWave_OverWriteColor(f32 frequency, f32 amplitude, f32 speed) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_WaveFrequency = frequency;
@@ -2170,7 +2170,7 @@ static void SetBlendWave_OverWriteColor(f32 frequency, f32 amplitude, f32 speed)
     as::Context::current()->done();
 }
 
-/** Moves its edge. */
+/** Moves the edge of the covering colour. */
 static void SetPositionOffset_OverWriteColor(f32 positionOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_PositionOffset = positionOffset;
@@ -2178,7 +2178,7 @@ static void SetPositionOffset_OverWriteColor(f32 positionOffset) {
     as::Context::current()->done();
 }
 
-/** Sets whether its edge uses a texture. */
+/** Sets whether the edge of the covering colour uses a texture. */
 static void SetEnableBlendTexture_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendTexture = enable;
@@ -2186,7 +2186,7 @@ static void SetEnableBlendTexture_OverWriteColor(bool enable) {
     as::Context::current()->done();
 }
 
-/** Sets whether it is mixed along z too. */
+/** Sets whether the covering colour is mixed along z too. */
 static void SetEnableAxisZBlend_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_EnablesAxisZBlend = enable;
@@ -2194,7 +2194,7 @@ static void SetEnableAxisZBlend_OverWriteColor(bool enable) {
     as::Context::current()->done();
 }
 
-/** Moves the pattern of its edge. */
+/** Moves the pattern of the edge of the covering colour. */
 static void SetSeedOffset_OverWriteColor(const math::Vec3& seedOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_SeedOffset._v = seedOffset._v;
@@ -2202,7 +2202,7 @@ static void SetSeedOffset_OverWriteColor(const math::Vec3& seedOffset) {
     as::Context::current()->done();
 }
 
-/** Sets whether it covers everything. */
+/** Sets whether the covering colour covers everything. */
 static void SetFillMode_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_IsFillMode = enable;
@@ -2242,7 +2242,7 @@ static s32 AddDarkFrameData(const math::Vec3& pos, f32 initRadius) {
     return index;
 }
 
-/** Sets how big spot `index` is. */
+/** Sets how big the dark frame's spot `index` is. */
 static void EditSpecialDarkFrame_Radius(s32 index, f32 radius) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_DarkFrames[index].m_Radius = radius;

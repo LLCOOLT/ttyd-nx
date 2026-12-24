@@ -19,7 +19,7 @@ void Exit::enter(Npc* npc) {
     if (!npc->m_Undead && !npc->m_IsChild) {
         npc->m_Dispos.setDefeat(true);
     }
-    npc->m_StatusFlags |= NPC_STATUS_DRAW | NPC_STATUS_ESCAPED;
+    npc->m_StatusFlags |= chr::STATUS_EXIT | chr::STATUS_NO_TOUCH;
     npc->runAction(m_ActionType, ACTION_STOP_DEFAULT);
     if (npc->m_Parent != nullptr) {
         npc->m_Parent->removeChild(npc);
@@ -35,7 +35,7 @@ void Exit::update(Npc* npc) {
     }
     NpcStateId next;
     if (!npc->m_DeleteOnDefeat || npc->m_Undead) {
-        npc->m_StatusFlags &= ~(NPC_STATUS_DRAW | NPC_STATUS_ESCAPED);
+        npc->m_StatusFlags &= ~(chr::STATUS_EXIT | chr::STATUS_NO_TOUCH);
         if (npc->m_PrevStateId == NPC_STATE_EVENT) {
             next = NPC_STATE_EVENT;
         } else {

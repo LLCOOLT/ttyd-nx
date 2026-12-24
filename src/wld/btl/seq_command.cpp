@@ -741,10 +741,6 @@ const u32 ACMASTER_SELECT_SUPER_ACTION = 4;
 const u32 ACMASTER_SELECT_PARTY_TECH = 8;
 const u32 ACMASTER_SELECT_GUARD = 0x10;
 const u32 ACMASTER_SELECT_SUPER_GUARD = 0x20;
-// Unknown: what sets them. BTLUNIT::m_Attribute bit and BattleWork::m_BattleFlags bits that keep the special
-// moves off.
-const u32 UNIT_ATTRIBUTE_NO_SUPER_ACTION = 0x10;
-const u32 BATTLEFLAG_NO_SUPER_ACTION_MASK = 0x1b8000;
 
 // CommandRingItem::m_Disable: the unit cannot do it now; the jump's and the hammer's shortcut
 // has no target.
@@ -760,6 +756,9 @@ const u32 BATTLEFLAG_LECTURE_NO_PARTY_TECH = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE 
 const u32 BATTLEFLAG_LECTURE_ALL = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFLAG_LECTURE_JUMP |
                                    BATTLEFLAG_LECTURE_HAMMER | BATTLEFLAG_LECTURE_SAC | BATTLEFLAG_LECTURE_FREE |
                                    BATTLEFLAG_LECTURE_ETERNAL;
+const u32 BATTLEFLAG_LECTURE_NO_SUPER_ACTION = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFLAG_LECTURE_JUMP |
+                                               BATTLEFLAG_LECTURE_HAMMER | BATTLEFLAG_LECTURE_FREE |
+                                               BATTLEFLAG_LECTURE_ETERNAL;
 const u32 BATTLEFLAG_LECTURE_NO_END = BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFLAG_LECTURE_ETERNAL;
 
 /** Turns ring entry `item` off for reason `disable`. */
@@ -885,10 +884,10 @@ void CommandWork::makeActClassTable() {
         item->m_Enable = true;
         item->m_Kind = seq::ACTCLASS_SUPER_ACTION;
         item->m_Disable = 0;
-        if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
+        if (unit->m_Attribute & unit::UNITATTR_Hide) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_SUPER_ACTION) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_04");
@@ -958,11 +957,11 @@ void CommandWork::makeACMasterActClassTable() {
     if (unit->m_KindId == UNITKIND_MARIO && (g_BattleWork->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
         CommandRingItem* item = &m_Ring[num];
         SetRingItem(item, seq::ACTCLASS_SUPER_ACTION);
-        if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
+        if (unit->m_Attribute & unit::UNITATTR_Hide) {
             item->m_Enable = false;
             item->m_Disable = 3;
         }
-        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_SUPER_ACTION) {
             item->m_Enable = false;
             item->m_Disable = 3;
         }
@@ -1513,7 +1512,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     }
     case ACTKIND_PRESENT_ITEM:
         NextAudienceActMoveState(unit);
-        if (g_BattleWork->m_Audience->m_PresentResult == 1) {
+        if (g_BattleWork->m_Audience->m_PresentResult == audience::AUDIENCE_ITEMTYPE_DAMAGE) {
             SetAttackFunc(unit, "btlataudevtPresentItem_Damage");
         } else {
             SetAttackFunc(unit, "btlataudevtPresentItem_Get");

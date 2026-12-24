@@ -62,6 +62,7 @@ void MemoryPoolSet::addPool(size_t size) {
     m_Pools.push_back(memory);
 }
 
+/** Takes `size` bytes from a pool. With mode 2 a new pool is added when none has room. */
 // FAKE: noinline: the original calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
 __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;

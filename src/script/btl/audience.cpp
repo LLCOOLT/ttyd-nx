@@ -1689,7 +1689,7 @@ static void PuniAllEscape() {
         }
     }
     if (escaped > 0) {
-        audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
+        audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG;
     }
     as::Context::current()->done();
 }

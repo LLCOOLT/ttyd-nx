@@ -265,7 +265,7 @@ __attribute__((noinline)) void Npc::changeStateExit(s32 reason) {
 /** Makes all children leave the field. */
 void Npc::exitChild() {
     for (Npc* child : m_Children) {
-        child->m_ExitReason = 0;
+        child->m_ExitReason = EXIT_REASON_NONE;
         child->changeState(NPC_STATE_EXIT, false);
     }
 }
@@ -503,7 +503,7 @@ Npc::Npc(Manager* manager)
       m_PauseMainByTalkable(false),
       m_DeleteOnEscaped(true),
       m_DeleteOnDefeat(true),
-      m_UnusedF74(0),
+      reserved_f74(0),
       m_FreeFallDisabled(false),
       m_EncountAnimDisabled(false),
       m_LowerCheckDisabled(false),
@@ -546,17 +546,17 @@ Npc::Npc(Manager* manager)
       m_ExitReason(0),
       m_EventStateType(0),
       m_TalkablePhase(0),
-      m_BattleParam50(-1),
-      m_BattleParam54(-1),
+      reserved_22b8(-1),
+      reserved_22bc(-1),
       m_WalkMoveSpeed(0.0f),
       m_ChaseMoveSpeed(0.0f),
       m_FallSpeed(0.0f),
-      m_Unused22cc(-1),
+      reserved_22cc(-1),
       m_ActionFlags(0),
-      m_Unused22d4(0x120fc3f),
+      reserved_22d4(0x120fc3f),
       m_MapCheckFlags(0),
       m_Gmap(nullptr),
-      m_Unused22e8(0),
+      reserved_22e8(0),
       m_StateMachine(new NpcStateManager(this)),
       m_FindDisabled(false),
       m_FindPaused(false),
@@ -571,9 +571,9 @@ Npc::Npc(Manager* manager)
       m_View{VIEW_ANGLE_NONE, VIEW_DIST_NONE, 0.0f, 0.0f, false},
       m_ProwlArea(),
       m_TraceArea(),
-      m_Unused23b4(),
-      m_Unused23c4(false),
-      m_Unused23c5(false) {
+      reserved_23b4(),
+      reserved_23c4(false),
+      reserved_23c5(false) {
     setWorkCount(16);
     m_AnimeOnTalk = "静止";
     m_ReactionCooldown = 0.0f;
@@ -712,7 +712,8 @@ void Npc::updateVisibility() {
     bool free = mario->isFree();
     bool hasTalk = !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty();
     chr::Access* access = m_Access;
-    if ((m_HitCheckFlags & 4) != 0 && hasTalk && free && (actionFlags & 1) != 0 &&
+    if ((m_HitCheckFlags & chr::CHECK_FLG_PLAYER_ACCESS) != 0 && hasTalk && free &&
+        (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
             access->state &= ~4;
@@ -831,7 +832,8 @@ void Npc::updateHit() {
     bool free = fld::g_Manager->m_PlayerManager->find("mario")->isFree();
     bool hasTalk = !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty();
     chr::Access* access = m_Access;
-    if ((m_HitCheckFlags & 4) != 0 && hasTalk && free && (actionFlags & 1) != 0 &&
+    if ((m_HitCheckFlags & chr::CHECK_FLG_PLAYER_ACCESS) != 0 && hasTalk && free &&
+        (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
             access->state &= ~4;
@@ -1366,26 +1368,33 @@ void Npc::entry(const EntryData* data) {
     setupHitObj();
 
     if (m_IsEnemy) {
-        m_ReactionFlags |= 0x2427843e;
-        m_HitCheckFlags |= 0x6203;
-        m_ActionFlags |= 2;
+        m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HEAD | collision::hit::HIT_PLACE_FLAG_FRONT |
+            collision::hit::HIT_PLACE_FLAG_BACK | collision::hit::HIT_PLACE_FLAG_STAMP |
+            collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE |
+            collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE | collision::hit::HIT_PLACE_FLAG_HAMMER_KAITEN |
+            collision::hit::HIT_PLACE_FLAG_HIPATTACK | collision::hit::HIT_PLACE_FLAG_KOURAHIT |
+            collision::hit::HIT_PLACE_FLAG_BLASTHIT |
+            0x30;  // two places without a HIT_PLACE_* name
+        m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_JUMP | chr::CHECK_FLG_HAMMER |
+            chr::CHECK_FLG_SOFT_ENCOUNT | chr::CHECK_FLG_PLAYER_JUMP_ADVANTAGE;
+        m_ActionFlags |= NPC_ACTION_SEARCH;
         m_ActionStopMode = 4;
-        if (m_Data->actionFlag4d) {
-            m_ActionFlags |= 4;
+        if (m_Data->stampTolerance) {
+            m_ActionFlags |= NPC_ACTION_STAMP_TOLERANCE;
         }
-        if (m_Data->actionFlag4e) {
-            m_ActionFlags |= 8;
+        if (m_Data->hammerTolerance) {
+            m_ActionFlags |= NPC_ACTION_HAMMER_TOLERANCE;
         }
     } else {
         m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_KOOPABREATH |
             collision::hit::HIT_PLACE_FLAG_KOURAHIT | collision::hit::HIT_PLACE_FLAG_BLASTHIT;
-        m_HitCheckFlags |= 0x205;
+        m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_ACCESS | chr::CHECK_FLG_HAMMER;
         m_ActionStopMode = 8;
-        m_ActionFlags |= 1;
+        m_ActionFlags |= NPC_ACTION_TALK;
     }
     m_SystemFlag = 0x10;
-    m_BattleParam50 = m_Data->battleParam50;
-    m_BattleParam54 = m_Data->battleParam54;
+    reserved_22b8 = m_Data->reserved_50;
+    reserved_22bc = m_Data->reserved_54;
     m_Floating = m_Data->floating;
 
     if (m_Data->texture != nullptr) {
@@ -1808,13 +1817,13 @@ void Npc::beginEvent(s32 eventStateType) {
     if (isState(NPC_STATE_EVENT)) {
         return;
     }
-    if (m_EventStateType != 0) {
+    if (m_EventStateType != EVENT_STATE_NONE) {
         return;
     }
     m_EventStateType = eventStateType;
     m_StateMachine->m_Current->m_Locked = false;
     changeState(NPC_STATE_EVENT, false);
-    if (eventStateType == 1) {
+    if (eventStateType == EVENT_STATE_PAUSE) {
         // Pauses the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
         if (context != nullptr) {
@@ -1830,7 +1839,7 @@ void Npc::beginEvent(s32 eventStateType) {
                 }
             }
         }
-    } else if (eventStateType == 2) {
+    } else if (eventStateType == EVENT_STATE_STOP) {
         // Stops the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
         // FAKE: FAKE_VALUE: main keeps get()'s result as one value (csel, then the null test)
@@ -1851,9 +1860,9 @@ void Npc::beginEvent(s32 eventStateType) {
     }
 }
 
-/** Ends the event: back to the state before it (type 1), and the main script goes on. */
+/** Ends the event: back to the state before it (EVENT_STATE_PAUSE), and the main script goes on. */
 void Npc::endEvent() {
-    if (m_EventStateType == 1) {
+    if (m_EventStateType == EVENT_STATE_PAUSE) {
         // Back to the state before the event, and the main action goes on.
         changeState(static_cast<NpcStateId>(m_PrevStateId), false);
         as::Context* context = m_ActionScripts.m_Current.get();
@@ -1888,7 +1897,7 @@ void Npc::endEvent() {
             }
         }
     }
-    m_EventStateType = 0;
+    m_EventStateType = EVENT_STATE_NONE;
 }
 
 void Npc::stopActionsForTalk() {
@@ -2219,8 +2228,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         }
     }
 
-    if ((mario->m_StatusFlags & chr::STATUS_MUTEKI) != 0 && (m_ActionFlags & 0x40) == 0) {
-        if ((m_ActionFlags & 0x10) != 0) {
+    if ((mario->m_StatusFlags & chr::STATUS_MUTEKI) != 0 && (m_ActionFlags & NPC_ACTION_MUTEKI_FORCE_NOTIFY) == 0) {
+        if ((m_ActionFlags & NPC_ACTION_MUTEKI_NO_HIT) != 0) {
             return false;
         }
         if (hit1 == nullptr) {
@@ -2234,7 +2243,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             if ((flags & 0x400ull) != 0 && (flags & 0xcull) != 0) {
                 return false;
             }
-            if (((flags & 0x8000ull) == 0 || (m_ActionFlags & 8) != 0) &&
+            if (((flags & 0x8000ull) == 0 || (m_ActionFlags & NPC_ACTION_HAMMER_TOLERANCE) != 0) &&
                 (flags & 0x1248400ull) == 0 && (flags & 0xc2000000ull) == 0) {
                 return false;
             }
@@ -2258,7 +2267,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
                     continue;
                 }
                 m_HitPlaceFlags = flags;
-                changeStateExit(4);
+                changeStateExit(EXIT_REASON_DASH_ATTACK);
                 return true;
             }
             return false;

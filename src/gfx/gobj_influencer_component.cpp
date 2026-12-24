@@ -15,7 +15,7 @@ GobjInfluencerComponent::GobjInfluencerComponent() = default;
 
 GobjInfluencerComponent::~GobjInfluencerComponent() {}
 
-/** Inlined into its one caller, DefaultObj::_createComponents; the two vector assignments stay here. */
+/** Sets the model and which of its bones bend the grass, each with its radius. */
 void GobjInfluencerComponent::initialize(models::DefaultObj* model, const std::vector<s32>& bones,
                                          const std::vector<f32>& radii) {
     m_Model = model;

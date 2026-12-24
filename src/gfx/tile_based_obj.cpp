@@ -1078,6 +1078,7 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
+/** An archive that neither reads nor writes yet. */
 // FAKE: the dark flame's archive made in a helper (no symbol): its three members are stored one by one, then
 // the property and the name's 32 bytes as one block (the original's order; an `{}` initialiser zeroes the
 // archive's padding with them in one run).

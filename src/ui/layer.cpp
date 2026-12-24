@@ -660,6 +660,7 @@ void Layer::queueAnim(const char* name, s32 channel) {
     queue.push_back(std::move(request));
 }
 
+/** Draws the layer only between its nodes `top` and `bottom`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bottom) {
     if (m_ScissorTop == nullptr) {
@@ -689,6 +690,7 @@ __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bo
     }
 }
 
+/** Writes the message `msgLabel` to the text node `node`. */
 // FAKE: noinline keeps it from being imported into the callers' units (main's callers reload a std::string
 // node's flag byte after the call: winSettingVibeOpen).
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel) {
@@ -741,6 +743,7 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     writer->EndPrint();
 }
 
+/** Writes the message `msgLabel` with the given values put in to the text node `node`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel, s32 value0, s32 value1, s32 value2, s32 value3,
                     s32 value4) {
@@ -1035,6 +1038,7 @@ void Layer::load() {
     m_State = 0;
 }
 
+/** Whether the layer's files are loaded. Opens the files of its parts once its own file is there. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Layer::isLoaded() {
     if (m_Files.empty()) {
@@ -1190,7 +1194,7 @@ inline BindModel::BindModel(gfx::models::DefaultObj* obj)
       m_Rotate{0.0f, 0.0f, 0.0f, 0.0f},
       m_Scale{1.0f, 1.0f, 1.0f, 0.0f},
       m_Visible(true),
-      m_Unused44(0),
+      reserved_44(0),
       m_SignalTarget(nullptr) {}
 
 /**
@@ -1758,6 +1762,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
     writer->EndPrint();
 }
 
+/** Lets the layer, or the part at `node`, always face the camera. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Layer::setBillboard(const char* node) {
     BindModel* model;

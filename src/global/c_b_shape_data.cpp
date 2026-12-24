@@ -1478,27 +1478,23 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
     s32 depth = 0;
     memset(&pending[1], 0, sizeof(pending) - sizeof(s32));
     pending[0] = 1;
-    // FAKE: `node` is bound to x11: it takes its register after the two addresses into `pending`, as in main.
-    register u64 node asm("x11") = (u32)first;
-    for (;;) {
+    s32 node = first;
+    do {
         while (pending[depth] <= 0 && depth >= 0) {
             depth--;
         }
         if (depth < 0) {
-            return inside;
+            break;
         }
-        // FAKE: an empty asm hides `node` from the optimiser.
-        FAKE_VALUE(node);
         pending[depth]--;
         u32 members = nodes[node].m_MemberCount;
         if (members != 0) {
             pending[++depth] = members;
         }
-        inside = (u32)last <= node;
-        if ((u32)++node == (u32)last + 1) {
-            return inside;
-        }
-    }
+        node++;
+        inside = node > last;
+    } while (node <= last);
+    return inside;
 }
 
 /** Whether `v` lies within `size` of `center`. */

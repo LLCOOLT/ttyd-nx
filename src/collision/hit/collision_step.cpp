@@ -65,11 +65,11 @@ inline void SetPairPos(collision::result::ResultPair& pair, const math::Vec3& po
 
 /**
  * The character is moved and reacts this frame: it neither follows its hit shape nor is moved by
- * its owner, no battle runs, and the pouch's gameoverNoCheck is clear.
+ * its owner, and no battle runs.
  */
 inline bool IsMovable(const wld::chr::Chr* chr) {
     return chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
-           !pouch::g_PouchData->gameoverNoCheck;
+           !pouch::g_PouchData->inBattle;
 }
 
 /** The index of the first cell of `level` in the grid's cell list (1 + 4 + 16 + ... before it). */

@@ -71,7 +71,7 @@ public:
         math::Vec3 rows[3];  // the box's axes and offset, row by row
         math::Vec3 offset;
     };
-    /** A collision mesh as addPart takes it (a collision::SMesh): the mesh data it refers to, then its placement. */
+    /** A collision mesh as addMesh takes it (a collision::SMesh): the mesh data it refers to, then its placement. */
     struct MeshDesc {
         MeshDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true),
                      extra(0.0f, 0.0f, 0.0f) {}

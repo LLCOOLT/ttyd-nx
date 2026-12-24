@@ -227,9 +227,10 @@ void ExtDispOff() {
     }
 }
 
+/** One frame of the Punies: runs their script, turns them to the camera and draws them. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UpdatePuniSystem() {
-    if (pouch::g_PouchData->gameoverNoCheck) {
+    if (pouch::g_PouchData->inBattle) {
         return;
     }
     PuniScriptWork& work = g_PuniScriptWork;

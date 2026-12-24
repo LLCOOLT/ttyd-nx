@@ -17,14 +17,12 @@ const f32 RESTORE_FADE = 1000.0f;
 // What the Play functions take the music down to, and over how long.
 const f32 SILENT_RATE = 0.2f;
 const f32 SILENT_FADE = 100.0f;
-// The voice flag the fanfare's voice gets.
-const u32 FF_VOICE_FLAG = 0x20;
 
 /** Starts the fanfare's voice; inline, so its temporaries come ahead of the caller's. */
 inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
     ff->m_Voice = se::Play(flag_name, flag_name, Fade(fade), 0.0f, 1.0f);
     if (Voice* played = ff->m_Voice.Get<Voice>()) {
-        played->SetFlags(FF_VOICE_FLAG);
+        played->SetFlags(VOICE_FLAG_FANFARE);
         ff->OnPlay(played, flag_name);
     }
 }
@@ -157,10 +155,10 @@ void FF::OnPlay(Voice* voice, const char* flag_name) {}
 
 Game::Game()
     : m_BGM(nullptr), m_EnvBGM(nullptr), m_Wind(nullptr), m_FF(nullptr), m_Env(nullptr), m_GroupCtrl(nullptr),
-      m_Reserved38(nullptr), m_Reserved40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(),
+      reserved_38(nullptr), reserved_40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(),
       m_MuteBGM(false), m_MuteAmb(false), m_MuteSE(false), m_LowerBGM(false), m_FinalMixEnabled(false),
       m_Headphone(false), m_PitchCtrlBGM(false), m_PitchCtrlFF(false), m_PitchCtrlSE(false),
-      m_ContentArchive(true), m_Effect(nullptr), m_Reserved88(nullptr), m_AuxBus(nullptr), m_Surround(nullptr),
+      m_ContentArchive(true), m_Effect(nullptr), reserved_88(nullptr), m_AuxBus(nullptr), m_Surround(nullptr),
       m_VibrationSurround(nullptr), m_Group(nullptr), m_FinalMixData(nullptr), m_PrevEffect(nullptr),
       m_PrevAuxBus(nullptr), m_PrevSurround(nullptr), m_PrevVibrationSurround(nullptr),
       m_PrevFinalMixData(nullptr), m_Events(), m_Triggers(), m_ActionSets(), m_CheckStopBGM(true),

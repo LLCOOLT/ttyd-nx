@@ -399,7 +399,8 @@ void Item::setup(const SetupParam* param) {
     }
     setupHitObj();
     m_HitObjMode = 3;
-    m_HitCheckFlags |= 0xe01;
+    m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_HAMMER | chr::CHECK_FLG_HAMMER_IMPACT_RANGE |
+        chr::CHECK_FLG_HAMMER_SHAKE_RANGE;
     m_SystemFlag = 0x10;
     m_CorrectOverlapPlayer = true;
 

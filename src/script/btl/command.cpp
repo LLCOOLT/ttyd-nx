@@ -26,7 +26,7 @@ static void SetCommandActClassCursor(s32 pos) {
     as::Context::current()->done();
 }
 
-/** The unit and part aimed at first, -1 for none. */
+/** Selects the target the cursor is on and gives its unit and part, -1 without targets. */
 static void GetSelectEnemy(s32& id, s32& parts) {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 current = work->m_Current;

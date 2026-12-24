@@ -185,7 +185,7 @@ public:
     s32 m_CustomHeight = 0;    // 0x688
     bool m_HasOwnParams = false;      // 0x68c
     bool m_UsesAnisoSetting = false;  // 0x68d: "useAnisoSetting"
-    // The anisotropic filtering level of each texture kind (ANISO_KIND_NAMES; the seventh is not exchanged)
+    // The anisotropic filtering level of each texture kind (the seventh is not exchanged)
     // at the low, middle and high settings ("anisotropic_low_<kind>" ...): 1, 2 and 4 by default.
     static const s32 ANISO_ROWS = 3;
     static const s32 ANISO_KINDS = 7;

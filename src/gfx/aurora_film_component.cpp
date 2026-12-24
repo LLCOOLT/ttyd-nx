@@ -10,8 +10,7 @@
 namespace gfx {
 
 /** The phase is random, -100 to 100. */
-// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time. The
-// phase is random, -100 to 100.
+// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
 AuroraFilmComponent::AuroraFilmComponent() {
     m_Phase = static_cast<f32>(math::g_RandomEngine()) * 2.3283064e-10f * 200.0f + -100.0f;
 }

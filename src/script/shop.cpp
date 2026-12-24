@@ -1135,7 +1135,7 @@ static void OpenItemBalloon(s32 index) {
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
     ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-    balloon->m_Flag90 = true;
+    balloon->m_HasOwnPosition = true;
     balloon->m_Pos1 = pos;
     snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
 }
@@ -1153,7 +1153,7 @@ static void OpenSoldOutBalloon() {
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
     ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-    balloon->m_Flag90 = true;
+    balloon->m_HasOwnPosition = true;
     balloon->m_Pos1 = pos;
 }
 
@@ -1359,6 +1359,7 @@ __attribute__((noinline)) void UIStartLayout(bool usu) {
     }
 }
 
+/** The process called `name` in either list, or null. */
 // FAKE: prevents GVN/CSE from merging the second `find("ShopMain")` in `UIEndLayout` with the
 // outer existence check without reloading `g_Manager`/`m_Lists[0]` or hoisting the string load.
 static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char* name) {

@@ -88,7 +88,7 @@
 #include "msg/message.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "snd/voice.h"
-#include "player_local.h"
+#include "../player_local.h"
 #include "global/c_collision_scene.h"
 #include "global/c_model_wii_u.h"
 #include "dbg/draw_manager.h"
@@ -107,7 +107,7 @@
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-#include "player_local.h"
+#include "../player_local.h"
 
 namespace wld {
 namespace fld {

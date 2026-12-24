@@ -171,7 +171,7 @@ public:
     /** Plays the voice of `entry`. */
     void PlayEntry(Channel* channel, Entry* entry, const data::SoundSignalEntryData* data);
 
-    // Where it sits in the manager's lists (Manager::m_SoundSignals and the others).
+    // Where it sits in the manager's lists (Manager::m_PlayingSignals, m_IdleSignals and m_StoppedSignals).
     fnd::ListNode<SoundSignal> m_Node;  // 0x8a0
     SoundSignalTarget* m_Target;        // 0x8b0
     fnd::UniquePtr<Channel> m_AnimeChannels;

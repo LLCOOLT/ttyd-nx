@@ -75,6 +75,7 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
 
 }  // namespace
 
+/** A locator of the bone `boneIndex` for the interface node `node`. */
 // FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
@@ -96,6 +97,7 @@ __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s3
  */
 UI::~UI() {}
 
+/** Makes the text of the shape on this bone, with the font size `fontSize`. */
 // FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::Shape* shape = nullptr;

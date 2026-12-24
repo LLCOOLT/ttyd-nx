@@ -17,7 +17,7 @@ void UniformBuffer::finalize() {
     }
 }
 
-/** The same with the buffers' GPU access flags. */
+/** Makes the buffers with `size` bytes of `memory` each, for the GPU accesses `gpuAccessFlags`. */
 void UniformBuffer::initialize(GpuMemory* memory, size_t size, s32 gpuAccessFlags) {
     m_Size = size;
     nn::gfx::BufferInfo info = {};
@@ -89,8 +89,8 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
 }
 
 /**
- * Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes
- * (src/gfx/uniform_buffer.cpp). Defined in another file so that its address local does not stop the caller's
+ * Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes.
+ * Defined in another file so that its address local does not stop the caller's
  * closing tail call.
  */
 void UniformBuffer::bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const {
@@ -168,6 +168,7 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(), samplerSetup);
 }
 
+/** Makes a texture of this size and format with the default sampler settings. */
 // FAKE: always_inline: the original has the empty setups' stack slots of the MovieDrawObj constructor behind
 // those of the helpers inlined into it later at the link.
 __attribute__((always_inline)) void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format,
@@ -194,7 +195,7 @@ void TextureSet::bind(CommandBuffer& buffer, s32 slot) const {
     buffer.m_Buffers[current].SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, sampler);
 }
 
-/** Recreates the texture at a new size (the filters' screen size events; src/gfx/uniform_buffer.cpp). */
+/** Recreates the texture at a new size (for the filters' screen size events). */
 void TextureSet::resize(s32 width, s32 height) {
     m_Texture->resize(width, height);
     m_TextureSlot = m_Texture->getSlot();

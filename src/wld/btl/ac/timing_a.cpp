@@ -8,6 +8,7 @@
 #include "pouch/pouch.h"
 #include "snd/fnd/crc32.h"
 #include "wld/btl/ac.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
@@ -53,9 +54,6 @@ namespace {
 
 // The window steps of each weapon (rows "<weapon>_0" to "<weapon>_10" of the WeaponAC data).
 const s32 TIMING_A_STEP_MAX = 11;
-
-// ACWork::m_TimingFlags: the window narrows with the bounces (TimingAResult).
-const u32 TIMING_A_FLAG_BY_COUNT = 2;
 
 // The chance in a hundred that the command played by itself succeeds (none).
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
@@ -138,7 +136,7 @@ s32 TimingAResult() {
     TimingAEntry* entry = g_TimingATables[ac->m_Difficulty];
     s32 count = ac->m_ResultCountAC;
     s32 frames;
-    if (ac->m_TimingFlags & TIMING_A_FLAG_BY_COUNT) {
+    if (ac->m_TimingFlags & AC_TIMING_FLAG_TIMING_VARIABLE) {
         if (count >= 100000) {
             frames = 0;
         } else {

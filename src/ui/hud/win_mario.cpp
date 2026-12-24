@@ -64,6 +64,7 @@ namespace ui {
 namespace hud {
 
 
+/** Plays the pressed motion of the special move the cursor is on. */
 // FAKE: weak: main passes `wp` though the body never reads it.
 __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
@@ -81,6 +82,7 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
 struct ScenePtr {
     gfx::SceneObj* m_Scene;
 };
+/** The field's 2D scene, or null. */
 // FAKE: noinline: main keeps it out of line in winMarioMain.
 __attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
     std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;

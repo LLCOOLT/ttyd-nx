@@ -193,7 +193,7 @@ s32 GaugeTimingMain() {
                     ac->m_StickReleasedEarly = true;
                     goto output;
                 }
-            } else if ((ac->m_Flag & 2) && static_cast<s32>(gauge) <= 0) {
+            } else if ((ac->m_Flag & ACFLAG_GAUGETIMING_ENABLE_LOOP_WAIT_15COUNT) && static_cast<s32>(gauge) <= 0) {
                 ac->m_StickGauge = 0.0f;
                 ac->m_StickHeld = false;
                 ac->m_StickReleasedEarly = false;
@@ -238,9 +238,9 @@ s32 GaugeTimingMain() {
             f32 rate = static_cast<f32>(ac->m_Params[4]) / 100.0f;
             gauge = ac->m_StickFillTime * rate + 50.0f;
             ac->m_StickGauge = gauge;
-            if (ac->m_Flag & 1) {
+            if (ac->m_Flag & ACFLAG_GAUGETIMING_POINTCURSOR_LOOP) {
                 s32 ig = static_cast<s32>(gauge);
-                if (ac->m_Flag & 2) {
+                if (ac->m_Flag & ACFLAG_GAUGETIMING_ENABLE_LOOP_WAIT_15COUNT) {
                     s32 loops = ig / 100;
                     if (loops > ac->m_StickLoopCount) {
                         ac->m_StickLoopCount = loops;

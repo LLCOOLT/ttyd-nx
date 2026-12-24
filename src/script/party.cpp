@@ -1104,7 +1104,7 @@ static PartyHandle GetExPartyHandle(s32 index) {
     return PartyHandle(*it);
 }
 
-/** The first of them. */
+/** The first extra partner, if there is one. */
 static PartyHandle GetExPartyHandle() {
     as::Context::current()->done();
     return GetExPartyHandle(0);

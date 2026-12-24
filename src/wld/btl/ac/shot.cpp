@@ -246,7 +246,7 @@ s32 ShotMain() {
                 power = 100.0f;
             }
             ac->m_ShotPower = power;
-            if (ac->m_Flag & 1) {
+            if (ac->m_Flag & ACFLAG_SHOT_POWER_FIX) {
                 f32 sum = ac->m_ShotPowerMin + ac->m_ShotPowerMax;
                 u32 parity = (ac->m_ShotParity >> 1) | (ac->m_ShotParity << 31);
                 ac->m_ShotParity = parity;

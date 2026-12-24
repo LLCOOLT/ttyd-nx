@@ -1459,7 +1459,7 @@ void Manager::drawDebugName() {
         }
     }
     // The plane mode's debug colours (what is drawn with them is left out of the release build).
-    if (state::PlaneMode::s_Params.m_Unused22) {
+    if (state::PlaneMode::s_Params.m_DebugDraw) {
         dbg::g_DrawManager->m_Style->m_Enabled = true;
         dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 0.0f, 0.0f, 0.8f);
         dbg::g_DrawManager->m_Style->m_Color = math::Vec4(0.0f, 0.0f, 1.0f, 0.8f);

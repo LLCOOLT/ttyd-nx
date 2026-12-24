@@ -1841,6 +1841,7 @@ static void DamageAndRecover2D(s32 damage, s32 type, math::Vec3 recover_pos, f32
     as::Context::current()->done();
 }
 
+/** The mean of the positions in `q`. */
 // FAKE: mirrors std::deque<math::Vec3> begin/end so __map_.empty() precedes __start_ >> 8 + gep,
 // matching main's SelectionDAG source-order schedule and x8/x9 allocation at 0x00bc..0x00d0.
 static inline math::Vec3 AccumulateDequeVec3(const std::deque<math::Vec3>& q) {

@@ -81,7 +81,7 @@ struct EnvElementData {
     const char* m_SlotName;
     s32 m_Type;
     u8 pad_14[0x18 - 0x14];
-    // Places the voice with Actor::SetPosFixed instead of Actor::SetPos.
+    // The voice's actor is moved with WarpPos instead of MovePos; the voice of a music element stays in place.
     bool m_FixedPos;
     u8 pad_19;
     // Not started with the group; PlayElement starts it.

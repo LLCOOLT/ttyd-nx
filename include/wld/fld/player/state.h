@@ -136,8 +136,8 @@ public:
         f32 m_SeVolumeMin = 0.5f;           // 0x18
         f32 m_SeVolumeMax = 1.0f;           // 0x1c
         bool m_UseSubWork = true;           // 0x20
-        bool m_Unused21 = true;             // 0x21
-        bool m_Unused22 = false;            // 0x22
+        bool reserved_21 = true;            // 0x21
+        bool m_DebugDraw = false;           // 0x22: the debug colours of Manager; nothing sets it
         u8 pad_23;
         f32 m_CameraBlend = 0.6f;           // 0x24: the camera blend's target while the plane flies
         f32 m_CameraBlendRate = 0.08f;      // 0x28: its step, as a part of the target
@@ -168,8 +168,8 @@ public:
         f32 m_SpeedReturnRate = 0.1f;       // 0x78
         f32 m_GlideUpScale = 0.9f;          // 0x7c
         f32 m_GlideDownScale = 0.9f;        // 0x80
-        f32 m_Unused84 = 0.1f;              // 0x84
-        f32 m_Unused88 = -1.0f;             // 0x88
+        f32 m_LiftScaleRate = 0.1f;         // 0x84: how much of the lift goes into the scale each frame
+        f32 m_LiftStep = -1.0f;             // 0x88: what the lift changes by each frame
         f32 m_LiftCapScale = 6.0f;          // 0x8c
         bool m_UseLift = false;             // 0x90
         u8 pad_91[0x94 - 0x91];
@@ -204,7 +204,7 @@ public:
         f32 duration = 2.0f;  // 0x10
         f32 rate = 0.0f;      // 0x14: tested between 0 and 1 by update
         f32 pull = 0.0f;      // 0x18
-        f32 unused1c = 0.0f;  // 0x1c
+        f32 reserved_1c = 0.0f;  // 0x1c
     };
     struct Roll {
         f32 rotate = 0.0f;  // 0x00: the plane's rotation (player::GetPlaneModeRotate)
@@ -239,7 +239,7 @@ static_assert(offsetof(PlaneMode::Params, m_StickDeadZone) == 0x38, "PlaneMode::
 static_assert(offsetof(PlaneMode::Params, m_DiveRecoverMid) == 0x5c, "PlaneMode::Params layout");
 static_assert(offsetof(PlaneMode::Params, m_GlideDownScale) == 0x80, "PlaneMode::Params layout");
 static_assert(offsetof(PlaneMode::Params, m_FixedRotateRate) == 0xcc, "PlaneMode::Params layout");
-static_assert(offsetof(PlaneMode::Glide, unused1c) == 0x1c, "PlaneMode::Glide layout");
+static_assert(offsetof(PlaneMode::Glide, reserved_1c) == 0x1c, "PlaneMode::Glide layout");
 static_assert(sizeof(PlaneMode::Roll) == 0x18, "PlaneMode::Roll layout");
 static_assert(offsetof(PlaneMode::Roll, maxScale) == 0x14, "PlaneMode::Roll layout");
 // The three statics are defined in wld/fld/player/plane_mode_statics.h.

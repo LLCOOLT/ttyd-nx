@@ -503,7 +503,7 @@ public:
     u8 pad_2b8[0x2c0 - 0x2b8];
     math::Vec3 m_HomePosition;
     math::Vec3 m_Position;
-    math::Vec3 m_Pos2e0;  // 0x2e0
+    math::Vec3 reserved_2e0;  // the entry position
     math::Vec3 m_DispOffset;
     math::Vec3 m_BaseRotate;
     math::Vec3 m_Rotate;

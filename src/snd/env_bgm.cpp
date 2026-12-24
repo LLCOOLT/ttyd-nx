@@ -739,7 +739,7 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
             Handle& handle = element->m_Voices[0];
             handle = se::PreparePos("EnvBGM", name, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
             if (Voice* voice = handle.Get<Voice>()) {
-                voice->SetFlags(1);
+                voice->SetFlags(VOICE_FLAG_MUSIC);
                 voice->m_Switches[2].m_On = true;
                 element->m_Range = voice->GetMaxDistance();
                 element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
@@ -752,7 +752,7 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
             handle = se::PreparePos("EnvBGM_0ch", channelName, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
             if (Voice* voice = handle.Get<Voice>()) {
                 static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));
-                voice->SetFlags(1);
+                voice->SetFlags(VOICE_FLAG_MUSIC);
                 voice->m_Switches[2].m_On = true;
                 element->m_Range = voice->GetMaxDistance();
                 element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
@@ -762,7 +762,7 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
             handle = se::PreparePos("EnvBGM_1ch", channelName, elementPos, Fade(0.0f), 200.0f, 1.0f, 0, 0x10001, 0);
             if (Voice* voice = handle.Get<Voice>()) {
                 static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));
-                voice->SetFlags(1);
+                voice->SetFlags(VOICE_FLAG_MUSIC);
                 voice->m_Switches[2].m_On = true;
             }
             element->m_Preparing = true;
@@ -1068,7 +1068,7 @@ void EnvBGM::PlayElement(const char* name, f32 fade) {
                 handle = se::PreparePos("EnvBGM", element->m_Name, elementPos, Fade(0.0f), 100.0f, 1.0f, 0,
                                         0x10001, 0);
                 if (Voice* voice = handle.Get<Voice>()) {
-                    voice->SetFlags(1);
+                    voice->SetFlags(VOICE_FLAG_MUSIC);
                     voice->m_Switches[2].m_On = true;
                     element->m_Range = voice->GetMaxDistance();
                 }
@@ -1081,7 +1081,7 @@ void EnvBGM::PlayElement(const char* name, f32 fade) {
                                         0x10001, 0);
                 if (Voice* voice = handle.Get<Voice>()) {
                     static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));
-                    voice->SetFlags(1);
+                    voice->SetFlags(VOICE_FLAG_MUSIC);
                     voice->m_Switches[2].m_On = true;
                     element->m_Range = voice->GetMaxDistance();
                 }
@@ -1091,7 +1091,7 @@ void EnvBGM::PlayElement(const char* name, f32 fade) {
                                         0x10001, 0);
                 if (Voice* voice = handle.Get<Voice>()) {
                     static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));
-                    voice->SetFlags(1);
+                    voice->SetFlags(VOICE_FLAG_MUSIC);
                     voice->m_Switches[2].m_On = true;
                 }
                 element->m_Preparing = true;

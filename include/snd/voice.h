@@ -49,6 +49,17 @@ enum VoiceState {
     VOICE_STATE_STOPPED,
 };
 
+/** What a voice belongs to (Voice::SetFlags, Voice::IsFlags). */
+enum VoiceFlag {
+    // The music; it plays on when the field's and the battle's sounds are stopped or paused.
+    VOICE_FLAG_MUSIC = 1 << 0,
+    VOICE_FLAG_BATTLE = 1 << 2,
+    // The sounds of the surroundings: at a place, and heard everywhere.
+    VOICE_FLAG_ENV_PLACE = 1 << 3,
+    VOICE_FLAG_ENV_GLOBAL = 1 << 4,
+    VOICE_FLAG_FANFARE = 1 << 5,
+};
+
 class VoiceBase : public Obj, public Param, public HandlePtr {
 public:
     /**

@@ -373,6 +373,7 @@ void Dof::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
+/** Sets the textures and constants of the bloom's vertical blur of mip `level`. */
 // FAKE: not dof code. Bloom::draw's vertical blur pass, kept in another unit than its only caller so that it is
 // inlined at the link (see bloom.cpp).
 void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level) {

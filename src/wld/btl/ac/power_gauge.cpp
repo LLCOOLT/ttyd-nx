@@ -125,7 +125,7 @@ s32 PowerGaugeMain() {
             break;
         }
         __builtin_assume(ac->m_PowerStep != 999);  // FAKE: preserves SimplifyCFG/block layout for m_PowerStep == 1
-        if (!(ac->m_Flag & 1) || ac->m_PowerStep == 1) {
+        if (!(ac->m_Flag & ACFLAG_ACPOWERGAUGE_GAUGE_GAIN_BUTTONDOWN_ONLY) || ac->m_PowerStep == 1) {
             f32 rate = static_cast<f32>(ac->m_Params[5]) / 100.0f;
             union {
                 f32 f;

@@ -150,7 +150,8 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
         return false;
     }
     f32 dir = math::AngleABf(0.0f, 0.0f, sx, -sy) + player->getCameraAngle();
-    // BUG: the wrapped angle is thrown away, and the unwrapped one is used below.
+    // BUG: the result is thrown away, and the angle is wrapped around itself, which leaves it as it is: the one used
+    // below is never wrapped.
     math::WrapDeg(dir, dir);
     f32 diff = fabsf(dir - param->m_Direction);
     if (diff > 180.0f) {

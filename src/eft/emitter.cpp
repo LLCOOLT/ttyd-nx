@@ -489,6 +489,7 @@ void ModelEmitter::kill() { m_IsKilled = true; }
 
 namespace {
 
+/** The sine and cosine of the four angles of `radian`. */
 // FAKE: the SDK's VectorSinCosEst and MatrixSetRotateXyz (nn::util::neon) with their steps in another order:
 // the sine polynomial before the cosine one, and the y lanes built as {y, y} and {y, 0} pairs that are
 // multiplied whole.
@@ -735,6 +736,7 @@ __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
     return light;
 }
 
+/** Makes a spot light in the emitter's scene and adds it to the emitter's lights; ids count from 1. */
 // FAKE: noinline: file-local single-caller helper that the original keeps out of line.
 __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
     EmitterLight light;
@@ -851,6 +853,7 @@ inline float32x4x4_t SpotRotateXyz(float32x4_t radian) {
     return m;
 }
 
+/** Points `light` along the z axis of `matrix` turned by the angles x, y and z (in degrees). */
 // FAKE: noinline keeps ThinLTO from inlining into both callers as the original has it out-of-line.
 __attribute__((noinline)) static void SetSpotLightTarget(gfx::SpotLight* light, const float32x4_t* matrix, f32 x, f32 y, f32 z) {
     float32x4_t angles = nn::util::neon::VectorSetLanes(

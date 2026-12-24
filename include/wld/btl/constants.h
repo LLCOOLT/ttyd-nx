@@ -160,7 +160,7 @@ const s32 STATUS_MAJINAI_POWERUP = 31;
 const s32 STATUS_MAJINAI_DEFENSEUP = 32;
 const s32 STATUS_NORMAL = 33;
 const s32 POSETYPE_NOTHING = -1;
-// The pose a part takes when it gets its model (UNITPARTS::setModel; the name is not known).
+// The pose a part takes when it gets its model (model_state_manager.cpp).
 const s32 POSETYPE_NORMAL = 33;
 const s32 POSETYPE_DMG_START = 34;
 const s32 POSETYPE_DMG_FIRE_1 = 34;

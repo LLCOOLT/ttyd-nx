@@ -44,7 +44,8 @@ struct BattleSetData {
     const BgSetAttackData* m_BgSetAttack;
     // BATTLESET_FLAG_*
     u32 m_Flags;
-    // Two more item strings of the setup (what they hold is not known).
+    // The item of the battle group's record (BattleGroupData::setItem), and the item the battle drops
+    // (DecideBattleRewards).
     std::string m_SetItem0;
     std::string m_SetItem1;
     union {
@@ -84,7 +85,7 @@ struct BattleSetData {
         AudienceSetting m_AudienceSetting;
     };
     // clear empties these as two words and one; an NPC's setup keeps its battle's BGM and rule
-    // there (npc::Npc::setBattleSet, btl::SetBattleRule).
+    // there (npc::Npc::setBattleGroup, btl::SetBattleRule).
     union {
         u64 m_Work2[2];
         struct {
@@ -111,7 +112,7 @@ struct FieldBattleInfo {
     u8 pad_24[0x28 - 0x24];
     BattleSetData* m_SetData;
     BattleSetData m_BattleSetData;  // 0x30
-    // How the battle ended (btl::GetResult): 1 a win, 3 an escape, 4 and 5 what the last phase sets.
+    // How the battle ended (btl::GetResult; BATTLERESULT_*).
     s32 m_Result;                   // 0x488
     s32 m_StoredCoin;
     // The rule of a Glitz Pit match (BATTLERULETYPE_*), 0 outside one: the status window natives show and hide

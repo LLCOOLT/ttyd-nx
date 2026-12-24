@@ -165,8 +165,8 @@ public:
     // While set, the hidden vfx emitters are not calculated (unless they have a custom shader).
     bool m_SkipsHiddenCalc;  // 0x122
     // Set by the constructor (nothing reads it).
-    bool m_Flag123;  // 0x123
-    bool m_Flag124;  // 0x124: cleared by the constructor
+    bool reserved_123;  // 0x123
+    bool reserved_124;  // 0x124: cleared by the constructor
     u8 pad_125[0x128 - 0x125];
     // The effect signal the sound system starts effects through (eft::EffectSignal, holding
     // the manager).

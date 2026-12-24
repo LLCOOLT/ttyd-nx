@@ -365,16 +365,16 @@ void TextPane::draw(CommandBuffer& cmd) {
         f32 m_X;              // 0x08
         f32 m_Y;              // 0x0c
         u8 m_Color[4];        // 0x10
-        u32 m_Pad14;          // 0x14
+        u32 pad_14;          // 0x14
         f32 m_U0;             // 0x18
         f32 m_V0;             // 0x1c
         f32 m_U1;             // 0x20
         f32 m_V1;             // 0x24
         uintptr_t m_Texture;  // 0x28
-        u16 m_Pad30;          // 0x30
+        u16 pad_30;          // 0x30
         u8 m_Sheet;           // 0x32
         u8 m_Flags;           // 0x33
-        u32 m_Pad34;          // 0x34
+        u32 pad_34;          // 0x34
     };
     static_assert(sizeof(CharEntry) == 0x38, "CharEntry size");
 

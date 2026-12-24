@@ -467,7 +467,7 @@ static const NVNtexture* NvnTexture(const util::TextureSet& set) {
     return set.m_Texture->m_Texture->ToData()->pNvnTexture;
 }
 
-/** Reads the texels of `set` into a new buffer of `pixelSize` bytes a pixel. */
+/** Reads the texels of `set` into a new buffer of `size` bytes. */
 static u8* ReadTexels(const util::TextureSet& set, const NVNcopyRegion& region, s32 size) {
     u8* texels = static_cast<u8*>(::mem::g_Manager->Alloc(size, 0x10, 0));
     memset(texels, 0, size);

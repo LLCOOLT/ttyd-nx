@@ -609,7 +609,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                     g_BattleWork->m_Audience->leaveBooing();
                 }
                 if (target->m_KindId == UNITKIND_ENEMY) {
-                    g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_KILL_ENEMY;
+                    g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY;
                 }
             }
         }
@@ -2582,7 +2582,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                                  1.0f);
                 ResetGuardWindowTimes(g_BattleWork->m_AC, target);
                 flags |= BTL_CODE_FLAG_COUNTER_AC_SUCCESS;
-                g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_GUARD_GOOD;
+                g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD;
                 ResetGuardWindowTimes(g_BattleWork->m_AC, target);
                 attacker->m_AttackHitCount++;
                 target->m_LastAttackHitCount = attacker->m_AttackHitCount;
@@ -2711,10 +2711,10 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 g_BattleWork->m_UIManager->getUI<ui::UIAC>()->showSuccess(BTL_PRIZELV_GUARD, pos.get_x(), pos.get_y(),
                                                                           pos.get_z());
                 flags |= BTL_CODE_FLAG_DEFENCE_AC_SUCCESS;
-                g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_GUARD_GOOD;
+                g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD;
                 BattleACResetGuardWait(g_BattleWork->m_AC, target);
             } else {
-                g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_GUARD_BAD;
+                g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD;
                 BattleACCheckGuardMash(g_BattleWork->m_AC, target);
             }
         } else if (acDefence >= AC_DEFENCE_GUARD) {
@@ -2920,12 +2920,12 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     if (!(statusRes != 0 || damage != 0 || fpDamage != 0 || dummyTurnCheck)) {
         ret = BTL_CODE_NOTHING;
         if (target->m_KindId == UNITKIND_ENEMY && weapon->m_DamagePattern != weapon::ATTACKPATTERN_NO_DAMAGE_FINISH) {
-            g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE;
+            g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE;
         }
     } else {
         ret = BTL_CODE_HIT;
         if (target->m_KindId == UNITKIND_ENEMY && (damage > 0 || statusRes != 0)) {
-            g_BattleWork->m_Audience->m_BaseFlags |= AUDIENCE_BASE_FLAG_ENEMY_DAMAGE;
+            g_BattleWork->m_Audience->m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_DAMAGE;
         }
     }
 
@@ -3670,20 +3670,11 @@ static inline bool IsEventRunningLocal(const as::ContextHandle& handle, as::Hand
 }
 
 /** Runs the attack declaration of every unit the weapon targets. */
-// FAKE: local copies of FindUnitData and the test for a running event; two values are bound to registers
-// and read once more at the end; the probability and annotation builtins keep the cases of the event's name
-// apart.
+// FAKE: local copies of FindUnitData and the test for a running event; the probability and annotation
+// builtins keep the cases of the event's name apart.
 void BattleAttackDeclareAll(s32 index) {
     (void)index;
     WeaponTargetWork& targets = g_WeaponTargetWork;
-#if MATCHING
-    register s32 pointerType asm("w28") = unit::UNITWORK_POINTER;
-    // FAKE: `handleTable` is bound to x27, the register it has in main.
-    register as::HandleEntry* handleTable asm("x27") = as::g_HandleTable;
-#else
-    s32 pointerType = unit::UNITWORK_POINTER;
-    as::HandleEntry* handleTable = as::g_HandleTable;
-#endif
     for (s32 i = 0; i < targets.m_TargetCount; i++) {
         unit::BTLUNIT* unit = g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[i]].m_UnitId);
         unit::UnitWork work = FindUnitDataLocal(unit, BATTLEDATAINDEX_ATTACK_DECLARE_EVENT);
@@ -3717,12 +3708,14 @@ void BattleAttackDeclareAll(s32 index) {
         default:
             break;
         }
-        if (IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
+        // Taken before the tests below: where this stands decides which registers the loop's constants get.
+        res::ResHandle& script = unit->m_ScriptRes;
+        if (IsEventRunningLocal(unit->m_AttackEventContext, as::g_HandleTable)) {
             continue;
         }
         const char* func = nullptr;
         // FAKE: branch weight: it decides the order of the blocks.
-        if (__builtin_expect_with_probability(work.m_Type == pointerType, 0, 0.50)) {
+        if (__builtin_expect_with_probability(work.m_Type == unit::UNITWORK_POINTER, 0, 0.50)) {
             func = reinterpret_cast<const char*>(raw);
         } else if (__builtin_expect_with_probability(work.m_Type == unit::UNITWORK_INT, 0, 0.50)) {
             func = reinterpret_cast<const char*>(raw);
@@ -3731,14 +3724,11 @@ void BattleAttackDeclareAll(s32 index) {
             func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
         }
         as::ContextHandle handle =
-            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
+            unit::RunUnitEvent(script, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackDeclare", func, 0);
         handle->m_BattleUnitId = unit->m_Id;
-        if (!IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
+        if (!IsEventRunningLocal(unit->m_AttackEventContext, as::g_HandleTable)) {
             unit->m_AttackEventContext = handle;
         }
-        // FAKE: an empty asm reads `pointerType` here, so that it stays live up to this point.
-        FAKE_USE_VOLATILE(pointerType);
-        FAKE_USE_VOLATILE(handleTable);
     }
     if (!(targets.m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
         targets.m_Current = 0;
@@ -4165,26 +4155,17 @@ static inline bool IsContextRunning(const as::ContextHandle& handle) {
  * Ends the attack on every unit the weapon targets: runs each target's data event 10 (the end of being
  * attacked; GameCube TTYD's BattleAttackDeclareAll has the declaring side).
  */
-// FAKE: noinline: the original calls it out of line, and clang would inline it; register pinning of
-// `unit` to x26 + FAKE_VALUE(unit); non-sideeffect asm tying `unit` to `as::g_HandleTable` so
-// MachineLICM hoists `g_HandleTable` to x27 before UNITWORK_POINTER (w28) while ThinLTO GVN LoadPRE
-// still keeps `work.m_TargetCount` in w8 across early continues; `__builtin_expect_with_probability` and
-// `__builtin_annotation` preserve branch layout and empty-check values.
+// FAKE: noinline: the original calls it out of line, and clang would inline it;
+// `__builtin_expect_with_probability` and `__builtin_annotation` preserve branch layout and empty-check
+// values.
 __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
     (void)index;
     WeaponTargetWork& work = g_WeaponTargetWork;
     for (s32 i = 0; i < work.m_TargetCount; i++) {
-        unit::BTLUNIT* unitRaw = g_BattleWork->getUnit(work.m_Targets[work.m_Order[i]].m_UnitId);
-        if (unitRaw == nullptr) {
+        unit::BTLUNIT* unit = g_BattleWork->getUnit(work.m_Targets[work.m_Order[i]].m_UnitId);
+        if (unit == nullptr) {
             continue;
         }
-#if MATCHING
-        // FAKE: `unit` is bound to x26, the register it has in main.
-        register unit::BTLUNIT* unit asm("x26") = unitRaw;
-#else
-        unit::BTLUNIT* unit = unitRaw;
-#endif
-        FAKE_VALUE(unit);
         unit::UnitWork data = unit::FindUnitData(unit, BATTLEDATAINDEX_ATTACK_END_EVENT);
         s64 raw = data.m_Value.i;
         bool empty = false;
@@ -4208,10 +4189,8 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
         if (empty) {
             continue;
         }
-#if MATCHING
-        // FAKE: an empty asm hides `unit` from the optimiser.
-        asm("" : "+r"(unit) : "r"(as::g_HandleTable));
-#endif
+        // Taken before the tests below: where this stands decides which registers the loop's constants get.
+        res::ResHandle& script = unit->m_ScriptRes;
         if (IsContextRunning(unit->m_AttackEventContext)) {
             continue;
         }
@@ -4234,7 +4213,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
             func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
         }
         as::ContextHandle handle =
-            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackEnd", func, 0);
+            unit::RunUnitEvent(script, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackEnd", func, 0);
         handle->m_BattleUnitId = unit->m_Id;
         unit->m_AttackEventContext = handle;
     }

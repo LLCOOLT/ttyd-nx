@@ -39,7 +39,7 @@ struct Teresa {
     math::Vec3 m_Start;  // 0x00
     math::Vec3 m_Goal;   // 0x10
     f32 m_Step;          // 0x20: 0 to 1 along the curve
-    f32 m_Unused24;      // 0x24: cleared by initTeresa, never read
+    f32 reserved_24;      // 0x24: cleared by initTeresa, never read
     f32 m_Spin;          // 0x28: from -0.1 to 0.1 (not read by updateTeresa)
     f32 m_TangentX;      // 0x2c: the start tangent's x, from -15 to -2
     f32 m_Delay;         // 0x30: the time before it comes out
@@ -157,7 +157,7 @@ void jin_07::initTeresa() {
         g_Teresas[i].m_Goal.set_y(startY + height);
         f32 offset = spread * 0.1f;
         f32 goalZ = g_Teresas[i].m_Start.get_z() + offset * math::CosRad(angle);
-        g_Teresas[i].m_Unused24 = 0.0f;
+        g_Teresas[i].reserved_24 = 0.0f;
         g_Teresas[i].m_Goal.set_z(goalZ);
         f32 spin = RandRange(-0.1f, 0.1f);
         g_Teresas[i].m_Step = 0.0f;

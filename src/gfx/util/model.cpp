@@ -51,6 +51,10 @@ MaterialObj* ModelObj::FindMaterial(const char* name) {
 namespace gfx {
 namespace util {
 
+/**
+ * Has every shown model of `models` add its elements to `manager`; one that adds none is added as a single
+ * element. `clear` empties the manager first.
+ */
 // FAKE: empty asm: lifts the inline cost at PeraObjShadow::prepareDraw's call from 220 to the 225 threshold,
 // so it stays a call there while remaining importable.
 void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
@@ -188,7 +192,8 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
 }
 
 /**
- * Sets (`enable`) or clears `mask` in the special mask of those shapes that `filter`, when given, accepts.
+ * Sets (`enable`) or clears `mask` in the special mask of the shapes of node `name` that `filter`, when
+ * given, accepts.
  */
 void SetSpecialMaskBit(models::DefaultObj* model, const std::string& name, u32 mask, bool enable,
                        std::function<bool(Shape*)> filter) {

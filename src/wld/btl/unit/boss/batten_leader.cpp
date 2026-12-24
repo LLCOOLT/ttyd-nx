@@ -19,7 +19,9 @@ namespace unit {
 
 // The unit kind's entry (data/main_units.cpp registers it).
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) data::ENTRYUNIT entry_batten_satellite = {"バツバリアン", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
+__attribute__((visibility("hidden"))) data::ENTRYUNIT entry_batten_satellite = {
+    "バツバリアン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 namespace boss {
 

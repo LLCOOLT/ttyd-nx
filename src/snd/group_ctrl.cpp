@@ -368,6 +368,7 @@ const WindData* GetWindData(const char* name) {
 
 void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
 
+/** The data of the sound group `name`, or null. */
 // FAKE: noinline, so that it stays a call, as in the original.
 __attribute__((noinline)) const GroupData* GetGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_groupDataList", name);

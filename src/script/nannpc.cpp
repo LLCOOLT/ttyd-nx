@@ -469,10 +469,10 @@ static void WorkFlagOff(s32 flag) {
     as::Context::current()->done();
 }
 
-/** The field clock the timed moves run on: the checked one, or the plain one while gameoverNoCheck is set. */
+/** The field clock the timed moves run on: it stands still in a battle, where the plain one is used. */
 static s64 MoveClock() {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    return pouch->gameoverNoCheck ? pouch->fieldTime : pouch->fieldTimeChecked;
+    return pouch->inBattle ? pouch->fieldTime : pouch->fieldTimeNoBattle;
 }
 
 /** The milliseconds of os ticks `ticks`. */

@@ -115,7 +115,8 @@ void Manager::update() {
     }
 }
 
-/**
+/** Deletes all messages. */
+/*
  * Defined after update: its lambdas are numbered in file order, and the names of update's sort instantiations
  * hold their numbers.
  */
@@ -224,6 +225,7 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
     return missing;
 }
 
+/** The size in bytes of the text called `label`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
     return LabelTextSize(m_Files, label, sizeof(char16_t));
@@ -239,6 +241,7 @@ void Manager::loadMapSlot(const char* fileName) {
     }
 }
 
+/** Copies the text called `label` to `out`. `unused` is not read. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
@@ -707,6 +710,7 @@ const VoiceEntry s_VoiceTable[20] = {
 
 }  // namespace
 
+/** Who speaks the text called `label` (its "holder" attribute), or null. */
 // FAKE: noinline: main calls it out of line from PrintPartyHelp (script/msg.cpp), which would inline it
 // otherwise.
 __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
@@ -717,6 +721,7 @@ __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     return LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
 }
 
+/** The sound the speaker of the text called `label` talks with, or null. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
@@ -755,6 +760,7 @@ found:
     return s_VoiceTable[i].voice;
 }
 
+/** The text's place in a sorted list for the game's language, 0 when no file has the text. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;

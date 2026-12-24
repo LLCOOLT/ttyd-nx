@@ -933,6 +933,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_DirtyCount = 2;
 }
 
+/** Puts "`name`/" in front of the parameter names that follow. */
 // FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, for CaptureParamTable::load in
 // scene_obj.cpp. They are in this file to be inlined at the link only.
 void EnterParamPrefix(ParamArchive& archive, const char* name) {
@@ -945,6 +946,7 @@ void EnterParamPrefix(ParamArchive& archive, const char* name) {
     }
 }
 
+/** Takes the last part off the prefix of the parameter names. */
 // FAKE: always_inline: it is over the link's inline threshold.
 __attribute__((always_inline)) void LeaveParamPrefix(ParamArchive& archive) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {

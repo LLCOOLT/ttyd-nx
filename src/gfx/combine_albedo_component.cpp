@@ -268,8 +268,8 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
 }
 
 /**
- * Binds the core's shader constants at slot 2, and of the domain stage too when `model` has an enabled
- * component 0x34.
+ * Binds the constants of the core's camera at slot 2, and of the domain stage too when `model` has an enabled
+ * tessellation component.
  */
 void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::DefaultObj* model) const {
     Camera* camera = m_Core->m_Camera;

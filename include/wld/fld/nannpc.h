@@ -285,8 +285,8 @@ static_assert(offsetof(MassNpc, rotCenterY) == 0xa4, "MassNpc layout");
 static_assert(offsetof(MassNpc, angle) == 0xb0, "MassNpc layout");
 
 /**
- * The work of the large crowd of SetupWithCount (0x90 bytes). There are two, one for the field and one used
- * while pouch::PouchData::gameoverNoCheck is set; the crowd's release clears the one in use.
+ * The work of the large crowd of SetupWithCount (0x90 bytes). There are two, one for the field and one for the
+ * battle (pouch::PouchData::inBattle); the crowd's release clears the one in use.
  */
 struct MassWork {
     s32 num = 0;     // 0x00: the number of NPCs
@@ -319,7 +319,7 @@ extern __attribute__((visibility("hidden"))) MassWork g_MassWork[2];
 
 /** The large crowd's work in use. */
 inline MassWork& GetMassWork() {
-    return pouch::g_PouchData->gameoverNoCheck ? g_MassWork[1] : g_MassWork[0];
+    return pouch::g_PouchData->inBattle ? g_MassWork[1] : g_MassWork[0];
 }
 /** The same, for callers in other files. */
 // FAKE: OUT_OF_LINE_ACCESSOR: the battle Fuzzy Horde's set-up tests its loop with it, so the loop holds a call

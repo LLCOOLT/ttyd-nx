@@ -564,6 +564,7 @@ inline const char* SettingLocator(s32 cursor) {
     }
 }
 
+/** Shows the layer and its parts. */
 // FAKE: a file-local copy of Layer::show. Inlined in this unit before its optimisation, the fade's m_Model is
 // read again after it, as main does; Layer::show itself is only inlined at link time, where the first load is
 // reused (WinFadeThinIn: winSettingVibeOpen, winSettingTitleBackOpen).
@@ -615,6 +616,7 @@ __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
     }
 }
 
+/** Writes the present rumble setting on the settings page. */
 // FAKE: weak keeps the unused `wp`, which every caller passes in x0 (dead-argument elimination drops it
 // otherwise).
 __attribute__((weak)) void winSettingVibeTextSet(WinWork* wp) {
@@ -1701,12 +1703,14 @@ void winLogFoodListOpen(WinWork* wp) {
     winLogListScrollBar(wp, wp->logFoodView.topPrev, (wp->logFoodCount - 1) / 7 + 1, 3);
 }
 
+/** Shows the page of the badge list the cursor is on, with its scroll bar. */
 // FAKE: noinline: main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogBadgeListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 0, wp->logBadgeView.top, 7);
     winLogListScrollBar(wp, wp->logBadgeView.top, (wp->logBadgeCount - 1) / 7 + 1, 3);
 }
 
+/** Shows the page of the recipe list the cursor is on, with its scroll bar. */
 // FAKE: noinline: main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogFoodListUpdate(WinWork* wp) {
     winLogListUnitsUpdate(wp, 1, wp->logFoodView.top, 7);
@@ -2574,6 +2578,7 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
     winLogEnemyThumbSet(wp, entry->picture);
 }
 
+/** Shows the page of the enemy list (the Tattle Log): 16 enemies with their number and state. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
     s32 top = wp->logEnemyTop;
@@ -3758,6 +3763,7 @@ inline std::string SeenFlagKind(s32 kind) {
     return name;
 }
 
+/** Nothing calls this. */
 // FAKE: a second user of SeenFlagKind's switch table keeps it a table of 8-byte pointers.
 __attribute__((used)) static std::string KeepSeenFlagKindTable(s32 kind) {
     return SeenFlagKind(kind);
@@ -4192,6 +4198,7 @@ inline const char* YoshiIcon(s8 color) {
     }
 }
 
+/** Nothing calls this. */
 // FAKE: a second user of YoshiIcon's switch table keeps it a table of 8-byte pointers.
 __attribute__((used)) static const char* KeepYoshiIconTable(s8 color) {
     return YoshiIcon(color);

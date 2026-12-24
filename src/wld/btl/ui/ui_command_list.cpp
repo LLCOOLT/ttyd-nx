@@ -300,6 +300,7 @@ void UICommandList::update() {
     }
 }
 
+/** The component that draws `model` in grey, or null. */
 // FAKE: the gray scale component of a button's model, looked up through a file-local function so SimplifyCFG
 // keeps getCurrentObj's empty test and passes a null model into the component search.
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
@@ -600,6 +601,10 @@ void UICommandList::hide() {
     }
 }
 
+/**
+ * Opens the list with the attacks `weapons`. The lowest bit of `mode` and bit 2 are for the ring the list
+ * came from.
+ */
 // FAKE: noinline: main calls it out of line from CommandWork::openWeaponList.
 __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
     BattleWork* wp = g_BattleWork;

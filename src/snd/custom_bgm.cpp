@@ -151,7 +151,7 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
         if (voice == nullptr) {
             continue;
         }
-        voice->SetFlags(1);
+        voice->SetFlags(VOICE_FLAG_MUSIC);
         Param* param = voice;
         param->SetLpf(channel.m_LpfBase, 0.0f);
         param->SetVolume(channel.m_Volume, Fade(0.0f));
@@ -175,7 +175,7 @@ void CustomBGM::PlayMusicBox(const char* id, f32 fade) {
     }
     m_MusicBox = se::Play("MusicBox", id, Fade(fade), 0.0f, 1.0f, 0, 0x10001, 0);
     if (Voice* voice = m_MusicBox.Get<Voice>()) {
-        voice->SetFlags(1);
+        voice->SetFlags(VOICE_FLAG_MUSIC);
     }
 }
 

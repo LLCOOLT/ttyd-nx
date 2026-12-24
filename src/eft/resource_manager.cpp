@@ -86,6 +86,7 @@ inline void ResourceManager::registerResource(Resource* resource) {
     }
 }
 
+/** Takes `resource` out of the effect library and the list, releases its files and deletes it. */
 // FAKE: always_inline forces inlining into clear/load/updateReload/request, matching the original.
 __attribute__((always_inline)) inline void ResourceManager::releaseResource(Resource* resource) {
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
@@ -106,6 +107,10 @@ __attribute__((always_inline)) inline void ResourceManager::releaseResource(Reso
     delete resource;
 }
 
+/**
+ * Releases the releasable resources other than `index`. False when `index` itself is loaded already; it is
+ * then kept.
+ */
 // FAKE: always_inline forces inlining into load/request, matching the original.
 __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 index) {
     bool result = true;
@@ -123,6 +128,10 @@ __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 in
     return result;
 }
 
+/**
+ * Removes what is made from any loaded resource and releases them all. Does nothing while some are still
+ * loading.
+ */
 // FAKE: noinline matches orig call from eft::Manager::initialize
 __attribute__((noinline)) void ResourceManager::clear() {
     if (!m_Pending.empty()) {
@@ -283,6 +292,7 @@ void ResourceManager::request(s32 index) {
     }
 }
 
+/** Removes all effects and starts to load the resources anew. */
 // FAKE: noinline: the original calls it out of line from A_Boot::exec, its only caller.
 __attribute__((noinline)) void ResourceManager::loadStartup() {
     if (!m_Pending.empty() || m_ReloadState != RELOAD_NONE) {

@@ -28,7 +28,7 @@ bool LightBase::isValid() const {
     return data != nullptr;
 }
 
-/** The setters of a model's bone lights. */
+/** Sets the light's colour. */
 void LightBase::setColor(const nn::util::Vector3fType& color) {
     if (isValid()) {
         m_Light->m_Color = color;

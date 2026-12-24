@@ -39,6 +39,16 @@ public:
         OPTION_NO_MASTER_AUX_A = 10,
         // Moves its pitch by the listener's velocity.
         OPTION_DOPPLER = 11,
+        // Gets quieter while someone talks, in cutscenes and in houses.
+        OPTION_LOWERED_IN_TALK = 12,
+        // Plays on when the field is left.
+        OPTION_KEEP_ON_EXIT = 14,
+        // Plays on while the field's sounds are paused.
+        OPTION_NO_FIELD_PAUSE = 15,
+        // Sounds muffled while Mario shows as a silhouette behind something.
+        OPTION_SILHOUETTE_LPF = 17,
+        // Is tested for walls between it and the camera (RayVoice).
+        OPTION_WALL_CHECK = 18,
         OPTION_COUNT = 20,
     };
 

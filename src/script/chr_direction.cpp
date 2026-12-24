@@ -695,7 +695,7 @@ static bool CheckLookLeft(ChrHandle handle) {
     }
     return handle.get()->m_Direction.isLeft();
 }
-/** A helper for the same reason as Set2ndRotZOf. */
+/** Whether the paper of `chr` is flipping to its other side now. */
 static bool IsPeraFlipping(Chr* chr) {
     wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
     if (pera != nullptr) {

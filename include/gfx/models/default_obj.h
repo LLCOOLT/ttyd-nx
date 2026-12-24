@@ -115,7 +115,7 @@ enum ModelShaderSlot : s32 {
 nn::g3d::Aabb GetShapeAabb(const nn::g3d::ShapeObj* shapes, s32 index);
 
 /**
- * Render categories of a model's nodes (DefaultObj::setNodeCategory), named after the chr natives that set
+ * Render categories of a model's nodes (gfx::util::SetNodeCategory), named after the chr natives that set
  * them.
  */
 enum NodeCategory : u32 {

@@ -67,8 +67,6 @@ namespace {
 
 // The direction keys the sticks add to the system's buttons (BTLPAD_STICK_*, BTLPAD_SUBSTICK_*).
 const u32 BTLPAD_STICK_BITS = 0xffff0000;
-// The BattleWork::m_BattleFlags bit that shuts the keys out (it has no BATTLEFLAG_* name).
-const u32 BATTLEFLAG_PAD_DISABLE = 0x2000000;
 
 /** Moves each history of `pad` on by one entry; the newest entry stays where it is. */
 inline void ShiftHistory(BtlPad* pad) {
@@ -152,7 +150,7 @@ void BtlPadUpdate(BtlPad* pad, s32 chan) {
     }
 
     // The battle can shut the keys out.
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_PAD_DISABLE) {
+    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_TIME_UP) {
         pad->m_Hold[0] = 0;
         pad->m_Trigger[0] = 0;
         pad->m_Repeat[0] = 0;
@@ -267,7 +265,7 @@ void DispMain() {
         }
         member++;
     } while (++i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX);
-    if (!(audience->m_BaseFlags & AUDIENCE_BASE_FLAG_STOP)) {
+    if (!(audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW)) {
         audience->dispAudience();
         audience->dispItem();
         work = g_BattleWork;

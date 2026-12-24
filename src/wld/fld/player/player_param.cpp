@@ -394,7 +394,7 @@ void PlayerParam::update() {
         if (m_BalloonFollow) {
             math::Vec3 pos = m_BalloonPos;
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            balloon->m_Flag90 = true;
+            balloon->m_HasOwnPosition = true;
             balloon->m_Pos1 = pos;
         } else if (m_YAccessPosSet) {
             if (chr::Chr* target = m_AccessWait.get()) {
@@ -404,7 +404,7 @@ void PlayerParam::update() {
                 math::Vec3 pos = diff * g_MoveWork.accessBalloonRate + target->m_AccessOffsetPos;
                 f32 height = target->m_Access != nullptr ? target->m_Access->offset.get_y() : 0.0f;
                 math::Vec3 balloonPos = pos + math::Vec3(0.0f, height, 0.0f);
-                balloon->m_Flag90 = false;
+                balloon->m_HasOwnPosition = false;
                 balloon->m_Pos1 = balloonPos;
             }
         }

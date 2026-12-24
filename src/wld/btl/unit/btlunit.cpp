@@ -85,7 +85,7 @@ inline void BTLUNIT::clear() {
 
     m_HomePosition = math::Vec3::Zero();
     m_Position = math::Vec3::Zero();
-    m_Pos2e0 = math::Vec3::Zero();
+    reserved_2e0 = math::Vec3::Zero();
     m_DispOffset = math::Vec3::Zero();
     m_BaseRotate = math::Vec3::Zero();
     m_Rotate = math::Vec3::Zero();
@@ -456,7 +456,8 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
 
     const math::Vec3 entryPos(entry->m_Position);
     unit->m_Position = entryPos;
-    SetPositionKeep(unit->m_Pos2e0, entry->m_Position.get_x(), entry->m_Position.get_y(), entry->m_Position.get_z());
+    SetPositionKeep(unit->reserved_2e0, entry->m_Position.get_x(), entry->m_Position.get_y(),
+                    entry->m_Position.get_z());
     const math::Vec3 homePos(entry->m_Position);
     unit->m_HomePosition = homePos;
     unit->m_BaseRotate = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -2587,7 +2588,7 @@ void BTLUNIT::setParamFromPouch() {
     if (m_KindId == UNITKIND_MARIO) {
         m_Hp = pouch->hp;
         // Which way Mario faces in the field, for a game over in the battle.
-        if (!pouch->gameoverNoCheck) {
+        if (!pouch->inBattle) {
             if (fld::player::g_Manager != nullptr && fld::player::g_Manager->find("mario") != nullptr) {
                 pouch->gameoverIsLeft = fld::player::g_Manager->find("mario")->m_Direction.isLeft();
             } else {

@@ -188,7 +188,7 @@ s32 SignalTimingMain() {
                                 break;
                             }
                         }
-                        if (ac->m_Flag & 0x10) {
+                        if (ac->m_Flag & ACFLAG_SIGNALTIMING_SUCCESS_QUICK_END) {
                             ac->m_Timer = 1002;
                             ac->m_OutputParams[0] = ac->m_SignalHits;
                             ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? AC_RESULT_SUCCESS : AC_RESULT_MISS;

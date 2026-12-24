@@ -55,6 +55,7 @@ namespace anim {
 
 namespace {
 
+/** Writes the blended animation to `skeleton`. */
 // FAKE: SkeletalAnimBlender::ApplyTo with its member function pointer called as the raw {function,
 // adjustment} pair, without the test for a virtual function: the table's entries are only declared here, so
 // the compiler can't leave that test out by itself.

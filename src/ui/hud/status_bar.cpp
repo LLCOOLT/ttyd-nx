@@ -151,7 +151,7 @@ s32 s_StatusBlinkFrame;
  */
 void GetStatusValues(StatusValues* values) {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if (pouch->gameoverNoCheck) {
+    if (pouch->inBattle) {
         wld::btl::unit::BTLUNIT* mario = wld::btl::g_BattleWork->getMario();
         wld::btl::unit::BTLUNIT* party = wld::btl::g_BattleWork->getParty();
         if (mario != nullptr) {
@@ -349,6 +349,7 @@ void StatusCoinReset() {
     }
 }
 
+/** Lets the chosen parts of the status bar flash: Mario's HP, the partner's HP, FP and star power. */
 // FAKE: noinline: UIElementAP::update calls it out of line, with three constant arguments.
 __attribute__((noinline)) void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     Layer* status = g_Manager->findBind("Info_Status");
@@ -930,6 +931,7 @@ after_io_coin:
     StatusDrawValues();
 }
 
+/** Lets the coins of the status bar flash. */
 // FAKE: noinline: Bound::update and script natives call it out of line.
 __attribute__((noinline)) void StatusFlashCoin() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
@@ -1098,6 +1100,7 @@ bool StatusWindowCheck() {
     return false;
 }
 
+/** Gives `layer` back. */
 // FAKE: reads a `Layer*` through an integer reference. Main reloads the lambda's capture
 // from the second half on through a second address value; with all of its 36 reloads on one, CodeGenPrepare's
 // 20-use limit keeps the address in a register.

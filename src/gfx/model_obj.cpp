@@ -14,6 +14,10 @@ ModelObj::~ModelObj() {
     m_Components.clear();
 }
 
+/**
+ * Takes the model out of its scene, or has the manager delete it when it is in none. False: it is deleted
+ * later.
+ */
 // FAKE: noinline keeps the secondary-base thunk calling this function, as in the original.
 __attribute__((noinline)) bool ModelObj::destroy() {
     if (m_Scene != nullptr) {

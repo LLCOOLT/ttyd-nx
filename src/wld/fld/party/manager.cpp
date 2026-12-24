@@ -40,8 +40,6 @@ void ResetFuncAtLink(chr::ScriptFunc* func) {
     func->m_Context.reset();
 }
 
-// The party member type of the partner whose ability is the wind (Party::m_PartyMemberType).
-const s32 PARTY_MEMBER_WIND = 5;
 // The group of the wind's hit part.
 const u32 PART_GROUP_WIND = 5;
 // Mario's actions that keep the partner busy: the hiding in Vivian's shadow and Koops's shell attack.
@@ -97,7 +95,7 @@ static inline bool IsBlowingWind() {
         return false;
     }
     Party* party = g_Manager->m_Following;
-    if (party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
+    if (party == nullptr || party->m_PartyMemberType != pouch::PARTY_CLOUD) {
         return false;
     }
     bool running = IsContextRunning(party->m_Command);
@@ -423,7 +421,7 @@ void Manager::checkCancelAction() {
     if (target == nullptr) {
         return;
     }
-    if (target->m_PartyMemberType == PARTY_MEMBER_WIND) {
+    if (target->m_PartyMemberType == pouch::PARTY_CLOUD) {
         bool running = IsContextRunning(target->m_Command);
         if (IsContextRunning(target->m_CancelAction)) {
             running = true;

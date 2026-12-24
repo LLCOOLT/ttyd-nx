@@ -399,8 +399,8 @@ void PlaneMode::update(Player* player) {
             if (stick < 0.0f) {
                 delta = EvalRange(absStick, 0.0f, 0.2f, idleTarget, absStick * s_Params.m_StickUpSpeed);
                 if (s_Params.m_UseLift) {
-                    roll->scale += roll->lift * s_Params.m_Unused84;
-                    roll->lift += s_Params.m_Unused88;
+                    roll->scale += roll->lift * s_Params.m_LiftScaleRate;
+                    roll->lift += s_Params.m_LiftStep;
                 }
             }
             if (stick > 0.0f) {

@@ -280,14 +280,6 @@ void CommandWork::openRing(s32 mode) {
     s_RingAutoTurn = 0;
 }
 
-// AudienceWork::m_BaseFlags bits that keep the tattle list shut. Unknown: what sets them.
-const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI = 0xc0000;
-// The two halves of it: perAct does nothing with the first, and stops after the cheer with the second.
-const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT = 0x40000;
-const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_CHEER = 0x80000;
-// BattleWork::m_BattleFlags bit that keeps the position change off. Unknown: what sets it.
-const u32 BATTLEFLAG_NO_CHANGE_POSITION = 0x400000;
-
 /** Whether a button of the ring is coming back or growing back. */
 static inline bool IsRingButtonBack(ui::UIRingCommand* ring) {
     s32 i;
@@ -311,7 +303,7 @@ bool CommandWork::mainRing() {
         g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)->m_KindId != UNITKIND_MARIO ? &m_PartyActClass
                                                                                               : &m_MarioActClass;
     if ((PadTrigger() & BTLPAD_Y) && checkChangePositionEnable() &&
-        !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION)) {
+        !(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_WALL_FALL_A1)) {
         // Mario and the partner change places.
         snd::se::Play("", "SE_BTL_SYS_Location_Change", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
@@ -444,7 +436,7 @@ bool CommandWork::mainRing() {
             // The tattle list, once Goombella is in the party, or in Kagemario mode.
             const pouch::PouchParty& christine = pouch::g_PouchData->party[1];
             if (((christine.joined && !christine.away) || pouch::g_PouchData->kagemarioMode) &&
-                !(g_BattleWork->m_Audience->m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI)) {
+                !(g_BattleWork->m_Audience->m_BaseFlags & AUDIENCE_BASE_FLAG_LECTURE_MASK)) {
                 if (m_EventStarted == 0) {
                     snd::se::Play("", "SE_BTL_SYS_Ring_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
@@ -559,7 +551,7 @@ bool CommandWork::mainRing() {
             cursor->m_Index = cursor->m_Num - 1;
         }
     } else if (!startAudienceAttack() && (PadTrigger() & BTLPAD_Y) &&
-               !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION) && checkChangePositionEnable()) {
+               !(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_WALL_FALL_A1) && checkChangePositionEnable()) {
         snd::se::Play("", "SE_BTL_SYS_Location_Change", snd::Fade(0.0f), 0.0f, 1.0f);
         endRingKeepAttack();
         m_ActKind = seq::ACTCLASS_CHANGE_POSITION;
@@ -1354,7 +1346,7 @@ unit::BTLUNIT* AudienceWork::findTargetEnemyEx(s32 no) {
 }
 
 void AudienceWork::main() {
-    bool wasOpen = (m_BaseFlags & AUDIENCE_BASE_FLAG_COMMAND) != 0;
+    bool wasOpen = (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE) != 0;
     u32 flags = g_BattleWork->m_BattleFlags;
     bool opened = !wasOpen && (flags & BATTLEFLAG_COMMAND);
     if (opened || (flags & 4)) {
@@ -1374,9 +1366,9 @@ void AudienceWork::main() {
     mainMember();
     mainSound();
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) {
-        m_BaseFlags |= AUDIENCE_BASE_FLAG_COMMAND;
+        m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE;
     } else {
-        m_BaseFlags &= ~AUDIENCE_BASE_FLAG_COMMAND;
+        m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_ON_PRE;
     }
 }
 
@@ -1384,13 +1376,13 @@ void AudienceWork::main() {
 const s32 AUDIENCE_CHEER_PP_MAX = 800;
 
 void AudienceWork::perAct() {
-    if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT) {
+    if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE) {
         return;
     }
     // The cheer: the bigger after a clean stylish move.
     s32 cheer = 2;
-    if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
-        cheer = m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_BAD ? 2 : 3;
+    if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD) {
+        cheer = m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD ? 2 : 3;
     }
     if (m_UpDownPP > AUDIENCE_CHEER_PP_MAX) {
         m_UpDownPP = AUDIENCE_CHEER_PP_MAX;
@@ -1399,7 +1391,7 @@ void AudienceWork::perAct() {
         if (pouch::g_PouchData->maxAp == 0) {
             m_UpDownPP = 0;
         } else {
-            m_BaseFlags |= AUDIENCE_BASE_FLAG_SP_GAINED;
+            m_BaseFlags |= audience::BATTLE_AUDIENCEBASE_FLAG_APSRC_APPEAR_TRG;
         }
         m_CheerPP = m_UpDownPP;
         joyEnding(cheer);
@@ -1408,36 +1400,39 @@ void AudienceWork::perAct() {
             g_BattleWork->updateStatusWindow();
         }
     }
-    if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_CHEER) {
+    if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE) {
         return;
     }
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET)) {
         f32 total = 0.0f;
         f32 delta = 0.0f;
-        if ((m_BaseFlags & (AUDIENCE_BASE_FLAG_ENEMY_DAMAGE | AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE)) ==
-            AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE) {
+        if ((m_BaseFlags &
+             (audience::BATTLE_AUDIENCEBASE_FLAG_DAMAGE | audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE)) ==
+            audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE) {
             requestEvent(AUDIENCE_EVENT_LEAVE, -1);
             total = -5.0f;
         }
         // The events of a good act, or of a bad guard (with the delta the action command left).
         bool good = false;
         bool bad = false;
-        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_AC_GOOD | AUDIENCE_BASE_FLAG_AC_BAD)) {
-            if (m_BaseFlags & AUDIENCE_BASE_FLAG_AC_GOOD) {
+        if (m_BaseFlags &
+            (audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD)) {
+            if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD) {
                 m_PleasedStreak = m_PleasedStreak < 2 ? m_PleasedStreak + 1 : 2;
                 m_DispleasedStreak = 0;
                 delta = (f32)m_PleasedStreak * m_LastApInfoReport.m_AcSuccessBonus;
                 total += delta;
                 good = true;
-            } else if (!(m_BaseFlags & AUDIENCE_BASE_FLAG_KILL_ENEMY)) {
+            } else if (!(m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY)) {
                 delta = -5.0f;
                 total += -5.0f;
                 m_PleasedStreak = 0;
                 m_DispleasedStreak = m_DispleasedStreak < 5 ? m_DispleasedStreak + 1 : 5;
             }
         }
-        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_GUARD_GOOD | AUDIENCE_BASE_FLAG_GUARD_BAD)) {
-            if (m_BaseFlags & AUDIENCE_BASE_FLAG_GUARD_GOOD) {
+        if (m_BaseFlags &
+            (audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD)) {
+            if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD) {
                 m_PleasedStreak = m_PleasedStreak < 2 ? m_PleasedStreak + 1 : 2;
                 m_DispleasedStreak = 0;
                 delta = (f32)m_PleasedStreak;
@@ -1476,8 +1471,9 @@ void AudienceWork::perAct() {
         if ((good && delta >= 15.0f) || (bad && delta <= -10.0f)) {
             requestEvent(13, -1);
         }
-        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_ACROBAT_GOOD | AUDIENCE_BASE_FLAG_ACROBAT_BAD)) {
-            if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
+        if (m_BaseFlags &
+            (audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD)) {
+            if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD) {
                 delta = (f32)m_ActReactionNum * 2.0f * m_LastApInfoReport.m_AcrobatBonus;
                 if (delta >= 30.0f) {
                     requestEvent(0, -1);
@@ -1495,13 +1491,13 @@ void AudienceWork::perAct() {
                 entryPuni(10);
                 total += delta;
             }
-            if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_BAD) {
+            if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD) {
                 total += -5.0f;
             }
         }
-        if (m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
+        if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG) {
             m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape", 0);
-            m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
+            m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG;
         }
         AddTargetNum(*this, total * 0.01f * m_BaseNum, 0.0f);
     }
@@ -1510,10 +1506,6 @@ void AudienceWork::perAct() {
     m_BaseFlags &= ~AUDIENCE_BASE_FLAG_ACT_MASK;
 }
 
-// AudienceWork::m_BaseFlags: a phase's reaction is due (GameCube TTYD's AUDIENCE_FLAG_PHASE_REACTION), and
-// the two bits that skip it. Unknown: what sets those.
-const u32 AUDIENCE_BASE_FLAG_PHASE_REACTION = 0x8;
-const u32 AUDIENCE_BASE_FLAG_NO_PHASE_REACTION = 0xc0000;
 // The steps of checkReactionPerPhase (GameCube TTYD's checkPhaseReactionState).
 const s32 PHASE_REACTION_START = 0;
 const s32 PHASE_REACTION_BOMB_COUNT = 5;
@@ -1602,7 +1594,8 @@ bool AudienceWork::checkReactionPerPhase() {
     s32 params[AUDIENCE_EVENT_MAX];
     s32 candidates[AUDIENCE_MAX];
     bool ret = false;
-    if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) || !(m_BaseFlags & AUDIENCE_BASE_FLAG_PHASE_REACTION)) {
+    if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) ||
+        !(m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_PHASE_TRG)) {
         return ret;
     }
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_TURN_RESET) {
@@ -1665,9 +1658,9 @@ bool AudienceWork::checkReactionPerPhase() {
         }
         break;
     case PHASE_REACTION_PUNI_ESCAPE:
-        if (m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
+        if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG) {
             m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape", 0);
-            m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
+            m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG;
             g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
             m_PhaseReactionState = PHASE_REACTION_PUNI_ESCAPE_WAIT;
         } else {
@@ -2349,7 +2342,7 @@ bool AudienceWork::checkReactionPerPhase() {
         BattleBreakSlot_DecBreakTurn();
         [[fallthrough]];
     case PHASE_REACTION_DONE:
-        m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PHASE_REACTION;
+        m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_PHASE_TRG;
         ret = false;
         m_EventNum = 0;
         break;
@@ -2525,10 +2518,6 @@ s32 AudienceWork::pickEmptySeat() {
     return -1;
 }
 
-// The m_BaseFlags bits that keep the audience from throwing items (itemOn).
-static const u32 AUDIENCE_BASE_FLAG_NO_ITEM_MASK = 0xc0000;
-// The m_BaseFlags bit that keeps members from leaving (addNum).
-static const u32 AUDIENCE_BASE_FLAG_NO_LEAVE = 0x4000;
 // The statuses a member is not sent away in (addNum): escaping, asleep, in an event and the like.
 static const u32 AUDIENCE_NO_LEAVE_STATUS_MASK = 0x326fc000;
 // The kinds of audience entry weights (AudienceWork::m_EntryKindRates).
@@ -2597,7 +2586,7 @@ s32 AudienceWork::addNum(s32 num) {
         return count;
     }
     for (s32 i = 0; i > num; i--) {
-        if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_LEAVE) {
+        if (m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT) {
             continue;
         }
         s32 seats[AUDIENCE_MAX];
@@ -2688,7 +2677,7 @@ pick:
 
 bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
     AudienceMember* member = &m_Members[no];
-    if ((m_BaseFlags & AUDIENCE_BASE_FLAG_NO_ITEM_MASK) ||
+    if ((m_BaseFlags & AUDIENCE_BASE_FLAG_LECTURE_MASK) ||
         !pouch::g_Switch->getGswf("GSWF_BTL_LECTURE_AUDIENCE_THROW")) {
         return false;
     }
@@ -4481,7 +4470,7 @@ void AudienceWork::init() {
     m_Num = m_RightNum + m_LeftNum;
     ui->m_ShownNum = m_Num;
     m_LevelUpFever = false;
-    if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_ITEM_MASK) {
+    if (m_BaseFlags & AUDIENCE_BASE_FLAG_LECTURE_MASK) {
         return;
     }
     // Seat or send away members towards the target count, the ones leaving not counted.
@@ -5207,7 +5196,7 @@ static const f32 s_LevelBaseNum[65] = {
     164.0f, 167.0f, 170.0f, 173.0f, 176.0f, 179.0f, 182.0f, 185.0f, 188.0f, 191.0f, 194.0f, 197.0f, 200.0f,
 };
 
-/** Looks up the first BattleParamData entry named `name` directly from g_ParamDataRes. */
+/** Looks up the first ParamData entry named `name` directly from g_ParamDataRes. */
 static inline f32 FindBattleParamValue(const char* name) {
     const data::ParamData* param = static_cast<const data::ParamData*>(
         data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -8644,9 +8633,9 @@ unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work) { return work->getMario(); }
 // stack slots (the event's handle above the badge lookup's hash) and the null UIElementAP it does not
 // test show it.
 void RunPuniEscapeEvent(AudienceWork* audience) {
-    if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
+    if (audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG) {
         audience->m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape_with_camera", 0);
-        audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
+        audience->m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_PUNI_ALL_ESCAPE_TRG;
     }
 }
 

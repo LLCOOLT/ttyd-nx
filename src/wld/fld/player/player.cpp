@@ -414,7 +414,7 @@ s32 Player::damageOnlyHP(s32 damage, bool hpLimit1) {
         pouch->hp = std::max(static_cast<s16>(old - damage), static_cast<s16>(0));
         if (old > 0 && pouch->hp <= 0) {
             // Which way Mario faced, for the game over scene.
-            if (pouch->gameoverNoCheck) {
+            if (pouch->inBattle) {
                 pouch->gameoverIsLeft = false;
             } else if (g_Manager != nullptr && g_Manager->find("mario") != nullptr) {
                 pouch->gameoverIsLeft = g_Manager->find("mario")->m_Direction.isLeft();
@@ -4230,7 +4230,7 @@ void Player::updateHit() {
         }
         math::Vec3 target = m_SystemCtrl->prevPos;
         math::Vec3 now = m_SystemCtrl->pos;
-        if (m_SystemCtrl->reserved_1c1) {
+        if (m_SystemCtrl->followSlowly) {
             m_SystemCtrl->pos.set_x(now.get_x() + 0.2f * (target - now).get_x());
             f32 nowZ = m_SystemCtrl->pos.get_z();
             m_SystemCtrl->pos.set_z(nowZ + (m_SystemCtrl->prevPos.get_z() - nowZ) * 0.2f);

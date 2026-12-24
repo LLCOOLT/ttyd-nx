@@ -7,9 +7,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-data::ENTRYUNIT karon_entry_honenoko = {"ホネノコ", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT karon_entry_honenoko = {"ホネノコ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
-data::ENTRYUNIT entry_karon = {"カロン", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT entry_karon = {"カロン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA karon_data_table[] = {

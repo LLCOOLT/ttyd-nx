@@ -117,11 +117,19 @@ const s32 ACTION_TYPE_COUNT = 20;
 // NPC's own mode (Npc::m_ActionStopMode).
 const s32 ACTION_STOP_DEFAULT = 0x10;
 
-// Bits of Chr::m_StatusFlags that the NPC states change.
-const u32 NPC_STATUS_DRAW = 0x20;         // cleared when the Draw state is entered
-const u32 NPC_STATUS_TALKABLE = 0x8;      // cleared when the Talkable state is left
-const u32 NPC_STATUS_TALKING = 0x10;      // set by the Talking state's enter, cleared by its exit
-const u32 NPC_STATUS_ESCAPED = 0x10000;   // set when the Escaped state is entered
+// Bits of Npc::m_ActionFlags (the script constants npc::ACTION_*).
+const s32 NPC_ACTION_TALK = 1 << 0;
+const s32 NPC_ACTION_SEARCH = 1 << 1;
+const s32 NPC_ACTION_STAMP_TOLERANCE = 1 << 2;
+const s32 NPC_ACTION_HAMMER_TOLERANCE = 1 << 3;
+const s32 NPC_ACTION_MUTEKI_NO_HIT = 1 << 4;
+const s32 NPC_ACTION_MUTEKI_FORCE_NOTIFY = 1 << 6;
+
+// Npc::m_EventStateType (the script constants npc::EventStateType_*): what beginEvent does with the main action.
+const s32 EVENT_STATE_NONE = 0;
+const s32 EVENT_STATE_PAUSE = 1;
+const s32 EVENT_STATE_STOP = 2;
+const s32 EVENT_STATE_THROUGH = 3;
 
 // Bits of Npc::m_MapCheckFlags.
 const u16 MAP_CHECK_SIDE = 0x1;   // Npc::setCheckToHitMapSide
@@ -176,7 +184,11 @@ public:
 static_assert(sizeof(NpcStateManager) == 0x48, "NpcStateManager layout");
 static_assert(offsetof(NpcStateManager, m_Npc) == 0x40, "NpcStateManager layout");
 
-// Npc::m_ExitReason values that pick a state of their own (changeStateExit).
+// Npc::m_ExitReason (the script constants npc::ExitReason_*; the dash attack's has none). The two attacks pick a
+// state of their own (changeStateExit).
+const s32 EXIT_REASON_NONE = 0;
+const s32 EXIT_REASON_BATTLE = 1;
+const s32 EXIT_REASON_PARENT_DEAD = 2;
 const s32 EXIT_REASON_FIRST_ATTACK = 3;
 const s32 EXIT_REASON_DASH_ATTACK = 4;
 
@@ -204,11 +216,11 @@ struct NpcData {
     f32 viewTop;     // 0x44
     f32 viewBottom;  // 0x48
     bool floating;   // InitFloating
-    bool actionFlag4d;  // 0x4d
-    bool actionFlag4e;  // 0x4e
+    bool stampTolerance;   // 0x4d: gives NPC_ACTION_STAMP_TOLERANCE
+    bool hammerTolerance;  // 0x4e: gives NPC_ACTION_HAMMER_TOLERANCE
     u8 pad_4f;
-    s32 battleParam50;  // 0x50
-    s32 battleParam54;  // 0x54
+    s32 reserved_50;  // 0x50
+    s32 reserved_54;  // 0x54
     s32 attackPower;  // GetAttackPower
     u8 pad_5c[0x60 - 0x5c];
     const char* fieldExitItemSet;  // 0x60 (GetFieldExitItemSet)
@@ -427,7 +439,7 @@ inline bool IsHeld(const as::Context* context) {
            (context->m_Flags & 0xf) != 0;
 }
 
-// Npc::m_EncountFlags: the first-strike badges never skip the NPC's battle.
+// BattleSetData::m_Flags: the first-strike badges never skip the NPC's battle.
 const u32 NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP = 0x10000000;
 
 /** An NPC or an enemy of the field. */
@@ -567,7 +579,6 @@ public:
     void removeChild(Npc* child);
     void setBattleSetIdDirect(std::string battleSetId);
 
-    /** Draft declarations. */
     Npc(Manager* manager);
     void updateVisibility() override;         // slot 3
     void updateMove() override;               // slot 5
@@ -618,7 +629,7 @@ public:
     bool m_PauseMainByTalkable;   // 0xf71
     bool m_DeleteOnEscaped;       // 0xf72
     bool m_DeleteOnDefeat;        // 0xf73
-    s32 m_UnusedF74;              // 0xf74: only the constructor touches it
+    s32 reserved_f74;             // 0xf74: only the constructor touches it
     bool m_FreeFallDisabled;      // 0xf78
     bool m_EncountAnimDisabled;   // 0xf79
     bool m_LowerCheckDisabled;    // 0xf7a: postCollision leaves the floor out
@@ -682,18 +693,18 @@ public:
     s32 m_ExitReason;             // 0x22ac
     s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs, else 0
     s32 m_TalkablePhase;          // 0x22b4: 0 on entering Talkable, then 1 and 2 as its update follows the player
-    s32 m_BattleParam50;          // 0x22b8 (NpcData::0x50)
-    s32 m_BattleParam54;          // 0x22bc (NpcData::0x54)
+    s32 reserved_22b8;            // 0x22b8: a copy of NpcData::reserved_50
+    s32 reserved_22bc;            // 0x22bc: a copy of NpcData::reserved_54
     f32 m_WalkMoveSpeed;          // 0x22c0
     f32 m_ChaseMoveSpeed;         // 0x22c4
     f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground
-    s32 m_Unused22cc;             // 0x22cc: only the constructor touches it (-1)
+    s32 reserved_22cc;            // 0x22cc: only the constructor touches it (-1)
     s32 m_ActionFlags;            // 0x22d0
-    u32 m_Unused22d4;             // 0x22d4: only the constructor touches it (0x120fc3f)
+    u32 reserved_22d4;            // 0x22d4: only the constructor touches it (0x120fc3f)
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
     u8 pad_22da[0x22e0 - 0x22da];
     gmap::Gmap* m_Gmap;  // 0x22e0
-    s32 m_Unused22e8;    // 0x22e8: only the constructor touches it
+    s32 reserved_22e8;    // 0x22e8: only the constructor touches it
     // The state machine (RTTI wld::fld::npc::NpcStateManager), 0x22f0.
     base::StateManager<Npc, NpcStateId>* m_StateMachine;
     res::ResHandle m_Script;  // 0x22f8: the NPC's script (entry)
@@ -715,9 +726,9 @@ public:
     NpcHandle m_UnusedNpc;        // 0x2390: only the constructor touches it
     f32 m_ReactionCooldown;       // 0x23b0
     // 0x23b4: only the constructor touches these.
-    s32 m_Unused23b4[4];
-    bool m_Unused23c4;
-    bool m_Unused23c5;
+    s32 reserved_23b4[4];
+    bool reserved_23c4;
+    bool reserved_23c5;
 };
 static_assert(sizeof(Npc) == 0x23d0, "Npc layout");
 static_assert(offsetof(Npc, m_PrevMotion) == 0xf48, "Npc layout");
@@ -725,7 +736,7 @@ static_assert(offsetof(Npc, m_ViewLineDisabled) == 0xf80, "Npc layout");
 static_assert(offsetof(Npc, m_Dispos) == 0x1100, "Npc layout");
 static_assert(offsetof(Npc, m_DisposStringPos) == 0x1280, "Npc layout");
 static_assert(offsetof(Npc, m_WalkMoveSpeed) == 0x22c0, "Npc layout");
-static_assert(offsetof(Npc, m_Unused23b4) == 0x23b4, "Npc layout");
+static_assert(offsetof(Npc, reserved_23b4) == 0x23b4, "Npc layout");
 
 /** The script type npc::Handle: wld/fld/handles.h. Its constructors: */
 inline NpcHandle::NpcHandle(Npc* npc) : Handle<Npc>(npc) {}

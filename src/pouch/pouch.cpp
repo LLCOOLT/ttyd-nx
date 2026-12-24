@@ -1498,7 +1498,7 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     frameTicks = 0;
     gameTime = nn::os::GetSystemTick().m_Value;
     fieldTime = 0;
-    fieldTimeChecked = 0;
+    fieldTimeNoBattle = 0;
     statusBlinkTime = 60;
     badgeshop::Init();
     johoya::g_Data.m_ReadFlags = reinterpret_cast<johoya::Flags*>(&g_PouchData->johoyaSaveData);
@@ -1538,7 +1538,7 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     s16 oldHp = hp;
     hp = maxHp;
     if (oldHp > 0 && maxHp < 1) {
-        if (gameoverNoCheck) {
+        if (inBattle) {
             gameoverIsLeft = false;
         } else if (wld::fld::player::g_Manager != nullptr &&
                    wld::fld::player::g_Manager->find("mario") != nullptr) {

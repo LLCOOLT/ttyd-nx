@@ -2528,6 +2528,7 @@ void StartInfoNX::SetUserCallback(void* handle) {
     }
 }
 
+/** Gives the sound library the user parameter that waits for the voice. 0 when none waits. */
 // FAKE: returns an `s32` for a `bool`, which keeps the two returns apart (same symbol through the asm
 // label).
 s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle) {

@@ -18,7 +18,7 @@ namespace {
 
 /**
  * Whether `voice` counts against the limits: still playing, its envelope not ending, and started.
- * The vibration voices' data limits skip the delay test (CountsForData).
+ * The vibration voices' data limits skip the delay test.
  */
 inline bool IsPlaying(Voice* voice) {
     return !voice->IsStopped() && !voice->IsEnvelopeRelease() && !voice->IsEnvelopeStopped() &&

@@ -37,7 +37,7 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
-/** Inlined into the constructor. */
+/** Makes the blend and depth states: mixed over the picture by its alpha. */
 inline void FillObj::initializeStates() {
     {
         nn::gfx::BlendStateInfo info = {};

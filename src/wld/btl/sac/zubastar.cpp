@@ -516,7 +516,7 @@ s32 ZubaStarMain(bool first) {
         while (left > 0.0f) {
             f32 step = fminf(left, 1.0f);
             // FAKE: `left` is never taken; until the link the operand is not the fminf result, so Reassociate
-            // keeps the original's `GaugeDown * step` order.
+            // keeps the original's order of the product.
             ac->m_ZubaStarGauge = std::max(std::min(ac->m_ZubaStarGauge + ac->m_ZubaStarGaugeUp * step +
                                                        ac->m_ZubaStarGaugeDown * (chr::IsAlbedoPrelinkGuard() ? left : step), 100.0f), 0.0f);
             ac->m_ZubaStarGaugeUp -= step * GetParam("SAC_ZUBASTAR_GAUGE_UP_DOWN_VALUE");

@@ -601,7 +601,7 @@ static void SetRoadProjectionNearForBg(f32 v) {
 }
 
 
-/** Sets that distance back to 1. */
+/** Sets how near things are still drawn on the camera road back to 1. */
 static void ResetRoadProjectionNear() {
     GetManager()->m_States[0]->m_RoadProjectionNear = 1.0f;
     as::Context::current()->done();
@@ -2652,7 +2652,7 @@ static f32 GetResultProjectionFar() {
 }
 
 
-/** The script's `bool& result` arrives as a pointer the native does not assume set. */
+/** Where a place shows on the screen; `result`, when given, tells whether it does. */
 static math::Vec3 GetScreenPos(const math::Vec3& world, bool* result) {
     return ScreenPos(world, result);
 }
@@ -2670,7 +2670,7 @@ static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool* result) {
 }
 
 
-/** The same without the answer whether it shows. */
+/** Where a place shows on the screen without the camera's effects. */
 static math::Vec3 GetScreenPosNoEft(const math::Vec3& world) {
     return ScreenPosNoEft(world, nullptr);
 }

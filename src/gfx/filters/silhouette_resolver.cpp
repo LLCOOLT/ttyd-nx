@@ -23,7 +23,6 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     m_Target = m_Manager->findColorBuffer("full_r8g8b8a8");
     m_Shader = std::make_shared<Shader>("filter", "silhouette_resolver");
     m_Shader->selectProgram();
-    // The lambda's call operator:
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
     });

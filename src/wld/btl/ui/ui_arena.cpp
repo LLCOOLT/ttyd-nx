@@ -103,6 +103,7 @@ inline s32 CheckWaitTurn(u32 turn, u32 last, u32 first, s32 n) {
     return (early || late) && acted ? RULE_BROKEN : RULE_OPEN;
 }
 
+/** How many actions Mario has taken in this battle. */
 // FAKE: always_inline: main inlines both sums (as in act_record.cpp); plain inline keeps MarioActions a call.
 __attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +

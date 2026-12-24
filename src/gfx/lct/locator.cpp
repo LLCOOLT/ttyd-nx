@@ -144,6 +144,7 @@ void Locator::updateFromBone() {
     }
 }
 
+/** The bounds of the locator's shape: the kept ones, or worked out from the model. */
 // FAKE: noinline: the original calls it out of line from msg::Message::addText and statePrint, which would
 // inline it otherwise.
 __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* min,
@@ -156,6 +157,7 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
     }
 }
 
+/** The same bounds as getShapeBounds. */
 // FAKE: getShapeBounds without the noinline: inlined into TextPane::draw at the link.
 void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
@@ -180,6 +182,7 @@ Locator* Manager::find(const char* name) {
     return add(boneIndex);
 }
 
+/** The index of the bone called `name`, -1 when the skeleton has none. */
 // FAKE: noinline: the original calls it out of line; clang would inline it.
 // (smaller than the original, or another shape).
 __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
@@ -190,6 +193,7 @@ __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton
     return dic->FindIndex(name);
 }
 
+/** The locator of bone `boneIndex`; it is made if there is none yet. */
 // FAKE: noinline: the original calls it out of line from FindLocator.
 __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);

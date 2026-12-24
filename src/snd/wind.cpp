@@ -303,7 +303,7 @@ void Wind::UpdateElement(Element* element) {
         if (voice == nullptr) {
             return;
         }
-        voice->SetFlags(8);
+        voice->SetFlags(VOICE_FLAG_ENV_PLACE);
         element->m_Range = voice->GetMaxDistance();
         if (!(pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f)) {
             voice->SetPos(element->m_Pos);
@@ -409,7 +409,7 @@ void Wind::UpdateElement(Element* element) {
             element->m_Voice = se::PlayPos("wind", element->m_Name, element->m_Pos, Fade(0.0f), 0.0f, 1.0f);
             Voice* restarted = element->m_Voice.Get<Voice>();
             if (restarted != nullptr) {
-                restarted->SetFlags(8);
+                restarted->SetFlags(VOICE_FLAG_ENV_PLACE);
                 element->m_Range = restarted->GetMaxDistance();
             }
         }

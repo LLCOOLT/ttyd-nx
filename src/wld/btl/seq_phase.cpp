@@ -1,7 +1,6 @@
 // The battle's sequence around the phases (after GameCube TTYD's battle_seq.c): the set-up and
 // the end of the battle, the first process of a phase, the waits for the units' events and the
-// start and the frame of the command input. Inside the code the unit list calls
-// wld/btl/ui/ui_model.
+// start and the frame of the command input.
 
 #include <math.h>
 
@@ -135,8 +134,8 @@ extern const char* PARTY_WEAPON_PBM_FIRST;
 const s32 BTLSEQ_INIT_START = 0x1000000;
 const s32 BTLSEQ_INIT_UNIT_SETUP = 0x1000001;
 const s32 BTLSEQ_INIT_WAIT_INIT_EVENT = 0x1000002;
-const s32 BTLSEQ_INIT_3 = 0x1000003;
-const s32 BTLSEQ_INIT_4 = 0x1000004;
+const s32 BTLSEQ_INIT_STEP_3 = 0x1000003;
+const s32 BTLSEQ_INIT_STEP_4 = 0x1000004;
 const s32 BTLSEQ_INIT_END = 0x1000005;
 // BattleWork::m_SeqFirstAct's first step, and m_SeqStage's after the set-up.
 const s32 BTLSEQ_FIRST_ACT_START = 0x2000000;
@@ -147,8 +146,6 @@ const f32 PINCH_SOUND_INTERVAL = 60.0f;
 
 
 
-// AudienceWork::m_BaseFlags bit of the lecture on the X button. Guess: named after its one use.
-const u32 AUDIENCE_BASE_FLAG_LECTURE_X = 0x400000;
 
 static void MakePhaseEventTable();
 
@@ -224,7 +221,6 @@ const u32 PAD_KEY_LEFT = BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT;
 const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
 const u32 BTLPAD_HOLD_INTERRUPT_WAIT =
     BTLPAD_STICK_RIGHT | BTLPAD_STICK_LEFT | BTLPAD_A | BTLPAD_PAD_RIGHT | BTLPAD_PAD_LEFT;
-const u32 BATTLEFLAG_COMMAND_SHORTCUT_DIRECT = 0x1000;
 
 /** Opens or closes the action command's help window, unless it is already in `state`. */
 inline void SetACHelpDisp(s32 state, bool closing) {
@@ -467,7 +463,7 @@ void CommandWork::startCommandInput() {
 
     // In the lecture of the X button, the audience attack waits as the lecture's data asks.
     AudienceWork* audience = g_BattleWork->m_Audience;
-    if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_LECTURE_X) {
+    if (audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW_RIN_COMMAND) {
         g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND;
         ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
         attack->m_State = 1;
@@ -507,7 +503,7 @@ bool CommandWork::commandInput() {
         }
     }
 
-    if (g_BattleWork->m_Audience->m_BaseFlags & AUDIENCE_BASE_FLAG_MULTI_ITEM) {
+    if (g_BattleWork->m_Audience->m_BaseFlags & audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL) {
         m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
 #if TTYD_VERSION >= 101
         // 1.0.1 clears the one-shot event flag here.
@@ -543,8 +539,8 @@ bool CommandWork::commandInput() {
     while (true) {
         switch (m_State) {
         case 0:
-            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_DIRECT) {
-                g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_DIRECT;
+            if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_RESTART_TARGET_SELECT) {
+                g_BattleWork->m_BattleFlags &= ~BATTLE_FLAG_RESTART_TARGET_SELECT;
                 selectWeaponDecide(m_ActKind, 0);
                 BeginWeaponTargetSelect(this, false);
                 break;
@@ -1519,13 +1515,13 @@ void CommandWork::seqInit() {
         if (!done) {
             return;
         }
-        wp->m_SeqInit = BTLSEQ_INIT_3;
+        wp->m_SeqInit = BTLSEQ_INIT_STEP_3;
         return;
     }
-    case BTLSEQ_INIT_3:
-        wp->m_SeqInit = BTLSEQ_INIT_4;
+    case BTLSEQ_INIT_STEP_3:
+        wp->m_SeqInit = BTLSEQ_INIT_STEP_4;
         return;
-    case BTLSEQ_INIT_4:
+    case BTLSEQ_INIT_STEP_4:
         wp->m_SeqInit = BTLSEQ_INIT_END;
         return;
     case BTLSEQ_INIT_END:
@@ -2795,29 +2791,29 @@ void CommandWork::seqEnd() {
             break;
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT_DEBUG) {
-            info->m_Result = 4;
+            info->m_Result = BATTLERESULT_ESCAPE;
         } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT) {
-            info->m_Result = 5;
+            info->m_Result = BATTLERESULT_INTERRUPT;
         } else if (g_BattleWork->m_Alliances[myBelong].m_Defeated) {
-            info->m_Result = 3;
+            info->m_Result = BATTLERESULT_LOSE;
         } else if (g_BattleWork->m_Alliances[otherBelong].m_Defeated) {
-            info->m_Result = 1;
+            info->m_Result = BATTLERESULT_WIN;
             pouch::g_PouchData->escapeRate = 0;
         } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_ESCAPE) {
-            info->m_Result = 4;
+            info->m_Result = BATTLERESULT_ESCAPE;
         }
 
         switch (info->m_Result) {
-        case 1:
+        case BATTLERESULT_WIN:
             AddAudienceForEnemyLevels();
             g_BattleWork->m_SeqEnd = 0x7000007;
             RunKouraDeleteEvent();
             ::ui::hud::StatusHpDefault();
             break;
-        case 3:
+        case BATTLERESULT_LOSE:
             g_BattleWork->m_SeqEnd = 0x7000002;
             break;
-        case 4:
+        case BATTLERESULT_ESCAPE:
             RunBattleEndEvents();
             g_BattleWork->m_SeqEnd = 0x7000025;
             g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
@@ -2868,7 +2864,7 @@ void CommandWork::seqEnd() {
         f32 slowFade = snd::data::GetDefineData("SND_FADE_SLOW")->value.f;
         snd::g_Battle->Stop(slowFade);
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-        // The STG9_00 step before the current one.
+        // The step before STG9_00.
         s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
                                                              pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
                             ->m_Data -
@@ -2907,7 +2903,7 @@ void CommandWork::seqEnd() {
         }
         KillEventVal(CopyContextHandle(m_LvupEventContext));
         m_LvupEventContext.reset();
-        g_BattleWork->m_BattleFlags |= BATTLE_FLAG_UNINTERRUPTIBLE;
+        g_BattleWork->m_BattleFlags |= BATTLE_FLAG_TIME_UP;
         g_BattleWork->m_SeqEnd = 0x7000005;
         break;
     }
@@ -2917,7 +2913,7 @@ void CommandWork::seqEnd() {
             if (pouch::g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
                 pouch::g_PouchData->countDown.state = 2;
             }
-            info->m_Result = 3;
+            info->m_Result = BATTLERESULT_LOSE;
             wld::fld::g_Manager->m_RequestGameOver = true;
             wld::fld::g_Manager->m_GameOverFrame = 1;
         }
@@ -3748,7 +3744,7 @@ void CommandWork::seqEnd() {
         }
         StopBattleFanfareInline();
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-        // The STG9_00 step before the current one.
+        // The step before STG9_00.
         s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
                                                              pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
                             ->m_Data -

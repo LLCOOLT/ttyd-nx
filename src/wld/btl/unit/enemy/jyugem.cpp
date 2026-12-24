@@ -7,7 +7,8 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-data::ENTRYUNIT entry_togezo = {"トゲゾー", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT entry_togezo = {"トゲゾー", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA jyugem_data_table[] = {

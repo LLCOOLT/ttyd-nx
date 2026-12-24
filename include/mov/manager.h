@@ -148,7 +148,7 @@ public:
     s32 m_AudioTrack = -1;   // 0xa4
     bool m_IsEnded = false;  // 0xa8: set by eventThread
     snd::Handle m_SeHandle;  // 0xb0: stopped with the movie
-    movie::DecoderEvents m_VideoEvents;  // 0xc0: point at m_VideoDecoderEvents
+    movie::DecoderEvents m_VideoEvents;  // 0xc0: point at the four decoder events below
     MovieEvent m_VideoDecoderEvent0;     // 0xe0
     MovieEvent m_VideoDecoderEvent1;
     MovieEvent m_VideoDecoderEvent2;

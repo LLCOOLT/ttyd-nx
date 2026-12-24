@@ -60,7 +60,7 @@
 #include "wld/res/res_texture.h"
 #include "gfx/scene_obj.h"
 
-#include "hud/win_menu.h"
+#include "win_menu.h"
 
 namespace ui {
 namespace hud {
@@ -1792,6 +1792,7 @@ static std::string winSortButtonName(s32 count, s32 index) {
 
 namespace {
 
+/** Closes the sort window, with its sound. */
 // FAKE: always_inline: shared body inlined into winSortCheck while winSortClose stays out of line.
 __attribute__((always_inline)) inline void SortCloseBody() {
     Layer* sort = g_Manager->findBind("Wdw_Sort");
@@ -1803,6 +1804,7 @@ __attribute__((always_inline)) inline void SortCloseBody() {
 
 }  // namespace
 
+/** Closes the sort window. */
 // FAKE: noinline: main keeps winSortClose out of line in winItemMain/winLogMain/ winBadgeMain, while
 // winSortCheck still inlines SortCloseBody.
 __attribute__((noinline)) void winSortClose(WinWork* wp) {

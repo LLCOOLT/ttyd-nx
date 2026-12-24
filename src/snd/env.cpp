@@ -295,7 +295,7 @@ void Env::UpdateGroup(Group* group) {
                         element->m_Voice =
                             se::Play("Env", element->m_Name, Fade(element->m_BGMFade), 0.0f, 1.0f, 0, 0x10001, 0);
                         if (Voice* voice = element->m_Voice.Get<Voice>()) {
-                            voice->SetFlags(8);
+                            voice->SetFlags(VOICE_FLAG_ENV_PLACE);
                             element->m_Range = voice->GetMaxDistance();
                         }
                     } else if (bgm::GetInstance()->IsActive()) {
@@ -408,7 +408,7 @@ void Env::UpdateGroup(Group* group) {
                                                 static_cast<s32>(time), 0x10001, 0);
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
                         voice->SetSpan(1.0f, 0.0f);
-                        voice->SetFlags(0x10);
+                        voice->SetFlags(VOICE_FLAG_ENV_GLOBAL);
                         element->m_Range = voice->GetMaxDistance();
                     }
                     element->m_Preparing = false;
@@ -432,7 +432,7 @@ void Env::UpdateGroup(Group* group) {
                     element->m_Voice = se::PlayPos("Env", element->m_Name, elementPos, Fade(element->m_Fade), 0.0f,
                                                    1.0f, static_cast<s32>(time), 0x10001, 0);
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
-                        voice->SetFlags(8);
+                        voice->SetFlags(VOICE_FLAG_ENV_PLACE);
                         element->m_Range = voice->GetMaxDistance();
                     }
                     element->m_Preparing = false;
@@ -460,7 +460,7 @@ void Env::UpdateGroup(Group* group) {
                                                            1.0f, 0, 0x10001, 0);
                             voice = element->m_Voice.Get<Voice>();
                             if (voice != nullptr) {
-                                voice->SetFlags(8);
+                                voice->SetFlags(VOICE_FLAG_ENV_PLACE);
                                 element->m_Range = voice->GetMaxDistance();
                             }
                             element->m_Stopped = false;
@@ -688,7 +688,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                     element->m_Voice = se::Prepare("Env", name, Fade(fade), 0.0f, 1.0f, 0, 0x10001, 0);
                     if (Voice* voice = element->m_Voice.Get<Voice>()) {
                         voice->SetSpan(1.0f, 0.0f);
-                        voice->SetFlags(0x10);
+                        voice->SetFlags(VOICE_FLAG_ENV_GLOBAL);
                         element->m_Range = voice->GetMaxDistance();
                         voice->SetEnvVolume(0.0f, 0.0f);
                     }
@@ -705,8 +705,8 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                         element->m_Voice = se::Prepare("Env", name, Fade(fade), 0.0f, 1.0f, 0, 0x10001, 0);
                         if (Voice* voice = element->m_Voice.Get<Voice>()) {
                             voice->SetSpan(1.0f, 0.0f);
-                            voice->SetFlags(0x10);
-                            voice->SetOption(14, 1);
+                            voice->SetFlags(VOICE_FLAG_ENV_GLOBAL);
+                            voice->SetOption(data::VoiceBuffer::OPTION_KEEP_ON_EXIT, 1);
                             element->m_Range = voice->GetMaxDistance();
                             voice->SetEnvVolume(0.0f, 0.0f);
                         }
@@ -721,7 +721,7 @@ void Env::AddElement(Group* group, const char* name, Element* element, const Han
                 element->m_Voice = se::PreparePos("Env", name, elementPos, Fade(fade), 100.0f, 1.0f, 0,
                                                   0x10001, 0);
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
-                    voice->SetFlags(8);
+                    voice->SetFlags(VOICE_FLAG_ENV_PLACE);
                     element->m_Range = voice->GetMaxDistance();
                     voice->SetEnvVolume(0.0f, 0.0f);
                 }
@@ -901,7 +901,7 @@ void Env::PlayElement(const char* name) {
                 element->m_Voice = se::Play("Env", element->m_Name, Fade(element->m_Fade), 0.0f, 1.0f, 0, 0x10001, 0);
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
                     voice->SetSpan(1.0f, 0.0f);
-                    voice->SetFlags(0x10);
+                    voice->SetFlags(VOICE_FLAG_ENV_GLOBAL);
                     element->m_Range = voice->GetMaxDistance();
                 }
             } else {
@@ -910,7 +910,7 @@ void Env::PlayElement(const char* name) {
                 element->m_Voice = se::PlayPos("Env", element->m_Name, elementPos, Fade(element->m_Fade), 100.0f,
                                                1.0f, 0, 0x10001, 0);
                 if (Voice* voice = element->m_Voice.Get<Voice>()) {
-                    voice->SetFlags(8);
+                    voice->SetFlags(VOICE_FLAG_ENV_PLACE);
                     element->m_Range = voice->GetMaxDistance();
                 }
             }

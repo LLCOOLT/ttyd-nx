@@ -324,7 +324,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 s16 newHp = std::min<s16>(gained, limit);
                 pouch->hp = newHp;
                 if (oldHp > 0 && newHp <= 0) {
-                    if (pouch->gameoverNoCheck) {
+                    if (pouch->inBattle) {
                         pouch->gameoverIsLeft = false;
                     } else if (wld::fld::player::g_Manager != nullptr &&
                                wld::fld::player::g_Manager->find("mario") != nullptr) {

@@ -1663,7 +1663,7 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
     bool paused = true;
     if (!field->m_InBattle) {
         if (static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 && !field->m_BattleStarting) {
-            paused = pouch::g_PouchData->gameoverNoCheck;
+            paused = pouch::g_PouchData->inBattle;
         }
     }
     // The status window opening holds the reaction back, unless the window is hidden.
@@ -2757,7 +2757,7 @@ void BattleWork::start() {
         s16 prevHp = pouch->hp;
         pouch->hp = pouch->maxHp;
         if (prevHp >= 1 && pouch->maxHp <= 0) {
-            if (!pouch->gameoverNoCheck) {
+            if (!pouch->inBattle) {
                 if (fld::player::g_Manager != nullptr && fld::player::GetMario() != nullptr) {
                     pouch->gameoverIsLeft = fld::player::GetMario()->m_Direction.isLeft();
                 } else {
@@ -2968,7 +2968,7 @@ void BattleWork::end() {
                 hasItem = true;
             }
         }
-        if (g_BattleWork->m_FieldBattleInfo->m_Result == 1 && !hasItem) {
+        if (g_BattleWork->m_FieldBattleInfo->m_Result == BATTLERESULT_WIN && !hasItem) {
             m_FieldBattleInfos[m_FieldBattleInfoIndex] = *m_FieldBattleInfo;
             m_FieldBattleInfos[m_FieldBattleInfoIndex].m_BattleSetData =
                 *m_FieldBattleInfo->m_SetData;
@@ -2989,8 +2989,10 @@ void BattleWork::end() {
     m_Running = false;
 }
 
-static data::ENTRYUNIT s_MarioEntryUnit = {"マリオ", 0, 0x4000002, math::Vec3(-100.0f, 0.0f, -5.0f)};
-static data::ENTRYUNIT s_SystemEntryUnit = {"システム", 0, 0x4000002, math::Vec3(0.0f, 0.0f, 0.0f)};
+static data::ENTRYUNIT s_MarioEntryUnit = {"マリオ", unit::BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_PLAYER,
+    math::Vec3(-100.0f, 0.0f, -5.0f)};
+static data::ENTRYUNIT s_SystemEntryUnit = {"システム", unit::BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_PLAYER,
+    math::Vec3(0.0f, 0.0f, 0.0f)};
 /** The partners' entries. */
 extern data::ENTRYUNIT g_PartyEntryUnits[PARTY_KEEP_MAX];
 
@@ -3664,7 +3666,7 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
     fld::Manager* field = fld::g_Manager;
     if (field != nullptr && !field->m_InBattle &&
         static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 && !field->m_BattleStarting &&
-        !pouch::g_PouchData->gameoverNoCheck) {
+        !pouch::g_PouchData->inBattle) {
         return false;
     }
     f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_TALKING")->value.f;

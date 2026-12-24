@@ -175,7 +175,7 @@ public:
     // The slide's friction, below and from m_SlideFastSpeed (postCollisionCommon puts one in m_Friction).
     f32 m_SlideFriction = 6.0f;       // 0x16c
     f32 m_SlideFrictionFast = 14.0f;  // 0x170
-    s32 m_SlideHistoryMax = 3;        // 0x174: the frames Player::m_SlideHistory keeps
+    s32 m_SlideHistoryMax = 3;        // 0x174: the frames Player::m_PosHistory keeps
     f32 m_SlideFastSpeed = 0.1f;      // 0x178
     s32 m_IceSpeedCurve = 0;          // 0x17c: the curve the move speed takes on ice (intplGetValue)
     s32 m_MoveHistoryMax = 6;         // 0x180: the frames Player::m_MoveHistory keeps

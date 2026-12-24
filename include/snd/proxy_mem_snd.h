@@ -186,7 +186,7 @@ public:
     ~Sound3DEngineGogoS() override {}
     /**
      * The toolkit's calculation, with the distance to the listener scaled by the actor's rate when
-     * GogoS::m_Flag524 is set.
+     * GogoS::m_ScalesDistance is set.
      */
     void UpdateAmbientParam(nn::atk::SoundAmbientParam* out, const nn::atk::Sound3DManager* manager,
                             const nn::atk::Sound3DParam* actor, u32 soundId,

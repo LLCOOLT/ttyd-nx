@@ -88,6 +88,7 @@ __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UICaption::GetStaticType,
 };
 
+/** Nothing calls this. */
 // FAKE: a second module that constructs the model handle, so that the UI units reach its vtable through the
 // GOT as in main (the handle's vtable is emitted with the field's map objects there).
 __attribute__((used)) static void ConstructModelHandle(void* handle) {
@@ -98,6 +99,7 @@ __attribute__((used)) static void ConstructModelHandle(void* handle) {
 }  // namespace btl
 }  // namespace wld
 
+/** The type of a model handle. */
 // FAKE: no caller: a second copy of the function's static, so that the one in mobj.cpp is reached through the
 // GOT, as in main.
 __attribute__((visibility("hidden"))) const void* GetModelHandleTypeInfo() {

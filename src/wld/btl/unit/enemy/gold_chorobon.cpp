@@ -7,7 +7,8 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-data::ENTRYUNIT entry_chorogun = {"しゅうだんチョロボン", 1, 0x4000004, math::Vec3(75.0f, 0.0f, 0.0f)};
+data::ENTRYUNIT entry_chorogun = {"しゅうだんチョロボン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(75.0f, 0.0f, 0.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA gold_chorobon_data_table[] = {

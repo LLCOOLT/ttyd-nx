@@ -42,15 +42,13 @@ const s32 AUDIENCE_ITEM_MAX = 100;
 const s32 AUDIENCE_GUEST_MAX = 4;
 // The number of member statuses mainMemberStatus runs an event for.
 const s32 AUDIENCE_STATUS_NUM = 28;
-// The bit of AudienceWork::m_BaseFlags that stops the audience's items and AP sources.
-const u32 AUDIENCE_BASE_FLAG_STOP = 0x20000;
 const s32 AUDIENCE_EVENT_MAX = 16;
 // The events whose chance grows each turn (AudienceWork::m_TurnEventRates, requestTurnEvents).
 const s32 AUDIENCE_TURN_EVENT_NUM = 16;
 // The bit of AudienceWork::m_BaseFlags requestTurnEvents sets instead when the battle's turn
-// was reset (BATTLEFLAG_TURN_RESET).
-const u32 AUDIENCE_BASE_FLAG_TURN_RESET = 0x200000;
-// The event requestLeaveEvent adds (AudienceWork::m_EventKinds).
+// was reset (BATTLEFLAG_TURN_RESET). The other bits are the scripts' audience::BATTLE_AUDIENCEBASE_FLAG_*.
+const u32 AUDIENCE_BASE_FLAG_TURN_RESET = 1u << 21;
+// The event of members leaving (AudienceWork::m_EventKinds).
 const s32 AUDIENCE_EVENT_LEAVE = 5;
 // The event declareACBad adds when the attack was a hammer's.
 const s32 AUDIENCE_EVENT_HAMMER = 7;
@@ -387,29 +385,18 @@ static_assert(sizeof(AudienceItem) == 0xe0, "AudienceItem layout");
 static_assert(offsetof(AudienceItem, m_TargetUnit) == 0x60, "AudienceItem layout");
 static_assert(offsetof(AudienceItem, m_Sound) == 0xd0, "AudienceItem layout");
 
-// AudienceWork::m_BaseFlags: the audience is not drawn (btl::sac::aud_set_draw).
-const u32 AUDIENCE_BASE_FLAG_NO_DRAW = 1u << 17;
-// AudienceWork::m_BaseFlags: BATTLEFLAG_COMMAND as it was on the last frame.
-const u32 AUDIENCE_BASE_FLAG_COMMAND = 1u << 16;
-// AudienceWork::m_BaseFlags: the reactions of the act (cleared when an act starts), the Punies'
-// escape to show at the end of the phase, and a Double or Triple Dip under way.
-const u32 AUDIENCE_BASE_FLAG_ACT_MASK = 0x1ff0;
-const u32 AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE = 0x8000;
-// The reactions of an act in AUDIENCE_BASE_FLAG_ACT_MASK (GameCube TTYD's AUDIENCE_FLAG_*; set
-// by the declare natives, read by perAct): the action command, the guard and the stylish moves
-// good or bad, the enemy damaged or not, an enemy defeated.
-const u32 AUDIENCE_BASE_FLAG_AC_GOOD = 0x10;
-const u32 AUDIENCE_BASE_FLAG_AC_BAD = 0x20;
-const u32 AUDIENCE_BASE_FLAG_GUARD_GOOD = 0x40;
-const u32 AUDIENCE_BASE_FLAG_GUARD_BAD = 0x80;
-const u32 AUDIENCE_BASE_FLAG_ACROBAT_GOOD = 0x100;
-const u32 AUDIENCE_BASE_FLAG_ACROBAT_BAD = 0x200;
-const u32 AUDIENCE_BASE_FLAG_ENEMY_DAMAGE = 0x400;
-const u32 AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE = 0x800;
-const u32 AUDIENCE_BASE_FLAG_KILL_ENEMY = 0x1000;
-// Star power was gained this act (perAct).
-const u32 AUDIENCE_BASE_FLAG_SP_GAINED = 0x2;
-const u32 AUDIENCE_BASE_FLAG_MULTI_ITEM = 0x800000;
+// AudienceWork::m_BaseFlags: the reactions of an act, cleared when an act starts: the action command, the
+// guard and the stylish moves good or bad, an enemy damaged or not, an enemy defeated. The declare natives
+// set them and perAct reads them.
+const u32 AUDIENCE_BASE_FLAG_ACT_MASK =
+    audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD |
+    audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_GUARD_AC_BAD |
+    audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD | audience::BATTLE_AUDIENCEBASE_FLAG_ACROBAT_BAD |
+    audience::BATTLE_AUDIENCEBASE_FLAG_DAMAGE | audience::BATTLE_AUDIENCEBASE_FLAG_NO_DAMAGE |
+    audience::BATTLE_AUDIENCEBASE_FLAG_KILL_ENEMY;
+// The audience takes part in a lecture: no tattle, items or reactions of its own.
+const u32 AUDIENCE_BASE_FLAG_LECTURE_MASK =
+    audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE | audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE;
 
 /**
  * The AP report of the audience (0x28 bytes; GameCube TTYD's StarPowerInfo): what an act earns
@@ -452,7 +439,7 @@ public:
     void mainMember();
     void mainSound();
     /**
-     * The two parts DispMain runs unless AUDIENCE_BASE_FLAG_STOP is set (GameCube TTYD's
+     * The two parts DispMain runs unless BATTLE_AUDIENCEBASE_FLAG_NO_DRAW is set (GameCube TTYD's
      * BattleAudienceDispAudience and DispItem): the members' models and the thrown items' models.
      */
     void dispAudience();

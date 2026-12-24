@@ -158,7 +158,7 @@ s32 KeepLeftMain() {
                         ac->m_OutputParams[2] = 2;
                         ac->m_ResultAC = 2;
                         ac->m_Result &= ~1;
-                        if (ac->m_Flag & 2) {
+                        if (ac->m_Flag & ACFLAG_STICKKEEPLEFT_LECTURE_SUCCESS) {
                             ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
                         }
                         goto next;
@@ -185,7 +185,8 @@ s32 KeepLeftMain() {
                     // Let go: on the star, or too early.
                     s32 result;
                     if (ac->m_KeepLeftLights == ac->m_Params[0] + 1) {
-                        if (!(ac->m_Flag & 2) && static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
+                        if (!(ac->m_Flag & ACFLAG_STICKKEEPLEFT_LECTURE_SUCCESS) &&
+                            static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
                             // Let go after the star's window closed.
                             result = 2;
                             goto lost;
@@ -195,7 +196,7 @@ s32 KeepLeftMain() {
                         ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
                         ac->m_Timer = 1003;
                         goto next;
-                    } else if (!(ac->m_Flag & 2)) {
+                    } else if (!(ac->m_Flag & ACFLAG_STICKKEEPLEFT_LECTURE_SUCCESS)) {
                         // Let go before the star.
                         result = 1;
                     lost:

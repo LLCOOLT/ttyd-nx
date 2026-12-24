@@ -1139,6 +1139,7 @@ static void CopyHandle(WinSlot& slot, const eft::Handle& handle) {
     std::memcpy(&slot, &handle, 0x14);
 }
 
+/** Fixes the sparkle `effect` to the locator "Lct_Eff" of the stone's model. */
 // FAKE: the sparkle-binding loops as a helper that takes the model handle by value. The handle is then a
 // call-argument temporary, which gets no lifetime markers, so the sound handle earlier in winLogStarStoneOpen
 // shares the effect handle's stack slot as in main. The caller reads the stone's model, then the effect
@@ -1301,6 +1302,7 @@ void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
     }
 }
 
+/** Moves the centre of the crystal star page to where its locator is. */
 // FAKE: noinline: main calls it out of line from winLogStarStoneMain.
 __attribute__((noinline)) void winLogStarStoneCenterUpdate(WinWork* wp) {
     Layer& page = g_WinModel.m_LogStarStone;
@@ -1595,7 +1597,7 @@ void winReInit(WinWork* wp) {
     for (s32 i = 0; i < 4; i++) {
         wp->sortTypes[i] = 0;
     }
-    wp->marioWork22c = 0;
+    wp->reserved_22c = 0;
     wp->marioWork0 = 0;
     wp->marioState = 0;
     wp->marioSkillWork = 0;

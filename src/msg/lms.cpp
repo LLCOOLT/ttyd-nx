@@ -85,6 +85,7 @@ s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     return LMSi_SearchLabelByName(&msg->common, msg->lbl1, label);
 }
 
+/** Text `index` of a message file, or null. */
 static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
     if (msg->txt2 == -1) {
         return nullptr;
@@ -96,6 +97,10 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
     return reinterpret_cast<const u8*>(table) + table[index + 1];
 }
 
+/**
+ * The length of text `index` in bytes without its end mark, -1 when there is no such text. A tag counts with
+ * its parameters.
+ */
 // FAKE: noinline: main calls it out of line from msg::Manager callers.
 __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
@@ -175,6 +180,7 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
     return static_cast<const s32*>(msg->common.blocks[msg->tsy1].data)[index];
 }
 
+/** The style index of the text called `label`, a negative number when there is no such text. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
@@ -227,6 +233,7 @@ static s32 LMS_GetAttrIndexByLabel(const LMS_ProjectBinary* prj, const char* lab
     return LMSi_SearchLabelByName(&prj->common, prj->alb1, label);
 }
 
+/** The name of entry `index` in the list of attribute `attr`, or null. */
 static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 attr, s32 index) {
     if (prj->ati2 == -1) {
         return nullptr;

@@ -58,9 +58,9 @@ CharacterBlend::CharacterBlend() {
     m_ScaleBlend = 0.0f;
     m_FollowAccel = 0.0f;
     m_FollowEnabled = true;
-    m_Enabled2 = true;
+    reserved_bd = true;
     m_Changed = false;
-    m_Enabled3 = false;
+    reserved_bf = false;
     m_PhaseBase = 0.0f;
     m_Phase = 0.0f;
     m_PrevPhase = 0.0f;

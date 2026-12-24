@@ -204,7 +204,7 @@ ObjHandle EntryHitCore(const as::string& name, const as::string& hit_name, CScri
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     return CasesManager()->entry(data);
 }
 
@@ -258,7 +258,7 @@ ObjHandle EntryMapHitCore(const as::string& name, const as::string& hit_name, CS
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -312,7 +312,7 @@ ObjHandle EntryHitBodyCore(const as::string& name, const as::string& hit_name, C
     data.m_Type = TYPE_BODY;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     ObjHandle handle = CasesManager()->entry(data);
     AddBodyPlaces(handle);
@@ -367,7 +367,7 @@ ObjHandle EntryCrossCenterXCore(const as::string& name, const as::string& hit_na
     data.m_Type = TYPE_BODY;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     ObjHandle handle = CasesManager()->entry(data);
     AddBodyPlaces(handle);
@@ -396,7 +396,7 @@ ObjHandle EntryReleaseCore(const as::string& name, const as::string& hit_name, C
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -423,7 +423,7 @@ ObjHandle EntryPushMsecCore(const as::string& name, const as::string& hit_name, 
     SetScript(data, context);
     data.m_Callback = nullptr;
     SetParam(data, new Check_HitObjPushMsec::Work(push_msec));
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -451,7 +451,7 @@ ObjHandle EntryMapReleaseCore(const as::string& name, const as::string& hit_name
     data.m_Type = hit_place;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -510,7 +510,7 @@ ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_n
     data.m_Func = func_name.c_str();
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -537,7 +537,7 @@ ObjHandle EntryPlayerPressedCore(const as::string& name, const as::string& hit_n
     data.m_Type = TYPE_PRESSED;
     SetScript(data, context);
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     as::Context::current()->done();
     return CasesManager()->entry(data);
 }
@@ -1227,7 +1227,7 @@ static void SetupCase(as::Context* context, EntryData& data, any_unique&& param,
         }
     }
     data.m_Callback = nullptr;
-    data.m_Flags = 0x1000;
+    data.m_Flags = 0x1000;  // FLG_CONTAINS_CHILD
     data.m_Count = 1;
     SetCaseCheck<T>(data, param, any_unique());
 }

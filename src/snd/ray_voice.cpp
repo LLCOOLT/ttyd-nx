@@ -108,7 +108,8 @@ void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 heig
     if (voice == nullptr) {
         return;
     }
-    if (!voice->IsOption(0x12) || pouch::g_PouchData->gameoverNoCheck || voice->IsOption(0x11)) {
+    if (!voice->IsOption(data::VoiceBuffer::OPTION_WALL_CHECK) || pouch::g_PouchData->inBattle ||
+        voice->IsOption(data::VoiceBuffer::OPTION_SILHOUETTE_LPF)) {
         return;
     }
     if (m_Count >= m_Max) {

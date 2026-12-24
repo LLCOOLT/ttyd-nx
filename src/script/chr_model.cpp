@@ -97,7 +97,7 @@ static void ForEachModel(ChrHandle handle, const std::function<void(DefaultObj*)
     wld::chr::ForEachModel(GetObject(handle), func);
 }
 
-/** Sets the colour drawn over the character's current render object, or over all of them. */
+/** Calls `func` with the character's current render object, if there is one. */
 static void ForCurrentModel(ChrHandle handle, const std::function<void(DefaultObj*)>& func) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -159,7 +159,7 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
     }
 }
 
-/** Removes that colour again. */
+/** Removes the colour drawn over a character, from its current render object or from all of them. */
 void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
     std::function<void(DefaultObj*)> func = [](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();

@@ -252,7 +252,7 @@ static_assert(offsetof(ModelReflectionRect, m_ImageSlot) == 0x130, "");
 
 /**
  * The constants of the "reflection" shaders (constant buffer 11 of every stage, 0x950 bytes). Names follow
- * the parameters UploadConstants copies into them.
+ * the parameters that are copied into them.
  */
 struct ReflectionConstants {
     static const s32 IMAGE_COUNT = 16;

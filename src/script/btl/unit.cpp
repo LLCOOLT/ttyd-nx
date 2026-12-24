@@ -3405,7 +3405,7 @@ static void RecoverFP(s32 id, s32 fp) {
 }
 /**
  * The star points a defeated unit gives: its kind's base, plus half its levels above Mario's scaled by the
- * battle group's rate.
+ * battle group's rate. 0 when Mario's level is the higher one.
  */
 static s32 GetExp(s32 id) {
     BTLUNIT* unit = GetUnit(id);

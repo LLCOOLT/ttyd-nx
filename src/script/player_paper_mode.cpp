@@ -1092,6 +1092,7 @@ void RollWork::updateSpeed(Player* player) {
                     : math::CorrectDeg(-g_RollFloorFront * nn::util::SinEst(nn::util::DegreeToRadian(rollAngle)));
 }
 
+/** Turns the rolled-up Mario's model and slope to the angles of the roll. */
 // FAKE: noinline: main keeps it out of line from RollWork::follow.
 __attribute__((noinline)) void RollWork::updateLct(Player* player) {
     if (collision::dbg::g_DebugFlag.m_EllipseTest) {
@@ -1172,6 +1173,7 @@ void RollWork::follow(Player* player) {
     player->m_Rot.set_y(0.0f);
 }
 
+/** Whether Mario faces to the left on the screen. */
 // FAKE: noinline: main keeps it out of line from EndRollMode::enter.
 __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
     f32 camAngle = player->m_ModelLoads.m_Model->getCamAngle();
@@ -1204,6 +1206,7 @@ void RollWork::updateEnd(Player* player) {
     updateLct(player);
 }
 
+/** Turns the roll's locators back and switches them off. */
 // FAKE: noinline: main calls it out of line from endRollModeImmediate and EndRollMode.
 __attribute__((noinline)) void RollWork::finish(Player* player) {
     gfx::lct::Locator* lct = FindLocator(player, "Roll_Lct");

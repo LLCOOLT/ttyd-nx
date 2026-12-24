@@ -13,7 +13,7 @@ void Draw::postCollision(Npc* npc) {}
 
 /** Runs the script for a battle that ended in a draw. */
 void Draw::enter(Npc* npc) {
-    npc->m_StatusFlags &= ~NPC_STATUS_DRAW;
+    npc->m_StatusFlags &= ~chr::STATUS_EXIT;
     npc->runAction(ACTION_TYPE_DRAW, npc->m_ActionStopMode);
 }
 
@@ -22,7 +22,7 @@ void Draw::update(Npc* npc) {
     if (npc->m_ActionScripts.isBusy()) {
         return;
     }
-    npc->m_StatusFlags &= ~NPC_STATUS_ESCAPED;
+    npc->m_StatusFlags &= ~chr::STATUS_NO_TOUCH;
     m_Locked = false;
     npc->changeState(NPC_STATE_NORMAL, false);
 }

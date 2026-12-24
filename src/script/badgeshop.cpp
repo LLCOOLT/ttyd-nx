@@ -67,7 +67,7 @@ struct ShopWork {
     u8 pad_24[0x28 - 0x24];
     // The item table index of each goods (PouchData::badgeShopWork.badgeTableBargain).
     const pouch::BadgeBargain* goodsItems;  // 0x28
-    /** The counter entries of the name, list and point windows (WIN_NAME, WIN_LIST, WIN_POINT). */
+    /** The counter entries of the name, list and point windows. */
     s32 windows[3];             // 0x30
     u8 pad_3c[0xb0 - 0x3c];
     as::string buyItem;         // 0xb0 (SetBuyItem)
@@ -844,7 +844,7 @@ static void OpenItemBalloon(s32 index) {
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
     ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-    balloon->m_Flag90 = true;
+    balloon->m_HasOwnPosition = true;
     balloon->m_Pos1 = pos;
     snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
 }
@@ -860,7 +860,7 @@ static void OpenBoxBalloon() {
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
     ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-    balloon->m_Flag90 = true;
+    balloon->m_HasOwnPosition = true;
     balloon->m_Pos1 = pos;
 }
 

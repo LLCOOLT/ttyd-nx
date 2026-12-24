@@ -7,9 +7,11 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-data::ENTRYUNIT entry_sambo = {"サンボ", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT entry_sambo = {"サンボ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
-data::ENTRYUNIT sambo_entry_sambo_mummy = {"サンボマミー", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT sambo_entry_sambo_mummy = {"サンボマミー", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA sambo_data_table[] = {

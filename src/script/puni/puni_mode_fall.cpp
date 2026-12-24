@@ -31,25 +31,25 @@ namespace mri {
 /** A fallen puni that landed on a floor, or on what is neither an updraft nor water. */
 // FAKE: always_inline, so the landing written in both arms is tail-merged into one block as in main.
 static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::Vec3& pos) {
-        puni->m_NextMode = PUNI_MODE_PREHAGURE;
-        // In the area 18 a puni fallen below the trap floor is caught in its trap.
-        if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
-            s32 no = puni->m_Number;
-            pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
-            if (no < DUMMY_NUM) {
-                char name[64];
-                sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
-                // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the cleared
-                // bit's mask above getGsw's result and keeps it first in the `and`.
-                FAKE_VALUE(no);
-                u8 bits = pouch::g_Switch->getGsw(name);
-                // The trap's bit is cleared.
-                bits &= ~(1 << (no & 7));
-                pouch::g_Switch->setGsw(name, bits);
-            }
-            puni->m_Flags &= ~PUNI_FLAG_Event;
+    puni->m_NextMode = PUNI_MODE_PREHAGURE;
+    // In the area 18 a puni fallen below the trap floor is caught in its trap.
+    if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
+        s32 no = puni->m_Number;
+        pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
+        if (no < DUMMY_NUM) {
+            char name[64];
+            sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
+            // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the cleared
+            // bit's mask above getGsw's result and keeps it first in the `and`.
+            FAKE_VALUE(no);
+            u8 bits = pouch::g_Switch->getGsw(name);
+            // The trap's bit is cleared.
+            bits &= ~(1 << (no & 7));
+            pouch::g_Switch->setGsw(name, bits);
         }
-        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+        puni->m_Flags &= ~PUNI_FLAG_Event;
+    }
+    puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 /** One frame of falling: lands on a floor, or goes on in an updraft or in water. */

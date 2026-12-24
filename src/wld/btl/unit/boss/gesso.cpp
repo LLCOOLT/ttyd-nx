@@ -7,9 +7,11 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-data::ENTRYUNIT entry_gesso_left_arm_entry_data = {"ゲッソーの左腕", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_gesso_left_arm_entry_data = {"ゲッソーの左腕", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
-data::ENTRYUNIT entry_gesso_right_arm_entry_data = {"ゲッソーの右腕", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_gesso_right_arm_entry_data = {"ゲッソーの右腕", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA gesso_data_table[] = {

@@ -58,6 +58,7 @@ const s32 EXTRA_SLOT_EFFECT_OTHER = 20;
 
 namespace {
 
+/** Gives `compare` back as it is. */
 // FAKE: hands the compare lambda back through a deduced return type, so that clang numbers it while the file
 // is parsed: the original numbers both sorts' lambdas ($_0, $_1) before add's deleter
 // ($_2), as for element::MakeCompare.
@@ -166,6 +167,7 @@ __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive,
     }
 }
 
+/** Takes the last part off the prefix of the parameter names. */
 // FAKE: ParamArchive::popPrefix with plain loads (invented helper), false without a property or a table. The original skips the
 // pop's tests where the string exchange before it has just read both as null, and skips the push that follows a pop
 // that found neither (the push reads the table again after every other pop).

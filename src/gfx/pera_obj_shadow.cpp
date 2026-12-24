@@ -1168,7 +1168,7 @@ Volume::Volume(Manager& manager) {
     m_Buffer.fill<Data>(setup);
 }
 
-/** Writes the other buffer. */
+/** Writes the volume's matrix and its inverse to the buffer that is not in use. */
 void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::MatrixRowMajor4x3f& inverse) {
     std::function<void(Data*)> setup = MakeFunction<void(Data*)>([world, inverse](Data* data) {
         nn::util::MatrixStore(&data->m_World, world);
@@ -1178,6 +1178,7 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
     m_Buffer.unmap();
 }
 
+/** State `index` of the pair of depth-stencil states at `offset` of `object`. */
 // FAKE: the depth-stencil states reached by byte offset: with their members' names GVN shares the addresses
 // the member constructors formed (kept in the frame over the whole constructor); the original forms each
 // again at its call.
@@ -1186,6 +1187,7 @@ static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t
                                                            (offset + index * sizeof(nn::gfx::DepthStencilState)));
 }
 
+/** The finalizer at `offset` of `object`. */
 // FAKE: the same for the finalizer, with `index` (0 or 1, so the masked term is 0) in the address: the
 // original forms it after the first state is built, a plain address is moved out of the loop over the pairs.
 static inline Finalizer* GetFinalizer(PeraObjShadow* object, size_t offset, s32 index) {

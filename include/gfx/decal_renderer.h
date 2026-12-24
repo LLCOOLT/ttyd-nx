@@ -312,11 +312,11 @@ public:
     std::array<std::shared_ptr<Shader>, 3> m_ScreenShaders;  // 0xfe0
     // The sampler of the G-buffer textures and of the depth texture.
     util::Sampler m_GBufferSampler;  // 0x1010
-    // Each decal's constants (UniformBlocks; drawDecal binds decal i's).
+    // Each decal's constants (a UniformBlock; drawDecal binds decal i's).
     UniformBuffer m_DecalConstants[DECAL_TABLE_COUNT];  // 0x1090
     LocalData m_Decals[DECAL_TABLE_COUNT];  // 0x4290
     DetailOptions m_DetailOptions[DECAL_TABLE_COUNT];  // 0xd390
-    // ExtraBlocks: one with an opacity of 1, one with m_OnForwardShadowOpacity.
+    // Two ExtraBlock: one with an opacity of 1, one with m_OnForwardShadowOpacity.
     UniformBuffer m_OpaqueExtra;  // 0xd4d0
     UniformBuffer m_ShadowExtra;  // 0xd570
     f32 m_OnForwardShadowOpacity = 0.5f;  // 0xd610: "OnForward_ShadowOpacity"

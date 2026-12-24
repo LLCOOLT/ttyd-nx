@@ -283,11 +283,11 @@ void Manager::setBattleResult(s32 result) {
         }
         if (result == 1) {
             if ((m_BattleAttackFlag & 2) == 0) {
-                npc->changeStateExit(1);
+                npc->changeStateExit(EXIT_REASON_BATTLE);
                 std::list<Npc*> npcs = getNpcList();
                 for (Npc*& other : npcs) {
                     if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
-                        other->changeStateExit(1);
+                        other->changeStateExit(EXIT_REASON_BATTLE);
                     }
                 }
             }

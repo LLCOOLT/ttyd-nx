@@ -14,7 +14,8 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-data::ENTRYUNIT entry_barriern_satellite_normal = {"プチバリアン", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
+data::ENTRYUNIT entry_barriern_satellite_normal = {"プチバリアン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /**
  * Five points each, relative to the barriern: x, y, and 1 for the point the satellite rests at

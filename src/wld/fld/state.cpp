@@ -1168,7 +1168,7 @@ void EndBattle() {
     party::Party* party = g_Manager->m_PartyManager->m_Following;
     btl::g_BattleWork->end();
     nannpc::ReleaseWithCount();
-    pouch::g_PouchData->gameoverNoCheck = false;
+    pouch::g_PouchData->inBattle = false;
 
     btl::g_BattleAllocator.Finalize();
     btl::g_BattleAllocator.Initialize(btl::g_BattleHeap, 0x200000);
@@ -1191,7 +1191,7 @@ void EndBattle() {
         player->m_DisableMoveStickX = false;
         player->m_DisableMoveStickY = false;
         if (!(player->m_Flags->event & player::EVENT_BATTLE)) {
-            const char* paramName = pouch::g_PouchData->encount.battleInfo.m_Result == 4
+            const char* paramName = pouch::g_PouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_ESCAPE
                                         ? "MARIO_ESCAPE_MUTEKI_TIME"
                                         : "MARIO_WIN_MUTEKI_TIME";
             player->startBlink(static_cast<s32>(GetParameter(paramName, 0)->m_Float));
@@ -1609,7 +1609,7 @@ void StateBattle::update() {
         party::Party* party = g_Manager->m_PartyManager->m_Following;
         sys::SetSystemFlag(sys::SYSTEM_FLAG_BTL, true);
         g_Manager->m_BattleStarting = false;
-        pouch::g_PouchData->gameoverNoCheck = true;
+        pouch::g_PouchData->inBattle = true;
         g_Manager->m_InBattle = true;
         g_BattleEntryPending = true;
 
@@ -1834,13 +1834,13 @@ void StateBattle::update() {
                 npc->m_ReactionCooldown = 60.0f;
             }
         }
-        if (pouchData->encount.battleInfo.m_Result == 1) {
+        if (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN) {
             if (s_HasStolenItem) {
                 m_Field->m_NpcManager->setBattleResult(4);
             } else {
                 m_Field->m_NpcManager->setBattleResult(1);
             }
-        } else if (pouchData->encount.battleInfo.m_Result == 4) {
+        } else if (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_ESCAPE) {
             m_Field->m_NpcManager->setBattleResult(4);
         }
         g_Manager->m_InBattle = false;
@@ -1869,7 +1869,8 @@ void StateBattle::update() {
             pouchData->countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
         }
         bool runMajinai = false;
-        if (pouchData->majinaiUsed == 4 && pouchData->encount.battleInfo.m_Result == 1 && !s_HasStolenItem) {
+        if (pouchData->majinaiUsed == 4 && pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN &&
+            !s_HasStolenItem) {
             if (pouchData->encount.flags.majinaiCoinUpDisabled) {
                 pouchData->encount.flags.majinaiCoinUpDisabled = false;
             } else {
@@ -1973,7 +1974,7 @@ void StateBattle::update() {
         }
         StateId next;
         if (g_Manager->m_RequestGameOver ||
-            (pouchData->encount.battleInfo.m_Result == 3 && (set->m_Flags & 0x40) == 0)) {
+            (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_LOSE && (set->m_Flags & 0x40) == 0)) {
             next = STATE_GAME_OVER_FOR_BATTLE;
         } else {
             next = STATE_FIELD_MAIN;

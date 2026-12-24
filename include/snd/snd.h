@@ -360,7 +360,7 @@ const s32 PARAM_RETURN_GAIN = 11;
 void Change(const char* id, s32 mode);
 /** Sets parameter `param` of effect bus `bus`. */
 void SetParam(s32 bus, s32 param, f32 value, f32 fade);
-/** Sets the effect's env level, Effect::m_EnvLevel. */
+/** Sets how much of every voice also goes to effect A (Effect::m_MasterSendAuxA). */
 void SetEnvLevel(f32 level);
 
 }  // namespace effect

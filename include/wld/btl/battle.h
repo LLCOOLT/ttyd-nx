@@ -53,11 +53,14 @@ class ModelManager;
 
 const s32 UNIT_MAX = 64;
 
-// The BattleWork::m_BattleFlags bit that IsACMasterMode tests (no script constant).
-const u32 BATTLE_FLAG_AC_MASTER = 0x200000;
-// The BattleWork::m_BattleFlags bit that EnableBattleNoInterrupt checks before it sets BATTLEFLAG_NO_INTERRUPT
-// (no script constant).
-const u32 BATTLE_FLAG_UNINTERRUPTIBLE = 0x2000000;
+// The BattleWork::m_BattleFlags bit that IsACMasterMode tests: the scripts' BATTLEFLAG_BADGE_SWITCH.
+const u32 BATTLE_FLAG_AC_MASTER = BATTLEFLAG_BADGE_SWITCH;
+// The BattleWork::m_BattleFlags bit of a battle that ends as the countdown runs out (BTLSEQ_END_TIME_UP; no
+// script constant): the pads are shut out and EnableBattleNoInterrupt waits.
+const u32 BATTLE_FLAG_TIME_UP = 0x2000000;
+// The BattleWork::m_BattleFlags bit RestartEnemySelect sets: the command input starts at the choice of the
+// target (no script constant).
+const u32 BATTLE_FLAG_RESTART_TARGET_SELECT = 0x1000;
 // The BattleWork::m_BattleFlags bit that GuardOn and GuardOff set and clear.
 const u32 BATTLE_FLAG_GUARD = 4;
 // BattleWork::m_BattleFlags2 bits the btl::disp natives set and test (no script constants):
@@ -154,10 +157,7 @@ struct BgSetAttackData {
 };
 static_assert(offsetof(BgSetAttackData, m_NoWallB) == 0xbc, "BgSetAttackData layout");
 
-/**
- * The group of battle sets a set belongs to (BattleSetData::m_Group).
- * A unit of a battle set group (only the kind is mapped).
- */
+/** A unit of a battle set's group. */
 struct BattleSetUnit {
     // The UNITKIND_* name, the unit's entry in data::g_UnitFixDataTable.
     const char* m_Kind;
@@ -168,7 +168,7 @@ struct BattleSetUnit {
 };
 static_assert(offsetof(BattleSetUnit, m_ItemDropTable) == 0x38, "BattleSetUnit layout");
 
-/** One group of enemies of a battle set. */
+/** The group of enemies of a battle set (BattleSetData::m_Group). */
 struct BattleSetGroup {
     // The group's id (the btl native GetBattleSetGroupId).
     const char* m_Id;
@@ -229,7 +229,7 @@ const s32 PARTY_KEEP_MAX = 7;
 
 /**
  * Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item
- * (BattleSetData::m_HpCoin, m_FpCoin, m_SetItems[1]).
+ * (BattleSetData::m_HpCoin, m_FpCoin, m_SetItem1).
  */
 void DecideBattleRewards(FieldBattleInfo* info);
 

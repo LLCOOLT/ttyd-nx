@@ -7,7 +7,8 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-data::ENTRYUNIT entry_rocket_punch_Mkii = {"マグナムバッテンダーmkIIのロケットパンチ", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+data::ENTRYUNIT entry_rocket_punch_Mkii = {"マグナムバッテンダーmkIIのロケットパンチ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The events of unit_rocket_punch_mkii by index. */
 data::BATTLEDATA rocket_punch_mkii_data_table[] = {

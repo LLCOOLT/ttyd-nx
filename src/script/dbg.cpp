@@ -62,6 +62,7 @@ T Getter<G>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
     return value;
 }
 
+/** Runs the script function `getter` to its end and gives the value it returns. */
 // FAKE: always_inline; the game inlines every pointer getter into its lambda, where a plain
 // inline function stays a call.
 template <class G>
@@ -82,6 +83,7 @@ __attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* gett
     return *value;
 }
 
+/** The script engine's own context behind `handle`. */
 // FAKE: the game reaches the new context's AngelScript context through three unchecked handle table
 // lookups, probably an accessor of the as/context unit.
 inline asIScriptContext* ArgScriptContext(const as::ContextHandle& handle) {
@@ -182,6 +184,7 @@ std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, con
     return ToStdString(value);
 }
 
+/** Runs the script function `getter` to its end and gives the text it returns. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 template <>
 template <>
@@ -202,6 +205,7 @@ __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std:
 }
 
 
+/** Runs the script function `getter`, which returns a G, and gives its value as a T. */
 // FAKE: always_inline, as for the pointer getters.
 template <class T, class G>
 __attribute__((always_inline)) inline T CallGetter(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -370,6 +374,7 @@ inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name
     AddComponentEntry(std::string((path + dir + "z").c_str()), [getter]() { return getter().get_z(); });
 }
 
+/** What is left of adding a coloured line to the debug menu: only the copy of its path. */
 // FAKE: the colour is passed by reference: the game's labels, separators and breaks keep their
 // colour parameter live (the callers without one pass ColorType_num), which a by-value parameter
 // the release build drops would not.
@@ -1036,6 +1041,7 @@ void DebugWindow::AddUsageCore(const as::string& button_name, const as::string& 
     max_getter->Release();
 }
 
+/** Adds a line whose value the script reads with `getter` and changes with `setter`. */
 // FAKE: the setter lambdas below are always_inline; the game loads their captures before the by-value
 // copy of `value`.
 template <class T, class G, class S>
@@ -2805,6 +2811,7 @@ void Graph::Release() {
     delete this;
 }
 
+/** Hides the graph and gives it its default titles, frame, scale and colours, without points. */
 // FAKE: weak. Otherwise function-attribute inference marks `this` readonly here and Graph::Create
 // keeps m_Data across the call: main reloads it and keeps the null test.
 __attribute__((weak)) void Graph::Initialize() {

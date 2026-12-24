@@ -9,7 +9,9 @@
 #include "types.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/seq/constants.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -47,8 +49,9 @@ struct UNITFIXDATA {
 struct ENTRYUNIT {
     // The unit kind, by its name in g_UnitFixDataTable.
     const char* m_Name;
+    // unit::BTL_BELONG_*.
     s32 m_Alliance;
-    // 0x4000001 or 0x4000004.
+    // The phase the unit moves in (seq::UNITMOVEPHASE_*).
     u32 m_AttackPhase;
     math::Vec3 m_Position;
     s16 m_HitSortOffset;         // 0x20

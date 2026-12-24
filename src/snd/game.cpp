@@ -39,13 +39,6 @@ Game* Game::s_Instance;
 
 namespace {
 
-// The voice flags the field's functions test (Voice::IsFlags), names provisional: voices that
-// outlive the field and battle, and the battle's voices.
-const u32 VOICE_FLAG_PERSISTENT = 1;
-const u32 VOICE_FLAG_BATTLE = 4;
-// The flag of a voice's data that keeps it playing when the field is left (Voice::IsDataFlag).
-const u32 VOICE_DATA_FLAG_KEEP_ON_EXIT = 14;
-
 // The volume of the music master slot while the music is lowered.
 const f32 LOWER_BGM_VOLUME = 0.3f;
 // The fade of the volumes of the music a disposition plays, and of the slots when the field's
@@ -62,6 +55,7 @@ const s64 RESET_WAIT_MSEC = 20;
 // The group control the field's dispositions are loaded under.
 const char* const FIELD_CTRL = "field";
 
+/** Waits until the group that `game` loads is there. */
 void WaitGroupLoaded(const Game* game) {
     while (!game->m_GroupCtrl->IsLoaded()) {
         nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(LOAD_POLL_MSEC));
@@ -303,7 +297,7 @@ void Game::ExitFieldSE(f32 fade) {
     m_FF->Stop(fade);
     Manager::s_Instance->m_Effect->SetParamAll(effect::PARAM_RETURN_GAIN, 0.0f, fade);
     StopVoicesIf(fade, true, [](Voice* voice) {
-        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsOption(VOICE_DATA_FLAG_KEEP_ON_EXIT);
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsOption(data::VoiceBuffer::OPTION_KEEP_ON_EXIT);
     });
     for (SoundSignal* signal = Manager::s_Instance->m_PlayingSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
@@ -320,7 +314,7 @@ void Game::KillFieldSounds() {
     m_Wind->Stop(0.0f);
     m_FF->Stop(0.0f);
     ForEachVoice([](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsOption(VOICE_DATA_FLAG_KEEP_ON_EXIT)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsOption(data::VoiceBuffer::OPTION_KEEP_ON_EXIT)) {
             voice->Kill();
         }
     });
@@ -350,7 +344,7 @@ void Game::PauseFieldSE(f32 fade) {
         return;
     }
     ForEachVoice([fade](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsFlags(VOICE_FLAG_BATTLE)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE)) {
             voice->Pause(fade, false);
         }
     });
@@ -361,7 +355,7 @@ void Game::StopFieldSE(f32 fade) {
         return;
     }
     StopVoicesIf(fade, false, [](Voice* voice) {
-        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -370,7 +364,7 @@ void Game::StopBattleSE(f32 fade) {
         return;
     }
     StopVoicesIf(fade, false, [](Voice* voice) {
-        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -379,7 +373,7 @@ void Game::ResumeFieldSE(f32 fade) {
         return;
     }
     ForEachVoice([fade](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsFlags(VOICE_FLAG_BATTLE)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE)) {
             voice->ResumePause(fade);
         }
     });

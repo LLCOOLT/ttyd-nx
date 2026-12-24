@@ -44,7 +44,7 @@ struct Senkaron {
     u32 m_PushFlags;  // senkaronGetMarioPushedFlag: any but bit 2
     bool m_JabaraJump;
     u8 pad_d[0x10 - 0xd];
-    u32 m_Word10;     // 0x10: cleared by initSenkaron (not traced further)
+    u32 reserved_10;     // 0x10: cleared by initSenkaron and never read
 };
 static_assert(sizeof(Senkaron) == 0x14, "Senkaron layout");
 
@@ -171,7 +171,7 @@ void las_05::initSenkaron() {
     senkaron->m_Frame = 0;
     senkaron->m_AttackStart = false;
     senkaron->m_ToEscape = false;
-    senkaron->m_Word10 = 0;
+    senkaron->reserved_10 = 0;
 }
 
 /** Whether the collision object is switched on. */

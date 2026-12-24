@@ -53,7 +53,8 @@ __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(Command
     }
 }
 
-data::ENTRYUNIT entry_koura = {"コウラのマモリ", 0, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
+data::ENTRYUNIT entry_koura = {"コウラのマモリ", BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE,
+    math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA nokotarou_data_table[] = {

@@ -554,7 +554,7 @@ void DarknessFilter::calc() {
     }
 
     // The lit circles are the dark flames: the point lights of the enabled light groups that have
-    // the alternative falloff (ParamD8).
+    // the alternative falloff (LightInfo::m_UsesAltFalloff).
     const std::vector<std::shared_ptr<LightGroup>>& groups = m_Manager->m_Renderer->m_LightGroups;
     for (s32 i = 0; i < LIGHT_COUNT; i++) {
         m_Lights[i].m_Position._v = nn::util::Vector3f::ConstantZero._v;

@@ -374,9 +374,9 @@ public:
     f32 m_FollowAccel;  // 0xb8: cleared by the constructor, not read
     // The follow starts when both are set (a new character was named: m_Changed).
     bool m_FollowEnabled;  // 0xbc
-    bool m_Enabled2;       // 0xbd: set by the constructor, not read
+    bool reserved_bd;      // set by the constructor, not read
     bool m_Changed;        // 0xbe
-    bool m_Enabled3;       // 0xbf: set by the constructor, not read
+    bool reserved_bf;      // set by the constructor, not read
     // The follow is running; its mode picks what the value moves with: 0 the time, 1 the
     // distance Mario moved in the frame, 2 the farthest he has been from m_StartPos.
     bool m_Following;       // 0xc0

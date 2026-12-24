@@ -208,7 +208,10 @@ static void SetAnimeFrame(const ItemHandle& handle, f32 frame) {
     as::Context::current()->done();
 }
 
-/** The game drops the voice Play returns: the script always gets an empty handle back.  */
+/**
+ * Plays the sound `flag` of an item. The voice Play returns is dropped: the script always gets an empty handle
+ * back.
+ */
 static snd::VoiceHandle PlaySE(const ItemHandle& handle, const as::string& flag) {
     Item* item = handle.get();
     snd::VoiceHandle voice;

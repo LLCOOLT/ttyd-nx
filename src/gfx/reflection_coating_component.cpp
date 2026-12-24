@@ -25,6 +25,7 @@ ReflectionCoatingComponent::~ReflectionCoatingComponent() {
     m_Sampler.finalize();
 }
 
+/** The user data `name` of `mat`, or null. */
 // FAKE: unit-local ResMaterial::FindUserData without the m_pUserDataArray null check in
 // ResMaterial::FindUserDataInline (include/nn/g3d/g3d_MaterialObj.h), which the original's inlined
 // FindUserData omits.

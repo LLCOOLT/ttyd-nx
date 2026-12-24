@@ -389,7 +389,7 @@ public:
     // Where the character was touched this frame (the collision::hit::HIT_PLACE_FLAG_* bits), and the frame before.
     u32 m_HitPlaceFlags;           // 0x214
     u32 m_PrevHitPlaceFlags;       // 0x218
-    // The hit places directReaction answers besides the reaction mask's. Unknown: what sets it.
+    // The hit places directReaction answers besides the reaction mask's; nothing sets any.
     u32 m_ExtraReactionMask;       // 0x21c
     u64 m_HitMapFlag;              // 0x220
     u32 m_HitMapSideMaterial;      // 0x228

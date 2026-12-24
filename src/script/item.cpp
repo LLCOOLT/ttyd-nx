@@ -185,7 +185,7 @@ static void SetItemFlgs(ItemHandle handle, u32 flgs, bool set) {
     as::Context::current()->done();
 }
 
-/** Sets the flag of the function below. */
+/** Sets whether the time after which dropped items vanish runs. */
 static inline void SetVanishCount(wld::fld::item::Manager* manager, bool flag) {
     manager->m_VanishCount = flag;
 }
@@ -220,7 +220,7 @@ static void EnableDropItem() {
     as::Context::current()->done();
 }
 
-/** Sets the flag of the function below. */
+/** Sets whether the usual scene when Mario gets an item is left out. */
 static inline void SetCommonEventDisabled(wld::fld::item::Manager* manager, bool disable) {
     manager->m_CommonEventDisabled = disable;
 }

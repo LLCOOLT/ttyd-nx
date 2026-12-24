@@ -65,7 +65,7 @@ public:
     float32x4_t m_Scale;             // 0x30
     bool m_Visible;                  // 0x40
     u8 pad_41[0x44 - 0x41];
-    u32 m_Unused44;                     // 0x44: zeroed by the layer, never read
+    u32 reserved_44;                    // 0x44: zeroed by the layer, never read
     SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
     snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
 

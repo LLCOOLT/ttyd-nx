@@ -780,6 +780,7 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
     }
 }
 
+/** Takes away all status icons of `unit`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
     if (!isReady()) {

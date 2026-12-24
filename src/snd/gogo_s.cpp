@@ -281,8 +281,8 @@ GogoS::GogoS()
       m_FxMSEnabled(true),
       m_FxMSEQEnabled(true),
       m_BadgeBGMPM2(false),
-      m_Flag524(true),
-      m_Value528(1.0f),
+      m_ScalesDistance(true),
+      m_DistanceScale(1.0f),
       m_MapChangeFadeSameCourceMode(false) {
     SetInstance(this);
 }
@@ -427,7 +427,7 @@ void GogoS::UpdateEnv() {
 
     wld::fld::Manager* field = wld::fld::g_Manager;
     bool inField = !field->m_InBattle && static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                   !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
+                   !field->m_BattleStarting && !pouch::g_PouchData->inBattle;
     if (inField) {
         // In the field the quietest of the talk, the cinematic, the house and the pause rules.
         f32 bgm = fminf(m_SilentTalkField.m_BGM.m_Value, 1.0f);
@@ -444,19 +444,19 @@ void GogoS::UpdateEnv() {
         for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
             for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
                 if (m_SilentPause.m_BGM.m_Value <= m_BGMVolume) {
-                    if (voice->IsFlags(1)) {
+                    if (voice->IsFlags(VOICE_FLAG_MUSIC)) {
                         if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") != 0) {
                             voice->ApplyPauseVolume(m_SilentPause.m_BGM.m_Value, 0.0f);
                         }
                         continue;
                     }
-                    if (!voice->IsOption(0xc)) {
+                    if (!voice->IsOption(data::VoiceBuffer::OPTION_LOWERED_IN_TALK)) {
                         continue;
                     }
                     f32 volume;
-                    if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                    if (voice->IsFlags(VOICE_FLAG_ENV_PLACE) || voice->IsFlags(VOICE_FLAG_ENV_GLOBAL)) {
                         volume = amb;
-                    } else if (!voice->IsFlags(1) || !m_SilentTalkDisableBGM) {
+                    } else if (!voice->IsFlags(VOICE_FLAG_MUSIC) || !m_SilentTalkDisableBGM) {
                         if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
                             continue;
                         }
@@ -466,8 +466,8 @@ void GogoS::UpdateEnv() {
                     }
                     voice->ApplyPauseVolume(volume, 0.0f);
                 } else {
-                    bool opt = voice->IsOption(0xc);
-                    bool music = voice->IsFlags(1);
+                    bool opt = voice->IsOption(data::VoiceBuffer::OPTION_LOWERED_IN_TALK);
+                    bool music = voice->IsFlags(VOICE_FLAG_MUSIC);
                     if (!opt) {
                         if (music && strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") != 0) {
                             voice->ApplyPauseVolume(m_SilentPause.m_BGM.m_Value, 0.0f);
@@ -481,7 +481,7 @@ void GogoS::UpdateEnv() {
                             continue;
                         }
                         volume = bgm;
-                    } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                    } else if (voice->IsFlags(VOICE_FLAG_ENV_PLACE) || voice->IsFlags(VOICE_FLAG_ENV_GLOBAL)) {
                         volume = amb;
                     } else {
                         volume = se;
@@ -491,16 +491,16 @@ void GogoS::UpdateEnv() {
             }
             for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr;
                  voice = voice->m_SlotSubNode.next) {
-                if (!voice->IsOption(0xc)) {
+                if (!voice->IsOption(data::VoiceBuffer::OPTION_LOWERED_IN_TALK)) {
                     continue;
                 }
                 f32 volume;
-                if (voice->IsFlags(1)) {
+                if (voice->IsFlags(VOICE_FLAG_MUSIC)) {
                     if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
                         continue;
                     }
                     volume = bgm;
-                } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                } else if (voice->IsFlags(VOICE_FLAG_ENV_PLACE) || voice->IsFlags(VOICE_FLAG_ENV_GLOBAL)) {
                     volume = amb;
                 } else {
                     volume = se;
@@ -509,16 +509,16 @@ void GogoS::UpdateEnv() {
             }
             for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr;
                  voice = voice->m_SlotSubNode.next) {
-                if (!voice->IsOption(0xc)) {
+                if (!voice->IsOption(data::VoiceBuffer::OPTION_LOWERED_IN_TALK)) {
                     continue;
                 }
                 f32 volume;
-                if (voice->IsFlags(1)) {
+                if (voice->IsFlags(VOICE_FLAG_MUSIC)) {
                     if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
                         continue;
                     }
                     volume = bgm;
-                } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                } else if (voice->IsFlags(VOICE_FLAG_ENV_PLACE) || voice->IsFlags(VOICE_FLAG_ENV_GLOBAL)) {
                     volume = amb;
                 } else {
                     volume = se;
@@ -532,13 +532,14 @@ void GogoS::UpdateEnv() {
         f32 amb = m_SilentTalkBattle.m_Amb.m_Value;
         f32 se = m_SilentTalkBattle.m_SE.m_Value;
         ForEachVoice([&](Voice* voice) {
-            if (!voice->IsOption(0xc) || !voice->IsFlags(4)) {
+            if (!voice->IsOption(data::VoiceBuffer::OPTION_LOWERED_IN_TALK) ||
+                !voice->IsFlags(VOICE_FLAG_BATTLE)) {
                 return;
             }
             f32 volume;
-            if (voice->IsFlags(1)) {
+            if (voice->IsFlags(VOICE_FLAG_MUSIC)) {
                 volume = bgm;
-            } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+            } else if (voice->IsFlags(VOICE_FLAG_ENV_PLACE) || voice->IsFlags(VOICE_FLAG_ENV_GLOBAL)) {
                 volume = amb;
             } else {
                 volume = se;
@@ -609,7 +610,7 @@ void GogoS::ResumeMenuOut(f32 fade) {
         return;
     }
     ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC)) {
             voice->ResumePause(fade);
         }
     });
@@ -625,7 +626,8 @@ void GogoS::ResumeWorldOut(f32 fade) {
     }
     Slot* pauseSlot = m_PauseSlot.Get<Slot>();
     ForEachVoice([&](Voice* voice) {
-        if (voice->IsFlags(1) || voice->IsFlags(8) || voice->IsFlags(0x10) || voice->IsFlags(0x20)) {
+        if (voice->IsFlags(VOICE_FLAG_MUSIC) || voice->IsFlags(VOICE_FLAG_ENV_PLACE) ||
+            voice->IsFlags(VOICE_FLAG_ENV_GLOBAL) || voice->IsFlags(VOICE_FLAG_FANFARE)) {
             return;
         }
         if (voice->m_Slot.Get<Slot>() != pauseSlot) {
@@ -680,7 +682,8 @@ void GogoS::PauseFieldSE(f32 fade) {
         return;
     }
     ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1) && !voice->IsFlags(4) && !voice->IsOption(0xf)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE) &&
+            !voice->IsOption(data::VoiceBuffer::OPTION_NO_FIELD_PAUSE)) {
             voice->Pause(fade, false);
         }
     });
@@ -692,7 +695,7 @@ void GogoS::StopFieldSE(f32 fade) {
         return;
     }
     StopVoicesIf(fade, false, [](Voice* voice) {
-        return !voice->IsFlags(1) && !voice->IsFlags(4) && !voice->IsPaused();
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -701,7 +704,7 @@ void GogoS::StopBattleSE(f32 fade) {
         return;
     }
     StopVoicesIf(fade, false, [](Voice* voice) {
-        return !voice->IsFlags(1) && voice->IsFlags(4) && !voice->IsPaused();
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -710,7 +713,7 @@ void GogoS::ResumeFieldSE(f32 fade) {
         return;
     }
     ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1) && !voice->IsFlags(4)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_BATTLE)) {
             voice->ResumePause(fade);
         }
     });
@@ -718,12 +721,12 @@ void GogoS::ResumeFieldSE(f32 fade) {
 }
 
 /**
- * Not while a battle runs, NPCs wait to enter one, one starts or PouchData::gameoverNoCheck is set.
+ * Not while a battle runs or starts, nor while NPCs wait to enter one.
  */
 void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
     wld::fld::Manager* field = wld::fld::g_Manager;
     if (field == nullptr || field->m_InBattle || static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) > 0 ||
-        field->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck) {
+        field->m_BattleStarting || pouch::g_PouchData->inBattle) {
         return;
     }
     Game::SetListener(x, y, z, dir);
@@ -787,7 +790,7 @@ void GogoS::Setup() {
     // What each bridge carries.
     m_FinalMixBridge.DynamicCast<fx::FxMultiBridge>()->Add(m_FinalMix);
     m_FinalMixBridge.DynamicCast<fx::FxMultiBridge>()->Add(m_FinalMixLimiter);
-    m_BridgeAuxE.DynamicCast<fx::FxMultiBridge>()->Add(m_OtherFx3d0[2]);
+    m_BridgeAuxE.DynamicCast<fx::FxMultiBridge>()->Add(m_OtherFx[2]);
     m_BridgeAuxE.DynamicCast<fx::FxMultiBridge>()->Add(m_FxMSCtrl);
     m_BridgeAuxE.DynamicCast<fx::FxMultiBridge>()->Add(m_FxFFT);
     m_BridgeAuxE.DynamicCast<fx::FxMultiBridge>()->Add(m_FxMuteAuxE);
@@ -953,7 +956,7 @@ void GogoS::PauseMenuIn(f32 fade, f32 bgm_vol) {
         return;
     }
     ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1)) {
+        if (!voice->IsFlags(VOICE_FLAG_MUSIC)) {
             voice->Pause(fade, false);
         }
     });
@@ -969,7 +972,8 @@ void GogoS::PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     }
     Slot* pauseSlot = m_PauseSlot.Get<Slot>();
     ForEachVoice([&](Voice* voice) {
-        if (voice->IsFlags(1) || voice->IsFlags(8) || voice->IsFlags(0x10) || voice->IsFlags(0x20)) {
+        if (voice->IsFlags(VOICE_FLAG_MUSIC) || voice->IsFlags(VOICE_FLAG_ENV_PLACE) ||
+            voice->IsFlags(VOICE_FLAG_ENV_GLOBAL) || voice->IsFlags(VOICE_FLAG_FANFARE)) {
             return;
         }
         if (voice->m_Slot.Get<Slot>() != pauseSlot) {
@@ -986,7 +990,8 @@ void GogoS::StopAfterSkip(f32 fade) {
         return;
     }
     StopVoicesIf(fade, false, [](Voice* voice) {
-        return !voice->IsFlags(1) && !voice->IsFlags(8) && !voice->IsFlags(0x10);
+        return !voice->IsFlags(VOICE_FLAG_MUSIC) && !voice->IsFlags(VOICE_FLAG_ENV_PLACE) &&
+               !voice->IsFlags(VOICE_FLAG_ENV_GLOBAL);
     });
 }
 
@@ -1055,7 +1060,7 @@ void GogoS::ChangeBadgeBGM() {
             if (voice == nullptr) {
                 continue;
             }
-            voice->SetFlags(1);
+            voice->SetFlags(VOICE_FLAG_MUSIC);
             static_cast<Param*>(voice)->SetVolume(channel.m_Volume, Fade(0.0f));
             static_cast<Param*>(voice)->SetVolumeEx(channel.m_TrackVolume, 0.0f);
             static_cast<Param*>(voice)->SetLpf(channel.m_Lpf, 0.0f);

@@ -20,6 +20,7 @@ static_assert(offsetof(ModelFadeRenderer, m_Shader) == 0x6b0, "");
 static_assert(offsetof(ModelFadeRenderer, m_OpaqueBlend) == 0x720, "");
 static_assert(offsetof(ModelFadeRenderer, m_Speed) == 0x760, "");
 
+/** Clears the renderer's texture and draws into it from here on, with the depth of the scene's frame. */
 // FAKE: always_inline: the original has the clear and the target set up written out in both passes.
 __attribute__((always_inline)) void ModelFadeRenderer::bindTarget(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth;

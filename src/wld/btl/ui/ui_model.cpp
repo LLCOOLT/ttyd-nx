@@ -369,7 +369,7 @@ void Manager::update() {
             (*it)->update();
         }
     }
-    if (g_PouchData->gameoverNoCheck && g_BattleWork->m_SeqInit == SEQ_INIT_UI_ENTRY && m_EntryStep >= 0) {
+    if (g_PouchData->inBattle && g_BattleWork->m_SeqInit == SEQ_INIT_UI_ENTRY && m_EntryStep >= 0) {
         if (m_EntryState == 0) {
             m_UIs[s_EntryOrder[m_EntryStep]]->entry();
             m_EntryState++;
@@ -457,6 +457,7 @@ bool Manager::isReady() {
            DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get())->isReady();
 }
 
+/** An interface part of the battle, not yet in the manager's list, at its normal size. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) UIBase::UIBase(Manager* manager)
     : HandlePtr(HANDLE_TYPE_WORLD),
@@ -493,6 +494,7 @@ UIBase::~UIBase() {
     UIBase::release();
 }
 
+/** Takes `child` out of the list of children. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIBase::removeChild(UIBase* child) {
     m_Children.remove(child);
@@ -669,22 +671,6 @@ void UIModel::release() {
     m_TextureRes.reset();
 }
 
-/**
- * The model `h` stands for, or null if it is gone. `otherOut` gets the other of the two animation channels.
- */
-static inline base::Model* GetModelWithOther(const gfx::Handle<base::Model>& h,
-                                             const s32& idx, u32 hType, s32& otherOut) {
-    ::util::HandleSlot& slot = ::util::g_HandleSlots[hType][h.m_Index];
-    base::Model* object = static_cast<base::Model*>(slot.object);
-    u64 slotSerial = slot.serial;
-    // FAKE: the index is bound to w11 and the serial number to x10: main gives the serial number its register first.
-    register s32 defIdx asm("w11") = idx;
-    register u64 serial asm("x10") = h.m_Serial;
-    FAKE_VALUE2(defIdx, serial);
-    otherOut = 1 - defIdx;
-    return slotSerial == serial ? object : nullptr;
-}
-
 /** Moves, then blends the animations of slots 0 and 1. */
 void UIModel::update() {
     UIBase::update();
@@ -708,8 +694,14 @@ void UIModel::update() {
                 if (set->m_Anims[index] != nullptr) {
                     set->m_Alphas[index] = rate;
                 }
-                s32 other = 0;
-                model = GetModelWithOther(m_Model, m_DefaultAnimeIndex, m_Model.m_Type, other);
+                // FAKE: gfx::Handle::operator-> written out, with the other slot's index worked out between
+                // the handle slot's loads and the serial test, where the original does it.
+                ::util::HandleSlot& slot = ::util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index];
+                base::Model* object = static_cast<base::Model*>(slot.object);
+                u64 slotSerial = slot.serial;
+                u64 serial = m_Model.m_Serial;
+                s32 other = 1 - m_DefaultAnimeIndex;
+                model = slotSerial == serial ? object : nullptr;
                 set = model->getObj()->m_AnimSet;
                 if (set->m_Anims[other] != nullptr) {
                     set->m_Alphas[other] = 1.0f - rate;

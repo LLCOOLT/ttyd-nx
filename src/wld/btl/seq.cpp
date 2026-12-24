@@ -41,6 +41,7 @@
 #include "wld/btl/stage.h"
 #include "wld/btl/status_effect.h"
 #include "wld/btl/target.h"
+#include "wld/btl/unit/lecture/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
@@ -1804,7 +1805,7 @@ void CommandWork::seqAct() {
         }
         if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && startAudienceAttack()) {
             // The next item of a Double or Triple Dip.
-            g_BattleWork->m_Audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_MULTI_ITEM;
+            g_BattleWork->m_Audience->m_BaseFlags &= ~audience::BATTLE_AUDIENCEBASE_FLAG_COMMAND_CANCEL;
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
             unit->reserved_1068 = 0;
             switch (unit->m_MultiItemState) {
@@ -1954,7 +1955,9 @@ void CommandWork::seqAct() {
                 unit->m_StatusFlags &= ~unit::STATUSFLAG_HUSTLE;
             } else if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) ||
                        (unit->m_KindId != UNITKIND_MARIO && unit->m_KindId != UNITKIND_PARTY) ||
-                       (g_BattleWork->m_ACMasterMode == 0 || g_BattleWork->m_ACMasterMode == 0x10 || g_BattleWork->m_ACMasterMode == 0x20)) {
+                       (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_NONE ||
+                        g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD ||
+                        g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER)) {
                 unit->m_MoveCount--;
             }
             if (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) {

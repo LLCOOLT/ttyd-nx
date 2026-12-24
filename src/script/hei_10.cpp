@@ -114,7 +114,7 @@ static void evt_chorobon_wait() {
 /** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(0.0f, 1.5f, 0.0f);
 
-/** The chorobons are scattered over the field, 23 by 10 round the centre. */
+/** The chorobons are scattered over the field, up to 23 to either side of the centre and 10 in depth. */
 void hei_10::prepareChorobons() {
     ChorobonWork* work = static_cast<ChorobonWork*>(g_ScriptAllocator.Allocate(sizeof(ChorobonWork), 0x20));
     g_ChorobonWork = work;

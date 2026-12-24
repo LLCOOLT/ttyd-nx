@@ -18,14 +18,14 @@ data::BATTLEDATA act_mario_data_table[] = {
  * act_christine.
  */
 data::ENTRYUNIT act_mario_entry[] = {
-    {"俳優クラウダ", 0, 0x4000004, math::Vec3(-140.0f, 0.0f, 5.0f)},
-    {"俳優テレサ", 1, 0x4000004, math::Vec3(45.0f, 40.0f, 0.0f)},
-    {"俳優テレサ", 1, 0x4000004, math::Vec3(85.0f, 40.0f, 0.0f)},
-    {"俳優アトミックテレサ", 1, 0x4000004, math::Vec3(150.0f, 40.0f, 0.0f)},
-    {"俳優キノピオ", 2, 0x4000004, math::Vec3(-75.0f, 0.0f, -40.0f)},
-    {"俳優キノピオ", 2, 0x4000004, math::Vec3(-15.0f, 0.0f, -40.0f)},
-    {"俳優キノピコ", 2, 0x4000004, math::Vec3(-45.0f, 0.0f, -40.0f)},
-    {"パーティクリスチーヌ", 2, 0x4000004, math::Vec3(0.0f, -50.0f, 110.0f)},
+    {"俳優クラウダ", BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-140.0f, 0.0f, 5.0f)},
+    {"俳優テレサ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(45.0f, 40.0f, 0.0f)},
+    {"俳優テレサ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(85.0f, 40.0f, 0.0f)},
+    {"俳優アトミックテレサ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(150.0f, 40.0f, 0.0f)},
+    {"俳優キノピオ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-75.0f, 0.0f, -40.0f)},
+    {"俳優キノピオ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-15.0f, 0.0f, -40.0f)},
+    {"俳優キノピコ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-45.0f, 0.0f, -40.0f)},
+    {"パーティクリスチーヌ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MONSTER, math::Vec3(0.0f, -50.0f, 110.0f)},
 };
 
 data::UNITFIXDATA unit_act_mario("ENEMY_ACT_MARIO_BASIC_PARAM", 0, "ENEMY_ACT_MARIO_REGIST_STATUS", 1, "actMario_parts",

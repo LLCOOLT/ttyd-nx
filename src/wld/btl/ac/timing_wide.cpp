@@ -96,7 +96,7 @@ s32 TimingWideMain() {
             ac->m_ResultAC = 2;
             ac->m_Timer = 1004;
             ac->m_TimingWideDisp = 4;
-            if (!(ac->m_Flag & 8)) {
+            if (!(ac->m_Flag & ACFLAG_TIMINGWIDE_NO_FADE_OUT)) {
                 return 1;
             }
             ac->m_Timer = 1003;
@@ -139,7 +139,7 @@ s32 TimingWideMain() {
         }
         ac->m_Timer = 1004;
         ac->m_TimingWideDisp = 4;
-        if (!(ac->m_Flag & 8)) {
+        if (!(ac->m_Flag & ACFLAG_TIMINGWIDE_NO_FADE_OUT)) {
             return 1;
         }
         ac->m_Timer = 1003;

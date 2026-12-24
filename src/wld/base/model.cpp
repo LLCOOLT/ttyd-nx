@@ -51,14 +51,13 @@ namespace base {
 Model::Model(gfx::SceneObj* scene)
     : gfx::HandlePtr(0), gfx::UpdateObj(nullptr), m_Scene(scene), m_CamManager(nullptr), m_CurrentObj(0) {
     m_Visible = true;
-    // The two bytes after m_Visible (their readers are not decompiled): 0x119 set, 0x11a cleared.
-    pad_119[0] = 1;
-    pad_119[1] = 0;
+    reserved_119[0] = 1;
+    reserved_119[1] = 0;
     m_SoundSignalTarget = nullptr;
     m_SoundSignal.clear();
     memset(m_SignalAddName, 0, sizeof(m_SignalAddName));
     m_EffectSignal.clear();
-    if (!fld::g_Manager->isBattle() && !pouch::g_PouchData->gameoverNoCheck && scene != nullptr) {
+    if (!fld::g_Manager->isBattle() && !pouch::g_PouchData->inBattle && scene != nullptr) {
         cam::Manager* manager = static_cast<cam::Manager*>(scene->m_Camera->m_Controller->m_State);
         if (manager != nullptr) {
             m_CamManager = manager;

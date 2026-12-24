@@ -574,6 +574,7 @@ static inline const char* GetKindAnime(const eki_00::MoamoaPart* part, const cha
     return anime;
 }
 
+/** Plays `anime` on a part with the character and the motion name of the part's kind. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetPartKindAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part, const char* anime) {
     SetPartAnime(moamoa, part, GetKindChr(part), GetKindAnime(part, anime));
@@ -722,23 +723,22 @@ static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::Mass
     return PART_HIT_NONE;
 }
 
-/**
- * The crowd's frame: the time Mario has stood still, the partner's gust, the escape once the parts have been
- * hit 250 times; then each part: Mario's and the partner's hits, Mario pushed out of it, its step, kept
- * within the arena; the motions, the fly-off sounds and the pad's shake. Where the partner's gust starts,
- * along x (on the floor) and z.
- */
+/** Sets where the partner's gust starts along x, on the floor. */
 static inline void SetWindX(eki_00::Moamoa* moamoa, f32 x) {
     moamoa->m_WindPos.set_x(x);
     moamoa->m_WindPos.set_y(0.0f);
 }
 
-/** Moves the wind the swarm makes along z. */
+/** Sets where the partner's gust starts along z. */
 static inline void SetWindZ(eki_00::Moamoa* moamoa, f32 z) {
     moamoa->m_WindPos.set_z(z);
 }
 
-/** One frame of the swarm. */
+/**
+ * One frame of the swarm: the time Mario has stood still, the partner's gust, the escape once the parts have
+ * been hit 250 times; then each part: Mario's and the partner's hits, Mario pushed out of it, its step, kept
+ * within the arena; the motions, the fly-off sounds and the pad's shake.
+ */
 void eki_00::updateMoamoa() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;

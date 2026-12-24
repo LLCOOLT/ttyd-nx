@@ -18,7 +18,7 @@ void ExitByDashAttack::exit(Npc* npc) {}
 void ExitByDashAttack::enter(Npc* npc) {
     npc->m_HitShape->m_Enabled = false;
     npc->setCheckToHitMap(false);
-    npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
+    npc->m_StatusFlags |= chr::STATUS_NO_TOUCH;
     npc->m_Dispos.setDefeat(true);
     npc->runAction(ACTION_TYPE_EXIT_BY_DASH_ATTACK, ACTION_STOP_DEFAULT);
 }
@@ -30,7 +30,7 @@ void ExitByDashAttack::update(Npc* npc) {
     }
     NpcStateId next;
     if (npc->m_Undead) {
-        npc->m_StatusFlags &= ~(NPC_STATUS_DRAW | NPC_STATUS_ESCAPED);
+        npc->m_StatusFlags &= ~(chr::STATUS_EXIT | chr::STATUS_NO_TOUCH);
         m_Locked = false;
         next = NPC_STATE_NORMAL;
     } else {

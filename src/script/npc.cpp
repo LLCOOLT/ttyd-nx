@@ -1477,6 +1477,10 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
     return wld::fld::g_Manager->m_NpcManager->entry(&data);
 }
 
+/**
+ * Brings in the NPC the map data `record` describes; position and direction can be given instead of the
+ * record's.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) NpcHandle EntryDispos(const DisposNpc* record, bool force_invisible,
                                                                  bool force_pos, const math::Vec3& pos, bool force_dir,

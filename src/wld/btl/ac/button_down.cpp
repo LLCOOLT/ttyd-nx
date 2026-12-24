@@ -29,7 +29,10 @@ namespace {
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
-/** The keys the game can ask for. Unknown: which direction 0xc000 is. */
+/**
+ * The keys the game can ask for. The last is one bit of each trigger: 0x4000 of BTLPAD_TRIGGERLEFT and 0x8000 of
+ * BTLPAD_TRIGGERRIGHT.
+ */
 const u32 s_ButtonDownKeys[7] = {
     BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y, BTLPAD_TRIGGERLEFT, BTLPAD_TRIGGERRIGHT, 0xc000,
 };
@@ -99,7 +102,7 @@ s32 ButtonDownMain() {
                         ac->m_ButtonDownResults[i] = -1;
                         ac->m_Result = AC_RESULT_MISS;
                         ac->m_Timer = 1001;
-                        if (ac->m_Flag & 2) {
+                        if (ac->m_Flag & ACFLAG_BUTTONDOWN_SUCCESS_LINE_1) {
                             if (ac->m_OutputParams[0] >= 1) {
                                 ac->m_Result |= AC_RESULT_SUCCESS;
                                 ac->m_ResultAC = 3;
@@ -135,7 +138,7 @@ s32 ButtonDownMain() {
                 ac->m_Result = AC_RESULT_MISS;
                 ac->m_ResultAC = 2;
                 ac->m_Timer = 1001;
-                if (ac->m_Flag & 2) {
+                if (ac->m_Flag & ACFLAG_BUTTONDOWN_SUCCESS_LINE_1) {
                     if (ac->m_Params[3] == -3) {
                         ac->m_Result = AC_RESULT_SUCCESS;
                         if (ac->m_OutputParams[0] >= 1) {
@@ -215,7 +218,7 @@ s32 ButtonDownMain() {
                     break;
                 }
                 case -3:
-                    if (ac->m_Flag & 4) {
+                    if (ac->m_Flag & ACFLAG_BUTTONDOWN_ABXY_SETREPEAT_ENABLE) {
                         key = s_ButtonDownKeys[Irand(4)];
                         ac->m_ButtonDownKeys[i] = key;
                         ac->m_ButtonDownResults[i] = 0;

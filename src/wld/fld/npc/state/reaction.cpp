@@ -47,7 +47,7 @@ void Reaction::update(Npc* npc) {
     }
     player::Player* mario = player::GetMario();
     if (!npc->m_RangeAction) {
-        if (npc->m_PrevStateId == NPC_STATE_TALKABLE && (npc->m_HitCheckFlags & 4) != 0) {
+        if (npc->m_PrevStateId == NPC_STATE_TALKABLE && (npc->m_HitCheckFlags & chr::CHECK_FLG_PLAYER_ACCESS) != 0) {
             npc->changeState(NPC_STATE_TALKABLE, false);
             npc->resumeMainAction();
             return;

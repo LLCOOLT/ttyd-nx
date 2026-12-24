@@ -120,8 +120,8 @@ void Manager::Update() {
     if ((win.flags & ui::hud::WIN_HIDDEN) != 0 ||
         (!(win.openTimer != 0 && win.openTimer < 200) && !win.openRequested)) {
         pouch->fieldTime += ticks;
-        if (!pouch->gameoverNoCheck) {
-            pouch->fieldTimeChecked += ticks;
+        if (!pouch->inBattle) {
+            pouch->fieldTimeNoBattle += ticks;
         }
     }
     pouch->gameTime += ticks;

@@ -652,19 +652,26 @@ s32 QueenHandSmall1000hand2Evt(bool isFirstCall) {
     return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
 }
 
-data::ENTRYUNIT entry_shadow_queen = {"影の女王", 1, 0x4000004, math::Vec3(75.0f, 0.0f, 0.0f)};
+data::ENTRYUNIT entry_shadow_queen = {"影の女王", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(75.0f, 0.0f, 0.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_1 = {"大きい手１", 1, 0x4000004, math::Vec3(15.0f, 0.0f, -50.0f)};
+data::ENTRYUNIT entry_shadow_hand_1 = {"大きい手１", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(15.0f, 0.0f, -50.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_2 = {"大きい手２", 1, 0x4000004, math::Vec3(160.0f, 0.0f, 50.0f)};
+data::ENTRYUNIT entry_shadow_hand_2 = {"大きい手２", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(160.0f, 0.0f, 50.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_small = {"小さい手", 1, 0x4000004, math::Vec3(95.0f, 0.0f, 0.0f)};
+data::ENTRYUNIT entry_shadow_hand_small = {"小さい手", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(95.0f, 0.0f, 0.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_1_muteki = {"大きい手１無敵", 1, 0x4000004, math::Vec3(15.0f, 0.0f, -50.0f)};
+data::ENTRYUNIT entry_shadow_hand_1_muteki = {"大きい手１無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(15.0f, 0.0f, -50.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_2_muteki = {"大きい手２無敵", 1, 0x4000004, math::Vec3(160.0f, 0.0f, 50.0f)};
+data::ENTRYUNIT entry_shadow_hand_2_muteki = {"大きい手２無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(160.0f, 0.0f, 50.0f)};
 
-data::ENTRYUNIT entry_shadow_hand_small_muteki = {"小さい手無敵", 1, 0x4000004, math::Vec3(95.0f, 0.0f, 0.0f)};
+data::ENTRYUNIT entry_shadow_hand_small_muteki = {"小さい手無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(95.0f, 0.0f, 0.0f)};
 
 /** The events of unit_shadow_hand_small and unit_shadow_hand_small_muteki by index. */
 data::BATTLEDATA shadow_hand_small_muteki_data_table[] = {

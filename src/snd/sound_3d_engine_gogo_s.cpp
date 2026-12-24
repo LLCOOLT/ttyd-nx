@@ -73,10 +73,10 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
 
         if (updateFlags & (nn::atk::SOUND3D_UPDATE_VOLUME | nn::atk::SOUND3D_UPDATE_PRIORITY)) {
             float scaled = distance;
-            if (g_GogoS->m_Flag524) {
+            if (g_GogoS->m_ScalesDistance) {
                 u8 rate = (actor->soundUserParam >> 8) & 0xff;
                 if (rate != 100) {
-                    scaled = distance * (rate / 100.0f * g_GogoS->m_Value528);
+                    scaled = distance * (rate / 100.0f * g_GogoS->m_DistanceScale);
                 }
             }
             float volume;

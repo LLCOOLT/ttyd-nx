@@ -287,6 +287,7 @@ void Manager::fadeEffect(Effect* effect) {
     ReleaseEffect(this, effect);
 }
 
+/** Deletes `effect` with its emitters. */
 // FAKE: noinline: the original calls it out of line.
 __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     if (effect == nullptr) {
@@ -585,8 +586,8 @@ Manager::Manager()
       m_FinalizesEmitters(false),
       m_IsHidden(false),
       m_SkipsHiddenCalc(true),
-      m_Flag123(true),
-      m_Flag124(false),
+      reserved_123(true),
+      reserved_124(false),
       m_EffectSignal(nullptr) {
     for (s32 i = 0; i < m_EffectCount - 1; i++) {
         m_FreeEffects[i].m_NextFree = &m_FreeEffects[i + 1];
@@ -728,6 +729,7 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx
     return true;
 }
 
+/** Hands the camera to the effect library: its matrices, eye, viewing direction and depth range. */
 // FAKE: noinline: the original calls it out of line; clang would inline it.
 // (smaller than the original, or another shape).
 __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx,

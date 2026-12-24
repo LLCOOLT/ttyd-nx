@@ -248,7 +248,7 @@ struct DisposMobj {
     const char* distEraseParent;  // 0xd0
     f32 cameraFadeNear;  // 0xd8: Chr::m_CameraFadeNear, with the fade component
     u8 pad_dc[0xe0 - 0xdc];
-    // Non-null hides the object while off screen (sets Chr::m_UnkCAC, which Chr::updateHit tests).
+    // Non-null hides the object while off screen (sets Chr::m_ScreenCull, which Chr::updateHit tests).
     const char* screenCull;  // 0xe0
     f32 hideDistance;  // 0xe8: Chr::m_DistanceHideLength when positive (with the fade component)
     f32 lod1Dist;      // 0xec: Chr::m_LOD1Dist

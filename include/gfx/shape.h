@@ -134,7 +134,7 @@ public:
     // The pass the shape is drawn in (RENDER_CATEGORY_*; set by the chr decal, masked-offscreen
     // and darkness natives).
     s32 m_RenderCategory;  // 0x6a0
-    // The render category of the shape's node (a models::NodeCategory; DefaultObj::setNodeCategory).
+    // The render category of the shape's node (a models::NodeCategory; gfx::util::SetNodeCategory).
     u32 m_Category;  // 0x6a4
     // Bits that select the shape for special passes (set by gfx::util::SetSpecialMaskBit);
     // gfx::ReflectionObj's filters test bits 0-3, 7 and 8, and DefaultObj::setDepthWriteTranslucentOpacity

@@ -139,6 +139,7 @@ void Setup() {
     wld::fld::g_BattleEntryPending = false;
 }
 
+/** Formats into `buffer`. `size` is not checked. */
 // FAKE: weak keeps the unused `size` at SetupThread's call.
 __attribute__((weak)) s32 Sprintf(char* buffer, size_t size, const char* format, ...) {
     va_list args;
@@ -155,6 +156,7 @@ static void SetDefineInt(s32* value, const char* name) {
     }
 }
 
+/** Sets `value` to the number the sound data defines as `name`; without one it stays. */
 static void SetDefineFloat(f32* value, const char* name) {
     if (const data::DefineData* data = data::GetDefineData(name)) {
         *value = data->value.f;
@@ -559,7 +561,8 @@ void ProxySnd::OnVoiceStart(Voice* voice) {}
 bool ProxySnd::IsVibrationEnabled() { return true; }
 
 f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
-    if (wld::fld::g_BattleEntryPending || voice->m_IsSeqVoice || !voice->IsOption(0x11)) {
+    if (wld::fld::g_BattleEntryPending || voice->m_IsSeqVoice ||
+        !voice->IsOption(data::VoiceBuffer::OPTION_SILHOUETTE_LPF)) {
         return 0.0f;
     }
     f32 occlusion = 0.0f;

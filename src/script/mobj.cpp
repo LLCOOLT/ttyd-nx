@@ -134,7 +134,7 @@ static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
     handle->setPos(vec.get_x(), vec.get_y(), vec.get_z());
     as::Context::current()->done();
 }
-/** Sets the flag of the function below. */
+/** Sets whether a map object reacts to a hit only while Mario is free to act. */
 static inline void SetReactionPlayableFlag(Mobj* mobj, bool playable) {
     mobj->m_ReactionPlayable = playable;
 }
@@ -604,7 +604,7 @@ static void EnableShapeHitMaskPlayerOnly(MobjHandle handle) {
     }
     as::Context::current()->done();
 }
-/** Sets the flag of the function below. */
+/** Sets whether the partners' abilities are kept from map objects. */
 static inline void SetAccessFromPartyDisabled(wld::fld::mobj::Manager* manager, bool disable) {
     manager->m_AccessFromPartyDisabled = disable;
 }

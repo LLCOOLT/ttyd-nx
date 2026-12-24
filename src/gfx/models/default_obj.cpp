@@ -83,6 +83,7 @@ inline void nvnCommandBufferEndQuery(NVNcommandBuffer* commandBuffer, int target
 namespace nn {
 namespace g3d {
 
+/** Reads a member of a resource. */
 // FAKE: a relaxed atomic load (a plain ldr) of an array pointer member. In main the SDK accessors
 // (ResMaterial, ResBone, ResShaderArchive) are empty types over their data, so the compiler does not
 // know `this` is dereferenceable there and keeps the load behind the index test; with our members it
@@ -1934,6 +1935,7 @@ void DefaultObj::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
     m_Srt->m_IsDirty |= dirty;
 }
 
+/** Sets the model's matrix. */
 // FAKE: setMatrix for Model::calc, inlined there after the link (see the header).
 void DefaultObj::setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx) {
     SrtOrderMtx43* matrix = m_Matrix;

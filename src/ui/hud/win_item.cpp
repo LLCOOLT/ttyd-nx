@@ -247,6 +247,7 @@ s32 winItemGetId(s32 slot) {
     return GetHaveItemId(slot);
 }
 
+/** Shows which items of the page can be used; key items always look usable. */
 // FAKE: `weak` keeps ThinLTO from inlining this into winItemInit and from dropping the unused `wp`, which
 // main's callers still pass (`noinline` alone lets the argument go).
 __attribute__((weak)) void winItemButtonsUpdate(WinWork* wp, s32 list) {

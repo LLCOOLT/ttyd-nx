@@ -30,6 +30,7 @@ using mri::Puni;
 
 namespace mri {
 
+/** The next random number. */
 // FAKE: out of line: main inlines it at link time, after the callers' abs of its result became
 // llvm.abs (adds + csel pl); written in the callers, the sign test is folded first.
 s32 PuniSystem::Next() {
@@ -260,6 +261,7 @@ static void DispInfoSub() {
     as::Context::current()->done();
 }
 
+/** The NPCs of `manager` that are there. */
 // FAKE: a file-local copy of npc::Manager::getNpcList: main has it inlined here, ours is over the
 // inliner's threshold.
 static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager) {
@@ -351,6 +353,7 @@ static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos
     return data;
 }
 
+/** The height of the area's floor nearest to `y`. */
 // FAKE: PuniSystem::nearestFloor written out step by step: Exit reads the second floor before the
 // first difference, and the last floor before the third one is taken as the nearest.
 static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
@@ -372,6 +375,7 @@ static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     return distance > d ? last : floor;
 }
 
+/** Clears the flag data. */
 // FAKE: the zeroing of the data as two overlapping words, the last first: Exit's last loop stores
 // offset 3 before offset 0 (a 7-byte memset is emitted the other way round).
 static inline const mri::LswData* ZeroLswData(mri::LswData* data) {

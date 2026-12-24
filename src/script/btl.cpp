@@ -227,7 +227,7 @@ static bool IsResetTurn() {
 
 /** Asks for the enemy to be chosen again. */
 static void RestartEnemySelect() {
-    g_BattleWork->m_BattleFlags |= 0x1000;
+    g_BattleWork->m_BattleFlags |= BATTLE_FLAG_RESTART_TARGET_SELECT;
     as::Context::current()->done();
 }
 
@@ -881,7 +881,7 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
 
 /** Takes an NPC away that CallBattle beat. */
 static void ExitCallBattle(NpcHandle handle) {
-    handle.operator->()->changeStateExit(3);
+    handle.operator->()->changeStateExit(wld::fld::npc::EXIT_REASON_FIRST_ATTACK);
     as::Context::current()->done();
 }
 
@@ -984,7 +984,7 @@ static as::string GetBattleSetStageName() {
 /** Keeps the battle from being broken off. */
 static void EnableBattleNoInterrupt() {
     u32 flags = g_BattleWork->m_BattleFlags;
-    if (!(flags & BATTLE_FLAG_UNINTERRUPTIBLE)) {
+    if (!(flags & BATTLE_FLAG_TIME_UP)) {
         g_BattleWork->m_BattleFlags = flags | BATTLEFLAG_NO_INTERRUPT;
         as::Context::current()->done();
         return;
@@ -1153,7 +1153,8 @@ static inline bool IsNear(f32 pos, f32 value, f32 range) {
 }
 
 /**
- * The first enemy unit within the given distances of (x, y, z), or -1; a zero distance leaves its axis out.
+ * The first enemy unit whose home position is near (x, y, z), or -1. Being nearer than the distance rx, ry or
+ * rz along one axis is enough; an axis with a distance of 0 is not looked at.
  */
 static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
     (void)unused;
@@ -1328,6 +1329,7 @@ static void SuccessEscape() {
     as::Context::current()->done();
 }
 
+/** The unit's body part, or its first part when none is marked as the body. */
 // FAKE: always_inline; a copy of BTLUNIT::findBodyParts, which is inlined here.
 __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInline(BTLUNIT* unit) {
     s32 id = -1;

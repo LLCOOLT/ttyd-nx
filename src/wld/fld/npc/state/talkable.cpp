@@ -26,7 +26,7 @@ void Talkable::enter(Npc* npc) {
     } else {
         npc->m_ActionScripts.stop(npc->m_ActionStopMode);
     }
-    npc->m_StatusFlags |= NPC_STATUS_TALKABLE;
+    npc->m_StatusFlags |= chr::STATUS_TALKABLE;
     m_Locked = true;
     npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0, 0.0f, false, false);
     npc->m_TalkablePhase = 0;
@@ -152,7 +152,7 @@ void Talkable::postCollision(Npc* npc) {
 
 /** Mario can no longer talk to the NPC. */
 void Talkable::exit(Npc* npc) {
-    npc->m_StatusFlags &= ~NPC_STATUS_TALKABLE;
+    npc->m_StatusFlags &= ~chr::STATUS_TALKABLE;
 }
 
 }  // namespace state

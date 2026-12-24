@@ -8,6 +8,7 @@
 
 namespace gfx {
 
+/** Makes the texture `arg` describes in the manager's texture memory. */
 // FAKE: noinline: keeps ThinLTO from importing it, so that callers do not see `arg` as only read and reload
 // its fields after the call, as the original does.
 __attribute__((noinline))
@@ -31,6 +32,7 @@ void Texture::initialize(const TextureInitArg& arg) {
     m_GpuOffset = create(~0ull);
 }
 
+/** Makes the texture `arg` describes in `memory`. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {

@@ -17,7 +17,7 @@ Normal::Normal(const char* name, s32 id) : State(name, id) {}
 
 /** Runs the main script, unless it still runs, and forgets the chase. */
 void Normal::enter(Npc* npc) {
-    npc->m_ExitReason = 0;
+    npc->m_ExitReason = EXIT_REASON_NONE;
     if (!npc->keepMainAction() && npc->m_StateReady) {
         npc->m_ActionWork.m_ActionType = ACTION_TYPE_MAIN;
         npc->m_ActionScripts.run(ACTION_TYPE_MAIN, npc->m_ActionStopMode);

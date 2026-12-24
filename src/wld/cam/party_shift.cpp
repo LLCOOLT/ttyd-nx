@@ -27,8 +27,6 @@ void PartyShift::reset() {
     m_Paused = false;
 }
 
-// The partner type whose gust (Flurrie's cloud wind) turns the shift to her facing.
-const s32 PARTY_MEMBER_TYPE_CLOUD = 5;
 
 /**
  * The shift that follows the party: like Shift::update, but the shift moves its value towards its speed (the
@@ -43,7 +41,7 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
     }
     f32 frames = step * 1.7f;
     fld::party::Party* partner = fld::g_Manager->m_PartyManager->m_Following;
-    bool gust = partner != nullptr && partner->m_PartyMemberType == PARTY_MEMBER_TYPE_CLOUD &&
+    bool gust = partner != nullptr && partner->m_PartyMemberType == pouch::PARTY_CLOUD &&
                 fld::party::g_Manager->m_CloudWindTime > 0.0f;
     f32 damp;
     if (!gust) {

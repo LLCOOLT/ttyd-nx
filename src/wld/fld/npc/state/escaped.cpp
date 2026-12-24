@@ -14,7 +14,7 @@ void Escaped::postCollision(Npc* npc) {}
 
 /** Runs the script for a battle Mario ran away from. */
 void Escaped::enter(Npc* npc) {
-    npc->m_StatusFlags |= NPC_STATUS_ESCAPED;
+    npc->m_StatusFlags |= chr::STATUS_NO_TOUCH;
     npc->runAction(ACTION_TYPE_ESCAPED, ACTION_STOP_DEFAULT);
 }
 
@@ -28,7 +28,7 @@ void Escaped::update(Npc* npc) {
         npc->m_ModelLoads.m_Model->m_Visible = false;
         next = NPC_STATE_ZOMBIE;
     } else {
-        npc->m_StatusFlags &= ~(NPC_STATUS_ESCAPED | NPC_STATUS_DRAW);
+        npc->m_StatusFlags &= ~(chr::STATUS_NO_TOUCH | chr::STATUS_EXIT);
         if (npc->m_PrevStateId == NPC_STATE_EVENT) {
             next = NPC_STATE_EVENT;
         } else {

@@ -116,8 +116,8 @@ public:
     FF* m_FF;                      // 0x20
     Env* m_Env;                    // 0x28
     GroupCtrl* m_GroupCtrl;        // 0x30
-    void* m_Reserved38;            // 0x38
-    void* m_Reserved40;            // 0x40
+    void* reserved_38;             // 0x38
+    void* reserved_40;             // 0x40
     bool m_Initialized;            // 0x48
     // The final mix (snd::fx::FxFinalMix) and its filter: on only for the speakers.
     Handle m_FinalMix;             // 0x50
@@ -142,7 +142,7 @@ public:
     // The set-ups in use (the entries of "snd::data::s_effectDataList", "s_auxBusDataList",
     // "s_surroundDataList" and "s_groupDataList") and the ones before them.
     const data::EffectData* m_Effect;              // 0x80
-    void* m_Reserved88;                            // 0x88
+    void* reserved_88;                            // 0x88
     const data::BusData* m_AuxBus;                 // 0x90
     const data::SurroundData* m_Surround;          // 0x98
     const data::SurroundData* m_VibrationSurround; // 0xa0

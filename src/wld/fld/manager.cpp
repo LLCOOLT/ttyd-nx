@@ -335,7 +335,7 @@ void Manager::updateFade() {
     if (states->m_Current != nullptr) {
         states->m_Current->update();
     }
-    if (!m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
+    if (!m_InBattle && !pouch::g_PouchData->inBattle) {
         if (!m_CinemaIsOut && m_CinemaSaved) {
             RunCinemaFade("cinema_out_2d", 250);
             snd::SilentCinemaIn(500.0f);
@@ -471,12 +471,12 @@ bool Manager::isBattle() const {
     if (m_BattleStarting) {
         return true;
     }
-    return pouch::g_PouchData->gameoverNoCheck;
+    return pouch::g_PouchData->inBattle;
 }
 
-/** The pouch's flag of the same name (chr::Tail::update takes it from here). */
-bool IsGameoverNoCheck() {
-    return pouch::g_PouchData->gameoverNoCheck;
+/** Whether a battle runs, by the pouch's flag (chr::Tail::update takes it from here). */
+bool IsPouchInBattle() {
+    return pouch::g_PouchData->inBattle;
 }
 
 }  // namespace fld

@@ -33,13 +33,17 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-data::ENTRYUNIT entry_boss_moamoa_tentacle_a = {"モアモアの触手Ａ", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_boss_moamoa_tentacle_a = {"モアモアの触手Ａ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
-data::ENTRYUNIT entry_boss_moamoa_tentacle_b = {"モアモアの触手Ｂ", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_boss_moamoa_tentacle_b = {"モアモアの触手Ｂ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
-data::ENTRYUNIT entry_boss_moamoa_tentacle_c = {"モアモアの触手Ｃ", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_boss_moamoa_tentacle_c = {"モアモアの触手Ｃ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
-data::ENTRYUNIT entry_boss_moamoa_mouth = {"モアモアの口", 1, 0x4000004, math::Vec3(0.0f, -1000.0f, 0.0f)};
+data::ENTRYUNIT entry_boss_moamoa_mouth = {"モアモアの口", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
+    math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 std::random_device moamoa_random_device;
 std::mt19937 moamoa_random_engine(moamoa_random_device());

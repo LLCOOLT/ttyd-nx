@@ -1692,8 +1692,9 @@ static void DispellFog() {
 
 namespace wld {
 namespace btl {
-/** Fill `work` with the targets of its weapon, and pick one of them by `flags` (WEAPON::m_ChoiceFlags). */
+/** Fills `work` with the targets of its weapon. */
 void SamplingEnemy(WeaponTargetWork* work);
+/** Picks one of the targets of `work` by `flags` (WEAPON::m_ChoiceFlags). */
 void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unit, s32* parts);
 /** Checks the guard of `unit`'s action command against `weapon`. */
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon);

@@ -722,8 +722,8 @@ static void scissor_end() {
 /** Shows the audience, or hides it when `onoff` is 0. */
 static void aud_set_draw(s32 onoff) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    audience->m_BaseFlags = (audience->m_BaseFlags & ~AUDIENCE_BASE_FLAG_NO_DRAW) |
-                            (onoff == 0 ? AUDIENCE_BASE_FLAG_NO_DRAW : 0);
+    audience->m_BaseFlags = (audience->m_BaseFlags & ~audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW) |
+                            (onoff == 0 ? audience::BATTLE_AUDIENCEBASE_FLAG_NO_DRAW : 0);
     as::Context::current()->done();
 }
 /** Runs the game of Showstopper until it is over. */

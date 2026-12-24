@@ -545,6 +545,9 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
     return drawn;
 }
 
+/**
+ * Lets something at `position` bend the grass within `radius` for `frames` frames, if there is room for it.
+ */
 // FAKE: noinline keeps ThinLTO from importing the body (71 instructions before the link, limit 100). Its
 // callers would then know that the position does not escape, and HammerKaitenSwing::postCollision differs
 // from the original.

@@ -416,6 +416,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
     as::Context::current()->done();
 }
 
+/** The part `name` of a hit shape, or an empty part that is not active. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* hitShape,
                                                                                std::string_view name) {

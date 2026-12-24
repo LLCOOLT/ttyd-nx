@@ -22,7 +22,7 @@ void Talking::enter(Npc* npc) {
         return;
     }
     npc->pauseMainAction();
-    npc->m_StatusFlags |= NPC_STATUS_TALKING;
+    npc->m_StatusFlags |= chr::STATUS_TALKING;
     npc->runAction(ACTION_TYPE_TALK, 0x10);
     npc->m_TalkStarted = true;
     mario->m_TalkNpc.assign(npc);
@@ -48,7 +48,7 @@ void Talking::exit(Npc* npc) {
     }
     npc->endAction(ACTION_TYPE_TALK);
     npc->resumeMainAction();
-    npc->m_StatusFlags &= ~NPC_STATUS_TALKING;
+    npc->m_StatusFlags &= ~chr::STATUS_TALKING;
 }
 
 }  // namespace state

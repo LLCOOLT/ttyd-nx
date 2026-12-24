@@ -344,6 +344,7 @@ static const wld::fld::nannpc::Entry s_RaceEntries[] = {
     {"選手_情報屋ケチ", "JHK_N_RunA1", 0.0f},
 };
 
+/** The extra data file `name` of the field, or null when it is not loaded. */
 // FAKE: main has the field manager's getElf here, among the race's code.
 fs::ElfFile* wld::fld::Manager::getElf(const char* name) {
     if (m_FieldDataElf == nullptr) {

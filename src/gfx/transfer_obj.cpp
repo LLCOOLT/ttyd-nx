@@ -121,6 +121,7 @@ void ShaderVariations::setOptions(const Combination& combination, s32 level) {
     }
 }
 
+/** Adds the value of the next option, which has `count` values, to the combination's index. */
 // FAKE: out of line here, so that ReflectionObj::draw inlines it only at the link.
 void ShaderVariations::Combination::add(s32 value, s32 count) {
     m_Values[m_Depth++] = value;

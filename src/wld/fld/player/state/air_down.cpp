@@ -84,7 +84,7 @@
 #include "msg/message.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "snd/voice.h"
-#include "player_local.h"
+#include "../player_local.h"
 #include "global/c_collision_scene.h"
 #include "dbg/draw_manager.h"
 #include "gfx/cam/viewproj.h"
@@ -102,7 +102,7 @@
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-#include "player_local.h"
+#include "../player_local.h"
 
 namespace wld {
 namespace fld {

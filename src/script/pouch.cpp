@@ -68,7 +68,7 @@ static void SetMarioHP(pouch::PouchData* pouch, s16 hp) {
     s16 old = pouch->hp;
     pouch->hp = std::min(hp, pouch->maxHp);
     if (old > 0 && pouch->hp <= 0) {
-        if (pouch->gameoverNoCheck) {
+        if (pouch->inBattle) {
             pouch->gameoverIsLeft = false;
         } else if (wld::fld::player::g_Manager != nullptr && wld::fld::player::g_Manager->find("mario") != nullptr) {
             pouch->gameoverIsLeft = wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();

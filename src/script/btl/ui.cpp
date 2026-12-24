@@ -917,7 +917,7 @@ static inline void SetScissorVisible(gfx::models::ScissorObj* scissor, bool visi
     scissor->m_HideFlags = (scissor->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !visible;
 }
 
-/** Turns that frame on or off. */
+/** Turns layer `handle`'s clipping on or off. */
 static void SetScissorVisibleUI(UIHandle handle, bool visible) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (layer != nullptr) {

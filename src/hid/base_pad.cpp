@@ -6,6 +6,10 @@
 
 namespace hid {
 
+/**
+ * One frame of the pad: reads the buttons and sticks, and works out which buttons were pressed, let go or
+ * repeat.
+ */
 // FAKE: the sticks pointer is taken before the source select so that its add comes first, and hold is
 // 8-aligned so that it sits at sp+0x18 as in main.
 void BasePad::update() {

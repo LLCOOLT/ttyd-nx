@@ -93,6 +93,7 @@ static inline void InsertEnd(Manager* manager) {
     manager->insert(end);
 }
 
+/** Starts the process of the staff credits, unless it runs already. */
 // FAKE: noinline: main's Create() calls it; with sys::proc::Manager::find a call at compile time
 // Create is small enough for clang to inline it.
 __attribute__((noinline)) void StartProcess() {
@@ -228,6 +229,7 @@ bool Manager::exec() {
     return true;
 }
 
+/** Loads the credits anew and starts them from the beginning. */
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Manager::reload() {
     m_LoadTime = 0.0f;

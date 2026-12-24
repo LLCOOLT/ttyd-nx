@@ -7,7 +7,8 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-data::ENTRYUNIT entry_npc_christine = {"NPCクリスチーヌ", 2, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
+data::ENTRYUNIT entry_npc_christine = {"NPCクリスチーヌ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE,
+    math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA kanbu1_data_table[] = {

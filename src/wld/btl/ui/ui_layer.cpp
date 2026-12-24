@@ -412,12 +412,14 @@ void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffe
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
+/** Sets value `index` of a message to `text`. */
 // FAKE: inline helper: main allocates the temporary text Value below the insert values on the stack, which
 // the assignment only gets when it is inlined from a helper.
 static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
     values.values[index] = text;
 }
 
+/** Sets a value of a message to a number. */
 // FAKE: inline helper: with the slot as a parameter, the zeroed text of the temporary is cleared through a
 // pointer to the slot, as in main, and not through the insert values.
 static inline void SetIntValue(msg::Value& slot, s32 value) {

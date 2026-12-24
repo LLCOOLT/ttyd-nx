@@ -25,8 +25,6 @@ namespace fld {
 namespace player {
 namespace state {
 
-// The partner type whose move keeps the player's speed (party::Party::m_PartyMemberType).
-static const s32 PARTY_TYPE_KEEP_SPEED = 4;
 // The hit part group of the partner that hides the player (Vivian).
 static const u32 PART_GROUP_VIVIAN_HIDE = 4;
 
@@ -79,7 +77,7 @@ void PartyAbility::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
         chr::STATUS_GROUND;
     player->m_SystemCtrl->shipModeEnded = true;
-    if (player->m_Party == nullptr || player->m_Party->m_PartyMemberType != PARTY_TYPE_KEEP_SPEED) {
+    if (player->m_Party == nullptr || player->m_Party->m_PartyMemberType != pouch::PARTY_YOSHI) {
         player->m_MoveSpeed = 0.0f;
     }
     player->m_Direction.m_CorrectAngle = 0.0f;

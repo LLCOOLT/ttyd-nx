@@ -1016,6 +1016,7 @@ void Manager::setDockedMode() {
     m_IsDocked = true;
 }
 
+/** Asks for the screen size that fits how the console is used, docked or in the hand. */
 // FAKE: noinline: the original calls it out of line from A_Boot::exec.
 __attribute__((noinline)) void Manager::startup() {
     if (m_IsDocked) {
@@ -1043,6 +1044,7 @@ void Manager::setFrameBufferView(CommandBuffer& buffer) {
     setViewport(buffer, static_cast<f32>(m_Width), static_cast<f32>(m_Height));
 }
 
+/** Sets the viewport and the scissor to `width` x `height`. */
 // FAKE: Manager::setViewport for ReflectionObj::draw, where it has to stay a call until the link. Only
 // inlined copies exist.
 void SetManagerViewport(Manager* manager, CommandBuffer& buffer, f32 width, f32 height) {
@@ -1176,6 +1178,10 @@ bool Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx
     return false;
 }
 
+/**
+ * The descriptor slot of `sampler`. An equal sampler that is known already is shared, else a copy is
+ * registered.
+ */
 // FAKE: noinline: the original calls it out of line; clang would inline it.
 // (smaller than the original, or another shape).
 __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const nn::gfx::Sampler* sampler) {
@@ -1263,6 +1269,7 @@ void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
     delete buffer;
 }
 
+/** The graphics device. */
 // FAKE: no copy in the original; called by Finalizer's sampler lambda (src/gfx/finalizer.cpp).
 nn::gfx::Device* GetManagerDevice() {
     return &g_Manager->m_Device;

@@ -434,8 +434,8 @@ bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
         // FAKE: the original inlines the erase as a helper of its own (likely a lambda called in place); a
-        // local functor gives the same boundary without taking a `$_N` from the unit's later lambdas
-        // Written inline, the erase is scheduled differently (100 lines).
+        // local functor gives the same boundary without taking a `$_N` from the unit's later
+        // lambdas. Written inline, the erase is scheduled differently (100 lines).
         struct EraseObj {
             SceneObj* self;
             UpdateObj*& obj;
@@ -2066,6 +2066,7 @@ void SceneObjAfterPP::calc() {
 void EnterParamPrefix(ParamArchive& archive, const char* name);
 void LeaveParamPrefix(ParamArchive& archive);
 
+/** Splits `str` at every `separator` into `out`; empty pieces are left out. */
 // FAKE: util::Split's body: the original has it inlined here; Split itself is kept out of line for its other callers.
 static inline __attribute__((always_inline)) void SplitName(std::vector<std::string>& out, const std::string& str,
                                                             char separator) {
@@ -2085,6 +2086,7 @@ static inline __attribute__((always_inline)) void SplitName(std::vector<std::str
     }
 }
 
+/** An archive that neither reads nor writes yet. */
 // FAKE: the archive with its members stored one by one, as in TileBasedObj.
 static inline ParamArchive MakeArchive() {
     ParamArchive archive;

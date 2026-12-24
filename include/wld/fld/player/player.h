@@ -116,7 +116,7 @@ const u32 LECTURE_PARTY_ABILITY_KEEP_AND_MOVE = 0x15ff6f;
 const u32 LECTURE_YOSHI = 0x1fffee;
 const u32 LECTURE_STOP = 0x1fffef;
 
-// What Player::m_ModeMask restricts in minigames, requests and lockers.
+// What PlayerKey::modeMask restricts in minigames, requests and lockers.
 const u32 MINIGAME_PLANE_MODE = 0x17fdaf;
 const u32 MINIGAME_SLIT_MODE = 0x1ffbae;
 const u32 MINIGAME_ROLL_MODE = 0x17ffae;
@@ -124,7 +124,7 @@ const u32 MINIGAME_SHIP_MODE = 0x1fffaf;
 const u32 IRAI_HAMMER_ONLY = 0x1ffffb;
 const u32 LOCKER_OPEN_ONLY = 0x17ffe5;
 
-// The groups of the player's "." hit shape (collision::hit::ShapeObj::group, collideMask): its own, and
+// The groups of the player's "." hit shape (m_Group, m_CollideMask): its own, and
 // while it hides in Vivian's shadow (beginVivianHide).
 const u32 PLAYER_GROUP = 1;
 const u32 PLAYER_COLLIDE_MASK = 0x8d5a;
@@ -137,7 +137,7 @@ const s32 SYSTEM_CTRL_ENCOUNT = 1;  // set by Manager::encountStop
 const s32 SYSTEM_CTRL_DAMAGE = 6;
 const s32 SYSTEM_CTRL_MAP_ENTRY = 7;  // set while the player enters the map by a link
 
-// Player::m_BlinkMode values.
+// Player::m_Blink.mode values.
 const s32 BLINK_MODE_END = 1;     // EndBlink
 const s32 BLINK_MODE_SCRIPT = 3;  // StartBlink
 
@@ -628,7 +628,8 @@ struct SystemCtrl {
     math::Vec3 prevPos;    // 0x1a0
     math::Vec3 centerPos;  // 0x1b0: one unit above the position
     bool stopHold = false;         // 0x1c0: cleared as the stop ends (StopWait::update)
-    bool reserved_1c1 = false;
+    // `pos` follows by a fifth of the way each frame instead of at once. Nothing sets it.
+    bool followSlowly = false;
     u8 pad_1c2[0x1c4 - 0x1c2];
     f32 setPosY;           // 0x1c4: the height last set from outside
     u8 pad_1c8[0x1d0 - 0x1c8];

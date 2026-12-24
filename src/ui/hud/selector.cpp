@@ -116,6 +116,7 @@ static inline ui::hud::MessageWindow& WindowOf(s32* window) {
     return ui::hud::g_MessageWindowManager->m_Windows[index];
 }
 
+/** Opens a choice at the first call and then waits: 0 while it is open, 2 once `result` holds the choice. */
 // FAKE: noinline: keeps ThinLTO from inlining or inferring constant return.
 __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
                                            const char* label, s32 cursor, const WindowParam* param,
@@ -194,6 +195,7 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
 namespace ui {
 namespace hud {
 
+/** Opens the window to choose one of the items of the list `items`, with `addItem` as one more. */
 // FAKE: noinline: keeps ThinLTO from importing it, so ItemSelect_Create does not learn that it only reads
 // `addItem` and keeps the temporary's destructor as main does.
 __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::string addItem) {
@@ -204,6 +206,10 @@ __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::strin
     OpenSelectWindow(kind, item, 1, false, false);
 }
 
+/**
+ * Opens the window to choose an item, with `addItem` as one more, and stores its work in `*work`. `type` is
+ * the number the window opens with, or SELECT_VALUE_NULL for none.
+ */
 // FAKE: noinline: main keeps it out of line from ItemSelectIndex_Create/CreateDiscard.
 __attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem) {
     s32 item = FindSelectItem(addItem);
@@ -1457,6 +1463,10 @@ inline void SetSelectString(SelectValue& value, const char* string) {
 
 }  // namespace
 
+/**
+ * Writes what was chosen to `results`, by the kind of the window. 0 while nothing is chosen, -1 when it was
+ * cancelled.
+ */
 // FAKE: weak: main does not inline it into RunSelectWindow or RunOpenedSelectWindow, and their calls still
 // load the ignored work argument (`ldr x0, [..]`), as for a function of another unit. A plain definition here
 // lets dead-argument elimination drop that load; a weak one is neither inlined nor changed at its call sites.
@@ -3678,6 +3688,7 @@ decided:
     }
 }
 
+/** Shows the layer and its parts. */
 // FAKE: a file-local copy of Layer::show. Inlined in this unit before its optimisation, the "was it shown"
 // test stays one branch after the loop, as in main; Layer::show itself is only inlined at link time, after
 // jump threading has duplicated the call for the no-model path (Selector::updateCursor).

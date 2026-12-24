@@ -46,6 +46,7 @@ void HighlightCoatingComponent::calc() {
     }
 }
 
+/** Remembers the model and where its bone with the user data "Coating" = "HighlightBasePos" is. */
 // FAKE: noinline: the original calls it out of line from DefaultObj::_createComponents, where the link-time
 // inliner would fold it in.
 __attribute__((noinline)) void HighlightCoatingComponent::initialize(models::DefaultObj* model) {

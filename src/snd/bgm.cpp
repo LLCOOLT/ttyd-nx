@@ -536,7 +536,7 @@ void BGM::PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, 
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
         voice->SetVolume(vol, Fade(0.0f));
-        voice->SetFlags(1);
+        voice->SetFlags(VOICE_FLAG_MUSIC);
         channel.m_LpfBase = voice->GetLpf();
         channel.m_Volume = vol;
         channel.m_TrackVolume = 1.0f;
@@ -606,7 +606,7 @@ void BGM::PlayAddSyncNew(s32 ch, const char* flag_name, s32 skip_time, f32 fade,
     channel.m_Voice = se::Play("BGM", flag_name, Fade(fade), dly, 1.0f, skip_time);
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
-        voice->SetFlags(1);
+        voice->SetFlags(VOICE_FLAG_MUSIC);
         channel.m_LpfBase = voice->GetLpf();
         voice->SetVolume(vol, Fade(0.0f));
         channel.m_Volume = vol;
@@ -1021,7 +1021,7 @@ void BGM::UpdateCtrlBGM() {
                     bridge = se::Play("BGM_Bridge", name, Fade(0.0f), 0.0f, 1.0f);
                 }
                 if (bridge.isValid()) {
-                    bridge.Get<Voice>()->SetFlags(1);
+                    bridge.Get<Voice>()->SetFlags(VOICE_FLAG_MUSIC);
                 }
                 entry.m_FadeOutWait = entry.m_CtrlData->m_FadeOutBeats[cur];
                 entry.m_ChangeWait = entry.m_CtrlData->m_ChangeBeats[cur];
@@ -1171,7 +1171,7 @@ void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 
         }
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
-            voice->SetFlags(1);
+            voice->SetFlags(VOICE_FLAG_MUSIC);
             channel.m_LpfBase = voice->GetLpf();
             if (i == 0) {
                 // Only the first channel is heard at first.
@@ -1211,7 +1211,7 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
         }
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
-            voice->SetFlags(1);
+            voice->SetFlags(VOICE_FLAG_MUSIC);
             channel.m_LpfBase = voice->GetLpf();
             if (i == 0) {
                 voice->SetVolume(vol, Fade(0.0f));
@@ -1429,7 +1429,7 @@ void BGM::PlaySyncNew(const bgm::NameList& list, s32 skip_time, f32 fade, f32 dl
         channel.m_Voice = se::Play("BGM", name, Fade(fade), dly, 1.0f, skip_time);
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
-            voice->SetFlags(1);
+            voice->SetFlags(VOICE_FLAG_MUSIC);
             channel.m_LpfBase = voice->GetLpf();
             if (i == 0) {
                 // Only the first channel is heard at first.
@@ -1509,7 +1509,7 @@ void BGM::PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_
     Voice* voice = channel.m_Voice.Get<Voice>();
     if (voice != nullptr) {
         voice->SetVolume(vol, Fade(0.0f));
-        voice->SetFlags(1);
+        voice->SetFlags(VOICE_FLAG_MUSIC);
         channel.m_LpfBase = voice->GetLpf();
         channel.m_Volume = vol;
         channel.m_TrackVolume = 1.0f;

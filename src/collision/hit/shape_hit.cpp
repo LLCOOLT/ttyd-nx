@@ -103,7 +103,7 @@ void EntryHit(ShapeObj* self, ShapeObj* other, std::unique_ptr<util::DynamicTupl
     CopyResult(info, result);
     wld::chr::Chr* chr = self->m_Owner->m_Chr;
     if (chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
-        !pouch::g_PouchData->gameoverNoCheck) {
+        !pouch::g_PouchData->inBattle) {
         chr->checkHit(&info, react);
     }
     if (info.m_Place != (u32)-1) {

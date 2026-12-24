@@ -97,7 +97,7 @@ inline void SetPartyItem(BattleSetData* set, s32 pick) {
 
 /**
  * Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item
- * (BattleSetData::m_HpCoin, m_FpCoin, m_SetItems[1]).
+ * (BattleSetData::m_HpCoin, m_FpCoin, m_SetItem1).
  */
 void DecideBattleRewards(FieldBattleInfo* info) {
     BattleSetData* set = info->m_SetData;

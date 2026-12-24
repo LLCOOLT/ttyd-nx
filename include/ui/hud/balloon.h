@@ -58,7 +58,7 @@ public:
     gfx::models::DefaultObj* m_Model;  // 0x68
     nn::util::Vector3f m_Pos0;         // 0x70
     nn::util::Vector3f m_Pos1;         // 0x80
-    bool m_Flag90;                     // 0x90
+    bool m_HasOwnPosition;             // 0x90: m_Pos1 is a place in the world, not an offset from `chr`
     u8 pad_91[0x98 - 0x91];
     SceneNode* m_Node;                 // 0x98
     UI* m_ActionUI;                    // 0xa0: "Txt_Action"
